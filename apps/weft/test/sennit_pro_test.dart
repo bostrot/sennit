@@ -530,7 +530,8 @@ void main() {
       Widget home, {
       SennitEdition edition = SennitEdition.store,
     }) async {
-      tester.view.physicalSize = const Size(600, 3000);
+      // Tall enough for the settings list to build every badged row.
+      tester.view.physicalSize = const Size(600, 3600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final stores = WeftStores.inMemory();

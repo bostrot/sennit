@@ -14,6 +14,7 @@ import '../../app/build_info.dart';
 import '../../app/localisation.dart';
 import '../auth/walkthrough_screen.dart';
 import '../../app/providers.dart';
+import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
 import '../../app/session_providers.dart';
 import '../../services/web/phone_connection.dart';
 import '../../app/stores.dart';
@@ -270,6 +271,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.settingsAiSubtitle,
               feature: ProFeature.aiReplies,
               onTap: () => push(const AiSettingsScreen()),
+            ),
+            row(
+              const _AiComposerButtonToggle(),
+              l10n.aiComposerButtonTitle,
+              l10n.aiComposerButtonSubtitle,
             ),
             row(
               const _AgendaToggle(),
@@ -770,6 +776,36 @@ class _SendOnEnterToggle extends ConsumerWidget {
       value: on,
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.sendOnEnter, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// Whether the chat composer shows the AI reply button and the reply chips.
+///
+/// Here rather than behind the AI screen's Pro gate: someone without Pro is
+/// shown the button too, badged, and must be able to put it away.
+class _AiComposerButtonToggle extends ConsumerWidget {
+  const _AiComposerButtonToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    final WeftStores stores;
+    try {
+      stores = ref.watch(storesProvider);
+    } on StateError {
+      return const SizedBox.shrink();
+    }
+
+    return SwitchListTile(
+      secondary: const Icon(Icons.auto_awesome_rounded),
+      title: Text(context.l10n.aiComposerButtonTitle),
+      subtitle: Text(context.l10n.aiComposerButtonSubtitle),
+      value: aiComposerButtonWanted(stores.settings),
+      onChanged: (value) {
+        stores.settings.setBool(WeftSettings.aiComposerButton, value: value);
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );

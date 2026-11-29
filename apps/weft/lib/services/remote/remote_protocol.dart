@@ -54,6 +54,13 @@ abstract final class RemoteMethods {
   static const String createGroupChat = 'createGroupChat';
   static const String startBridgeChat = 'startBridgeChat';
   static const String answerChatRequest = 'answerChatRequest';
+
+  /// A reply draft for the composer's AI button, written on the phone with
+  /// its model, key and memory; see `ReplyDraftJob`.
+  static const String aiDraft = 'ai.draft';
+
+  /// Reply chips for the composer, written on the phone.
+  static const String aiSuggest = 'ai.suggest';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception

@@ -15,6 +15,7 @@ import '../services/web/relay_connection.dart';
 import '../services/web/sennit_web_server.dart';
 import '../services/web/web_bundle_store.dart';
 import 'localisation.dart';
+import 'reply_draft_providers.dart' show LocalReplyDrafter;
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
@@ -187,7 +188,13 @@ class SennitWebController extends Notifier<SennitWebServing> {
       repository: () => ref.read(chatRepositoryProvider),
       deviceName: Platform.localHostname,
       port: kSennitWebPort,
-      extraHandlers: {RemoteMethods.mediaFetch: _fetchMedia},
+      extraHandlers: {
+        RemoteMethods.mediaFetch: _fetchMedia,
+        // The composer's AI button in the browser: written here, with this
+        // phone's model, key and memory, which never leave it.
+        RemoteMethods.aiDraft: (p) => LocalReplyDrafter(ref).answerDraft(p),
+        RemoteMethods.aiSuggest: (p) => LocalReplyDrafter(ref).answerSuggest(p),
+      },
       settings: () => _shareableSettings(stores),
     );
     _changes = server.changes.listen((_) => _publish());

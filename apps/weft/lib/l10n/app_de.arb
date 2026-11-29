@@ -2033,5 +2033,21 @@
   "settingsScreenShieldSubtitleIos": "Verdeckt deine Chats im App-Umschalter und während der Bildschirm aufgenommen oder gespiegelt wird. Screenshots erlaubt iOS trotzdem.",
   "settingsScreenShieldNotificationsTitle": "Nachrichtentext in Benachrichtigungen",
   "settingsScreenShieldNotificationsSubtitle": "System-KI kann auch Benachrichtigungen lesen. Den Text darin blendest du unter Benachrichtigungen aus.",
-  "screenShieldCapturedMessage": "Sennit ist verborgen, solange der Bildschirm aufgenommen oder geteilt wird."
+  "screenShieldCapturedMessage": "Sennit ist verborgen, solange der Bildschirm aufgenommen oder geteilt wird.",
+  "aiReplyTooltip": "Antwort mit KI schreiben",
+  "aiReplySetUpTooltip": "KI für Antworten einrichten",
+  "aiReplyCancelTooltip": "Schreiben abbrechen",
+  "aiReplyMenuWrite": "Antwort schreiben",
+  "aiReplyMenuShorter": "Kürzer",
+  "aiReplyMenuFriendlier": "Freundlicher",
+  "aiReplyMenuFormal": "Förmlicher",
+  "aiReplyMenuFixGrammar": "Rechtschreibung korrigieren",
+  "aiReplySuggestionsLabel": "Antwortvorschläge",
+  "aiReplyWriting": "Schreibe eine Antwort …",
+  "aiReplyWritten": "Die Antwort steht im Eingabefeld: prüfen, dann senden",
+  "aiReplyUndo": "Rückgängig",
+  "aiReplyFailed": "Keine Antwort geschrieben. {reason}.",
+  "aiReplyNoEndpoint": "KI-Antworten brauchen ein KI-Modell. Füg eins unter {section} hinzu.",
+  "aiComposerButtonTitle": "KI-Antwortknopf zeigen",
+  "aiComposerButtonSubtitle": "Ein Knopf neben Senden entwirft aus dem Chat eine Antwort, die du bearbeitest oder sendest, mit Vorschlägen über dem Eingabefeld. Nutzt dein eigenes KI-Modell."
 }

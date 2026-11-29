@@ -2033,5 +2033,21 @@
   "settingsScreenShieldSubtitleIos": "ऐप स्विचर में और स्क्रीन रिकॉर्ड या मिरर होते समय आपकी चैट ढक देता है। iOS फिर भी स्क्रीनशॉट लेने देता है।",
   "settingsScreenShieldNotificationsTitle": "सूचनाओं में मैसेज का टेक्स्ट",
   "settingsScreenShieldNotificationsSubtitle": "सिस्टम AI सूचनाएँ भी पढ़ सकता है। वहाँ का टेक्स्ट सूचनाएँ में जाकर छिपाएँ।",
-  "screenShieldCapturedMessage": "स्क्रीन रिकॉर्ड या शेयर होते समय Sennit छिपा रहता है।"
+  "screenShieldCapturedMessage": "स्क्रीन रिकॉर्ड या शेयर होते समय Sennit छिपा रहता है।",
+  "aiReplyTooltip": "AI से जवाब लिखें",
+  "aiReplySetUpTooltip": "जवाब लिखने के लिए AI सेट करें",
+  "aiReplyCancelTooltip": "लिखना रोकें",
+  "aiReplyMenuWrite": "जवाब लिखें",
+  "aiReplyMenuShorter": "छोटा करें",
+  "aiReplyMenuFriendlier": "और दोस्ताना",
+  "aiReplyMenuFormal": "और औपचारिक",
+  "aiReplyMenuFixGrammar": "वर्तनी सुधारें",
+  "aiReplySuggestionsLabel": "सुझाए गए जवाब",
+  "aiReplyWriting": "जवाब लिखा जा रहा है…",
+  "aiReplyWritten": "जवाब कंपोज़र में है: जाँचें, फिर भेजें",
+  "aiReplyUndo": "पहले जैसा करें",
+  "aiReplyFailed": "जवाब नहीं लिखा गया। {reason}।",
+  "aiReplyNoEndpoint": "AI जवाबों के लिए AI मॉडल चाहिए। {section} में एक जोड़ें।",
+  "aiComposerButtonTitle": "AI जवाब बटन दिखाएँ",
+  "aiComposerButtonSubtitle": "भेजें के पास वाला बटन चैट से एक जवाब का मसौदा लिखता है, जिसे आप बदल सकते हैं या भेज सकते हैं, और इनपुट के ऊपर सुझाव भी दिखाता है। आपका अपना AI मॉडल इस्तेमाल होता है।"
 }
