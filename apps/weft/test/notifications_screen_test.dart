@@ -235,9 +235,7 @@ void main() {
     expect(container.read(notificationPolicyProvider).mentionsOnly, isTrue);
   });
 
-  testWidgets('reactions are one choice of three, and persist', (
-    tester,
-  ) async {
+  testWidgets('reactions are one choice of three, and persist', (tester) async {
     final (:stores, :container) = await pump(tester);
     expect(
       container.read(notificationPolicyProvider).reactionMode,
