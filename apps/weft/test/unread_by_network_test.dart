@@ -59,9 +59,11 @@ void main() {
       ),
     ]);
 
-    expect(counts, {
-      const InboxNetwork(ChatNetwork.whatsapp): 2,
-    }, reason: 'nothing arrived on Signal or Telegram, so neither is waiting');
+    expect(
+      counts,
+      {const InboxNetwork(ChatNetwork.whatsapp): 2},
+      reason: 'nothing arrived on Signal or Telegram, so neither is waiting',
+    );
   });
 
   test('a merged chat waiting on two legs counts both, separately', () {

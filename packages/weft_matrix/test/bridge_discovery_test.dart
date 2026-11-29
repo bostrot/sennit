@@ -247,9 +247,11 @@ void main() {
     );
 
     test('finds a bridge no room mentions', () async {
-      expect((await probe({'@discordbot:example.org'})).map((b) => b.network), [
-        ChatNetwork.discord,
-      ], reason: 'a bridge you have never messaged leaves no room behind');
+      expect(
+        (await probe({'@discordbot:example.org'})).map((b) => b.network),
+        [ChatNetwork.discord],
+        reason: 'a bridge you have never messaged leaves no room behind',
+      );
     });
 
     test('names the bot, so the row can offer a sign-in', () async {
