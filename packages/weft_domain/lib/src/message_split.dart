@@ -17,6 +17,8 @@ int? textLimitFor(ChatNetwork network) => switch (network) {
   ChatNetwork.twitter => 10000,
   ChatNetwork.googlechat => 4096,
   ChatNetwork.mattermost => 16383,
+  // mautrix-kleinanzeigen's cap; the website documents none.
+  ChatNetwork.kleinanzeigen => 4000,
   ChatNetwork.messenger => 20000,
   ChatNetwork.linkedin => 8000,
   ChatNetwork.slack => 40000,

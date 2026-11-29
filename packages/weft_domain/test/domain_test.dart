@@ -191,6 +191,22 @@ void main() {
       }
     });
 
+    test('Kleinanzeigen by its network id and repository', () {
+      for (final raw in [
+        'kleinanzeigen',
+        'mautrix-kleinanzeigen',
+        'github.com/bostrot/mautrix-kleinanzeigen',
+        'ebay-kleinanzeigen',
+      ]) {
+        expect(
+          ChatNetwork.fromBridgeProtocol(raw),
+          ChatNetwork.kleinanzeigen,
+          reason: raw,
+        );
+      }
+      expect(textLimitFor(ChatNetwork.kleinanzeigen), 4000);
+    });
+
     test('unknown protocols still surface rather than throwing', () {
       expect(
         ChatNetwork.fromBridgeProtocol('fancynewapp'),

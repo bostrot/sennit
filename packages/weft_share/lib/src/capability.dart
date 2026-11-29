@@ -161,6 +161,13 @@ class NetworkShareCapabilities {
       kinds: {MessageKind.image},
       maxAttachmentBytes: 1024 * 1024,
     ),
+    // Kleinanzeigen chats carry pictures only (the bridge sends them as
+    // JPEG).
+    ChatNetwork.kleinanzeigen: NetworkShareCapability(
+      network: ChatNetwork.kleinanzeigen,
+      kinds: {MessageKind.image},
+      maxAttachmentBytes: 20 * 1024 * 1024,
+    ),
     // MMS. No documents, and a payload ceiling set by the carrier rather than
     // by anyone the user can appeal to.
     ChatNetwork.sms: NetworkShareCapability(
