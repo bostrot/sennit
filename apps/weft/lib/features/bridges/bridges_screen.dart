@@ -87,10 +87,12 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   /// Bridges whose bot exists on the homeserver but shares no room yet.
   List<DetectedBridge> _probed = const [];
 
-  /// Provisioning APIs the homeserver publishes, by network.
-  Map<ChatNetwork, Uri> _endpoints = const {};
+  /// Provisioning APIs the homeserver publishes, by [DetectedBridge.key],
+  /// with the bridge each one is for.
+  Map<String, ({DetectedBridge found, Uri url})> _endpoints = const {};
 
-  final Map<ChatNetwork, _NetworkStatus> _status = {};
+  /// By [DetectedBridge.key].
+  final Map<String, _NetworkStatus> _status = {};
 
   @override
   void initState() {
@@ -110,11 +112,9 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       if (ref.read(matrixSessionProvider).isInitialized) {
         ref.listenManual(chatsProvider, (_, _) {
           if (!mounted) return;
-          final before = _networks.map((found) => found.network).toSet();
+          final before = _networks.map((found) => found.key).toSet();
           _detect();
-          final added = _networks.where(
-            (found) => !before.contains(found.network),
-          );
+          final added = _networks.where((found) => !before.contains(found.key));
           if (added.isEmpty) return;
           setState(() {});
           for (final found in added) {
@@ -133,10 +133,10 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     // The room scan is authoritative — it knows the room counts — so anything
     // it found keeps its entry and the probe's guess for that network is
     // dropped.
-    final known = fromRooms.map((bridge) => bridge.network).toSet();
+    final known = fromRooms.map((bridge) => bridge.key).toSet();
     _detected = [
       ...fromRooms,
-      ..._probed.where((bridge) => !known.contains(bridge.network)),
+      ..._probed.where((bridge) => !known.contains(bridge.key)),
     ];
   }
 
@@ -144,17 +144,38 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   /// publishes an API for, minus what a hand-added bridge already covers.
   List<DetectedBridge> get _networks {
     final configured = _bridges.map((b) => b.networkId).toSet();
+    // A hand-added bridge Sennit has no network for is stored as `unknown`,
+    // which says nothing about which of those bridges it is.
+    bool covered(DetectedBridge bridge) =>
+        bridge.network != ChatNetwork.unknown &&
+        configured.contains(bridge.network.id);
     final found = [
       for (final bridge in _detected)
-        if (!configured.contains(bridge.network.id)) bridge,
+        if (!covered(bridge)) bridge,
     ];
-    final listed = found.map((bridge) => bridge.network).toSet();
+    final listed = found.map((bridge) => bridge.key).toSet();
     return [
       ...found,
-      for (final network in _endpoints.keys)
-        if (!listed.contains(network) && !configured.contains(network.id))
-          DetectedBridge(network: network),
+      for (final endpoint in _endpoints.values)
+        if (!listed.contains(endpoint.found.key) && !covered(endpoint.found))
+          endpoint.found,
     ];
+  }
+
+  /// [found]'s bridge as the inbox shows it, picture ready to fetch, when
+  /// Sennit has no network for it.
+  BridgeIdentity? _bridgeOf(DetectedBridge found) {
+    final bridge = found.bridge;
+    if (bridge == null) return null;
+    try {
+      for (final entry in ref.read(availableNetworksProvider)) {
+        if (entry.bridge?.id == bridge.id) return entry.bridge;
+      }
+    } on Object {
+      // No chats to look in (a widget test, the demo); the name will do.
+    }
+    // The state event's picture is an `mxc://` URI, which nothing can fetch.
+    return BridgeIdentity(id: bridge.id, name: bridge.name);
   }
 
   /// Finds every bridge the server runs, then asks each how it is doing.
@@ -171,12 +192,23 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     setState(() {
       _endpoints = {
         for (final MapEntry(:key, :value) in found.entries)
-          ChatNetwork.fromBridgeProtocol(key): value,
+          if (_endpointBridge(key) case final bridge?)
+            bridge.key: (found: bridge, url: value),
       };
       _probed = bots;
       _detect();
     });
     await Future.wait(_networks.map(_check));
+  }
+
+  /// The bridge a well-known key names: a network Sennit knows, or one
+  /// under its own name.
+  static DetectedBridge? _endpointBridge(String key) {
+    final network = ChatNetwork.fromBridgeProtocol(key);
+    if (network != ChatNetwork.unknown) return DetectedBridge(network: network);
+    final bridge = BridgeIdentity.fromProtocol(key);
+    if (bridge == null) return null;
+    return DetectedBridge(network: network, bridge: bridge);
   }
 
   Future<List<DetectedBridge>> _probeBots() async {
@@ -207,7 +239,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       return ref.read(bridgeBackendFactoryProvider)(
         found.network,
         botUserId: found.botUserId,
-        provisioningUrl: _endpoints[found.network],
+        provisioningUrl: _endpoints[found.key]?.url,
       );
     } on Object {
       return null;
@@ -218,9 +250,9 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   Future<void> _check(DetectedBridge found) async {
     final backend = _backendFor(found);
     if (backend == null) return;
-    final previous = _status[found.network];
+    final previous = _status[found.key];
     setState(() {
-      _status[found.network] = (
+      _status[found.key] = (
         whoami: previous?.whoami,
         error: null,
         checking: true,
@@ -235,13 +267,13 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       backend.dispose();
     }
     if (!mounted) return;
-    setState(() => _status[found.network] = result);
+    setState(() => _status[found.key] = result);
     // A check finishing is a spinner giving way to a sentence, in a row that
     // may be well off screen — and this screen exists to answer "is it
     // working?", so the answer is said out loud.
     announce(
       context,
-      '${found.network.label}: ${_statusLine(context.l10n, found, result)}',
+      '${found.label}: ${_statusLine(context.l10n, found, result)}',
     );
   }
 
@@ -249,13 +281,13 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   Future<void> _connect(DetectedBridge found, {String? reloginId}) async {
     final backend = _backendFor(found);
     if (backend == null) return;
-    final botUserId =
-        found.botUserId ?? _status[found.network]?.whoami?.botUserId;
+    final botUserId = found.botUserId ?? _status[found.key]?.whoami?.botUserId;
     final connected = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
         builder: (flowContext) => BridgeLoginFlowScreen(
           client: backend,
           network: found.network,
+          bridgeLabel: found.bridge?.name,
           reloginId: reloginId,
           onUseAdminRoom: botUserId == null
               ? null
@@ -275,7 +307,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   }
 
   Future<void> _disconnect(DetectedBridge found, BridgeLogin login) async {
-    if (!await _confirmDisconnect(found.network.label, login.label)) return;
+    if (!await _confirmDisconnect(found.label, login.label)) return;
     final backend = _backendFor(found);
     if (backend == null) return;
     try {
@@ -284,7 +316,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       if (mounted) {
         showWeftMessage(
           context,
-          context.l10n.bridgesDisconnectFailed(found.network.label),
+          context.l10n.bridgesDisconnectFailed(found.label),
         );
       }
     } finally {
@@ -604,10 +636,12 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
                         for (final found in networks)
                           _NetworkRow(
                             found: found,
-                            status: _status[found.network],
+                            bridge: _bridgeOf(found),
+                            imageHeaders: ref.watch(mediaHeadersProvider),
+                            status: _status[found.key],
                             canConnect:
                                 found.botUserId != null ||
-                                _endpoints.containsKey(found.network),
+                                _endpoints.containsKey(found.key),
                             onConnect: () => _connect(found),
                             onReconnect: (login) =>
                                 _connect(found, reloginId: login.id),
@@ -842,10 +876,16 @@ class _NetworkRow extends StatelessWidget {
     required this.onRetry,
     required this.onAddUrl,
     this.onOpenChat,
+    this.bridge,
+    this.imageHeaders,
   });
 
   final DetectedBridge found;
   final _NetworkStatus? status;
+
+  /// [found]'s bridge with its picture, when Sennit has no network for it.
+  final BridgeIdentity? bridge;
+  final Map<String, String>? imageHeaders;
 
   /// Whether there is any way in at all: a bot to talk to or an API.
   final bool canConnect;
@@ -859,7 +899,7 @@ class _NetworkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final name = found.network.label;
+    final name = found.label;
     final logins = status?.whoami?.logins ?? const <BridgeLogin>[];
     final broken = logins.where((l) => l.state.needsAttention).firstOrNull;
     final checking = status?.checking ?? false;
@@ -933,7 +973,13 @@ class _NetworkRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          NetworkGlyph(network: found.network, size: 28, semanticsLabel: ''),
+          NetworkGlyph(
+            network: found.network,
+            bridge: bridge,
+            imageHeaders: imageHeaders,
+            size: 28,
+            semanticsLabel: '',
+          ),
           const SizedBox(width: WeftSpace.md),
           Expanded(
             child: MergeSemantics(

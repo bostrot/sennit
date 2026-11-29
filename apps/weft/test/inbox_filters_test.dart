@@ -160,7 +160,9 @@ void main() {
       container.read(showArchivedProvider.notifier).toggle();
       expect(visible(), unorderedEquals(['!wa-old', '!signal-old']));
 
-      container.read(networkFilterProvider.notifier).toggle(ChatNetwork.signal);
+      container
+          .read(networkFilterProvider.notifier)
+          .toggle(const InboxNetwork(ChatNetwork.signal));
       expect(visible(), ['!signal-old']);
     });
   });

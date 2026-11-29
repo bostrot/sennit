@@ -41,7 +41,7 @@ void main() {
       ),
     ]);
 
-    expect(counts, {ChatNetwork.whatsapp: 3});
+    expect(counts, {const InboxNetwork(ChatNetwork.whatsapp): 3});
   });
 
   test('a merged chat counts only the legs that are waiting', () {
@@ -61,7 +61,7 @@ void main() {
 
     expect(
       counts,
-      {ChatNetwork.whatsapp: 2},
+      {const InboxNetwork(ChatNetwork.whatsapp): 2},
       reason: 'nothing arrived on Signal or Telegram, so neither is waiting',
     );
   });
@@ -81,7 +81,10 @@ void main() {
       ),
     ]);
 
-    expect(counts, {ChatNetwork.whatsapp: 2, ChatNetwork.signal: 1});
+    expect(counts, {
+      const InboxNetwork(ChatNetwork.whatsapp): 2,
+      const InboxNetwork(ChatNetwork.signal): 1,
+    });
   });
 
   test('a read conversation counts nowhere', () {
@@ -115,7 +118,7 @@ void main() {
       ),
     ]);
 
-    expect(counts, {ChatNetwork.whatsapp: 7});
+    expect(counts, {const InboxNetwork(ChatNetwork.whatsapp): 7});
   });
 
   test('a chat whose legs say nothing still lands somewhere', () {
@@ -132,6 +135,31 @@ void main() {
       ),
     ]);
 
-    expect(counts, {ChatNetwork.signal: 4});
+    expect(counts, {const InboxNetwork(ChatNetwork.signal): 4});
+  });
+
+  test('a bridge Sennit has no network for counts under its own name', () {
+    const kleinanzeigen = BridgeIdentity(id: 'kleinanzeigen', name: 'Ka');
+    const other = BridgeIdentity(id: 'fancynewapp', name: 'Fancy');
+    ChatSource bridged(BridgeIdentity bridge, int unread) => ChatSource(
+      roomId: '!r-${bridge.id}:example.org',
+      network: ChatNetwork.unknown,
+      bridge: bridge,
+      unread: unread,
+    );
+    final counts = unreadByNetwork([
+      Chat(
+        id: 'a',
+        title: 'Anna',
+        sources: [bridged(kleinanzeigen, 2)],
+        unreadCount: 2,
+      ),
+      Chat(id: 'b', title: 'Ben', sources: [bridged(other, 1)], unreadCount: 1),
+    ]);
+
+    expect(counts, {
+      const InboxNetwork.bridge(kleinanzeigen): 2,
+      const InboxNetwork.bridge(other): 1,
+    });
   });
 }

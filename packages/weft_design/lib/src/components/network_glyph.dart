@@ -4,12 +4,17 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../theme.dart';
 import '../tokens.dart';
+import 'brand_marks.dart';
+import 'weft_avatar.dart' show weftAvatarImage;
 
 /// A network's mark: a rounded-square chip carrying its logo.
 ///
 /// Logos come from Simple Icons, whose glyphs are CC0, so the rail is scannable
 /// at a glance without vendoring anyone's trademarked art files. A network with
 /// no icon in the set falls back to a lettermark rather than a blank chip.
+///
+/// A [bridge] Weft has no network for shows the bridge's own picture, or a
+/// generic bridge glyph when it has none, under the bridge's own name.
 class NetworkGlyph extends StatelessWidget {
   const NetworkGlyph({
     super.key,
@@ -18,9 +23,35 @@ class NetworkGlyph extends StatelessWidget {
     this.selected = false,
     this.showLabel = false,
     this.semanticsLabel,
+    this.bridge,
+    this.imageHeaders,
   });
 
+  /// From one rail entry: its network, or the bridge it stands for.
+  NetworkGlyph.entry(
+    InboxNetwork entry, {
+    Key? key,
+    double size = 24,
+    bool selected = false,
+    String? semanticsLabel,
+    Map<String, String>? imageHeaders,
+  }) : this(
+         key: key,
+         network: entry.network,
+         bridge: entry.bridge,
+         size: size,
+         selected: selected,
+         semanticsLabel: semanticsLabel,
+         imageHeaders: imageHeaders,
+       );
+
   final ChatNetwork network;
+
+  /// The bridge this chip stands for when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// Sent with the request for [bridge]'s picture.
+  final Map<String, String>? imageHeaders;
   final double size;
   final bool selected;
   final bool showLabel;
@@ -41,6 +72,8 @@ class NetworkGlyph extends StatelessWidget {
     // layer, which computed it against both ends of the gradient below.
     final ink = palette.networkInk;
     final radius = size * 0.32;
+    final label = bridge?.name ?? network.label;
+    final avatar = bridge?.avatarUrl;
 
     final chip = AnimatedContainer(
       duration: context.motion.fast,
@@ -57,7 +90,22 @@ class NetworkGlyph extends StatelessWidget {
         boxShadow: selected ? WeftShadow.glow(color) : null,
       ),
       alignment: Alignment.center,
-      child: _brandIcon == null
+      clipBehavior: avatar == null ? Clip.none : Clip.antiAlias,
+      child: avatar != null
+          // The bridge's own picture fills the chip; the generic glyph shows
+          // while it loads and stays if it never does.
+          ? Image(
+              image: weftAvatarImage(avatar, headers: imageHeaders),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              frameBuilder: (context, child, frame, sync) =>
+                  frame == null && !sync ? _genericBridge(ink) : child,
+              errorBuilder: (context, error, stack) => _genericBridge(ink),
+            )
+          : network == ChatNetwork.kleinanzeigen
+          ? KleinanzeigenMark(size: size * 0.58, color: ink)
+          : _brandIcon == null
           // A lettermark is a logo standing in for a logo, sized from the chip
           // that holds it — so like the avatar's initials it opts out of text
           // scaling rather than overflowing a container that cannot grow. The
@@ -85,14 +133,14 @@ class NetworkGlyph extends StatelessWidget {
     // nothing in the app passes.
     if (!showLabel) {
       return Semantics(
-        label: semanticsLabel ?? network.label,
+        label: semanticsLabel ?? label,
         excludeSemantics: true,
         child: chip,
       );
     }
 
     return Semantics(
-      label: semanticsLabel ?? network.label,
+      label: semanticsLabel ?? label,
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -100,7 +148,7 @@ class NetworkGlyph extends StatelessWidget {
           chip,
           const SizedBox(height: WeftSpace.xs),
           Text(
-            network.label,
+            label,
             style: context.text.labelSmall,
             overflow: TextOverflow.ellipsis,
           ),
@@ -108,6 +156,9 @@ class NetworkGlyph extends StatelessWidget {
       ),
     );
   }
+
+  Widget _genericBridge(Color ink) =>
+      Icon(_brandIcon, size: size * 0.58, color: ink);
 
   /// The brand glyph, or null when Simple Icons has none for this network.
   IconData? get _brandIcon => switch (network) {
@@ -124,14 +175,17 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.bluesky => SimpleIcons.bluesky,
     ChatNetwork.matrix => SimpleIcons.matrix,
     ChatNetwork.mattermost => SimpleIcons.mattermost,
+    // A bridge Weft has no network for: generic, since the bridge could be
+    // anything, and a bridge rather than a question mark, since it is one.
+    ChatNetwork.unknown => Icons.hub_rounded,
     // Slack and LinkedIn asked to be removed from Simple Icons over trademark
-    // policy, so those keep their lettermark; Kleinanzeigen has no glyph there.
+    // policy, so those keep their lettermark. Kleinanzeigen has no glyph there
+    // either and draws its own, see [KleinanzeigenMark].
     ChatNetwork.slack ||
     ChatNetwork.kleinanzeigen ||
     ChatNetwork.linkedin ||
     ChatNetwork.sms ||
-    ChatNetwork.email ||
-    ChatNetwork.unknown => null,
+    ChatNetwork.email => null,
   };
 
   /// Single letters read best at rail size, but several networks share a first

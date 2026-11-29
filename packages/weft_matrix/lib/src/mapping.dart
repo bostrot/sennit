@@ -39,22 +39,62 @@ ChatNetwork networkFromBridgeStateContent(Map<String, Object?>? content) {
   return ChatNetwork.unknown;
 }
 
+/// The bridge an `m.bridge` state event's content announces, when Weft has no
+/// [ChatNetwork] for it — null when it has one, or the event names nothing.
+///
+/// Its name and picture are the bridge's own (`protocol.displayname`,
+/// `protocol.avatar_url`); [avatarUrl] is the raw `mxc://` URI, for the
+/// caller to turn into something fetchable.
+BridgeIdentity? unknownBridgeFromStateContent(Map<String, Object?>? content) {
+  if (content == null) return null;
+  if (networkFromBridgeStateContent(content) != ChatNetwork.unknown) {
+    return null;
+  }
+  final protocol = content['protocol'];
+  final bridgebot = content['bridgebot'];
+  return switch (protocol) {
+    final String id => BridgeIdentity.fromProtocol(id),
+    final Map<Object?, Object?> p => BridgeIdentity.fromProtocol(
+      p['id'] as String? ?? p['displayname'] as String?,
+      displayName: p['displayname'] as String?,
+      avatarUrl: p['avatar_url'] as String?,
+    ),
+    _ when bridgebot is String => BridgeIdentity.fromProtocol(
+      _botLocalpart(bridgebot),
+    ),
+    _ => null,
+  };
+}
+
+/// The bridge Weft has no network for that stamped [room], if one did.
+BridgeIdentity? unknownBridgeOf(sdk.Room room) {
+  for (final type in bridgeStateEventTypes) {
+    for (final event in room.states[type]?.values ?? const <sdk.Event>[]) {
+      final bridge = unknownBridgeFromStateContent(event.content);
+      if (bridge != null) return bridge;
+    }
+  }
+  return null;
+}
+
 /// Resolves the network from a bridge *bot* id, e.g. `@whatsappbot:example.org`.
 ///
 /// Distinct from [networkFromUserId]: a bridgebot localpart usually has no
 /// underscore to split on, and instead carries a `bot` suffix. Returns
 /// [ChatNetwork.unknown] rather than defaulting to Matrix, because a caller
 /// asking about a bridgebot wants to know when the answer is "no idea".
-ChatNetwork networkFromBridgeBotId(String userId) {
+ChatNetwork networkFromBridgeBotId(String userId) =>
+    ChatNetwork.fromBridgeProtocol(_botLocalpart(userId));
+
+/// The part of a bridge bot's id that names its network.
+String _botLocalpart(String userId) {
   var localpart = userId.startsWith('@') ? userId.substring(1) : userId;
   final colon = localpart.indexOf(':');
   if (colon >= 0) localpart = localpart.substring(0, colon);
   if (localpart.startsWith('_')) localpart = localpart.substring(1);
 
   // `whatsappbot`, `whatsapp_bot` and `whatsapp` all name the same bridge.
-  localpart = localpart.replaceFirst(RegExp(r'[-_]?bot$'), '');
-
-  return ChatNetwork.fromBridgeProtocol(localpart);
+  return localpart.replaceFirst(RegExp(r'[-_]?bot$'), '');
 }
 
 /// The network [userId] bridges, if that account is a bridge bot at all.
@@ -117,8 +157,9 @@ ChatNetwork networkFromUserId(String userId) {
 
 /// Determines which network a room belongs to.
 ///
-/// Room state first, then the ghost-localpart heuristic across the room's
-/// members, then Matrix as the honest default.
+/// Room state first — [ChatNetwork.unknown] for a bridge Weft has no network
+/// for, see [unknownBridgeOf] — then the ghost-localpart heuristic across the
+/// room's members, then Matrix as the honest default.
 ChatNetwork networkForRoom(sdk.Room room) {
   for (final type in bridgeStateEventTypes) {
     final states = room.states[type];
@@ -128,6 +169,10 @@ ChatNetwork networkForRoom(sdk.Room room) {
       if (network != ChatNetwork.unknown) return network;
     }
   }
+
+  // A bridge Weft has no network for is still a bridge: its rooms are its
+  // own, not Matrix chats, and the inbox gives them its name.
+  if (unknownBridgeOf(room) != null) return ChatNetwork.unknown;
 
   // Who *created* the room outranks who is in it: a bridge portal is created
   // by the bridge bot, while a Matrix-native room a bridge merely relays
