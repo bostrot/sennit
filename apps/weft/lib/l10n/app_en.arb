@@ -2059,6 +2059,15 @@
   "@mediaShareFailed": {
     "description": "Toast shown when handing an attachment to the system share sheet failed."
   },
+  "mediaOpenInWindow": "Open in new window",
+  "@mediaOpenInWindow": {
+    "description": "Desktop only. Action on a photo, video or PDF, and a button in the media viewer, that opens it in a separate window beside the chat. Shown in a context menu and as a tooltip.",
+    "maxLength": 40
+  },
+  "mediaWindowFailed": "Could not open a new window.",
+  "@mediaWindowFailed": {
+    "description": "Desktop only. Toast shown when a photo, video or PDF could not be opened in a separate window."
+  },
   "mediaDownloadingLabel": "Downloading this attachment",
   "@mediaDownloadingLabel": {
     "description": "Screen-reader-only live label for the spinner in the media viewer's app bar. It is the only sign that Save is waiting on a download rather than ignoring the tap."

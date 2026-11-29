@@ -52,6 +52,7 @@ import '../../services/ai/quick_messages.dart';
 import '../../services/analytics/usage_stats.dart' show AiUsage;
 import '../../services/attachments/attachment_picker.dart';
 import '../../services/billing/entitlements.dart';
+import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/send_attachments.dart';
 import '../../services/audio/voice_player.dart';
 import '../../services/audio/voice_recorder.dart';
@@ -400,6 +401,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// conversation is no longer on screen, and cannot read a provider to do it.
   late final OpenChats _openChats;
 
+  /// Read in [initState] for the same reason: [dispose] closes the media
+  /// windows this chat opened, and `ref` is gone by then.
+  late final MediaWindows _mediaWindows;
+
   /// The chat this view has reported as on screen, if any.
   String? _onScreenChatId;
 
@@ -418,6 +423,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void initState() {
     super.initState();
     _openChats = ref.read(openChatsProvider);
+    _mediaWindows = ref.read(mediaWindowsProvider);
     _composerHandle = ref.read(composerHandleProvider)
       ..register(this, _composerFocus);
     _latestHandle = ref.read(latestMessageHandleProvider);
@@ -691,6 +697,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _latestHandle.release(this);
     _prefill.removeListener(_takePrefill);
     _reportOnScreen(null);
+    // The photos and documents this chat lifted into windows of their own go
+    // with it: they were opened to be looked at beside it.
+    unawaited(_mediaWindows.closeFor(this));
     // A conversation left before it arrived.
     _stopWaitingForChat();
     _saveDraft(leaving: true);
@@ -1652,6 +1661,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // the foreground clears its selection — so by the time Copy is chosen
     // there is nothing left to read, and the whole bubble went out instead.
     final selected = _selection?.plainText.trim() ?? '';
+    final canOpenInWindow =
+        ref.read(mediaWindowsProvider).supported && opensInWindow(message);
     final choice = context.hasPointer && at != null
         ? await showDesktopMessageMenu(
             context,
@@ -1667,6 +1678,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             isSaved: ref
                 .read(savedMessageIdsProvider)
                 .contains(message.eventId),
+            canOpenInWindow: canOpenInWindow,
           )
         : await showMessageActionsSheet(
             context,
@@ -1684,6 +1696,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             isSaved: ref
                 .read(savedMessageIdsProvider)
                 .contains(message.eventId),
+            canOpenInWindow: canOpenInWindow,
           );
     if (choice == null || !mounted) return;
 
@@ -1747,6 +1760,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
         await _markUnreadFrom(message);
       case MessageAction.sendToHomeAssistant:
         await _sendToHomeAssistant(message);
+      case MessageAction.openInWindow:
+        if (mounted) await openMediaWindow(context, ref, message, owner: this);
     }
   }
 
@@ -3434,6 +3449,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         context,
         items: index < 0 ? [message] : gallery,
         initialIndex: index < 0 ? 0 : index,
+        windowOwner: this,
       ),
     );
   }

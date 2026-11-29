@@ -41,11 +41,12 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1164 | `'${index + 1}'` | a step number, the same in every language. |
 | `apps/weft/lib/features/chat/emoji_autocomplete.dart` | 394 | `':${suggestion.name}:'` | an emoji shortcode, the same name in every language, as Slack and GitHub use it. |
 | `apps/weft/lib/features/chat/media_gallery.dart` | 317 | `'+${widget.more}'` | a count, the same in every language this app ships; its screen-reader label is translated. |
+| `apps/weft/lib/features/chat/media_window.dart` | 65 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 104 | `'$title · $count'` | an interpolation of a room name and a count already formatted. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 176 | `'$count'` | a bare number, not a sentence. |
 | `apps/weft/lib/features/search/search_screen.dart` | 599 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
 | `apps/weft/lib/features/settings/endpoints_screen.dart` | 65 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 304 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 291 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
-| `apps/weft/lib/main.dart` | 794 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/main.dart` | 802 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 71 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |

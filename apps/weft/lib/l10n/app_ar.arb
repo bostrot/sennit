@@ -351,6 +351,8 @@
   "mediaSavedTo": "حُفظ في {path}",
   "mediaSaveFailed": "تعذر حفظ هذا الملف.",
   "mediaShareFailed": "تعذرت مشاركة هذا الملف.",
+  "mediaOpenInWindow": "فتح في نافذة جديدة",
+  "mediaWindowFailed": "تعذر فتح نافذة جديدة.",
   "mediaDownloadingLabel": "جارٍ تنزيل هذا المرفق",
   "commonSave": "حفظ",
   "commonShare": "مشاركة",

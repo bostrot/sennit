@@ -5,6 +5,10 @@
 #include <gdk/gdkx.h>
 #endif
 
+#include <desktop_multi_window/desktop_multi_window_plugin.h>
+#include <file_selector_linux/file_selector_plugin.h>
+#include <window_manager/window_manager_plugin.h>
+
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
@@ -74,6 +78,26 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  // A media window (a photo, video or PDF opened beside the chat) is a second
+  // engine, and gets only the plugins its viewer uses rather than every one
+  // the app does.
+  desktop_multi_window_plugin_set_window_created_callback(
+      [](FlPluginRegistry* registry) {
+        g_autoptr(FlPluginRegistrar) file_selector_registrar =
+            fl_plugin_registry_get_registrar_for_plugin(registry,
+                                                        "FileSelectorPlugin");
+        file_selector_plugin_register_with_registrar(file_selector_registrar);
+        g_autoptr(FlPluginRegistrar) window_manager_registrar =
+            fl_plugin_registry_get_registrar_for_plugin(registry,
+                                                        "WindowManagerPlugin");
+        window_manager_plugin_register_with_registrar(window_manager_registrar);
+      });
+
+  // Media windows belong to the application too, and would keep it running
+  // after the main window closed; they go with it instead.
+  g_signal_connect_swapped(window, "destroy", G_CALLBACK(g_application_quit),
+                           application);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

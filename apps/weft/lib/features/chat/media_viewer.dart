@@ -23,6 +23,7 @@ import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../services/attachments/media_exporter.dart';
 import '../../services/attachments/media_store.dart';
+import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/video_surface.dart';
 import 'attachment_bubble.dart';
 
@@ -49,6 +50,66 @@ List<WeftMessage> viewableMedia(List<WeftMessage> messages) => [
       message,
 ];
 
+/// Whether the viewer reads [message] as a PDF, before or after it is staged.
+bool looksLikePdf(WeftMessage message, {File? file}) =>
+    message.body.toLowerCase().endsWith('.pdf') ||
+    message.mediaMimeType == 'application/pdf' ||
+    (file != null && stagedMimeType(file) == 'application/pdf');
+
+/// Whether [message] can be lifted out into a window of its own: what the
+/// viewer can draw — a photo, a video, a sticker, a PDF — and nothing it can
+/// only name.
+bool opensInWindow(WeftMessage message) =>
+    !message.redacted &&
+    rendersAsAttachment(message) &&
+    (kViewableMediaKinds.contains(message.kind) || looksLikePdf(message));
+
+/// What a media window is handed for [message], staged at [file].
+MediaWindowRequest mediaWindowRequest(
+  AppL10n l10n,
+  WeftMessage message,
+  File file,
+) {
+  final mimeType = stagedMimeType(file);
+  return MediaWindowRequest(
+    path: file.path,
+    kind: message.kind,
+    fileName: attachmentFileName(message, mimeType: mimeType),
+    sender: message.isOwn ? l10n.commonYou : message.senderName,
+    timestamp: message.timestamp,
+    mimeType: mimeType,
+    caption: attachmentCaption(message),
+  );
+}
+
+/// Opens [message] in a desktop window of its own, beside the chat.
+///
+/// Staged first, through the same store the viewer uses, so the window opens
+/// the file the cache already holds. [owner] is whatever closes it again —
+/// the conversation's screen.
+Future<void> openMediaWindow(
+  BuildContext context,
+  WidgetRef ref,
+  WeftMessage message, {
+  Object? owner,
+}) async {
+  final l10n = context.l10n;
+  // Read before the download: the chat may close while it runs.
+  final store = ref.read(mediaFileStoreProvider);
+  final repository = ref.read(chatRepositoryProvider);
+  final windows = ref.read(mediaWindowsProvider);
+  try {
+    final file = await store.stage(message, repository: repository);
+    if (!context.mounted) return;
+    await windows.open(mediaWindowRequest(l10n, message, file), owner: owner);
+  } on MediaUnavailableException catch (e) {
+    if (context.mounted) showWeftMessage(context, e.message);
+  } on Object catch (error) {
+    debugPrint('weft: media window for ${message.eventId} failed: $error');
+    if (context.mounted) showWeftMessage(context, l10n.mediaWindowFailed);
+  }
+}
+
 /// Opens [items] full screen, starting at [initialIndex].
 ///
 /// A [PageRouteBuilder] with an opaque black background rather than a
@@ -58,6 +119,7 @@ Future<void> openMediaViewer(
   BuildContext context, {
   required List<WeftMessage> items,
   required int initialIndex,
+  Object? windowOwner,
 }) {
   if (items.isEmpty) return Future<void>.value();
   return Navigator.of(context).push(
@@ -66,8 +128,11 @@ Future<void> openMediaViewer(
       barrierColor: Colors.black,
       transitionDuration: WeftMotion.normal,
       reverseTransitionDuration: WeftMotion.normal,
-      pageBuilder: (_, _, _) =>
-          MediaViewer(items: items, initialIndex: initialIndex),
+      pageBuilder: (_, _, _) => MediaViewer(
+        items: items,
+        initialIndex: initialIndex,
+        windowOwner: windowOwner,
+      ),
       transitionsBuilder: (_, animation, _, child) =>
           FadeTransition(opacity: animation, child: child),
     ),
@@ -80,10 +145,14 @@ class MediaViewer extends ConsumerStatefulWidget {
     super.key,
     required this.items,
     required this.initialIndex,
+    this.windowOwner,
   });
 
   final List<WeftMessage> items;
   final int initialIndex;
+
+  /// What closes a window opened from here; see [MediaWindows.open].
+  final Object? windowOwner;
 
   @override
   ConsumerState<MediaViewer> createState() => _MediaViewerState();
@@ -221,6 +290,28 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     }
   }
 
+  /// Moves the current item into a window of its own and gets out of the
+  /// way: the point of the window is the chat behind this screen.
+  Future<void> _openInWindow() async {
+    final l10n = context.l10n;
+    final message = _current;
+    final file = await _stage(message);
+    if (file == null || !mounted) return;
+    final navigator = Navigator.of(context);
+    try {
+      await ref
+          .read(mediaWindowsProvider)
+          .open(
+            mediaWindowRequest(l10n, message, file),
+            owner: widget.windowOwner,
+          );
+      if (mounted) navigator.pop();
+    } on Object catch (error) {
+      debugPrint('weft: media window for ${message.eventId} failed: $error');
+      _report(l10n.mediaWindowFailed);
+    }
+  }
+
   void _report(String message) {
     if (!mounted) return;
     // Save and Share report themselves *only* here, and a bare `SnackBar` sets
@@ -235,6 +326,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     final message = _current;
     final caption = attachmentCaption(message);
     final exporter = ref.watch(mediaExporterProvider);
+    final windows = ref.watch(mediaWindowsProvider);
     final busy = _fetching.containsKey(message.eventId);
 
     return Scaffold(
@@ -265,6 +357,14 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
                   ),
                 ),
               ),
+            ),
+          if (windows.supported &&
+              opensInWindow(message) &&
+              !_failures.containsKey(message.eventId))
+            IconButton(
+              tooltip: context.l10n.mediaOpenInWindow,
+              icon: const Icon(Icons.open_in_new_rounded),
+              onPressed: _openInWindow,
             ),
           if (exporter.canSave)
             IconButton(
@@ -474,14 +574,15 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
     // page is the poster with the badge the bubble drew — the same picture, in
     // the same place, which is what the hero flight promised.
     if (message.kind == MessageKind.video && file != null) {
-      return ref.watch(videoSurfaceProvider)(context, file);
+      return StagedMediaView(
+        file: file,
+        kind: message.kind,
+        label: mediaLabel(context.l10n, message),
+      );
     }
 
     // A PDF gets read in place instead of a filename on a black screen.
-    final looksLikePdf =
-        message.body.toLowerCase().endsWith('.pdf') ||
-        (file != null && stagedMimeType(file) == 'application/pdf');
-    if (looksLikePdf) {
+    if (looksLikePdf(message, file: file)) {
       if (file == null) {
         return Center(
           child: Semantics(
@@ -490,9 +591,11 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
           ),
         );
       }
-      return PdfViewer.file(
-        file.path,
-        params: const PdfViewerParams(backgroundColor: Colors.black),
+      return StagedMediaView(
+        file: file,
+        kind: message.kind,
+        label: mediaLabel(context.l10n, message),
+        isPdf: true,
       );
     }
 
@@ -554,6 +657,51 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A staged attachment, drawn: a video plays, a PDF pages, a picture zooms.
+///
+/// The part of a viewer page that only needs the file, shared with the
+/// window a desktop opens an attachment in — the same controls in both, and
+/// the same decoder behind them.
+class StagedMediaView extends ConsumerWidget {
+  const StagedMediaView({
+    super.key,
+    required this.file,
+    required this.kind,
+    required this.label,
+    this.isPdf = false,
+  });
+
+  final File file;
+  final MessageKind kind;
+
+  /// What it is, for a screen reader; see [mediaLabel].
+  final String label;
+  final bool isPdf;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (kind == MessageKind.video) {
+      return ref.watch(videoSurfaceProvider)(context, file);
+    }
+    if (isPdf) {
+      return PdfViewer.file(
+        file.path,
+        params: const PdfViewerParams(backgroundColor: Colors.black),
+      );
+    }
+    return Semantics(
+      image: true,
+      container: true,
+      label: label,
+      child: InteractiveViewer(
+        minScale: 1,
+        maxScale: 5,
+        child: SizedBox.expand(child: Image.file(file, fit: BoxFit.contain)),
       ),
     );
   }

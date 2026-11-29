@@ -15,6 +15,11 @@ dependencies:
   # happened to be regenerated in.
   clock: ^1.1.2
   collection: ^1.19.0
+  # A photo, video or PDF in a window of its own on a desktop, beside the chat.
+  # Each window is a second Flutter engine that runs `main` with
+  # `multi_window` first in its arguments and builds only the viewer, so the
+  # main window's start is untouched. MIT, MixinNetwork.
+  desktop_multi_window: ^0.3.1
   file_selector: ^1.1.0
   # Push. Only ever touched behind `NotificationPlatform.supportsPush`, which is
   # Android and iOS — but a pub dependency has no per-platform form, and both of
@@ -115,6 +120,10 @@ dependencies:
   # The browser build's WebSocket and local storage, for Sennit Web. Already
   # in the lock through Flutter itself.
   web: ^1.1.1
+  # Titles and closes a media window from inside it. Already in the build
+  # through unifiedpush_linux, and per view on all three desktops, so each
+  # window's engine moves its own window. MIT.
+  window_manager: ^0.5.2
 
   whisper_ggml: ^2.6.0
   # llama.cpp for the AI features' "On this phone" provider: runs a GGUF

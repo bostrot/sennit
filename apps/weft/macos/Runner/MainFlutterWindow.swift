@@ -1,5 +1,10 @@
 import Cocoa
 import FlutterMacOS
+import desktop_multi_window
+import file_selector_macos
+import pdfium_flutter
+import video_player_avfoundation
+import window_manager
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -9,6 +14,18 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+
+    // A media window — a photo, video or PDF opened beside the chat — is a
+    // second engine, and gets only the plugins its viewer uses. Not
+    // `RegisterGeneratedPlugins`: notifications, push and the rest would each
+    // claim a process-wide delegate a second time, from a window that has no
+    // use for any of them.
+    FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
+      VideoPlayerPlugin.register(with: controller.registrar(forPlugin: "VideoPlayerPlugin"))
+      FileSelectorPlugin.register(with: controller.registrar(forPlugin: "FileSelectorPlugin"))
+      PDFiumFlutterPlugin.register(with: controller.registrar(forPlugin: "PDFiumFlutterPlugin"))
+      WindowManagerPlugin.register(with: controller.registrar(forPlugin: "WindowManagerPlugin"))
+    }
 
     // The companion surfaces' container, on the same `com.bostrot.weft/snapshot`
     // channel iOS and Android answer. macOS has WidgetKit — a Weft widget in
@@ -36,6 +53,17 @@ class MainFlutterWindow: NSWindow {
     configureWindowChrome(around: flutterViewController)
 
     super.awakeFromNib()
+  }
+
+  /// Takes the media windows with it. They were opened to sit beside the
+  /// chat, and with them still open the app would not quit on this window's
+  /// close the way it does without them.
+  override func close() {
+    for window in NSApp.windows
+    where window !== self && window.contentViewController is FlutterViewController {
+      window.close()
+    }
+    super.close()
   }
 
   /// Turns the stock Flutter window into a Mac window.
