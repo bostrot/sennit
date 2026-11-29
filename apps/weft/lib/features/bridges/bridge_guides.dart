@@ -174,6 +174,17 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
       'mm-login-cookie': LoginMethodKind.other,
     },
   ),
+  // The website's own login page handles captchas and second factors; the
+  // password flow can run into both, and a pasted cookie is for experts.
+  ChatNetwork.kleinanzeigen: NetworkLoginGuide(
+    order: ['browser', 'password', 'cookie'],
+    advanced: {'cookie'},
+    kinds: {
+      'browser': LoginMethodKind.browser,
+      'password': LoginMethodKind.password,
+      'cookie': LoginMethodKind.other,
+    },
+  ),
 };
 
 /// A flow's kind from its id, name and description, for flows no guide names.
