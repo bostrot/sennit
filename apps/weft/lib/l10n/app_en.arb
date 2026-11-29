@@ -9237,6 +9237,108 @@
   "@loginErrorInviteRejected": {
     "description": "Error banner on the create-account form when the server refuses the invite code."
   },
+  "loginErrorSignInFieldsMissing": "Enter your username and password.",
+  "@loginErrorSignInFieldsMissing": {
+    "description": "Error banner on the sign-in form when the username or the password is empty."
+  },
+  "loginErrorNoSuchUser": "There is no account {userId}. Check the username, or create an account.",
+  "@loginErrorNoSuchUser": {
+    "description": "Error banner on the sign-in form when the server has no account with that name. {userId} is the full Matrix ID that was tried, e.g. @joanne:matrix.aachen.dev.",
+    "placeholders": {
+      "userId": {
+        "type": "String",
+        "example": "@joanne:matrix.aachen.dev"
+      }
+    }
+  },
+  "loginErrorWrongPassword": "Wrong password for {userId}.",
+  "@loginErrorWrongPassword": {
+    "description": "Error banner on the sign-in form when the account exists but the password is wrong. {userId} is the full Matrix ID, e.g. @joanne:matrix.aachen.dev.",
+    "placeholders": {
+      "userId": {
+        "type": "String",
+        "example": "@joanne:matrix.aachen.dev"
+      }
+    }
+  },
+  "loginErrorWrongCredentials": "Wrong username or password.",
+  "@loginErrorWrongCredentials": {
+    "description": "Error banner on the sign-in form when the server refuses and does not say whether the username or the password was wrong."
+  },
+  "loginErrorEmailWrong": "Wrong e-mail address or password.",
+  "@loginErrorEmailWrong": {
+    "description": "Error banner on the sign-in form when an e-mail address was entered and the server refused it or the password."
+  },
+  "loginErrorUseUsername": "{server} doesn’t sign in with an e-mail address. Use your username instead, the name you picked when you created the account.",
+  "@loginErrorUseUsername": {
+    "description": "Error banner on the sign-in form when an e-mail address was entered but the server only signs in with a username. {server} is the server name, e.g. matrix.aachen.dev.",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "matrix.aachen.dev"
+      }
+    }
+  },
+  "loginErrorUseKnownUsername": "Sign in with your username ({username}), not your e-mail address.",
+  "@loginErrorUseKnownUsername": {
+    "description": "Error banner on the sign-in form when an e-mail address was entered, the server only takes a username, and this device remembers the username. {username} is the username, e.g. joanne.",
+    "placeholders": {
+      "username": {
+        "type": "String",
+        "example": "joanne"
+      }
+    }
+  },
+  "loginUseUsername": "Use {username}",
+  "@loginUseUsername": {
+    "description": "Button under the e-mail hint on the sign-in form: puts the remembered username into the username field. {username} is the username, e.g. joanne. Keep under ~30 chars.",
+    "placeholders": {
+      "username": {
+        "type": "String",
+        "example": "joanne"
+      }
+    }
+  },
+  "loginErrorDeactivated": "That account has been deactivated.",
+  "@loginErrorDeactivated": {
+    "description": "Error banner on the sign-in form when the account was deactivated."
+  },
+  "loginErrorRateLimited": "Too many attempts. Wait a moment and try again.",
+  "@loginErrorRateLimited": {
+    "description": "Error banner on the sign-in form when the server refuses because of too many attempts."
+  },
+  "loginErrorUnreachable": "Could not reach that server. Check the address and your connection.",
+  "@loginErrorUnreachable": {
+    "description": "Error banner on the sign-in form when the server cannot be reached."
+  },
+  "loginErrorServerAddress": "That does not look like a server address.",
+  "@loginErrorServerAddress": {
+    "description": "Error banner on the sign-in form when the server field does not contain something that looks like a server address."
+  },
+  "loginErrorUnknown": "Something went wrong. {details}",
+  "@loginErrorUnknown": {
+    "description": "Error banner on the sign-in form for an error without a friendlier text. {details} is the technical error, shown as is.",
+    "placeholders": {
+      "details": {
+        "type": "String",
+        "example": "M_UNKNOWN"
+      }
+    }
+  },
+  "loginForgotPassword": "Forgot password?",
+  "@loginForgotPassword": {
+    "description": "Text button under the password field on the sign-in form. Keep under ~24 chars."
+  },
+  "loginForgotPasswordBody": "{server} can’t send you a reset link. Ask whoever runs the server to set a new password for your account, then sign in with it.",
+  "@loginForgotPasswordBody": {
+    "description": "Dialog body after tapping \"Forgot password?\" on a server that cannot reset passwords by e-mail. {server} is the server name, e.g. matrix.aachen.dev.",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "matrix.aachen.dev"
+      }
+    }
+  },
   "tourWelcomeTitle": "Welcome to Sennit",
   "@tourWelcomeTitle": {
     "description": "Title of the first page of the feature walkthrough shown once after the first sign-in. 'Sennit' is the app name and is not translated."

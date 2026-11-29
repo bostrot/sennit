@@ -3,9 +3,11 @@ import 'package:flutter/services.dart' show TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 import '../../app/localisation.dart';
 
 import '../../app/session_providers.dart';
+import '../../app/stores.dart';
 import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
 import 'matrix_server_sheet.dart';
@@ -50,6 +52,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// A sign-in is open in the browser; the screen waits for it to come back.
   bool _inBrowser = false;
   String? _error;
+
+  /// The username this device signed in or up with before, offered under
+  /// the error when an e-mail address was tried on a server that takes none.
+  String? _suggestedUsername;
 
   @override
   void dispose() {
@@ -96,35 +102,55 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// lowercase, and a phone keyboard capitalises the first letter of a name.
   String get _newLocalpart => _username.text.trim().toLowerCase();
 
+  SettingsStore? get _settings {
+    try {
+      return ref.read(storesProvider).settings;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Whether [server], from a typed `@name:server`, is the one resolved.
+  bool _isResolvedServer(String server) {
+    final name = server.toLowerCase();
+    return name == _serverName.toLowerCase() ||
+        name == _discovery?.baseUrl.host.toLowerCase();
+  }
+
   Future<void> _resolveServer() async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final session = ref.read(matrixSessionProvider);
-      final discovery = await session.checkHomeserver(_homeserver.text);
-      final methods = await session.loginMethods();
-      // Asked now rather than on the way into the create form, so that form
-      // opens already knowing whether it has an invite-code field.
-      RegistrationOffer? offer;
-      try {
-        offer = await session.registrationOffer();
-      } on Exception {
-        offer = null;
-      }
-      if (!mounted) return;
-      setState(() {
-        _discovery = discovery;
-        _methods = methods;
-        _offer = offer;
-      });
+      await _lookUpServer();
     } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _error = _humanize(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Resolves the server field and asks it how it lets people in.
+  Future<void> _lookUpServer() async {
+    final session = ref.read(matrixSessionProvider);
+    final discovery = await session.checkHomeserver(_homeserver.text);
+    final methods = await session.loginMethods();
+    // Asked now rather than on the way into the create form, so that form
+    // opens already knowing whether it has an invite-code field.
+    RegistrationOffer? offer;
+    try {
+      offer = await session.registrationOffer();
+    } on Exception {
+      offer = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _discovery = discovery;
+      _methods = methods;
+      _offer = offer;
+    });
   }
 
   /// Picked from the Matrix explainer: back to the server a new install
@@ -140,27 +166,130 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _signIn() async {
+    final l10n = context.l10n;
+    final identifier = LoginIdentifier.parse(_username.text);
+    if (identifier == null || _password.text.isEmpty) {
+      setState(() {
+        _error = l10n.loginErrorSignInFieldsMissing;
+        _suggestedUsername = null;
+      });
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
+      _suggestedUsername = null;
     });
+    final session = ref.read(matrixSessionProvider);
     try {
-      await ref
-          .read(matrixSessionProvider)
-          .loginWithPassword(
-            username: _username.text.trim(),
+      final String? userId;
+      switch (identifier) {
+        case EmailLogin(:final address):
+          await session.loginWithEmail(
+            email: address,
             password: _password.text,
           );
+          userId = null;
+        case MatrixIdLogin(:final server, userId: final id):
+          // The address names its own server: sign in there, not on the one
+          // the field happened to hold.
+          if (!_isResolvedServer(server)) {
+            _homeserver.text = server;
+            await _lookUpServer();
+          }
+          await session.loginWithPassword(
+            username: id,
+            password: _password.text,
+          );
+          userId = id;
+        case LocalpartLogin(:final localpart):
+          await session.loginWithPassword(
+            username: localpart,
+            password: _password.text,
+          );
+          userId = '@$localpart:$_serverName';
+      }
       // A successful login is the moment the password manager should offer to
       // save what was typed; without this commit it never asks.
       TextInput.finishAutofillContext();
+      if (userId != null) _settings?.setString(WeftSettings.lastUserId, userId);
       // The auth gate reacts to the session state change; nothing to do here.
+    } on PasswordLoginException catch (e) {
+      if (!mounted) return;
+      setState(() => _showPasswordFailure(l10n, e.reason, identifier));
     } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _error = _humanize(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _showPasswordFailure(
+    AppL10n l10n,
+    PasswordLoginFailure reason,
+    LoginIdentifier identifier,
+  ) {
+    final userId = switch (identifier) {
+      MatrixIdLogin(:final userId) => userId,
+      LocalpartLogin(:final localpart) => '@$localpart:$_serverName',
+      EmailLogin() => null,
+    };
+    _error = switch (reason) {
+      PasswordLoginFailure.emailUnsupported => _emailHint(l10n),
+      PasswordLoginFailure.wrongCredentials when identifier is EmailLogin =>
+        l10n.loginErrorEmailWrong,
+      PasswordLoginFailure.noSuchUser when userId != null =>
+        l10n.loginErrorNoSuchUser(userId),
+      PasswordLoginFailure.wrongPassword when userId != null =>
+        l10n.loginErrorWrongPassword(userId),
+      PasswordLoginFailure.deactivated => l10n.loginErrorDeactivated,
+      PasswordLoginFailure.rateLimited => l10n.loginErrorRateLimited,
+      _ => l10n.loginErrorWrongCredentials,
+    };
+  }
+
+  /// The e-mail address was not something the server signs in with: name
+  /// the username instead, and offer it when this device knows it.
+  String _emailHint(AppL10n l10n) {
+    final known = LoginIdentifier.parse(
+      _settings?.getString(WeftSettings.lastUserId) ?? '',
+    );
+    if (known case MatrixIdLogin(
+      :final localpart,
+      :final server,
+    ) when _isResolvedServer(server)) {
+      _suggestedUsername = localpart;
+      return l10n.loginErrorUseKnownUsername(localpart);
+    }
+    return l10n.loginErrorUseUsername(_serverName);
+  }
+
+  void _useSuggestedUsername() {
+    final username = _suggestedUsername;
+    if (username == null) return;
+    setState(() {
+      _username.text = username;
+      _suggestedUsername = null;
+      _error = null;
+    });
+  }
+
+  Future<void> _forgotPassword() async {
+    final l10n = context.l10n;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.loginForgotPassword),
+        content: Text(l10n.loginForgotPasswordBody(_serverName)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.commonClose),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Signs in — or, with [create], signs up — on the server's own page in
@@ -258,9 +387,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             password: _password.text,
             registrationToken: _inviteCode.text,
           );
+      // The password manager keeps what the field holds, and the account is
+      // the localpart as registered: not a capitalised or space-padded
+      // version of it, which is not what the server knows.
+      _username.text = username;
       // The moment the password manager should offer to keep the new
       // credentials — the one login nobody has anywhere else yet.
       TextInput.finishAutofillContext();
+      _settings?.setString(WeftSettings.lastUserId, '@$username:$_serverName');
     } on Exception catch (e) {
       if (!mounted) return;
       setState(() => _error = _humanizeRegistration(l10n, e));
@@ -301,23 +435,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   /// Turns SDK and network errors into something a person can act on.
-  static String _humanize(Exception e) {
+  String _humanize(Exception e) {
+    final l10n = context.l10n;
     final text = e.toString();
-    if (e is FormatException) return e.message;
-    if (text.contains('M_FORBIDDEN')) {
-      return 'Incorrect username or password.';
-    }
-    if (text.contains('M_USER_DEACTIVATED')) {
-      return 'That account has been deactivated.';
-    }
-    if (text.contains('M_LIMIT_EXCEEDED')) {
-      return 'Too many attempts. Wait a moment and try again.';
-    }
+    if (e is FormatException) return l10n.loginErrorServerAddress;
+    if (text.contains('M_FORBIDDEN')) return l10n.loginErrorWrongCredentials;
+    if (text.contains('M_USER_DEACTIVATED')) return l10n.loginErrorDeactivated;
+    if (text.contains('M_LIMIT_EXCEEDED')) return l10n.loginErrorRateLimited;
     if (text.contains('SocketException') ||
         text.contains('Failed host lookup')) {
-      return 'Could not reach that server. Check the address and your connection.';
+      return l10n.loginErrorUnreachable;
     }
-    return 'Something went wrong. $text';
+    return l10n.loginErrorUnknown(text);
   }
 
   String get _primaryLabel => !_serverResolved
@@ -424,6 +553,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   // them. Without it the fields were invisible to autofill
                   // and every login was typed by hand.
                   AutofillGroup(
+                    // Saved on a successful sign-in only. The default commits
+                    // whenever the form goes away, which offered to save — or
+                    // to overwrite a good saved password with — whatever was
+                    // in the fields, before the server had said a word.
+                    onDisposeAction: AutofillContextAction.cancel,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -453,7 +587,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             enabled: !_busy,
                             obscureText: true,
                             autofillHints: const [AutofillHints.password],
-                            onSubmitted: (_) => _signIn(),
+                            onSubmitted: (_) => _busy ? null : _signIn(),
                             decoration: InputDecoration(
                               hintText: context.l10n.loginPasswordField,
                               prefixIcon: const Icon(
@@ -461,6 +595,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 size: 20,
                               ),
                             ),
+                          ),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: TextButton(
+                            onPressed: _busy ? null : _forgotPassword,
+                            child: Text(context.l10n.loginForgotPassword),
                           ),
                         ),
                       ],
@@ -517,6 +658,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   // a sign-up: it offers to generate a password instead of
                   // offering the ones it has for other accounts.
                   AutofillGroup(
+                    // Saved on a successful sign-in only. The default commits
+                    // whenever the form goes away, which offered to save — or
+                    // to overwrite a good saved password with — whatever was
+                    // in the fields, before the server had said a word.
+                    onDisposeAction: AutofillContextAction.cancel,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -628,6 +774,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ? context.l10n.loginCreateFailed(message)
                         : context.l10n.loginFailed(message),
                   ),
+                  if (_suggestedUsername case final username?
+                      when !_creating) ...[
+                    const SizedBox(height: WeftSpace.sm),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _useSuggestedUsername,
+                      icon: const Icon(Icons.person_outline, size: 18),
+                      label: Text(context.l10n.loginUseUsername(username)),
+                    ),
+                  ],
                 ],
 
                 const SizedBox(height: WeftSpace.xl),

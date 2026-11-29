@@ -270,6 +270,10 @@ abstract final class WeftSettings {
   /// was already signed in when the walkthrough shipped never sets it.
   static const String walkthroughPending = 'onboarding.walkthrough_pending';
 
+  /// The Matrix ID this install last signed in or signed up as, so a sign-in
+  /// that tried an e-mail address can offer the username instead.
+  static const String lastUserId = 'auth.last_user_id';
+
   /// Whether the walkthrough has been shown, so signing out and back in does
   /// not owe it a second time.
   static const String walkthroughDone = 'onboarding.walkthrough_done';
