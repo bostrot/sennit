@@ -80,7 +80,18 @@ enum ChatNetwork {
   /// `WhatsApp`, `sh.puppet.whatsapp` — and falls back to [unknown] rather than
   /// throwing, because an unrecognised bridge should still show its chats.
   static ChatNetwork fromBridgeProtocol(String? raw) {
-    if (raw == null || raw.isEmpty) return ChatNetwork.unknown;
+    final key = protocolKey(raw);
+    if (key.isEmpty) return ChatNetwork.unknown;
+    return _byId[key] ?? _aliases[key] ?? ChatNetwork.unknown;
+  }
+
+  /// The bare name a bridge protocol identifier comes down to, `''` for none.
+  ///
+  /// What [fromBridgeProtocol] looks up, and what tells two bridges Weft has
+  /// no network for apart: `github.com/bostrot/mautrix-kleinanzeigen` and a
+  /// well-known `kleinanzeigen` key are the same bridge.
+  static String protocolKey(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
     var key = raw.toLowerCase().trim();
     // A repository URL — `github.com/bostrot/mautrix-mattermost` — names the
     // bridge in its last path segment; a reverse-domain id —
@@ -89,8 +100,7 @@ enum ChatNetwork {
     if (key.contains('/')) key = key.split('/').last;
     if (key.contains('.')) key = key.split('.').last;
     key = key.replaceFirst(RegExp(r'^(mautrix|matrix)[-_]'), '');
-    key = key.replaceAll(RegExp(r'[-_\s]'), '');
-    return _byId[key] ?? _aliases[key] ?? ChatNetwork.unknown;
+    return key.replaceAll(RegExp(r'[-_\s]'), '');
   }
 
   /// Parses a stored [id] back into a network.

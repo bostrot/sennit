@@ -306,9 +306,9 @@ void main() {
         SizedBox(
           height: 600,
           child: NetworkRail(
-            networks: const [ChatNetwork.signal],
-            selected: const {ChatNetwork.signal},
-            unreadByNetwork: const {ChatNetwork.signal: 4},
+            networks: const [InboxNetwork(ChatNetwork.signal)],
+            selected: {const InboxNetwork(ChatNetwork.signal)},
+            unreadByNetwork: {const InboxNetwork(ChatNetwork.signal): 4},
             onToggle: (_) {},
             onShowAll: () {},
           ),

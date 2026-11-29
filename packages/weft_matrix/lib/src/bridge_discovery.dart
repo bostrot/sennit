@@ -12,9 +12,24 @@ class DetectedBridge {
     required this.network,
     this.botUserId,
     this.roomCount = 0,
+    this.bridge,
   });
 
+  /// [ChatNetwork.unknown] for a [bridge] Weft has no network for.
   final ChatNetwork network;
+
+  /// The bridge's own name and picture, when Weft has no network for it.
+  final BridgeIdentity? bridge;
+
+  /// What tells one bridge from another: the network, or for a bridge Weft
+  /// has no network for, its protocol.
+  String get key => switch (bridge) {
+    final bridge? => 'bridge:${bridge.id}',
+    null => network.id,
+  };
+
+  /// What the person calls it.
+  String get label => bridge?.name ?? network.label;
 
   /// The bridge bot, when a state event named one.
   final String? botUserId;
@@ -104,17 +119,24 @@ Future<List<DetectedBridge>> probeBridgeBots({
 /// advertise it — so detection tells the user *what exists* and the URL is
 /// the one thing left to type.
 List<DetectedBridge> detectBridges(sdk.Client client) {
-  final byNetwork = <ChatNetwork, ({Set<String> rooms, String? bot})>{};
+  final byKey = <String, ({DetectedBridge bridge, Set<String> rooms})>{};
 
-  /// Notes that [network] is bridged here, without claiming a chat for it.
-  void note(ChatNetwork network, String? bot) {
-    final existing = byNetwork[network] ?? (rooms: <String>{}, bot: null);
-    byNetwork[network] = (rooms: existing.rooms, bot: existing.bot ?? bot);
+  /// Notes that [found] is bridged here, without claiming a chat for it.
+  void note(DetectedBridge found) {
+    final existing = byKey[found.key];
+    byKey[found.key] = (
+      bridge: DetectedBridge(
+        network: found.network,
+        bridge: existing?.bridge.bridge ?? found.bridge,
+        botUserId: existing?.bridge.botUserId ?? found.botUserId,
+      ),
+      rooms: existing?.rooms ?? <String>{},
+    );
   }
 
-  void record(ChatNetwork network, String roomId, String? bot) {
-    note(network, bot);
-    byNetwork[network]!.rooms.add(roomId);
+  void record(DetectedBridge found, String roomId) {
+    note(found);
+    byKey[found.key]!.rooms.add(roomId);
   }
 
   for (final room in client.rooms) {
@@ -125,11 +147,22 @@ List<DetectedBridge> detectBridges(sdk.Client client) {
 
       for (final event in states.values) {
         final network = networkFromBridgeStateContent(event.content);
-        if (network == ChatNetwork.unknown) continue;
+        // A bridge Weft has no network for is listed under its own name.
+        final bridge = network == ChatNetwork.unknown
+            ? unknownBridgeFromStateContent(event.content)
+            : null;
+        if (network == ChatNetwork.unknown && bridge == null) continue;
 
         stamped = true;
         final bot = event.content['bridgebot'];
-        record(network, room.id, bot is String ? bot : null);
+        record(
+          DetectedBridge(
+            network: network,
+            bridge: bridge,
+            botUserId: bot is String ? bot : null,
+          ),
+          room.id,
+        );
       }
     }
 
@@ -151,18 +184,27 @@ List<DetectedBridge> detectBridges(sdk.Client client) {
       // stamp, no ghosts and nothing else to go on. Discovering only bridges
       // that already carry chats hid exactly the bridges the screen is for.
       // Noted without a room, so the count keeps meaning "chats bridged".
-      if (bot != null) note(bot.network, bot.userId);
+      if (bot != null) {
+        note(DetectedBridge(network: bot.network, botUserId: bot.userId));
+      }
       continue;
     }
-    record(network, room.id, bot?.network == network ? bot!.userId : null);
+    record(
+      DetectedBridge(
+        network: network,
+        botUserId: bot?.network == network ? bot!.userId : null,
+      ),
+      room.id,
+    );
   }
 
-  final detected = byNetwork.entries
+  final detected = byKey.values
       .map(
         (entry) => DetectedBridge(
-          network: entry.key,
-          botUserId: entry.value.bot,
-          roomCount: entry.value.rooms.length,
+          network: entry.bridge.network,
+          bridge: entry.bridge.bridge,
+          botUserId: entry.bridge.botUserId,
+          roomCount: entry.rooms.length,
         ),
       )
       .toList();
@@ -171,7 +213,7 @@ List<DetectedBridge> detectBridges(sdk.Client client) {
   // stable order rather than whatever order the rooms happened to sync in.
   detected.sort((a, b) {
     final byRooms = b.roomCount.compareTo(a.roomCount);
-    return byRooms != 0 ? byRooms : a.network.label.compareTo(b.network.label);
+    return byRooms != 0 ? byRooms : a.label.compareTo(b.label);
   });
   return detected;
 }

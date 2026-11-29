@@ -3583,7 +3583,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
       pollUnavailableReason: pollSupport.available
           ? null
           : context.l10n.attachSourcePollUnavailable(
-              network?.label ?? ChatNetwork.unknown.label,
+              network == null
+                  ? ChatNetwork.unknown.label
+                  : chat.sourceFor(network)?.inboxNetwork.label ??
+                        network.label,
             ),
       paperless: ref.read(paperlessProvider) != null,
       quickMessageLocked: !ref

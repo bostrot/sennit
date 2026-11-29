@@ -18,9 +18,9 @@ void main() {
         home: Scaffold(
           body: NetworkRail(
             networks: const [
-              ChatNetwork.whatsapp,
-              ChatNetwork.telegram,
-              ChatNetwork.signal,
+              InboxNetwork(ChatNetwork.whatsapp),
+              InboxNetwork(ChatNetwork.telegram),
+              InboxNetwork(ChatNetwork.signal),
             ],
             selected: const {},
             onToggle: (_) {},

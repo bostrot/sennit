@@ -129,6 +129,73 @@ void main() {
     expect(telegram.botUserId, '@telegrambot:example.org');
   });
 
+  group('a bridge Sennit has no network for', () {
+    const fancy = {
+      'bridgebot': '@fancybot:example.org',
+      'protocol': {
+        'id': 'github.com/example/mautrix-fancynewapp',
+        'displayname': 'Fancy New App',
+        'avatar_url': 'mxc://example.org/fancy',
+      },
+    };
+
+    test('is listed under its own name, not as Unknown', () {
+      roomWith(['@fancy_1:example.org'], bridge: fancy);
+      roomWith(['@fancy_2:example.org'], bridge: fancy);
+
+      final found = bridgeFor(ChatNetwork.unknown)!;
+      expect(found.label, 'Fancy New App');
+      expect(found.key, 'bridge:fancynewapp');
+      expect(found.bridge!.avatarUrl, 'mxc://example.org/fancy');
+      expect(found.botUserId, '@fancybot:example.org');
+      expect(found.roomCount, 2);
+    });
+
+    test('files its rooms under itself rather than Matrix', () {
+      final room = roomWith(['@fancy_1:example.org'], bridge: fancy);
+
+      expect(networkForRoom(room), ChatNetwork.unknown);
+      expect(
+        unknownBridgeOf(room),
+        const BridgeIdentity(
+          id: 'fancynewapp',
+          name: 'Fancy New App',
+          avatarUrl: 'mxc://example.org/fancy',
+        ),
+      );
+    });
+
+    test('two such bridges stay two entries', () {
+      roomWith(['@fancy_1:example.org'], bridge: fancy);
+      roomWith(
+        ['@other_1:example.org'],
+        bridge: const {
+          'protocol': {'id': 'otherapp'},
+        },
+      );
+
+      final found = detectBridges(
+        client,
+      ).where((bridge) => bridge.network == ChatNetwork.unknown);
+      expect(found.map((bridge) => bridge.label), [
+        'Fancy New App',
+        'Otherapp',
+      ]);
+    });
+
+    test('a known network is never one of them', () {
+      final room = roomWith(
+        ['@telegram_9876:example.org'],
+        bridge: const {
+          'protocol': {'id': 'telegram'},
+        },
+      );
+
+      expect(unknownBridgeOf(room), isNull);
+      expect(networkForRoom(room), ChatNetwork.telegram);
+    });
+  });
+
   test('a portal with no ghosts in it yet is still its bridge', () {
     // A freshly bridged channel holds the bot and nobody else until someone
     // speaks. It is a real chat, and the bot that created it says whose.
@@ -180,11 +247,9 @@ void main() {
     );
 
     test('finds a bridge no room mentions', () async {
-      expect(
-        (await probe({'@discordbot:example.org'})).map((b) => b.network),
-        [ChatNetwork.discord],
-        reason: 'a bridge you have never messaged leaves no room behind',
-      );
+      expect((await probe({'@discordbot:example.org'})).map((b) => b.network), [
+        ChatNetwork.discord,
+      ], reason: 'a bridge you have never messaged leaves no room behind');
     });
 
     test('names the bot, so the row can offer a sign-in', () async {

@@ -4,6 +4,7 @@
 /// be constructed in a unit test without a device or a homeserver.
 library;
 
+export 'src/bridge_identity.dart';
 export 'src/calendar_invite.dart';
 export 'src/chat.dart';
 export 'src/contact.dart';

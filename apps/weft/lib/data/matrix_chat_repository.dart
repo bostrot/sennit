@@ -462,6 +462,9 @@ class MatrixChatRepository
     // SMS earns its place in the rail the same way: by there being threads on
     // it. A phone where the role was declined has none and is offered none.
     if (_sms?.chats.isNotEmpty ?? false) seen.add(ChatNetwork.sms);
+    // A bridge Weft has no network for is not one network but as many as
+    // there are such bridges; the rail lists them by name from the chats.
+    seen.remove(ChatNetwork.unknown);
     return ChatNetwork.values.where(seen.contains).toList(growable: false);
   }
 
@@ -2721,6 +2724,23 @@ class MatrixChatRepository
   ChatNetwork _networkOf(sdk.Room room) =>
       _networkCache[room.id] ??= networkForRoom(room);
 
+  final Map<String, BridgeIdentity?> _unknownBridgeCache = {};
+
+  /// The bridge behind [room] when Weft has no network for it, its picture
+  /// ready to fetch.
+  BridgeIdentity? _unknownBridgeOf(sdk.Room room) {
+    if (_networkOf(room) != ChatNetwork.unknown) return null;
+    final bridge = _unknownBridgeCache.containsKey(room.id)
+        ? _unknownBridgeCache[room.id]
+        : _unknownBridgeCache[room.id] = unknownBridgeOf(room);
+    if (bridge == null) return null;
+    return BridgeIdentity(
+      id: bridge.id,
+      name: bridge.name,
+      avatarUrl: _thumbnail(bridge.avatarUrl),
+    );
+  }
+
   /// The bridge's service bot in [room], from its `m.bridge` state, or null.
   ///
   /// The bot is a member of every portal room it manages, and it poisons any
@@ -3209,6 +3229,7 @@ class MatrixChatRepository
         ChatSource(
           roomId: room.id,
           network: network,
+          bridge: _unknownBridgeOf(room),
           // The same number the chat carries, on the leg it came from. A
           // one-legged chat is the trivial case; a merged one is folded from
           // these, and the rail needs to know which leg is waiting.
