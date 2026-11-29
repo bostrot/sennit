@@ -351,6 +351,8 @@
   "mediaSavedTo": "Gespeichert unter {path}",
   "mediaSaveFailed": "Diese Datei konnte nicht gespeichert werden.",
   "mediaShareFailed": "Diese Datei konnte nicht geteilt werden.",
+  "mediaOpenInWindow": "In neuem Fenster öffnen",
+  "mediaWindowFailed": "Neues Fenster konnte nicht geöffnet werden.",
   "mediaDownloadingLabel": "Anhang wird geladen",
   "commonSave": "Sichern",
   "commonShare": "Teilen",
