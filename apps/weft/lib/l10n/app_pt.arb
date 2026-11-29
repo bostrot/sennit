@@ -2034,5 +2034,21 @@
   "settingsScreenShieldSubtitleIos": "Cobre suas conversas no seletor de apps e enquanto a tela é gravada ou espelhada. O iOS ainda permite capturas de tela.",
   "settingsScreenShieldNotificationsTitle": "Texto das mensagens nas notificações",
   "settingsScreenShieldNotificationsSubtitle": "A IA do sistema também pode ler notificações. Oculte o texto lá em Notificações.",
-  "screenShieldCapturedMessage": "O Sennit fica oculto enquanto a tela é gravada ou compartilhada."
+  "screenShieldCapturedMessage": "O Sennit fica oculto enquanto a tela é gravada ou compartilhada.",
+  "aiReplyTooltip": "Escrever uma resposta com IA",
+  "aiReplySetUpTooltip": "Configure a IA para escrever respostas",
+  "aiReplyCancelTooltip": "Parar de escrever",
+  "aiReplyMenuWrite": "Escrever resposta",
+  "aiReplyMenuShorter": "Mais curto",
+  "aiReplyMenuFriendlier": "Mais simpático",
+  "aiReplyMenuFormal": "Mais formal",
+  "aiReplyMenuFixGrammar": "Corrigir ortografia",
+  "aiReplySuggestionsLabel": "Respostas sugeridas",
+  "aiReplyWriting": "Escrevendo uma resposta…",
+  "aiReplyWritten": "A resposta está no campo de texto: revise e envie",
+  "aiReplyUndo": "Desfazer",
+  "aiReplyFailed": "Nenhuma resposta escrita. {reason}.",
+  "aiReplyNoEndpoint": "Respostas com IA precisam de um modelo de IA. Adicione um em {section}.",
+  "aiComposerButtonTitle": "Mostrar botão de resposta com IA",
+  "aiComposerButtonSubtitle": "Um botão ao lado de Enviar rascunha uma resposta a partir da conversa para você editar ou enviar, com sugestões acima do campo. Usa seu próprio modelo de IA."
 }

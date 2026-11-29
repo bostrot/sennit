@@ -280,3 +280,141 @@ Future<LlmAnswer> requestCompletion(
   debugPrint('weft: $what: cut off at $maxTokens tokens, asking with $more');
   return ask(more);
 }
+
+/// Asks [url] for one chat completion of [body], streamed, calling [onContent]
+/// with the whole answer so far each time a piece of it arrives.
+///
+/// For a draft the user is watching being written: a local model that takes
+/// a minute for a reply shows its first words in seconds. A server that
+/// ignores `stream` and answers in one piece is read the way
+/// [requestCompletion] reads it, with [onContent] called once — so is the
+/// model on the phone when it is not asked to stream, and a test's
+/// `MockClient`.
+///
+/// [timeout] bounds the whole answer, not the gap between pieces, as it does
+/// for every other request; [cancel] aborts it. [optional] is dropped after a
+/// 400 or 422, as [requestCompletion] does. There is no second ask after a
+/// cut-off answer: the caller gives the room for one ask.
+Future<LlmAnswer> streamCompletion(
+  http.Client client,
+  Uri url, {
+  required Map<String, String> headers,
+  required Map<String, Object?> body,
+  required int maxTokens,
+  required Duration timeout,
+  void Function(String soFar)? onContent,
+  Future<void>? cancel,
+  String what = 'llm',
+  Map<String, Object?> optional = const {},
+}) async {
+  final abort = Completer<void>();
+  void stop() {
+    if (!abort.isCompleted) abort.complete();
+  }
+
+  unawaited(cancel?.whenComplete(stop));
+
+  Future<LlmAnswer> ask(Map<String, Object?> extra) async {
+    final request =
+        http.AbortableRequest('POST', url, abortTrigger: abort.future)
+          ..headers.addAll(headers)
+          ..body = jsonEncode({
+            ...body,
+            ...extra,
+            'max_tokens': maxTokens,
+            'stream': true,
+          });
+    final response = await client.send(request);
+    if (response.statusCode != 200) {
+      await response.stream.drain<void>();
+      return LlmAnswer(status: response.statusCode);
+    }
+    final type = response.headers['content-type'] ?? '';
+    if (!type.contains('event-stream')) {
+      final decoded = jsonDecode(utf8.decode(await response.stream.toBytes()));
+      final choice = (decoded is Map ? decoded['choices'] as List? : null)
+          ?.whereType<Map>()
+          .firstOrNull;
+      final message = choice?['message'];
+      final content = message is Map ? message['content'] as String? : null;
+      if (content != null) onContent?.call(content);
+      return LlmAnswer(
+        status: 200,
+        content: content,
+        finishReason: choice?['finish_reason'] as String?,
+      );
+    }
+
+    final text = StringBuffer();
+    String? finish;
+    final ended = Completer<void>();
+    late final StreamSubscription<String> lines;
+    // Listened to rather than looped over: `[DONE]` ends the answer without
+    // waiting for the connection to — breaking out of an `await for` waits
+    // on the cancel, and a connection kept open never gives it.
+    lines = response.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen(
+          (line) {
+            if (!line.startsWith('data:') || ended.isCompleted) return;
+            final data = line.substring(5).trim();
+            if (data.isEmpty) return;
+            if (data == '[DONE]') {
+              ended.complete();
+              unawaited(lines.cancel());
+              return;
+            }
+            final Object? chunk;
+            try {
+              chunk = jsonDecode(data);
+            } on FormatException {
+              return;
+            }
+            final choice = (chunk is Map ? chunk['choices'] as List? : null)
+                ?.whereType<Map>()
+                .firstOrNull;
+            if (choice == null) return;
+            finish = choice['finish_reason'] as String? ?? finish;
+            final delta = choice['delta'];
+            final piece = delta is Map ? delta['content'] : null;
+            if (piece is String && piece.isNotEmpty) {
+              text.write(piece);
+              onContent?.call(text.toString());
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!ended.isCompleted) ended.completeError(error, stack);
+          },
+          onDone: () {
+            if (!ended.isCompleted) ended.complete();
+          },
+          cancelOnError: true,
+        );
+    await ended.future;
+    return LlmAnswer(
+      status: 200,
+      content: text.isEmpty ? null : text.toString(),
+      finishReason: finish,
+    );
+  }
+
+  Future<LlmAnswer> run() async {
+    final first = await ask(optional);
+    if (optional.isEmpty || (first.status != 400 && first.status != 422)) {
+      return first;
+    }
+    debugPrint(
+      'weft: $what: ${first.status} with ${optional.keys.join(', ')}, '
+      'asking without',
+    );
+    return ask(const {});
+  }
+
+  try {
+    return await run().timeout(timeout);
+  } on TimeoutException {
+    stop();
+    rethrow;
+  }
+}
