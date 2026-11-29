@@ -2027,5 +2027,11 @@
   "stickerSaved": "स्टिकर सहेजा गया",
   "stickerAlreadySaved": "पहले से आपके स्टिकर में है",
   "stickerSaveFailed": "स्टिकर सहेजा नहीं जा सका",
-  "stickerSendFailed": "स्टिकर भेजा नहीं जा सका"
+  "stickerSendFailed": "स्टिकर भेजा नहीं जा सका",
+  "settingsScreenShieldTitle": "सिस्टम AI और स्क्रीन कैप्चर से छिपाएँ",
+  "settingsScreenShieldSubtitle": "स्क्रीन पढ़ने वाले असिस्टेंट, Windows Recall और स्क्रीन कैप्चर को बस खाली विंडो दिखती है। इसके चालू रहते Sennit के स्क्रीनशॉट और स्क्रीन शेयरिंग काम नहीं करते।",
+  "settingsScreenShieldSubtitleIos": "ऐप स्विचर में और स्क्रीन रिकॉर्ड या मिरर होते समय आपकी चैट ढक देता है। iOS फिर भी स्क्रीनशॉट लेने देता है।",
+  "settingsScreenShieldNotificationsTitle": "सूचनाओं में मैसेज का टेक्स्ट",
+  "settingsScreenShieldNotificationsSubtitle": "सिस्टम AI सूचनाएँ भी पढ़ सकता है। वहाँ का टेक्स्ट सूचनाएँ में जाकर छिपाएँ।",
+  "screenShieldCapturedMessage": "स्क्रीन रिकॉर्ड या शेयर होते समय Sennit छिपा रहता है।"
 }

@@ -2027,5 +2027,11 @@
   "stickerSaved": "Sticker gespeichert",
   "stickerAlreadySaved": "Schon in deinen Stickern",
   "stickerSaveFailed": "Der Sticker ließ sich nicht speichern",
-  "stickerSendFailed": "Der Sticker ließ sich nicht senden"
+  "stickerSendFailed": "Der Sticker ließ sich nicht senden",
+  "settingsScreenShieldTitle": "Vor System-KI und Bildschirmaufnahme verbergen",
+  "settingsScreenShieldSubtitle": "Assistenten, die den Bildschirm lesen, Windows Recall und Bildschirmaufnahmen sehen nur ein leeres Fenster. Solange das an ist, gehen Screenshots und Bildschirmfreigabe von Sennit nicht.",
+  "settingsScreenShieldSubtitleIos": "Verdeckt deine Chats im App-Umschalter und während der Bildschirm aufgenommen oder gespiegelt wird. Screenshots erlaubt iOS trotzdem.",
+  "settingsScreenShieldNotificationsTitle": "Nachrichtentext in Benachrichtigungen",
+  "settingsScreenShieldNotificationsSubtitle": "System-KI kann auch Benachrichtigungen lesen. Den Text darin blendest du unter Benachrichtigungen aus.",
+  "screenShieldCapturedMessage": "Sennit ist verborgen, solange der Bildschirm aufgenommen oder geteilt wird."
 }
