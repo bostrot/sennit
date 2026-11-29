@@ -1182,10 +1182,110 @@ void main() {
       expect(decide(message: reaction()), const NotifyDecision());
     });
 
-    test('a reaction in a group is quiet by default', () {
+    test('a reaction in a group notifies by default too', () {
+      // Quiet by channel, not by rule: see `reactionsInGroups`.
       expect(
-        reasonFor(decide(message: reaction(), forChat: chat(isGroup: true))),
+        decide(message: reaction(), forChat: chat(isGroup: true)),
+        const NotifyDecision(),
+      );
+    });
+
+    test('the three choices map onto the two switches', () {
+      final base = NotificationPolicy();
+      expect(base.reactionMode, ReactionNotifications.everywhere);
+
+      final direct = base.copyWith(
+        reactionMode: ReactionNotifications.directChats,
+      );
+      expect(direct.reactionsInDirectChats, isTrue);
+      expect(direct.reactionsInGroups, isFalse);
+      expect(direct.reactionMode, ReactionNotifications.directChats);
+      expect(
+        reasonFor(
+          decide(
+            message: reaction(),
+            forChat: chat(isGroup: true),
+            policy: direct,
+          ),
+        ),
         NotificationSuppression.reactionsOff,
+      );
+      expect(decide(message: reaction(), policy: direct).delivers, isTrue);
+
+      final off = base.copyWith(reactionMode: ReactionNotifications.off);
+      expect(off.reactionMode, ReactionNotifications.off);
+      expect(
+        reasonFor(decide(message: reaction(), policy: off)),
+        NotificationSuppression.reactionsOff,
+      );
+
+      // Groups without direct chats is not a choice; it reads as everywhere.
+      expect(
+        NotificationPolicy(reactionsInDirectChats: false).reactionMode,
+        ReactionNotifications.everywhere,
+      );
+    });
+
+    test('a reaction from one of the user own ids never notifies', () {
+      // Their Matrix account on another device, or a bridge double puppet
+      // relaying a reaction they made on their phone.
+      for (final id in ownUserIds) {
+        expect(
+          reasonFor(
+            decide(
+              message: msg(senderId: id, reactionKey: '❤️'),
+            ),
+          ),
+          NotificationSuppression.ownMessage,
+        );
+      }
+    });
+
+    test('an old reaction is stale, a recent one is not', () {
+      final backfilled = msg(
+        eventId: r'$old',
+        reactionKey: '👍',
+        timestamp: now.subtract(const Duration(days: 3)),
+      );
+      expect(
+        reasonFor(decide(message: backfilled)),
+        NotificationSuppression.staleReaction,
+      );
+
+      final late = msg(
+        eventId: r'$late',
+        reactionKey: '👍',
+        timestamp: now.subtract(kReactionFreshFor),
+      );
+      expect(decide(message: late).delivers, isTrue);
+    });
+
+    test('staleness is for reactions only', () {
+      final old = msg(timestamp: now.subtract(const Duration(days: 3)));
+      expect(decide(message: old).delivers, isTrue);
+    });
+
+    test('a stale reaction is stale even past the read marker', () {
+      final backfilled = msg(
+        reactionKey: '👍',
+        timestamp: now.subtract(const Duration(hours: 2)),
+      );
+      expect(
+        reasonFor(
+          decide(
+            message: backfilled,
+            lastReadAt: now.subtract(const Duration(days: 1)),
+          ),
+        ),
+        NotificationSuppression.staleReaction,
+      );
+    });
+
+    test('a per-chat mute silences reactions', () {
+      final policy = NotificationPolicy().muteChat('!room:example.org');
+      expect(
+        reasonFor(decide(message: reaction(), policy: policy)),
+        NotificationSuppression.chatMuted,
       );
     });
 
@@ -1243,7 +1343,21 @@ void main() {
         NotificationPolicy.fromJson(const {}).reactionsInDirectChats,
         isTrue,
       );
-      expect(NotificationPolicy.fromJson(const {}).reactionsInGroups, isFalse);
+      expect(NotificationPolicy.fromJson(const {}).reactionsInGroups, isTrue);
+      // A policy saved with groups off keeps it.
+      expect(
+        NotificationPolicy.fromJson(const {
+          'reactionsInGroups': false,
+        }).reactionsInGroups,
+        isFalse,
+      );
+    });
+
+    test('reaction sound is off by default and round-trips', () {
+      expect(NotificationPolicy().reactionsMakeSound, isFalse);
+      final loud = NotificationPolicy(reactionsMakeSound: true);
+      expect(NotificationPolicy.fromJson(loud.toJson()), loud);
+      expect(loud, isNot(NotificationPolicy()));
     });
   });
 

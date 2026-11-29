@@ -37,6 +37,15 @@ const String kBackgroundChannelId = 'weft.background';
 /// not a heads-up over whatever the user is doing.
 const String kReplyRemindersChannelId = 'weft.reply_reminders';
 
+/// Channel for somebody reacting to one of the user's messages.
+///
+/// Its own channel, at low importance with no sound and no vibration: a
+/// reaction is worth a line in the shade, not an interruption. Android fixes a
+/// channel's importance when it is created and only the user may raise it, so
+/// this is the quiet default and the system's settings screen — where the
+/// channel shows up as "Reactions" — is where someone who wants them loud goes.
+const String kReactionsChannelId = 'weft.reactions';
+
 /// The Darwin category a reply reminder is posted under. Separate from
 /// [kMessageCategoryId] because its one action is not a message's three.
 const String kReplyReminderCategoryId = 'weft.reply_reminder';
@@ -269,6 +278,15 @@ List<AndroidNotificationChannel> weftNotificationChannels() {
       showBadge: false,
       playSound: false,
       enableVibration: false,
+    ),
+    AndroidNotificationChannel(
+      kReactionsChannelId,
+      l10n.notificationChannelReactions,
+      description: l10n.notificationChannelReactionsDescription,
+      importance: Importance.low,
+      playSound: false,
+      enableVibration: false,
+      showBadge: false,
     ),
     AndroidNotificationChannel(
       kReplyRemindersChannelId,

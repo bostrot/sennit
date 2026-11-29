@@ -42,3 +42,25 @@ Future<bool> openChatSoundSettings(
     return false;
   }
 }
+
+/// Opens Android's settings for the reactions channel, where a user who wants
+/// reactions to make a sound — or to stop showing at all — says so. False when
+/// there is no such screen.
+Future<bool> openReactionChannelSettings({
+  @visibleForTesting
+  MethodChannel channel = const MethodChannel('com.bostrot.weft/intents'),
+}) async {
+  if (!canChooseChatSound) return false;
+  try {
+    final opened = await channel.invokeMethod<bool>(
+      'openConversationNotificationSettings',
+      {'channelId': kReactionsChannelId, 'shortcutId': null},
+    );
+    return opened ?? false;
+  } on PlatformException catch (error) {
+    debugPrint('weft: reaction channel settings did not open: $error');
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}

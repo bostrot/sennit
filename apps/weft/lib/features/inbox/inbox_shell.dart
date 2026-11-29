@@ -413,7 +413,7 @@ class InboxShell extends ConsumerWidget {
                   child: FocusTraversalGroup(
                     child: selectedChatId == null
                         ? const _EmptyDetail()
-                        : ChatView(chatId: selectedChatId),
+                        : _detail(ref, selectedChatId),
                   ),
                 ),
               ),
@@ -423,6 +423,19 @@ class InboxShell extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The detail pane's conversation — at the message a link asked for, when
+/// one did. Keyed by that message, so a second tap on a reaction notification
+/// for the chat already open still lands on its message.
+Widget _detail(WidgetRef ref, String chatId) {
+  final jump = ref.watch(chatJumpProvider);
+  final eventId = jump?.chatId == chatId ? jump?.eventId : null;
+  return ChatView(
+    key: eventId == null ? null : ValueKey('$chatId@$eventId'),
+    chatId: chatId,
+    initialEventId: eventId,
+  );
 }
 
 class _InboxPane extends ConsumerStatefulWidget {

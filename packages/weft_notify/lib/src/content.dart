@@ -490,6 +490,21 @@ String renderNotificationBody(
   return _truncate(_bodyForKind(words, message), maxLength);
 }
 
+/// The user's own message a reaction was put on, as one short line.
+///
+/// What a reaction notification quotes: the same per-kind rendering a message
+/// notification uses — "Photo · beach.jpg" for a photo — on one line and cut
+/// shorter, because it follows "Anna reacted ❤️ to" rather than standing alone.
+/// [message] is a reaction notice, whose kind and body are the target's.
+String reactionTargetPreview(
+  WeftMessage message, {
+  int maxLength = kMaxReactionPreviewLength,
+  WeftNotifyStrings words = WeftNotifyStrings.english,
+}) => _truncate(_collapseWhitespace(_bodyForKind(words, message)), maxLength);
+
+/// How much of the user's message a reaction notification quotes.
+const int kMaxReactionPreviewLength = 80;
+
 String _bodyForKind(WeftNotifyStrings words, WeftMessage message) {
   // The projected body, not the raw one. A formatted message must reach the
   // shade as what it says — `<b>fire</b>` notifies as "fire", never as its
