@@ -16,8 +16,14 @@ void main() {
       final stickers = stickersIn({
         'pack': {'display_name': 'Mixed'},
         'images': {
-          'wave': {'url': 'mxc://a/wave', 'usage': ['sticker']},
-          'smile': {'url': 'mxc://a/smile', 'usage': ['emoticon']},
+          'wave': {
+            'url': 'mxc://a/wave',
+            'usage': ['sticker'],
+          },
+          'smile': {
+            'url': 'mxc://a/smile',
+            'usage': ['emoticon'],
+          },
           'both': {'url': 'mxc://a/both'},
         },
       });
@@ -31,7 +37,10 @@ void main() {
         },
         'images': {
           'smile': {'url': 'mxc://a/smile'},
-          'cat': {'url': 'mxc://a/cat', 'usage': ['sticker']},
+          'cat': {
+            'url': 'mxc://a/cat',
+            'usage': ['sticker'],
+          },
         },
       });
       expect([for (final s in stickers) s.shortcode], ['cat']);
@@ -92,7 +101,10 @@ void main() {
         {
           'pack': {'display_name': 'Mine'},
           'images': {
-            'smile': {'url': 'mxc://a/smile', 'usage': ['emoticon']},
+            'smile': {
+              'url': 'mxc://a/smile',
+              'usage': ['emoticon'],
+            },
           },
           'x.custom': true,
         },
@@ -133,8 +145,14 @@ void main() {
     test('removes the stickers and keeps custom emoji', () {
       final content = withoutStickers({
         'images': {
-          'smile': {'url': 'mxc://a/smile', 'usage': ['emoticon']},
-          'cat': {'url': 'mxc://a/cat', 'usage': ['sticker']},
+          'smile': {
+            'url': 'mxc://a/smile',
+            'usage': ['emoticon'],
+          },
+          'cat': {
+            'url': 'mxc://a/cat',
+            'usage': ['sticker'],
+          },
         },
       });
       expect((content['images']! as Map).keys, ['smile']);
