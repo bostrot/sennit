@@ -81,6 +81,28 @@ class RemoteChatRepository implements ChatRepository, SendQueueSource {
     return data is String ? base64.decode(data) : null;
   }
 
+  /// A reply draft written on the phone, as `{outcome, text}`; see
+  /// `ReplyDraftJob`. A phone on an older Sennit does not know the question,
+  /// and that reads as a model it could not reach.
+  Future<Map<String, Object?>> draftReply(Map<String, Object?> job) async {
+    try {
+      final reply = await _call(RemoteMethods.aiDraft, job);
+      return reply is Map ? reply.cast<String, Object?>() : const {};
+    } on Object {
+      return const {'outcome': 'unreachable'};
+    }
+  }
+
+  /// Reply chips written on the phone; none on any failure.
+  Future<List<String>> suggestReplies(Map<String, Object?> params) async {
+    try {
+      final reply = await _call(RemoteMethods.aiSuggest, params);
+      return reply is List ? reply.whereType<String>().toList() : const [];
+    } on Object {
+      return const [];
+    }
+  }
+
   void _onEvent(String name, Object? data) {
     if (name != RemoteMethods.stateEvent || data is! Map) return;
     final frame = data.cast<String, Object?>();

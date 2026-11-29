@@ -11662,5 +11662,90 @@
   "screenShieldCapturedMessage": "Sennit is hidden while the screen is recorded or shared.",
   "@screenShieldCapturedMessage": {
     "description": "Shown in the middle of a blank screen on iPhone while the screen is recorded, mirrored or shared and the screen shield is on."
+  },
+  "aiReplyTooltip": "Write a reply with AI",
+  "@aiReplyTooltip": {
+    "description": "Tooltip and accessible name of the sparkle button beside Send in the chat composer: the AI writes a reply draft into the field. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "aiReplySetUpTooltip": "Set up AI to write replies",
+  "@aiReplySetUpTooltip": {
+    "description": "Tooltip of the composer AI button when no AI model is set up yet; a tap says where to add one. Keep under ~34 chars.",
+    "maxLength": 44
+  },
+  "aiReplyCancelTooltip": "Stop writing",
+  "@aiReplyCancelTooltip": {
+    "description": "Tooltip of the composer AI button while a reply is being written: a tap stops it. Keep under ~20 chars.",
+    "maxLength": 28
+  },
+  "aiReplyMenuWrite": "Write a reply",
+  "@aiReplyMenuWrite": {
+    "description": "Menu item on the composer AI button (long press or right click): write a reply draft. Keep under ~24 chars.",
+    "maxLength": 30
+  },
+  "aiReplyMenuShorter": "Shorter",
+  "@aiReplyMenuShorter": {
+    "description": "Menu item on the composer AI button: rewrite what is in the field shorter. Keep under ~24 chars.",
+    "maxLength": 30
+  },
+  "aiReplyMenuFriendlier": "Friendlier",
+  "@aiReplyMenuFriendlier": {
+    "description": "Menu item on the composer AI button: rewrite what is in the field warmer and friendlier. Keep under ~24 chars.",
+    "maxLength": 30
+  },
+  "aiReplyMenuFormal": "More formal",
+  "@aiReplyMenuFormal": {
+    "description": "Menu item on the composer AI button: rewrite what is in the field more formally. Keep under ~24 chars.",
+    "maxLength": 30
+  },
+  "aiReplyMenuFixGrammar": "Fix spelling",
+  "@aiReplyMenuFixGrammar": {
+    "description": "Menu item on the composer AI button: fix the spelling and grammar of what is in the field. Keep under ~28 chars.",
+    "maxLength": 34
+  },
+  "aiReplySuggestionsLabel": "Suggested replies",
+  "@aiReplySuggestionsLabel": {
+    "description": "Accessible name of the row of AI-suggested reply chips above the chat composer. Keep under ~30 chars."
+  },
+  "aiReplyWriting": "Writing a reply…",
+  "@aiReplyWriting": {
+    "description": "Bar above the composer while the AI writes a reply draft into it. About 30 chars."
+  },
+  "aiReplyWritten": "The reply is in the composer: check it, then send",
+  "@aiReplyWritten": {
+    "description": "Bar above the composer after the AI has put a reply draft into it, reminding the user to read it before sending. About 50 chars."
+  },
+  "aiReplyUndo": "Undo",
+  "@aiReplyUndo": {
+    "description": "Button on the bar above the composer: puts back what the field held before the AI wrote into it. Keep under ~12 chars.",
+    "maxLength": 16
+  },
+  "aiReplyFailed": "No reply written. {reason}.",
+  "@aiReplyFailed": {
+    "description": "Toast when the AI could not write a reply draft. {reason} is a short reason such as 'Your model took too long'. About 60 chars.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "description": "Why, from the autoReplyOutcome strings."
+      }
+    }
+  },
+  "aiReplyNoEndpoint": "AI replies need an AI model. Add one under {section}.",
+  "@aiReplyNoEndpoint": {
+    "description": "Toast when the composer AI button is tapped but no AI model is set up. {section} is the name of the settings screen where one is added. About 80 chars.",
+    "placeholders": {
+      "section": {
+        "type": "String",
+        "description": "settingsEndpointsTitle."
+      }
+    }
+  },
+  "aiComposerButtonTitle": "Show AI reply button",
+  "@aiComposerButtonTitle": {
+    "description": "Settings switch: show the AI reply button in the chat composer (and the suggested replies above it). Keep under ~32 chars."
+  },
+  "aiComposerButtonSubtitle": "A button beside Send drafts a reply from the chat for you to edit or send, with suggestions above the field. Uses your own AI model.",
+  "@aiComposerButtonSubtitle": {
+    "description": "Subtitle under the AI reply button switch: what the button does, and that it uses the user's own AI model. About 130 chars."
   }
 }

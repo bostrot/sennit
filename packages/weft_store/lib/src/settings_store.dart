@@ -407,6 +407,12 @@ abstract final class WeftSettings {
   static const String personMemoryEncryptedChats =
       'privacy.person_memory_encrypted';
 
+  /// Whether the chat composer shows the AI button, which writes a reply
+  /// draft into the field, and the reply chips above it. Unset, it follows
+  /// whether a model is set up; set on without one, the button shows dimmed
+  /// and says where to add one. Synced, like every other `ai.` setting.
+  static const String aiComposerButton = 'ai.composer_button';
+
   /// Whether incoming-message notifications carry one or two AI-suggested
   /// answers. Its own gate on top of the endpoint existing, because
   /// configuring an LLM for anything sends every notified message's text to

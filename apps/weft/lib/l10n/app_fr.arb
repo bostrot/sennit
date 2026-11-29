@@ -2033,5 +2033,21 @@
   "settingsScreenShieldSubtitleIos": "Masque tes discussions dans le sélecteur d''apps et pendant l''enregistrement ou la recopie de l''écran. iOS autorise toujours les captures d''écran.",
   "settingsScreenShieldNotificationsTitle": "Texte des messages dans les notifications",
   "settingsScreenShieldNotificationsSubtitle": "L''IA du système peut aussi lire les notifications. Masque le texte dans Notifications.",
-  "screenShieldCapturedMessage": "Sennit est masqué pendant l''enregistrement ou le partage de l''écran."
+  "screenShieldCapturedMessage": "Sennit est masqué pendant l''enregistrement ou le partage de l''écran.",
+  "aiReplyTooltip": "Rédiger une réponse avec l’IA",
+  "aiReplySetUpTooltip": "Configurer l’IA pour rédiger des réponses",
+  "aiReplyCancelTooltip": "Arrêter la rédaction",
+  "aiReplyMenuWrite": "Rédiger une réponse",
+  "aiReplyMenuShorter": "Plus court",
+  "aiReplyMenuFriendlier": "Plus chaleureux",
+  "aiReplyMenuFormal": "Plus formel",
+  "aiReplyMenuFixGrammar": "Corriger l’orthographe",
+  "aiReplySuggestionsLabel": "Réponses suggérées",
+  "aiReplyWriting": "Rédaction d’une réponse…",
+  "aiReplyWritten": "La réponse est dans la saisie : relis, puis envoie",
+  "aiReplyUndo": "Annuler",
+  "aiReplyFailed": "Aucune réponse rédigée. {reason}.",
+  "aiReplyNoEndpoint": "Les réponses par IA ont besoin d’un modèle d’IA. Ajoute-en un dans {section}.",
+  "aiComposerButtonTitle": "Afficher le bouton de réponse IA",
+  "aiComposerButtonSubtitle": "Un bouton à côté d’Envoyer rédige une réponse à partir de la discussion, à modifier ou envoyer, avec des suggestions au-dessus de la saisie. Utilise ton propre modèle d’IA."
 }
