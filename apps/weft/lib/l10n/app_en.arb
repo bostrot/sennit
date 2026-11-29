@@ -11138,6 +11138,26 @@
   "@emojiSuggestionsLabel": {
     "description": "Screen-reader-only name of the small list that opens above the message field when the user types a colon and part of an emoji name (like :thumbs). Never shown on screen."
   },
+  "mentionEveryone": "Everyone",
+  "@mentionEveryone": {
+    "description": "The entry in the suggestion list that opens when the user types @ in a group's message field. Picking it inserts @room, which notifies every member of the group. Short: it sits on one line beside an icon."
+  },
+  "mentionEveryoneHint": "Notify everyone in this group",
+  "@mentionEveryoneHint": {
+    "description": "Second line under 'Everyone' in the @ suggestion list, saying what picking it does: every member of the group gets a notification."
+  },
+  "mentionSuggestionsLabel": "Mention suggestions",
+  "@mentionSuggestionsLabel": {
+    "description": "Screen-reader-only name of the small list that opens above the message field when the user types @ in a group. Never shown on screen."
+  },
+  "mentionEveryoneAnnouncement": "Suggestion: mention everyone",
+  "@mentionEveryoneAnnouncement": {
+    "description": "Announced to a screen reader when the @ suggestion list opens with the entry that mentions everyone in the group. Return, Tab or a tap then inserts @room."
+  },
+  "chatTileMentioned": "mentions you",
+  "@chatTileMentioned": {
+    "description": "Screen-reader-only clause at the end of an inbox row's sentence, when an unread message mentions the user by name or mentions everyone with @room. Lower case, no full stop."
+  },
   "emojiSuggestionAnnouncement": "{emoji} {shortcode}, {position} of {count}",
   "@emojiSuggestionAnnouncement": {
     "description": "Announced to a screen reader when an emoji is selected in the suggestion list above the message field, with the arrow keys or when the list opens. Return or Tab then inserts it.",

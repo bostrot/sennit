@@ -32,4 +32,5 @@ WeftDesignStrings weftDesignStringsFrom(AppL10n l10n) => WeftDesignStrings(
       : l10n.chatTileReactedTo(own ? 'own' : 'other', emoji, message),
   draft: l10n.chatTileDraft,
   messageUndecryptable: l10n.chatMessageUndecryptable,
+  mentioned: l10n.chatTileMentioned,
 );

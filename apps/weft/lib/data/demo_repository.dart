@@ -1113,6 +1113,7 @@ class DemoChatRepository implements ChatRepository {
         // l10n-ignore: demo fixture, never shipped to a real inbox.
         title: 'Design Team',
         isGroup: true,
+        canMentionEveryone: true,
         sources: const [
           ChatSource(
             roomId: '!design_room:example.org',

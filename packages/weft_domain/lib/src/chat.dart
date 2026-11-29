@@ -73,6 +73,8 @@ class Chat {
     this.request,
     this.participantCount,
     this.reactedUpTo,
+    this.unreadMention = false,
+    this.canMentionEveryone = false,
     ChatNetwork? preferredSendNetwork,
   }) : _preferredSendNetwork = preferredSendNetwork,
        _activityAt = activityAt;
@@ -199,6 +201,16 @@ class Chat {
   /// read it, when the user lets a reaction count as a reply.
   final DateTime? reactedUpTo;
 
+  /// Whether a message the user has not read yet mentions them: by name, by
+  /// id, or the whole room with `@room`. Only meaningful while
+  /// [unreadCount] is above zero; the inbox row draws an `@` for it.
+  final bool unreadMention;
+
+  /// Whether the user may notify everyone here with `@room` — a group whose
+  /// power levels let them, the `notifications.room` level Matrix checks
+  /// before an `@room` pings anyone. False for a conversation with a person.
+  final bool canMentionEveryone;
+
   int? get peerCount => participantCount ?? (isGroup ? null : 1);
 
   /// Whether this conversation is still waiting for the user to answer it.
@@ -267,6 +279,8 @@ class Chat {
     Object? request = _sentinel,
     int? participantCount,
     DateTime? reactedUpTo,
+    bool? unreadMention,
+    bool? canMentionEveryone,
     Object? preferredSendNetwork = _sentinel,
   }) {
     return Chat(
@@ -292,6 +306,8 @@ class Chat {
           : request as ChatRequestState?,
       participantCount: participantCount ?? this.participantCount,
       reactedUpTo: reactedUpTo ?? this.reactedUpTo,
+      unreadMention: unreadMention ?? this.unreadMention,
+      canMentionEveryone: canMentionEveryone ?? this.canMentionEveryone,
       preferredSendNetwork: identical(preferredSendNetwork, _sentinel)
           ? _preferredSendNetwork
           : preferredSendNetwork as ChatNetwork?,
@@ -325,6 +341,8 @@ class Chat {
         other.request != request ||
         other.participantCount != participantCount ||
         other.reactedUpTo != reactedUpTo ||
+        other.unreadMention != unreadMention ||
+        other.canMentionEveryone != canMentionEveryone ||
         other._preferredSendNetwork != _preferredSendNetwork ||
         other._activityAt != _activityAt ||
         other.sources.length != sources.length) {

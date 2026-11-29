@@ -46,6 +46,7 @@ class WeftDesignStrings {
     this.reacted = _englishReacted,
     this.draft = 'Draft:',
     this.messageUndecryptable = 'Encrypted message',
+    this.mentioned = 'mentions you',
   });
 
   /// Screen-reader hint for the long-press that starts multi-select.
@@ -106,6 +107,10 @@ class WeftDesignStrings {
     String? message,
   })
   reacted;
+
+  /// The clause for an unread message that mentions the user, by name or
+  /// with `@room` — what the `@` beside the unread count says.
+  final String mentioned;
 
   /// The label in front of unsent text in the preview line, punctuation
   /// included — "Draft:" — so a language that spaces its colon can.
