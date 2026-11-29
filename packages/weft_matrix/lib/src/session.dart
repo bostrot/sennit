@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'database.dart';
 import 'homeserver.dart';
+import 'login_identifier.dart';
 import 'login_methods.dart';
 import 'polls.dart';
 import 'registration.dart';
@@ -277,11 +278,22 @@ class WeftMatrixSession {
     return loginMethodsFrom(flows: flows, authMetadata: metadata);
   }
 
+  /// Signs in with [username] — a bare name or a full Matrix ID — and
+  /// [password].
+  ///
+  /// Like [register], this never passes through
+  /// [WeftSessionState.connecting]: that state replaces the sign-in screen
+  /// with the splash, so a refused password used to throw away the form, what
+  /// was typed in it and the error, and drop the person back on an empty
+  /// first screen — which, to them, is the app crashing.
+  ///
+  /// A refusal is told apart where the server allows it: "wrong username or
+  /// password" is one answer for two different mistakes, and the next step
+  /// differs.
   Future<void> loginWithPassword({
     required String username,
     required String password,
   }) async {
-    _emit(WeftSessionState.connecting);
     try {
       await client.login(
         sdk.LoginType.mLoginPassword,
@@ -290,9 +302,89 @@ class WeftMatrixSession {
         initialDeviceDisplayName: deviceDisplayName,
       );
       _emit(_deriveState());
-    } catch (_) {
-      _emit(WeftSessionState.loggedOut);
-      rethrow;
+    } on sdk.MatrixException catch (e) {
+      throw await _passwordLoginFailure(e, username: username);
+    }
+  }
+
+  /// Signs in with an e-mail address kept on the account.
+  ///
+  /// Few servers can: Synapse with e-mail set up does, Conduit and its forks
+  /// do not, and say so with `M_UNKNOWN` for the identifier type.
+  Future<void> loginWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      await client.login(
+        sdk.LoginType.mLoginPassword,
+        identifier: sdk.AuthenticationThirdPartyIdentifier(
+          medium: 'email',
+          address: email,
+        ),
+        password: password,
+        initialDeviceDisplayName: deviceDisplayName,
+      );
+      _emit(_deriveState());
+    } on sdk.MatrixException catch (e) {
+      throw switch (e.errcode) {
+        'M_FORBIDDEN' => const PasswordLoginException(
+          PasswordLoginFailure.wrongCredentials,
+        ),
+        'M_USER_DEACTIVATED' => const PasswordLoginException(
+          PasswordLoginFailure.deactivated,
+        ),
+        'M_LIMIT_EXCEEDED' => const PasswordLoginException(
+          PasswordLoginFailure.rateLimited,
+        ),
+        _ => const PasswordLoginException(
+          PasswordLoginFailure.emailUnsupported,
+        ),
+      };
+    }
+  }
+
+  Future<Exception> _passwordLoginFailure(
+    sdk.MatrixException e, {
+    required String username,
+  }) async {
+    switch (e.errcode) {
+      case 'M_USER_DEACTIVATED':
+        return const PasswordLoginException(PasswordLoginFailure.deactivated);
+      case 'M_LIMIT_EXCEEDED':
+        return const PasswordLoginException(PasswordLoginFailure.rateLimited);
+      case 'M_FORBIDDEN':
+        final localpart = username.startsWith('@')
+            ? username.substring(1).split(':').first
+            : username;
+        return PasswordLoginException(switch (await accountExists(localpart)) {
+          true => PasswordLoginFailure.wrongPassword,
+          false => PasswordLoginFailure.noSuchUser,
+          null => PasswordLoginFailure.wrongCredentials,
+        });
+      default:
+        return e;
+    }
+  }
+
+  /// Whether [localpart] names an account on the current homeserver, or null
+  /// when the server would not say.
+  ///
+  /// Asked through the sign-up form's availability check, which every server
+  /// with registration answers and which tells "taken" from "free".
+  Future<bool?> accountExists(String localpart) async {
+    try {
+      final available = await client.checkUsernameAvailability(localpart);
+      return available == true ? false : null;
+    } on sdk.MatrixException catch (e) {
+      return switch (e.errcode) {
+        'M_USER_IN_USE' || 'M_EXCLUSIVE' => true,
+        // No account can have a name the server would not give out.
+        'M_INVALID_USERNAME' => false,
+        _ => null,
+      };
+    } on Object {
+      return null;
     }
   }
 
