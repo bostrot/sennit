@@ -16,7 +16,7 @@ import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
-import 'package:weft_matrix/weft_matrix.dart' show RoomTrust;
+import 'package:weft_matrix/weft_matrix.dart' show RoomTrust, Sticker;
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_search/weft_search.dart';
@@ -74,6 +74,9 @@ import '../call/chat_call_action.dart';
 import '../contact/contact_profile.dart';
 import '../merge/merge_screen.dart';
 import '../share/share_target_sheet.dart';
+import '../stickers/sticker_picker.dart';
+import '../stickers/sticker_providers.dart';
+import '../stickers/stickers_screen.dart' show showRoomStickerPacksSheet;
 import '../../services/agenda/device_calendar.dart';
 import 'agenda_chip.dart';
 import 'attachment_bubble.dart';
@@ -1663,6 +1666,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final selected = _selection?.plainText.trim() ?? '';
     final canOpenInWindow =
         ref.read(mediaWindowsProvider).supported && opensInWindow(message);
+    final stickers = ref.read(stickerPacksProvider);
+    final packsOffered =
+        message.kind == MessageKind.sticker &&
+        (stickers?.offeredBy(message.roomId).any((p) => !p.enabled) ?? false);
     final choice = context.hasPointer && at != null
         ? await showDesktopMessageMenu(
             context,
@@ -1679,6 +1686,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 .read(savedMessageIdsProvider)
                 .contains(message.eventId),
             canOpenInWindow: canOpenInWindow,
+            stickers: stickers != null,
+            stickerPacksOffered: packsOffered,
           )
         : await showMessageActionsSheet(
             context,
@@ -1697,6 +1706,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 .read(savedMessageIdsProvider)
                 .contains(message.eventId),
             canOpenInWindow: canOpenInWindow,
+            stickers: stickers != null,
+            stickerPacksOffered: packsOffered,
           );
     if (choice == null || !mounted) return;
 
@@ -1762,6 +1773,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
         await _sendToHomeAssistant(message);
       case MessageAction.openInWindow:
         if (mounted) await openMediaWindow(context, ref, message, owner: this);
+      case MessageAction.saveSticker:
+        await _saveSticker(message);
+      case MessageAction.addStickerPack:
+        if (mounted) await showRoomStickerPacksSheet(context, message.roomId);
     }
   }
 
@@ -2977,6 +2992,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           onCancelContext: _cancelComposerContext,
                           onSend: _send,
                           onAttach: (anchor) => _attach(chat, anchor: anchor),
+                          onOpenPicker: (anchor) =>
+                              _openComposerPicker(chat, anchor),
                           onPaste: () => unawaited(_paste(chat)),
                           sendOnEnter: ref.watch(sendOnEnterProvider),
                           onPickNetwork: _pickNetwork,
@@ -3584,6 +3601,85 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
 
     await _sendAttachments(confirmed);
+  }
+
+  /// The composer's emoji and stickers panel. An emoji goes in at the caret;
+  /// a sticker is sent at once, into the room the next message would go to,
+  /// or the open thread's.
+  Future<void> _openComposerPicker(Chat chat, BuildContext anchor) async {
+    final target = _stickerTarget(chat);
+    final pick = await showComposerPicker(
+      context,
+      anchorContext: anchor,
+      roomId: target?.roomId,
+      stickers: target != null && ref.read(stickerPacksProvider) != null,
+    );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case EmojiPick(:final emoji):
+        _insertIntoComposer(emoji);
+      case StickerPick(:final sticker):
+        await _sendSticker(target!, sticker);
+    }
+  }
+
+  /// Where a sticker sent now lands: the thread's room and root when a thread
+  /// is open, else the chat's send leg. Null while editing — a message is not
+  /// edited into a sticker — and on SMS, which cannot carry one.
+  ({String roomId, String? threadRootId})? _stickerTarget(Chat chat) {
+    if (_composerContext?.mode == ComposerMode.edit) return null;
+    final rootId = widget.threadRootId;
+    if (rootId != null) {
+      final root = _view.messages.where((m) => m.eventId == rootId).firstOrNull;
+      return root == null ? null : (roomId: root.roomId, threadRootId: rootId);
+    }
+    if (chat.sources.isEmpty) return null;
+    final source = sendSourceFor(chat);
+    if (source.network == ChatNetwork.sms) return null;
+    return (roomId: source.roomId, threadRootId: null);
+  }
+
+  Future<void> _sendSticker(
+    ({String roomId, String? threadRootId}) target,
+    Sticker sticker,
+  ) async {
+    final failed = context.l10n.stickerSendFailed;
+    try {
+      await ref
+          .read(stickerPacksProvider)
+          ?.send(target.roomId, sticker, threadRootId: target.threadRootId);
+    } on Object catch (error) {
+      debugPrint('weft: sending a sticker failed: $error');
+      _showMessage(failed);
+    }
+  }
+
+  void _insertIntoComposer(String text) {
+    final value = _composer.value;
+    final selection = value.selection;
+    final start = selection.isValid ? selection.start : value.text.length;
+    final end = selection.isValid ? selection.end : value.text.length;
+    _composer.value = TextEditingValue(
+      text: value.text.replaceRange(start, end, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
+  }
+
+  Future<void> _saveSticker(WeftMessage message) async {
+    final l10n = context.l10n;
+    final packs = ref.read(stickerPacksProvider);
+    if (packs == null) return;
+    try {
+      final saved = await packs.saveSticker(
+        message.roomId,
+        message.eventId,
+        packName: l10n.stickersPersonalPack,
+      );
+      _showMessage(saved ? l10n.stickerSaved : l10n.stickerAlreadySaved);
+    } on Object catch (error) {
+      debugPrint('weft: saving a sticker failed: $error');
+      _showMessage(l10n.stickerSaveFailed);
+    }
   }
 
   /// Sends each confirmed file, reporting the ones that will never be sent.
@@ -5818,6 +5914,7 @@ class _Composer extends StatelessWidget {
     required this.onPaste,
     required this.onPickNetwork,
     required this.sendOnEnter,
+    this.onOpenPicker,
     this.composing,
     this.onCancelContext,
     this.onRecordVoice,
@@ -5857,6 +5954,9 @@ class _Composer extends StatelessWidget {
 
   /// Opens the attach menu; handed the button's context to anchor it to.
   final ValueChanged<BuildContext> onAttach;
+
+  /// Opens the emoji and stickers panel; handed the button's context too.
+  final ValueChanged<BuildContext>? onOpenPicker;
 
   /// ⌘V / Ctrl+V, which may be an image rather than text.
   final VoidCallback onPaste;
@@ -6077,6 +6177,44 @@ class _Composer extends StatelessWidget {
                                       sendNetwork,
                                     ),
                                     isDense: true,
+                                    // Inside the field, where every messenger
+                                    // keeps it: the row beside it is full.
+                                    suffixIcon: onOpenPicker == null
+                                        ? null
+                                        : Builder(
+                                            builder: (button) => IconButton(
+                                              icon: const Icon(
+                                                Icons.emoji_emotions_outlined,
+                                              ),
+                                              iconSize: mac ? 17 : null,
+                                              visualDensity: mac
+                                                  ? VisualDensity.compact
+                                                  : null,
+                                              // As small as the attach button
+                                              // on a Mac, so the field stays
+                                              // one line tall.
+                                              constraints: mac
+                                                  ? const BoxConstraints.tightFor(
+                                                      width: 28,
+                                                      height: 28,
+                                                    )
+                                                  : null,
+                                              padding: mac
+                                                  ? EdgeInsets.zero
+                                                  : null,
+                                              tooltip: context
+                                                  .l10n
+                                                  .composerPickerTooltip,
+                                              onPressed: () =>
+                                                  onOpenPicker!(button),
+                                            ),
+                                          ),
+                                    suffixIconConstraints: mac
+                                        ? const BoxConstraints.tightFor(
+                                            width: 32,
+                                            height: 28,
+                                          )
+                                        : null,
                                     // The Mac theme's 6-point padding is a form
                                     // field's, and left the one place a message
                                     // is written 23 points tall — a search box,
