@@ -103,6 +103,21 @@ void main() {
     expect(back.sendNetwork, ChatNetwork.signal);
   });
 
+  test('a group keeps its mention flags', () {
+    const chat = Chat(
+      id: '!g:x',
+      title: 'Team',
+      sources: [ChatSource(roomId: '!g:x', network: ChatNetwork.matrix)],
+      unreadCount: 3,
+      isGroup: true,
+      unreadMention: true,
+      canMentionEveryone: true,
+    );
+    final back = DomainCodec.chatFrom(_wire(DomainCodec.chat(chat)));
+    expect(back.unreadMention, isTrue);
+    expect(back.canMentionEveryone, isTrue);
+  });
+
   test('a 64-bit avatar hash crosses intact', () {
     const handle = NetworkHandle(
       id: '@a:x',
