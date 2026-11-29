@@ -19,6 +19,7 @@ import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../services/notifications/chat_sound_settings.dart';
 import '../../services/notifications/push_registration.dart';
 import '../notifications/push_explanation_screen.dart';
 import '../../services/notifications/unified_push.dart';
@@ -282,21 +283,38 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     _update((p) => p.copyWith(mentionsBypassMute: v)),
                 contentPadding: EdgeInsets.zero,
               ),
-              SwitchListTile(
-                title: Text(context.l10n.notificationsReactionsDirectTitle),
-                subtitle: Text(context.l10n.notificationsReactionsSubtitle),
-                value: policy.reactionsInDirectChats,
-                onChanged: (v) =>
-                    _update((p) => p.copyWith(reactionsInDirectChats: v)),
-                contentPadding: EdgeInsets.zero,
+              _ReactionsRow(
+                mode: policy.reactionMode,
+                onChanged: (mode) =>
+                    _update((p) => p.copyWith(reactionMode: mode)),
               ),
-              SwitchListTile(
-                title: Text(context.l10n.notificationsReactionsGroupsTitle),
-                value: policy.reactionsInGroups,
-                onChanged: (v) =>
-                    _update((p) => p.copyWith(reactionsInGroups: v)),
-                contentPadding: EdgeInsets.zero,
-              ),
+              if (policy.reactionMode != ReactionNotifications.off)
+                canChooseChatSound
+                    // Android: the channel owns the sound, and only the user
+                    // can make a channel louder than it was created.
+                    ? ListTile(
+                        title: Text(
+                          context.l10n.notificationsReactionsSoundTitle,
+                        ),
+                        subtitle: Text(
+                          context.l10n.notificationsReactionsSoundAndroid,
+                        ),
+                        trailing: const Icon(Icons.open_in_new_rounded),
+                        onTap: () => unawaited(openReactionChannelSettings()),
+                        contentPadding: EdgeInsets.zero,
+                      )
+                    : SwitchListTile(
+                        title: Text(
+                          context.l10n.notificationsReactionsSoundTitle,
+                        ),
+                        subtitle: Text(
+                          context.l10n.notificationsReactionsSoundSubtitle,
+                        ),
+                        value: policy.reactionsMakeSound,
+                        onChanged: (v) =>
+                            _update((p) => p.copyWith(reactionsMakeSound: v)),
+                        contentPadding: EdgeInsets.zero,
+                      ),
               SwitchListTile(
                 title: Text(context.l10n.notificationsShowPreviewsTitle),
                 subtitle: Text(context.l10n.notificationsShowPreviewsSubtitle),
@@ -566,6 +584,59 @@ class _NetworkRow extends StatelessWidget {
             selected: {mode},
             onSelectionChanged: (s) => onChanged(s.first),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Where a reaction to the user's message notifies: everywhere, only in direct
+/// chats, or nowhere. One choice with three answers rather than two switches,
+/// because "groups but not direct chats" is not something anyone asks for.
+class _ReactionsRow extends StatelessWidget {
+  const _ReactionsRow({required this.mode, required this.onChanged});
+
+  final ReactionNotifications mode;
+  final ValueChanged<ReactionNotifications> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    String label(ReactionNotifications option) => switch (option) {
+      ReactionNotifications.everywhere => l10n.notificationsReactionsEverywhere,
+      ReactionNotifications.directChats =>
+        l10n.notificationsReactionsDirectOnly,
+      ReactionNotifications.off => l10n.notificationsModeOff,
+    };
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(l10n.notificationsReactionsTitle),
+      // The control under the title, as for a network: three segments beside
+      // a title do not fit on a narrow phone.
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: WeftSpace.xs),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.notificationsReactionsSubtitle),
+            const SizedBox(height: WeftSpace.xs),
+            SegmentedButton<ReactionNotifications>(
+              showSelectedIcon: false,
+              segments: [
+                for (final option in ReactionNotifications.values)
+                  ButtonSegment(
+                    value: option,
+                    label: Semantics(
+                      label: l10n.notificationsReactionsMode(label(option)),
+                      excludeSemantics: true,
+                      child: Text(label(option)),
+                    ),
+                  ),
+              ],
+              selected: {mode},
+              onSelectionChanged: (s) => onChanged(s.first),
+            ),
+          ],
         ),
       ),
     );

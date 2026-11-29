@@ -575,8 +575,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     if (navigator == null) return;
 
     switch (link) {
-      case OpenChatLink(:final chatId):
-        _openChat(navigator, chatId);
+      case OpenChatLink(:final chatId, :final eventId):
+        _openChat(navigator, chatId, eventId: eventId);
       case OpenSearchLink(:final query):
         navigator.push(
           MaterialPageRoute<void>(
@@ -686,7 +686,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// before the inbox came back. Now the conversation is what Back leaves to
   /// the inbox from, however it was reached — and where there is a detail
   /// pane, it opens *in* the pane instead of over the whole window.
-  void _openChat(NavigatorState navigator, String chatId) {
+  void _openChat(NavigatorState navigator, String chatId, {String? eventId}) {
     // The inbox may know this room by another name: a merged contact's rooms
     // answer to `merged:<contact>`, and the screen on top was opened as that.
     var id = chatId;
@@ -703,13 +703,21 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     if (twoPane) {
       navigator.popUntil((route) => route.isFirst);
       ref.read(selectedChatProvider.notifier).select(id);
+      if (eventId != null) {
+        ref.read(chatJumpProvider.notifier).set((chatId: id, eventId: eventId));
+      }
       return;
     }
 
     final top = topRouteName(navigator);
-    if (top == chatRouteName(id) || top == chatRouteName(chatId)) return;
+    // Already open: a plain link has nothing to add. A link to a message in
+    // it does — the conversation is opened again, at that message.
+    if (eventId == null &&
+        (top == chatRouteName(id) || top == chatRouteName(chatId))) {
+      return;
+    }
     navigator.popUntil((route) => route.isFirst);
-    unawaited(navigator.push(chatRoute(id)));
+    unawaited(navigator.push(chatRoute(id, eventId: eventId)));
   }
 
   /// A share that arrived before the app was ready for it.

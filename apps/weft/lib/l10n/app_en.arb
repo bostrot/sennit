@@ -4858,19 +4858,48 @@
   "@notificationsMentionsBypassSubtitle": {
     "description": "Subtitle under the mentions-bypass toggle, giving both readings. 'Matrix' is the protocol name and is never translated."
   },
-  "notificationsReactionsDirectTitle": "Reactions in direct chats",
-  "@notificationsReactionsDirectTitle": {
-    "description": "Notification settings switch: notify when someone reacts (with an emoji) to the user's message in a one-to-one chat. Keep under ~32 chars.",
-    "maxLength": 40
-  },
   "notificationsReactionsSubtitle": "When someone reacts to your message",
   "@notificationsReactionsSubtitle": {
     "description": "Subtitle under the reaction notification switches, saying what they cover. Keep short."
   },
-  "notificationsReactionsGroupsTitle": "Reactions in groups",
-  "@notificationsReactionsGroupsTitle": {
-    "description": "Notification settings switch: notify when someone reacts (with an emoji) to the user's message in a group. Keep under ~32 chars.",
+  "notificationsReactionsTitle": "Reactions to my messages",
+  "@notificationsReactionsTitle": {
+    "description": "Notification settings row: where to be notified when someone reacts (with an emoji) to the user's own message. Keep under ~32 chars.",
     "maxLength": 40
+  },
+  "notificationsReactionsEverywhere": "Everywhere",
+  "@notificationsReactionsEverywhere": {
+    "description": "Segment of the reaction notification choice: notify in every chat. Very tight — keep under ~12 chars.",
+    "maxLength": 14
+  },
+  "notificationsReactionsDirectOnly": "Direct chats",
+  "@notificationsReactionsDirectOnly": {
+    "description": "Segment of the reaction notification choice: notify only in one-to-one chats. Very tight — keep under ~12 chars.",
+    "maxLength": 14
+  },
+  "notificationsReactionsMode": "Reactions to my messages: {mode}",
+  "@notificationsReactionsMode": {
+    "description": "Screen-reader-only label for one segment of the reaction notification choice, naming the setting too.",
+    "placeholders": {
+      "mode": {
+        "type": "String",
+        "description": "The segment's own word, e.g. the translation of 'Everywhere'.",
+        "example": "Everywhere"
+      }
+    }
+  },
+  "notificationsReactionsSoundTitle": "Sound for reactions",
+  "@notificationsReactionsSoundTitle": {
+    "description": "Notification settings switch: whether reaction notifications play a sound. Keep under ~32 chars.",
+    "maxLength": 40
+  },
+  "notificationsReactionsSoundSubtitle": "Reactions arrive quietly unless this is on",
+  "@notificationsReactionsSoundSubtitle": {
+    "description": "Subtitle under the reaction sound switch (iPhone, Mac, desktop): reactions are silent by default."
+  },
+  "notificationsReactionsSoundAndroid": "Reactions arrive quietly. Pick a sound for the Reactions channel in Android’s settings.",
+  "@notificationsReactionsSoundAndroid": {
+    "description": "Subtitle on Android, where tapping opens the system settings of the 'Reactions' notification channel; 'Reactions' must match the translation of notificationChannelReactions. 'Android' is never translated."
   },
   "notificationsShowPreviewsTitle": "Show message text on the lock screen",
   "@notificationsShowPreviewsTitle": {
@@ -7911,6 +7940,80 @@
     "description": "Body of a reaction notification when message text is hidden on the lock screen: neither the emoji nor the message is shown. Keep under ~30 chars.",
     "maxLength": 40
   },
+  "notificationReactedOne": "{name} reacted {emoji} to “{message}”",
+  "@notificationReactedOne": {
+    "description": "Body of a notification when one person reacted to the user's message. The chat title is shown separately.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Who reacted most recently — a display name.",
+        "example": "Anna"
+      },
+      "emoji": {
+        "type": "String",
+        "description": "The reaction(s): one to three emoji, or a custom emoji's :shortcode:.",
+        "example": "❤️"
+      },
+      "message": {
+        "type": "String",
+        "description": "The user's own message the reaction was put on, cut short. Never empty.",
+        "example": "See you at eight"
+      }
+    }
+  },
+  "notificationReactedMany": "{others, plural, =1{{name} and 1 other reacted {emoji} to “{message}”} other{{name} and {others} others reacted {emoji} to “{message}”}}",
+  "@notificationReactedMany": {
+    "description": "Body of a notification when several people reacted to the same message of the user's: the newest reactor's name, how many others, the emoji and the message.",
+    "placeholders": {
+      "others": {
+        "type": "int",
+        "description": "How many other people reacted to the same message besides {name}; at least 1.",
+        "example": "2"
+      },
+      "name": {
+        "type": "String",
+        "description": "Who reacted most recently — a display name.",
+        "example": "Anna"
+      },
+      "emoji": {
+        "type": "String",
+        "description": "The reaction(s): one to three emoji, or a custom emoji's :shortcode:.",
+        "example": "❤️"
+      },
+      "message": {
+        "type": "String",
+        "description": "The user's own message the reaction was put on, cut short. Never empty.",
+        "example": "See you at eight"
+      }
+    }
+  },
+  "notificationReactedHiddenOne": "{name} reacted to your message",
+  "@notificationReactedHiddenOne": {
+    "description": "Body of a reaction notification when message text is hidden on the lock screen: who reacted, but neither the emoji nor the message.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Who reacted most recently — a display name.",
+        "example": "Anna"
+      }
+    }
+  },
+  "notificationReactedHiddenMany": "{others, plural, =1{{name} and 1 other reacted to your message} other{{name} and {others} others reacted to your message}}",
+  "@notificationReactedHiddenMany": {
+    "description": "Body of a reaction notification for several people when message text is hidden on the lock screen: who reacted, but neither the emoji nor the message.",
+    "placeholders": {
+      "others": {
+        "type": "int",
+        "description": "How many other people reacted to the same message besides {name}; at least 1.",
+        "example": "2"
+      },
+      "name": {
+        "type": "String",
+        "description": "Who reacted most recently — a display name.",
+        "example": "Anna"
+      }
+    }
+  },
   "attachmentRejectedEmpty": "This file is empty, so there is nothing to send.",
   "@attachmentRejectedEmpty": {
     "description": "Toast when a picked file has no bytes in it — a zero-byte file, or a size the picker never filled in."
@@ -9615,6 +9718,15 @@
   "notificationChannelReplyRemindersDescription": "Reminders about messages you read but haven’t answered.",
   "@notificationChannelReplyRemindersDescription": {
     "description": "Description of the reply-reminder channel, in the operating system's notification settings."
+  },
+  "notificationChannelReactions": "Reactions",
+  "@notificationChannelReactions": {
+    "description": "Name of the Android notification channel for reactions to the user's messages, shown in Android's notification settings. Keep under ~24 chars.",
+    "maxLength": 30
+  },
+  "notificationChannelReactionsDescription": "When someone reacts to one of your messages. Quiet unless you change it here.",
+  "@notificationChannelReactionsDescription": {
+    "description": "Description of the reactions notification channel in Android's notification settings: what it is for and that it is silent by default."
   },
   "notificationActionStopReminding": "Stop reminding",
   "@notificationActionStopReminding": {

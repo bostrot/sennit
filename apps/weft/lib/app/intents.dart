@@ -20,6 +20,7 @@ sealed class WeftLink {
   /// the app's own scheme behave the same:
   ///
   ///   `/chat/{roomOrChatId}`   → open that conversation
+  ///   `/chat/{id}?event={id}`  → … at that message
   ///   `/user/{matrixUserId}`   → open or create a DM
   ///   `/search?q={query}`      → open search pre-filled
   ///   `/compose?recipient={name}&text={text}`
@@ -71,7 +72,11 @@ sealed class WeftLink {
     switch (segments.first) {
       case 'chat':
         if (segments.length < 2 || segments[1].isEmpty) return null;
-        return OpenChatLink(segments[1]);
+        final event = uri.queryParameters['event'];
+        return OpenChatLink(
+          segments[1],
+          eventId: event == null || event.isEmpty ? null : event,
+        );
       case 'user':
         if (segments.length < 2 || segments[1].isEmpty) return null;
         return OpenUserLink(segments[1]);
@@ -100,9 +105,13 @@ class OpenUpdatesLink extends WeftLink {
 }
 
 class OpenChatLink extends WeftLink {
-  const OpenChatLink(this.chatId);
+  const OpenChatLink(this.chatId, {this.eventId});
 
   final String chatId;
+
+  /// A message to open the conversation at — `?event=` on the link, which a
+  /// reaction notification sets to the message that was reacted to.
+  final String? eventId;
 }
 
 class OpenUserLink extends WeftLink {

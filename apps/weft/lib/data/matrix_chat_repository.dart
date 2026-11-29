@@ -541,6 +541,14 @@ class MatrixChatRepository
   String _identityOf(String senderId) =>
       _graph.contactIdForUser(senderId) ?? senderId;
 
+  /// Whether [senderId] is the user: their account, or a bridge handle merged
+  /// into it — the same reading the reaction bar uses for "yours".
+  bool isOwnSender(String senderId) {
+    final own = _client.userID;
+    if (own == null) return false;
+    return senderId == own || _identityOf(senderId) == _identityOf(own);
+  }
+
   /// Keeps [_ownReactions] up to date with one timeline event from sync: a
   /// reaction of the user's is recorded, a redaction of one forgets it.
   ///

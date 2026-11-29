@@ -6,6 +6,78 @@ import 'package:weft_notify/weft_notify.dart';
 void main() {
   final now = DateTime.utc(2026, 8, 17, 12);
 
+  group('reaction push rule', () {
+    test('asks only for reactions to the user own messages', () {
+      final conditions = reactionPushRuleConditions('@me:example.org');
+      expect(conditions.first, {
+        'kind': 'event_match',
+        'key': 'type',
+        'pattern': 'm.reaction',
+      });
+      expect(conditions.last['kind'], kRelatedEventMatchCondition);
+      expect(conditions.last['rel_type'], 'm.annotation');
+      expect(conditions.last['key'], 'sender');
+      expect(conditions.last['pattern'], '@me:example.org');
+    });
+
+    test('installed unless reactions are off', () {
+      expect(wantsReactionPushRule(NotificationPolicy()), isTrue);
+      expect(
+        wantsReactionPushRule(
+          NotificationPolicy().copyWith(
+            reactionMode: ReactionNotifications.directChats,
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        wantsReactionPushRule(
+          NotificationPolicy().copyWith(
+            reactionMode: ReactionNotifications.off,
+          ),
+        ),
+        isFalse,
+      );
+      // The master switch is this app's, not the account's.
+      expect(wantsReactionPushRule(NotificationPolicy(enabled: false)), isTrue);
+    });
+
+    test('reconcile installs, removes, and leaves a match alone', () async {
+      final target = _FakeReactionRule(installed: false);
+      expect(
+        await reconcileReactionPushRule(target, policy: NotificationPolicy()),
+        isTrue,
+      );
+      expect(target.installed, isTrue);
+      expect(
+        await reconcileReactionPushRule(target, policy: NotificationPolicy()),
+        isFalse,
+      );
+      final off = NotificationPolicy().copyWith(
+        reactionMode: ReactionNotifications.off,
+      );
+      expect(await reconcileReactionPushRule(target, policy: off), isTrue);
+      expect(target.installed, isFalse);
+    });
+
+    test('nothing is written before the rules have synced', () async {
+      final target = _FakeReactionRule(installed: null);
+      expect(
+        await reconcileReactionPushRule(target, policy: NotificationPolicy()),
+        isFalse,
+      );
+      expect(target.writes, 0);
+    });
+
+    test('a refused write is not fatal', () async {
+      final target = _FakeReactionRule(installed: false, refuse: true);
+      expect(
+        await reconcileReactionPushRule(target, policy: NotificationPolicy()),
+        isFalse,
+      );
+    });
+  });
+
   group('planPushRuleSync', () {
     test('a bypassable mute is never pushed to the homeserver', () {
       // The default. A mention is supposed to break through a muted chat, and
@@ -315,5 +387,28 @@ class _FakeTarget implements MatrixPushRuleTarget {
       throw Exception('the server refused $roomId');
     }
     this.muted[roomId] = muted;
+  }
+}
+
+class _FakeReactionRule implements MatrixReactionPushRuleTarget {
+  _FakeReactionRule({required this.installed, this.refuse = false});
+
+  @override
+  bool? installed;
+  final bool refuse;
+  int writes = 0;
+
+  @override
+  Future<void> install() async {
+    writes++;
+    if (refuse) throw Exception('refused');
+    installed = true;
+  }
+
+  @override
+  Future<void> remove() async {
+    writes++;
+    if (refuse) throw Exception('refused');
+    installed = false;
   }
 }
