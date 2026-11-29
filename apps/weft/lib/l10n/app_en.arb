@@ -11423,5 +11423,218 @@
   "endpointsOnDeviceNotDownloaded": "Download the model to use it.",
   "@endpointsOnDeviceNotDownloaded": {
     "description": "Shown when the speed test or a feature needs the on-device model but it is not downloaded yet. About 40 chars."
+  },
+  "composerPickerTooltip": "Emoji and stickers",
+  "@composerPickerTooltip": {
+    "description": "Tooltip and accessible name of the composer button that opens the emoji and stickers panel. Keep under ~24 chars.",
+    "maxLength": 40
+  },
+  "composerPickerEmoji": "Emoji",
+  "@composerPickerEmoji": {
+    "description": "Tab in the composer's panel listing emoji to type. Very tight — keep under ~12 chars.",
+    "maxLength": 20
+  },
+  "composerPickerStickers": "Stickers",
+  "@composerPickerStickers": {
+    "description": "Tab in the composer's panel listing stickers to send. Very tight — keep under ~12 chars.",
+    "maxLength": 20
+  },
+  "stickersManage": "Manage packs",
+  "@stickersManage": {
+    "description": "Button and tooltip in the sticker picker that opens Settings, Stickers. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "stickersAutoDownloadOff": "Automatic media download is off",
+  "@stickersAutoDownloadOff": {
+    "description": "Line in the sticker picker when media auto-download is off, so stickers not seen before show as placeholders. Keep under ~40 chars.",
+    "maxLength": 60
+  },
+  "stickersLoad": "Load",
+  "@stickersLoad": {
+    "description": "Button beside the auto-download-off line: loads the stickers now. Very tight — keep under ~10 chars.",
+    "maxLength": 16
+  },
+  "stickersEmptyTitle": "No stickers yet",
+  "@stickersEmptyTitle": {
+    "description": "Heading in the sticker picker when the user has no stickers at all. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "stickersEmptyBody": "Save a sticker someone sent you, or add packs from a link.",
+  "@stickersEmptyBody": {
+    "description": "Sentence under the empty sticker picker and on Settings, Stickers with no packs: how to get stickers."
+  },
+  "stickersPersonalPack": "My stickers",
+  "@stickersPersonalPack": {
+    "description": "Name of the user's own sticker pack, where saved stickers go, until they rename it. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "settingsStickersTitle": "Stickers",
+  "@settingsStickersTitle": {
+    "description": "Settings row and screen title for sticker packs. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "settingsStickersSubtitle": "Your packs, their order and names",
+  "@settingsStickersSubtitle": {
+    "description": "One-line subtitle under 'Stickers' in Settings. Keep under ~60 chars.",
+    "maxLength": 80
+  },
+  "stickersYourPacks": "Your packs",
+  "@stickersYourPacks": {
+    "description": "Section heading on Settings, Stickers above the user's packs. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "stickersYourPacksSubtitle": "Drag to change the order. Your other devices get the same packs.",
+  "@stickersYourPacksSubtitle": {
+    "description": "Line under 'Your packs': they can be dragged into order, and the order follows the user to their other devices."
+  },
+  "stickersOffered": "Shared in your chats",
+  "@stickersOffered": {
+    "description": "Section heading on Settings, Stickers above packs that the user's chats share but the user has not added. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "stickersOfferedSubtitle": "Packs your chats offer that you have not added",
+  "@stickersOfferedSubtitle": {
+    "description": "Line under 'Shared in your chats'. Keep under ~60 chars.",
+    "maxLength": 90
+  },
+  "stickersCount": "{count, plural, =1{1 sticker} other{{count} stickers}}",
+  "@stickersCount": {
+    "description": "Subtitle of a sticker pack row: how many stickers it has. Keep under ~16 chars.",
+    "maxLength": 24,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many. Always one or more."
+      }
+    }
+  },
+  "stickersPackAdded": "Added",
+  "@stickersPackAdded": {
+    "description": "Shown beside a pack once it is in the user's packs, and as a snackbar after adding one. Very tight — keep under ~12 chars.",
+    "maxLength": 20
+  },
+  "stickersAddFromLink": "Add from link",
+  "@stickersAddFromLink": {
+    "description": "Button tooltip and dialog title on Settings, Stickers: add the packs of a room from its link. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "stickersAddFromLinkBody": "Paste a link to a room that shares sticker packs. Sennit joins the room if you are not in it and adds its packs.",
+  "@stickersAddFromLinkBody": {
+    "description": "Explanation in the 'Add from link' dialog: what the link is and that Sennit joins the room."
+  },
+  "stickersLinkLabel": "Room link or address",
+  "@stickersLinkLabel": {
+    "description": "Label of the text field in the 'Add from link' dialog. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "stickersLinkInvalid": "That is not a room link",
+  "@stickersLinkInvalid": {
+    "description": "Error under the link field when the text is not a Matrix room link. Keep under ~40 chars.",
+    "maxLength": 60
+  },
+  "stickersLinkNoPacks": "That room shares no sticker packs",
+  "@stickersLinkNoPacks": {
+    "description": "Snackbar after adding from a link when the room shares no sticker packs. Keep under ~50 chars.",
+    "maxLength": 70
+  },
+  "stickersLinkFailed": "Could not open that room",
+  "@stickersLinkFailed": {
+    "description": "Snackbar when the room behind a pack link could not be joined or found. Keep under ~40 chars.",
+    "maxLength": 60
+  },
+  "stickersPacksAdded": "{count, plural, =1{1 pack added} other{{count} packs added}}",
+  "@stickersPacksAdded": {
+    "description": "Snackbar after adding the packs of a room from its link. Keep under ~30 chars.",
+    "maxLength": 40,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many. Always one or more."
+      }
+    }
+  },
+  "stickersRename": "Rename",
+  "@stickersRename": {
+    "description": "Menu item on a sticker pack row: give it another name. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "stickersRenameTitle": "Rename pack",
+  "@stickersRenameTitle": {
+    "description": "Title of the dialog that renames a sticker pack. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "stickersPackName": "Name",
+  "@stickersPackName": {
+    "description": "Label of the name field in the rename dialog. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "stickersRemove": "Remove",
+  "@stickersRemove": {
+    "description": "Menu item and confirm button: take a pack out of the user's packs. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "stickersRemoveTitle": "Remove {name}?",
+  "@stickersRemoveTitle": {
+    "description": "Title of the dialog confirming a pack's removal. Keep under ~40 chars.",
+    "maxLength": 60,
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The sticker pack's name."
+      }
+    }
+  },
+  "stickersRemoveBody": "It leaves your sticker picker on all your devices. You can add it again later.",
+  "@stickersRemoveBody": {
+    "description": "Body of the remove dialog for a pack a room shares: it leaves the picker everywhere, and can be added again."
+  },
+  "stickersRemovePersonalBody": "The stickers you saved are deleted on all your devices.",
+  "@stickersRemovePersonalBody": {
+    "description": "Body of the remove dialog for the user's own pack: the saved stickers are deleted everywhere."
+  },
+  "stickersReorder": "Drag to reorder",
+  "@stickersReorder": {
+    "description": "Tooltip of the drag handle on a sticker pack row. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "stickersChangeFailed": "Could not change your sticker packs",
+  "@stickersChangeFailed": {
+    "description": "Snackbar when a change to the sticker packs could not be saved to the homeserver. Keep under ~50 chars.",
+    "maxLength": 70
+  },
+  "stickersInThisChat": "Sticker packs in this chat",
+  "@stickersInThisChat": {
+    "description": "Heading of the sheet listing the sticker packs a chat shares, opened from 'Add sticker pack'. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "messageActionSaveSticker": "Save sticker",
+  "@messageActionSaveSticker": {
+    "description": "Message action on a received sticker: add it to the user's own pack. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "messageActionAddStickerPack": "Add sticker pack",
+  "@messageActionAddStickerPack": {
+    "description": "Message action on a sticker in a chat that shares packs: opens the chat's packs to add. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "stickerSaved": "Sticker saved",
+  "@stickerSaved": {
+    "description": "Snackbar after saving a sticker into the user's own pack. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "stickerAlreadySaved": "Already in your stickers",
+  "@stickerAlreadySaved": {
+    "description": "Snackbar when the sticker is already in the user's own pack. Keep under ~40 chars.",
+    "maxLength": 50
+  },
+  "stickerSaveFailed": "Could not save the sticker",
+  "@stickerSaveFailed": {
+    "description": "Snackbar when saving a sticker failed. Keep under ~40 chars.",
+    "maxLength": 50
+  },
+  "stickerSendFailed": "Could not send the sticker",
+  "@stickerSendFailed": {
+    "description": "Snackbar when sending a sticker failed. Keep under ~40 chars.",
+    "maxLength": 50
   }
 }

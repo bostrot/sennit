@@ -43,6 +43,7 @@ import 'settings_search.dart';
 import 'shortcuts_sheet.dart';
 import 'sms_screen.dart';
 import 'storage_screen.dart';
+import '../stickers/stickers_screen.dart';
 import 'surfaces_screen.dart';
 
 /// The one place every setting lives.
@@ -170,6 +171,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title: l10n.settingsSmsTitle,
               subtitle: l10n.settingsSmsSubtitle,
               onTap: () => push(const SmsScreen()),
+            ),
+          if (!kRemoteClient)
+            tile(
+              icon: Icons.sticky_note_2_outlined,
+              title: l10n.settingsStickersTitle,
+              subtitle: l10n.settingsStickersSubtitle,
+              onTap: () => push(const StickersScreen()),
             ),
           if (!kRemoteClient)
             tile(
