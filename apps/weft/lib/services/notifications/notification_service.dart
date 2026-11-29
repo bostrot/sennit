@@ -413,12 +413,14 @@ class WeftNotificationService {
     NotificationAvatarLoader? avatarLoader,
     PushTransport? push,
     Stream<WeftMessage>? conversations,
+    Stream<String>? redactions,
   }) : _sink = sink,
        _pipeline = pipeline,
        _chatForRoom = chatForRoom,
        _avatarLoader = avatarLoader,
        _push = push,
-       _conversations = conversations;
+       _conversations = conversations,
+       _redactions = redactions;
 
   final NotificationSink _sink;
   final MatrixNotificationPipeline _pipeline;
@@ -436,6 +438,24 @@ class WeftNotificationService {
   /// Null is "no conversation context", not an error: a build with no AI
   /// features configured, and the tests that are about the shade.
   final Stream<WeftMessage>? _conversations;
+
+  /// Ids of events redacted on sync — `redactedEventIds`. A reaction taken
+  /// back before it was seen takes its notification down with it. Null where
+  /// nothing syncs: the headless push engine and most tests.
+  final Stream<String>? _redactions;
+
+  /// The reaction notifications showing, grouped by the message reacted to,
+  /// and the messages notified beside them; see [ReactionLedger].
+  final ReactionLedger _reactions = ReactionLedger();
+
+  /// What each reaction group was last decided under — chat, policy, words —
+  /// by the message reacted to, so a withdrawal can redraw the row.
+  final Map<String, MatrixNotification> _reactionSources = {};
+
+  /// Each reaction's line as a message notification would show it, by the
+  /// reaction's event id: what a message from the same person moments later
+  /// absorbs it as.
+  final Map<String, NotificationContent> _reactionLines = {};
 
   /// What is currently on screen, per conversation, oldest first.
   ///
@@ -476,6 +496,7 @@ class WeftNotificationService {
   StreamSubscription<MatrixNotification>? _notificationSub;
   StreamSubscription<Map<String, Object?>>? _pushSub;
   StreamSubscription<WeftMessage>? _conversationSub;
+  StreamSubscription<String>? _redactionSub;
 
   /// Where a tapped notification goes.
   ///
@@ -570,6 +591,14 @@ class WeftNotificationService {
         // pipeline's: its own listener reports its own failures.
         onError: (Object error) =>
             debugPrint('weft: conversation context stream failed: $error'),
+      );
+    }
+    final redactions = _redactions;
+    if (redactions != null) {
+      _redactionSub ??= redactions.listen(
+        (eventId) => _enqueueTask(() => _withdrawReaction(eventId)),
+        onError: (Object error) =>
+            debugPrint('weft: redaction stream failed: $error'),
       );
     }
     _pipeline.start();
@@ -678,6 +707,10 @@ class WeftNotificationService {
       id: stableNotificationId('summary:$groupKey'),
       tag: 'summary:$groupKey',
     );
+    // Reading the chat is seeing its reactions too.
+    for (final group in _reactions.clearChat(groupKey)) {
+      await _cancelReactions(group.targetEventId);
+    }
   }
 
   /// Clears the notifications belonging to one *source* room.
@@ -704,9 +737,14 @@ class WeftNotificationService {
     await _notificationSub?.cancel();
     await _pushSub?.cancel();
     await _conversationSub?.cancel();
+    await _redactionSub?.cancel();
     _notificationSub = null;
     _pushSub = null;
     _conversationSub = null;
+    _redactionSub = null;
+    _reactions.clear();
+    _reactionSources.clear();
+    _reactionLines.clear();
     // Survives a read, not a disposed service: this is where a sign-out or a
     // reconfigured session comes through, and nothing it had seen should
     // outlive it.
@@ -741,8 +779,13 @@ class WeftNotificationService {
   /// awaits — appending to one chat's thread out of order, and racing to post
   /// two summaries that each believe they are the latest. A chain is the whole
   /// fix, and it costs nothing: notifications are rare and already asynchronous.
-  void _enqueue(MatrixNotification notification) {
-    _queue = _queue.then((_) => _post(notification)).catchError((Object error) {
+  void _enqueue(MatrixNotification notification) =>
+      _enqueueTask(() => _post(notification));
+
+  /// Runs [task] on the same chain as [_post], so a withdrawal cannot overtake
+  /// the post of the reaction it withdraws.
+  void _enqueueTask(Future<void> Function() task) {
+    _queue = _queue.then((_) => task()).catchError((Object error) {
       // A failure to post one notification must not stop the next one: the
       // chain would be permanently broken by a single dead socket.
       debugPrint('weft: could not post a notification: $error');
@@ -771,6 +814,9 @@ class WeftNotificationService {
   Future<void> _post(MatrixNotification notification) async {
     final content = notification.content;
     final group = content.groupKey;
+    final message = notification.message;
+
+    if (message.isReaction && await _postReaction(notification)) return;
 
     final avatarUrl = content.senderAvatarUrl;
     if (avatarUrl != null && avatarUrl.isNotEmpty) {
@@ -778,7 +824,30 @@ class WeftNotificationService {
       if (path != null) _avatars[content.eventId] = path;
     }
 
-    final thread = _posted.putIfAbsent(group, () => [])..add(content);
+    final thread = _posted.putIfAbsent(group, () => []);
+    if (!message.isReaction) {
+      // A reaction the same person made moments ago is part of what they are
+      // saying now: it leaves its own row and becomes a line of this thread,
+      // just before the message.
+      _reactions.noteMessage(
+        chatId: group,
+        senderId: message.senderId,
+        at: message.timestamp,
+      );
+      final absorbed = _reactions.takeFor(
+        chatId: group,
+        senderId: message.senderId,
+        at: message.timestamp,
+      );
+      for (final reaction in absorbed) {
+        final line = _reactionLines.remove(reaction.eventId);
+        if (line != null) thread.add(line);
+      }
+      for (final target in {for (final r in absorbed) r.targetEventId}) {
+        await _redrawReactions(target);
+      }
+    }
+    thread.add(content);
 
     // Alongside the shade's own bookkeeping, before the awaits below: an
     // avatar download or a launcher that throws must not be the reason the
@@ -815,6 +884,9 @@ class WeftNotificationService {
         content,
         silent: notification.isSilent,
         aiReplies: cached ?? const [],
+        // A reaction folded into the conversation redraws it without a
+        // second alert for what was, in effect, the same reply.
+        update: message.isReaction,
       ),
     );
 
@@ -827,6 +899,91 @@ class WeftNotificationService {
 
     // No per-chat summary any more: the conversation *is* one notification
     // now, and a summary row beside it would say the same thing twice.
+  }
+
+  /// Posts [notification] — a reaction to one of the user's messages — as a
+  /// row of its own, grouped with the other reactions on the same message.
+  ///
+  /// False when it is not that, and should be posted as a line of the chat's
+  /// message notification instead: the same person sent a message moments
+  /// ago, or the notice cannot be grouped (a caller that posted a finished
+  /// content without its chat).
+  Future<bool> _postReaction(MatrixNotification notification) async {
+    final chat = notification.chat;
+    final policy = notification.policy;
+    if (chat == null || policy == null) return false;
+    final notice = ReactionNotice.fromMessage(
+      notification.message,
+      chat,
+      words: notification.words,
+      senderAvatarUrl: notification.content.senderAvatarUrl,
+    );
+    if (notice == null) return false;
+    _reactionLines[notice.eventId] = notification.content;
+    while (_reactionLines.length > kMaxTrackedNotificationsPerChat * 4) {
+      _reactionLines.remove(_reactionLines.keys.first);
+    }
+    if (_reactions.joinsMessage(notice)) return false;
+
+    final group = _reactions.add(notice);
+    _reactionSources[group.targetEventId] = notification;
+    await _showReactions(group, notification);
+    return true;
+  }
+
+  Future<void> _showReactions(
+    ReactionGroup group,
+    MatrixNotification source, {
+    bool update = false,
+  }) async {
+    final chat = source.chat!;
+    final policy = source.policy!;
+    final content = reactionNotificationContent(
+      group: group,
+      chat: chat,
+      policy: policy,
+      words: source.words,
+    );
+    final avatarUrl = content.senderAvatarUrl;
+    final avatarPath = avatarUrl == null || avatarUrl.isEmpty
+        ? null
+        : await _avatarLoader?.call(avatarUrl);
+    await _sink.show(
+      NotificationPresentation.forReactions(
+        content: content,
+        targetEventId: group.targetEventId,
+        sound: policy.reactionsMakeSound && !source.isSilent,
+        update: update,
+        avatarPath: avatarPath,
+      ),
+    );
+  }
+
+  /// Redraws the reaction row for [targetEventId] as the ledger now has it,
+  /// or takes it down when nothing is left.
+  Future<void> _redrawReactions(String targetEventId) async {
+    final group = _reactions.groupFor(targetEventId);
+    final source = _reactionSources[targetEventId];
+    if (group == null || source == null) {
+      await _cancelReactions(targetEventId);
+      return;
+    }
+    await _showReactions(group, source, update: true);
+  }
+
+  Future<void> _cancelReactions(String targetEventId) async {
+    _reactionSources.remove(targetEventId);
+    final key = reactionNotificationKey(targetEventId);
+    await _sink.cancel(id: stableNotificationId(key), tag: key);
+  }
+
+  /// A redaction arrived: when it names a reaction showing in the shade, that
+  /// reaction is taken out of its row, and the row goes when it was the last.
+  Future<void> _withdrawReaction(String eventId) async {
+    _reactionLines.remove(eventId);
+    final withdrawn = _reactions.withdraw(eventId);
+    if (withdrawn == null) return;
+    await _redrawReactions(withdrawn.targetEventId);
   }
 
   /// The conversation's notification as it stands, ending with [content].

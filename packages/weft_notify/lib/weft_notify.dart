@@ -17,6 +17,7 @@ library;
 
 // Consumers import this barrel, never src/.
 export 'src/content.dart';
+export 'src/reactions.dart';
 export 'src/reply_reminders.dart';
 export 'src/rules.dart';
 export 'src/strings.dart';

@@ -23,6 +23,8 @@ class WeftNotifyStrings {
     required this.messageKind,
     this.reaction = _englishReaction,
     this.reactionHidden = 'Reacted to your message',
+    this.reactedTo = _englishReactedTo,
+    this.reactedHidden = _englishReactedHidden,
   });
 
   /// What a notification says instead of the message when previews are off.
@@ -41,6 +43,15 @@ class WeftNotifyStrings {
   /// The same with previews off, which hides the emoji too.
   final String reactionHidden;
 
+  /// The body of a reaction notification of its own: who reacted — the
+  /// newest, and how many [others] besides — with what, to which of the
+  /// user's messages. "Anna and 2 others reacted ❤️ to “See you at eight”".
+  final String Function(String name, int others, String emoji, String message)
+  reactedTo;
+
+  /// The same with previews off: no emoji and no message, only who.
+  final String Function(String name, int others) reactedHidden;
+
   static const WeftNotifyStrings english = WeftNotifyStrings(
     hiddenPreview: 'New message',
     messageKind: _englishKind,
@@ -49,6 +60,23 @@ class WeftNotifyStrings {
 
 String _englishReaction(String emoji, String message) =>
     'Reacted $emoji to “$message”';
+
+String _englishReactedTo(
+  String name,
+  int others,
+  String emoji,
+  String message,
+) => switch (others) {
+  0 => '$name reacted $emoji to “$message”',
+  1 => '$name and 1 other reacted $emoji to “$message”',
+  _ => '$name and $others others reacted $emoji to “$message”',
+};
+
+String _englishReactedHidden(String name, int others) => switch (others) {
+  0 => '$name reacted to your message',
+  1 => '$name and 1 other reacted to your message',
+  _ => '$name and $others others reacted to your message',
+};
 
 String _englishKind(MessageKind kind) => switch (kind) {
   MessageKind.image => 'Photo',

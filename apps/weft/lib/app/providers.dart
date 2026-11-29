@@ -476,12 +476,32 @@ class SelectedChatNotifier extends Notifier<String?> {
   @override
   String? build() => null;
 
-  void select(String? chatId) => state = chatId;
+  void select(String? chatId) {
+    // Choosing a chat by hand opens it where it was, not at a message some
+    // earlier link pointed at.
+    ref.read(chatJumpProvider.notifier).set(null);
+    state = chatId;
+  }
 }
 
 final selectedChatProvider = NotifierProvider<SelectedChatNotifier, String?>(
   SelectedChatNotifier.new,
 );
+
+/// The message the two-pane layout should open its selected chat at, when a
+/// link asked for one — a reaction notification's tap. Read with
+/// [selectedChatProvider]; it applies only while its chat is the one selected.
+class ChatJumpNotifier extends Notifier<({String chatId, String eventId})?> {
+  @override
+  ({String chatId, String eventId})? build() => null;
+
+  void set(({String chatId, String eventId})? jump) => state = jump;
+}
+
+final chatJumpProvider =
+    NotifierProvider<ChatJumpNotifier, ({String chatId, String eventId})?>(
+      ChatJumpNotifier.new,
+    );
 
 /// Chats picked in the inbox's selection mode.
 ///

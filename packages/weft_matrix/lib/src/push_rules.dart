@@ -210,3 +210,123 @@ class MatrixPushRuleSync {
     return applied;
   }
 }
+
+/// The id of the push rule that asks the homeserver to push reactions to the
+/// user's own messages.
+///
+/// Matrix's default `.m.rule.reaction` keeps every `m.reaction` from pushing,
+/// so in a room without encryption a reaction reaches a sleeping phone only
+/// when the app next syncs. (In an encrypted room it is an `m.room.encrypted`
+/// event and pushes like any other; the app decrypts it and decides.) User
+/// override rules are evaluated before the server's own, so this one wins.
+const String kReactionPushRuleId = 'com.bostrot.sennit.reactions_to_me';
+
+/// The unstable name of MSC3664's `related_event_match` condition.
+///
+/// A reaction carries only the id of the message it is on, and Matrix's
+/// stable conditions cannot see past that — so "a reaction to *my* message"
+/// is only expressible with this. A homeserver that does not know the
+/// condition treats the rule as never matching, which is the safe failure: no
+/// push, exactly as before, and nothing changed for the user's other clients.
+/// A rule that pushed *every* reaction instead would count each thumbs-up
+/// between two other people as an unread notification in Element too.
+const String kRelatedEventMatchCondition =
+    'im.nheko.msc3664.related_event_match';
+
+/// The conditions of [kReactionPushRuleId] for [ownUserId], as JSON.
+List<Map<String, Object?>> reactionPushRuleConditions(String ownUserId) => [
+  {'kind': 'event_match', 'key': 'type', 'pattern': 'm.reaction'},
+  {
+    'kind': kRelatedEventMatchCondition,
+    'rel_type': 'm.annotation',
+    'key': 'sender',
+    'pattern': ownUserId,
+  },
+];
+
+/// Reads and writes [kReactionPushRuleId] on the account. A seam, like
+/// [MatrixPushRuleTarget], so which way to move is testable without a server.
+abstract class MatrixReactionPushRuleTarget {
+  const factory MatrixReactionPushRuleTarget.forClient(sdk.Client client) =
+      _ClientReactionPushRuleTarget;
+
+  /// Whether the rule is on the account; null before push rules have synced.
+  bool? get installed;
+
+  Future<void> install();
+
+  Future<void> remove();
+}
+
+/// Whether [kReactionPushRuleId] should be on the account under [policy].
+///
+/// Only the choice "off" takes it away. "Direct chats only" keeps it, because
+/// the homeserver cannot tell a direct chat from a group either, and a push
+/// the app then drops costs one wake-up. The global switch is not consulted,
+/// for the reason [planPushRuleSync] gives: it is this app's preference, not
+/// the account's.
+bool wantsReactionPushRule(NotificationPolicy policy) =>
+    policy.reactionMode != ReactionNotifications.off;
+
+/// Installs or removes [kReactionPushRuleId] to match [policy]. Returns
+/// whether it changed anything; a refused write is left for the next pass.
+Future<bool> reconcileReactionPushRule(
+  MatrixReactionPushRuleTarget target, {
+  required NotificationPolicy policy,
+}) async {
+  final installed = target.installed;
+  if (installed == null) return false;
+  final wanted = wantsReactionPushRule(policy);
+  if (installed == wanted) return false;
+  try {
+    wanted ? await target.install() : await target.remove();
+    return true;
+  } on Exception {
+    return false;
+  }
+}
+
+class _ClientReactionPushRuleTarget implements MatrixReactionPushRuleTarget {
+  const _ClientReactionPushRuleTarget(this._client);
+
+  final sdk.Client _client;
+
+  @override
+  bool? get installed {
+    final rules = _client.globalPushRules;
+    if (rules == null || _client.userID == null) return null;
+    return (rules.override ?? const []).any(
+      (rule) => rule.ruleId == kReactionPushRuleId,
+    );
+  }
+
+  @override
+  Future<void> install() async {
+    final userId = _client.userID;
+    if (userId == null) return;
+    await _client.setPushRule(
+      sdk.PushRuleKind.override,
+      kReactionPushRuleId,
+      const ['notify'],
+      conditions: [
+        for (final condition in reactionPushRuleConditions(userId))
+          _RawPushCondition(condition),
+      ],
+    );
+  }
+
+  @override
+  Future<void> remove() =>
+      _client.deletePushRule(sdk.PushRuleKind.override, kReactionPushRuleId);
+}
+
+/// A push condition sent exactly as written. The SDK's [sdk.PushCondition]
+/// knows the stable fields only, and would drop `rel_type`.
+class _RawPushCondition extends sdk.PushCondition {
+  _RawPushCondition(this._json) : super(kind: _json['kind']! as String);
+
+  final Map<String, Object?> _json;
+
+  @override
+  Map<String, Object?> toJson() => _json;
+}

@@ -10,6 +10,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../data/matrix_chat_repository.dart';
 import '../services/billing/entitlements.dart';
 import '../services/notifications/notification_actions.dart'
     show NotificationDismisser;
@@ -268,7 +269,15 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     return ref.read(chatNicknamesProvider).apply(chat);
   }
 
-  final matrixSession = MatrixNotificationSession.forClient(session.client);
+  final matrixSession = MatrixNotificationSession.forClient(
+    session.client,
+    // The user's own bridge handles, merged into their contact: a reaction
+    // they made on their phone is theirs, and a message they sent from it is
+    // one somebody can react to.
+    isOwnSender: repository is MatrixChatRepository
+        ? repository.isOwnSender
+        : null,
+  );
 
   final pipeline = MatrixNotificationPipeline(
     words: () => weftNotifyStringsFrom(weftPlatformL10n()),
@@ -295,6 +304,8 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     // replies, and the ones a mute or a read on the laptop kept out of the
     // shade, are the half of a conversation a suggestion needs most.
     conversations: matrixSession.incomingMessages,
+    // A reaction taken back before it was seen takes its row with it.
+    redactions: redactedEventIds(session.client),
   );
 
   // AI answer chips on message notifications.
@@ -378,7 +389,16 @@ Future<List<PushRuleChange>> reconcilePushRules({
   required List<Chat> chats,
   DateTime? now,
 }) async {
-  if (kNoMatrix || !session.isInitialized || chats.isEmpty) return const [];
+  if (kNoMatrix || !session.isInitialized) return const [];
+
+  // Account-wide rather than per room, so it does not wait for the chat list.
+  // A homeserver without MSC3664 keeps the rule and never matches it — see
+  // `kRelatedEventMatchCondition`.
+  await reconcileReactionPushRule(
+    MatrixReactionPushRuleTarget.forClient(session.client),
+    policy: policy,
+  );
+  if (chats.isEmpty) return const [];
 
   return MatrixPushRuleSync(
     MatrixPushRuleTarget.forClient(session.client),

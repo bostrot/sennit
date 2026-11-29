@@ -197,7 +197,15 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
                     color: context.colors.surface,
                     child: selectedChatId == null
                         ? const _MacEmptyDetail()
-                        : _detailFor(selectedChatId),
+                        : _detailFor(
+                            selectedChatId,
+                            jumpTo: switch (ref.watch(chatJumpProvider)) {
+                              (:final chatId, :final eventId)
+                                  when chatId == selectedChatId =>
+                                eventId,
+                              _ => null,
+                            },
+                          ),
                   ),
                 ),
               ),
@@ -218,10 +226,21 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
   /// this shell — every frame of a splitter drag, every sidebar toggle — and
   /// each of those rebuilt the whole thread for a width change the layout pass
   /// was going to handle on its own.
-  Widget _detailFor(String chatId) {
+  ///
+  /// [jumpTo] is a message a link asked to open at; a new one is a new widget,
+  /// keyed by it, so the conversation scrolls there even when already open.
+  Widget _detailFor(String chatId, {String? jumpTo}) {
     final cached = _detail;
-    if (cached != null && cached.chatId == chatId) return cached;
-    return _detail = ChatView(chatId: chatId);
+    if (cached != null &&
+        cached.chatId == chatId &&
+        cached.initialEventId == jumpTo) {
+      return cached;
+    }
+    return _detail = ChatView(
+      key: jumpTo == null ? null : ValueKey('$chatId@$jumpTo'),
+      chatId: chatId,
+      initialEventId: jumpTo,
+    );
   }
 
   ChatView? _detail;
