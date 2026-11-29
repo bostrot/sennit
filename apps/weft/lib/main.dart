@@ -44,6 +44,7 @@ import 'features/chat/chat_view.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
 import 'features/lock/lock_screen.dart';
+import 'features/lock/screen_shield.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/notifications_screen.dart';
@@ -846,13 +847,15 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
             strings: weftDesignStringsFrom(context.l10n),
             // Outermost, so nothing below it shows or takes a key while locked.
             child: AppLockGate(
-              child: WeftMenuBar(
-                navigatorKey: _navigatorKey,
-                child: WeftShortcuts(
+              child: ScreenShieldGate(
+                child: WeftMenuBar(
                   navigatorKey: _navigatorKey,
-                  child: CallOverlay(
+                  child: WeftShortcuts(
                     navigatorKey: _navigatorKey,
-                    child: child ?? const SizedBox.shrink(),
+                    child: CallOverlay(
+                      navigatorKey: _navigatorKey,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),

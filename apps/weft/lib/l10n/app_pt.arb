@@ -2028,5 +2028,11 @@
   "stickerSaved": "Figurinha salva",
   "stickerAlreadySaved": "Já está nas suas figurinhas",
   "stickerSaveFailed": "Não foi possível salvar a figurinha",
-  "stickerSendFailed": "Não foi possível enviar a figurinha"
+  "stickerSendFailed": "Não foi possível enviar a figurinha",
+  "settingsScreenShieldTitle": "Ocultar da IA do sistema e de capturas",
+  "settingsScreenShieldSubtitle": "Assistentes que leem a tela, o Windows Recall e capturas de tela veem só uma janela vazia. Enquanto estiver ativado, capturas e compartilhamento de tela do Sennit não funcionam.",
+  "settingsScreenShieldSubtitleIos": "Cobre suas conversas no seletor de apps e enquanto a tela é gravada ou espelhada. O iOS ainda permite capturas de tela.",
+  "settingsScreenShieldNotificationsTitle": "Texto das mensagens nas notificações",
+  "settingsScreenShieldNotificationsSubtitle": "A IA do sistema também pode ler notificações. Oculte o texto lá em Notificações.",
+  "screenShieldCapturedMessage": "O Sennit fica oculto enquanto a tela é gravada ou compartilhada."
 }

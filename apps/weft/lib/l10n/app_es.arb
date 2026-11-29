@@ -2027,5 +2027,11 @@
   "stickerSaved": "Sticker guardado",
   "stickerAlreadySaved": "Ya está en tus stickers",
   "stickerSaveFailed": "No se pudo guardar el sticker",
-  "stickerSendFailed": "No se pudo enviar el sticker"
+  "stickerSendFailed": "No se pudo enviar el sticker",
+  "settingsScreenShieldTitle": "Ocultar a la IA del sistema y capturas",
+  "settingsScreenShieldSubtitle": "Los asistentes que leen la pantalla, Windows Recall y las capturas solo ven una ventana vacía. Mientras esté activado, las capturas y compartir pantalla de Sennit no funcionan.",
+  "settingsScreenShieldSubtitleIos": "Oculta tus chats en el selector de apps y mientras se graba o se duplica la pantalla. iOS sigue permitiendo capturas.",
+  "settingsScreenShieldNotificationsTitle": "Texto de los mensajes en notificaciones",
+  "settingsScreenShieldNotificationsSubtitle": "La IA del sistema también puede leer las notificaciones. Oculta ahí el texto en Notificaciones.",
+  "screenShieldCapturedMessage": "Sennit está oculto mientras se graba o se comparte la pantalla."
 }

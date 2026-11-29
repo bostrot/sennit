@@ -102,6 +102,58 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftBrowserAuth") {
       WeftBrowserAuth.register(with: registrar)
     }
+    // The screen shield. On the launch path because Dart applies it with the
+    // first frame, and a recording already running must cover that frame.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftPrivacy") {
+      WeftPrivacy.register(with: registrar)
+    }
+  }
+}
+
+/// `com.bostrot.weft/privacy`: the iOS end of the screen shield.
+///
+/// iOS gives an app no way to keep itself out of a screen recording, a
+/// mirrored display or a screenshot — only to know that the screen is being
+/// captured. So `setScreenShield` starts or stops watching, and answers
+/// whether capture is running now; `captureChanged` tells Dart when that
+/// changes, and Dart covers the app for as long as it lasts.
+enum WeftPrivacy {
+  private static var channel: FlutterMethodChannel?
+  private static var observer: NSObjectProtocol?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/privacy", binaryMessenger: registrar.messenger())
+    self.channel = channel
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "setScreenShield":
+        let on = (call.arguments as? [String: Any])?["on"] as? Bool ?? false
+        watch(on)
+        result(on && isCaptured)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private static var isCaptured: Bool {
+    UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.screen }
+      .contains { $0.isCaptured }
+  }
+
+  private static func watch(_ on: Bool) {
+    if let observer = observer {
+      NotificationCenter.default.removeObserver(observer)
+      self.observer = nil
+    }
+    guard on else { return }
+    observer = NotificationCenter.default.addObserver(
+      forName: UIScreen.capturedDidChangeNotification, object: nil, queue: .main
+    ) { _ in
+      channel?.invokeMethod("captureChanged", arguments: isCaptured)
+    }
   }
 }
 
