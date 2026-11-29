@@ -15,6 +15,7 @@ import 'homeserver.dart';
 import 'login_methods.dart';
 import 'polls.dart';
 import 'registration.dart';
+import 'verification.dart';
 
 /// Where the session is in its lifecycle, flattened for the UI.
 enum WeftSessionState {
@@ -44,11 +45,16 @@ class WeftMatrixSession {
   WeftMatrixSession({
     this.clientName = 'Weft',
     this.deviceDisplayName = 'Weft',
+    this.canScanQr = false,
     Future<sdk.DatabaseApi> Function()? databaseOverride,
   }) : _databaseOverride = databaseOverride;
 
   final String clientName;
   final String deviceDisplayName;
+
+  /// Whether this device can read a verification QR code with a camera, and
+  /// so may advertise `m.qr_code.scan.v1`. See [verificationMethodsFor].
+  final bool canScanQr;
 
   /// Supplies an alternative database, so tests can run against a throwaway
   /// one instead of the user's real session store. Async because opening a
@@ -94,13 +100,7 @@ class WeftMatrixSession {
     final client = _WeftClient(
       clientName,
       database: database,
-      verificationMethods: {
-        enc.KeyVerificationMethod.emoji,
-        enc.KeyVerificationMethod.numbers,
-        enc.KeyVerificationMethod.qrScan,
-        enc.KeyVerificationMethod.qrShow,
-        enc.KeyVerificationMethod.reciprocate,
-      },
+      verificationMethods: verificationMethodsFor(canScanQr: canScanQr),
       // Weft needs bridge state to know which network a room belongs to, so it
       // must survive lazy-loading rather than being fetched per room later.
       // The room features too: they say whether the bridge carries polls,

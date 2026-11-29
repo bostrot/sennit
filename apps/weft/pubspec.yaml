@@ -99,6 +99,11 @@ dependencies:
       url: https://github.com/bostrot/flutter_plausible_analytics.git
       ref: 6c55c89d1e57f3f0aebcdf9cccb7103fb8ec8da2
   qr_flutter: ^4.1.0
+  # Reads the other device's verification QR code. Chosen for its raw-bytes
+  # output on both phones: the Matrix payload is binary, and on iOS this
+  # parses the byte segment itself rather than round-tripping a string.
+  # Only used on Android and iOS. BSD-3-Clause.
+  mobile_scanner: ^7.4.4
   scrollable_positioned_list: ^0.3.8
   riverpod_annotation: ^4.0.3
   share_plus: ^13.1.0
@@ -181,6 +186,9 @@ dev_dependencies:
   # `analyzer` conflicts. `tooling/scripts/e2e.sh` checks for it on PATH.
   patrol: ^4.9.0
   riverpod_generator: ^4.0.4
+  # The SDK's QR payload type, for building a verification code in tests.
+  # Already in the lock through the matrix SDK.
+  typed_data: ^1.4.0
 
 flutter:
   uses-material-design: true
