@@ -10,6 +10,7 @@ import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_merge/weft_merge.dart';
+import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -3182,6 +3183,20 @@ class MatrixChatRepository
     final lastEvent = room.lastEvent;
     final message = _lastMessageOf(room);
     final reaction = _activity[room.id]?.reaction;
+    final preview = message == null
+        ? null
+        : _previewFor(
+            room,
+            message,
+            network,
+            edit:
+                lastEvent != null &&
+                    editTargetEventId(lastEvent.content) == message.eventId
+                ? lastEvent
+                : null,
+          );
+    final unread = _unreadCountFor(room, lastEvent);
+    final isGroup = _peerOf(room) == null;
 
     return Chat(
       id: room.id,
@@ -3207,18 +3222,7 @@ class MatrixChatRepository
         ),
       ],
       avatarUrl: _avatarFor(room),
-      lastMessage: message == null
-          ? null
-          : _previewFor(
-              room,
-              message,
-              network,
-              edit:
-                  lastEvent != null &&
-                      editTargetEventId(lastEvent.content) == message.eventId
-                  ? lastEvent
-                  : null,
-            ),
+      lastMessage: preview,
       lastReaction: reaction == null
           ? null
           : _reactionPreviewFor(room, reaction, network),
@@ -3228,19 +3232,51 @@ class MatrixChatRepository
       // receipt, or the *persisted* one the SDK synced back, both beat the
       // server's cached count, which goes stale the moment the app is killed
       // before the next sync and resurrected every chat as unread.
-      unreadCount: _unreadCountFor(room, lastEvent),
+      unreadCount: unread,
       // A resolved peer means "conversation with a person", whatever the
       // member count says: a bridged DM carries the bot as a third member and
       // is usually missing from m.direct, and calling it a group is what put
       // group styling on half the inbox.
-      isGroup: _peerOf(room) == null,
+      isGroup: isGroup,
       pinned: room.isFavourite,
       archived: room.membership == sdk.Membership.leave,
       muted: _isMuted(room),
       request: _requestStateOf(room),
       participantCount: _peerCountOf(room),
       reactedUpTo: _ownReactions.reactedUpTo(room.id),
+      unreadMention: unread > 0 && _mentionsUser(room, preview),
+      canMentionEveryone:
+          isGroup &&
+          room.membership == sdk.Membership.join &&
+          canNotifyRoom(
+            powerLevels: room.getState(sdk.EventTypes.RoomPowerLevels)?.content,
+            ownLevel: room.ownPowerLevel.level,
+          ),
       preferredSendNetwork: _sendNetworks[room.id],
+    );
+  }
+
+  /// Whether an unread [room] holds a mention of the user.
+  ///
+  /// The server's highlight count first: it already weighs `m.mentions`,
+  /// the user's name and an `@room` from someone allowed to send one. Then
+  /// the newest message read as text, the way notifications read it,
+  /// because a bridged `@room` or name arrives from a ghost the push rules
+  /// never let highlight.
+  bool _mentionsUser(sdk.Room room, WeftMessage? preview) {
+    if (room.highlightCount > 0) return true;
+    if (preview == null || preview.isOwn) return false;
+    final ownId = _client.userID;
+    final ownName = ownId == null
+        ? null
+        : room
+              .getState(sdk.EventTypes.RoomMember, ownId)
+              ?.content
+              .tryGet<String>('displayname');
+    return mentionsUser(
+      preview,
+      ownUserIds: {?ownId},
+      ownDisplayNames: {?ownName},
     );
   }
 
@@ -3434,6 +3470,7 @@ class MatrixChatRepository
           lastReaction: reaction,
           activityAt: activityAt,
           unreadCount: legs.fold(0, (sum, leg) => sum + leg.unreadCount),
+          unreadMention: legs.any((leg) => leg.unreadMention),
           pinned: legs.any((leg) => leg.pinned),
           muted: legs.every((leg) => leg.muted),
           // A reaction on any leg answers the person.
@@ -3523,6 +3560,24 @@ int roomUnreadCount({
     return notificationCount > 0 ? notificationCount : 1;
   }
   return readLocally ? 0 : notificationCount;
+}
+
+/// Whether the user may ping the whole room with `@room`.
+///
+/// Matrix's rule, which the homeserver applies before an `@room` notifies
+/// anyone: the sender's power level against `notifications.room` in the
+/// room's power levels, 50 when the room does not say. [powerLevels] is that
+/// event's content, or null for a room without one.
+bool canNotifyRoom({
+  required Map<String, Object?>? powerLevels,
+  required int ownLevel,
+}) {
+  final notifications = powerLevels?['notifications'];
+  final needed = switch (notifications) {
+    {'room': final int level} => level,
+    _ => 50,
+  };
+  return ownLevel >= needed;
 }
 
 /// Whether a room's newest event has already been read, from facts alone.

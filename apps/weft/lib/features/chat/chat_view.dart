@@ -90,6 +90,7 @@ import 'link_actions_sheet.dart';
 import 'link_preview_card.dart';
 import 'media_gallery.dart';
 import 'media_viewer.dart';
+import 'mention_autocomplete.dart';
 import 'message_actions_sheet.dart';
 import 'reaction_bar.dart';
 import 'reply_chip.dart';
@@ -6028,48 +6029,55 @@ class _Composer extends StatelessWidget {
                             // soft keyboard has emoji of its own, and the list
                             // would sit on top of it.
                             enabled: context.hasPointer,
-                            child: ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: controller,
-                              builder: (context, value, _) => TextField(
-                                controller: controller,
-                                focusNode: focusNode,
-                                minLines: 1,
-                                maxLines: 5,
-                                textDirection: textDirectionOf(value.text),
-                                // Centred in the taller Mac line rather than
-                                // stuck to its top, where a multi-line field
-                                // puts the caret by default.
-                                textAlignVertical: mac
-                                    ? TextAlignVertical.center
-                                    : null,
-                                // Kept for a soft keyboard, which sends no key
-                                // events at all: on a phone this is still what puts
-                                // a send glyph on the return key and what fires
-                                // `onSend`.
-                                textInputAction: TextInputAction.send,
-                                onSubmitted: (_) => onSend(),
-                                decoration: InputDecoration(
-                                  hintText: _fieldLabel(
-                                    context.l10n,
-                                    sendNetwork,
+                            child: MentionAutocomplete(
+                              controller: controller,
+                              focusNode: focusNode,
+                              // An `@room` only pings anyone where the
+                              // room's power levels let the user send one.
+                              enabled: chat.isGroup && chat.canMentionEveryone,
+                              child: ValueListenableBuilder<TextEditingValue>(
+                                valueListenable: controller,
+                                builder: (context, value, _) => TextField(
+                                  controller: controller,
+                                  focusNode: focusNode,
+                                  minLines: 1,
+                                  maxLines: 5,
+                                  textDirection: textDirectionOf(value.text),
+                                  // Centred in the taller Mac line rather than
+                                  // stuck to its top, where a multi-line field
+                                  // puts the caret by default.
+                                  textAlignVertical: mac
+                                      ? TextAlignVertical.center
+                                      : null,
+                                  // Kept for a soft keyboard, which sends no key
+                                  // events at all: on a phone this is still what puts
+                                  // a send glyph on the return key and what fires
+                                  // `onSend`.
+                                  textInputAction: TextInputAction.send,
+                                  onSubmitted: (_) => onSend(),
+                                  decoration: InputDecoration(
+                                    hintText: _fieldLabel(
+                                      context.l10n,
+                                      sendNetwork,
+                                    ),
+                                    isDense: true,
+                                    // The Mac theme's 6-point padding is a form
+                                    // field's, and left the one place a message
+                                    // is written 23 points tall — a search box,
+                                    // not a composer. One line is
+                                    // [_macComposerLine] tall, like Messages.
+                                    contentPadding: mac
+                                        ? const EdgeInsets.symmetric(
+                                            horizontal: WeftSpace.md,
+                                            vertical: WeftSpace.sm,
+                                          )
+                                        : null,
+                                    constraints: mac
+                                        ? const BoxConstraints(
+                                            minHeight: _macComposerLine,
+                                          )
+                                        : null,
                                   ),
-                                  isDense: true,
-                                  // The Mac theme's 6-point padding is a form
-                                  // field's, and left the one place a message
-                                  // is written 23 points tall — a search box,
-                                  // not a composer. One line is
-                                  // [_macComposerLine] tall, like Messages.
-                                  contentPadding: mac
-                                      ? const EdgeInsets.symmetric(
-                                          horizontal: WeftSpace.md,
-                                          vertical: WeftSpace.sm,
-                                        )
-                                      : null,
-                                  constraints: mac
-                                      ? const BoxConstraints(
-                                          minHeight: _macComposerLine,
-                                        )
-                                      : null,
                                 ),
                               ),
                             ),

@@ -108,6 +108,40 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('an unread mention shows an @ and says so', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        ChatTile(
+          chat: chatWith(
+            unread: 2,
+            last: message(body: '@room standup in five'),
+          ).copyWith(unreadMention: true),
+          timeLabel: '14:32',
+          onTap: () {},
+        ),
+      );
+
+      expect(find.byIcon(Icons.alternate_email_rounded), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byType(ChatTile)).label,
+        'Anna Maven, Signal, @room standup in five, 14:32, 2 unread, '
+        'mentions you',
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a mention already read shows no @', (tester) async {
+      await pump(
+        tester,
+        ChatTile(
+          chat: chatWith(last: message()).copyWith(unreadMention: true),
+          onTap: () {},
+        ),
+      );
+      expect(find.byIcon(Icons.alternate_email_rounded), findsNothing);
+    });
+
     testWidgets('leaves nothing else in the row speaking', (tester) async {
       final handle = tester.ensureSemantics();
       await pump(

@@ -126,6 +126,8 @@ void main() {
         'muted': a.copyWith(muted: true),
         'request': a.copyWith(request: ChatRequestState.pending),
         'participants': a.copyWith(participantCount: 2),
+        'unread mention': a.copyWith(unreadMention: true),
+        'can mention everyone': a.copyWith(canMentionEveryone: true),
         'send network': a.copyWith(preferredSendNetwork: ChatNetwork.whatsapp),
         'preview': a.copyWith(lastMessage: msg(body: 'hello again')),
         'leg unread': a.copyWith(
