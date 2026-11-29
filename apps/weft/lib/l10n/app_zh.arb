@@ -352,6 +352,8 @@
   "mediaSavedTo": "已保存到 {path}",
   "mediaSaveFailed": "无法保存此文件。",
   "mediaShareFailed": "无法分享此文件。",
+  "mediaOpenInWindow": "在新窗口中打开",
+  "mediaWindowFailed": "无法打开新窗口。",
   "mediaDownloadingLabel": "正在下载此附件",
   "commonSave": "保存",
   "commonShare": "分享",

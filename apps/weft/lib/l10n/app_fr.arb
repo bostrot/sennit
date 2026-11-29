@@ -351,6 +351,8 @@
   "mediaSavedTo": "Enregistré dans {path}",
   "mediaSaveFailed": "Impossible d’enregistrer ce fichier.",
   "mediaShareFailed": "Impossible de partager ce fichier.",
+  "mediaOpenInWindow": "Ouvrir dans une nouvelle fenêtre",
+  "mediaWindowFailed": "Impossible d’ouvrir une nouvelle fenêtre.",
   "mediaDownloadingLabel": "Téléchargement de la pièce jointe",
   "commonSave": "Enregistrer",
   "commonShare": "Partager",

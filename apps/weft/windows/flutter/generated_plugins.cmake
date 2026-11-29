@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  desktop_multi_window
   emoji_picker_flutter
   fc_native_video_thumbnail
   file_selector_windows

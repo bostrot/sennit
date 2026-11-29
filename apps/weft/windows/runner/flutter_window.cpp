@@ -2,6 +2,10 @@
 
 #include <optional>
 
+#include <desktop_multi_window/desktop_multi_window_plugin.h>
+#include <file_selector_windows/file_selector_windows.h>
+#include <window_manager/window_manager_plugin.h>
+
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -25,6 +29,17 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  // A media window (a photo, video or PDF opened beside the chat) is a second
+  // engine, and gets only the plugins its viewer uses rather than every one
+  // the app does.
+  DesktopMultiWindowSetWindowCreatedCallback([](void* controller) {
+    auto* registry =
+        reinterpret_cast<flutter::FlutterViewController*>(controller)->engine();
+    FileSelectorWindowsRegisterWithRegistrar(
+        registry->GetRegistrarForPlugin("FileSelectorWindows"));
+    WindowManagerPluginRegisterWithRegistrar(
+        registry->GetRegistrarForPlugin("WindowManagerPlugin"));
+  });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {

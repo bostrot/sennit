@@ -41,6 +41,7 @@ import 'features/auth/verification_screen.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
 import 'features/chat/chat_view.dart';
+import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
 import 'features/lock/lock_screen.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
@@ -51,6 +52,7 @@ import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
 import 'services/analytics/usage_stats.dart';
 import 'services/attachments/local_media_storage.dart';
+import 'services/attachments/media_windows.dart' show mediaWindowArgument;
 import 'services/notifications/background_actions.dart';
 import 'services/notifications/background_push.dart';
 import 'services/notifications/conversation_clearer.dart';
@@ -79,6 +81,12 @@ void _noteErrorsForReview() {
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A desktop media window: a second engine that shows one attachment and
+  // builds nothing else. First, so a window never pays for the app's start.
+  if (args.firstOrNull == mediaWindowArgument) {
+    await runMediaWindow(args);
+    return;
+  }
   // A push woke the process with no user in sight: boot the headless push
   // stack and never build a widget. See `background_push.dart` — this is how
   // notifications work while the app is closed without the app *running*.
