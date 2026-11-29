@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -109,6 +111,19 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     }
   }
 
+  /// Drops a finished, failed verification and asks again.
+  ///
+  /// Only for one this screen started: an incoming request is the other
+  /// device's to repeat, so there the result offers just the way out.
+  void _retry() {
+    _verification?.onUpdate = null;
+    setState(() {
+      _verification = null;
+      _announcedState = null;
+    });
+    unawaited(_start());
+  }
+
   /// Swaps the device flow for the recovery-key field.
   ///
   /// A request nobody has answered is withdrawn first: left open, a device
@@ -217,6 +232,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                   _VerificationBody(
                     verification: verification,
                     onDone: widget.onContinue,
+                    onRetry: widget.incoming == null ? _retry : null,
                     canScan: ref.read(qrScannerProvider).available,
                     onScan: () => _scan(verification),
                   ),
@@ -240,6 +256,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
 
                 if (verification == null && !_usingRecoveryKey)
                   FilledButton.icon(
+                    style: verificationButtonStyle,
                     onPressed: _starting ? null : _start,
                     icon: _starting
                         ? const SizedBox(
@@ -258,6 +275,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                 if (canUseRecoveryKey) ...[
                   const SizedBox(height: WeftSpace.sm),
                   OutlinedButton.icon(
+                    style: verificationButtonStyle,
                     onPressed: _starting ? null : _useRecoveryKey,
                     icon: const Icon(Icons.key_rounded, size: 18),
                     label: Text(context.l10n.verifyUseRecoveryKey),
@@ -294,12 +312,16 @@ class _VerificationBody extends StatelessWidget {
   const _VerificationBody({
     required this.verification,
     required this.onDone,
+    required this.onRetry,
     required this.canScan,
     required this.onScan,
   });
 
   final KeyVerification verification;
   final VoidCallback onDone;
+
+  /// Starts over after a failure; null where this side cannot.
+  final VoidCallback? onRetry;
 
   /// Whether this build can read a code off another screen.
   final bool canScan;
@@ -340,8 +362,11 @@ class _VerificationBody extends StatelessWidget {
       KeyVerificationState.confirmQRScan => _Prompt(
         message: context.l10n.verifyConfirmQrScan,
         confirmLabel: context.l10n.verifyYesItIs,
+        rejectLabel: context.l10n.verifyNoItIsNot,
         onConfirm: verification.acceptQRScanConfirmation,
-        onReject: verification.rejectVerification,
+        // The spec has no "no" for this step but a cancel. Rejecting would be
+        // ignored here: the last step was their start, not a request.
+        onReject: () => verification.cancel('m.user'),
       ),
       KeyVerificationState.done => _Result(
         icon: Icons.check_circle_rounded,
@@ -351,8 +376,14 @@ class _VerificationBody extends StatelessWidget {
       ),
       KeyVerificationState.error => _Result(
         icon: Icons.error_rounded,
-        message: context.l10n.verifyFailed,
+        message: switch (verificationFailure(verification.canceledCode)) {
+          VerificationFailure.cancelled => context.l10n.verifyCancelled,
+          VerificationFailure.timedOut => context.l10n.verifyTimedOut,
+          VerificationFailure.mismatch => context.l10n.verifyMismatch,
+          VerificationFailure.other => context.l10n.verifyFailed,
+        },
         onDone: onDone,
+        onRetry: onRetry,
         success: false,
       ),
     };
@@ -381,8 +412,10 @@ class _Choice extends StatelessWidget {
     final choices = verificationChoices(verification.possibleMethods);
     final qrBytes = verificationQrBytes(verification);
     final showQr = choices.contains(VerificationChoice.showQr);
+    final scanQr = choices.contains(VerificationChoice.scanQr);
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showQr && qrBytes != null) ...[
           Text(
@@ -395,12 +428,18 @@ class _Choice extends StatelessWidget {
           // payload is two ed25519 keys and a shared secret, and rendering it
           // as characters would be a string nobody can read out and nothing can
           // scan. The honest label says so and names the path that does work.
-          QrCard.bytes(qrBytes, semanticsLabel: context.l10n.verifyQrSemantics),
+          Center(
+            child: QrCard.bytes(
+              qrBytes,
+              semanticsLabel: context.l10n.verifyQrSemantics,
+            ),
+          ),
           const SizedBox(height: WeftSpace.lg),
         ],
-        if (choices.contains(VerificationChoice.scanQr)) ...[
+        if (scanQr) ...[
           if (canScan)
             FilledButton.icon(
+              style: verificationButtonStyle,
               onPressed: onScan,
               icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
               label: Text(context.l10n.verifyScanOther),
@@ -417,10 +456,11 @@ class _Choice extends StatelessWidget {
         ],
         if (choices.contains(VerificationChoice.emoji))
           OutlinedButton(
+            style: verificationButtonStyle,
             onPressed: () =>
                 chooseVerification(verification, VerificationChoice.emoji),
             child: Text(
-              showQr
+              showQr || scanQr
                   ? context.l10n.verifyCompareEmojiInstead
                   : context.l10n.verifyCompareEmoji,
             ),
@@ -514,6 +554,7 @@ class _UnlockPromptState extends State<_UnlockPrompt> {
         ],
         const SizedBox(height: WeftSpace.lg),
         FilledButton(
+          style: verificationButtonStyle,
           onPressed: _busy ? null : _unlock,
           child: Text(context.l10n.verifyUnlock),
         ),
@@ -640,6 +681,7 @@ class _RecoveryKeyVerificationState
         ],
         const SizedBox(height: WeftSpace.lg),
         FilledButton.icon(
+          style: verificationButtonStyle,
           onPressed: _busy ? null : _verify,
           icon: _busy
               ? const SizedBox(
@@ -652,6 +694,7 @@ class _RecoveryKeyVerificationState
         ),
         const SizedBox(height: WeftSpace.sm),
         OutlinedButton(
+          style: verificationButtonStyle,
           onPressed: _busy ? null : widget.onBack,
           child: Text(context.l10n.verifyWithAnotherDevice),
         ),
@@ -698,6 +741,7 @@ class _EmojiCompare extends StatelessWidget {
           children: [
             Expanded(
               child: OutlinedButton(
+                style: verificationButtonStyle,
                 onPressed: verification.rejectSas,
                 child: Text(context.l10n.verifyEmojiNoMatch),
               ),
@@ -705,6 +749,7 @@ class _EmojiCompare extends StatelessWidget {
             const SizedBox(width: WeftSpace.md),
             Expanded(
               child: FilledButton(
+                style: verificationButtonStyle,
                 onPressed: verification.acceptSas,
                 child: Text(context.l10n.verifyEmojiMatch),
               ),
@@ -834,10 +879,12 @@ class _Prompt extends StatelessWidget {
     required this.confirmLabel,
     required this.onConfirm,
     required this.onReject,
+    this.rejectLabel,
   });
 
   final String message;
   final String confirmLabel;
+  final String? rejectLabel;
   final VoidCallback onConfirm;
   final VoidCallback onReject;
 
@@ -851,13 +898,15 @@ class _Prompt extends StatelessWidget {
           children: [
             Expanded(
               child: OutlinedButton(
+                style: verificationButtonStyle,
                 onPressed: onReject,
-                child: Text(context.l10n.verifyReject),
+                child: Text(rejectLabel ?? context.l10n.verifyReject),
               ),
             ),
             const SizedBox(width: WeftSpace.md),
             Expanded(
               child: FilledButton(
+                style: verificationButtonStyle,
                 onPressed: onConfirm,
                 child: Text(confirmLabel),
               ),
@@ -876,6 +925,7 @@ class _Result extends StatelessWidget {
     required this.message,
     required this.onDone,
     required this.success,
+    this.onRetry,
   });
 
   final IconData icon;
@@ -883,9 +933,13 @@ class _Result extends StatelessWidget {
   final VoidCallback onDone;
   final bool success;
 
+  /// Offered under a failure, above the way out.
+  final VoidCallback? onRetry;
+
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Icon(
           icon,
@@ -895,10 +949,24 @@ class _Result extends StatelessWidget {
         const SizedBox(height: WeftSpace.md),
         Text(message, textAlign: TextAlign.center),
         const SizedBox(height: WeftSpace.lg),
-        FilledButton(
-          onPressed: onDone,
-          child: Text(context.l10n.commonContinue),
-        ),
+        if (onRetry case final retry?) ...[
+          FilledButton(
+            style: verificationButtonStyle,
+            onPressed: retry,
+            child: Text(context.l10n.commonRetry),
+          ),
+          const SizedBox(height: WeftSpace.sm),
+          OutlinedButton(
+            style: verificationButtonStyle,
+            onPressed: onDone,
+            child: Text(context.l10n.commonContinue),
+          ),
+        ] else
+          FilledButton(
+            style: verificationButtonStyle,
+            onPressed: onDone,
+            child: Text(context.l10n.commonContinue),
+          ),
         const SizedBox(height: WeftSpace.lg),
       ],
     );
@@ -929,3 +997,17 @@ String verificationStateLabel(KeyVerificationState state) => switch (state) {
     'This device is verified. Your history is unlocking now.',
   KeyVerificationState.error => 'Verification failed or was cancelled.',
 };
+
+/// The size of every button in this flow.
+///
+/// The desktop theme draws a button at the platform's 24pt push-button size,
+/// which suits a toolbar but left these full-width, one-per-row buttons with
+/// the label touching the edges. This flow is a handful of large choices on an
+/// otherwise empty screen, so they get a comfortable height on every platform
+/// (40pt on the desktop, after its compact density).
+const ButtonStyle verificationButtonStyle = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+  padding: WidgetStatePropertyAll(
+    EdgeInsets.symmetric(horizontal: WeftSpace.lg, vertical: WeftSpace.sm),
+  ),
+);

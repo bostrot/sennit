@@ -10,7 +10,7 @@
    cannot get past. `l10n_test.dart` checks both directions. */
 
 "NSPhotoLibraryUsageDescription" = "बातचीत में फ़ोटो और वीडियो भेजने के लिए Sennit को आपकी फ़ोटो लाइब्रेरी चाहिए।";
-"NSCameraUsageDescription" = "फ़ोटो लेकर बातचीत में भेजने के लिए Sennit को कैमरा चाहिए।";
+"NSCameraUsageDescription" = "फ़ोटो लेकर भेजने, या किसी दूसरे डिवाइस को सत्यापित करते समय उसका कोड स्कैन करने के लिए Sennit को कैमरा चाहिए।";
 "NSLocationWhenInUseUsageDescription" = "Sennit आपकी लोकेशन सिर्फ़ तब शेयर करता है जब आप किसी चैट में “लोकेशन शेयर करें” पर टैप करते हैं।";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Sennit आपकी लोकेशन सिर्फ़ तब शेयर करता है जब आप किसी चैट में “लोकेशन शेयर करें” पर टैप करते हैं। बैकग्राउंड में Sennit इसे कभी ट्रैक नहीं करता।";
 "NSCalendarsUsageDescription" = "Sennit आपके कैलेंडर में इवेंट तभी जोड़ता है जब आप चैट की किसी तारीख के लिए कहें।";
