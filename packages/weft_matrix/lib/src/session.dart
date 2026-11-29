@@ -15,6 +15,7 @@ import 'homeserver.dart';
 import 'login_methods.dart';
 import 'polls.dart';
 import 'registration.dart';
+import 'sticker_packs.dart' show kRoomEmotesType;
 import 'verification.dart';
 
 /// Where the session is in its lifecycle, flattened for the UI.
@@ -105,10 +106,13 @@ class WeftMatrixSession {
       // must survive lazy-loading rather than being fetched per room later.
       // The room features too: they say whether the bridge carries polls,
       // which the composer needs to know before the room is ever opened.
+      // Sticker packs a room offers, so the picker has them offline and
+      // without opening every pack room first.
       importantStateEvents: {
         'm.bridge',
         'uk.half-shot.bridge',
         roomFeaturesStateType,
+        kRoomEmotesType,
       },
       // A poll a Matrix user started is a chat's latest message as much as a
       // text is; without this the inbox kept showing whatever came before.

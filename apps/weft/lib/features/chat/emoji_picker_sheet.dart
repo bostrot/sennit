@@ -139,7 +139,13 @@ Future<String?> showEmojiPickerSheet(
 /// Every emoji the device can draw: a search field, the skin tone, a tab per
 /// group, and the reader's recents first.
 class EmojiPicker extends ConsumerStatefulWidget {
-  const EmojiPicker({super.key});
+  const EmojiPicker({super.key, this.onPick, this.height});
+
+  /// What a tap does; by default it closes the panel with the emoji.
+  final ValueChanged<String>? onPick;
+
+  /// How tall it is; by default most of a phone, or a desktop popover's.
+  final double? height;
 
   @override
   ConsumerState<EmojiPicker> createState() => _EmojiPickerState();
@@ -158,7 +164,14 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     super.dispose();
   }
 
-  void _pick(String key) => Navigator.of(context).pop(key);
+  void _pick(String key) {
+    final onPick = widget.onPick;
+    if (onPick != null) {
+      onPick(key);
+    } else {
+      Navigator.of(context).pop(key);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -173,9 +186,9 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
     final tabs = <_Tab>[if (recents.isNotEmpty) null, ...kEmojiGroups];
     final tab = tabs.contains(_tab) ? _tab : tabs.first;
 
-    final height = context.isDesktop
-        ? 420.0
-        : MediaQuery.sizeOf(context).height * 0.6;
+    final height =
+        widget.height ??
+        (context.isDesktop ? 420.0 : MediaQuery.sizeOf(context).height * 0.6);
 
     return SafeArea(
       top: false,
