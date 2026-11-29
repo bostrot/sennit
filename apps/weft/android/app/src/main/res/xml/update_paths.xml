@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What UpdateFileProvider may hand out: the verified APK in the cache,
+     nothing else. See update_providers.dart for where it is written. -->
+<paths>
+    <cache-path name="updates" path="sennit-update/"/>
+</paths>

@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -25,6 +26,16 @@ val keystoreProperties = Properties().apply {
 
 fun signingValue(key: String, env: String): String? =
     keystoreProperties.getProperty(key) ?: System.getenv(env)
+
+// The `--dart-define`s, which Flutter hands Gradle base64-encoded and
+// comma-separated. Read for one: whether this build is for Google Play, whose
+// manifest must not let the app install packages (src/play/).
+val dartDefines: List<String> =
+    (project.findProperty("dart-defines") as String? ?: "")
+        .split(",")
+        .filter { it.isNotEmpty() }
+        .map { String(Base64.getDecoder().decode(it)) }
+val playBuild = "SENNIT_STORE=play" in dartDefines
 
 android {
     namespace = "com.bostrot.weft"
@@ -74,6 +85,10 @@ android {
     // surface. The same arrangement `ios/Shared/` has, where
     // `SnapshotContainer.swift` is a member of four Xcode targets.
     sourceSets["main"].kotlin.srcDir("../shared/src/main/kotlin")
+
+    // The Play build cannot update itself: its release manifest takes the
+    // self-updater's permission and provider out again.
+    if (playBuild) sourceSets["release"].manifest.srcFile("src/play/AndroidManifest.xml")
 
     buildFeatures {
         // Glance composables only. There is no Compose UI in Weft — the app is
@@ -169,6 +184,9 @@ dependencies {
     // first with Auth Tabs, which return the redirect to Sennit alone; the
     // in-app web view plugin brings 1.8, and this lifts it.
     implementation("androidx.browser:browser:1.9.0")
+    // The 12-hourly update check of the release-page APK while Sennit is
+    // closed (UpdateCheckWorker.kt).
+    implementation("androidx.work:work-runtime:2.11.0")
     // The other half of `isCoreLibraryDesugaringEnabled` above.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // The other half of `execution = "ANDROIDX_TEST_ORCHESTRATOR"`. It is an
