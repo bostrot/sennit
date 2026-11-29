@@ -286,21 +286,14 @@ suppression that is unconditional *and* durable is pushed down.
 
 Rule order inside `evaluateNotification` is first-match-wins and the match is
 reported as *the* reason: duplicate → own → redacted → state event → bridge
-notice → globally disabled → reactions off → already read → network disabled →
+notice → globally disabled → reactions off → stale reaction → already read → network disabled →
 network muted → chat muted → source muted → mentions-only → quiet hours. So a
 muted chat during quiet hours reads as "That chat is muted" — the setting the
 user would actually go and change, which is what the settings screen's test
 button prints back at them.
 
-`reactionsOff` covers the one kind of notice that is not a message. A reaction
-to one of the user's own messages is mapped by `mapReactionNotice` into a
-`WeftMessage` with `reactionKey` set and the reacted-to message's text as its
-body, so the shade reads "Reacted 👍 to “See you at eight”". Whether it may
-notify at all is `reactionsInDirectChats` or `reactionsInGroups` — on and off by
-default — and after that it takes the same rules as any message, except that it
-is never a mention: its body is the user's own words. Only reactions that reach
-the app are seen: through sync, and through push for encrypted rooms. The
-homeserver's default `.m.rule.reaction` keeps a plain-text room from pushing one.
+`reactionsOff` and `staleReaction` cover the one kind of notice that is not a
+message; see [Reactions to the user's messages](#reactions-to-the-users-messages).
 
 `bridgeNotice` is the one rule in that list nobody chose. A mautrix bridge
 narrates its own plumbing into its management room — "State update for
@@ -315,6 +308,69 @@ match would otherwise be paged through their own mute by a reconnect. The
 sender, not the body, is what makes it chatter — a person relayed through the
 bridge arrives from a ghost id and notifies normally, and so does anything the
 bot sends as `m.text`.
+
+## Reactions to the user's messages
+
+Somebody reacting to *your* message — on Matrix or bridged from WhatsApp,
+Signal, Telegram, Instagram — posts "Anna reacted ❤️ to “See you at eight”".
+Reactions to other people's messages never do: `mapReactionNotice` drops any
+reaction whose target was not sent by the user (their account, or a bridge
+handle merged into their own contact through `isOwnSender`), and any reaction
+the user made themselves, from any device or relayed by a double puppet.
+
+**Deciding.** A reaction notice is a `WeftMessage` with `reactionKey` set and
+the reacted-to message's kind and text as its body, so it takes the same rules
+as a message — chat and per-chat mutes, network switches, quiet hours, read
+markers — with three differences. It is never a mention (its body is the
+user's own words). `reactionMode` decides where it may notify: everywhere (the
+default), only in direct chats, or off — one choice in Settings → Notifications
+over the two stored switches, synced like the rest of `notify.policy`. And it is
+`staleReaction` when it is older than `kReactionFreshFor` (30 minutes) on
+arrival, which is what keeps a bridge backfill after login or a reconnect —
+each reaction stamped with when it was originally made — out of the shade.
+
+"Everywhere" is the default because the cost of a reaction notification is
+low by construction: only reactions to your own messages, in their own
+low-importance channel with no sound, one row per message however many people
+react. Policies saved before the choice existed keep the switches they stored.
+
+**Posting.** `WeftNotificationService` gives reactions a row of their own on
+the `weft.reactions` channel ("Reactions" in Android's settings: low
+importance, no sound, no vibration — the user can raise it there, an app
+cannot), keyed `reaction:<target event>` so a second reaction to the same
+message redraws the row: "Anna and 2 others reacted ❤️👍". `ReactionLedger`
+in `weft_notify` keeps the bookkeeping pure:
+
+- **Withdrawn before it was seen.** `redactedEventIds` feeds every sync
+  redaction to the service; one naming a reaction in the ledger takes it out
+  and redraws the row without alerting, or cancels it when it was the last.
+- **A reaction and a message together.** Within `kReactionMergeWindow` (two
+  minutes) of a message notification from the same person in the same chat, a
+  reaction is a line of that message's `MessagingStyle` instead of a row of its
+  own — and a message that follows a reaction absorbs it the same way.
+- **Read the chat, clear its reactions.** `dismissChat` clears the ledger's
+  rows for that chat with the messages.
+
+With previews off the row says only who reacted — "Anna reacted to your
+message" — because the emoji is what they said and the quoted message is
+exactly the text the setting keeps off the lock screen. On iOS, macOS and the
+desktops `reactionsMakeSound` (off by default) picks the sound; iOS posts the
+quiet row `passive`. A tap opens `weft://chat/<id>?event=<target>`, which
+`WeftLink.parse` reads into `OpenChatLink.eventId` and `ChatView` scrolls to.
+
+**Push.** In an encrypted room a reaction is an `m.room.encrypted` event and
+pushes like any other; the woken app decrypts it and decides. In a plain-text
+room Matrix's default `.m.rule.reaction` stops every reaction from pushing, so
+`reconcileReactionPushRule` installs a user override rule,
+`com.bostrot.sennit.reactions_to_me`, matching `m.reaction` events whose
+related event was sent by the user — MSC3664's
+`im.nheko.msc3664.related_event_match`. A homeserver that does not implement
+the condition never matches the rule, which is the deliberate failure: a rule
+that pushed every reaction would count each thumbs-up between two other people
+as an unread notification in the user's other clients too. On such a server a
+plain-room reaction arrives when the app next syncs — at once with Android's
+built-in connection on. The rule is removed when reactions are switched off.
+The withdrawal half needs sync: a redaction does not push.
 
 ## One event, two arrival paths, one decision
 

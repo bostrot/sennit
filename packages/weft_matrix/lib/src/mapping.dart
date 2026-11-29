@@ -659,8 +659,10 @@ String reactionKeyText(Map<String, Object?> content, String key) {
 /// notification rules can decide on, or null when it is not one.
 ///
 /// [target] is the event the reaction was put on, which the caller has to
-/// fetch: a reaction carries only its id. Null when the reaction is the user's
-/// own, when the target is somebody else's message — a thumbs-up between two
+/// fetch: a reaction carries only its id. [isOwnSender] widens "the user"
+/// past [ownUserId] to the bridge handles merged into their own contact — what
+/// a bridge relays from their phone without double puppeting. Null when the
+/// reaction is the user's own, when the target is somebody else's message — a thumbs-up between two
 /// other people is not the user's business — or when either side does not map.
 ///
 /// The result borrows the target's kind and text, so the notification renders
@@ -671,12 +673,15 @@ WeftMessage? mapReactionNotice(
   required sdk.Event? target,
   required ChatNetwork network,
   required String? ownUserId,
+  bool Function(String senderId)? isOwnSender,
 }) {
   final annotation = mapReaction(reaction);
   if (annotation == null || target == null || ownUserId == null) return null;
-  if (reaction.senderId == ownUserId) return null;
+  bool own(String senderId) =>
+      senderId == ownUserId || (isOwnSender?.call(senderId) ?? false);
+  if (own(reaction.senderId)) return null;
   if (target.eventId != annotation.targetEventId) return null;
-  if (target.senderId != ownUserId) return null;
+  if (!own(target.senderId)) return null;
 
   final reactedTo = mapEvent(target, network: network, ownUserId: ownUserId);
   if (reactedTo == null || reactedTo.redacted) return null;

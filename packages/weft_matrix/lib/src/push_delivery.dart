@@ -93,7 +93,21 @@ class MatrixNotification {
     required this.content,
     required this.decision,
     required this.message,
+    this.chat,
+    this.policy,
+    this.words = WeftNotifyStrings.english,
   });
+
+  /// The chat it was decided for, already merged. A reaction notification is
+  /// redrawn from the ledger later — another person reacting, one taking it
+  /// back — and needs the chat, the policy and the words it was decided under
+  /// to do that without asking the pipeline again. Null from callers that post
+  /// a finished [content] only.
+  final Chat? chat;
+
+  final NotificationPolicy? policy;
+
+  final WeftNotifyStrings words;
 
   final NotificationContent content;
 
@@ -131,8 +145,15 @@ class MatrixNotification {
 /// far side of it, so the pipeline above can be tested by handing it messages.
 abstract class MatrixNotificationSession {
   /// Reads through to a live client.
-  factory MatrixNotificationSession.forClient(sdk.Client client) =
-      _ClientNotificationSession;
+  ///
+  /// [isOwnSender] says whether a sender id is the user under another name —
+  /// a bridge handle merged into their own contact — so a reaction they made
+  /// on their phone does not notify them, and a reaction to a message they
+  /// sent from there does.
+  factory MatrixNotificationSession.forClient(
+    sdk.Client client, {
+    bool Function(String senderId)? isOwnSender,
+  }) = _ClientNotificationSession;
 
   /// Every id that counts as "the user". A set because the user is their
   /// Matrix id on their homeserver and may be reachable under others.
@@ -435,12 +456,13 @@ class MatrixNotificationPipeline {
     );
 
     if (decision case final DeliveredDecision delivered) {
+      final words = _words();
       final content = NotificationContent.forMessage(
         message: message,
         chat: chat,
         policy: policy,
         decision: delivered,
-        words: _words(),
+        words: words,
       );
       if (!_controller.isClosed) {
         _controller.add(
@@ -448,6 +470,9 @@ class MatrixNotificationPipeline {
             content: content,
             decision: delivered,
             message: message,
+            chat: chat,
+            policy: policy,
+            words: words,
           ),
         );
       }
@@ -458,9 +483,10 @@ class MatrixNotificationPipeline {
 
 /// [MatrixNotificationSession] over a live SDK client.
 class _ClientNotificationSession implements MatrixNotificationSession {
-  _ClientNotificationSession(this._client);
+  _ClientNotificationSession(this._client, {this.isOwnSender});
 
   final sdk.Client _client;
+  final bool Function(String senderId)? isOwnSender;
 
   @override
   Set<String> get ownUserIds {
@@ -517,6 +543,7 @@ class _ClientNotificationSession implements MatrixNotificationSession {
   Future<WeftMessage?> _reactionNotice(sdk.Event event, sdk.Room room) async {
     final targetId = mapReaction(event)?.targetEventId;
     if (targetId == null || event.senderId == _client.userID) return null;
+    if (isOwnSender?.call(event.senderId) ?? false) return null;
     try {
       final target = await room.getEventById(targetId);
       return mapReactionNotice(
@@ -524,6 +551,7 @@ class _ClientNotificationSession implements MatrixNotificationSession {
         target: target,
         network: networkForRoom(room),
         ownUserId: _client.userID,
+        isOwnSender: isOwnSender,
       );
     } on Exception {
       return null;
@@ -587,6 +615,20 @@ DateTime? latestReadAt(DateTime? a, DateTime? b) {
   if (b == null) return a;
   return a.isAfter(b) ? a : b;
 }
+
+/// The ids of events redacted as they arrive on sync.
+///
+/// What a reaction taken back looks like: an `m.room.redaction` naming it.
+/// The notification layer matches these against the reactions it is showing
+/// and takes a row down — or redraws it without that person — when the
+/// reaction is withdrawn before anyone looked.
+Stream<String> redactedEventIds(sdk.Client client) => client
+    .onTimelineEvent
+    .stream
+    .where((event) => event.type == sdk.EventTypes.Redaction)
+    .map((event) => event.redacts ?? event.content['redacts'])
+    .where((id) => id is String && id.isNotEmpty)
+    .cast<String>();
 
 String? _asString(Object? value) {
   if (value is! String) return null;

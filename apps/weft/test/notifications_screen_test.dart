@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -234,18 +235,53 @@ void main() {
     expect(container.read(notificationPolicyProvider).mentionsOnly, isTrue);
   });
 
-  testWidgets('the reaction switches persist, one per kind of chat', (
+  testWidgets('reactions are one choice of three, and persist', (
     tester,
   ) async {
-    final (:stores, container: _) = await pump(tester);
+    final (:stores, :container) = await pump(tester);
+    expect(
+      container.read(notificationPolicyProvider).reactionMode,
+      ReactionNotifications.everywhere,
+    );
 
-    // Direct chats start on and groups off; flip both.
-    await tester.tap(find.text('Reactions in direct chats'));
-    await tester.tap(find.text('Reactions in groups'));
+    await tester.ensureVisible(find.text('Direct chats'));
+    await tester.tap(find.text('Direct chats'));
     await tester.pumpAndSettle();
+    expect(persisted(stores).reactionsInDirectChats, isTrue);
+    expect(persisted(stores).reactionsInGroups, isFalse);
 
-    expect(persisted(stores).reactionsInDirectChats, isFalse);
-    expect(persisted(stores).reactionsInGroups, isTrue);
+    await tester.tap(find.text('Everywhere'));
+    await tester.pumpAndSettle();
+    expect(persisted(stores).reactionMode, ReactionNotifications.everywhere);
+  });
+
+  testWidgets('on Android the reaction sound belongs to the channel', (
+    tester,
+  ) async {
+    // flutter_test runs as Android: the row points at the system settings of
+    // the "Reactions" channel instead of offering a switch Android ignores.
+    await pump(tester);
+    await tester.ensureVisible(find.text('Sound for reactions'));
+    expect(find.textContaining('Reactions channel'), findsOneWidget);
+    expect(
+      find.widgetWithText(SwitchListTile, 'Sound for reactions'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('elsewhere reaction sound is a switch, off by default', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      final (:stores, container: _) = await pump(tester);
+      await tester.ensureVisible(find.text('Sound for reactions'));
+      await tester.tap(find.text('Sound for reactions'));
+      await tester.pumpAndSettle();
+      expect(persisted(stores).reactionsMakeSound, isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('a network with no bridge says so instead of showing nothing', (

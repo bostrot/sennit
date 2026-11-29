@@ -229,6 +229,12 @@ WeftNotifyStrings weftNotifyStringsFrom(AppL10n l10n) => WeftNotifyStrings(
   messageKind: l10n.messageKind,
   reaction: l10n.notificationReaction,
   reactionHidden: l10n.notificationReactionHidden,
+  reactedTo: (name, others, emoji, message) => others == 0
+      ? l10n.notificationReactedOne(name, emoji, message)
+      : l10n.notificationReactedMany(others, name, emoji, message),
+  reactedHidden: (name, others) => others == 0
+      ? l10n.notificationReactedHiddenOne(name)
+      : l10n.notificationReactedHiddenMany(others, name),
 );
 
 /// Whether a conversation can carry a call, in the reader's language.

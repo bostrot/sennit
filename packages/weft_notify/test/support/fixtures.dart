@@ -24,6 +24,7 @@ WeftMessage msg({
   bool redacted = false,
   bool isBridgeNotice = false,
   String? reactionKey,
+  String? replyToEventId,
 }) {
   return WeftMessage(
     eventId: eventId,
@@ -40,6 +41,7 @@ WeftMessage msg({
     redacted: redacted,
     isBridgeNotice: isBridgeNotice,
     reactionKey: reactionKey,
+    replyToEventId: replyToEventId,
   );
 }
 

@@ -118,10 +118,11 @@ import 'unverified_devices_banner.dart';
 String chatRouteName(String chatId) => 'chat:$chatId';
 
 /// The route that shows one conversation full screen.
-Route<void> chatRoute(String chatId) => MaterialPageRoute<void>(
-  settings: RouteSettings(name: chatRouteName(chatId)),
-  builder: (_) => ChatView(chatId: chatId),
-);
+Route<void> chatRoute(String chatId, {String? eventId}) =>
+    MaterialPageRoute<void>(
+      settings: RouteSettings(name: chatRouteName(chatId)),
+      builder: (_) => ChatView(chatId: chatId, initialEventId: eventId),
+    );
 
 /// Opens [chatId] on [navigator] — unless it is already the screen on top.
 ///

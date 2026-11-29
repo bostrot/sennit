@@ -317,6 +317,85 @@ class NotificationPresentation {
     );
   }
 
+  /// Renders the notification for the reactions on one of the user's
+  /// messages — see `reactionNotificationContent`.
+  ///
+  /// One per *message reacted to*, keyed by [targetEventId], so a second
+  /// reaction to the same message redraws the row rather than adding one. On
+  /// Android it goes to the reactions channel, which is quiet unless the user
+  /// made it otherwise; [sound] is the policy's choice for the platforms where
+  /// the app, not a channel, decides. [update] redraws a row already showing —
+  /// one fewer person after a reaction was taken back — without alerting.
+  factory NotificationPresentation.forReactions({
+    required NotificationContent content,
+    required String targetEventId,
+    bool sound = false,
+    bool update = false,
+    String? avatarPath,
+  }) {
+    final key = reactionNotificationKey(targetEventId);
+    final alert = sound && !update;
+    return NotificationPresentation(
+      id: stableNotificationId(key),
+      groupKey: content.groupKey,
+      title: content.title,
+      body: content.body,
+      payload: NotificationPayload.forContent(content),
+      details: NotificationDetails(
+        android: AndroidNotificationDetails(
+          kReactionsChannelId,
+          weftPlatformL10n().notificationChannelReactions,
+          channelDescription:
+              weftPlatformL10n().notificationChannelReactionsDescription,
+          // Beside the chat's messages in the shade: the conversation is still
+          // the unit the user thinks in.
+          groupKey: content.groupKey,
+          importance: Importance.low,
+          priority: Priority.low,
+          category: AndroidNotificationCategory.social,
+          styleInformation: BigTextStyleInformation(content.body),
+          largeIcon: avatarPath == null
+              ? null
+              : FilePathAndroidBitmap(avatarPath),
+          onlyAlertOnce: true,
+          when: content.timestamp.millisecondsSinceEpoch,
+          color: Color(content.network.brandColor),
+          tag: key,
+        ),
+        iOS: DarwinNotificationDetails(
+          threadIdentifier: content.threadId,
+          presentSound: alert,
+          presentBanner: update ? false : null,
+          // Passive lands in the notification centre without lighting the
+          // screen — the iOS reading of a low-importance channel.
+          interruptionLevel: alert
+              ? InterruptionLevel.active
+              : InterruptionLevel.passive,
+        ),
+        macOS: DarwinNotificationDetails(
+          threadIdentifier: content.threadId,
+          presentSound: alert,
+        ),
+        linux: LinuxNotificationDetails(
+          category: LinuxNotificationCategory.imReceived,
+          urgency: LinuxNotificationUrgency.low,
+          suppressSound: !alert,
+          icon: avatarPath == null ? null : FilePathLinuxIcon(avatarPath),
+        ),
+        windows: WindowsNotificationDetails(
+          images: [
+            if (avatarPath != null)
+              WindowsImage(
+                Uri.file(avatarPath),
+                altText: content.senderName,
+                placement: WindowsImagePlacement.appLogoOverride,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Renders the Android group summary for a chat with several unread
   /// notifications.
   ///
@@ -383,6 +462,11 @@ class NotificationPresentation {
   String toString() =>
       'NotificationPresentation($id in $groupKey, "$title: $body")';
 }
+
+/// The Android tag, and the seed of the id, of the reaction notification for
+/// one of the user's messages.
+String reactionNotificationKey(String targetEventId) =>
+    'reaction:$targetEventId';
 
 /// The launcher shortcut id for a conversation.
 ///

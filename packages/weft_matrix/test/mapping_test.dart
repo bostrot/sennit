@@ -1365,6 +1365,38 @@ void main() {
         );
       });
 
+      test('a reaction from a handle merged into the user is theirs', () {
+        // A bridge without double puppeting relays the user's own phone as a
+        // ghost; merged into their contact, it is still them.
+        expect(
+          mapReactionNotice(
+            thumbsUp(senderId: '@whatsapp_me:example.org'),
+            target: own(),
+            network: ChatNetwork.whatsapp,
+            ownUserId: '@ada:example.org',
+            isOwnSender: (id) => id == '@whatsapp_me:example.org',
+          ),
+          isNull,
+        );
+      });
+
+      test('a reaction to a message sent from a merged handle notifies', () {
+        final fromPhone = event(
+          type: sdk.EventTypes.Message,
+          eventId: r'$mine:example.org',
+          senderId: '@whatsapp_me:example.org',
+          content: {'msgtype': 'm.text', 'body': 'Sent from my phone'},
+        );
+        final notice = mapReactionNotice(
+          thumbsUp(),
+          target: fromPhone,
+          network: ChatNetwork.whatsapp,
+          ownUserId: '@ada:example.org',
+          isOwnSender: (id) => id == '@whatsapp_me:example.org',
+        );
+        expect(notice?.body, 'Sent from my phone');
+      });
+
       test('a custom emoji is named by its shortcode, never its URI', () {
         sdk.Event custom(Map<String, Object?> extra) => event(
           type: sdk.EventTypes.Reaction,

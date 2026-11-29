@@ -37,6 +37,13 @@ enum NotificationSuppression {
   /// group — where they switched reaction notifications off.
   reactionsOff,
 
+  /// A reaction stamped well before it reached the app: a bridge backfilling
+  /// a chat's history after login or a reconnect, or a phone catching up on a
+  /// day offline. A thumbs-up from last Tuesday is news to nobody, and a
+  /// backfill would otherwise put one row per old reaction in the shade.
+  /// See [kReactionFreshFor].
+  staleReaction,
+
   /// The message is not newer than the read marker, so it was already read —
   /// almost always on another device, since a push and a read racing on *this*
   /// device is the same fact arriving twice.
@@ -82,6 +89,32 @@ enum NotificationSuppression {
   /// sending forty messages — the request would be *held out of the inbox* and
   /// still ringing the phone, which is the worst of both.
   pendingRequest,
+}
+
+/// How old a reaction may be when it reaches the app and still notify.
+///
+/// Messages have no such limit — a message from three hours ago is still
+/// something to read — but a reaction is only worth a buzz while the exchange
+/// it belongs to is still going on. Half an hour covers a phone that was in a
+/// tunnel or asleep without push; a bridge backfill stamps each reaction with
+/// the time it was originally made, which is almost always far older.
+const Duration kReactionFreshFor = Duration(minutes: 30);
+
+/// Where a reaction to the user's message may notify.
+///
+/// The settings screen's three choices over the two switches the policy has
+/// always stored, so a policy written before the choice existed still reads
+/// back as what it meant.
+enum ReactionNotifications {
+  /// In every chat. The default: the reactions channel is quiet, and a
+  /// reaction to *your* message is addressed to you even in a group.
+  everywhere,
+
+  /// Only in one-to-one chats.
+  directChats,
+
+  /// Never.
+  off,
 }
 
 /// A nightly window in which notifications do not arrive.
@@ -347,7 +380,8 @@ class NotificationPolicy {
     this.showPreviews = true,
     this.mentionsBypassMute = true,
     this.reactionsInDirectChats = true,
-    this.reactionsInGroups = false,
+    this.reactionsInGroups = true,
+    this.reactionsMakeSound = false,
     this.quietHours,
     Set<ChatNetwork> disabledNetworks = const {},
     Set<ChatNetwork> mutedNetworks = const {},
@@ -381,13 +415,35 @@ class NotificationPolicy {
   /// usually the whole answer.
   final bool reactionsInDirectChats;
 
-  /// The same for groups. Off by default, because a lively group hands out
-  /// thumbs-ups far faster than anyone wants to be told about them.
+  /// The same for groups. On by default since reactions got a channel of
+  /// their own: only reactions to the user's *own* messages ever notify, they
+  /// arrive without a sound, and several on one message share one row — so a
+  /// lively group costs a quiet line in the shade rather than a buzz per
+  /// thumbs-up. Policies saved before then keep the `false` they stored.
   final bool reactionsInGroups;
+
+  /// Whether a reaction notification plays a sound. Off by default: somebody
+  /// liking what you said is worth seeing, not worth interrupting for.
+  ///
+  /// Read on iOS, macOS and the desktops. Android ignores it, because there
+  /// the reactions channel owns the sound and the user tunes it in the
+  /// system's own settings — an app cannot make a channel louder after the
+  /// fact.
+  final bool reactionsMakeSound;
 
   /// Whether a reaction in [chat] may notify at all.
   bool reactionsNotifyIn(Chat chat) =>
       chat.isGroup ? reactionsInGroups : reactionsInDirectChats;
+
+  /// The two switches as the settings screen's one choice. Groups on with
+  /// direct chats off is not a choice it offers; it reads as [everywhere]'s
+  /// nearest neighbour that still notifies in groups.
+  ReactionNotifications get reactionMode =>
+      switch ((reactionsInDirectChats, reactionsInGroups)) {
+        (true, true) || (false, true) => ReactionNotifications.everywhere,
+        (true, false) => ReactionNotifications.directChats,
+        (false, false) => ReactionNotifications.off,
+      };
 
   final QuietHours? quietHours;
 
@@ -480,6 +536,8 @@ class NotificationPolicy {
     bool? mentionsBypassMute,
     bool? reactionsInDirectChats,
     bool? reactionsInGroups,
+    ReactionNotifications? reactionMode,
+    bool? reactionsMakeSound,
     Object? quietHours = _sentinel,
     Set<ChatNetwork>? disabledNetworks,
     Set<ChatNetwork>? mutedNetworks,
@@ -490,9 +548,18 @@ class NotificationPolicy {
       mentionsOnly: mentionsOnly ?? this.mentionsOnly,
       showPreviews: showPreviews ?? this.showPreviews,
       mentionsBypassMute: mentionsBypassMute ?? this.mentionsBypassMute,
-      reactionsInDirectChats:
-          reactionsInDirectChats ?? this.reactionsInDirectChats,
-      reactionsInGroups: reactionsInGroups ?? this.reactionsInGroups,
+      reactionsInDirectChats: switch (reactionMode) {
+        ReactionNotifications.everywhere ||
+        ReactionNotifications.directChats => true,
+        ReactionNotifications.off => false,
+        null => reactionsInDirectChats ?? this.reactionsInDirectChats,
+      },
+      reactionsInGroups: switch (reactionMode) {
+        ReactionNotifications.everywhere => true,
+        ReactionNotifications.directChats || ReactionNotifications.off => false,
+        null => reactionsInGroups ?? this.reactionsInGroups,
+      },
+      reactionsMakeSound: reactionsMakeSound ?? this.reactionsMakeSound,
       quietHours: identical(quietHours, _sentinel)
           ? this.quietHours
           : quietHours as QuietHours?,
@@ -509,6 +576,7 @@ class NotificationPolicy {
     'mentionsBypassMute': mentionsBypassMute,
     'reactionsInDirectChats': reactionsInDirectChats,
     'reactionsInGroups': reactionsInGroups,
+    'reactionsMakeSound': reactionsMakeSound,
     'quietHours': quietHours?.toJson(),
     'disabledNetworks': _networkIds(disabledNetworks),
     'mutedNetworks': _networkIds(mutedNetworks),
@@ -534,7 +602,8 @@ class NotificationPolicy {
       showPreviews: _asBool(json['showPreviews']) ?? true,
       mentionsBypassMute: _asBool(json['mentionsBypassMute']) ?? true,
       reactionsInDirectChats: _asBool(json['reactionsInDirectChats']) ?? true,
-      reactionsInGroups: _asBool(json['reactionsInGroups']) ?? false,
+      reactionsInGroups: _asBool(json['reactionsInGroups']) ?? true,
+      reactionsMakeSound: _asBool(json['reactionsMakeSound']) ?? false,
       quietHours: QuietHours.fromJson(json['quietHours']),
       disabledNetworks: _networks(json['disabledNetworks']),
       mutedNetworks: _networks(json['mutedNetworks']),
@@ -583,6 +652,7 @@ class NotificationPolicy {
       other.mentionsBypassMute == mentionsBypassMute &&
       other.reactionsInDirectChats == reactionsInDirectChats &&
       other.reactionsInGroups == reactionsInGroups &&
+      other.reactionsMakeSound == reactionsMakeSound &&
       other.quietHours == quietHours &&
       _networkSetEquality.equals(other.disabledNetworks, disabledNetworks) &&
       _networkSetEquality.equals(other.mutedNetworks, mutedNetworks) &&
@@ -596,6 +666,7 @@ class NotificationPolicy {
     mentionsBypassMute,
     reactionsInDirectChats,
     reactionsInGroups,
+    reactionsMakeSound,
     quietHours,
     _networkSetEquality.hash(disabledNetworks),
     _networkSetEquality.hash(mutedNetworks),
@@ -836,6 +907,14 @@ NotificationDecision evaluateNotification({
   if (message.isReaction && !policy.reactionsNotifyIn(chat)) {
     return const NotificationDecision.suppress(
       NotificationSuppression.reactionsOff,
+    );
+  }
+  // Before the read marker: a backfilled reaction is often newer than a
+  // marker set long ago, and still nothing anyone needs telling about.
+  if (message.isReaction &&
+      now.difference(message.timestamp) > kReactionFreshFor) {
+    return const NotificationDecision.suppress(
+      NotificationSuppression.staleReaction,
     );
   }
 

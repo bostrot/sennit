@@ -146,6 +146,11 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.notificationsMentionsBypassTitle,
           l10n.notificationsMentionsBypassSubtitle,
         ),
+        (l10n.notificationsReactionsTitle, l10n.notificationsReactionsSubtitle),
+        (
+          l10n.notificationsReactionsSoundTitle,
+          l10n.notificationsReactionsSoundSubtitle,
+        ),
         (
           l10n.notificationsShowPreviewsTitle,
           l10n.notificationsShowPreviewsSubtitle,
