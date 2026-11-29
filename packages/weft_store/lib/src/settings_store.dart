@@ -299,6 +299,21 @@ abstract final class WeftSettings {
   static const String reviewLastPromptMs = 'review.last_prompt_ms';
   static const String reviewLastPromptVersion = 'review.last_prompt_version';
 
+  /// The updater for copies no store updates — see `UpdateController`. All
+  /// per device: `update.` is not a synced prefix. Whether a new version is
+  /// announced with a notification; on unless set.
+  static const String updateNotify = 'update.notify';
+
+  /// Whether pre-releases count as updates.
+  static const String updateBeta = 'update.beta';
+
+  /// When the release page was last read, in epoch milliseconds.
+  static const String updateLastCheckMs = 'update.last_check_ms';
+
+  /// The version a notification was last posted for, so each is announced
+  /// once.
+  static const String updateNotifiedVersion = 'update.notified_version';
+
   /// Whether people are named from the device address book when a phone
   /// number matches, instead of whatever the network calls them. Off by
   /// default: reading contacts is a permission the user grants knowingly.

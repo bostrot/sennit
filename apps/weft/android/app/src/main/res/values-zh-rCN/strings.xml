@@ -36,4 +36,8 @@
         <item quantity="one">%1$d 条未读消息</item>
         <item quantity="other">%1$d 条未读消息</item>
     </plurals>
+    <string name="update_channel_name">更新</string>
+    <string name="update_channel_description">Sennit 的新版本</string>
+    <string name="update_available_title">Sennit %1$s 现已推出</string>
+    <string name="update_available_body">点按查看新功能并更新。</string>
 </resources>

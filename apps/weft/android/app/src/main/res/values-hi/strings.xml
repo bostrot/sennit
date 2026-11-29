@@ -36,4 +36,8 @@
         <item quantity="one">%1$d अनपढ़ा मैसेज</item>
         <item quantity="other">%1$d अनपढ़े मैसेज</item>
     </plurals>
+    <string name="update_channel_name">अपडेट</string>
+    <string name="update_channel_description">Sennit के नए वर्शन</string>
+    <string name="update_available_title">Sennit %1$s उपलब्ध है</string>
+    <string name="update_available_body">नया क्या है देखने और अपडेट करने के लिए टैप करें।</string>
 </resources>
