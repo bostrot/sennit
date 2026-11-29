@@ -36,4 +36,8 @@
         <item quantity="one">%1$d mensagem não lida</item>
         <item quantity="other">%1$d mensagens não lidas</item>
     </plurals>
+    <string name="update_channel_name">Atualizações</string>
+    <string name="update_channel_description">Novas versões do Sennit</string>
+    <string name="update_available_title">Sennit %1$s está disponível</string>
+    <string name="update_available_body">Toque para ver as novidades e atualizar.</string>
 </resources>

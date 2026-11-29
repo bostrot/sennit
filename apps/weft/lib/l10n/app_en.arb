@@ -11747,5 +11747,183 @@
   "aiComposerButtonSubtitle": "A button beside Send drafts a reply from the chat for you to edit or send, with suggestions above the field. Uses your own AI model.",
   "@aiComposerButtonSubtitle": {
     "description": "Subtitle under the AI reply button switch: what the button does, and that it uses the user's own AI model. About 130 chars."
+  },
+  "settingsUpdatesTitle": "Updates",
+  "@settingsUpdatesTitle": {
+    "description": "Title of the settings row and screen for app updates (copies installed outside the stores). Keep under ~25 chars."
+  },
+  "settingsUpdatesSubtitle": "New versions of Sennit, and installing them",
+  "@settingsUpdatesSubtitle": {
+    "description": "Subtitle under the Updates settings row. Keep under ~60 chars."
+  },
+  "updateAvailableTitle": "Sennit {version} is available",
+  "@updateAvailableTitle": {
+    "description": "Notification title and status line when a newer version is published. {version} is like 1.0.28. Keep under ~40 chars.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.28"
+      }
+    }
+  },
+  "updateAvailableBody": "Tap to see what’s new and update.",
+  "@updateAvailableBody": {
+    "description": "Notification body for a new version when the release has no notes. Keep under ~60 chars."
+  },
+  "updatesInstalled": "Installed: Sennit {version}",
+  "@updatesInstalled": {
+    "description": "Heading on the Updates screen naming the installed version. {version} is like 1.0.27.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.28"
+      }
+    }
+  },
+  "updatesUpToDate": "You’re up to date",
+  "@updatesUpToDate": {
+    "description": "Status after a check found nothing newer."
+  },
+  "updatesNotChecked": "Not checked yet",
+  "@updatesNotChecked": {
+    "description": "Status before any update check has run."
+  },
+  "updatesChecking": "Checking for updates…",
+  "@updatesChecking": {
+    "description": "Status while the release page is being read."
+  },
+  "updatesDownloading": "Downloading… {percent}%",
+  "@updatesDownloading": {
+    "description": "Status while the new version downloads. {percent} is 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "42"
+      }
+    }
+  },
+  "updatesInAppStore": "Sennit {version} is on the App Store",
+  "@updatesInAppStore": {
+    "description": "Status on an App Store install when the App Store has a newer version. {version} is like 1.0.28.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "1.0.28"
+      }
+    }
+  },
+  "updatesOpenAppStore": "Open App Store",
+  "@updatesOpenAppStore": {
+    "description": "Button opening Sennit's App Store page. Keep under ~25 chars."
+  },
+  "updatesWhatsNew": "What’s new",
+  "@updatesWhatsNew": {
+    "description": "Heading above the new version's release notes."
+  },
+  "updatesCheckNow": "Check now",
+  "@updatesCheckNow": {
+    "description": "Button that checks for a new version right away. Keep under ~20 chars."
+  },
+  "updatesNotifyTitle": "Notify about updates",
+  "@updatesNotifyTitle": {
+    "description": "Title of the switch that turns update notifications on. Keep under ~30 chars."
+  },
+  "updatesNotifySubtitle": "A notification when a new version is out. Sennit checks at most every 12 hours.",
+  "@updatesNotifySubtitle": {
+    "description": "Subtitle under the update notification switch. About 90 chars."
+  },
+  "updatesBetaTitle": "Include beta versions",
+  "@updatesBetaTitle": {
+    "description": "Title of the switch that includes pre-release versions. Keep under ~30 chars."
+  },
+  "updatesBetaSubtitle": "Also offer releases marked as pre-release.",
+  "@updatesBetaSubtitle": {
+    "description": "Subtitle under the beta switch. Keep under ~60 chars."
+  },
+  "updatesReleasePage": "Release page",
+  "@updatesReleasePage": {
+    "description": "Button opening the GitHub release page. Keep under ~25 chars."
+  },
+  "updatesHomebrewHint": "Installed with Homebrew, which updates Sennit. Run this in Terminal:",
+  "@updatesHomebrewHint": {
+    "description": "Shown on a Mac where Sennit was installed with Homebrew; the brew command follows below it."
+  },
+  "updatesCopyCommand": "Copy command",
+  "@updatesCopyCommand": {
+    "description": "Button copying the update command. Keep under ~20 chars."
+  },
+  "updatesFlatpakHint": "Installed as a Flatpak. Update it in your software center or with flatpak update.",
+  "@updatesFlatpakHint": {
+    "description": "Shown when Sennit runs as a Flatpak. 'flatpak update' is a command; keep it as is."
+  },
+  "updatesSnapHint": "Installed as a Snap, which updates itself. To update now: snap refresh sennit",
+  "@updatesSnapHint": {
+    "description": "Shown when Sennit runs as a Snap. 'snap refresh sennit' is a command; keep it as is."
+  },
+  "updatesPackageHint": "Installed by your package manager. Update Sennit there.",
+  "@updatesPackageHint": {
+    "description": "Shown when Sennit was installed by a Linux package manager (deb, rpm)."
+  },
+  "updatesTarballHint": "Downloaded and verified: {file}. Unpack it over the folder Sennit runs from: {folder}",
+  "@updatesTarballHint": {
+    "description": "Shown after the Linux tarball downloaded. {file} is where it was saved, {folder} the folder Sennit runs from.",
+    "placeholders": {
+      "file": {
+        "type": "String",
+        "example": "/home/me/Downloads/Sennit-1.0.28-linux-x64.tar.gz"
+      },
+      "folder": {
+        "type": "String",
+        "example": "/home/me/sennit"
+      }
+    }
+  },
+  "updatesShowInFolder": "Show in folder",
+  "@updatesShowInFolder": {
+    "description": "Button opening the folder with the download. Keep under ~20 chars."
+  },
+  "updatesDownloadInstall": "Download and install",
+  "@updatesDownloadInstall": {
+    "description": "Button that downloads and verifies the new version. Keep under ~25 chars."
+  },
+  "updatesInstall": "Install",
+  "@updatesInstall": {
+    "description": "Button opening Android's installer for the downloaded update. Keep under ~15 chars."
+  },
+  "updatesInstallRestart": "Install and restart",
+  "@updatesInstallRestart": {
+    "description": "Button that quits Sennit, swaps in the new version and starts it. Keep under ~25 chars."
+  },
+  "updatesErrorNetwork": "Couldn’t reach GitHub. Try again later.",
+  "@updatesErrorNetwork": {
+    "description": "Error when GitHub could not be reached or the download broke off."
+  },
+  "updatesErrorChecksum": "The download didn’t verify and was deleted.",
+  "@updatesErrorChecksum": {
+    "description": "Error when the download's checksum or signature did not match; the file was deleted."
+  },
+  "updatesErrorNoAsset": "This release has no download for this device.",
+  "@updatesErrorNoAsset": {
+    "description": "Error when the release has no file for this platform or processor."
+  },
+  "updatesErrorPermission": "Allow Sennit to install apps, then tap Install again.",
+  "@updatesErrorPermission": {
+    "description": "Android: shown after opening the 'install unknown apps' setting for Sennit."
+  },
+  "updatesErrorNotWritable": "Sennit can’t replace itself where it’s installed. The download was opened so you can move it.",
+  "@updatesErrorNotWritable": {
+    "description": "Desktop: Sennit cannot write to its install folder, so it showed the download instead."
+  },
+  "updatesErrorInstall": "The update couldn’t be installed.",
+  "@updatesErrorInstall": {
+    "description": "Error when installing or swapping in the update failed."
+  },
+  "updatesHomebrewMaybe": "Installed with Homebrew? Then update with this in Terminal instead:",
+  "@updatesHomebrewMaybe": {
+    "description": "Shown on a Mac under the download button, since the sandboxed app cannot tell whether Homebrew installed it; the brew command follows below it."
+  },
+  "updatesMacMoveHint": "Downloaded and verified. Quit Sennit, then drag the new Sennit from the Finder window into Applications, replacing the old one.",
+  "@updatesMacMoveHint": {
+    "description": "Mac: after the update downloaded and verified, Finder shows the new app; the user drags it into the Applications folder. Use the Finder's name for Applications in your language."
   }
 }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Overlaid on the release manifest when the build is for Google Play
+     (the SENNIT_STORE=play dart define; see build.gradle.kts). Play updates
+     the app itself and its policy allows no other way, so the Play build
+     cannot install packages at all: the self-updater's permission and its
+     provider are taken out here. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove"/>
+    <application>
+        <provider
+            android:name="com.bostrot.weft.update.UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            tools:node="remove"/>
+    </application>
+</manifest>

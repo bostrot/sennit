@@ -18,12 +18,14 @@ import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
 import '../../app/session_providers.dart';
 import '../../services/web/phone_connection.dart';
 import '../../app/stores.dart';
+import '../../app/update_providers.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/contacts/device_contacts.dart';
 import '../../services/status/status_feed.dart';
+import '../../services/update/app_update.dart';
 import '../lock/screen_shield.dart';
 import '../merge/merge_screen.dart';
 import '../schedule/scheduled_screen.dart';
@@ -47,6 +49,7 @@ import 'sms_screen.dart';
 import 'storage_screen.dart';
 import '../stickers/stickers_screen.dart';
 import 'surfaces_screen.dart';
+import 'updates_screen.dart';
 
 /// The one place every setting lives.
 ///
@@ -104,6 +107,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final l10n = context.l10n;
     final pro = ref.watch(proControllerProvider);
     final userId = ref.watch(ownUserIdProvider);
+    final update = ref.watch(updateControllerProvider);
+    final installSource = ref.watch(installSourceProvider).value;
+    // The new version, when one was found: the row says so, as a banner.
+    final newVersion = switch (update) {
+      UpdateAvailable(:final release) ||
+      UpdateDownloading(:final release) ||
+      UpdateReady(:final release) => '${release.version}',
+      UpdateInAppStore(:final version) => '$version',
+      _ => null,
+    };
 
     void push(Widget screen) {
       Navigator.of(
@@ -443,6 +456,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? l10n.proSettingsSubtitleOwned
                   : l10n.proSettingsSubtitle,
               onTap: () => pushProScreen(context),
+            ),
+          if ((installSource != null && !installSource.storeManaged) ||
+              update is UpdateInAppStore)
+            SettingsSearchEntry(
+              title: l10n.settingsUpdatesTitle,
+              subtitle: l10n.settingsUpdatesSubtitle,
+              child: ListTile(
+                leading: Icon(
+                  newVersion == null
+                      ? Icons.system_update_alt_rounded
+                      : Icons.new_releases_rounded,
+                  color: newVersion == null ? null : context.colors.primary,
+                ),
+                title: Text(l10n.settingsUpdatesTitle),
+                subtitle: Text(
+                  newVersion == null
+                      ? l10n.settingsUpdatesSubtitle
+                      : l10n.updateAvailableTitle(newVersion),
+                  style: newVersion == null
+                      ? null
+                      : TextStyle(
+                          color: context.colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => push(const UpdatesScreen()),
+              ),
             ),
           tile(
             icon: Icons.info_outline_rounded,

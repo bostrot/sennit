@@ -10,6 +10,7 @@ import com.bostrot.weft.call.CallBridge
 import com.bostrot.weft.sms.SmsBridge
 import com.bostrot.weft.sync.SyncControlChannel
 import com.bostrot.weft.sync.SyncEngineHolder
+import com.bostrot.weft.update.UpdateChannel
 import com.bostrot.weft.wear.WeftWatchChannel
 import com.bostrot.weft.widget.WeftSnapshotChannel
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -49,6 +50,7 @@ class MainActivity : FlutterFragmentActivity() {
         CalendarChannel.register(this, flutterEngine)
         BrowserAuth.register(this, flutterEngine)
         PrivacyChannel.register(this, flutterEngine)
+        UpdateChannel.register(this, flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {
