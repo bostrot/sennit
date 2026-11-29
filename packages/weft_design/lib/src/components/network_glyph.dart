@@ -125,8 +125,9 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.matrix => SimpleIcons.matrix,
     ChatNetwork.mattermost => SimpleIcons.mattermost,
     // Slack and LinkedIn asked to be removed from Simple Icons over trademark
-    // policy, so those keep their lettermark.
+    // policy, so those keep their lettermark; Kleinanzeigen has no glyph there.
     ChatNetwork.slack ||
+    ChatNetwork.kleinanzeigen ||
     ChatNetwork.linkedin ||
     ChatNetwork.sms ||
     ChatNetwork.email ||
@@ -149,6 +150,7 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.messenger => 'M',
     ChatNetwork.matrix => 'Mx',
     ChatNetwork.mattermost => 'Mm',
+    ChatNetwork.kleinanzeigen => 'Ka',
     ChatNetwork.whatsapp => 'W',
     ChatNetwork.discord => 'D',
     ChatNetwork.bluesky => 'B',

@@ -185,6 +185,25 @@ void main() {
     ]);
   });
 
+  // As mautrix-kleinanzeigen lists its flows.
+  const kaFlows = ['browser', 'password', 'cookie'];
+
+  test('Kleinanzeigen with a browser: its own page leads, cookie folded', () {
+    expect(methods(ChatNetwork.kleinanzeigen, kaFlows, browser: true), [
+      ('browser', LoginMethodKind.browser, true, false),
+      ('password', LoginMethodKind.password, false, false),
+      ('cookie', LoginMethodKind.other, false, true),
+    ]);
+  });
+
+  test('Kleinanzeigen without a browser: the password, the page folded', () {
+    expect(methods(ChatNetwork.kleinanzeigen, kaFlows), [
+      ('browser', LoginMethodKind.browser, false, true),
+      ('password', LoginMethodKind.password, false, false),
+      ('cookie', LoginMethodKind.other, false, true),
+    ]);
+  });
+
   test('a network with only browser sign-ins still shows them', () {
     expect(methods(ChatNetwork.linkedin, ['cookies']), [
       ('cookies', LoginMethodKind.browser, false, true),
