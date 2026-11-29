@@ -6,11 +6,13 @@ import 'package:matrix/matrix.dart'
     show OidcClientData, OidcClientInformation, OidcLoginSession;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/session_providers.dart';
+import 'package:weft/app/stores.dart';
 import 'package:weft/features/auth/browser_login.dart';
 import 'package:weft/features/auth/login_screen.dart';
 import 'package:weft/features/auth/matrix_server_sheet.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart';
 
 /// The sign-in screen's second form: creating the account instead of signing
 /// in to it.
@@ -25,6 +27,7 @@ void main() {
     RegistrationOffer? offer = RegistrationOffer.open,
     LoginMethods methods = const LoginMethods(password: true),
     _FakeBrowser? browser,
+    WeftStores? stores,
   }) async {
     final session = _FakeSession(offer: offer, methods: methods);
     await tester.pumpWidget(
@@ -32,6 +35,7 @@ void main() {
         overrides: [
           matrixSessionProvider.overrideWithValue(session),
           if (browser != null) browserLoginProvider.overrideWithValue(browser),
+          if (stores != null) storesProvider.overrideWithValue(stores),
         ],
         child: MaterialApp(
           localizationsDelegates: weftLocalizationsDelegates,
@@ -400,6 +404,265 @@ void main() {
       );
     });
   });
+
+  group('Signing in', () {
+    Finder usernameField() => find.widgetWithText(TextField, 'Username');
+    Finder passwordField() => find.widgetWithText(TextField, 'Password');
+
+    Future<void> signIn(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+    }
+
+    late List<MethodCall> textInput;
+    setUp(() => textInput = []);
+    void recordTextInput(WidgetTester tester) {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.textInput,
+        (call) async {
+          textInput.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.textInput,
+          null,
+        ),
+      );
+    }
+
+    bool savedToPasswordManager() => textInput.any(
+      (c) =>
+          c.method == 'TextInput.finishAutofillContext' && c.arguments == true,
+    );
+
+    testWidgets('autofilled fields signed in straight away are what is sent', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      recordTextInput(tester);
+      _autofill(tester, usernameField(), 'Joanne ');
+      _autofill(tester, passwordField(), 'secret pass');
+      await signIn(tester);
+
+      expect(session.logins, [(username: 'joanne', password: 'secret pass')]);
+      expect(savedToPasswordManager(), isTrue);
+    });
+
+    testWidgets('a refused sign-in keeps the form and says why', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      recordTextInput(tester);
+      session.loginFailure = const PasswordLoginException(
+        PasswordLoginFailure.wrongPassword,
+      );
+      _autofill(tester, usernameField(), 'joanne');
+      _autofill(tester, passwordField(), 'old password');
+      await signIn(tester);
+
+      expect(
+        find.text('Wrong password for @joanne:matrix.aachen.dev.'),
+        findsOneWidget,
+      );
+      // Still the filled-in form, not an empty first screen.
+      expect(find.text('joanne'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      // A refused password is never offered to the password manager.
+      expect(savedToPasswordManager(), isFalse);
+    });
+
+    testWidgets('an unknown name is told apart from a wrong password', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      session.loginFailure = const PasswordLoginException(
+        PasswordLoginFailure.noSuchUser,
+      );
+      await tester.enterText(usernameField(), 'joan');
+      await tester.enterText(passwordField(), 'pw');
+      await signIn(tester);
+
+      expect(
+        find.text(
+          'There is no account @joan:matrix.aachen.dev. Check the username, '
+          'or create an account.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('an e-mail address is sent as one, not as a username', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      await tester.enterText(usernameField(), 'joanne.t@gmail.com');
+      await tester.enterText(passwordField(), 'pw');
+      await signIn(tester);
+
+      expect(session.logins, isEmpty);
+      expect(session.emailLogins, [
+        (email: 'joanne.t@gmail.com', password: 'pw'),
+      ]);
+    });
+
+    testWidgets('a server without e-mail sign-in points to the username', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      session.loginFailure = const PasswordLoginException(
+        PasswordLoginFailure.emailUnsupported,
+      );
+      await tester.enterText(usernameField(), 'joanne.t@gmail.com');
+      await tester.enterText(passwordField(), 'pw');
+      await signIn(tester);
+
+      expect(find.textContaining('doesn’t sign in with an e-mail'), findsOne);
+      expect(find.byType(OutlinedButton), findsNothing);
+    });
+
+    testWidgets('and offers the username this device signed up with', (
+      tester,
+    ) async {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      stores.settings.setString(
+        WeftSettings.lastUserId,
+        '@joannetrenkel:matrix.aachen.dev',
+      );
+      final session = await pumpResolved(tester, stores: stores);
+      session.loginFailure = const PasswordLoginException(
+        PasswordLoginFailure.emailUnsupported,
+      );
+      await tester.enterText(usernameField(), 'joanne.t@gmail.com');
+      await tester.enterText(passwordField(), 'pw');
+      await signIn(tester);
+
+      expect(
+        find.text(
+          'Sign in with your username (joannetrenkel), not your e-mail '
+          'address.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Use joannetrenkel'));
+      await tester.pumpAndSettle();
+      expect(find.text('joannetrenkel'), findsOneWidget);
+
+      session.loginFailure = null;
+      await signIn(tester);
+      expect(session.logins.single.username, 'joannetrenkel');
+    });
+
+    testWidgets('a Matrix ID on another server signs in there', (tester) async {
+      final session = await pumpResolved(tester);
+      await tester.enterText(usernameField(), '@joanne:example.org');
+      await tester.enterText(passwordField(), 'pw');
+      await signIn(tester);
+
+      expect(session.resolved, 'example.org');
+      expect(session.logins.single.username, '@joanne:example.org');
+    });
+
+    testWidgets('empty fields are caught before the server is asked', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      await tester.enterText(usernameField(), '   ');
+      await signIn(tester);
+
+      expect(find.text('Enter your username and password.'), findsOneWidget);
+      expect(session.logins, isEmpty);
+    });
+
+    testWidgets('a successful sign-in is remembered for next time', (
+      tester,
+    ) async {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      await pumpResolved(tester, stores: stores);
+      await tester.enterText(usernameField(), 'Joanne');
+      await tester.enterText(passwordField(), 'pw');
+      await signIn(tester);
+
+      expect(
+        stores.settings.getString(WeftSettings.lastUserId),
+        '@joanne:matrix.aachen.dev',
+      );
+    });
+
+    testWidgets('forgot password explains what the server can do', (
+      tester,
+    ) async {
+      await pumpResolved(tester);
+      await tester.ensureVisible(find.text('Forgot password?'));
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('can’t send you a reset link'), findsOne);
+    });
+
+    testWidgets('neither form saves to the password manager when it closes', (
+      tester,
+    ) async {
+      await pumpResolved(tester);
+      expect(
+        tester
+            .widget<AutofillGroup>(find.byType(AutofillGroup))
+            .onDisposeAction,
+        AutofillContextAction.cancel,
+      );
+      await openCreateForm(tester);
+      expect(
+        tester
+            .widget<AutofillGroup>(find.byType(AutofillGroup))
+            .onDisposeAction,
+        AutofillContextAction.cancel,
+      );
+    });
+
+    testWidgets('sign-up saves the username as the server stored it', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester);
+      recordTextInput(tester);
+      await openCreateForm(tester);
+      final fields = find.byType(TextField);
+      _autofill(tester, fields.at(1), 'Joanne ');
+      _autofill(tester, fields.at(2), 'generated-PW-1');
+      _autofill(tester, fields.at(3), 'generated-PW-1');
+      await submit(tester);
+
+      expect(session.registrations.single.username, 'joanne');
+      expect(find.text('joanne'), findsOneWidget);
+      expect(savedToPasswordManager(), isTrue);
+      final hints = [
+        for (final i in [1, 2, 3])
+          tester.widget<TextField>(fields.at(i)).autofillHints,
+      ];
+      expect(hints, [
+        [AutofillHints.newUsername],
+        [AutofillHints.newPassword],
+        [AutofillHints.newPassword],
+      ]);
+    });
+  });
+}
+
+/// Fills [field] the way a password manager does: through the autofill
+/// client, all at once, without a keystroke or a focus change.
+void _autofill(WidgetTester tester, Finder field, String value) {
+  final editable = tester.state<EditableTextState>(
+    find.descendant(of: field, matching: find.byType(EditableText)),
+  );
+  editable.autofill(
+    TextEditingValue(
+      text: value,
+      selection: TextSelection.collapsed(offset: value.length),
+    ),
+  );
 }
 
 final _redirect = Uri.parse('com.erictrenkel.sennit:/oauth');
@@ -442,6 +705,29 @@ class _FakeSession implements WeftMatrixSession {
 
   /// Thrown by the next [register] instead of creating anything.
   Exception? failure;
+
+  /// Thrown by the next sign-in instead of signing in.
+  Exception? loginFailure;
+  final logins = <({String username, String password})>[];
+  final emailLogins = <({String email, String password})>[];
+
+  @override
+  Future<void> loginWithPassword({
+    required String username,
+    required String password,
+  }) async {
+    logins.add((username: username, password: password));
+    if (loginFailure case final error?) throw error;
+  }
+
+  @override
+  Future<void> loginWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    emailLogins.add((email: email, password: password));
+    if (loginFailure case final error?) throw error;
+  }
 
   String? resolved;
   final List<({String username, String password, String token})> registrations =

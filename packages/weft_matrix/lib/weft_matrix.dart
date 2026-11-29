@@ -20,6 +20,7 @@ export 'src/devices.dart';
 export 'src/homeserver.dart';
 export 'src/key_backup.dart';
 export 'src/link_preview.dart';
+export 'src/login_identifier.dart';
 export 'src/login_methods.dart';
 export 'src/mapping.dart';
 export 'src/polls.dart';
