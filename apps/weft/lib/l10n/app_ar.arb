@@ -2033,5 +2033,21 @@
   "settingsScreenShieldSubtitleIos": "يغطّي محادثاتك في مبدّل التطبيقات وأثناء تسجيل الشاشة أو عكسها. يظل iOS يسمح بلقطات الشاشة.",
   "settingsScreenShieldNotificationsTitle": "نص الرسائل في الإشعارات",
   "settingsScreenShieldNotificationsSubtitle": "يستطيع ذكاء النظام الاصطناعي قراءة الإشعارات أيضًا. أخفِ النص هناك من الإشعارات.",
-  "screenShieldCapturedMessage": "Sennit مخفي أثناء تسجيل الشاشة أو مشاركتها."
+  "screenShieldCapturedMessage": "Sennit مخفي أثناء تسجيل الشاشة أو مشاركتها.",
+  "aiReplyTooltip": "اكتب ردًا بالذكاء الاصطناعي",
+  "aiReplySetUpTooltip": "اضبط الذكاء الاصطناعي لكتابة الردود",
+  "aiReplyCancelTooltip": "إيقاف الكتابة",
+  "aiReplyMenuWrite": "اكتب ردًا",
+  "aiReplyMenuShorter": "أقصر",
+  "aiReplyMenuFriendlier": "أكثر ودًا",
+  "aiReplyMenuFormal": "أكثر رسمية",
+  "aiReplyMenuFixGrammar": "تصحيح الإملاء",
+  "aiReplySuggestionsLabel": "ردود مقترحة",
+  "aiReplyWriting": "جارٍ كتابة رد…",
+  "aiReplyWritten": "الرد في خانة الكتابة: راجعه ثم أرسل",
+  "aiReplyUndo": "تراجع",
+  "aiReplyFailed": "لم يُكتب الرد. {reason}.",
+  "aiReplyNoEndpoint": "تحتاج الردود بالذكاء الاصطناعي إلى نموذج ذكاء اصطناعي. أضف واحدًا في {section}.",
+  "aiComposerButtonTitle": "إظهار زر الرد بالذكاء الاصطناعي",
+  "aiComposerButtonSubtitle": "زر بجانب «إرسال» يكتب مسودة رد من المحادثة لتعدّلها أو ترسلها، مع اقتراحات فوق خانة الكتابة. يستخدم نموذج الذكاء الاصطناعي الخاص بك."
 }

@@ -543,6 +543,10 @@ const Map<String, String> _languageNames = {
   'hi': 'Hindi',
 };
 
+/// The English name of the language [code] stands for, as the prompts write
+/// it, or null for a code [detectChatLanguage] never answers with.
+String? languageNameFor(String code) => _languageNames[code];
+
 /// How many recent messages a quick message is written in the light of, at
 /// most; a small context window gets fewer (see `LlmBudget`).
 ///

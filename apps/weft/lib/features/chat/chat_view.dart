@@ -25,6 +25,7 @@ import '../../app/a11y.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
 import '../../app/quick_message_providers.dart';
+import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
 import '../../app/intents.dart';
 import '../../app/hidden_messages.dart';
@@ -47,8 +48,11 @@ import '../../data/chat_repository.dart';
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
 import '../../services/ai/translate_message.dart';
-import '../../services/ai/llm_budget.dart' show AiFeature;
+import '../../services/ai/conversation_context.dart' show kAiContextMessages;
+import '../../services/ai/llm_budget.dart'
+    show AiFeature, kLlmMinTranscriptChars;
 import '../../services/ai/quick_messages.dart';
+import '../../services/ai/reply_draft.dart';
 import '../../services/analytics/usage_stats.dart' show AiUsage;
 import '../../services/attachments/attachment_picker.dart';
 import '../../services/billing/entitlements.dart';
@@ -79,6 +83,7 @@ import '../stickers/sticker_providers.dart';
 import '../stickers/stickers_screen.dart' show showRoomStickerPacksSheet;
 import '../../services/agenda/device_calendar.dart';
 import 'agenda_chip.dart';
+import 'ai_reply_button.dart';
 import 'attachment_bubble.dart';
 import 'attachment_preview_sheet.dart';
 import 'attachment_source_sheet.dart';
@@ -254,6 +259,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// model is allowed minutes for an answer, and one nobody is waiting for
   /// any more should not keep it busy for them.
   Completer<void>? _quickCancel;
+
+  /// The reply draft the composer's AI button is writing or just wrote;
+  /// null when there is none.
+  _AiDraft? _aiDraft;
+
+  /// Bumped per draft, as [_quickGeneration] is per quick message.
+  int _aiGeneration = 0;
+
+  /// Completed to abort the draft in flight: on Cancel, and when the
+  /// conversation is left.
+  Completer<void>? _aiCancel;
+
+  /// The reply chips above the composer, and the newest incoming message
+  /// they were asked for — asked once per message, so a chat reopened or
+  /// rebuilt does not ask the model again.
+  List<String> _aiChips = const [];
+  String? _aiChipsFor;
 
   /// The composer's focus, held here rather than left to the `TextField` for
   /// one reason: `FocusComposerIntent` is pressed while the user is in the
@@ -532,6 +554,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (!hasText && _quick != null && !_quick!.busy) {
       setState(() => _quick = null);
     }
+    if (!hasText && _aiDraft != null && !_aiDraft!.busy) {
+      setState(() => _aiDraft = null);
+    }
     if (hasText) {
       final now = DateTime.now();
       if (now.difference(_typingSentAt) > const Duration(seconds: 4)) {
@@ -716,6 +741,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _searchDebounce?.cancel();
     _searchQuery.dispose();
     _cancelQuickRequest();
+    _cancelAiRequest();
     _searchFocus.dispose();
     super.dispose();
   }
@@ -2468,6 +2494,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
       );
     }
 
+    _maybeSuggestReplies(chat);
+
     // Read once for the whole list rather than per bubble: it is a settings
     // lookup, and the ticks under a hundred messages ask the same question.
     final receiptsEnabled = ref.watch(sendReadReceiptsProvider);
@@ -2975,6 +3003,29 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       unawaited(_writeQuickMessage(chat, _quick!.message)),
                   onDismiss: _dismissQuickMessage,
                 ),
+              if (!widget.preview && _aiDraft != null)
+                AiDraftBar(
+                  busy: _aiDraft!.busy,
+                  onCancel: _dismissAiDraft,
+                  onRegenerate: () => unawaited(
+                    _writeReply(chat, _aiDraft!.mode, regenerate: true),
+                  ),
+                  onUndo: _aiDraft!.busy ? null : _undoAiDraft,
+                ),
+              if (!widget.preview &&
+                  !_recording &&
+                  _aiDraft == null &&
+                  _aiChips.isNotEmpty)
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _composer,
+                  builder: (context, value, _) => value.text.trim().isNotEmpty
+                      ? const SizedBox.shrink()
+                      : AiReplyChips(
+                          suggestions: _aiChips,
+                          onPick: _pickAiChip,
+                          onDismiss: () => setState(() => _aiChips = const []),
+                        ),
+                ),
               if (!widget.preview)
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(2),
@@ -3000,6 +3051,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           onRecordVoice: () =>
                               setState(() => _recording = true),
                           inThread: rootId != null,
+                          aiButton: _aiButton(chat),
                         ),
                 ),
             ],
@@ -4036,6 +4088,210 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void _cancelQuickRequest() {
     final cancel = _quickCancel;
     _quickCancel = null;
+    if (cancel != null && !cancel.isCompleted) cancel.complete();
+  }
+
+  /// The composer's AI button, or null where it is switched off. Not while
+  /// editing a sent message: a reply to the chat is not what an edit is.
+  Widget? _aiButton(Chat chat) {
+    final state = ref.watch(aiComposerStateProvider);
+    if (state == AiComposerState.hidden ||
+        _composerContext?.mode == ComposerMode.edit) {
+      return null;
+    }
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: _composer,
+      builder: (context, value, _) => AiReplyButton(
+        state: state,
+        busy: _aiDraft?.busy ?? false,
+        hasText: value.text.trim().isNotEmpty,
+        compact: context.isMac,
+        onWrite: (mode) => unawaited(_writeReply(chat, mode)),
+        onCancel: _dismissAiDraft,
+      ),
+    );
+  }
+
+  /// Asks for the reply chips for the newest message, once per message, when
+  /// it is someone else's: an answer is only wanted to what they said.
+  void _maybeSuggestReplies(Chat chat) {
+    if (widget.preview || widget.threadRootId != null) return;
+    final newest = _view.messages
+        .where((m) => !m.isBridgeNotice && messageWords(m) != null)
+        .firstOrNull;
+    final id = newest == null || newest.isOwn ? null : newest.eventId;
+    if (id == _aiChipsFor) return;
+    _aiChipsFor = id;
+    if (_aiChips.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _aiChips = const []);
+      });
+    }
+    if (id == null || !ref.read(aiComposerChipsProvider)) return;
+    final transcript = recentConversationTranscript(
+      _view.messages,
+      maxMessages: kAiContextMessages,
+      maxChars: kLlmMinTranscriptChars,
+    );
+    unawaited(
+      ref
+          .read(replyDrafterProvider)
+          .suggest(chat.id, chat.title, transcript)
+          .then((replies) {
+            if (!mounted || _aiChipsFor != id || replies.isEmpty) return;
+            setState(() => _aiChips = replies);
+          }),
+    );
+  }
+
+  /// A chip's words into the field, unsent.
+  void _pickAiChip(String reply) {
+    _composer.value = TextEditingValue(
+      text: reply,
+      selection: TextSelection.collapsed(offset: reply.length),
+    );
+    setState(() => _aiChips = const []);
+    _composerFocus.requestFocus();
+  }
+
+  /// Asks the user's model for a reply draft and writes it into the composer
+  /// as it comes — never sends it.
+  ///
+  /// With the field empty it writes the reply; with text in it, the text is
+  /// what the reply starts from, or a note on what to say — and the rewrites
+  /// work on it. What the field held first is kept for Undo. The
+  /// conversation leaves the device here, on the tap, and no sooner.
+  Future<void> _writeReply(
+    Chat chat,
+    ReplyDraftMode mode, {
+    bool regenerate = false,
+  }) async {
+    final l10n = context.l10n;
+    switch (ref.read(aiComposerStateProvider)) {
+      case AiComposerState.hidden:
+        return;
+      case AiComposerState.locked:
+        pushProScreen(context);
+        return;
+      case AiComposerState.noProvider:
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.aiReplyNoEndpoint(l10n.settingsEndpointsTitle),
+              ),
+              action: SnackBarAction(
+                label: l10n.quickMessageSetUp,
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const EndpointsScreen(),
+                  ),
+                ),
+              ),
+            ),
+          );
+        return;
+      case AiComposerState.ready:
+        break;
+    }
+
+    // Asked again over its own untouched draft — the bar's Regenerate, or
+    // the button tapped once more — it starts from what it started from.
+    final previous = _aiDraft;
+    final current = _composer.text;
+    final untouched =
+        previous != null &&
+        !previous.busy &&
+        current.trimRight() == previous.written?.trimRight();
+    final again = regenerate || (untouched && mode == ReplyDraftMode.reply);
+    final before = again && previous != null ? previous.before : current;
+    final typed = again && previous != null ? previous.typed : current;
+
+    final generation = ++_aiGeneration;
+    _cancelAiRequest();
+    final cancel = _aiCancel = Completer<void>();
+    setState(() {
+      _aiChips = const [];
+      _aiDraft = _AiDraft(
+        mode: again && previous != null ? previous.mode : mode,
+        typed: typed,
+        before: before,
+        busy: true,
+      );
+    });
+    final job = ReplyDraftJob(
+      chatId: chat.id,
+      mode: _aiDraft!.mode,
+      transcript: recentConversationTranscript(
+        _view.messages,
+        maxMessages: kAiContextMessages * 4,
+        maxChars: kLlmMinTranscriptChars * 8,
+      ),
+      language: Localizations.localeOf(context).languageCode,
+      typed: typed,
+      recipient: chat.isGroup ? null : _quickRecipient(chat),
+      groupName: chat.isGroup ? chat.title : null,
+    );
+    ref.read(usageStatsProvider).aiUsed(AiUsage.quickMessage);
+    final draft = await ref
+        .read(replyDrafterProvider)
+        .draft(
+          job,
+          cancel: cancel.future,
+          onPartial: (partial) {
+            if (!mounted || generation != _aiGeneration) return;
+            _composer.value = TextEditingValue(
+              text: partial,
+              selection: TextSelection.collapsed(offset: partial.length),
+            );
+          },
+        );
+    if (identical(_aiCancel, cancel)) _aiCancel = null;
+    if (!mounted || generation != _aiGeneration) return;
+
+    final text = draft.text;
+    if (text == null) {
+      _restoreComposer(before);
+      setState(() => _aiDraft = null);
+      _showMessage(l10n.aiReplyFailed(l10n.autoReplyOutcome(draft.outcome)));
+      return;
+    }
+    setState(() => _aiDraft = _aiDraft!.withText(text));
+    _composer.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    _composerFocus.requestFocus();
+  }
+
+  /// Cancel while writing puts back what the field held; Close after keeps
+  /// the draft and only puts the bar away.
+  void _dismissAiDraft() {
+    final draft = _aiDraft;
+    _aiGeneration++;
+    _cancelAiRequest();
+    if (draft != null && draft.busy) _restoreComposer(draft.before);
+    setState(() => _aiDraft = null);
+  }
+
+  void _undoAiDraft() {
+    final draft = _aiDraft;
+    if (draft == null) return;
+    _restoreComposer(draft.before);
+    setState(() => _aiDraft = null);
+  }
+
+  void _restoreComposer(String text) {
+    _composer.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  void _cancelAiRequest() {
+    final cancel = _aiCancel;
+    _aiCancel = null;
     if (cancel != null && !cancel.isCompleted) cancel.complete();
   }
 
@@ -5919,7 +6175,11 @@ class _Composer extends StatelessWidget {
     this.onCancelContext,
     this.onRecordVoice,
     this.inThread = false,
+    this.aiButton,
   });
+
+  /// The AI reply button, beside Send; null where it is switched off.
+  final Widget? aiButton;
 
   /// Whether the message being written goes into an open thread rather than
   /// into the room. Only changes the field's words, and that is the whole of
@@ -6240,6 +6500,7 @@ class _Composer extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (aiButton != null) _macLane(mac, aiButton!),
                   const SizedBox(width: WeftSpace.sm),
                   // WhatsApp's swap: an empty field sends nothing, so its button
                   // is the microphone; the first typed character turns it into
@@ -6440,6 +6701,35 @@ class _ScheduledSendsBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A reply draft in progress, or the one just put into the composer.
+@immutable
+class _AiDraft {
+  const _AiDraft({
+    required this.mode,
+    required this.typed,
+    required this.before,
+    this.busy = false,
+    this.written,
+  });
+
+  final ReplyDraftMode mode;
+
+  /// What was in the field when it was asked for — what it starts from.
+  final String typed;
+
+  /// What Undo puts back.
+  final String before;
+
+  /// Whether the model is writing it right now.
+  final bool busy;
+
+  /// What was put into the composer.
+  final String? written;
+
+  _AiDraft withText(String text) =>
+      _AiDraft(mode: mode, typed: typed, before: before, written: text);
 }
 
 /// A quick message in progress, or the one just put into the composer.

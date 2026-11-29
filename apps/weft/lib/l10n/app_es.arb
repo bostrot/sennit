@@ -2033,5 +2033,21 @@
   "settingsScreenShieldSubtitleIos": "Oculta tus chats en el selector de apps y mientras se graba o se duplica la pantalla. iOS sigue permitiendo capturas.",
   "settingsScreenShieldNotificationsTitle": "Texto de los mensajes en notificaciones",
   "settingsScreenShieldNotificationsSubtitle": "La IA del sistema también puede leer las notificaciones. Oculta ahí el texto en Notificaciones.",
-  "screenShieldCapturedMessage": "Sennit está oculto mientras se graba o se comparte la pantalla."
+  "screenShieldCapturedMessage": "Sennit está oculto mientras se graba o se comparte la pantalla.",
+  "aiReplyTooltip": "Escribir una respuesta con IA",
+  "aiReplySetUpTooltip": "Configura la IA para escribir respuestas",
+  "aiReplyCancelTooltip": "Dejar de escribir",
+  "aiReplyMenuWrite": "Escribir respuesta",
+  "aiReplyMenuShorter": "Más corto",
+  "aiReplyMenuFriendlier": "Más amable",
+  "aiReplyMenuFormal": "Más formal",
+  "aiReplyMenuFixGrammar": "Corregir ortografía",
+  "aiReplySuggestionsLabel": "Respuestas sugeridas",
+  "aiReplyWriting": "Escribiendo una respuesta…",
+  "aiReplyWritten": "La respuesta está en el editor: revísala y envíala",
+  "aiReplyUndo": "Deshacer",
+  "aiReplyFailed": "No se escribió la respuesta. {reason}.",
+  "aiReplyNoEndpoint": "Las respuestas con IA necesitan un modelo de IA. Añade uno en {section}.",
+  "aiComposerButtonTitle": "Mostrar botón de respuesta con IA",
+  "aiComposerButtonSubtitle": "Un botón junto a Enviar redacta una respuesta a partir del chat para que la edites o la envíes, con sugerencias sobre el campo. Usa tu propio modelo de IA."
 }
