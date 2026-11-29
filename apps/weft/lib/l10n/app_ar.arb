@@ -2027,5 +2027,11 @@
   "stickerSaved": "حُفظ الملصق",
   "stickerAlreadySaved": "موجود بالفعل في ملصقاتك",
   "stickerSaveFailed": "تعذّر حفظ الملصق",
-  "stickerSendFailed": "تعذّر إرسال الملصق"
+  "stickerSendFailed": "تعذّر إرسال الملصق",
+  "settingsScreenShieldTitle": "إخفاء عن ذكاء النظام الاصطناعي والتقاط الشاشة",
+  "settingsScreenShieldSubtitle": "لا ترى المساعدات التي تقرأ الشاشة وWindows Recall والتقاط الشاشة إلا نافذة فارغة. ما دام هذا مفعّلًا، لا تعمل لقطات الشاشة ومشاركة شاشة Sennit.",
+  "settingsScreenShieldSubtitleIos": "يغطّي محادثاتك في مبدّل التطبيقات وأثناء تسجيل الشاشة أو عكسها. يظل iOS يسمح بلقطات الشاشة.",
+  "settingsScreenShieldNotificationsTitle": "نص الرسائل في الإشعارات",
+  "settingsScreenShieldNotificationsSubtitle": "يستطيع ذكاء النظام الاصطناعي قراءة الإشعارات أيضًا. أخفِ النص هناك من الإشعارات.",
+  "screenShieldCapturedMessage": "Sennit مخفي أثناء تسجيل الشاشة أو مشاركتها."
 }

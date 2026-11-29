@@ -207,6 +207,12 @@ abstract final class WeftSettings {
   /// but the other side sees no blue-tick equivalent.
   static const String sendReadReceipts = 'privacy.read_receipts';
 
+  /// Whether Sennit's window is kept out of screen capture — screenshots,
+  /// recordings, screen sharing, Windows Recall and the assistants that read
+  /// the screen. On unless set, as in Signal; synced, so a device added later
+  /// starts with the answer the others already have.
+  static const String screenShield = 'privacy.screen_shield';
+
   /// Whether anonymous usage statistics go to Sennit's Plausible server.
   /// Off until the user says yes: nothing is sent before that. Synced, like
   /// the other privacy switches, so the answer given on one device holds on

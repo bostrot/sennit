@@ -107,7 +107,7 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
         if (locked)
           const _Isolated(child: LockScreen())
         else if (_covered && enabled)
-          const _Isolated(child: _PrivacyCover()),
+          const _Isolated(child: PrivacyCover()),
       ],
     );
   }
@@ -139,18 +139,40 @@ class _Isolated extends StatelessWidget {
   }
 }
 
-class _PrivacyCover extends StatelessWidget {
-  const _PrivacyCover();
+/// What stands in for the app while it must not be seen: in the iOS app
+/// switcher, and while the screen is recorded with the screen shield on.
+class PrivacyCover extends StatelessWidget {
+  const PrivacyCover({super.key, this.message});
+
+  /// Says why the app is covered, when that is not obvious.
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
+    final message = this.message;
+    return Material(
       color: context.colors.surface,
       child: Center(
-        child: Icon(
-          Icons.lock_rounded,
-          size: 48,
-          color: context.colors.onSurfaceVariant,
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.lock_rounded,
+                size: 48,
+                color: context.colors.onSurfaceVariant,
+              ),
+              if (message != null) ...[
+                const SizedBox(height: 16),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.colors.onSurfaceVariant),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
