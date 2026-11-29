@@ -69,6 +69,12 @@ enum MessageAction {
 
   /// A photo, video or PDF in a desktop window of its own, beside the chat.
   openInWindow,
+
+  /// Put a received sticker into the user's own pack.
+  saveSticker,
+
+  /// The packs the sticker's chat shares, to add one.
+  addStickerPack,
 }
 
 /// The sheet's answer: what to do, and for [MessageAction.react], with what.
@@ -130,6 +136,8 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   SendFailure? sendFailure,
   bool isSaved = false,
   bool canOpenInWindow = false,
+  bool stickers = false,
+  bool stickerPacksOffered = false,
 }) {
   return showWeftPanel<MessageActionChoice>(
     context: context,
@@ -150,6 +158,8 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       sendFailure: sendFailure,
       isSaved: isSaved,
       canOpenInWindow: canOpenInWindow,
+      stickers: stickers,
+      stickerPacksOffered: stickerPacksOffered,
     ),
   );
 }
@@ -165,6 +175,8 @@ class _MessageActionsSheet extends StatelessWidget {
     this.sendFailure,
     required this.isSaved,
     this.canOpenInWindow = false,
+    this.stickers = false,
+    this.stickerPacksOffered = false,
   });
 
   final WeftMessage message;
@@ -188,6 +200,12 @@ class _MessageActionsSheet extends StatelessWidget {
   /// Whether "Open in new window" applies: a desktop, and an attachment the
   /// viewer can draw.
   final bool canOpenInWindow;
+
+  /// Whether this account has sticker packs to save a sticker into.
+  final bool stickers;
+
+  /// Whether the message's chat shares sticker packs the user has not added.
+  final bool stickerPacksOffered;
 
   @override
   Widget build(BuildContext context) {
@@ -384,6 +402,19 @@ class _MessageActionsSheet extends StatelessWidget {
                     title: Text(context.l10n.messageActionSendToHomeAssistant),
                     onTap: () => choose(MessageAction.sendToHomeAssistant),
                   ),
+                if (stickers && message.kind == MessageKind.sticker) ...[
+                  ListTile(
+                    leading: const Icon(Icons.sticky_note_2_outlined),
+                    title: Text(context.l10n.messageActionSaveSticker),
+                    onTap: () => choose(MessageAction.saveSticker),
+                  ),
+                  if (stickerPacksOffered)
+                    ListTile(
+                      leading: const Icon(Icons.library_add_outlined),
+                      title: Text(context.l10n.messageActionAddStickerPack),
+                      onTap: () => choose(MessageAction.addStickerPack),
+                    ),
+                ],
                 if (message.editHistory.isNotEmpty)
                   ListTile(
                     leading: const Icon(Icons.history_rounded),
@@ -443,6 +474,8 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   bool canTranslate = false,
   bool isSaved = false,
   bool canOpenInWindow = false,
+  bool stickers = false,
+  bool stickerPacksOffered = false,
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final l10n = context.l10n;
@@ -564,6 +597,19 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
             Icons.home_outlined,
             l10n.messageActionSendToHomeAssistant,
           ),
+        if (stickers && message.kind == MessageKind.sticker) ...[
+          item(
+            MessageAction.saveSticker,
+            Icons.sticky_note_2_outlined,
+            l10n.messageActionSaveSticker,
+          ),
+          if (stickerPacksOffered)
+            item(
+              MessageAction.addStickerPack,
+              Icons.library_add_outlined,
+              l10n.messageActionAddStickerPack,
+            ),
+        ],
         if (message.editHistory.isNotEmpty)
           item(
             MessageAction.editHistory,

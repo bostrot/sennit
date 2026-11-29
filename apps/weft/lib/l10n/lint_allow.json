@@ -49,18 +49,22 @@
     "securityPassphraseField": "'Passphrase' is the German term, and '(optional)' is spelled the same.",
     "settingsBridgesTitle": "Same word as commonBridges.",
     "settingsSectionChats": "German messengers say 'Chats'.",
+    "stickersPackName": "'Name' is German; same as devicesNameField.",
     "threadInChat": "'in' is the same word in German; only the placeholder follows.",
     "threadOpen": "Sennit's German keeps 'Thread', as every German messenger does.",
     "threadTitle": "Same word as threadOpen."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
+    "composerPickerStickers": "Same word as messageKindSticker: Spanish messengers say 'Stickers'.",
     "endpointsTitle": "Spanish technical writing keeps 'endpoint'; the rest of this screen does too.",
     "messageKindAudio": "'Audio' is Spanish.",
     "messageKindSticker": "WhatsApp and Telegram in Spanish both say 'Sticker'.",
     "richSpoiler": "Spanish messengers say 'Spoiler'.",
     "searchSectionChats": "Same word as settingsSectionChats: Spanish messengers say 'Chats'.",
     "settingsSectionChats": "Spanish messengers say 'Chats'.",
+    "settingsStickersTitle": "Same word as messageKindSticker.",
+    "stickersCount": "Same word as messageKindSticker; the plural is the Spanish one too.",
     "verifyNoItIsNot": "'No' is the Spanish answer."
   },
   "fr": {
@@ -77,6 +81,7 @@
     "chatPollQuestion": "'Question' is French.",
     "chatPollVotes": "'vote'/'votes' are French, and pluralise the same way.",
     "commonPause": "'Pause' is French.",
+    "composerPickerStickers": "Same word as messageKindSticker: French messengers say 'Stickers'.",
     "contactActionMessage": "'Message' is French.",
     "contactGroupNotifications": "'Notifications' is French.",
     "contactTitle": "'Contact' is French.",
@@ -95,8 +100,10 @@
     "securitySuggestionSemantics": "'Suggestion' is French.",
     "settingsDimensionsField": "'Dimensions' is French.",
     "settingsNotificationsTitle": "'Notifications' is French.",
+    "settingsStickersTitle": "Same word as messageKindSticker.",
     "smsSegmentCount": "'messages' is French, and pluralises the same way.",
-    "snapshotRedactedRowTitle": "'Conversation' is French."
+    "snapshotRedactedRowTitle": "'Conversation' is French.",
+    "stickersCount": "Same word as messageKindSticker; the plural is the French one too."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
