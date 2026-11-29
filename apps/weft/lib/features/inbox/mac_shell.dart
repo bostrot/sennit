@@ -329,7 +329,11 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           children: [
             for (final network in networks)
               MacSidebarRow(
-                leading: NetworkGlyph(network: network, size: 15),
+                leading: NetworkGlyph.entry(
+                  network,
+                  size: 15,
+                  imageHeaders: ref.watch(mediaHeadersProvider),
+                ),
                 label: network.label,
                 selected: filter.contains(network),
                 badge: unread[network] ?? 0,

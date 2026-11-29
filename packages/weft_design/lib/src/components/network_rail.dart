@@ -23,18 +23,23 @@ class NetworkRail extends StatelessWidget {
     required this.onShowAll,
     this.unreadByNetwork = const {},
     this.width = 76,
+    this.imageHeaders,
   });
 
-  /// Networks the user actually has bridges for, in display order.
-  final List<ChatNetwork> networks;
+  /// Networks the user actually has bridges for, in display order — and the
+  /// bridges Weft has no network for, each under its own name.
+  final List<InboxNetwork> networks;
 
   /// Empty means "no filter" — the All entry is active.
-  final Set<ChatNetwork> selected;
+  final Set<InboxNetwork> selected;
 
-  final ValueChanged<ChatNetwork> onToggle;
+  final ValueChanged<InboxNetwork> onToggle;
   final VoidCallback onShowAll;
-  final Map<ChatNetwork, int> unreadByNetwork;
+  final Map<InboxNetwork, int> unreadByNetwork;
   final double width;
+
+  /// Sent with the request for a bridge's own picture.
+  final Map<String, String>? imageHeaders;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +83,7 @@ class NetworkRail extends StatelessWidget {
                     selected: selected.contains(network),
                     unread: unreadByNetwork[network] ?? 0,
                     onTap: () => onToggle(network),
+                    imageHeaders: imageHeaders,
                     // Stagger entry so the rail assembles rather than snapping.
                     delay: context.motion.stagger * i,
                   );
@@ -137,13 +143,15 @@ class _RailEntry extends StatefulWidget {
     required this.unread,
     required this.onTap,
     required this.delay,
+    this.imageHeaders,
   });
 
-  final ChatNetwork network;
+  final InboxNetwork network;
   final bool selected;
   final int unread;
   final VoidCallback onTap;
   final Duration delay;
+  final Map<String, String>? imageHeaders;
 
   @override
   State<_RailEntry> createState() => _RailEntryState();
@@ -198,10 +206,11 @@ class _RailEntryState extends State<_RailEntry>
           onTap: widget.onTap,
           tooltip: widget.network.label,
           badge: widget.unread,
-          child: NetworkGlyph(
-            network: widget.network,
+          child: NetworkGlyph.entry(
+            widget.network,
             size: 36,
             selected: widget.selected,
+            imageHeaders: widget.imageHeaders,
           ),
         ),
       ),

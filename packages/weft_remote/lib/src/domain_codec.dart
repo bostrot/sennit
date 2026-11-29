@@ -63,6 +63,12 @@ abstract final class DomainCodec {
     'handle': ?s.handleId,
     if (s.muted) 'muted': true,
     if (s.unread != 0) 'unread': s.unread,
+    if (s.bridge case final bridge?)
+      'bridge': {
+        'id': bridge.id,
+        'name': bridge.name,
+        'avatar': ?bridge.avatarUrl,
+      },
   };
 
   static ChatSource sourceFrom(Map<String, Object?> j) => ChatSource(
@@ -71,6 +77,11 @@ abstract final class DomainCodec {
     handleId: j['handle'] as String?,
     muted: j['muted'] == true,
     unread: (j['unread'] as int?) ?? 0,
+    bridge: switch (j['bridge']) {
+      {'id': final String id, 'name': final String name} && final Map b =>
+        BridgeIdentity(id: id, name: name, avatarUrl: b['avatar'] as String?),
+      _ => null,
+    },
   );
 
   // --------------------------------------------------------------- messages
