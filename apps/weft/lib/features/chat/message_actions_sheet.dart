@@ -66,6 +66,9 @@ enum MessageAction {
   /// every other operation on a message already lives, which also makes it the
   /// first one reachable from a keyboard.
   editHistory,
+
+  /// A photo, video or PDF in a desktop window of its own, beside the chat.
+  openInWindow,
 }
 
 /// The sheet's answer: what to do, and for [MessageAction.react], with what.
@@ -126,6 +129,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool canTranslate = false,
   SendFailure? sendFailure,
   bool isSaved = false,
+  bool canOpenInWindow = false,
 }) {
   return showWeftPanel<MessageActionChoice>(
     context: context,
@@ -145,6 +149,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       canTranslate: canTranslate,
       sendFailure: sendFailure,
       isSaved: isSaved,
+      canOpenInWindow: canOpenInWindow,
     ),
   );
 }
@@ -159,6 +164,7 @@ class _MessageActionsSheet extends StatelessWidget {
     required this.canTranslate,
     this.sendFailure,
     required this.isSaved,
+    this.canOpenInWindow = false,
   });
 
   final WeftMessage message;
@@ -178,6 +184,10 @@ class _MessageActionsSheet extends StatelessWidget {
 
   /// Whether the message is on the saved list already.
   final bool isSaved;
+
+  /// Whether "Open in new window" applies: a desktop, and an attachment the
+  /// viewer can draw.
+  final bool canOpenInWindow;
 
   @override
   Widget build(BuildContext context) {
@@ -333,6 +343,12 @@ class _MessageActionsSheet extends StatelessWidget {
                       onTap: () => choose(MessageAction.translate),
                     ),
                 ],
+                if (canOpenInWindow)
+                  ListTile(
+                    leading: const Icon(Icons.open_in_new_rounded),
+                    title: Text(context.l10n.mediaOpenInWindow),
+                    onTap: () => choose(MessageAction.openInWindow),
+                  ),
                 ListTile(
                   leading: const Icon(Icons.forward_rounded),
                   title: Text(context.l10n.messageActionForward),
@@ -426,6 +442,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   List<String> quickReactions = kQuickReactions,
   bool canTranslate = false,
   bool isSaved = false,
+  bool canOpenInWindow = false,
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final l10n = context.l10n;
@@ -512,6 +529,12 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
               l10n.messageActionTranslate,
             ),
         ],
+        if (canOpenInWindow)
+          item(
+            MessageAction.openInWindow,
+            Icons.open_in_new_rounded,
+            l10n.mediaOpenInWindow,
+          ),
         item(
           MessageAction.forward,
           Icons.forward_rounded,

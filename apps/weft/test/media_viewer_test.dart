@@ -14,6 +14,7 @@ import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/media_viewer.dart';
 import 'package:weft/services/attachments/media_exporter.dart';
 import 'package:weft/services/attachments/media_store.dart';
+import 'package:weft/services/attachments/media_windows.dart';
 import 'package:weft/services/attachments/video_surface.dart';
 import 'package:weft/services/models/model_transport.dart';
 import 'package:weft_attachments/weft_attachments.dart';
@@ -90,6 +91,20 @@ class _FakeStore implements MediaFileStore {
 
   @override
   void dispose() {}
+}
+
+/// Remembers the windows it was asked to open.
+class _FakeWindowLauncher implements MediaWindowLauncher {
+  final List<MediaWindowRequest> opened = [];
+
+  @override
+  Future<String> open(MediaWindowRequest request) async {
+    opened.add(request);
+    return 'window-${opened.length}';
+  }
+
+  @override
+  Future<void> close(String id) async {}
 }
 
 class _FakeExporter implements MediaExporter {
@@ -463,10 +478,18 @@ void main() {
       MediaFileStore? store,
       MediaExporter? exporter,
       ChatRepository? repository,
+      MediaWindows? windows,
     }) async {
+      // A fresh tree each time, so a test that pumps twice gets one viewer.
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            // Off unless a test turns it on: the host running the tests is
+            // usually a desktop, and every other test is about the viewer.
+            mediaWindowsProvider.overrideWithValue(
+              windows ?? MediaWindows(_FakeWindowLauncher(), supported: false),
+            ),
             chatRepositoryProvider.overrideWithValue(
               repository ?? StubChatRepository(bytes: kPixel),
             ),
@@ -485,12 +508,68 @@ void main() {
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
             theme: WeftTheme.build(),
-            home: MediaViewer(items: items, initialIndex: initialIndex),
+            // Pushed over a page rather than built as the home, so a test can
+            // see the viewer step aside.
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => openMediaViewer(
+                  context,
+                  items: items,
+                  initialIndex: initialIndex,
+                  windowOwner: 'chat',
+                ),
+                child: const Text('chat'),
+              ),
+            ),
           ),
         ),
       );
+      await tester.tap(find.text('chat'));
       await tester.pump();
+      await tester.pump(WeftMotion.normal);
     }
+
+    testWidgets('a desktop opens the item in a window and steps aside', (
+      tester,
+    ) async {
+      final launcher = _FakeWindowLauncher();
+      final windows = MediaWindows(launcher, supported: true);
+      await pumpViewer(
+        tester,
+        items: [media(kind: MessageKind.image)],
+        windows: windows,
+      );
+
+      await tester.tap(find.byTooltip('Open in new window'));
+      await tester.pumpAndSettle();
+
+      expect(launcher.opened, hasLength(1));
+      final request = launcher.opened.single;
+      // The file the viewer already staged, not a copy of it.
+      expect(request.path, staged.path);
+      expect(request.sender, 'Anna Maven');
+      expect(request.fileName, 'holiday.jpg');
+      expect(windows.openFor('chat'), {'window-1'});
+      expect(find.byType(MediaViewer), findsNothing);
+    });
+
+    testWidgets('a phone is not offered a window', (tester) async {
+      await pumpViewer(tester, items: [media(kind: MessageKind.image)]);
+
+      expect(find.byTooltip('Open in new window'), findsNothing);
+    });
+
+    testWidgets('a file the viewer can only name is not offered a window', (
+      tester,
+    ) async {
+      await pumpViewer(
+        tester,
+        items: [media(kind: MessageKind.file, body: 'report.zip')],
+        windows: MediaWindows(_FakeWindowLauncher(), supported: true),
+      );
+
+      expect(find.byTooltip('Open in new window'), findsNothing);
+    });
 
     testWidgets('names the sender and when they sent it', (tester) async {
       await pumpViewer(tester, items: [media(kind: MessageKind.image)]);
