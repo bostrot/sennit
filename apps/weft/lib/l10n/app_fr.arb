@@ -2027,5 +2027,11 @@
   "stickerSaved": "Sticker enregistré",
   "stickerAlreadySaved": "Déjà dans vos stickers",
   "stickerSaveFailed": "Impossible d’enregistrer le sticker",
-  "stickerSendFailed": "Impossible d’envoyer le sticker"
+  "stickerSendFailed": "Impossible d’envoyer le sticker",
+  "settingsScreenShieldTitle": "Masquer à l''IA du système et aux captures",
+  "settingsScreenShieldSubtitle": "Les assistants qui lisent l''écran, Windows Recall et les captures d''écran ne voient qu''une fenêtre vide. Tant que c''est activé, les captures et le partage d''écran de Sennit ne fonctionnent plus.",
+  "settingsScreenShieldSubtitleIos": "Masque tes discussions dans le sélecteur d''apps et pendant l''enregistrement ou la recopie de l''écran. iOS autorise toujours les captures d''écran.",
+  "settingsScreenShieldNotificationsTitle": "Texte des messages dans les notifications",
+  "settingsScreenShieldNotificationsSubtitle": "L''IA du système peut aussi lire les notifications. Masque le texte dans Notifications.",
+  "screenShieldCapturedMessage": "Sennit est masqué pendant l''enregistrement ou le partage de l''écran."
 }

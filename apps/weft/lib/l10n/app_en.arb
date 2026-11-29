@@ -11636,5 +11636,31 @@
   "@stickerSendFailed": {
     "description": "Snackbar when sending a sticker failed. Keep under ~40 chars.",
     "maxLength": 50
+  },
+  "settingsScreenShieldTitle": "Hide from system AI and screen capture",
+  "@settingsScreenShieldTitle": {
+    "description": "Title of a switch in Settings → Privacy & security. On keeps Sennit's window out of screenshots, screen recording, screen sharing and OS assistants that read the screen. 'System AI' means AI built into the operating system (phone or computer assistants). Keep under ~44 chars.",
+    "maxLength": 48
+  },
+  "settingsScreenShieldSubtitle": "Assistants that read the screen, Windows Recall and screen capture see a blank window. Screenshots and screen sharing of Sennit stop working while this is on.",
+  "@settingsScreenShieldSubtitle": {
+    "description": "Subtitle under the screen-shield switch on Android, Windows and macOS: what it blocks, then the trade-off. 'Windows Recall' is a Microsoft product name and stays."
+  },
+  "settingsScreenShieldSubtitleIos": "Covers your chats in the app switcher and while the screen is recorded or mirrored. iOS still allows screenshots.",
+  "@settingsScreenShieldSubtitleIos": {
+    "description": "Subtitle under the screen-shield switch on iPhone and iPad, where screenshots cannot be blocked: the app is covered in the app switcher and during screen recording or mirroring."
+  },
+  "settingsScreenShieldNotificationsTitle": "Message text in notifications",
+  "@settingsScreenShieldNotificationsTitle": {
+    "description": "Title of a row under the screen-shield switch that opens the notification settings, where message text can be hidden from notifications. Keep under ~44 chars.",
+    "maxLength": 48
+  },
+  "settingsScreenShieldNotificationsSubtitle": "System AI can read notifications too. Hide the text there under Notifications.",
+  "@settingsScreenShieldNotificationsSubtitle": {
+    "description": "Subtitle of that row: OS AI features can also read notifications; the setting that hides message text is in the Notifications screen. 'Notifications' names that screen and should match `notificationsTitle`."
+  },
+  "screenShieldCapturedMessage": "Sennit is hidden while the screen is recorded or shared.",
+  "@screenShieldCapturedMessage": {
+    "description": "Shown in the middle of a blank screen on iPhone while the screen is recorded, mirrored or shared and the screen shield is on."
   }
 }

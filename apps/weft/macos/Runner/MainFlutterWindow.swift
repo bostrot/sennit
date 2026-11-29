@@ -50,6 +50,10 @@ class MainFlutterWindow: NSWindow {
     WeftClipboardChannel.register(
       with: flutterViewController.registrar(forPlugin: "WeftClipboardChannel"))
 
+    // The screen shield: whether this window may be captured at all.
+    registerPrivacyChannel(
+      with: flutterViewController.registrar(forPlugin: "WeftPrivacy"))
+
     configureWindowChrome(around: flutterViewController)
 
     super.awakeFromNib()
@@ -64,6 +68,49 @@ class MainFlutterWindow: NSWindow {
       window.close()
     }
     super.close()
+  }
+
+  /// `com.bostrot.weft/privacy`: the macOS end of the screen shield.
+  ///
+  /// `.none` leaves the window out of screenshots, screen recordings, screen
+  /// sharing and whatever else captures through the window server — the
+  /// screen-reading assistants included. Every window, the media windows
+  /// opened beside a chat as well, which is why each one is caught again as
+  /// it comes on screen. Newer capture through ScreenCaptureKit may not
+  /// honour it on every macOS release; it is the only switch a Mac app has.
+  private func registerPrivacyChannel(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/privacy", binaryMessenger: registrar.messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "setScreenShield":
+        let on = (call.arguments as? [String: Any])?["on"] as? Bool ?? false
+        self?.shieldWindows(on)
+        result(false)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private var shieldObserver: NSObjectProtocol?
+
+  private func shieldWindows(_ on: Bool) {
+    for window in NSApp.windows {
+      window.sharingType = on ? .none : .readOnly
+    }
+    if let observer = shieldObserver {
+      NotificationCenter.default.removeObserver(observer)
+      shieldObserver = nil
+    }
+    guard on else { return }
+    // A window coming on screen changes its occlusion state, so this is the
+    // first moment a media window opened later can be told.
+    shieldObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main
+    ) { note in
+      (note.object as? NSWindow)?.sharingType = .none
+    }
   }
 
   /// Turns the stock Flutter window into a Mac window.

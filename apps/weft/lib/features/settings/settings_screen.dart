@@ -23,6 +23,7 @@ import '../../services/account/account_deletion.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/contacts/device_contacts.dart';
 import '../../services/status/status_feed.dart';
+import '../lock/screen_shield.dart';
 import '../merge/merge_screen.dart';
 import '../schedule/scheduled_screen.dart';
 import 'app_lock_screen.dart';
@@ -305,6 +306,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               l10n.settingsContactNamesTitle,
               l10n.settingsContactNamesSubtitle,
             ),
+            if (screenShieldSupported) ...[
+              row(
+                const _ScreenShieldToggle(),
+                l10n.settingsScreenShieldTitle,
+                _screenShieldSubtitle(l10n),
+              ),
+              // System AI reads notifications as well as the screen; the
+              // switch for that lives with the other notification settings.
+              tile(
+                icon: Icons.notifications_paused_outlined,
+                title: l10n.settingsScreenShieldNotificationsTitle,
+                subtitle: l10n.settingsScreenShieldNotificationsSubtitle,
+                onTap: () => push(const NotificationsScreen()),
+              ),
+            ],
             if (!kDemoMode)
               row(
                 const _UsageStatsToggle(),
@@ -559,6 +575,41 @@ class _ReadReceiptsToggle extends ConsumerWidget {
       ),
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.sendReadReceipts, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// iOS lets screenshots through whatever an app does, so its subtitle says
+/// what the switch can do there instead.
+String _screenShieldSubtitle(AppL10n l10n) =>
+    defaultTargetPlatform == TargetPlatform.iOS
+    ? l10n.settingsScreenShieldSubtitleIos
+    : l10n.settingsScreenShieldSubtitle;
+
+/// Whether the window is kept out of screenshots, screen sharing and the
+/// assistants that read the screen. `ScreenShieldGate` applies it.
+class _ScreenShieldToggle extends ConsumerWidget {
+  const _ScreenShieldToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    final WeftStores stores;
+    try {
+      stores = ref.watch(storesProvider);
+    } on Object {
+      return const SizedBox.shrink();
+    }
+
+    return SwitchListTile(
+      secondary: const Icon(Icons.visibility_off_outlined),
+      title: Text(context.l10n.settingsScreenShieldTitle),
+      subtitle: Text(_screenShieldSubtitle(context.l10n)),
+      value: screenShieldEnabled(stores.settings),
+      onChanged: (value) {
+        stores.settings.setBool(WeftSettings.screenShield, value: value);
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );
