@@ -54,6 +54,49 @@ void main() {
     });
   });
 
+  group('unknownBridgeFromStateContent', () {
+    test('takes the bridge\'s own name and picture', () {
+      expect(
+        unknownBridgeFromStateContent({
+          'protocol': {
+            'id': 'mautrix-fancynewapp',
+            'displayname': 'Fancy New App',
+            'avatar_url': 'mxc://example.org/fancy',
+          },
+        }),
+        const BridgeIdentity(
+          id: 'fancynewapp',
+          name: 'Fancy New App',
+          avatarUrl: 'mxc://example.org/fancy',
+        ),
+      );
+    });
+
+    test('names a bridge with no display name after its protocol', () {
+      expect(
+        unknownBridgeFromStateContent({'protocol': 'fancynewapp'})?.name,
+        'Fancynewapp',
+      );
+      expect(
+        unknownBridgeFromStateContent({
+          'bridgebot': '@fancynewappbot:example.org',
+        })?.id,
+        'fancynewapp',
+      );
+    });
+
+    test('is null for a network Sennit knows, or for nothing at all', () {
+      expect(
+        unknownBridgeFromStateContent({
+          'protocol': {'id': 'whatsapp', 'displayname': 'WhatsApp'},
+        }),
+        isNull,
+      );
+      expect(unknownBridgeFromStateContent(const {}), isNull);
+      expect(unknownBridgeFromStateContent(null), isNull);
+    });
+  });
+
   group('networkFromBridgeStateContent', () {
     test('a repository-URL protocol id falls through to what resolves', () {
       // bostrot/mautrix-mattermost stamps its id as the repo URL; the id

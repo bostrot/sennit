@@ -656,10 +656,10 @@ WeftMessage uploadEchoMessage(
 /// Empty [networks] means no filter. A merged chat matches when *any* of its
 /// sources match — filtering to Signal should still surface a merged
 /// conversation that has a Signal leg, otherwise merging would hide chats.
-List<Chat> filterChats(List<Chat> chats, Set<ChatNetwork> networks) {
+List<Chat> filterChats(List<Chat> chats, Set<InboxNetwork> networks) {
   if (networks.isEmpty) return chats;
   return chats
-      .where((c) => c.networks.any(networks.contains))
+      .where((c) => c.inboxNetworks.any(networks.contains))
       .toList(growable: false);
 }
 
@@ -676,8 +676,8 @@ List<Chat> filterChats(List<Chat> chats, Set<ChatNetwork> networks) {
 /// still counted, against the network of its newest message: some repositories
 /// build chats directly rather than folding them from rooms, and dropping
 /// their badge would be a worse answer than attributing it.
-Map<ChatNetwork, int> unreadByNetwork(List<Chat> chats) {
-  final out = <ChatNetwork, int>{};
+Map<InboxNetwork, int> unreadByNetwork(List<Chat> chats) {
+  final out = <InboxNetwork, int>{};
   for (final chat in chats) {
     if (chat.unreadCount == 0) continue;
 
@@ -685,14 +685,18 @@ Map<ChatNetwork, int> unreadByNetwork(List<Chat> chats) {
     if (perLeg > 0) {
       for (final source in chat.sources) {
         if (source.unread == 0) continue;
-        out[source.network] = (out[source.network] ?? 0) + source.unread;
+        final entry = source.inboxNetwork;
+        out[entry] = (out[entry] ?? 0) + source.unread;
       }
       continue;
     }
 
-    final network = chat.lastMessage?.network ?? chat.networks.firstOrNull;
-    if (network == null) continue;
-    out[network] = (out[network] ?? 0) + chat.unreadCount;
+    final network = chat.lastMessage?.network;
+    final entry = network == null
+        ? chat.inboxNetworks.firstOrNull
+        : chat.sourceFor(network)?.inboxNetwork ?? InboxNetwork(network);
+    if (entry == null) continue;
+    out[entry] = (out[entry] ?? 0) + chat.unreadCount;
   }
   return out;
 }

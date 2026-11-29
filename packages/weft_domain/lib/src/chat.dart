@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
+import 'bridge_identity.dart';
 import 'message.dart';
 import 'network.dart';
 import 'request.dart';
@@ -14,12 +15,23 @@ class ChatSource {
     this.handleId,
     this.muted = false,
     this.unread = 0,
+    this.bridge,
   });
 
   final String roomId;
   final ChatNetwork network;
   final String? handleId;
   final bool muted;
+
+  /// The bridge carrying this leg when Weft has no network for it, and so
+  /// [network] is [ChatNetwork.unknown].
+  final BridgeIdentity? bridge;
+
+  /// The rail entry this leg belongs to.
+  InboxNetwork get inboxNetwork => switch (bridge) {
+    final bridge? => InboxNetwork.bridge(bridge),
+    null => InboxNetwork(network),
+  };
 
   /// Unread messages on *this* leg.
   ///
@@ -39,7 +51,8 @@ class ChatSource {
       other.network == network &&
       other.handleId == handleId &&
       other.muted == muted &&
-      other.unread == unread;
+      other.unread == unread &&
+      other.bridge == bridge;
 
   @override
   bool operator ==(Object other) =>
@@ -232,6 +245,17 @@ class Chat {
   List<ChatNetwork> get networks {
     final seen = sources.map((s) => s.network).toSet();
     return ChatNetwork.values.where(seen.contains).toList(growable: false);
+  }
+
+  /// Rail entries feeding this chat: [networks], with each bridge Weft has
+  /// no network for as an entry of its own.
+  List<InboxNetwork> get inboxNetworks {
+    final known = networks.where((n) => n != ChatNetwork.unknown);
+    final bridges = <InboxNetwork>{
+      for (final s in sources)
+        if (s.network == ChatNetwork.unknown) s.inboxNetwork,
+    };
+    return [for (final n in known) InboxNetwork(n), ...bridges];
   }
 
   /// Which network an outgoing message rides.

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:collection/collection.dart' show ListEquality, MapEquality;
+import 'package:collection/collection.dart' show IterableZip, MapEquality;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -237,8 +237,8 @@ final _pendingRequestsMemo = Provider(
   (ref) => _Unchanging<List<Chat>>(Chat.sameContentList),
 );
 final _unreadByNetworkMemo = Provider(
-  (ref) => _Unchanging<Map<ChatNetwork, int>>(
-    const MapEquality<ChatNetwork, int>().equals,
+  (ref) => _Unchanging<Map<InboxNetwork, int>>(
+    const MapEquality<InboxNetwork, int>().equals,
   ),
 );
 
@@ -402,24 +402,42 @@ final clockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 /// rebuilt after every sync along with everything else; now that the shells
 /// only rebuild for a reason, this is the reason — asked on the same heartbeat,
 /// and silent unless the answer changed.
-final availableNetworksProvider = Provider<List<ChatNetwork>>((ref) {
-  ref.watch(chatsProvider);
-  return ref.read(_availableNetworksMemo)(
-    ref.watch(chatRepositoryProvider).availableNetworks,
-  );
+///
+/// A bridge Sennit has no network for gets an entry of its own, under the
+/// name and picture it gives itself, after the networks Sennit knows — its
+/// chats would otherwise have no door in the rail at all.
+final availableNetworksProvider = Provider<List<InboxNetwork>>((ref) {
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final bridges = <InboxNetwork>{
+    for (final chat in chats)
+      for (final source in chat.sources)
+        if (source.network == ChatNetwork.unknown) source.inboxNetwork,
+  }.toList()..sort((a, b) => a.label.compareTo(b.label));
+  return ref.read(_availableNetworksMemo)([
+    for (final network in ref.watch(chatRepositoryProvider).availableNetworks)
+      if (network != ChatNetwork.unknown) InboxNetwork(network),
+    ...bridges,
+  ]);
 });
 
 final _availableNetworksMemo = Provider(
-  (ref) =>
-      _Unchanging<List<ChatNetwork>>(const ListEquality<ChatNetwork>().equals),
+  (ref) => _Unchanging<List<InboxNetwork>>(
+    // Entries are equal by what they are; a bridge renaming itself or
+    // changing its picture is still a change the rail has to draw.
+    (a, b) =>
+        a.length == b.length &&
+        IterableZip([a, b]).every(
+          (pair) => pair[0] == pair[1] && pair[0].bridge == pair[1].bridge,
+        ),
+  ),
 );
 
 /// Networks selected in the left rail. Empty means "show everything".
-class NetworkFilterNotifier extends Notifier<Set<ChatNetwork>> {
+class NetworkFilterNotifier extends Notifier<Set<InboxNetwork>> {
   @override
-  Set<ChatNetwork> build() => const {};
+  Set<InboxNetwork> build() => const {};
 
-  void toggle(ChatNetwork network) {
+  void toggle(InboxNetwork network) {
     final multi = _multiSelect;
     if (multi) {
       final next = {...state};
@@ -449,7 +467,7 @@ class NetworkFilterNotifier extends Notifier<Set<ChatNetwork>> {
 }
 
 final networkFilterProvider =
-    NotifierProvider<NetworkFilterNotifier, Set<ChatNetwork>>(
+    NotifierProvider<NetworkFilterNotifier, Set<InboxNetwork>>(
       NetworkFilterNotifier.new,
     );
 
@@ -700,7 +718,7 @@ final pendingRequestsProvider = Provider<List<Chat>>((ref) {
 /// WhatsApp status broadcast and the bridge bots' service rooms each put a
 /// badge on a network whose inbox contains nothing unread. Tapping it showed
 /// an empty result and no way to clear the mark.
-final unreadByNetworkProvider = Provider<Map<ChatNetwork, int>>((ref) {
+final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
   final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
   final service = ref.watch(chatRepositoryProvider).serviceChatIds;
   // The broadcast group is a conversation only in `group` mode; in the other

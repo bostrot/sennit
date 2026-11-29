@@ -160,7 +160,9 @@ void main() {
     test('the inbox chat still reports its unread messages', () {
       final chat = unreadChat(last: ourAutoReply());
       expect(chat.unreadCount, 3);
-      expect(unreadByNetwork([chat]), {ChatNetwork.whatsapp: 3});
+      expect(unreadByNetwork([chat]), {
+        const InboxNetwork(ChatNetwork.whatsapp): 3,
+      });
     });
 
     test('the widget and watch snapshot still shows the chat as pending', () {

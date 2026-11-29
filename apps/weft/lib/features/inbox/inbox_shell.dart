@@ -367,6 +367,7 @@ class InboxShell extends ConsumerWidget {
                     networks: ref.watch(availableNetworksProvider),
                     selected: ref.watch(networkFilterProvider),
                     unreadByNetwork: ref.watch(unreadByNetworkProvider),
+                    imageHeaders: ref.watch(mediaHeadersProvider),
                     onToggle: (n) =>
                         ref.read(networkFilterProvider.notifier).toggle(n),
                     onShowAll: () =>
@@ -827,7 +828,7 @@ class InboxSelectionBar extends ConsumerWidget {
 class _InboxHeader extends ConsumerWidget {
   const _InboxHeader({required this.activeFilter});
 
-  final Set<ChatNetwork> activeFilter;
+  final Set<InboxNetwork> activeFilter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -981,7 +982,7 @@ class _InboxHeader extends ConsumerWidget {
 class _FilterRows extends ConsumerWidget {
   const _FilterRows({required this.activeFilter});
 
-  final Set<ChatNetwork> activeFilter;
+  final Set<InboxNetwork> activeFilter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

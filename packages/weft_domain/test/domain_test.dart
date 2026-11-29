@@ -216,6 +216,64 @@ void main() {
     });
   });
 
+  group('a bridge Weft has no network for', () {
+    test('is one bridge however its protocol is spelled', () {
+      for (final raw in [
+        'fancynewapp',
+        'mautrix-fancynewapp',
+        'github.com/example/mautrix-fancynewapp',
+        'Fancy_New-App',
+      ]) {
+        expect(
+          BridgeIdentity.fromProtocol(raw)?.id,
+          'fancynewapp',
+          reason: raw,
+        );
+      }
+      expect(BridgeIdentity.fromProtocol(''), isNull);
+    });
+
+    test('goes by its own name, or its protocol when it gives none', () {
+      expect(
+        BridgeIdentity.fromProtocol(
+          'fancynewapp',
+          displayName: 'Fancy New App',
+        )!.name,
+        'Fancy New App',
+      );
+      expect(BridgeIdentity.fromProtocol('fancynewapp')!.name, 'Fancynewapp');
+    });
+
+    test('gets a rail entry of its own, apart from the known networks', () {
+      const fancy = BridgeIdentity(id: 'fancynewapp', name: 'Fancy');
+      const chat = Chat(
+        id: 'merged',
+        title: 'Anna',
+        sources: [
+          ChatSource(roomId: '!wa', network: ChatNetwork.whatsapp),
+          ChatSource(
+            roomId: '!fancy',
+            network: ChatNetwork.unknown,
+            bridge: fancy,
+          ),
+        ],
+      );
+
+      expect(chat.inboxNetworks, [
+        const InboxNetwork(ChatNetwork.whatsapp),
+        const InboxNetwork.bridge(fancy),
+      ]);
+      expect(
+        const InboxNetwork.bridge(fancy),
+        const InboxNetwork.bridge(
+          BridgeIdentity(id: 'fancynewapp', name: 'Renamed'),
+        ),
+        reason: 'a selection survives the bridge renaming itself',
+      );
+      expect(const InboxNetwork.bridge(fancy).label, 'Fancy');
+    });
+  });
+
   group('WeftMessage.searchableText', () {
     test('joins body and transcript so both are findable', () {
       expect(

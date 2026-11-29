@@ -221,7 +221,7 @@ class _RequestCard extends ConsumerWidget {
                         ),
                         Text(
                           l10n.requestFrom(
-                            chat.networks.firstOrNull?.label ??
+                            chat.inboxNetworks.firstOrNull?.label ??
                                 ChatNetwork.unknown.label,
                           ),
                           style: context.text.bodySmall?.copyWith(
