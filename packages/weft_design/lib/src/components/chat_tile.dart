@@ -235,7 +235,29 @@ class _ChatTileState extends State<ChatTile> {
       if (widget.online) words.online,
       widget.timeLabel,
       if (chat.unreadCount > 0) words.unreadCount(chat.unreadCount),
+      if (_mentioned) words.mentioned,
     ]);
+  }
+
+  bool get _mentioned =>
+      widget.chat.unreadCount > 0 && widget.chat.unreadMention;
+
+  /// An unread mention, as the `@` Telegram and Slack put beside the count.
+  Widget _mentionBadge(Color color, Color ink) {
+    final extent = MediaQuery.textScalerOf(context).scale(20);
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
+      child: Container(
+        width: extent,
+        height: extent,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        child: Icon(
+          Icons.alternate_email_rounded,
+          size: extent * 0.65,
+          color: ink,
+        ),
+      ),
+    );
   }
 
   /// [ChatTile.draft] on one line, or null when there is none worth showing.
@@ -446,15 +468,21 @@ class _ChatTileState extends State<ChatTile> {
 
     if (mac) {
       if (chat.unreadCount == 0) return const SizedBox.shrink();
+      // Inside a selected, accent-filled row the badge cannot also be the
+      // accent — it would vanish. It becomes the row's ink instead, with
+      // the fill's colour as its own text.
+      final fill = inverted ? context.colors.onPrimary : palette.unreadDot;
+      final digits = inverted
+          ? context.colors.primary
+          : context.colors.onPrimary;
       return Padding(
         padding: const EdgeInsets.only(top: 2),
-        child: WeftUnreadBadge(
-          count: chat.unreadCount,
-          // Inside a selected, accent-filled row the badge cannot also be the
-          // accent — it would vanish. It becomes the row's ink instead, with
-          // the fill's colour as its own text.
-          color: inverted ? context.colors.onPrimary : palette.unreadDot,
-          ink: inverted ? context.colors.primary : context.colors.onPrimary,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_mentioned) _mentionBadge(fill, digits),
+            WeftUnreadBadge(count: chat.unreadCount, color: fill, ink: digits),
+          ],
         ),
       );
     }
@@ -475,10 +503,17 @@ class _ChatTileState extends State<ChatTile> {
           ),
         const SizedBox(height: WeftSpace.sm),
         if (chat.unreadCount > 0)
-          WeftUnreadBadge(
-            count: chat.unreadCount,
-            color: palette.unreadDot,
-            ink: context.colors.onPrimary,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_mentioned)
+                _mentionBadge(palette.unreadDot, context.colors.onPrimary),
+              WeftUnreadBadge(
+                count: chat.unreadCount,
+                color: palette.unreadDot,
+                ink: context.colors.onPrimary,
+              ),
+            ],
           ),
       ],
     );

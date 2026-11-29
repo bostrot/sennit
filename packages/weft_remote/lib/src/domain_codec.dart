@@ -28,6 +28,8 @@ abstract final class DomainCodec {
     'request': ?c.request?.name,
     'participants': ?c.participantCount,
     'reactedUpTo': ?c.reactedUpTo?.millisecondsSinceEpoch,
+    if (c.unreadMention) 'mentioned': true,
+    if (c.canMentionEveryone) 'atRoom': true,
     'via': ?c.preferredSendNetwork?.id,
   };
 
@@ -50,6 +52,8 @@ abstract final class DomainCodec {
     request: _enum(ChatRequestState.values, j['request']),
     participantCount: j['participants'] as int?,
     reactedUpTo: _time(j['reactedUpTo']),
+    unreadMention: j['mentioned'] == true,
+    canMentionEveryone: j['atRoom'] == true,
     preferredSendNetwork: _network(j['via']),
   );
 
