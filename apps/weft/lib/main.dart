@@ -31,6 +31,7 @@ import 'app/share_providers.dart';
 import 'app/shortcuts.dart';
 import 'app/snapshot_providers.dart';
 import 'app/stores.dart';
+import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
 import 'app/text_size.dart';
 import 'app/todo_providers.dart';
@@ -48,6 +49,7 @@ import 'features/lock/screen_shield.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/notifications_screen.dart';
+import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
@@ -160,6 +162,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Only this isolate answers requests for the model on the phone; see
     // [OnDeviceLlm].
     ref.read(onDeviceLlmProvider);
+    // New versions for copies no store updates; signed in or not.
+    unawaited(ref.read(updateControllerProvider.notifier).start());
   }
 
   /// A gigabyte of model is the first thing to give back when the system asks.
@@ -597,6 +601,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _compose(navigator, link);
       case OpenInboxLink():
         navigator.popUntil((route) => route.isFirst);
+      case OpenUpdatesLink():
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const UpdatesScreen()),
+        );
     }
   }
 

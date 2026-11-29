@@ -26,6 +26,8 @@ sealed class WeftLink {
   ///                            → a new message to whoever the name means,
   ///                              from an Android App Action (Assistant or
   ///                              Gemini on the phone)
+  ///   `/updates`               → the update screen, from the "new version"
+  ///                              notification
   ///
   /// Plus Matrix room links — `https://matrix.to/#/#room:server` and
   /// `matrix:r/room:server` — which open the room, or offer to join it.
@@ -80,6 +82,8 @@ sealed class WeftLink {
           recipient: (uri.queryParameters['recipient'] ?? '').trim(),
           text: (uri.queryParameters['text'] ?? '').trim(),
         );
+      case 'updates':
+        return const OpenUpdatesLink();
       default:
         return null;
     }
@@ -88,6 +92,11 @@ sealed class WeftLink {
 
 class OpenInboxLink extends WeftLink {
   const OpenInboxLink();
+}
+
+/// The update screen, which the "Sennit x is available" notification opens.
+class OpenUpdatesLink extends WeftLink {
+  const OpenUpdatesLink();
 }
 
 class OpenChatLink extends WeftLink {

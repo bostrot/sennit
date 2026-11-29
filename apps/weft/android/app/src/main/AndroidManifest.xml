@@ -103,6 +103,11 @@
          `neverForLocation` because Weft has no interest in where the user is and
          the permission would otherwise imply it. -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <!-- The release page's APK updates itself: it downloads the next one,
+         checks its SHA-256 and signing key, and hands it to the system
+         installer, which asks the user. The Play build removes this
+         (src/play/AndroidManifest.xml); Play updates that one. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <!-- A phone with no camera can still take a voice call, and a tablet with no
          microphone is not a device this refuses to install on. Both are declared
          optional so the Play listing does not exclude hardware that works. -->
@@ -532,6 +537,19 @@
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
             android:exported="false"/>
+
+        <!-- Hands the downloaded update APK to the package installer; see
+             UpdateChannel.kt. Removed from the Play build with the permission
+             above. -->
+        <provider
+            android:name="com.bostrot.weft.update.UpdateFileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths"/>
+        </provider>
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

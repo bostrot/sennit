@@ -92,4 +92,8 @@
     <string name="connection_channel_description">Keeps Sennit connected so messages arrive while it is closed.</string>
     <string name="connection_title">Listening for messages</string>
     <string name="connection_body">Sennit stays connected in the background.</string>
+    <string name="update_channel_name">Updates</string>
+    <string name="update_channel_description">New versions of Sennit</string>
+    <string name="update_available_title">Sennit %1$s is available</string>
+    <string name="update_available_body">Tap to see what\'s new and update.</string>
 </resources>

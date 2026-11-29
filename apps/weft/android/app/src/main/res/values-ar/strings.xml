@@ -40,4 +40,8 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="update_channel_name">التحديثات</string>
+    <string name="update_channel_description">إصدارات Sennit الجديدة</string>
+    <string name="update_available_title">Sennit %1$s متاح الآن</string>
+    <string name="update_available_body">اضغط لمعرفة الجديد والتحديث.</string>
 </resources>
