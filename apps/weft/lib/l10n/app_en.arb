@@ -5500,6 +5500,44 @@
     "description": "Button offering the emoji path when it is the only option. Keep under ~24 chars.",
     "maxLength": 44
   },
+  "verifyScanTitle": "Scan the code",
+  "@verifyScanTitle": {
+    "description": "Title of the full-screen camera view that reads the other device's verification QR code. Keep under ~24 chars.",
+    "maxLength": 40
+  },
+  "verifyScanHint": "Point the camera at the QR code on your other device.",
+  "@verifyScanHint": {
+    "description": "Shown over the camera view while it looks for the other device's verification QR code."
+  },
+  "verifyScanWrongCode": "That is a different QR code. Point the camera at the one on your other device''s verification screen.",
+  "@verifyScanWrongCode": {
+    "description": "Shown over the camera view when it reads a QR code that is not a Matrix verification code (a link, a Wi-Fi code). Scanning continues."
+  },
+  "verifyCameraDenied": "Sennit is not allowed to use the camera. Allow it in your phone''s settings, or go back and compare emoji instead.",
+  "@verifyCameraDenied": {
+    "description": "Shown in the camera view when the user refused camera access. Names both ways out: allow it in settings, or compare emoji. 'Compare emoji' matches `verifyCompareEmojiInstead`."
+  },
+  "verifyCameraUnavailable": "The camera could not be started. Go back and compare emoji instead.",
+  "@verifyCameraUnavailable": {
+    "description": "Shown in the camera view when the camera could not be started for a reason other than permission."
+  },
+  "verifyNoItIsNot": "No",
+  "@verifyNoItIsNot": {
+    "description": "The refusing answer to 'Is it now showing that this device is verified?', next to `verifyYesItIs`. Cancels the verification. Keep under ~18 chars.",
+    "maxLength": 36
+  },
+  "verifyCancelled": "Verification was cancelled on one of the devices.",
+  "@verifyCancelled": {
+    "description": "Shown when the verification was cancelled by the user on either device, or another device answered the request first."
+  },
+  "verifyTimedOut": "The other device did not answer in time.",
+  "@verifyTimedOut": {
+    "description": "Shown when the verification request expired without an answer. A Retry button sits below it."
+  },
+  "verifyMismatch": "The codes did not match, so neither device was verified. If you did not expect this, sign out any session you do not recognise.",
+  "@verifyMismatch": {
+    "description": "Shown when the emoji or the scanned code did not match. Says plainly that nothing was verified and what to check, since it can mean someone else's device answered."
+  },
   "verifyUnlockBody": "Enter your recovery key to unlock this account''s signing keys. Without them this device can be checked but not vouched for.",
   "@verifyUnlockBody": {
     "description": "Shown when cross-signing exists but its secrets are not on this device yet. 'Vouched for' means signed into the account's chain of trust."

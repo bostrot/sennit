@@ -60,7 +60,8 @@
     "messageKindSticker": "WhatsApp and Telegram in Spanish both say 'Sticker'.",
     "richSpoiler": "Spanish messengers say 'Spoiler'.",
     "searchSectionChats": "Same word as settingsSectionChats: Spanish messengers say 'Chats'.",
-    "settingsSectionChats": "Spanish messengers say 'Chats'."
+    "settingsSectionChats": "Spanish messengers say 'Chats'.",
+    "verifyNoItIsNot": "'No' is the Spanish answer."
   },
   "fr": {
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",

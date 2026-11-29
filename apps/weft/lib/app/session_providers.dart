@@ -7,6 +7,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 
 import '../data/demo_account.dart';
 import '../data/remote_chat_repository.dart';
+import '../features/components/qr_scanner.dart';
 import '../services/web/phone_connection.dart';
 import '../services/web/phone_connection_errors.dart';
 import '../services/web/remote_media_image.dart';
@@ -72,7 +73,10 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
 final matrixSessionProvider = Provider<WeftMatrixSession>((ref) {
   // The clientName stays 'Weft' — it keys the session database, and a
   // rename there is a logout. The device name is what other clients list.
-  final session = WeftMatrixSession(deviceDisplayName: 'Sennit');
+  final session = WeftMatrixSession(
+    deviceDisplayName: 'Sennit',
+    canScanQr: ref.read(qrScannerProvider).available,
+  );
   ref.onDispose(session.dispose);
   return session;
 });
