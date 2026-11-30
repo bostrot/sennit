@@ -18,7 +18,7 @@ const String kPollEndStable = 'm.poll.end';
 
 /// The bridge room features: the state event in which a mautrix bridge
 /// declares what a room carries.
-const String roomFeaturesStateType = 'com.beeper.room_features';
+const String roomFeaturesStateType = bridgeRoomFeaturesType;
 
 const String _kindUndisclosedUnstable = 'org.matrix.msc3381.poll.undisclosed';
 const String _kindUndisclosedStable = 'm.poll.undisclosed';

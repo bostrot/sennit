@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 import 'package:weft_bridges/weft_bridges.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 /// The provisioning API as a real bridgev2 bridge serves it.
 ///
@@ -81,7 +82,7 @@ void main() {
               'network': {
                 'displayname': 'Telegram',
                 'network_id': 'telegram',
-                'beeper_bridge_type': 'telegram',
+                bridgeProvisioningTypeKey: 'telegram',
               },
               'login_flows': [
                 {'name': 'Phone Number', 'id': 'phone'},

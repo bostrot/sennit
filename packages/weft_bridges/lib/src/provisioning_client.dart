@@ -2,14 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:weft_domain/weft_domain.dart';
 
 import 'backend.dart';
 import 'models.dart';
 
 /// Client for the mautrix **bridgev2 provisioning API v3**.
 ///
-/// This is the API Beeper's own GUI login drives, and any bridge built on
-/// mautrix-go's bridgev2 framework serves it. Weft prefers it over automating
+/// Any bridge built on mautrix-go's bridgev2 framework serves it, and GUI
+/// logins elsewhere drive the same API. Weft prefers it over automating
 /// the admin room because the flows are declarative: the bridge describes its
 /// steps and fields, so a new login method works without a Weft release.
 ///
@@ -84,7 +85,7 @@ class BridgeProvisioningClient implements BridgeLoginBackend {
 
     return BridgeWhoami(
       networkId: network is Map
-          ? network['beeper_bridge_type'] as String? ??
+          ? network[bridgeProvisioningTypeKey] as String? ??
                 network['network_id'] as String? ??
                 network['id'] as String? ??
                 network['displayname'] as String?

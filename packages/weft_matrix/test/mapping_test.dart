@@ -429,7 +429,7 @@ void main() {
       final message = map({
         'msgtype': 'm.text',
         'body': 'look https://example.org/a',
-        'com.beeper.linkpreviews': [
+        bridgeLinkPreviewsKey: [
           {'matched_url': 'https://example.org/a', 'og:title': 'A'},
         ],
       })!;
@@ -792,7 +792,7 @@ void main() {
       final message = map({
         'msgtype': 'm.text',
         'body': 'in the topic',
-        'com.beeper.thread.name': {'name': ' Off-topic '},
+        bridgeThreadNameKey: {'name': ' Off-topic '},
         'm.relates_to': {
           'rel_type': 'm.thread',
           'event_id': r'$topic:example.org',
@@ -808,7 +808,7 @@ void main() {
       final message = map({
         'msgtype': 'm.text',
         'body': 'in the topic',
-        'com.beeper.thread.name': '   ',
+        bridgeThreadNameKey: '   ',
         'm.relates_to': {
           'rel_type': 'm.thread',
           'event_id': r'$topic:example.org',
@@ -1419,10 +1419,7 @@ void main() {
         )!.reactionKey;
 
         expect(keyOf(custom({'shortcode': ':blobcat:'})), ':blobcat:');
-        expect(
-          keyOf(custom({'com.beeper.reaction.shortcode': 'party'})),
-          ':party:',
-        );
+        expect(keyOf(custom({bridgeReactionShortcodeKey: 'party'})), ':party:');
         expect(keyOf(custom({})), kImageReactionStandIn);
         expect(
           mapReactionPreview(
@@ -1459,7 +1456,7 @@ void main() {
       final previews = bridgedLinkPreviewsOf({
         'msgtype': 'm.text',
         'body': 'https://example.org/a',
-        'com.beeper.linkpreviews': [
+        bridgeLinkPreviewsKey: [
           {'matched_url': 'https://example.org/a', 'og:title': 'A'},
         ],
       });
@@ -1480,7 +1477,7 @@ void main() {
       // A sender saying "no preview for this one": the app must not ask its
       // homeserver instead.
       expect(
-        bridgedLinkPreviewsOf({'com.beeper.linkpreviews': <Object>[]}),
+        bridgedLinkPreviewsOf({bridgeLinkPreviewsKey: <Object>[]}),
         isEmpty,
       );
     });
@@ -1488,14 +1485,14 @@ void main() {
     test('absent, or not a list, is null', () {
       expect(bridgedLinkPreviewsOf({'body': 'hi'}), isNull);
       expect(
-        bridgedLinkPreviewsOf({'com.beeper.linkpreviews': 'nonsense'}),
+        bridgedLinkPreviewsOf({bridgeLinkPreviewsKey: 'nonsense'}),
         isNull,
       );
     });
 
     test('entries that are not objects are dropped', () {
       final previews = bridgedLinkPreviewsOf({
-        'com.beeper.linkpreviews': [
+        bridgeLinkPreviewsKey: [
           7,
           null,
           {'og:title': 'kept'},
