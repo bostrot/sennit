@@ -8,7 +8,8 @@ import 'auto_reply_writer.dart' show AutoReplyDraft, AutoReplyOutcome;
 import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
-import 'quick_messages.dart' show languageNameFor, parseQuickMessage;
+import 'quick_messages.dart' show parseQuickMessage;
+import 'reply_prompt.dart';
 
 /// What the composer's AI button is asked to do.
 ///
@@ -33,13 +34,15 @@ const Map<ReplyDraftMode, String> _rewrites = {
 ///
 /// Separate from [composeReplyDraft] so the prompt can be tested without an
 /// endpoint. [typed] is what is in the composer, or empty; [language] is an
-/// ISO code from `detectChatLanguage`; [memory] is the paragraph
-/// `memoryPromptBlock` wrote — the notes on the person and the user's own way
-/// of writing to them — or empty.
+/// ISO code from `replyLanguage`, or empty when the chat does not tell;
+/// [memory] is the paragraph `memoryPromptBlock` wrote — the notes on the
+/// person and the user's own way of writing to them — or empty.
 ///
-/// The chat first and the task last, for the reason `quickMessageRequest`
-/// gives: a small model follows what it read most recently.
-List<Map<String, String>> replyDraftRequest({
+/// The chat goes in as turns through [replyPrompt] — the other person as
+/// `user`, the user as `assistant` — so the draft is simply the user's next
+/// turn. What to do and in which language is in the system message, the
+/// language last, because that is the instruction small models drop.
+ReplyPrompt replyDraftRequest({
   required ReplyDraftMode mode,
   required List<String> transcript,
   required String language,
@@ -47,12 +50,11 @@ List<Map<String, String>> replyDraftRequest({
   String? recipient,
   String? groupName,
   String memory = '',
+  int? maxChars,
 }) {
-  final languageName =
-      languageNameFor(language) ?? 'the language of the recent messages';
   final who = groupName != null
       ? 'the group chat "$groupName"'
-      : recipient ?? 'the other person in the chat (no name known)';
+      : recipient ?? 'the other person (no name known)';
   final draft = typed.trim();
 
   final String task;
@@ -69,45 +71,33 @@ List<Map<String, String>> replyDraftRequest({
   } else {
     task =
         'The user\'s draft reply:\n$draft\n\n'
-        'Rewrite it. ${_rewrites[mode]} Keep its language unless it is '
-        'mixed.';
+        'Rewrite it. ${_rewrites[mode]}';
   }
+  final languageRule = mode == ReplyDraftMode.reply
+      ? replyLanguageRule(language)
+      : 'Keep the language of the draft.';
 
-  return [
-    {
-      'role': 'system',
-      'content':
-          'You write chat messages that the user will check, edit and send '
-          'from their own phone, in their name. Write as the user, never as '
-          'an assistant: short and natural, like a text to this person, in '
-          'the user\'s own way of writing to them when it is described '
-          'below. Never invent facts, plans, times or promises the '
-          'conversation does not support. Output only the message itself '
-          '— no quotation marks, no preamble, no explanation, no '
-          'options, no placeholders like [name].'
-          '$memory',
-    },
-    {
-      'role': 'user',
-      'content':
-          'Conversation (newest message last):\n'
-          'Lea: Hast du am Samstag Zeit?\n\n'
-          'Task: Write the user\'s next message in this chat: their reply to '
-          'the newest messages.\n'
-          'It is for: Lea\n'
-          'Write it in: German',
-    },
-    {'role': 'assistant', 'content': 'Ja, Samstag passt mir! Was hast du vor?'},
-    {
-      'role': 'user',
-      'content':
-          'Conversation (newest message last):\n'
-          '${transcript.isEmpty ? '(no messages yet)' : transcript.join('\n')}'
-          '\n\nTask: $task\n'
-          'It is for: $who\n'
-          'Write it in: $languageName',
-    },
-  ];
+  return replyPrompt(
+    system:
+        'You write chat messages that the user will check, edit and send '
+        'from their own phone, in their name. This is the user\'s chat with '
+        '$who: their messages are the user turns, the user\'s own are your '
+        'turns. Write as the user, never as an assistant: short and natural, '
+        'like a text to this person, in the user\'s own way of writing to '
+        'them when it is described below. Never invent facts, plans, times '
+        'or promises the conversation does not support. Output only the '
+        'message itself — no quotation marks, no preamble, no explanation, '
+        'no options, no placeholders like [name].\n\n'
+        'Task: $task'
+        '$memory\n\n'
+        '$languageRule',
+    transcript: transcript,
+    group: groupName != null,
+    maxChars: maxChars,
+    reminder: mode == ReplyDraftMode.reply
+        ? "write the user's reply now, ${replyLanguagePhrase(language)}."
+        : "write the user's rewritten draft now.",
+  );
 }
 
 /// What of a draft still being written can be shown, or null while there is
@@ -164,6 +154,21 @@ Future<AutoReplyDraft> composeReplyDraft({
   final limits = budget ?? LlmBudget.resolve(base);
   final room = limits.forFeature(AiFeature.quickMessage);
   final url = Uri.parse('$base/chat/completions');
+  final prompt = replyDraftRequest(
+    mode: mode,
+    transcript: transcript,
+    language: language,
+    typed: typed,
+    recipient: recipient,
+    groupName: groupName,
+    memory: memoryPromptBlock(
+      memory,
+      baseUrl: base,
+      budget: limits,
+      feature: AiFeature.quickMessage,
+    ),
+    maxChars: room.transcriptChars,
+  );
   final owned = client == null;
   final httpClient = client ?? llmHttpClient();
   try {
@@ -180,21 +185,9 @@ Future<AutoReplyDraft> composeReplyDraft({
         // A fixed spelling fix wants no invention; a reply asked for again
         // should come out differently.
         'temperature': mode == ReplyDraftMode.fixGrammar ? 0.2 : 0.7,
-        'messages': replyDraftRequest(
-          mode: mode,
-          transcript: transcript,
-          language: language,
-          typed: typed,
-          recipient: recipient,
-          groupName: groupName,
-          memory: memoryPromptBlock(
-            memory,
-            baseUrl: base,
-            budget: limits,
-            feature: AiFeature.quickMessage,
-          ),
-        ),
+        'messages': prompt.messages,
       },
+      plainMessages: prompt.plain,
       // One ask, so the room a thinking model needs to finish is given at
       // once; a model that needs none stops at its answer.
       maxTokens: room.retryMaxTokens,

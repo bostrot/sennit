@@ -8,6 +8,7 @@ import 'conversation_context.dart' show kAiContextMessages;
 import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
+import 'reply_prompt.dart' show kOwnSpeaker, messagePlaceholder, otherSpeaker;
 
 /// How many messages of the conversation the title model is shown, the one
 /// with the date included.
@@ -150,18 +151,25 @@ List<String> eventTitleTranscript(
 /// With a [dayMarker], a line it writes goes before the first message of
 /// each day, so a prompt that must date what is said — "tomorrow" in a
 /// message from last week — can. It counts toward [maxChars].
+///
+/// With [placeholders], a message without words — a photo, a voice note, a
+/// poll — is a short placeholder line ([messagePlaceholder]) instead of left
+/// out: a reply prompt needs to know that "nice!" answered a photo.
 List<String> recentConversationTranscript(
   Iterable<WeftMessage> conversation, {
   int maxMessages = kEventTitleContextMessages,
   int maxChars = kEventTitleContextChars,
   String Function(DateTime day)? dayMarker,
+  bool placeholders = false,
 }) {
   // Not bound by `kAiContextMessages`: learning from a chat reads hundreds
   // of messages when the model's window has room for them.
   assert(maxMessages > 0);
+  String? words(WeftMessage m) =>
+      messageWords(m) ?? (placeholders ? messagePlaceholder(m) : null);
   final byId = <String, WeftMessage>{};
   for (final m in conversation) {
-    if (m.threadRootId == null && messageWords(m) != null) {
+    if (m.threadRootId == null && words(m) != null) {
       byId.putIfAbsent(m.eventId, () => m);
     }
   }
@@ -169,7 +177,10 @@ List<String> recentConversationTranscript(
   final kept = ordered.skip(
     ordered.length > maxMessages ? ordered.length - maxMessages : 0,
   );
-  final lines = [for (final m in kept) _line(m, _lineChars)];
+  final lines = [
+    for (final m in kept)
+      _format(m.senderName, words(m)!, _lineChars, own: m.isOwn),
+  ];
   if (dayMarker == null) {
     var length = lines.fold(0, (n, l) => n + l.length + 1);
     while (length > maxChars && lines.length > 1) {
@@ -229,9 +240,7 @@ String _line(WeftMessage m, int limit) =>
     _format(m.senderName, messageWords(m) ?? m.body, limit, own: m.isOwn);
 
 String _format(String sender, String text, int limit, {required bool own}) {
-  final name = own
-      ? 'You'
-      : (sender.trim().isEmpty ? 'Someone' : sender.trim());
+  final name = own ? kOwnSpeaker : otherSpeaker(sender);
   var words = text.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (words.length > limit) words = '${words.substring(0, limit - 1)}…';
   return '$name: $words';
