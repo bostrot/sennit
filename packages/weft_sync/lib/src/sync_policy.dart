@@ -48,6 +48,8 @@ abstract final class SyncPolicy {
     'hidden.',
     // Saved messages, one row each.
     'saved.',
+    // Broadcast lists and what was sent to them, one row each.
+    'broadcast.',
   ];
 
   static const Set<String> _localPrefixes = {

@@ -986,6 +986,257 @@
   "@sendToManyHint": {
     "description": "Line under the title of the 'Message several chats' sheet while the user picks conversations: what to do, and that nobody sees who else got it."
   },
+  "broadcastListsTitle": "Broadcast lists",
+  "@broadcastListsTitle": {
+    "description": "Settings row and screen title: saved named sets of people (e.g. 'Family') that one message can be sent to, each person getting it privately in their own chat. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "broadcastListsSubtitle": "Message saved groups of people one by one",
+  "@broadcastListsSubtitle": {
+    "description": "Subtitle of the 'Broadcast lists' settings row: lists of people who each get the same message privately, without a group being made.",
+    "maxLength": 56
+  },
+  "broadcastListsIntro": "Each person gets the message privately in their own chat. Nobody sees who else got it, and no group is made.",
+  "@broadcastListsIntro": {
+    "description": "Explainer at the top of the broadcast lists screen."
+  },
+  "broadcastListsEmpty": "No lists yet. Make one here, or tick a few chats under “Message several chats” and save them as a list.",
+  "@broadcastListsEmpty": {
+    "description": "Shown on the broadcast lists screen when there are none. 'Message several chats' is the name of the existing new-chat row (sendToManyTitle); use the same words."
+  },
+  "broadcastListNew": "New list",
+  "@broadcastListNew": {
+    "description": "Button and screen title: create a new broadcast list. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "broadcastListEdit": "Edit list",
+  "@broadcastListEdit": {
+    "description": "Title of the screen that changes an existing broadcast list. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "broadcastListsManage": "Manage lists",
+  "@broadcastListsManage": {
+    "description": "Chip after the saved lists in the 'Message several chats' sheet; opens the broadcast lists screen. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "broadcastListSaveAs": "Save as list",
+  "@broadcastListSaveAs": {
+    "description": "Tooltip of the button that keeps the currently ticked chats as a new broadcast list."
+  },
+  "broadcastListSendTo": "Send to {list}",
+  "@broadcastListSendTo": {
+    "description": "Tooltip of the send button beside a broadcast list.",
+    "placeholders": {
+      "list": {
+        "type": "String",
+        "description": "The list's name, e.g. 'Family'."
+      }
+    }
+  },
+  "broadcastListMemberCount": "{count, plural, =1{1 person} other{{count} people}}",
+  "@broadcastListMemberCount": {
+    "description": "How many people are on a broadcast list.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of people."
+      }
+    }
+  },
+  "broadcastListMissingMembers": "{count, plural, =1{1 person on this list is no longer here} other{{count} people on this list are no longer here}}",
+  "@broadcastListMissingMembers": {
+    "description": "Toast after picking a broadcast list some of whose people have no chat on this device any more (left, deleted).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many were not found."
+      }
+    }
+  },
+  "broadcastListName": "Name",
+  "@broadcastListName": {
+    "description": "Label of the broadcast list's name field."
+  },
+  "broadcastListNameHint": "Family, Neighbours, Project X…",
+  "@broadcastListNameHint": {
+    "description": "Example names in the empty name field of a broadcast list. Use names natural in the language."
+  },
+  "broadcastListEmoji": "Emoji",
+  "@broadcastListEmoji": {
+    "description": "Label of the small field holding one emoji for a broadcast list. Keep very short.",
+    "maxLength": 10
+  },
+  "broadcastListColour": "Colour",
+  "@broadcastListColour": {
+    "description": "Heading above the colour choices of a broadcast list."
+  },
+  "broadcastListColourNone": "No colour",
+  "@broadcastListColourNone": {
+    "description": "Screen-reader label of the colour swatch meaning the theme's own colour."
+  },
+  "broadcastListColourOption": "Colour {number}",
+  "@broadcastListColourOption": {
+    "description": "Screen-reader label of one colour swatch for a broadcast list.",
+    "placeholders": {
+      "number": {
+        "type": "int",
+        "description": "1-based position of the swatch."
+      }
+    }
+  },
+  "broadcastListPeople": "People",
+  "@broadcastListPeople": {
+    "description": "Heading above the people on a broadcast list."
+  },
+  "broadcastListAddPeople": "Add people",
+  "@broadcastListAddPeople": {
+    "description": "Button and screen title: choose chats to put on a broadcast list. Keep under ~18 chars.",
+    "maxLength": 24
+  },
+  "broadcastListMemberMissing": "Not found on this device",
+  "@broadcastListMemberMissing": {
+    "description": "Under a person on a broadcast list whose chat is not on this device (left, deleted, or not synced yet)."
+  },
+  "broadcastListRemoveMember": "Remove {name}",
+  "@broadcastListRemoveMember": {
+    "description": "Tooltip of the button taking one person off a broadcast list.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's name."
+      }
+    }
+  },
+  "broadcastListDelete": "Delete list",
+  "@broadcastListDelete": {
+    "description": "Tooltip and dialog title: delete a broadcast list."
+  },
+  "broadcastListDeleteConfirm": "Delete “{list}”? Messages already sent stay where they are.",
+  "@broadcastListDeleteConfirm": {
+    "description": "Body of the dialog confirming a broadcast list's deletion.",
+    "placeholders": {
+      "list": {
+        "type": "String",
+        "description": "The list's name."
+      }
+    }
+  },
+  "broadcastInsertName": "First name",
+  "@broadcastInsertName": {
+    "description": "Chip under the message to several chats that inserts a placeholder replaced by each recipient's first name. Keep under ~14 chars.",
+    "maxLength": 20
+  },
+  "broadcastNameHelp": "{token} becomes each person’s first name",
+  "@broadcastNameHelp": {
+    "description": "Tooltip of the first-name chip. {token} is the literal placeholder text, '{name}', shown as is.",
+    "placeholders": {
+      "token": {
+        "type": "String",
+        "description": "The literal placeholder, '{name}'. Never translated."
+      }
+    }
+  },
+  "broadcastPreviewTitle": "Preview",
+  "@broadcastPreviewTitle": {
+    "description": "Heading above how the personalised message reads for the first two recipients."
+  },
+  "broadcastWarnMany": "{count} people: Sennit leaves a few seconds between messages so WhatsApp and other networks don’t take them for spam.",
+  "@broadcastWarnMany": {
+    "description": "Note on the confirmation when a message goes to many people (over 20).",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Number of recipients, always over 20."
+      }
+    }
+  },
+  "broadcastProgress": "Sending… {sent} of {total}",
+  "@broadcastProgress": {
+    "description": "Title of the sheet while a message goes out to several people one by one.",
+    "placeholders": {
+      "sent": {
+        "type": "int",
+        "description": "How many have got it so far."
+      },
+      "total": {
+        "type": "int",
+        "description": "How many it goes to."
+      }
+    }
+  },
+  "broadcastStateWaiting": "Waiting",
+  "@broadcastStateWaiting": {
+    "description": "Status of a recipient whose copy has not been sent yet."
+  },
+  "broadcastStateSending": "Sending…",
+  "@broadcastStateSending": {
+    "description": "Status of a recipient whose copy is being sent now."
+  },
+  "broadcastStateSent": "Sent",
+  "@broadcastStateSent": {
+    "description": "Status of a recipient who got their copy."
+  },
+  "broadcastStateFailed": "Not sent",
+  "@broadcastStateFailed": {
+    "description": "Status of a recipient whose copy failed; a retry button sits beside it."
+  },
+  "broadcastRetryOne": "Send to {name} again",
+  "@broadcastRetryOne": {
+    "description": "Tooltip of the retry button beside one recipient whose copy failed.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The recipient's name."
+      }
+    }
+  },
+  "broadcastRetryFailed": "{count, plural, =1{Retry 1} other{Retry {count}}}",
+  "@broadcastRetryFailed": {
+    "description": "Button retrying every recipient whose copy failed. Keep under ~16 chars.",
+    "maxLength": 24,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many failed."
+      }
+    }
+  },
+  "broadcastSentRecently": "Sent recently",
+  "@broadcastSentRecently": {
+    "description": "Heading above the record of messages recently sent to several people."
+  },
+  "broadcastRecordTitle": "Sent to {list}",
+  "@broadcastRecordTitle": {
+    "description": "One record of a message sent to a broadcast list.",
+    "placeholders": {
+      "list": {
+        "type": "String",
+        "description": "The list's name, e.g. 'Family'."
+      }
+    }
+  },
+  "broadcastRecordDelivered": "{delivered} of {total} sent · {date}",
+  "@broadcastRecordDelivered": {
+    "description": "Part of a broadcast record's subtitle: how many got it, and when.",
+    "placeholders": {
+      "delivered": {
+        "type": "int",
+        "description": "How many got it."
+      },
+      "total": {
+        "type": "int",
+        "description": "How many it went to."
+      },
+      "date": {
+        "type": "String",
+        "description": "Date and time it was sent."
+      }
+    }
+  },
+  "broadcastRecordForget": "Remove from history",
+  "@broadcastRecordForget": {
+    "description": "Button removing one record of a message sent to several people. The messages themselves stay."
+  },
   "newChatYourConversations": "Your conversations",
   "@newChatYourConversations": {
     "description": "Section heading on the new-chat screen, above the people the user already has a one-to-one conversation with. Keep under ~26 chars."

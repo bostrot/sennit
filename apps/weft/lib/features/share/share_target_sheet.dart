@@ -17,6 +17,12 @@ import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/share_providers.dart';
 import '../../services/attachments/send_attachments.dart';
+import '../../app/broadcast_lists.dart';
+import '../../data/chat_repository.dart';
+import '../../services/attachments/attachment_picker.dart';
+import '../../services/broadcast/broadcast_sender.dart';
+import '../broadcast/broadcast_list_editor.dart';
+import '../broadcast/broadcast_lists_screen.dart';
 import '../chat/attachment_preview_sheet.dart';
 import '../chat/send_network_chip.dart';
 
@@ -52,20 +58,33 @@ Future<void> showShareTargetSheet(BuildContext context, SharedPayload payload) {
 /// The share sheet with nothing shared yet: the user ticks the chats first
 /// and writes the message on the confirmation, which already sends text to
 /// many chats, picks a network per merged chat and reports per chat.
-Future<void> showSendToManySheet(BuildContext context) {
+///
+/// [list] arrives with its people already ticked, still editable for this
+/// send. Saved lists are offered above the chats either way.
+Future<void> showSendToManySheet(BuildContext context, {BroadcastList? list}) {
   return showWeftPanel<void>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
-    builder: (_) =>
-        const _ShareTargetSheet(payload: SharedPayload(), compose: true),
+    builder: (_) => _ShareTargetSheet(
+      payload: const SharedPayload(),
+      compose: true,
+      list: list,
+    ),
   );
 }
 
 class _ShareTargetSheet extends ConsumerStatefulWidget {
-  const _ShareTargetSheet({required this.payload, this.compose = false});
+  const _ShareTargetSheet({
+    required this.payload,
+    this.compose = false,
+    this.list,
+  });
 
   final SharedPayload payload;
+
+  /// A saved list to start from; see [showSendToManySheet].
+  final BroadcastList? list;
 
   /// Started from Sennit to write a message to several chats, rather than
   /// from content another app shared: the list ticks rather than picks, and
@@ -117,6 +136,19 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
   /// chat's own stored send network whenever that network can carry the share.
   final Map<String, ChatNetwork> _networks = {};
 
+  /// The saved list whose people were last ticked, named in the record of
+  /// the send. Cleared with the selection.
+  BroadcastList? _list;
+
+  /// [widget.list], until the chats have arrived to tick its people in.
+  late BroadcastList? _pendingList = widget.list;
+
+  /// Files added to a message to several chats; a share brings its own.
+  List<AttachmentSource> _files = const [];
+
+  /// A message to several chats on its way, once sent.
+  BroadcastRun? _run;
+
   late final TextEditingController _caption = TextEditingController(
     text: widget.payload.text ?? '',
   );
@@ -139,6 +171,7 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
 
   @override
   void dispose() {
+    _run?.dispose();
     _caption.removeListener(_captionChanged);
     _caption.dispose();
     _search.dispose();
@@ -248,6 +281,180 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
     navigator.pop();
   }
 
+  /// Ticks [list]'s people, on the networks picked for them, adding to
+  /// whatever is already ticked. Says so when some of them are not on this
+  /// device any more.
+  void _applyList(BroadcastList list, List<Chat> chats) {
+    var missing = 0;
+    for (final member in list.members) {
+      final chat = resolveMember(member, chats);
+      if (chat == null) {
+        missing++;
+        continue;
+      }
+      _chosen.add(chat.id);
+      if (member.network case final network?) _networks[chat.id] = network;
+    }
+    _list = list;
+    if (missing > 0) {
+      final message = context.l10n.broadcastListMissingMembers(missing);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showWeftMessage(context, message);
+      });
+    }
+  }
+
+  /// "Save as list": the ticked chats, on the networks picked for them, as
+  /// a new list the user names.
+  Future<void> _saveAsList(List<Chat> chosen) async {
+    final saved = await showBroadcastListEditor(
+      context,
+      members: [
+        for (final chat in chosen)
+          BroadcastMember.ofChat(chat, network: _networks[chat.id]),
+      ],
+    );
+    if (saved != null && mounted) setState(() => _list = saved);
+  }
+
+  /// Adds photos or files to a message to several chats.
+  Future<void> _addFiles(AttachmentPickSource source) async {
+    final picked = await ref.read(attachmentPickerProvider).pick(source);
+    if (picked.isEmpty || !mounted) return;
+    _setFiles([..._files, ...picked]);
+  }
+
+  void _setFiles(List<AttachmentSource> files) {
+    setState(() {
+      _files = files;
+      _content = ShareContent(
+        items: [for (final source in files) ShareItem.fromSource(source)],
+      );
+    });
+  }
+
+  /// Sends a message written here to [targets], one by one, and stays open
+  /// to show how far it got.
+  ///
+  /// Unlike a share, the sheet does not close on sending: a list of twenty
+  /// goes out over a minute, and the user needs to see who it reached and
+  /// retry who it did not. Closing the sheet does not stop it.
+  void _broadcast(List<Chat> targets) {
+    if (_sending || targets.isEmpty) return;
+    final l10n = context.l10n;
+    final repository = ref.read(chatRepositoryProvider);
+    final shortcuts = ref.read(shareShortcutServiceProvider);
+    final store = ref.read(broadcastListStoreProvider);
+    final pace = ref.read(broadcastPauseProvider);
+    final text = _caption.text.trim();
+    final files = _files;
+    final listName = _list?.name;
+    final recordId = BroadcastListStore.newId();
+    final sentAt = clock.now();
+
+    final run = BroadcastRun(
+      recipients: [
+        for (final chat in targets)
+          BroadcastRecipient(chat, via: _networkFor(chat)),
+      ],
+      parts: [
+        if (text.isNotEmpty) BroadcastText(text),
+        for (final file in files) BroadcastFile(file),
+      ],
+      pause: pace,
+      send: (recipient, part) async {
+        final problem = switch (part) {
+          BroadcastText() => await _sendText(
+            repository,
+            recipient,
+            part.textFor(recipient),
+            l10n,
+          ),
+          BroadcastFile(:final source) => (await sendAttachments(
+            l10n,
+            repository,
+            recipient.chat.id,
+            [source],
+            via: recipient.via,
+          )).firstOrNull,
+        };
+        if (problem == null) unawaited(shortcuts.noteSend(recipient.chat.id));
+        return problem;
+      },
+    );
+
+    void record() {
+      store.record(
+        BroadcastRecord(
+          id: recordId,
+          listName: listName,
+          text: text,
+          files: files.length,
+          sentAt: sentAt,
+          deliveries: [
+            for (var i = 0; i < run.recipients.length; i++)
+              BroadcastDelivery(
+                name: run.recipients[i].chat.title,
+                room: run.recipients[i].chat.roomIds.first,
+                sent: run.states[i] == BroadcastState.sent,
+              ),
+          ],
+        ),
+      );
+    }
+
+    setState(() {
+      _sending = true;
+      _run = run;
+      _record = record;
+    });
+    unawaited(run.start().then((_) => _afterRound(run)));
+  }
+
+  /// Writes the record — after every round, retries included, so it always
+  /// says where the message got to — and says how it went.
+  ///
+  /// Chained on the round rather than listened for: the sheet may be gone
+  /// by the time a list of twenty has gone out, and the record must not be.
+  void Function()? _record;
+
+  void _afterRound(BroadcastRun run) {
+    _record?.call();
+    if (mounted) announce(context, _runHeadline(run));
+  }
+
+  void _retry(BroadcastRun run, [int? index]) =>
+      unawaited(run.retry(index).then((_) => _afterRound(run)));
+
+  static Future<String?> _sendText(
+    ChatRepository repository,
+    BroadcastRecipient recipient,
+    String text,
+    AppL10n l10n,
+  ) async {
+    try {
+      await repository.send(recipient.chat.id, text, via: recipient.via);
+      return null;
+    } on Object catch (error) {
+      debugPrint('weft: broadcast text failed to send: $error');
+      return l10n.shareTextFailed;
+    }
+  }
+
+  String _runHeadline(BroadcastRun run) {
+    final l10n = context.l10n;
+    final total = run.recipients.length;
+    if (run.running) return l10n.broadcastProgress(run.sentCount, total);
+    if (total == 1) {
+      return run.sentCount == 1
+          ? l10n.shareSentToOne(run.recipients.single.chat.title)
+          : l10n.broadcastStateFailed;
+    }
+    return run.sentCount == total
+        ? l10n.shareSentToAll(total)
+        : l10n.shareSentToSome(run.sentCount, total);
+  }
+
   /// The chat the share was already aimed at, or null to ask.
   ///
   /// Resolved against the chats on this device rather than trusted: the id comes
@@ -329,6 +536,11 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
     // archived and source-less chats itself, so the eligible set is the same
     // one Direct Share publishes from.
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    if (_pendingList case final list? when chats.isNotEmpty) {
+      _pendingList = null;
+      _applyList(list, chats);
+    }
+    if (_run case final run?) return _progress(run);
     final resolved = _resolved;
     final text = widget.payload.text?.trim() ?? '';
     // Nothing left to send — every shared file failed to resolve and there was
@@ -432,12 +644,31 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                 caption: _caption,
                 textOnly: _content.isTextOnly,
                 enabled: hasContent && !_sending,
-                canSend: !widget.compose || _caption.text.trim().isNotEmpty,
+                canSend:
+                    !widget.compose ||
+                    _caption.text.trim().isNotEmpty ||
+                    _files.isNotEmpty,
                 networkFor: _networkFor,
                 capableNetworks: _capableNetworks,
                 onPickNetwork: (chat, network) =>
                     setState(() => _networks[chat.id] = network),
-                onSend: () => _send(confirmTargets),
+                onSend: () => widget.compose
+                    ? _broadcast(confirmTargets)
+                    : unawaited(_send(confirmTargets)),
+                extras: widget.compose
+                    ? _ComposeExtras(
+                        caption: _caption,
+                        targets: confirmTargets,
+                        files: _files,
+                        enabled: !_sending,
+                        canAttach: ref.read(attachmentPickerProvider).supports,
+                        onAdd: (source) => unawaited(_addFiles(source)),
+                        onRemove: (file) => _setFiles([
+                          for (final f in _files)
+                            if (!identical(f, file)) f,
+                        ]),
+                      )
+                    : null,
                 onChooseAnother: _sending
                     ? null
                     : () => setState(() {
@@ -492,6 +723,19 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                 ),
               ),
             ),
+            if (widget.compose && _query.isEmpty)
+              _SavedListsStrip(
+                lists: ref.watch(broadcastListsProvider),
+                enabled: !_sending,
+                onPick: (list) => setState(() => _applyList(list, chats)),
+                onManage: () => unawaited(
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BroadcastListsScreen(),
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: _TargetList(
                 controller: controller,
@@ -516,11 +760,70 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
               _MultiSelectBar(
                 count: _chosen.length,
                 enabled: hasContent && !_sending,
-                onClear: () => setState(_chosen.clear),
+                onClear: () => setState(() {
+                  _chosen.clear();
+                  _list = null;
+                }),
                 onContinue: () => setState(() => _composing = true),
+                onSaveAsList: widget.compose
+                    ? () => unawaited(_saveAsList(chosen))
+                    : null,
               ),
           ],
         ],
+      ),
+    );
+  }
+
+  /// The sheet once a message to several chats is on its way.
+  Widget _progress(BroadcastRun run) {
+    return WeftDraggableSheet(
+      initialSize: 0.7,
+      builder: (context, controller) => ListenableBuilder(
+        listenable: run,
+        builder: (context, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: WeftSpace.xl,
+                vertical: WeftSpace.sm,
+              ),
+              child: Semantics(
+                liveRegion: !run.running,
+                child: Text(
+                  _runHeadline(run),
+                  style: context.text.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            if (run.running)
+              LinearProgressIndicator(
+                value: run.recipients.isEmpty
+                    ? null
+                    : run.states
+                              .where((s) => s != BroadcastState.waiting)
+                              .length /
+                          run.recipients.length,
+              ),
+            Expanded(
+              child: _BroadcastProgress(
+                run: run,
+                controller: controller,
+                onRetry: (index) => _retry(run, index),
+                onOpen: (chat) => openBroadcastChat(context, chat.id),
+              ),
+            ),
+            _ProgressBar(
+              failed: run.failedCount,
+              running: run.running,
+              onRetryFailed: () => _retry(run),
+              onDone: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -787,12 +1090,17 @@ class _MultiSelectBar extends StatelessWidget {
     required this.enabled,
     required this.onClear,
     required this.onContinue,
+    this.onSaveAsList,
   });
 
   final int count;
   final bool enabled;
   final VoidCallback onClear;
   final VoidCallback onContinue;
+
+  /// Keeps the ticked chats as a broadcast list; null where that makes no
+  /// sense — a share from another app.
+  final VoidCallback? onSaveAsList;
 
   @override
   Widget build(BuildContext context) {
@@ -816,6 +1124,12 @@ class _MultiSelectBar extends StatelessWidget {
                 style: context.text.labelLarge,
               ),
             ),
+            if (onSaveAsList != null)
+              IconButton(
+                tooltip: context.l10n.broadcastListSaveAs,
+                icon: const Icon(Icons.bookmark_add_outlined),
+                onPressed: enabled ? onSaveAsList : null,
+              ),
             TextButton(
               onPressed: onClear,
               child: Text(context.l10n.commonClear),
@@ -856,7 +1170,12 @@ class _ConfirmStep extends StatelessWidget {
     required this.onSend,
     required this.onChooseAnother,
     required this.controller,
+    this.extras,
   });
+
+  /// What a message to several chats adds under the field: files, the
+  /// first-name placeholder, a preview, a warning for a long list.
+  final Widget? extras;
 
   final List<Chat> targets;
   final TextEditingController caption;
@@ -909,6 +1228,7 @@ class _ConfirmStep extends StatelessWidget {
                       : context.l10n.shareCaptionHint,
                 ),
               ),
+              ?extras,
               const SizedBox(height: WeftSpace.sm),
               for (final chat in targets)
                 _ConfirmTargetTile(
@@ -1086,6 +1406,331 @@ class _SharedFileStrip extends StatelessWidget {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// The saved lists, above the chats: a tap ticks a list's people.
+class _SavedListsStrip extends StatelessWidget {
+  const _SavedListsStrip({
+    required this.lists,
+    required this.enabled,
+    required this.onPick,
+    required this.onManage,
+  });
+
+  final List<BroadcastList> lists;
+  final bool enabled;
+  final ValueChanged<BroadcastList> onPick;
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: WeftSpace.xl),
+        children: [
+          for (final list in lists)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
+              child: ActionChip(
+                avatar: BroadcastListBadge(list: list, size: 24),
+                label: Text(list.name),
+                tooltip: l10n.broadcastListMemberCount(list.members.length),
+                onPressed: enabled && list.members.isNotEmpty
+                    ? () => onPick(list)
+                    : null,
+              ),
+            ),
+          ActionChip(
+            avatar: Icon(
+              lists.isEmpty ? Icons.add_rounded : Icons.tune_rounded,
+              size: 18,
+            ),
+            label: Text(
+              lists.isEmpty ? l10n.broadcastListNew : l10n.broadcastListsManage,
+            ),
+            onPressed: onManage,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Under the message to several chats: files, `{name}`, a preview of how it
+/// reads, and a word about long lists.
+class _ComposeExtras extends StatelessWidget {
+  const _ComposeExtras({
+    required this.caption,
+    required this.targets,
+    required this.files,
+    required this.enabled,
+    required this.canAttach,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final TextEditingController caption;
+  final List<Chat> targets;
+  final List<AttachmentSource> files;
+  final bool enabled;
+  final bool Function(AttachmentPickSource source) canAttach;
+  final ValueChanged<AttachmentPickSource> onAdd;
+  final ValueChanged<AttachmentSource> onRemove;
+
+  /// Puts `{name}` where the cursor is, or at the end.
+  void _insertName() {
+    final value = caption.value;
+    final selection = value.selection.isValid
+        ? value.selection
+        : TextSelection.collapsed(offset: value.text.length);
+    caption.value = TextEditingValue(
+      text: value.text.replaceRange(
+        selection.start,
+        selection.end,
+        kBroadcastNameToken,
+      ),
+      selection: TextSelection.collapsed(
+        offset: selection.start + kBroadcastNameToken.length,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final text = caption.text.trim();
+    final personal = text.contains(kBroadcastNameToken);
+    final muted = context.text.bodySmall?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: WeftSpace.xs),
+        Wrap(
+          spacing: WeftSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ActionChip(
+              avatar: const Icon(Icons.badge_outlined, size: 18),
+              label: Text(l10n.broadcastInsertName),
+              tooltip: l10n.broadcastNameHelp(kBroadcastNameToken),
+              onPressed: enabled ? _insertName : null,
+            ),
+            if (canAttach(AttachmentPickSource.media))
+              IconButton(
+                tooltip: l10n.attachSourceMedia,
+                icon: const Icon(Icons.photo_library_outlined),
+                onPressed: enabled
+                    ? () => onAdd(AttachmentPickSource.media)
+                    : null,
+              ),
+            if (canAttach(AttachmentPickSource.files))
+              IconButton(
+                tooltip: l10n.attachSourceFiles,
+                icon: const Icon(Icons.attach_file_rounded),
+                onPressed: enabled
+                    ? () => onAdd(AttachmentPickSource.files)
+                    : null,
+              ),
+          ],
+        ),
+        if (files.isNotEmpty)
+          Wrap(
+            spacing: WeftSpace.xs,
+            runSpacing: WeftSpace.xs,
+            children: [
+              for (final file in files)
+                InputChip(
+                  avatar: const Icon(
+                    Icons.insert_drive_file_outlined,
+                    size: 18,
+                  ),
+                  label: Text(file.basename, overflow: TextOverflow.ellipsis),
+                  deleteButtonTooltipMessage: l10n.attachmentPreviewRemove(
+                    file.basename,
+                  ),
+                  onDeleted: enabled ? () => onRemove(file) : null,
+                ),
+            ],
+          ),
+        if (personal && targets.isNotEmpty) ...[
+          const SizedBox(height: WeftSpace.sm),
+          Text(l10n.broadcastPreviewTitle, style: context.text.labelMedium),
+          for (final chat in targets.take(2))
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(top: WeftSpace.xs),
+              padding: const EdgeInsets.all(WeftSpace.sm),
+              decoration: BoxDecoration(
+                color: context.colors.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(WeftSpace.sm),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    chat.title,
+                    style: context.text.labelSmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(personalise(text, chat.title)),
+                ],
+              ),
+            ),
+        ],
+        if (targets.length > kBroadcastWarnAbove)
+          Padding(
+            padding: const EdgeInsets.only(top: WeftSpace.sm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: context.colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: WeftSpace.xs),
+                Expanded(
+                  child: Text(
+                    l10n.broadcastWarnMany(targets.length),
+                    style: muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Who a message to several chats has reached so far, each a tap from their
+/// chat, and a retry beside those it has not.
+class _BroadcastProgress extends ConsumerWidget {
+  const _BroadcastProgress({
+    required this.run,
+    required this.controller,
+    required this.onRetry,
+    required this.onOpen,
+  });
+
+  final BroadcastRun run;
+  final ScrollController controller;
+  final ValueChanged<int> onRetry;
+  final ValueChanged<Chat> onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final headers = ref.watch(mediaHeadersProvider);
+    return ListView.builder(
+      controller: controller,
+      itemCount: run.recipients.length,
+      itemBuilder: (context, i) {
+        final chat = run.recipients[i].chat;
+        final state = run.states[i];
+        final failed = state == BroadcastState.failed;
+        final status = switch (state) {
+          BroadcastState.waiting => l10n.broadcastStateWaiting,
+          BroadcastState.sending => l10n.broadcastStateSending,
+          BroadcastState.sent => l10n.broadcastStateSent,
+          BroadcastState.failed => [
+            l10n.broadcastStateFailed,
+            ...run.problems[i],
+          ].join(' · '),
+        };
+        return ListTile(
+          leading: WeftAvatar(
+            label: chat.title,
+            imageUrl: chat.avatarUrl,
+            imageHeaders: headers,
+            networks: chat.networks,
+            size: 40,
+          ),
+          title: Text(chat.title),
+          subtitle: Text(
+            status,
+            style: failed
+                ? context.text.bodySmall?.copyWith(color: context.colors.error)
+                : null,
+          ),
+          trailing: switch (state) {
+            BroadcastState.sending => const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            BroadcastState.sent => Icon(
+              Icons.check_circle_rounded,
+              color: context.colors.primary,
+            ),
+            BroadcastState.failed => IconButton(
+              tooltip: l10n.broadcastRetryOne(chat.title),
+              icon: const Icon(Icons.refresh_rounded),
+              onPressed: run.running ? null : () => onRetry(i),
+            ),
+            BroadcastState.waiting => null,
+          },
+          onTap: () => onOpen(chat),
+        );
+      },
+    );
+  }
+}
+
+/// "Retry failed" and "Done".
+class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({
+    required this.failed,
+    required this.running,
+    required this.onRetryFailed,
+    required this.onDone,
+  });
+
+  final int failed;
+  final bool running;
+  final VoidCallback onRetryFailed;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        WeftSpace.lg,
+        WeftSpace.sm,
+        WeftSpace.lg,
+        WeftSpace.md,
+      ),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.palette.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            if (failed > 0 && !running)
+              TextButton.icon(
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(l10n.broadcastRetryFailed(failed)),
+                onPressed: onRetryFailed,
+              ),
+            const Spacer(),
+            FilledButton(
+              onPressed: onDone,
+              // Closing while it runs does not stop it; the record says
+              // where it got to.
+              child: Text(running ? l10n.commonHide : l10n.commonDone),
+            ),
+          ],
         ),
       ),
     );
