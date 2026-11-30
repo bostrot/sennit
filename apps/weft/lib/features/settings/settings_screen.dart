@@ -13,6 +13,7 @@ import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
 import '../../app/localisation.dart';
 import '../auth/walkthrough_screen.dart';
+import '../contact/block_flow.dart';
 import '../../app/providers.dart';
 import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
 import '../../app/session_providers.dart';
@@ -43,6 +44,7 @@ import 'mcp_screen.dart';
 import 'notifications_screen.dart';
 import 'pro_screen.dart';
 import 'security_screen.dart';
+import 'blocked_people_screen.dart';
 import 'sennit_web_screen.dart';
 import 'settings_search.dart';
 import 'shortcuts_sheet.dart';
@@ -322,6 +324,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         (
           title: l10n.settingsSectionPrivacyAndSecurity,
           rows: [
+            if (ref.watch(personBlockerProvider) != null)
+              tile(
+                icon: Icons.block_rounded,
+                title: l10n.blockedPeopleTitle,
+                subtitle: l10n.blockedPeopleSubtitle,
+                onTap: () => push(const BlockedPeopleScreen()),
+              ),
             row(
               const _ReadReceiptsToggle(),
               l10n.settingsReadReceiptsTitle,

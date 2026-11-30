@@ -53,7 +53,8 @@
     "stickersPackName": "'Name' is German; same as devicesNameField.",
     "threadInChat": "'in' is the same word in German; only the placeholder follows.",
     "threadOpen": "Sennit's German keeps 'Thread', as every German messenger does.",
-    "threadTitle": "Same word as threadOpen."
+    "threadTitle": "Same word as threadOpen.",
+    "blockReportReasonSpam": "'Spam' is the German word; mail apps and Matrix clients say 'Spam'."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -66,7 +67,8 @@
     "settingsSectionChats": "Spanish messengers say 'Chats'.",
     "settingsStickersTitle": "Same word as messageKindSticker.",
     "stickersCount": "Same word as messageKindSticker; the plural is the Spanish one too.",
-    "verifyNoItIsNot": "'No' is the Spanish answer."
+    "verifyNoItIsNot": "'No' is the Spanish answer.",
+    "blockReportReasonSpam": "'Spam' is standard Spanish (RAE lists 'espam', which nobody uses in apps)."
   },
   "fr": {
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
@@ -104,7 +106,8 @@
     "settingsStickersTitle": "Same word as messageKindSticker.",
     "smsSegmentCount": "'messages' is French, and pluralises the same way.",
     "snapshotRedactedRowTitle": "'Conversation' is French.",
-    "stickersCount": "Same word as messageKindSticker; the plural is the French one too."
+    "stickersCount": "Same word as messageKindSticker; the plural is the French one too.",
+    "blockReportReasonSpam": "'Spam' is what French apps and Matrix clients say; 'pourriel' reads as Québec-only."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
@@ -114,7 +117,8 @@
     "contactLinks": "Brazilian messengers say 'Links'; 'Ligações' are phone calls.",
     "endpointsTitle": "Brazilian technical writing keeps 'endpoint'; the rest of this screen does too.",
     "linkPreviewSemanticsRole": "Brazilian Portuguese says 'link'; 'ligação' is a phone call.",
-    "richSpoiler": "Brazilian messengers say 'Spoiler'."
+    "richSpoiler": "Brazilian messengers say 'Spoiler'.",
+    "blockReportReasonSpam": "'Spam' is the Portuguese word used by every mail and chat app."
   },
   "zh": {},
   "ar": {},

@@ -13,6 +13,7 @@ export 'package:matrix/matrix.dart' show LoginFlow, OidcLoginSession;
 
 export 'src/account_deactivation.dart';
 export 'src/api_session.dart';
+export 'src/blocking.dart';
 export 'src/bridge_discovery.dart';
 export 'src/call_signalling.dart';
 export 'src/database.dart';

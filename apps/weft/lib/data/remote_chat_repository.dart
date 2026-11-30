@@ -9,6 +9,7 @@ import 'package:weft_remote/weft_remote.dart';
 
 import '../services/remote/remote_protocol.dart';
 import 'chat_repository.dart';
+import 'person_blocker.dart';
 import 'send_queue_source.dart';
 
 /// Sennit Web's data: the phone's [ChatRepository], seen through a link.
@@ -17,7 +18,8 @@ import 'send_queue_source.dart';
 /// phone's pushed state (see `RemoteChatHost`), and forwards every action as a
 /// call. Nothing here talks to Matrix: the session, its keys and the homeserver
 /// stay on the phone, and the browser only ever sees what the phone shows.
-class RemoteChatRepository implements ChatRepository, SendQueueSource {
+class RemoteChatRepository
+    implements ChatRepository, SendQueueSource, PersonBlocker {
   RemoteChatRepository(RemoteLink link) {
     _peer = RpcPeer(link, onEvent: _onEvent);
   }
@@ -41,6 +43,8 @@ class RemoteChatRepository implements ChatRepository, SendQueueSource {
   Map<String, SendFailure> _failures = const {};
   final _failuresController =
       StreamController<Map<String, SendFailure>>.broadcast();
+  List<BlockedPerson> _blocked = const [];
+  final _blockedController = StreamController<List<BlockedPerson>>.broadcast();
 
   /// The phone's preferences as they change; null removes. The first event
   /// after [connect] carries all of them.
@@ -73,6 +77,7 @@ class RemoteChatRepository implements ChatRepository, SendQueueSource {
     await _chatsController.close();
     await _settingsController.close();
     await _failuresController.close();
+    await _blockedController.close();
   }
 
   /// A picture the phone fetches with its homeserver credentials.
@@ -145,6 +150,13 @@ class RemoteChatRepository implements ChatRepository, SendQueueSource {
           key! as String: ?SendFailure.fromName(value as String?),
       };
       if (!_failuresController.isClosed) _failuresController.add(_failures);
+    }
+    if (frame['blocked'] case final List<Object?> blocked) {
+      _blocked = [
+        for (final person in blocked)
+          BlockedPerson.fromJson((person! as Map).cast<String, Object?>()),
+      ];
+      if (!_blockedController.isClosed) _blockedController.add(_blocked);
     }
     if (frame['identity'] case final Map<Object?, Object?> identity) {
       _graph = IdentityGraph(
@@ -583,6 +595,38 @@ class RemoteChatRepository implements ChatRepository, SendQueueSource {
     });
     return name is String ? ChatRequestState.values.byName(name) : null;
   }
+
+  // ------------------------------------------------------------- blocking
+
+  @override
+  List<BlockedPerson> get blocked => _blocked;
+
+  @override
+  Stream<List<BlockedPerson>> watchBlocked() async* {
+    yield _blocked;
+    yield* _blockedController.stream;
+  }
+
+  @override
+  Future<BlockTarget?> blockTarget(String chatId) async {
+    final json = await _call(RemoteMethods.blockTarget, {'chat': chatId});
+    return json is Map ? BlockTarget.fromJson(json.cast()) : null;
+  }
+
+  @override
+  Future<BlockOutcome> block(BlockTarget target, BlockOptions options) async {
+    final json = await _call(RemoteMethods.block, {
+      'target': target.toJson(),
+      'options': options.toJson(),
+    });
+    return json is Map
+        ? BlockOutcome.fromJson(json.cast())
+        : const BlockOutcome();
+  }
+
+  @override
+  Future<bool> unblock(String userId) async =>
+      await _call(RemoteMethods.unblock, {'user': userId}) != false;
 
   // ---------------------------------------------------------- attachments
 

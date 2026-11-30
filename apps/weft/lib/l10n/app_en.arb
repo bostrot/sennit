@@ -12390,5 +12390,242 @@
   "updatesMacMoveHint": "Downloaded and verified. Quit Sennit, then drag the new Sennit from the Finder window into Applications, replacing the old one.",
   "@updatesMacMoveHint": {
     "description": "Mac: after the update downloaded and verified, Finder shows the new app; the user drags it into the Applications folder. Use the Finder's name for Applications in your language."
+  },
+  "blockAction": "Block",
+  "@blockAction": {
+    "description": "Verb on a button or menu item that blocks a person: the chat's overflow menu, the inbox's right-click menu, the chat preview's footer and the block confirmation dialog. Short.",
+    "maxLength": 24
+  },
+  "blockDialogTitle": "Block {name}?",
+  "@blockDialogTitle": {
+    "description": "Title of the dialog confirming that a person is to be blocked.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's name as the inbox shows it. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
+  "blockDialogBody": "You won’t get their messages or invites any more, on any of your devices. They aren’t told.",
+  "@blockDialogBody": {
+    "description": "Body of the block dialog: what blocking does. The blocked person is not notified."
+  },
+  "blockDialogAccounts": "This blocks all their accounts:",
+  "@blockDialogAccounts": {
+    "description": "In the block dialog for a merged contact: heads the list of the person's accounts on several networks, all of which are blocked."
+  },
+  "blockDialogHiddenOnly": "On {networks} they’re only hidden in Sennit. The bridge can’t block there.",
+  "@blockDialogHiddenOnly": {
+    "description": "In the block dialog: on these bridged networks the bridge cannot block the person on the network itself, so they are only hidden inside Sennit. 'Bridge' as elsewhere in the app.",
+    "placeholders": {
+      "networks": {
+        "type": "String",
+        "description": "One network name or several joined with commas, e.g. 'WhatsApp, Signal'. Product names, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "blockDialogLeave": "Also leave this chat",
+  "@blockDialogLeave": {
+    "description": "Checkbox in the block dialog: also leave the conversation with the person.",
+    "maxLength": 40
+  },
+  "blockDialogOnNetwork": "Also block on {networks}",
+  "@blockDialogOnNetwork": {
+    "description": "Checkbox in the block dialog: also block the person on the network itself (through the bridge), not only in Sennit.",
+    "placeholders": {
+      "networks": {
+        "type": "String",
+        "description": "One network name or several joined with commas, e.g. 'WhatsApp, Signal'. Product names, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "blockDialogOnNetworkSubtitle": "Your account there blocks them too",
+  "@blockDialogOnNetworkSubtitle": {
+    "description": "Under the 'Also block on WhatsApp' checkbox: the user's own account on that network blocks the person too."
+  },
+  "blockDialogReport": "Report as spam or abuse",
+  "@blockDialogReport": {
+    "description": "Checkbox in the block dialog: also report the person to the homeserver's admins.",
+    "maxLength": 40
+  },
+  "blockDialogReportSubtitle": "Sends their latest message to your server’s admins",
+  "@blockDialogReportSubtitle": {
+    "description": "Under the report checkbox: what a report sends, and to whom — the admins of the user's Matrix server."
+  },
+  "blockDialogReportReason": "Reason",
+  "@blockDialogReportReason": {
+    "description": "Label of the drop-down choosing why a person is reported.",
+    "maxLength": 24
+  },
+  "blockReportReasonSpam": "Spam",
+  "@blockReportReasonSpam": {
+    "description": "Report reason: unwanted bulk or advertising messages.",
+    "maxLength": 32
+  },
+  "blockReportReasonScam": "Scam or fraud",
+  "@blockReportReasonScam": {
+    "description": "Report reason: an attempt to cheat the user out of money or data.",
+    "maxLength": 32
+  },
+  "blockReportReasonHarassment": "Harassment or abuse",
+  "@blockReportReasonHarassment": {
+    "description": "Report reason: insults, threats, harassment.",
+    "maxLength": 32
+  },
+  "blockReportReasonInappropriate": "Inappropriate content",
+  "@blockReportReasonInappropriate": {
+    "description": "Report reason: offensive or explicit content.",
+    "maxLength": 32
+  },
+  "blockDone": "{name} is blocked",
+  "@blockDone": {
+    "description": "Snack bar after a person was blocked.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's name as the inbox shows it. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
+  "blockDoneOnNetwork": "{name} is blocked, also on {networks}",
+  "@blockDoneOnNetwork": {
+    "description": "Snack bar after a person was blocked in Sennit and, through the bridge, on the network too.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's name as the inbox shows it. Never translated.",
+        "example": "Anna"
+      },
+      "networks": {
+        "type": "String",
+        "description": "One network name or several joined with commas, e.g. 'WhatsApp, Signal'. Product names, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "blockNetworkRefused": "{networks} didn’t confirm the block. They’re hidden in Sennit.",
+  "@blockNetworkRefused": {
+    "description": "Snack bar: the bridge did not confirm blocking the person on the network; the person is still hidden inside Sennit.",
+    "placeholders": {
+      "networks": {
+        "type": "String",
+        "description": "One network name or several joined with commas, e.g. 'WhatsApp, Signal'. Product names, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "blockReportFailed": "The report couldn’t be sent",
+  "@blockReportFailed": {
+    "description": "Snack bar: the report to the server admins could not be sent; the block itself worked."
+  },
+  "blockFailed": "Couldn’t block. Check your connection and try again.",
+  "@blockFailed": {
+    "description": "Snack bar: blocking failed, usually because the server could not be reached."
+  },
+  "blockedMessage": "Message from blocked user",
+  "@blockedMessage": {
+    "description": "Shown in a group chat in place of a message from someone the user blocked; tapping shows it."
+  },
+  "blockedMessageShow": "Tap to show",
+  "@blockedMessageShow": {
+    "description": "Next to 'Message from blocked user': tapping shows the hidden message.",
+    "maxLength": 24
+  },
+  "blockedPeopleTitle": "Blocked people",
+  "@blockedPeopleTitle": {
+    "description": "Title of the settings row and screen listing everyone the user blocked, under Privacy & security.",
+    "maxLength": 32
+  },
+  "blockedPeopleSubtitle": "No messages or invites from them",
+  "@blockedPeopleSubtitle": {
+    "description": "Subtitle of the 'Blocked people' settings row."
+  },
+  "blockedPeopleEmpty": "Nobody is blocked",
+  "@blockedPeopleEmpty": {
+    "description": "Blocked people screen with nobody on the list."
+  },
+  "blockedPeopleEmptyHint": "Block someone from their chat menu, their profile or by long-pressing their chat in the inbox.",
+  "@blockedPeopleEmptyHint": {
+    "description": "Under 'Nobody is blocked': where blocking is done."
+  },
+  "blockedPeopleAlsoOnNetwork": "{network} · also blocked there",
+  "@blockedPeopleAlsoOnNetwork": {
+    "description": "Under a blocked person's name: their network, and that they are blocked on that network too, not only in Sennit.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A network name such as WhatsApp. Product name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "unblockAction": "Unblock",
+  "@unblockAction": {
+    "description": "Button on a blocked person's row and in the unblock dialog.",
+    "maxLength": 24
+  },
+  "unblockDialogTitle": "Unblock {name}?",
+  "@unblockDialogTitle": {
+    "description": "Title of the dialog confirming that a person is unblocked.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's name as the inbox shows it. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
+  "unblockDialogBody": "You’ll get their messages and invites again. Anything they sent while blocked won’t arrive.",
+  "@unblockDialogBody": {
+    "description": "Body of the unblock dialog. Messages sent during the block were dropped by the server and will not arrive."
+  },
+  "unblockDialogAlsoNetwork": "This also unblocks them on {network}.",
+  "@unblockDialogAlsoNetwork": {
+    "description": "In the unblock dialog, for a person who was also blocked on the network through the bridge.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A network name such as WhatsApp. Product name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "unblockDone": "{name} is unblocked",
+  "@unblockDone": {
+    "description": "Snack bar after a person was unblocked.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's name as the inbox shows it. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
+  "unblockNetworkLeft": "Still blocked on {network}. Unblock them in the {network} app.",
+  "@unblockNetworkLeft": {
+    "description": "Snack bar: unblocked in Sennit, but the block on the network could not be undone from here (the chat was left); the user must unblock in that network's own app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A network name such as WhatsApp. Product name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "unblockFailed": "Couldn’t unblock. Check your connection and try again.",
+  "@unblockFailed": {
+    "description": "Snack bar: unblocking failed, usually because the server could not be reached."
+  },
+  "contactGroupPrivacySubtitle": "Block, report",
+  "@contactGroupPrivacySubtitle": {
+    "description": "Subtitle of the folded 'Privacy & security' group on a contact's profile, naming what is inside it."
+  },
+  "contactBlockSubtitle": "No messages or invites from them, on any network",
+  "@contactBlockSubtitle": {
+    "description": "Subtitle of the Block row on a contact's profile."
   }
 }

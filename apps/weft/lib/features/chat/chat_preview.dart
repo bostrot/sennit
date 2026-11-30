@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
+import '../../app/providers.dart';
+import '../contact/block_flow.dart';
 
 import 'chat_view.dart';
 
@@ -143,7 +147,7 @@ class _PreviewCard extends StatelessWidget {
                   preview: true,
                 ),
               ),
-              const _PreviewFooter(),
+              _PreviewFooter(chatId: chatId),
             ],
           ),
         ),
@@ -157,11 +161,26 @@ class _PreviewCard extends StatelessWidget {
 /// Without it a preview is indistinguishable from the conversation itself, and
 /// the whole reason to use one is a promise about what it did *not* do — a
 /// promise the user cannot verify by looking at the messages.
-class _PreviewFooter extends StatelessWidget {
-  const _PreviewFooter();
+///
+/// Also where a hold on an inbox row offers Block: a stranger's message is
+/// exactly what someone previews without opening, and blocking them should
+/// not first cost the read receipt that opening would send.
+class _PreviewFooter extends ConsumerWidget {
+  const _PreviewFooter({required this.chatId});
+
+  final String chatId;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final blockable = ref.watch(
+      chatsProvider.select((chats) {
+        final chat = (chats.value ?? const <Chat>[])
+            .where((c) => c.id == chatId)
+            .firstOrNull;
+        return chat != null && chatCanBeBlocked(chat);
+      }),
+    );
+    final canBlock = blockable && ref.watch(personBlockerProvider) != null;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -194,6 +213,20 @@ class _PreviewFooter extends StatelessWidget {
             ),
           ),
           const SizedBox(width: WeftSpace.md),
+          if (canBlock)
+            TextButton(
+              key: const ValueKey('preview-block'),
+              style: TextButton.styleFrom(
+                foregroundColor: context.colors.error,
+              ),
+              onPressed: () async {
+                final navigator = Navigator.of(context);
+                if (await confirmAndBlock(context, ref, chatId)) {
+                  navigator.pop();
+                }
+              },
+              child: Text(context.l10n.blockAction),
+            ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
             child: Text(context.l10n.commonOpen),
