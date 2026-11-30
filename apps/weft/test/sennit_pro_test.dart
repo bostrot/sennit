@@ -1012,7 +1012,6 @@ void main() {
     testWidgets('a direct build sells Sennit AI through the web checkout', (
       tester,
     ) async {
-      var activate = 402;
       await pump(
         tester,
         const ProScreen(),
@@ -1020,11 +1019,7 @@ void main() {
         sennitAi: true,
         gateway: SennitAiGateway(
           baseUrl: Uri.parse('https://ai.example/v1'),
-          httpClient: MockClient(
-            (_) async => activate == 200
-                ? http.Response('{"key": "sk-web"}', 200)
-                : http.Response('', activate),
-          ),
+          httpClient: MockClient((_) async => http.Response('', 402)),
         ),
       );
       final ai = find.byKey(const ValueKey('sennit-ai-card'));
