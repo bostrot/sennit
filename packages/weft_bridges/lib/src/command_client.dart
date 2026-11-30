@@ -86,6 +86,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
   static const errorNoPermission = 'CHAT.SENNIT.NO_PERMISSION';
   static const errorNotFound = 'CHAT.SENNIT.LOGIN_NOT_FOUND';
   static const errorNeedsBrowser = 'CHAT.SENNIT.NEEDS_BROWSER';
+  static const errorOngoing = 'CHAT.SENNIT.ONGOING_LOGIN';
 
   final List<BotMessage> _queue = [];
   Completer<void>? _arrived;
@@ -228,6 +229,14 @@ class BridgeCommandClient implements BridgeLoginBackend {
     await _command('login $_listFlowsProbe');
     var reply = await _nextText(replyTimeout);
     if (reply == null) throw _noAnswer();
+    // A login left open in this chat — the app closed mid-way, or another
+    // device started one — refuses every new `login` until it is cancelled.
+    if (_ongoing.hasMatch(reply.body)) {
+      await cancelLogin(_processId);
+      await _command('login $_listFlowsProbe');
+      reply = await _nextText(replyTimeout);
+      if (reply == null) throw _noAnswer();
+    }
     if (_tooManyLogins.hasMatch(reply.body) && existing != null) {
       await _command('relogin $existing $_listFlowsProbe');
       reply = await _nextText(replyTimeout);
@@ -271,10 +280,19 @@ class BridgeCommandClient implements BridgeLoginBackend {
       return _readStep();
     }
 
-    await _command(
-      reloginId == null ? 'login $flowId' : 'relogin $reloginId $flowId',
-    );
-    return _readStep();
+    final command = reloginId == null
+        ? 'login $flowId'
+        : 'relogin $reloginId $flowId';
+    await _command(command);
+    try {
+      return await _readStep();
+    } on BridgeException catch (e) {
+      if (e.errorCode != errorOngoing) rethrow;
+      // An earlier login still open in this chat: this attempt replaces it.
+      await cancelLogin(_processId);
+      await _command(command);
+      return _readStep();
+    }
   }
 
   @override
@@ -561,6 +579,9 @@ class BridgeCommandClient implements BridgeLoginBackend {
     if (_alreadyLoggedIn.hasMatch(text)) {
       throw BridgeException(text, errorCode: errorAlreadyLoggedIn);
     }
+    if (_ongoing.hasMatch(text)) {
+      throw BridgeException(text, errorCode: errorOngoing);
+    }
     if (_tooManyLogins.hasMatch(text)) {
       throw BridgeException(text, errorCode: errorTooManyLogins);
     }
@@ -714,6 +735,14 @@ class BridgeCommandClient implements BridgeLoginBackend {
     r"You're already logged in|You are already logged in",
     caseSensitive: false,
   );
+
+  /// bridgev2's refusal while a login (or another multi-step command) is
+  /// still waiting in this chat: "You already have an ongoing login. You can
+  /// use `cancel` to cancel it."
+  static final _ongoing = RegExp(
+    r'^You already have an ongoing ',
+    caseSensitive: false,
+  );
   static final _tooManyLogins = RegExp(
     'reached the maximum number of logins',
     caseSensitive: false,
@@ -733,6 +762,17 @@ class BridgeCommandClient implements BridgeLoginBackend {
 
   @override
   void dispose() {
+    // A cancel sent as the sheet closed still has to reach the bot, or the
+    // next attempt finds the login it meant to end.
+    final cancelling = _cancelling;
+    if (cancelling != null) {
+      unawaited(cancelling.whenComplete(_close));
+    } else {
+      _close();
+    }
+  }
+
+  void _close() {
     unawaited(_subscription?.cancel());
     _subscription = null;
     final arrived = _arrived;
