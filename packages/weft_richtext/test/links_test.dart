@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 /// Parses [html] the way a bubble does, so extraction is tested against the
@@ -428,7 +429,7 @@ void main() {
       'og:title': title,
     };
 
-    test('reads a com.beeper.linkpreviews entry', () {
+    test('reads a bridge link-previews entry', () {
       final preview = LinkPreview.fromEmbedded({
         'matched_url': 'https://example.org/a',
         'og:title': 'A',
@@ -446,7 +447,7 @@ void main() {
         'matched_url': 'https://example.org/a',
         'og:title': 'A',
         'og:image': 'mxc://bridge.example/ciphertext',
-        'beeper:image:encryption': {'url': 'mxc://bridge.example/ciphertext'},
+        bridgeImageEncryptionKey: {'url': 'mxc://bridge.example/ciphertext'},
       });
       expect(preview?.title, 'A');
       expect(preview?.imageUrl, isNull);

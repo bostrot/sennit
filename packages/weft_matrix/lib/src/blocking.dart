@@ -14,11 +14,11 @@ const String kBlockedRecordsType = 'com.bostrot.weft.blocked';
 
 /// The event a mautrix bridge (bridgev2) acts on to block or unblock the
 /// other side of a DM on the network itself: `{"block": true}`. Answered with
-/// a `com.beeper.message_send_status` like any other event the bridge carries.
-const String kBlockUserEventType = 'com.beeper.block_user';
+/// a [bridgeSendStatusType] like any other event the bridge carries.
+const String kBlockUserEventType = bridgeBlockUserType;
 
 /// Whether a bridge's room features say it can block the DM's other side on
-/// the network: `block_user: true` in `com.beeper.room_features`.
+/// the network: `block_user: true` in [bridgeRoomFeaturesType].
 ///
 /// Today that is WhatsApp, Signal, Telegram and Meta's Instagram and
 /// Messenger bridges — but read per room, never assumed from the network,

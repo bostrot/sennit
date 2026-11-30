@@ -478,7 +478,7 @@ WeftMessage? mapEvent(
 
 /// The link previews the sender attached, or null when they attached none.
 ///
-/// `com.beeper.linkpreviews` is what the mautrix bridges write — WhatsApp,
+/// [bridgeLinkPreviewsKey] is what the mautrix bridges write — WhatsApp,
 /// Signal and Telegram all carry the preview the remote app showed — and
 /// `m.url_previews` is MSC4095's name for the same list. Either is read as-is;
 /// cleaning happens in `embeddedLinkPreview`, which is where the rest of the
@@ -489,7 +489,7 @@ WeftMessage? mapEvent(
 List<Map<String, Object?>>? bridgedLinkPreviewsOf(
   Map<String, Object?> content,
 ) {
-  final raw = content[_beeperLinkPreviews] ?? content[_urlPreviews];
+  final raw = content[bridgeLinkPreviewsKey] ?? content[_urlPreviews];
   if (raw is! List) return null;
   return [
     for (final entry in raw)
@@ -497,7 +497,6 @@ List<Map<String, Object?>>? bridgedLinkPreviewsOf(
   ];
 }
 
-const String _beeperLinkPreviews = 'com.beeper.linkpreviews';
 const String _urlPreviews = 'm.url_previews';
 
 /// The sender's HTML body, when they sent one in the format Matrix defines.
@@ -556,11 +555,11 @@ String? threadRootEventId(Map<String, Object?> content) {
 /// Telegram forum topics have real names — "Bugs", "Off-topic" — and there is no
 /// spec key for one: a Matrix thread has no name at all, only the message it
 /// hangs off. The bridges that relay topics therefore invent a key, and the
-/// spellings differ between mautrix-telegram and the Beeper fork, so both are
+/// spellings differ between mautrix-telegram and a bridge fork, so both are
 /// read. An unknown bridge simply matches nothing and the thread falls back to
 /// its root's own words, which is the Matrix answer.
 const List<String> kThreadNameKeys = [
-  'com.beeper.thread.name',
+  bridgeThreadNameKey,
   'xyz.maubot.telegram.topic_name',
   'fi.mau.telegram.topic_name',
 ];
@@ -577,7 +576,7 @@ String? threadNameFromContent(Map<String, Object?> content) {
       final name = value.trim();
       if (name.isNotEmpty) return name;
     }
-    // Beeper nests it under an object rather than writing a bare string.
+    // The fork nests it under an object rather than writing a bare string.
     if (value is Map) {
       final name = value['name'];
       if (name is String && name.trim().isNotEmpty) return name.trim();
@@ -646,7 +645,7 @@ ReactionEvent? mapReaction(sdk.Event event) {
 /// same picture again has to send the same key.
 String reactionKeyText(Map<String, Object?> content, String key) {
   if (!isImageReactionKey(key)) return key;
-  for (final field in const ['shortcode', 'com.beeper.reaction.shortcode']) {
+  for (final field in const ['shortcode', bridgeReactionShortcodeKey]) {
     final value = content[field];
     if (value is! String) continue;
     final name = value.trim().replaceAll(RegExp(r'^:+|:+$'), '');
@@ -933,7 +932,7 @@ String _fallbackBody(Map<String, Object?> content) {
   if (_hasAttachment(content)) return '';
 
   // Bridged albums: a list of media objects under a vendor key
-  // (`com.beeper.gallery.images` and friends). Named rather than fetched —
+  // (a gallery-images key and friends). Named rather than fetched —
   // per-part download needs upstream SDK support — but "album of 4 photos"
   // beats a sentence about message formats.
   for (final entry in content.entries) {

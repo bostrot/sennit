@@ -3,7 +3,7 @@
 /// They moved because a second consumer appeared that cannot depend on this
 /// package: `weft_design`'s `ChatTile` builds the inbox preview line, and until
 /// it could strip a fallback the conversation list rendered replies as
-/// `> <@signal_1234:beeper.local> …` — the quoted mxid, in the row, where the
+/// `> <@signal_1234:bridge.local> …` — the quoted mxid, in the row, where the
 /// answer should have been. A design system has no business depending on an
 /// HTML parser, and `weft_domain` is the package both already share.
 ///

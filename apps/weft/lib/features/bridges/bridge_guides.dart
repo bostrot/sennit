@@ -185,6 +185,15 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
       'cookie': LoginMethodKind.other,
     },
   ),
+  // LinkedIn's own page signs in past its captchas, e-mailed codes and app
+  // approvals; the password flow knows some of those, not all.
+  ChatNetwork.linkedin: NetworkLoginGuide(
+    order: ['cookies', 'password'],
+    kinds: {
+      'cookies': LoginMethodKind.browser,
+      'password': LoginMethodKind.password,
+    },
+  ),
 };
 
 /// A flow's kind from its id, name and description, for flows no guide names.

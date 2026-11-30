@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 import 'package:weft_bridges/weft_bridges.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 void main() {
   final base = Uri.parse('https://bridge.example.org/_matrix/provision');
@@ -29,7 +30,7 @@ void main() {
         return {
           'network': {
             'displayname': 'WhatsApp',
-            'beeper_bridge_type': 'whatsapp',
+            bridgeProvisioningTypeKey: 'whatsapp',
           },
           'logins': [
             {
