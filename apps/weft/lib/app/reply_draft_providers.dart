@@ -11,8 +11,8 @@ import '../services/ai/auto_reply_writer.dart'
     show AutoReplyDraft, AutoReplyOutcome;
 import '../services/ai/conversation_context.dart';
 import '../services/ai/llm_budget.dart';
-import '../services/ai/quick_messages.dart' show detectChatLanguage;
 import '../services/ai/reply_draft.dart';
+import '../services/ai/reply_prompt.dart' show replyLanguage;
 import '../services/ai/smart_replies.dart';
 import '../services/billing/entitlements.dart';
 import '../services/notifications/reply_suggester.dart' show smartReplyModel;
@@ -125,7 +125,9 @@ class ReplyDraftJob {
   /// `Name: text` lines, oldest first, before the model's budget cuts them.
   final List<String> transcript;
 
-  /// The app's language, for a chat too short to tell its own.
+  /// The app's language. No longer what a draft is written in — that is the
+  /// chat's (`replyLanguage`) — but still sent, so a browser and a phone a
+  /// release apart understand each other.
   final String language;
   final String typed;
   final String? recipient;
@@ -222,7 +224,9 @@ class LocalReplyDrafter implements ReplyDrafter {
       budget: endpoint.budget,
       mode: job.mode,
       transcript: transcript,
-      language: detectChatLanguage(transcript, fallback: job.language),
+      // The chat's language, never the app's: a reply in the app's language
+      // to someone writing in another is the one draft nobody can send.
+      language: replyLanguage(transcript, fallback: ''),
       typed: job.typed,
       recipient: job.recipient,
       groupName: job.groupName,
@@ -279,6 +283,7 @@ class LocalReplyDrafter implements ReplyDrafter {
               : transcript,
           room.transcriptChars,
         ),
+        group: chat?.isGroup,
         memory: chat == null
             ? null
             : _ref.read(aiMemoryForPromptProvider)(chat, const []),

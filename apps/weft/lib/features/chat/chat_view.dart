@@ -53,6 +53,7 @@ import '../../services/ai/llm_budget.dart'
     show AiFeature, kLlmMinTranscriptChars;
 import '../../services/ai/quick_messages.dart';
 import '../../services/ai/reply_draft.dart';
+import '../../services/ai/reply_prompt.dart' show replyLanguage;
 import '../../services/analytics/usage_stats.dart' show AiUsage;
 import '../../services/attachments/attachment_picker.dart';
 import '../../services/billing/entitlements.dart';
@@ -4076,7 +4077,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       budget: endpoint.budget,
       instruction: message.effectivePrompt,
       transcript: transcript,
-      language: detectChatLanguage(
+      language: replyLanguage(
         transcript,
         fallback: Localizations.localeOf(context).languageCode,
       ),
@@ -4188,6 +4189,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       _view.messages,
       maxMessages: kAiContextMessages,
       maxChars: kLlmMinTranscriptChars,
+      placeholders: true,
     );
     unawaited(
       ref
@@ -4283,6 +4285,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         _view.messages,
         maxMessages: kAiContextMessages * 4,
         maxChars: kLlmMinTranscriptChars * 8,
+        placeholders: true,
       ),
       language: Localizations.localeOf(context).languageCode,
       typed: typed,

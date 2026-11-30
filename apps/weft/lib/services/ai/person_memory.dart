@@ -1505,9 +1505,10 @@ String _notesBlock(
   if (people.isEmpty && chat.isEmpty) return '';
 
   return '\n\nWhat the user has noted and what was learned from their chats '
-      '(private; use it for the names to call people, the language, the '
-      'tone — formal or informal, emojis or not — and what matters to them; '
-      'never quote it and never mention that there are notes):\n'
+      '(private; use it for the names to call people, the tone — formal or '
+      'informal, emojis or not — and what matters to them, but never for the '
+      'language: that is the chat\'s; never quote it and never mention that '
+      'there are notes):\n'
       '${[...people, if (chat.isNotEmpty) '$chatHeading$chat'].join('\n\n')}';
 }
 

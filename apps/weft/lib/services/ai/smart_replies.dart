@@ -8,6 +8,7 @@ import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'on_device/on_device_models.dart' show isOnDeviceLlm;
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
+import 'reply_prompt.dart';
 
 /// Asks the configured LLM for one or two short answers to a conversation.
 ///
@@ -28,6 +29,7 @@ Future<List<String>> suggestSmartReplies({
   String? apiKey,
   required String chatTitle,
   required List<String> transcript,
+  bool? group,
   String? calendar,
   AiMemory? memory,
   LlmBudget? budget,
@@ -40,6 +42,18 @@ Future<List<String>> suggestSmartReplies({
   }
   final limits = budget ?? LlmBudget.resolve(base);
   final url = Uri.parse('$base/chat/completions');
+  final prompt = smartReplyRequest(
+    transcript: transcript,
+    group: group,
+    calendar: calendar,
+    memory: memoryPromptBlock(
+      memory,
+      baseUrl: base,
+      budget: limits,
+      feature: AiFeature.smartReplies,
+    ),
+    maxChars: limits.forFeature(AiFeature.smartReplies).transcriptChars,
+  );
   final owned = client == null;
   final httpClient = client ?? llmHttpClient();
   try {
@@ -51,45 +65,8 @@ Future<List<String>> suggestSmartReplies({
         if (apiKey != null && apiKey.isNotEmpty)
           'Authorization': 'Bearer $apiKey',
       },
-      body: {
-        'model': model,
-        'temperature': 0.7,
-        'messages': [
-          {
-            'role': 'system',
-            'content':
-                'You write short chat replies the user could send. '
-                'Output ONLY a JSON object with a "replies" list of one '
-                'or two strings — no analysis, no commentary, no '
-                'markdown. Each reply is at most eight words, makes sense '
-                'on its own, and is in the same language as the '
-                'conversation.'
-                '${calendarPromptBlock(calendar)}'
-                '${memoryPromptBlock(memory, baseUrl: base, budget: limits, feature: AiFeature.smartReplies)}',
-          },
-          // One worked example pins the format better than any amount
-          // of instruction — and gives the template no placeholder text
-          // to parrot back, which is how "…" became a chip.
-          {
-            'role': 'user',
-            'content':
-                'Conversation (newest message last):\n'
-                'Anna: Kommst du morgen mit?\n\nJSON:',
-          },
-          {
-            'role': 'assistant',
-            'content':
-                '{"replies": ["Ja, gerne!", "Ich sage dir heute Abend '
-                'Bescheid."]}',
-          },
-          {
-            'role': 'user',
-            'content':
-                'Conversation (newest message last):\n'
-                '${transcript.join('\n')}\n\nJSON:',
-          },
-        ],
-      },
+      body: {'model': model, 'temperature': 0.7, 'messages': prompt.messages},
+      plainMessages: prompt.plain,
       // No retry after a cut-off answer: the time is better spent on the
       // next message's chips. The token budget stays a thinking model's in
       // case the server ignores the switch; one that heeds it stops at the
@@ -124,6 +101,42 @@ Future<List<String>> suggestSmartReplies({
   } finally {
     if (owned) httpClient.close();
   }
+}
+
+/// The chat completion messages for the reply chips: the chat as turns
+/// through [replyPrompt], the answer the user's next turn — as JSON.
+///
+/// No worked example any more: as a turn it would read as part of the chat,
+/// and the one there was, in German, pulled small models into German on
+/// every chat. [group] is null when the caller does not know; [replyPrompt]
+/// then counts the speakers.
+ReplyPrompt smartReplyRequest({
+  required List<String> transcript,
+  bool? group,
+  String? calendar,
+  String memory = '',
+  int? maxChars,
+}) {
+  final language = replyLanguage(transcript, fallback: '');
+  return replyPrompt(
+    system:
+        'You suggest short replies the user could send next in this chat. '
+        'The other person\'s messages are the user turns; the user\'s own '
+        'messages are your turns. Write as the user, never as an assistant. '
+        'Output ONLY a JSON object with a "replies" list of one or two '
+        'strings — no analysis, no commentary, '
+        'no markdown. Each reply is at most eight words and makes sense on '
+        'its own.'
+        '${calendarPromptBlock(calendar)}'
+        '$memory\n\n'
+        '${replyLanguageRule(language)}',
+    transcript: transcript,
+    group: group,
+    maxChars: maxChars,
+    reminder:
+        "suggest the user's replies now, ${replyLanguagePhrase(language)}, as "
+        'the JSON object.',
+  );
 }
 
 /// How long the chips for one message may take at [baseUrl].
@@ -208,10 +221,31 @@ List<String> parseSmartReplies(String content) {
     }
   }
 
+  // One plain line and nothing else: the model wrote the user's next turn
+  // as asked, and only forgot the JSON around it. Not the old scraping —
+  // reasoning comes as several lines, and one line still has to read as a
+  // reply.
+  if (candidates.isEmpty &&
+      !text.contains('\n') &&
+      !text.contains('{') &&
+      !text.contains('[')) {
+    candidates = [_unquote(text)];
+  }
+
   return [
     for (final reply in candidates)
       if (_looksLikeReply(reply.trim())) reply.trim(),
   ].take(2).toList(growable: false);
+}
+
+/// [text] without one pair of quotation marks around all of it.
+String _unquote(String text) {
+  final t = text.trim();
+  if (t.length < 2) return t;
+  const pairs = {'"': '"', '“': '”', '„': '“', '«': '»'};
+  final closing = pairs[t[0]];
+  if (closing == null || !t.endsWith(closing)) return t;
+  return t.substring(1, t.length - 1).trim();
 }
 
 /// Whether [line] reads as something a person would send — and not a heading
