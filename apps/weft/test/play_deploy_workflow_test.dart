@@ -70,7 +70,10 @@ void main() {
     // count does, and stays small — a timestamp would spend most of Play's
     // 2100000000 ceiling on the first upload and cannot be walked back.
     final run = _input(_step(workflow, 'Build App Bundle'), 'run');
-    expect(run, contains(r'--build-number=$(git rev-list --count HEAD)'));
+    expect(
+      run,
+      contains(r'--build-number=$(../../tooling/scripts/build_number.sh)'),
+    );
     expect(run, isNot(contains('date +%s')));
     // A shallow clone counts one commit, every time.
     expect(_input(_step(workflow, 'Checkout code'), 'fetch-depth'), '0');
@@ -173,6 +176,15 @@ void main() {
       _input(_step(workflow, 'Build App Bundle'), 'if'),
       isNot(contains('dry_run')),
     );
+  });
+
+  test('only main uploads; a branch can still do a dry run', () {
+    // A branch build takes a number main reaches later, and Play then
+    // refuses main's builds below it.
+    final guard = _step(workflow, 'Only main uploads');
+    expect(_input(guard, 'if'), contains('github.ref != refs/heads/main'));
+    expect(_input(guard, 'if'), contains('!inputs.dry_run'));
+    expect(guard, contains('exit 1'));
   });
 
   test("rustup's Rust is put ahead of Homebrew's", () {
