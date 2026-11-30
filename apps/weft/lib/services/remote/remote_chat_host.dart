@@ -6,6 +6,7 @@ import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_remote/weft_remote.dart';
 
 import '../../data/chat_repository.dart';
+import '../../data/person_blocker.dart';
 import '../../data/send_queue_source.dart';
 import 'remote_protocol.dart';
 
@@ -31,6 +32,9 @@ class RemoteChatHost {
     if (_repo case final SendQueueSource queue) {
       _failures = queue.sendFailureChanges.listen((_) => _schedulePush());
     }
+    if (_repo case final PersonBlocker blocker) {
+      _blocked = blocker.watchBlocked().listen((_) => _schedulePush());
+    }
     unawaited(_peer.done.then((_) => dispose()));
   }
 
@@ -40,6 +44,7 @@ class RemoteChatHost {
   late final RpcPeer _peer;
   late final StreamSubscription<List<Chat>> _chats;
   StreamSubscription<Object?>? _failures;
+  StreamSubscription<Object?>? _blocked;
 
   final Map<String, String> _sentChats = {};
   List<String> _sentOrder = const [];
@@ -47,6 +52,7 @@ class RemoteChatHost {
   String? _sentService;
   String? _sentIdentity;
   String? _sentFailures;
+  String? _sentBlocked;
   int? _sentEpoch;
   final Map<int, _OpenTimeline> _timelines = {};
   int _nextTimeline = 1;
@@ -63,6 +69,7 @@ class RemoteChatHost {
     _disposed = true;
     unawaited(_chats.cancel());
     unawaited(_failures?.cancel());
+    unawaited(_blocked?.cancel());
     unawaited(_peer.close());
   }
 
@@ -130,6 +137,17 @@ class RemoteChatHost {
       if (failures != _sentFailures) {
         frame['failures'] = jsonDecode(failures);
         _sentFailures = failures;
+      }
+    }
+    // Who is blocked, for the browser's settings list and for folding a
+    // blocked sender's messages in a group.
+    if (_repo case final PersonBlocker blocker) {
+      final blocked = jsonEncode([
+        for (final person in blocker.blocked) person.toJson(),
+      ]);
+      if (blocked != _sentBlocked) {
+        frame['blocked'] = jsonDecode(blocked);
+        _sentBlocked = blocked;
       }
     }
     final identity = jsonEncode(_identity(_repo.identityGraph));
@@ -246,7 +264,8 @@ class RemoteChatHost {
         // A browser reconnecting starts from nothing; so does this.
         _sentChats.clear();
         _sentOrder = const [];
-        _sentNetworks = _sentService = _sentIdentity = _sentFailures = null;
+        _sentNetworks = _sentService = _sentIdentity = _sentFailures =
+            _sentBlocked = null;
         _sentEpoch = null;
         _sentSettings.clear();
         _schedulePush();
@@ -441,8 +460,26 @@ class RemoteChatHost {
         );
         return state?.name;
       }),
+      RemoteMethods.blockTarget: (p) => _guard(() async {
+        final target = await _blocker.blockTarget(s(p, 'chat'));
+        return target?.toJson();
+      }),
+      RemoteMethods.block: (p) => _guard(() async {
+        final outcome = await _blocker.block(
+          BlockTarget.fromJson((p['target']! as Map).cast<String, Object?>()),
+          BlockOptions.fromJson((p['options']! as Map).cast<String, Object?>()),
+        );
+        return outcome.toJson();
+      }),
+      RemoteMethods.unblock: (p) =>
+          _guard(() => _blocker.unblock(s(p, 'user'))),
     };
   }
+
+  PersonBlocker get _blocker => switch (_repo) {
+    final PersonBlocker blocker => blocker,
+    _ => throw StateError('This account cannot block anyone'),
+  };
 
   /// Runs a call and turns the exceptions screens tell apart into codes.
   Future<Object?> _guard(Future<Object?> Function() f) async {

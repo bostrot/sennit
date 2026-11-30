@@ -55,6 +55,12 @@ abstract final class RemoteMethods {
   static const String startBridgeChat = 'startBridgeChat';
   static const String answerChatRequest = 'answerChatRequest';
 
+  /// `PersonBlocker`, forwarded: who a block would cover, the block itself,
+  /// and undoing one. The list rides the pushed state as `blocked`.
+  static const String blockTarget = 'block.target';
+  static const String block = 'block';
+  static const String unblock = 'unblock';
+
   /// A reply draft for the composer's AI button, written on the phone with
   /// its model, key and memory; see `ReplyDraftJob`.
   static const String aiDraft = 'ai.draft';

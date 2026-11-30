@@ -75,6 +75,7 @@ import 'quick_message_sheet.dart';
 import '../auth/verification_screen.dart';
 import '../call/call_labels.dart' show formatCallDuration;
 import '../call/chat_call_action.dart';
+import '../contact/block_flow.dart';
 import '../contact/contact_profile.dart';
 import '../merge/merge_screen.dart';
 import '../share/share_target_sheet.dart';
@@ -348,6 +349,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// Events with a transcription in flight. On-device whisper takes seconds,
   /// and without this the button looked like it did nothing at all.
   final Set<String> _transcribing = {};
+
+  /// Messages from blocked people the user tapped to read anyway.
+  final Set<String> _revealedBlocked = {};
 
   /// The newest message a screen reader has already been told about.
   ///
@@ -2500,6 +2504,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // Read once for the whole list rather than per bubble: it is a settings
     // lookup, and the ticks under a hundred messages ask the same question.
     final receiptsEnabled = ref.watch(sendReadReceiptsProvider);
+    final blockedSenders = ref.watch(blockedUserIdsProvider);
     final sendFailures =
         ref.watch(sendFailuresProvider).value ?? const <String, SendFailure>{};
     // Watched here and not in the item builder, which runs during layout —
@@ -2758,199 +2763,230 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                         onTap: () =>
                                             _jumpToDate(message.timestamp),
                                       ),
-                                    _SwipeToReply(
-                                      enabled:
-                                          !widget.preview && !message.redacted,
-                                      onReply: () => _enterComposerContext(
-                                        ComposerContext.reply(message),
-                                      ),
-                                      child: _MessageBubble(
-                                        message: message,
-                                        conversation: () => _view.messages,
-                                        delivery: delivery,
-                                        sendFailure:
-                                            delivery == DeliveryState.failed
-                                            ? sendFailures[message.eventId]
-                                            : null,
-                                        deliveryIsComplete:
-                                            deliveryStateIsComplete(
-                                              state: delivery,
-                                              network: message.network,
-                                              receiptsEnabled: receiptsEnabled,
-                                            ),
-                                        replyPreview: _replyPreviewFor(message),
-                                        content: gallery == null
-                                            ? null
-                                            : MediaGallery(
-                                                items: gallery.items,
-                                                onOpen: widget.preview
-                                                    ? null
-                                                    : _openMedia,
-                                                onActions: widget.preview
-                                                    ? null
-                                                    : (photo) => unawaited(
-                                                        _openActions(photo),
-                                                      ),
-                                              ),
-                                        // Any photo of an album: a jump to one
-                                        // lands on the album that draws it.
-                                        highlighted:
-                                            message.eventId ==
-                                                _highlightEventId ||
-                                            (gallery?.items.any(
-                                                  (m) =>
-                                                      m.eventId ==
-                                                      _highlightEventId,
-                                                ) ??
-                                                false),
-                                        transcribing: _transcribing.contains(
+                                    // Someone blocked, in a group the user is
+                                    // still in: what they said before the
+                                    // block, folded until asked for.
+                                    if (!message.isOwn &&
+                                        blockedSenders.contains(
+                                          message.senderId,
+                                        ) &&
+                                        !_revealedBlocked.contains(
                                           message.eventId,
+                                        ))
+                                      _BlockedMessage(
+                                        onShow: () => setState(
+                                          () => _revealedBlocked.add(
+                                            message.eventId,
+                                          ),
                                         ),
-                                        onOpen:
+                                      )
+                                    else
+                                      _SwipeToReply(
+                                        enabled:
                                             !widget.preview &&
-                                                rendersAsAttachment(message)
-                                            ? () => _openMedia(message)
-                                            : null,
-                                        onTranscribe:
-                                            message.canTranscribe &&
-                                                message.transcript == null
-                                            ? () => _transcribe(message)
-                                            : null,
-                                        onRetranscribe:
-                                            message.canTranscribe &&
-                                                message.transcript != null
-                                            ? () => _retranscribe(message)
-                                            : null,
-                                        onActions: widget.preview
-                                            ? null
-                                            : () => _openActions(message),
-                                        onActionsAt: widget.preview
-                                            ? null
-                                            : (position) => unawaited(
-                                                _openActions(
-                                                  message,
-                                                  at: position,
+                                            !message.redacted,
+                                        onReply: () => _enterComposerContext(
+                                          ComposerContext.reply(message),
+                                        ),
+                                        child: _MessageBubble(
+                                          message: message,
+                                          conversation: () => _view.messages,
+                                          delivery: delivery,
+                                          sendFailure:
+                                              delivery == DeliveryState.failed
+                                              ? sendFailures[message.eventId]
+                                              : null,
+                                          deliveryIsComplete:
+                                              deliveryStateIsComplete(
+                                                state: delivery,
+                                                network: message.network,
+                                                receiptsEnabled:
+                                                    receiptsEnabled,
+                                              ),
+                                          replyPreview: _replyPreviewFor(
+                                            message,
+                                          ),
+                                          content: gallery == null
+                                              ? null
+                                              : MediaGallery(
+                                                  items: gallery.items,
+                                                  onOpen: widget.preview
+                                                      ? null
+                                                      : _openMedia,
+                                                  onActions: widget.preview
+                                                      ? null
+                                                      : (photo) => unawaited(
+                                                          _openActions(photo),
+                                                        ),
                                                 ),
-                                              ),
-                                        onCopy: widget.preview
-                                            ? null
-                                            : () => unawaited(
-                                                _copySelectionOr(message),
-                                              ),
-                                        onQuickReply: widget.preview
-                                            ? null
-                                            : () => _enterComposerContext(
-                                                ComposerContext.reply(message),
-                                              ),
-                                        onQuickReact: widget.preview
-                                            ? null
-                                            : (anchor) => unawaited(
-                                                _pickReaction(
+                                          // Any photo of an album: a jump to one
+                                          // lands on the album that draws it.
+                                          highlighted:
+                                              message.eventId ==
+                                                  _highlightEventId ||
+                                              (gallery?.items.any(
+                                                    (m) =>
+                                                        m.eventId ==
+                                                        _highlightEventId,
+                                                  ) ??
+                                                  false),
+                                          transcribing: _transcribing.contains(
+                                            message.eventId,
+                                          ),
+                                          onOpen:
+                                              !widget.preview &&
+                                                  rendersAsAttachment(message)
+                                              ? () => _openMedia(message)
+                                              : null,
+                                          onTranscribe:
+                                              message.canTranscribe &&
+                                                  message.transcript == null
+                                              ? () => _transcribe(message)
+                                              : null,
+                                          onRetranscribe:
+                                              message.canTranscribe &&
+                                                  message.transcript != null
+                                              ? () => _retranscribe(message)
+                                              : null,
+                                          onActions: widget.preview
+                                              ? null
+                                              : () => _openActions(message),
+                                          onActionsAt: widget.preview
+                                              ? null
+                                              : (position) => unawaited(
+                                                  _openActions(
+                                                    message,
+                                                    at: position,
+                                                  ),
+                                                ),
+                                          onCopy: widget.preview
+                                              ? null
+                                              : () => unawaited(
+                                                  _copySelectionOr(message),
+                                                ),
+                                          onQuickReply: widget.preview
+                                              ? null
+                                              : () => _enterComposerContext(
+                                                  ComposerContext.reply(
+                                                    message,
+                                                  ),
+                                                ),
+                                          onQuickReact: widget.preview
+                                              ? null
+                                              : (anchor) => unawaited(
+                                                  _pickReaction(
+                                                    message,
+                                                    anchor: anchor,
+                                                  ),
+                                                ),
+                                          onJumpToReply: (eventId) =>
+                                              _jumpTo(eventId),
+                                          onToggleReaction: widget.preview
+                                              ? null
+                                              : (tally) => _toggleReaction(
+                                                  message,
+                                                  tally,
+                                                ),
+                                          onAddReaction: widget.preview
+                                              ? null
+                                              : (anchor) => _pickReaction(
                                                   message,
                                                   anchor: anchor,
                                                 ),
+                                          onShowReactionSenders: (tally) =>
+                                              showReactionSendersSheet(
+                                                context,
+                                                tally: tally,
+                                                nameFor: _nameFor,
                                               ),
-                                        onJumpToReply: (eventId) =>
-                                            _jumpTo(eventId),
-                                        onToggleReaction: widget.preview
-                                            ? null
-                                            : (tally) => _toggleReaction(
-                                                message,
-                                                tally,
-                                              ),
-                                        onAddReaction: widget.preview
-                                            ? null
-                                            : (anchor) => _pickReaction(
-                                                message,
-                                                anchor: anchor,
-                                              ),
-                                        onShowReactionSenders: (tally) =>
-                                            showReactionSendersSheet(
-                                              context,
-                                              tally: tally,
-                                              nameFor: _nameFor,
-                                            ),
-                                        onTapLink: _openLink,
-                                        onTapMention: _openMention,
-                                        // Null inside a thread: the root is the
-                                        // thing being read, and an indicator on it
-                                        // would be a way back to where the reader
-                                        // already is.
-                                        thread: rootId == null
-                                            ? grouping.threadFor(message)
-                                            : null,
-                                        onOpenThread: widget.preview
-                                            ? null
-                                            : () =>
-                                                  _openThread(message.eventId),
-                                        onRespondInvite:
-                                            message.calendarInvite == null
-                                            ? null
-                                            : (reply, proposedStart) =>
-                                                  _respondInvite(
-                                                    message,
-                                                    reply,
-                                                    proposedStart,
-                                                  ),
-                                        onAddInviteToCalendar:
-                                            message.calendarInvite == null
-                                            ? null
-                                            : () =>
-                                                  _addInviteToCalendar(message),
-                                        onEditInvite:
-                                            message.calendarInvite == null
-                                            ? null
-                                            : () => _editInvite(message),
-                                        onVote: message.kind == MessageKind.poll
-                                            ? (answers) => _run(
-                                                () => ref
-                                                    .read(
-                                                      chatRepositoryProvider,
-                                                    )
-                                                    .votePoll(
-                                                      message.roomId,
-                                                      message.eventId,
-                                                      answers,
+                                          onTapLink: _openLink,
+                                          onTapMention: _openMention,
+                                          // Null inside a thread: the root is the
+                                          // thing being read, and an indicator on it
+                                          // would be a way back to where the reader
+                                          // already is.
+                                          thread: rootId == null
+                                              ? grouping.threadFor(message)
+                                              : null,
+                                          onOpenThread: widget.preview
+                                              ? null
+                                              : () => _openThread(
+                                                  message.eventId,
+                                                ),
+                                          onRespondInvite:
+                                              message.calendarInvite == null
+                                              ? null
+                                              : (reply, proposedStart) =>
+                                                    _respondInvite(
+                                                      message,
+                                                      reply,
+                                                      proposedStart,
                                                     ),
-                                              )
-                                            : null,
-                                        onEndPoll:
-                                            message.isOwn &&
-                                                message.poll?.ended == false &&
-                                                (ref
-                                                        .watch(
-                                                          pollSupportProvider(
-                                                            message.roomId,
-                                                          ),
-                                                        )
-                                                        .value
-                                                        ?.canEnd ??
-                                                    false)
-                                            ? () => _endPoll(message)
-                                            : null,
-                                        showNetwork: chat.isMerged,
-                                        showSender: chat.isGroup,
-                                        // Same *person*, not merely the same side
-                                        // of the thread. Without the sender check a
-                                        // group ran two people's messages together
-                                        // whenever they landed within five minutes,
-                                        // and the second one lost its name — so a
-                                        // reply from someone else read as a second
-                                        // line from whoever spoke first, which is
-                                        // the one thing a group chat must never get
-                                        // wrong.
-                                        groupedWithPrevious:
-                                            older != null &&
-                                            older.senderId ==
-                                                message.senderId &&
-                                            older.isOwn == message.isOwn &&
-                                            older.network == message.network &&
-                                            message.timestamp
-                                                    .difference(older.timestamp)
-                                                    .inMinutes <
-                                                5,
+                                          onAddInviteToCalendar:
+                                              message.calendarInvite == null
+                                              ? null
+                                              : () => _addInviteToCalendar(
+                                                  message,
+                                                ),
+                                          onEditInvite:
+                                              message.calendarInvite == null
+                                              ? null
+                                              : () => _editInvite(message),
+                                          onVote:
+                                              message.kind == MessageKind.poll
+                                              ? (answers) => _run(
+                                                  () => ref
+                                                      .read(
+                                                        chatRepositoryProvider,
+                                                      )
+                                                      .votePoll(
+                                                        message.roomId,
+                                                        message.eventId,
+                                                        answers,
+                                                      ),
+                                                )
+                                              : null,
+                                          onEndPoll:
+                                              message.isOwn &&
+                                                  message.poll?.ended ==
+                                                      false &&
+                                                  (ref
+                                                          .watch(
+                                                            pollSupportProvider(
+                                                              message.roomId,
+                                                            ),
+                                                          )
+                                                          .value
+                                                          ?.canEnd ??
+                                                      false)
+                                              ? () => _endPoll(message)
+                                              : null,
+                                          showNetwork: chat.isMerged,
+                                          showSender: chat.isGroup,
+                                          // Same *person*, not merely the same side
+                                          // of the thread. Without the sender check a
+                                          // group ran two people's messages together
+                                          // whenever they landed within five minutes,
+                                          // and the second one lost its name — so a
+                                          // reply from someone else read as a second
+                                          // line from whoever spoke first, which is
+                                          // the one thing a group chat must never get
+                                          // wrong.
+                                          groupedWithPrevious:
+                                              older != null &&
+                                              older.senderId ==
+                                                  message.senderId &&
+                                              older.isOwn == message.isOwn &&
+                                              older.network ==
+                                                  message.network &&
+                                              message.timestamp
+                                                      .difference(
+                                                        older.timestamp,
+                                                      )
+                                                      .inMinutes <
+                                                  5,
+                                        ),
                                       ),
-                                    ),
                                     if (_seenAt(message)
                                         case final DateTime seen)
                                       Padding(
@@ -4631,7 +4667,58 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
             icon: Icons.search_rounded,
             onPressed: onSearch,
           ),
+          // The verbs that are not worth a button of their own. Only Block so
+          // far, and only where there is one person to block.
+          if (chatCanBeBlocked(chat))
+            Consumer(
+              builder: (context, ref, _) {
+                if (ref.watch(personBlockerProvider) == null) {
+                  return const SizedBox.shrink();
+                }
+                return Builder(
+                  builder: (button) => _action(
+                    tooltip: context.l10n.commonMore,
+                    icon: mac ? Icons.more_horiz_rounded : Icons.more_vert,
+                    onPressed: () => unawaited(_openMenu(button, ref)),
+                  ),
+                );
+              },
+            ),
         ];
+
+  /// The overflow menu, under the button that opened it.
+  Future<void> _openMenu(BuildContext button, WidgetRef ref) async {
+    final box = button.findRenderObject()! as RenderBox;
+    final overlay = Overlay.of(button).context.findRenderObject()! as RenderBox;
+    final origin = box.localToGlobal(
+      box.size.bottomLeft(Offset.zero),
+      ancestor: overlay,
+    );
+    final error = Theme.of(button).colorScheme.error;
+    final choice = await showMenu<String>(
+      context: button,
+      position: RelativeRect.fromRect(
+        origin & box.size,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        PopupMenuItem(
+          key: const ValueKey('chat-menu-block'),
+          value: 'block',
+          child: Row(
+            children: [
+              Icon(Icons.block_rounded, color: error),
+              const SizedBox(width: WeftSpace.sm),
+              Text(button.l10n.blockAction, style: TextStyle(color: error)),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (choice == 'block' && button.mounted) {
+      await blockAndClose(button, ref, chat.id);
+    }
+  }
 
   /// Adds " · online" to whatever the subtitle line already said.
   ///
@@ -4758,6 +4845,69 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
         actions: [MacToolbarGroup(children: _actions(context))],
+      ),
+    );
+  }
+}
+
+/// In place of a blocked person's message: that one is here, and a tap to
+/// read it.
+class _BlockedMessage extends StatelessWidget {
+  const _BlockedMessage({required this.onShow});
+
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final muted = context.colors.onSurfaceVariant;
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: WeftSpace.xs),
+        child: Semantics(
+          button: true,
+          label: l10n.blockedMessage,
+          hint: l10n.blockedMessageShow,
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: onShow,
+            borderRadius: WeftRadius.allMd,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: WeftSpace.md,
+                vertical: WeftSpace.sm,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: WeftRadius.allMd,
+                border: Border.all(color: context.palette.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.block_rounded, size: 16, color: muted),
+                  const SizedBox(width: WeftSpace.sm),
+                  Flexible(
+                    child: Text(
+                      l10n.blockedMessage,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: muted,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: WeftSpace.sm),
+                  Text(
+                    l10n.blockedMessageShow,
+                    style: context.text.labelMedium?.copyWith(
+                      color: context.colors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
