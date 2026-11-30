@@ -17,6 +17,7 @@ class SendNetworkChip extends StatelessWidget {
     required this.current,
     required this.onPick,
     this.networks,
+    this.compact = false,
   });
 
   final Chat chat;
@@ -30,6 +31,10 @@ class SendNetworkChip extends StatelessWidget {
   /// are not all choices — picking that one is picking a send that fails — and
   /// the WhatsApp leg beside it reaches the same person.
   final List<ChatNetwork>? networks;
+
+  /// Just the glyph, no pill or chevron: the phone composer puts the chip
+  /// inside its field, where every point it takes is a point of text.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -84,48 +89,59 @@ class SendNetworkChip extends StatelessWidget {
         // lives on the whole conversation trivially passes a size check. Inside
         // the merge boundary, where the node's rect is the box a thumb has to
         // find.
-        child: WeftTapTarget(
-          child: AnimatedContainer(
-            duration: WeftMotion.fast,
-            curve: WeftMotion.standard,
-            // A phone's chip is 36 points tall and sits beside a 48-point
-            // field. On a desktop the field is 24, and the same chip towers
-            // over the composer — the tallest thing in the row, and the one
-            // that matters least.
-            padding: context.isDesktop
-                ? const EdgeInsets.symmetric(
-                    horizontal: WeftSpace.dense,
-                    vertical: WeftSpace.xxs,
-                  )
-                : const EdgeInsets.symmetric(
-                    horizontal: WeftSpace.sm,
-                    vertical: WeftSpace.sm,
+        child: compact
+            ? WeftTapTarget(
+                child: Padding(
+                  padding: const EdgeInsets.all(WeftSpace.sm),
+                  child: NetworkGlyph(
+                    network: current,
+                    size: 20,
+                    semanticsLabel: '',
                   ),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.15),
-              borderRadius: WeftRadius.pill,
-              border: Border.all(color: accent.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // The button's own label says the network; the glyph repeating it
-                // would announce "WhatsApp" twice in a row.
-                NetworkGlyph(
-                  network: current,
-                  size: context.isDesktop ? 15 : 18,
-                  semanticsLabel: '',
                 ),
-                SizedBox(width: context.isDesktop ? 2 : WeftSpace.xs),
-                Icon(
-                  Icons.expand_more_rounded,
-                  size: context.isDesktop ? 13 : 16,
-                  color: accent,
+              )
+            : WeftTapTarget(
+                child: AnimatedContainer(
+                  duration: WeftMotion.fast,
+                  curve: WeftMotion.standard,
+                  // A phone's chip is 36 points tall and sits beside a 48-point
+                  // field. On a desktop the field is 24, and the same chip towers
+                  // over the composer — the tallest thing in the row, and the one
+                  // that matters least.
+                  padding: context.isDesktop
+                      ? const EdgeInsets.symmetric(
+                          horizontal: WeftSpace.dense,
+                          vertical: WeftSpace.xxs,
+                        )
+                      : const EdgeInsets.symmetric(
+                          horizontal: WeftSpace.sm,
+                          vertical: WeftSpace.sm,
+                        ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.15),
+                    borderRadius: WeftRadius.pill,
+                    border: Border.all(color: accent.withValues(alpha: 0.5)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // The button's own label says the network; the glyph repeating it
+                      // would announce "WhatsApp" twice in a row.
+                      NetworkGlyph(
+                        network: current,
+                        size: context.isDesktop ? 15 : 18,
+                        semanticsLabel: '',
+                      ),
+                      SizedBox(width: context.isDesktop ? 2 : WeftSpace.xs),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: context.isDesktop ? 13 : 16,
+                        color: accent,
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }
