@@ -150,6 +150,17 @@ abstract final class WeftSettings {
   /// list, so two devices saving different messages at once both keep theirs.
   static const String savedMessagePrefix = 'saved.';
 
+  /// One row per broadcast list — a named set of people a message can go to
+  /// one by one — keyed by this prefix and the list's id; the value is JSON
+  /// (see `BroadcastList`). Rows rather than one blob, so two devices editing
+  /// different lists at once both keep theirs.
+  static const String broadcastListPrefix = 'broadcast.list.';
+
+  /// One row per message sent to several people at once, keyed by this prefix
+  /// and the send's id: where it went and whether it arrived (see
+  /// `BroadcastRecord`). Only the most recent few are kept.
+  static const String broadcastSentPrefix = 'broadcast.sent.';
+
   /// Whether Return sends the message.
   ///
   /// False by default, which is the opposite of most messengers and is the

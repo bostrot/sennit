@@ -61,6 +61,10 @@ abstract final class RemoteMethods {
 
   /// Reply chips for the composer, written on the phone.
   static const String aiSuggest = 'ai.suggest';
+
+  /// A broadcast list or record written in the browser, kept on the phone:
+  /// `{key, value}`, with a null value removing it. Only `broadcast.` rows.
+  static const String broadcastSave = 'broadcast.save';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception
