@@ -40,7 +40,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 203 | `'Entra ID'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1164 | `'${index + 1}'` | a step number, the same in every language. |
 | `apps/weft/lib/features/chat/emoji_autocomplete.dart` | 394 | `':${suggestion.name}:'` | an emoji shortcode, the same name in every language, as Slack and GitHub use it. |
-| `apps/weft/lib/features/chat/media_gallery.dart` | 317 | `'+${widget.more}'` | a count, the same in every language this app ships; its screen-reader label is translated. |
+| `apps/weft/lib/features/chat/media_gallery.dart` | 319 | `'+${widget.more}'` | a count, the same in every language this app ships; its screen-reader label is translated. |
 | `apps/weft/lib/features/chat/media_window.dart` | 65 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 104 | `'$title · $count'` | an interpolation of a room name and a count already formatted. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 176 | `'$count'` | a bare number, not a sentence. |
