@@ -94,7 +94,7 @@ class _ImageAiSheetState extends State<_ImageAiSheet> {
     final answer = _answer;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
           WeftSpace.lg,
           0,
           WeftSpace.lg,
