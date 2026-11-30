@@ -49,7 +49,8 @@ and 16:9 tablet shots, `iphone_69_*` and `ipad_13_*` Apple's 6.9" iPhone and
 | Field | Value |
 |---|---|
 | Support URL | https://erictrenkel.com/apps/sennit/ |
-| Marketing URL | https://erictrenkel.com/apps/sennit/ |
+| Marketing URL | https://sennit.app/ |
+| Play website | https://sennit.app/ |
 | Privacy policy | https://erictrenkel.com/apps/sennit/privacy.html |
 
 ## Categories
