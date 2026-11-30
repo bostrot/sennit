@@ -1434,11 +1434,11 @@ class MatrixChatRepository
   }
 
   /// Whether the bridge behind [room] says it has [room]'s other side
-  /// blocked on the network — `com.beeper.user_blocked` in its bridge info.
+  /// blocked on the network — [bridgeUserBlockedKey] in its bridge info.
   bool _bridgeSaysBlocked(sdk.Room room) {
     for (final type in bridgeStateEventTypes) {
       for (final event in room.states[type]?.values ?? const <sdk.Event>[]) {
-        if (event.content['com.beeper.user_blocked'] == true) return true;
+        if (event.content[bridgeUserBlockedKey] == true) return true;
       }
     }
     return false;
@@ -1610,7 +1610,7 @@ class MatrixChatRepository
   /// network, and whether it confirmed.
   ///
   /// Confirmed is the bridge's success status, or its bridge info flipping
-  /// `com.beeper.user_blocked` — a bridge configured without status events
+  /// [bridgeUserBlockedKey] — a bridge configured without status events
   /// still says it there. Silence is not taken for yes.
   Future<bool> _setBlockedOnNetwork(
     sdk.Room room, {
@@ -1751,7 +1751,7 @@ class MatrixChatRepository
   /// verdict on it; an empty map when none came.
   ///
   /// Bridges report what the other side made of an event in a
-  /// `com.beeper.message_send_status` that references it. Listening starts
+  /// [bridgeSendStatusType] that references it. Listening starts
   /// before the send, because a quick bridge answers before the send has
   /// returned the id to compare against. [settled] can end the wait early on
   /// some other sign that the event landed.
@@ -1765,7 +1765,7 @@ class MatrixChatRepository
     final early = <String, Map<String, Object?>>{};
     final verdict = Completer<Map<String, Object?>>();
     final statuses = _session.client.onTimelineEvent.stream
-        .where((e) => e.roomId == room.id && e.type == _sendStatusType)
+        .where((e) => e.roomId == room.id && e.type == bridgeSendStatusType)
         .listen((e) {
           final relates = e.content['m.relates_to'];
           final about = relates is Map ? relates['event_id'] : null;
@@ -1797,8 +1797,6 @@ class MatrixChatRepository
       await sync?.cancel();
     }
   }
-
-  static const _sendStatusType = 'com.beeper.message_send_status';
 
   /// How long a reaction waits for a bridge to object. Long enough for a
   /// bridge round trip to the other network; nothing on screen waits on it.

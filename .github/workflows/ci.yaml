@@ -50,6 +50,8 @@ jobs:
       - run: flutter analyze
       - name: Lint the translations
         run: dart run tooling/scripts/l10n_lint.dart
+      - name: Bridge vendor prefix only in its constants
+        run: dart run tooling/scripts/wire_name_lint.dart
       - name: Test the pure-Dart packages
         run: |
           set -e
@@ -98,6 +100,10 @@ jobs:
       # language, which is what makes them a CI step rather than a review note.
       - name: Lint the translations
         run: dart run tooling/scripts/l10n_lint.dart
+      # The bridges' wire prefix is spelled once, in weft_domain's
+      # bridge_wire_types.dart; prose and fixtures say "the bridge".
+      - name: Bridge vendor prefix only in its constants
+        run: dart run tooling/scripts/wire_name_lint.dart
 
   web:
     name: Build for the web
