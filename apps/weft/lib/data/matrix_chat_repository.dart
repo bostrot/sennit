@@ -19,6 +19,7 @@ import 'auto_reply_transport.dart';
 import 'room_joiner.dart';
 import 'chat_repository.dart';
 import 'own_reactions.dart';
+import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
 import 'send_queue_source.dart';
@@ -53,7 +54,12 @@ Future<Uint8List> readAttachmentFile(AttachmentSource source) =>
 /// same person and get folded into one merged conversation. The UI above this
 /// is identical to the demo path — that is the point of the interface.
 class MatrixChatRepository
-    implements ChatRepository, AutoReplyTransport, SendQueueSource, RoomJoiner {
+    implements
+        ChatRepository,
+        AutoReplyTransport,
+        SendQueueSource,
+        RoomJoiner,
+        PersonBlocker {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -1319,7 +1325,9 @@ class MatrixChatRepository
       if (plan.ignoreSender) {
         final peer = _peerOf(room);
         if (peer != null) {
-          await _client.ignoreUser(peer).catchError((Object error) {
+          // Not the SDK's `ignoreUser`: that one also clears the whole local
+          // cache and syncs every room again from nothing.
+          await _block([_legFor(room, peer)]).catchError((Object error) {
             debugPrint('weft: could not ignore $peer: $error');
           });
         }
@@ -1355,6 +1363,352 @@ class MatrixChatRepository
     return next;
   }
 
+  // ---------------------------------------------------------------- blocking
+
+  final _blockedController = StreamController<List<BlockedPerson>>.broadcast();
+  List<BlockedPerson> _blocked = const [];
+
+  @override
+  List<BlockedPerson> get blocked => _blocked;
+
+  @override
+  Stream<List<BlockedPerson>> watchBlocked() async* {
+    yield _blocked;
+    yield* _blockedController.stream;
+  }
+
+  /// Who is on the account's ignore list, as the homeserver applies it.
+  Set<String> _ignoredUsers() =>
+      ignoredUsersOf(_client.accountData[kIgnoredUsersType]?.content);
+
+  Map<String, BlockedPerson> _blockedRecords() =>
+      blockedRecordsOf(_client.accountData[kBlockedRecordsType]?.content);
+
+  /// Whether [room] is a conversation with someone in [ignored], or an
+  /// invitation from them — which the homeserver stops delivering from the
+  /// block on, but which the cache still holds from before it.
+  bool _isWithBlocked(sdk.Room room, Set<String> ignored) {
+    final peer = _peerOf(room);
+    if (peer != null && ignored.contains(peer)) return true;
+    if (room.membership != sdk.Membership.invite) return false;
+    final userId = _client.userID;
+    final inviter = userId == null
+        ? null
+        : room.getState(sdk.EventTypes.RoomMember, userId)?.senderId;
+    return inviter != null && ignored.contains(inviter);
+  }
+
+  void _refreshBlocked(Set<String> ignored) {
+    final records = _blockedRecords();
+    final next = [
+      for (final person in blockedPeople(
+        ignored: ignored,
+        records: records,
+        networkOf: networkFromUserId,
+      ))
+        _resolveBlocked(person),
+    ];
+    if (listEquals(next, _blocked)) return;
+    _blocked = next;
+    if (!_blockedController.isClosed) _blockedController.add(next);
+  }
+
+  /// A remembered block with its picture ready to fetch and, for someone
+  /// another client blocked, whatever name the profile cache has.
+  BlockedPerson _resolveBlocked(BlockedPerson person) {
+    final profile = _profiles[person.userId];
+    final avatar =
+        _thumbnail(person.avatarUrl) ??
+        _thumbnail(profile?.avatarUrl?.toString());
+    if (person.name != null || profile?.displayName == null) {
+      return avatar == null ? person : person.copyWith(avatarUrl: avatar);
+    }
+    return BlockedPerson(
+      userId: person.userId,
+      network: person.network,
+      name: _stripNetworkTag(profile!.displayName!),
+      avatarUrl: avatar,
+      roomId: person.roomId,
+      blockedOnNetwork: person.blockedOnNetwork,
+    );
+  }
+
+  /// Whether the bridge behind [room] says it has [room]'s other side
+  /// blocked on the network — `com.beeper.user_blocked` in its bridge info.
+  bool _bridgeSaysBlocked(sdk.Room room) {
+    for (final type in bridgeStateEventTypes) {
+      for (final event in room.states[type]?.values ?? const <sdk.Event>[]) {
+        if (event.content['com.beeper.user_blocked'] == true) return true;
+      }
+    }
+    return false;
+  }
+
+  BlockLeg _legFor(sdk.Room room, String peer) {
+    final network = _networkOf(room);
+    return BlockLeg(
+      userId: peer,
+      network: network,
+      name: _peerDisplayName(room, peer) ?? _titleFor(room),
+      roomId: room.id,
+      canBlockOnNetwork:
+          network != ChatNetwork.matrix &&
+          canBlockOnNetworkFromFeatures([
+            for (final state
+                in room.states[roomFeaturesStateType]?.values ??
+                    const <sdk.Event>[])
+              state.content,
+          ]),
+    );
+  }
+
+  @override
+  Future<BlockTarget?> blockTarget(String chatId) async {
+    final chat = _chatById[chatId];
+    if (chat == null || chat.isGroup) return null;
+    final legs = <BlockLeg>[];
+    String? latest;
+    for (final source in chat.sources) {
+      // SMS has no ignore list to put a number on.
+      if (source.network == ChatNetwork.sms) continue;
+      final room = _client.getRoomById(source.roomId);
+      if (room == null || _isServiceChat(room)) continue;
+      final peer = _peerOf(room);
+      if (peer == null || legs.any((l) => l.userId == peer)) continue;
+      final leg = _legFor(room, peer);
+      legs.add(leg);
+      final last = room.lastEvent;
+      if (leg.network == ChatNetwork.matrix &&
+          latest == null &&
+          last != null &&
+          last.senderId == peer &&
+          !last.eventId.startsWith(r'$local') &&
+          last.status.isSent) {
+        latest = last.eventId;
+      }
+    }
+    if (legs.isEmpty) return null;
+    return BlockTarget(
+      chatId: chatId,
+      name: chat.title,
+      legs: legs,
+      canReport: legs.any((l) => l.network == ChatNetwork.matrix),
+      latestEventId: latest,
+    );
+  }
+
+  @override
+  Future<BlockOutcome> block(BlockTarget target, BlockOptions options) async {
+    final blockedOn = <ChatNetwork>[];
+    final refused = <ChatNetwork>[];
+
+    // On the network first, while the conversation is still joined: the
+    // bridge's answer arrives in it, and a left room hears nothing.
+    final remote = <String>{};
+    if (options.blockOnNetwork) {
+      for (final leg in target.legs) {
+        final room = leg.roomId == null
+            ? null
+            : _client.getRoomById(leg.roomId!);
+        if (!leg.canBlockOnNetwork || room == null) continue;
+        if (await _setBlockedOnNetwork(room, block: true)) {
+          blockedOn.add(leg.network);
+          remote.add(leg.userId);
+        } else {
+          refused.add(leg.network);
+        }
+      }
+    }
+
+    var reported = false;
+    var reportFailed = false;
+    final reason = options.report;
+    if (reason != null && target.canReport) {
+      reported = await _report(target, reason);
+      reportFailed = !reported;
+    }
+
+    await _block(target.legs, blockedOnNetwork: remote);
+
+    if (options.leave) {
+      final userIds = {for (final leg in target.legs) leg.userId};
+      for (final room in [..._client.rooms]) {
+        if (!_isWithBlocked(room, userIds)) continue;
+        await room.leave().catchError((Object error) {
+          debugPrint('weft: could not leave ${room.id}: $error');
+        });
+      }
+    }
+    _rebuild();
+    return BlockOutcome(
+      blockedOnNetwork: blockedOn,
+      networkRefused: refused,
+      reported: reported,
+      reportFailed: reportFailed,
+    );
+  }
+
+  /// Puts [legs] on the ignore list and remembers who they were. The ignore
+  /// list must take them — that is the block — so its failure is thrown; the
+  /// record is best effort.
+  ///
+  /// One write for all of them: each write replaces the whole list, and the
+  /// local copy a second write would start from is only as new as the last
+  /// sync.
+  Future<void> _block(
+    List<BlockLeg> legs, {
+    Set<String> blockedOnNetwork = const {},
+  }) async {
+    await _putAccountData(
+      kIgnoredUsersType,
+      ignoredUsersContent(
+        _client.accountData[kIgnoredUsersType]?.content,
+        add: [for (final leg in legs) leg.userId],
+      ),
+    );
+    var records = _client.accountData[kBlockedRecordsType]?.content;
+    for (final leg in legs) {
+      final room = leg.roomId == null ? null : _client.getRoomById(leg.roomId!);
+      final avatar =
+          room?.unsafeGetUserFromMemoryOrFallback(leg.userId).avatarUrl ??
+          _profiles[leg.userId]?.avatarUrl;
+      records = blockedRecordsWith(
+        records,
+        BlockedPerson(
+          userId: leg.userId,
+          network: leg.network,
+          name: leg.name,
+          avatarUrl: avatar?.toString(),
+          roomId: leg.roomId,
+          blockedOnNetwork: blockedOnNetwork.contains(leg.userId),
+        ),
+      );
+    }
+    await _putAccountData(kBlockedRecordsType, records ?? const {}).catchError((
+      Object error,
+    ) {
+      debugPrint('weft: could not remember block: $error');
+    });
+  }
+
+  /// Writes account data, and this device's copy of it at once.
+  ///
+  /// The SDK takes the new content in with the next sync; until then a rebuild
+  /// would read the list from before, and the chat just blocked would still
+  /// be in the inbox.
+  Future<void> _putAccountData(
+    String type,
+    Map<String, Object?> content,
+  ) async {
+    final userId = _client.userID;
+    if (userId == null) throw StateError('Not signed in');
+    await _client.setAccountData(userId, type, content);
+    _client.accountData[type] = sdk.BasicEvent(type: type, content: content);
+  }
+
+  /// Asks the bridge behind [room] to block or unblock its other side on the
+  /// network, and whether it confirmed.
+  ///
+  /// Confirmed is the bridge's success status, or its bridge info flipping
+  /// `com.beeper.user_blocked` — a bridge configured without status events
+  /// still says it there. Silence is not taken for yes.
+  Future<bool> _setBlockedOnNetwork(
+    sdk.Room room, {
+    required bool block,
+  }) async {
+    // A flip, not a state: a bridge info that never carried the flag reads
+    // as "not blocked", and must not confirm an unblock nobody performed.
+    final before = _bridgeSaysBlocked(room);
+    try {
+      final sent = await _sendAwaitingBridge(
+        room,
+        () => room.sendEvent(
+          blockUserContent(block: block),
+          type: kBlockUserEventType,
+        ),
+        window: _blockVerdictWindow,
+        settled: () {
+          final now = _bridgeSaysBlocked(room);
+          return now != before && now == block;
+        },
+      );
+      return sent.eventId != null && sent.status['status'] == 'SUCCESS';
+    } on Object catch (error) {
+      debugPrint('weft: network block in ${room.id} failed: $error');
+      return false;
+    }
+  }
+
+  /// How long a network block waits for the bridge: a round trip to the
+  /// other network, with the user watching a spinner.
+  static const _blockVerdictWindow = Duration(seconds: 15);
+
+  /// Reports [target] to the homeserver's admins: each Matrix account, and
+  /// their latest message as the evidence. True when any of it was taken.
+  Future<bool> _report(BlockTarget target, ReportReason reason) async {
+    var any = false;
+    for (final leg in target.legs) {
+      if (leg.network != ChatNetwork.matrix) continue;
+      try {
+        await _client.request(
+          sdk.RequestType.POST,
+          reportUserPath(leg.userId),
+          data: reportUserBody(reason),
+        );
+        any = true;
+      } on Object catch (error) {
+        // A homeserver that predates user reports answers 404; the event
+        // report below still reaches the admins.
+        debugPrint('weft: user report for ${leg.userId} not taken: $error');
+      }
+      final latest = target.latestEventId;
+      final roomId = leg.roomId;
+      if (latest == null || roomId == null) continue;
+      try {
+        await _client.request(
+          sdk.RequestType.POST,
+          reportEventPath(roomId, latest),
+          data: reportEventBody(reason),
+        );
+        any = true;
+      } on Object catch (error) {
+        debugPrint('weft: event report for $latest not taken: $error');
+      }
+    }
+    return any;
+  }
+
+  @override
+  Future<bool> unblock(String userId) async {
+    final record = _blockedRecords()[userId];
+    var undone = true;
+    if (record != null && record.blockedOnNetwork) {
+      final roomId = record.roomId;
+      final room = roomId == null ? null : _client.getRoomById(roomId);
+      undone =
+          room != null &&
+          room.membership == sdk.Membership.join &&
+          await _setBlockedOnNetwork(room, block: false);
+    }
+    await _putAccountData(
+      kIgnoredUsersType,
+      ignoredUsersContent(
+        _client.accountData[kIgnoredUsersType]?.content,
+        remove: [userId],
+      ),
+    );
+    await _putAccountData(
+      kBlockedRecordsType,
+      blockedRecordsWithout(_client.accountData[kBlockedRecordsType]?.content, [
+        userId,
+      ]),
+    ).catchError((Object error) {
+      debugPrint('weft: could not forget block of $userId: $error');
+    });
+    _rebuild();
+    return undone;
+  }
+
   @override
   Future<void> react(String chatId, String eventId, String key) async {
     final target = await _findEvent(chatId, eventId);
@@ -1370,11 +1724,44 @@ class MatrixChatRepository
       return;
     }
 
-    // Bridges report what the other side made of an event in a
-    // `com.beeper.message_send_status` that references it. Listening starts
-    // before the send, because a quick bridge answers before `sendReaction`
-    // has returned the id to compare against.
-    String? reactionId;
+    final sent = await _sendAwaitingBridge(
+      room,
+      () => room.sendReaction(eventId, key),
+      // No answer is the usual answer: most bridges only speak up when
+      // something went wrong, and many not even then.
+      window: _bridgeVerdictWindow,
+    );
+    final reactionId = sent.eventId;
+    final status = sent.status;
+    if (reactionId == null) return;
+    final outcome = status['status'];
+    if (outcome != 'FAIL' && outcome != 'RETRIABLE') return;
+    try {
+      await room.redactEvent(reactionId);
+    } on Object catch (error) {
+      debugPrint('weft: could not take back refused reaction: $error');
+    }
+    throw ReactionRejectedException(
+      network,
+      reason: (status['message'] ?? status['reason'])?.toString(),
+    );
+  }
+
+  /// Sends an event through [send] and waits up to [window] for the bridge's
+  /// verdict on it; an empty map when none came.
+  ///
+  /// Bridges report what the other side made of an event in a
+  /// `com.beeper.message_send_status` that references it. Listening starts
+  /// before the send, because a quick bridge answers before the send has
+  /// returned the id to compare against. [settled] can end the wait early on
+  /// some other sign that the event landed.
+  Future<({String? eventId, Map<String, Object?> status})> _sendAwaitingBridge(
+    sdk.Room room,
+    Future<String?> Function() send, {
+    required Duration window,
+    bool Function()? settled,
+  }) async {
+    String? sentId;
     final early = <String, Map<String, Object?>>{};
     final verdict = Completer<Map<String, Object?>>();
     final statuses = _session.client.onTimelineEvent.stream
@@ -1383,36 +1770,31 @@ class MatrixChatRepository
           final relates = e.content['m.relates_to'];
           final about = relates is Map ? relates['event_id'] : null;
           if (about is! String || e.content['status'] == 'PENDING') return;
-          if (about == reactionId) {
+          if (about == sentId) {
             if (!verdict.isCompleted) verdict.complete(e.content);
           } else {
             early[about] = e.content;
           }
         });
+    final sync = settled == null
+        ? null
+        : _session.client.onSync.stream.listen((_) {
+            if (settled() && !verdict.isCompleted) {
+              verdict.complete(const {'status': 'SUCCESS'});
+            }
+          });
     try {
-      reactionId = await room.sendReaction(eventId, key);
-      if (reactionId == null) return;
-      final status =
-          early[reactionId] ??
-          await verdict.future.timeout(
-            _bridgeVerdictWindow,
-            // No answer is the usual answer: most bridges only speak up when
-            // something went wrong, and many not even then.
-            onTimeout: () => const {},
-          );
-      final outcome = status['status'];
-      if (outcome != 'FAIL' && outcome != 'RETRIABLE') return;
-      try {
-        await room.redactEvent(reactionId);
-      } on Object catch (error) {
-        debugPrint('weft: could not take back refused reaction: $error');
+      sentId = await send();
+      if (sentId == null) {
+        return (eventId: null, status: const <String, Object?>{});
       }
-      throw ReactionRejectedException(
-        network,
-        reason: (status['message'] ?? status['reason'])?.toString(),
-      );
+      final status =
+          early[sentId] ??
+          await verdict.future.timeout(window, onTimeout: () => const {});
+      return (eventId: sentId, status: status);
     } finally {
       await statuses.cancel();
+      await sync?.cancel();
     }
   }
 
@@ -2379,6 +2761,7 @@ class MatrixChatRepository
       closeTimeline(chatId);
     }
     await _chatsController.close();
+    await _blockedController.close();
   }
 
   // ------------------------------------------------------------------ rebuild
@@ -2427,8 +2810,10 @@ class MatrixChatRepository
 
     final service = <String>{};
     final byRoom = <String, Chat>{};
+    final ignored = _ignoredUsers();
     for (final room in _client.rooms) {
       if (room.isSpace) continue;
+      if (ignored.isNotEmpty && _isWithBlocked(room, ignored)) continue;
       byRoom[room.id] = _chatFromRoom(room);
       if (_isServiceChat(room)) service.add(room.id);
     }
@@ -2465,6 +2850,7 @@ class MatrixChatRepository
     _chatById = byId;
     _chatByRoomId = byRoomId;
     if (!_chatsController.isClosed) _chatsController.add(_chats);
+    _refreshBlocked(ignored);
   }
 
   /// Runs one rebuild now, for a benchmark or a test that cannot wait out the

@@ -17,6 +17,7 @@ import '../../app/shortcuts.dart';
 import '../bridges/bridges_screen.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
+import '../contact/block_flow.dart';
 import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
 import '../status/status_bar.dart';
@@ -92,6 +93,13 @@ Future<void> showChatContextMenu(
         Icons.check_circle_outline_rounded,
         l10n.inboxMenuSelectChat,
       ),
+      if (chatCanBeBlocked(chat) && ref.read(personBlockerProvider) != null)
+        item(
+          'block',
+          Icons.block_rounded,
+          l10n.blockAction,
+          color: Theme.of(context).colorScheme.error,
+        ),
       item(
         'delete',
         Icons.delete_outline_rounded,
@@ -121,6 +129,11 @@ Future<void> showChatContextMenu(
       await showLabelSheet(context, ref, {chat.id});
     case 'select':
       ref.read(chatSelectionProvider.notifier).toggle(chat.id);
+    case 'block':
+      if (await confirmAndBlock(context, ref, chat.id) &&
+          ref.read(selectedChatProvider) == chat.id) {
+        ref.read(selectedChatProvider.notifier).select(null);
+      }
     case 'delete':
       final confirmed = await showDialog<bool>(
         context: context,

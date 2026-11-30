@@ -123,6 +123,28 @@ void main() {
     );
   });
 
+  test('blocking from the browser blocks on the phone, and the list '
+      'comes back', () async {
+    final target = (await browser.blockTarget('merged:anna'))!;
+    expect(target.legs, hasLength(3));
+    final outcome = await browser.block(
+      target,
+      const BlockOptions(leave: true, blockOnNetwork: true),
+    );
+    expect(outcome.blockedOnNetwork, hasLength(3));
+    await settle();
+    expect(phone.blocked, hasLength(3));
+    expect(
+      {for (final p in browser.blocked) p.userId},
+      {for (final p in phone.blocked) p.userId},
+    );
+    expect(browser.chatForRoom(target.legs.first.roomId!), isNull);
+
+    expect(await browser.unblock(target.legs.first.userId), isTrue);
+    await settle();
+    expect(browser.blocked, hasLength(2));
+  });
+
   test('an unknown chat is the ArgumentError screens already handle', () {
     expect(browser.timelineFor('no-such-chat'), throwsArgumentError);
   });
