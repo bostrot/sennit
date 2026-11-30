@@ -22,7 +22,7 @@ import '../../services/ai/smart_replies.dart' show probeLlm;
 import '../../services/transcription/transcription_languages.dart';
 import 'models_screen.dart';
 import 'on_device_model_panel.dart';
-import 'pro_screen.dart' show pushProScreen;
+import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
 import 'settings_section.dart';
 
 /// The three endpoints this screen configures, as "copy from" names them.
@@ -980,9 +980,10 @@ class _SennitAiPanel extends ConsumerWidget {
       children: [
         Text(l10n.sennitAiProviderBody, style: context.text.bodyMedium),
         const SizedBox(height: WeftSpace.md),
-        if (subscribed)
-          Text(l10n.sennitAiProviderActive, style: context.text.titleSmall)
-        else ...[
+        if (subscribed) ...[
+          Text(l10n.sennitAiProviderActive, style: context.text.titleSmall),
+          const SennitAiUsageLine(),
+        ] else ...[
           Text(l10n.sennitAiProviderInactive, style: context.text.bodySmall),
           const SizedBox(height: WeftSpace.sm),
           FilledButton(

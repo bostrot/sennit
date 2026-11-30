@@ -179,10 +179,13 @@ Future<http.Response> postLlm(
     ..headers.addAll(headers)
     ..body = body;
   try {
-    return await client
+    final response = await client
         .send(request)
         .then(http.Response.fromStream)
         .timeout(timeout);
+    // Sennit AI's monthly allowance or rate limit, for the app to say once.
+    noteSennitAiAnswer(url, response.statusCode, response.body);
+    return response;
   } on TimeoutException {
     stop();
     rethrow;

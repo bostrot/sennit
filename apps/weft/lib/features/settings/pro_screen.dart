@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
+import '../../services/ai/sennit_ai.dart';
 import '../../services/billing/billing_store.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/billing/license_client.dart';
@@ -242,6 +244,7 @@ class _ProScreenState extends ConsumerState<ProScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.sennitAiActive, style: context.text.titleMedium),
+          const SennitAiUsageLine(),
           if (status.sellsInStore)
             TextButton(
               onPressed: () => _manage(productId),
@@ -276,10 +279,36 @@ class _ProScreenState extends ConsumerState<ProScreen> {
             ),
           if (offers.any((o) => o.freeTrial))
             Text(l10n.sennitAiTrialNote, style: context.text.bodySmall),
+          // What a subscription screen must say before the purchase (App
+          // Store guideline 3.1.2, Play's subscription policy): that it
+          // renews by itself, how to stop it, and where the terms and the
+          // privacy policy are.
+          Text(l10n.sennitAiRenewalNote, style: context.text.bodySmall),
           Text(l10n.proSubscriptionNote, style: context.text.bodySmall),
+          Wrap(
+            spacing: WeftSpace.sm,
+            children: [
+              TextButton(
+                onPressed: () => _open(SennitAi.terms),
+                child: Text(l10n.sennitAiTermsLink),
+              ),
+              TextButton(
+                onPressed: () => _open(SennitAi.privacy),
+                child: Text(l10n.sennitAiPrivacyLink),
+              ),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _open(Uri uri) async {
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Object catch (error) {
+      debugPrint('weft: could not open $uri: $error');
+    }
   }
 
   /// Opens the store's own subscriptions page: neither store lets an app
@@ -464,6 +493,44 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
           child: Text(l10n.proLicenseActivate),
         ),
       ],
+    );
+  }
+}
+
+/// "x % of this month's AI used", with a bar, and what happens once it is
+/// all used. Nothing while the gateway has not said.
+class SennitAiUsageLine extends ConsumerWidget {
+  const SennitAiUsageLine({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final usage = ref.watch(sennitAiUsageProvider).value;
+    if (usage == null) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final resets = usage.resetsAt;
+    return Padding(
+      key: const ValueKey('sennit-ai-usage'),
+      padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.sennitAiUsage(usage.usedPercent),
+            style: context.text.bodyMedium,
+          ),
+          const SizedBox(height: WeftSpace.xs),
+          LinearProgressIndicator(value: usage.usedPercent / 100),
+          if (usage.usedPercent >= 100) ...[
+            const SizedBox(height: WeftSpace.xs),
+            Text(
+              resets == null
+                  ? l10n.sennitAiLimitMonthly
+                  : l10n.sennitAiUsedUpUntil(DateFormat.MMMMd().format(resets)),
+              style: context.text.bodySmall,
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
