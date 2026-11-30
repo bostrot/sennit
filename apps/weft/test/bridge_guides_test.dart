@@ -204,6 +204,23 @@ void main() {
     ]);
   });
 
+  // As mautrix-linkedin lists its flows.
+  const liFlows = ['cookies', 'password'];
+
+  test('LinkedIn with a browser: its own page leads, password second', () {
+    expect(methods(ChatNetwork.linkedin, liFlows, browser: true), [
+      ('cookies', LoginMethodKind.browser, true, false),
+      ('password', LoginMethodKind.password, false, false),
+    ]);
+  });
+
+  test('LinkedIn without a browser: the password, the page folded', () {
+    expect(methods(ChatNetwork.linkedin, liFlows), [
+      ('cookies', LoginMethodKind.browser, false, true),
+      ('password', LoginMethodKind.password, false, false),
+    ]);
+  });
+
   test('a network with only browser sign-ins still shows them', () {
     expect(methods(ChatNetwork.linkedin, ['cookies']), [
       ('cookies', LoginMethodKind.browser, false, true),

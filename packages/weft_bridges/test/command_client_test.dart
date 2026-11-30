@@ -38,8 +38,11 @@ class _FakeBot implements BridgeBotChannel {
     existing = true;
   }
 
+  bool closed = false;
+
   @override
   Future<void> send(String text) async {
+    if (closed) throw StateError('closed');
     sent.add(text);
     final answers = reply(text, this);
     // Asynchronously, as a homeserver would deliver them.
@@ -50,7 +53,10 @@ class _FakeBot implements BridgeBotChannel {
   Stream<BotMessage> get messages => _messages.stream;
 
   @override
-  Future<void> close() => _messages.close();
+  Future<void> close() {
+    closed = true;
+    return _messages.close();
+  }
 }
 
 BotMessage _text(_FakeBot bot, String body, {String? html}) =>
@@ -601,6 +607,95 @@ void main() {
         step.instructions,
         'Enter your Instagram email or username and password.',
       );
+    });
+
+    // bridgev2's words (bridgev2/commands/login.go) for a login left open,
+    // e.g. by an app that closed while the bot waited for cookies.
+    const ongoing =
+        'You already have an ongoing login. You can use `cancel` to cancel it.';
+
+    test('a login left open is cancelled, then this one starts', () async {
+      var open = true;
+      final bot = _FakeBot((command, bot) {
+        if (command == 'list-logins') {
+          return [_text(bot, "You're not logged in")];
+        }
+        if (command == 'cancel') {
+          open = false;
+          return [_text(bot, 'Login cancelled.')];
+        }
+        if (command == 'login password') {
+          return [
+            _text(bot, open ? ongoing : 'Please enter your Email or phone'),
+          ];
+        }
+        return const [];
+      });
+      final client = _client(bot);
+      addTearDown(client.dispose);
+
+      final step = await client.startLogin('password');
+
+      expect(step.type, LoginStepType.userInput);
+      expect(bot.sent, [
+        'list-logins',
+        'login password',
+        'cancel',
+        'login password',
+      ]);
+    });
+
+    test('listing the flows also clears a login left open', () async {
+      var open = true;
+      final bot = _FakeBot((command, bot) {
+        if (command == 'list-logins') {
+          return [_text(bot, "You're not logged in")];
+        }
+        if (command == 'cancel') {
+          open = false;
+          return [_text(bot, 'Login cancelled.')];
+        }
+        if (command.startsWith('login ')) {
+          return [
+            _text(
+              bot,
+              open
+                  ? ongoing
+                  : 'Invalid login flow `sennit-list-flows`. '
+                        'Available options:\n\n'
+                        '* `cookies` - Log in using cookies from linkedin.com\n'
+                        '* `password` - Log in using your email and password',
+            ),
+          ];
+        }
+        return const [];
+      });
+      final client = _client(bot);
+      addTearDown(client.dispose);
+
+      final flows = await client.loginFlows();
+
+      expect(flows.map((flow) => flow.id), ['cookies', 'password']);
+      expect(bot.sent, [
+        'list-logins',
+        'login sennit-list-flows',
+        'cancel',
+        'login sennit-list-flows',
+      ]);
+    });
+
+    test('a cancel sent as the sheet closes still reaches the bot', () async {
+      final bot = _FakeBot((command, bot) {
+        if (command == 'cancel') return [_text(bot, 'Login cancelled.')];
+        return const [];
+      });
+      final client = _client(bot);
+
+      unawaited(client.cancelLogin('chat'));
+      client.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(bot.sent, ['cancel']);
     });
 
     test('a new login waits for a cancelled one to finish dying', () async {
