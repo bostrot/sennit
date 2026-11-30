@@ -9503,9 +9503,9 @@
   "@sennitAiTag": {
     "description": "Label on the Sennit AI card: it is a subscription paid every month. Keep under ~25 chars."
   },
-  "sennitAiIntro": "No AI model of your own? We run one for you on our servers at Hetzner in Germany. While your subscription is active, everything in Sennit Pro is included.",
+  "sennitAiIntro": "No AI model of your own? Sennit AI brings one: an open model run by Hetzner in the EU. While your subscription is active, everything in Sennit Pro is included.",
   "@sennitAiIntro": {
-    "description": "Opening paragraph of the Sennit AI card: Sennit runs the AI model for the user, in Germany, and the subscription includes Pro while active."
+    "description": "Opening paragraph of the Sennit AI card: Sennit AI brings an open AI model, run by Hetzner in the EU, and the subscription includes Pro while active."
   },
   "sennitAiFeatureText": "Reply suggestions, drafts, memory and translation without a server of your own",
   "@sennitAiFeatureText": {
@@ -9515,9 +9515,9 @@
   "@sennitAiFeatureVision": {
     "description": "Sennit AI card, list item: the model can describe pictures and read text in them (OCR)."
   },
-  "sennitAiFeaturePrivacy": "Hosted in Germany. Messages aren’t stored or used for training",
+  "sennitAiFeaturePrivacy": "Run in the EU. Messages aren’t stored or used for training",
   "@sennitAiFeaturePrivacy": {
-    "description": "Sennit AI card, list item: the privacy promise. Hosted in Germany; message content is not stored or used to train models."
+    "description": "Sennit AI card, list item: the privacy promise. Runs in the EU; message content is not stored or used to train models."
   },
   "sennitAiBuyYearly": "Yearly · {price}",
   "@sennitAiBuyYearly": {
@@ -9546,7 +9546,7 @@
   "@sennitAiNotHere": {
     "description": "Sennit AI card in a build that cannot sell the subscription yet (desktop, or a build from source)."
   },
-  "sennitAiProviderBody": "Your AI features use the model Sennit runs at Hetzner in Germany. What you send is answered and then deleted: no logs of your messages, no training.",
+  "sennitAiProviderBody": "Your AI features use the open model Sennit AI runs with Hetzner in the EU. What you send is answered and then deleted: no logs of your messages, no training.",
   "@sennitAiProviderBody": {
     "description": "AI settings, under the 'Sennit AI' provider choice: where the model runs and what happens to the data."
   },
@@ -9561,6 +9561,82 @@
   "sennitAiSubscribe": "Subscribe to Sennit AI",
   "@sennitAiSubscribe": {
     "description": "Button in AI settings: opens the purchase screen to subscribe to Sennit AI."
+  },
+  "imageAiMenu": "Ask AI about this picture",
+  "@imageAiMenu": {
+    "description": "Tooltip of the button in the picture viewer that opens the AI options for the picture on screen."
+  },
+  "imageAiDescribe": "Describe picture",
+  "@imageAiDescribe": {
+    "description": "Menu item in the picture viewer: ask the AI to describe the picture. Keep short.",
+    "maxLength": 32
+  },
+  "imageAiReadText": "Read text in picture",
+  "@imageAiReadText": {
+    "description": "Menu item in the picture viewer: ask the AI to write out the text in the picture. Keep short.",
+    "maxLength": 32
+  },
+  "imageAiDescribeTitle": "What’s in the picture",
+  "@imageAiDescribeTitle": {
+    "description": "Title of the sheet showing the AI's description of a picture."
+  },
+  "imageAiReadTextTitle": "Text in the picture",
+  "@imageAiReadTextTitle": {
+    "description": "Title of the sheet showing the text the AI read in a picture."
+  },
+  "imageAiWorking": "Asking Sennit AI…",
+  "@imageAiWorking": {
+    "description": "Shown while waiting for Sennit AI's answer about a picture."
+  },
+  "imageAiNoAnswer": "No answer this time. Try again in a moment.",
+  "@imageAiNoAnswer": {
+    "description": "Shown when the AI gave no answer about a picture (unreachable, timed out or empty)."
+  },
+  "imageAiLabel": "Written by AI. It can be wrong.",
+  "@imageAiLabel": {
+    "description": "Small label under an AI answer about a picture: says it was written by AI and may be wrong (EU AI Act transparency)."
+  },
+  "sennitAiRenewalNote": "Renews automatically at the price shown until you cancel. Cancel at least 24 hours before the period ends to avoid the next charge.",
+  "@sennitAiRenewalNote": {
+    "description": "Purchase screen, under the Sennit AI subscription buttons: the subscription renews automatically at the shown price until cancelled; cancel at least 24 hours before the period ends. Required by the app stores."
+  },
+  "sennitAiTermsLink": "Terms of use",
+  "@sennitAiTermsLink": {
+    "description": "Link on the purchase screen to Sennit AI's terms of use."
+  },
+  "sennitAiPrivacyLink": "Privacy policy",
+  "@sennitAiPrivacyLink": {
+    "description": "Link on the purchase screen to the privacy policy."
+  },
+  "sennitAiUsage": "{percent}% of this month’s AI used",
+  "@sennitAiUsage": {
+    "description": "How much of this month's Sennit AI allowance is used, as a percentage.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "description": "Share of the month's allowance used, 0 to 100.",
+        "example": "40"
+      }
+    }
+  },
+  "sennitAiUsedUpUntil": "This month’s AI is used up. It’s back on {date}.",
+  "@sennitAiUsedUpUntil": {
+    "description": "Shown when the month's Sennit AI allowance is used up, with the date it comes back.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "Day and month the allowance comes back, already formatted.",
+        "example": "December 1"
+      }
+    }
+  },
+  "sennitAiLimitMonthly": "You’ve used this month’s Sennit AI. It starts again next month.",
+  "@sennitAiLimitMonthly": {
+    "description": "Message shown once when Sennit AI stops answering because this month's allowance is used up."
+  },
+  "sennitAiLimitBusy": "Sennit AI is busy. Try again in a minute.",
+  "@sennitAiLimitBusy": {
+    "description": "Message shown when Sennit AI refuses requests for a moment because there are too many."
   },
   "loginCreateAccount": "Create account",
   "@loginCreateAccount": {

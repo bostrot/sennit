@@ -25,6 +25,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/endpoints_screen.dart';
 import 'package:weft/features/settings/pro_screen.dart';
+import 'package:weft/features/settings/sennit_ai_limit_notice.dart';
 import 'package:weft/services/ai/describe_image.dart';
 import 'package:weft/services/ai/sennit_ai.dart';
 import 'package:weft/services/billing/billing_store.dart';
@@ -208,13 +209,16 @@ void main() {
           }),
         );
 
-    test('a purchase token is all it is sent', () async {
+    const proof = (accessToken: 'oid', serverName: 'example.org');
+
+    test('a purchase token and the account proof are all it is sent', () async {
       final seen = <http.Request>[];
-      final answer = await gateway(
-        200,
-        '{"key": "sk-1"}',
-        seen,
-      ).activate(platform: 'ios', productId: 'sennit_ai_yearly', token: 'jws');
+      final answer = await gateway(200, '{"key": "sk-1"}', seen).activate(
+        platform: 'ios',
+        proof: proof,
+        productId: 'sennit_ai_yearly',
+        token: 'jws',
+      );
       expect(answer.result, SennitAiActivation.activated);
       expect(answer.key, 'sk-1');
       expect(seen.single.url.toString(), '$_gateway/account/activate');
@@ -222,19 +226,83 @@ void main() {
         'platform': 'ios',
         'product': 'sennit_ai_yearly',
         'token': 'jws',
+        'openid': {'access_token': 'oid', 'matrix_server_name': 'example.org'},
       });
+    });
+
+    test('a second device asks with the account alone', () async {
+      final seen = <http.Request>[];
+      await gateway(
+        200,
+        '{"key": "sk-1"}',
+        seen,
+      ).activate(platform: 'android', proof: proof);
+      expect(jsonDecode(seen.single.body), {
+        'platform': 'android',
+        'openid': {'access_token': 'oid', 'matrix_server_name': 'example.org'},
+      });
+    });
+
+    test('usage is read with the key', () async {
+      final seen = <http.Request>[];
+      final usage = await gateway(
+        200,
+        '{"used_percent": 40.4, "resets_at": "2026-12-01T00:00:00+00:00"}',
+        seen,
+      ).usage('sk-1');
+      expect(seen.single.url.toString(), '$_gateway/account/usage');
+      expect(seen.single.headers['authorization'], 'Bearer sk-1');
+      expect(usage?.usedPercent, 40);
+      expect(usage?.resetsAt?.toUtc(), DateTime.utc(2026, 12));
+      expect(await gateway(401, '', []).usage('sk-1'), isNull);
+      expect(
+        await gateway(200, '{"used_percent": 250}', []).usage('k'),
+        isA<SennitAiUsage>().having((u) => u.usedPercent, 'clamped', 100),
+      );
+    });
+
+    test('the gateway’s limits are told apart from other errors', () {
+      expect(sennitAiLimitOf(429, ''), SennitAiLimit.busy);
+      expect(
+        sennitAiLimitOf(422, '{"error":{"type":"budget_exceeded"}}'),
+        SennitAiLimit.monthly,
+      );
+      expect(sennitAiLimitOf(422, '{"error":{"type":"other"}}'), isNull);
+      expect(sennitAiLimitOf(401, 'Key is blocked'), isNull);
+    });
+
+    test('only the gateway’s own answers count as its limits', () {
+      sennitAiLimitHit.value = null;
+      noteSennitAiAnswer(
+        Uri.parse('http://nas.local:11434/v1/chat/completions'),
+        429,
+        '',
+        gateway: _gateway,
+      );
+      expect(sennitAiLimitHit.value, isNull);
+      noteSennitAiAnswer(
+        Uri.parse('$_gateway/chat/completions'),
+        422,
+        '{"error":{"type":"budget_exceeded"}}',
+        gateway: _gateway,
+      );
+      expect(sennitAiLimitHit.value?.limit, SennitAiLimit.monthly);
+      sennitAiLimitHit.value = null;
     });
 
     test(
       'a lapsed purchase is rejected; anything else is unreachable',
       () async {
         Future<SennitAiActivation> ask(int status, String body) async =>
-            (await gateway(
-              status,
-              body,
-              [],
-            ).activate(platform: 'android', productId: 'x', token: 't')).result;
+            (await gateway(status, body, []).activate(
+              platform: 'android',
+              proof: proof,
+              productId: 'x',
+              token: 't',
+            )).result;
         expect(await ask(402, ''), SennitAiActivation.rejected);
+        expect(await ask(403, ''), SennitAiActivation.rejected);
+        expect(await ask(401, ''), SennitAiActivation.unreachable);
         expect(await ask(502, ''), SennitAiActivation.unreachable);
         expect(await ask(200, '{}'), SennitAiActivation.unreachable);
         expect(await ask(200, 'not json'), SennitAiActivation.unreachable);
@@ -364,6 +432,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.sennitAiProviderActive), findsOneWidget);
       expect(find.text(en.sennitAiSubscribe), findsNothing);
+    });
+  });
+
+  group('the limit notice', () {
+    final en = lookupAppL10n(const Locale('en'));
+
+    testWidgets('says a used-up month once, not once per feature', (
+      tester,
+    ) async {
+      addTearDown(() => sennitAiLimitHit.value = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: weftLocalizationsDelegates,
+          supportedLocales: weftSupportedLocales,
+          builder: (context, child) => SennitAiLimitNotice(child: child!),
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      sennitAiLimitHit.value = (
+        limit: SennitAiLimit.monthly,
+        at: DateTime.now(),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(en.sennitAiLimitMonthly), findsOneWidget);
+
+      ScaffoldMessenger.of(
+        tester.element(find.byType(Scaffold)),
+      ).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      sennitAiLimitHit.value = (
+        limit: SennitAiLimit.monthly,
+        at: DateTime.now().add(const Duration(seconds: 1)),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(en.sennitAiLimitMonthly), findsNothing);
+
+      sennitAiLimitHit.value = (limit: SennitAiLimit.busy, at: DateTime.now());
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(en.sennitAiLimitBusy), findsOneWidget);
     });
   });
 }

@@ -9,7 +9,11 @@ import '../services/ai/llm_limits.dart';
 import '../services/ai/on_device/on_device_models.dart';
 import '../services/ai/sennit_ai.dart';
 import '../services/billing/entitlements.dart';
-import 'billing_providers.dart' show kSennitAiSubscriptionSetting;
+import 'billing_providers.dart'
+    show
+        kSennitAiSubscriptionSetting,
+        proControllerProvider,
+        sennitAiEnabledProvider;
 import 'stores.dart';
 
 /// The endpoint every AI feature asks: Sennit AI when the user picked it, the
@@ -75,6 +79,22 @@ String? llmApiKeyOf(
         sennitAiSubscribed(settings)
     ? (baseUrl: sennitAiBaseUrl, model: SennitAi.visionModel)
     : null;
+
+/// [visionEndpointOf] for the screens: rebuilt when the settings or the
+/// subscription change. A provider so tests can hand one in.
+final visionEndpointProvider = Provider<({String baseUrl, String model})?>((
+  ref,
+) {
+  ref
+    ..watch(settingsRevisionProvider)
+    ..watch(proControllerProvider);
+  final stores = storesOrNull(ref);
+  if (stores == null) return null;
+  return visionEndpointOf(
+    stores.settings,
+    sennitAiEnabled: ref.watch(sennitAiEnabledProvider),
+  );
+});
 
 /// The on-device model the AI features use, or null when they use the
 /// server — none picked, or not one this build can run.

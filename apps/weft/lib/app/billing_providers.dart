@@ -8,6 +8,7 @@ import '../services/analytics/usage_stats.dart' show ProPurchaseSource;
 import '../services/billing/billing_store.dart';
 import '../services/billing/entitlements.dart';
 import '../services/billing/license_client.dart';
+import 'session_providers.dart';
 import 'stores.dart';
 import 'usage_stats_providers.dart';
 
@@ -60,6 +61,44 @@ final sennitAiEnabledProvider = Provider<bool>((_) => SennitAi.enabled);
 final sennitAiGatewayProvider = Provider<SennitAiGateway?>(
   (ref) => ref.watch(sennitAiEnabledProvider) ? SennitAiGateway() : null,
 );
+
+/// Proves to the gateway which account is subscribing: an OpenID token from
+/// the homeserver, or null when there is no Matrix session to ask (the demo,
+/// Sennit Web, signed out). A provider so tests need no homeserver.
+typedef SennitAiProver = Future<SennitAiProof?> Function();
+
+final sennitAiProverProvider = Provider<SennitAiProver>(
+  (ref) => () async {
+    if (kDemoMode || kRemoteClient) return null;
+    final session = ref.read(matrixSessionProvider);
+    if (!session.isInitialized) return null;
+    final client = session.client;
+    final userId = client.userID;
+    if (userId == null) return null;
+    try {
+      final token = await client.requestOpenIdToken(userId, {});
+      return (
+        accessToken: token.accessToken,
+        serverName: token.matrixServerName,
+      );
+    } on Object catch (error) {
+      debugPrint('weft: sennit ai: no openid token: $error');
+      return null;
+    }
+  },
+);
+
+/// This month's Sennit AI use, for the settings and the Pro screen. Null
+/// while Sennit AI is off, there is no key yet, or the gateway does not say.
+final sennitAiUsageProvider = FutureProvider.autoDispose<SennitAiUsage?>((
+  ref,
+) async {
+  ref.watch(settingsRevisionProvider);
+  final gateway = ref.watch(sennitAiGatewayProvider);
+  final key = storesOrNull(ref)?.sennitAiKey;
+  if (gateway == null || key == null || key.isEmpty) return null;
+  return gateway.usage(key);
+});
 
 /// The licence service, or null in a build that is not unlocked by a key.
 final licenseClientProvider = Provider<LicenseClient?>(
@@ -204,9 +243,9 @@ class ProController extends Notifier<ProStatus> {
           );
         case StorePurchaseStatus.purchased || StorePurchaseStatus.restored:
           if (ProProduct.byId(purchase.productId) != null &&
-              await ref.read(purchaseVerifierProvider)(purchase)) {
+              await ref.read(purchaseVerifierProvider)(purchase) &&
+              await _activateSennitAi(purchase)) {
             _record(purchase.productId);
-            await _activateSennitAi(purchase);
             // A purchase, not a restore on a new device.
             if (purchase.status == StorePurchaseStatus.purchased &&
                 ref.mounted) {
@@ -247,34 +286,54 @@ class ProController extends Notifier<ProStatus> {
     }
   }
 
-  /// Swaps a confirmed Sennit AI purchase for the gateway's key, once per
-  /// device: every launch's restore brings the purchase back, and the key
-  /// already stored keeps working for as long as the subscription does.
-  Future<void> _activateSennitAi(StorePurchase purchase) async {
+  /// Has the gateway check a Sennit AI purchase with the store and swaps it
+  /// for the account's key. Runs on every purchase and every launch's
+  /// restore: the answer is also the check that the subscription is still
+  /// live. False only on the gateway's definite "no".
+  ///
+  /// The gateway binds the purchase to the signed-in Matrix account, proven
+  /// by an OpenID token, so the same key comes back on every device of that
+  /// account.
+  Future<bool> _activateSennitAi(StorePurchase purchase) async {
     if (ProProduct.byId(purchase.productId)?.kind !=
         ProProductKind.subscription) {
-      return;
+      return true;
     }
     final gateway = ref.read(sennitAiGatewayProvider);
     final stores = storesOrNull(ref);
     final token = purchase.token;
-    if (gateway == null || stores == null || token == null) return;
-    if ((stores.sennitAiKey ?? '').isNotEmpty) return;
+    if (gateway == null || stores == null || token == null) return true;
+    final proof = await ref.read(sennitAiProverProvider)();
+    if (proof == null || !ref.mounted) return true;
     final answer = await gateway.activate(
       platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+      proof: proof,
       productId: purchase.productId,
       token: token,
     );
-    if (answer.result != SennitAiActivation.activated) {
-      debugPrint('weft: sennit ai: activation ${answer.result.name}');
-      return;
+    switch (answer.result) {
+      case SennitAiActivation.activated:
+        if (answer.key != stores.sennitAiKey) {
+          try {
+            await stores.setSennitAiKey(answer.key);
+          } on Object catch (error) {
+            debugPrint('weft: sennit ai: key not stored: $error');
+          }
+          if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
+        }
+        return true;
+      case SennitAiActivation.rejected:
+        // The store's own answer, through the gateway: lapsed, refunded or
+        // not genuine. What a StoreKit restore replays is not a live
+        // subscription, so it unlocks nothing.
+        debugPrint('weft: sennit ai: the gateway rejected the purchase');
+        return false;
+      case SennitAiActivation.unreachable:
+        // Offline is not a "no": the store said yes, and the next launch
+        // asks again.
+        debugPrint('weft: sennit ai: activation unreachable');
+        return true;
     }
-    try {
-      await stores.setSennitAiKey(answer.key);
-    } on Object catch (error) {
-      debugPrint('weft: sennit ai: key not stored: $error');
-    }
-    if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
   }
 
   /// How long a confirmed licence goes before the service is asked again.

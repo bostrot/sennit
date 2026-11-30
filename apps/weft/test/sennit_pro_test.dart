@@ -275,10 +275,12 @@ void main() {
     late _FakeStore store;
     late ProviderContainer container;
     var verified = true;
+    var gatewayStatus = 200;
     final activations = <Map<Object?, Object?>>[];
 
     setUp(() {
       verified = true;
+      gatewayStatus = 200;
       activations.clear();
       stores = WeftStores.inMemory();
       store = _FakeStore();
@@ -290,12 +292,18 @@ void main() {
           billingStoreProvider.overrideWithValue(store),
           purchaseVerifierProvider.overrideWithValue((_) async => verified),
           sennitAiEnabledProvider.overrideWithValue(true),
+          sennitAiProverProvider.overrideWithValue(
+            () async =>
+                (accessToken: 'openid-token', serverName: 'example.org'),
+          ),
           sennitAiGatewayProvider.overrideWithValue(
             SennitAiGateway(
               baseUrl: Uri.parse('https://ai.example/v1'),
               httpClient: MockClient((request) async {
                 activations.add(jsonDecode(request.body) as Map);
-                return http.Response('{"key": "sk-sennit"}', 200);
+                return gatewayStatus == 200
+                    ? http.Response('{"key": "sk-sennit"}', 200)
+                    : http.Response('', gatewayStatus);
               }),
             ),
           ),
@@ -444,7 +452,7 @@ void main() {
       expect(status().unlocks(ProFeature.aiReplies), isTrue);
     });
 
-    test('a Sennit AI purchase is swapped for a gateway key once', () async {
+    test('a Sennit AI purchase is swapped for the account’s key', () async {
       StorePurchase bought() => StorePurchase(
         productId: ProProduct.sennitAiMonthly.id,
         status: StorePurchaseStatus.purchased,
@@ -454,10 +462,17 @@ void main() {
       expect(stores.sennitAiKey, 'sk-sennit');
       expect(activations.single['product'], ProProduct.sennitAiMonthly.id);
       expect(activations.single['token'], 'play-token');
+      // The account is proven by the homeserver, not claimed by the app.
+      expect(activations.single['openid'], {
+        'access_token': 'openid-token',
+        'matrix_server_name': 'example.org',
+      });
 
-      // Every launch's restore brings the purchase back; the key stays.
+      // Every launch's restore asks again — that is the check it is still
+      // live — and the same key comes back.
       await controller().handle([bought()]);
-      expect(activations, hasLength(1));
+      expect(activations, hasLength(2));
+      expect(stores.sennitAiKey, 'sk-sennit');
 
       // Pro alone never asks the gateway.
       await controller().handle([
@@ -467,7 +482,40 @@ void main() {
           token: 'other',
         ),
       ]);
-      expect(activations, hasLength(1));
+      expect(activations, hasLength(2));
+    });
+
+    test(
+      'a restored subscription the gateway rejects unlocks nothing',
+      () async {
+        // What a StoreKit restore can replay: a subscription that has lapsed.
+        gatewayStatus = 402;
+        await controller().handle([
+          StorePurchase(
+            productId: ProProduct.sennitAiMonthly.id,
+            status: StorePurchaseStatus.restored,
+            needsCompletion: true,
+            token: 'jws',
+          ),
+        ]);
+        expect(status().subscribed(), isFalse);
+        expect(status().unlocks(ProFeature.aiReplies), isFalse);
+        expect(stores.settings.getJson(kSennitAiSubscriptionSetting), isNull);
+        expect(store.completed, hasLength(1));
+      },
+    );
+
+    test('an unreachable gateway does not take a live purchase away', () async {
+      gatewayStatus = 503;
+      await controller().handle([
+        StorePurchase(
+          productId: ProProduct.sennitAiMonthly.id,
+          status: StorePurchaseStatus.purchased,
+          token: 'play-token',
+        ),
+      ]);
+      expect(status().subscribed(), isTrue);
+      expect(stores.sennitAiKey, isNull);
     });
 
     test('offers come back in the order Pro lists them', () async {
@@ -625,6 +673,8 @@ void main() {
       SennitEdition edition = SennitEdition.store,
       bool sennitAi = false,
       ProOwnership? subscription,
+      String? sennitAiKey,
+      SennitAiGateway? gateway,
     }) async {
       // Tall enough for the settings list to build every badged row.
       tester.view.physicalSize = const Size(600, 3600);
@@ -632,6 +682,7 @@ void main() {
       addTearDown(tester.view.reset);
       final stores = WeftStores.inMemory();
       addTearDown(stores.dispose);
+      stores.sennitAiKey = sennitAiKey;
       if (subscription != null) {
         stores.settings.setJson(
           kSennitAiSubscriptionSetting,
@@ -650,6 +701,8 @@ void main() {
             storeBillingPlatformProvider.overrideWithValue(true),
             billingStoreProvider.overrideWithValue(store),
             sennitAiEnabledProvider.overrideWithValue(sennitAi),
+            if (gateway != null)
+              sennitAiGatewayProvider.overrideWithValue(gateway),
           ],
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
@@ -765,6 +818,19 @@ void main() {
       );
       expect(find.text(en.sennitAiTrialNote), findsOneWidget);
       expect(find.text(en.proSubscriptionNote), findsOneWidget);
+      // What the stores require beside a subscription's buy buttons.
+      expect(
+        find.descendant(of: ai, matching: find.text(en.sennitAiRenewalNote)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: ai, matching: find.text(en.sennitAiTermsLink)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: ai, matching: find.text(en.sennitAiPrivacyLink)),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text(en.proBuyMonthly('€5.99')));
       await tester.pumpAndSettle();
@@ -788,6 +854,33 @@ void main() {
       expect(find.text(en.sennitAiBuyYearly('€59.99')), findsNothing);
       // Pro is still for sale: the subscription does not buy it for good.
       expect(find.text(en.proBuyLifetime('€24.99')), findsOneWidget);
+    });
+
+    testWidgets('a subscriber sees how much of the month is used', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const ProScreen(),
+        sennitAi: true,
+        sennitAiKey: 'sk-sennit',
+        gateway: SennitAiGateway(
+          baseUrl: Uri.parse('https://ai.example/v1'),
+          httpClient: MockClient(
+            (_) async => http.Response(
+              '{"used_percent": 100, "resets_at": "2026-12-01T00:00:00Z"}',
+              200,
+            ),
+          ),
+        ),
+        subscription: ProOwnership(
+          productId: ProProduct.sennitAiMonthly.id,
+          confirmedAt: DateTime.now(),
+        ),
+      );
+      expect(find.text(en.sennitAiUsage(100)), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.textContaining('December'), findsOneWidget);
     });
 
     testWidgets('a build that cannot sell Sennit AI says so on its card', (

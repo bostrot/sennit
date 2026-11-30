@@ -19,13 +19,17 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
 import '../../app/l10n_labels.dart';
+import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
+import '../../app/stores.dart';
+import '../../services/ai/describe_image.dart';
 import '../../services/attachments/media_exporter.dart';
 import '../../services/attachments/media_store.dart';
 import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/video_surface.dart';
 import 'attachment_bubble.dart';
+import 'image_ai_sheet.dart';
 
 /// Kinds the viewer can actually show a picture of.
 ///
@@ -312,6 +316,41 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     }
   }
 
+  /// Asks Sennit AI's vision model about the picture on screen. Only on the
+  /// user's tap, and only this one picture leaves the device.
+  Future<void> _askAi(ImageTask task) async {
+    final message = _current;
+    final file = await _stage(message);
+    final stores = _stores();
+    if (file == null || stores == null || !mounted) return;
+    final vision = ref.read(visionEndpointProvider);
+    if (vision == null) return;
+    final language = Localizations.localeOf(context).languageCode;
+    await showImageAiSheet(
+      context,
+      file: file,
+      task: task,
+      ask: (bytes, mimeType) => describeImage(
+        baseUrl: vision.baseUrl,
+        model: vision.model,
+        apiKey: llmApiKeyOf(stores),
+        bytes: bytes,
+        mimeType: mimeType,
+        task: task,
+        language: language,
+      ),
+    );
+  }
+
+  /// The stores, or null before they open (and in tests without them).
+  WeftStores? _stores() {
+    try {
+      return ref.read(storesProvider);
+    } on Object catch (_) {
+      return null;
+    }
+  }
+
   void _report(String message) {
     if (!mounted) return;
     // Save and Share report themselves *only* here, and a bare `SnackBar` sets
@@ -328,6 +367,10 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     final exporter = ref.watch(mediaExporterProvider);
     final windows = ref.watch(mediaWindowsProvider);
     final busy = _fetching.containsKey(message.eventId);
+    final canAskAi =
+        message.kind == MessageKind.image &&
+        ref.watch(visionEndpointProvider) != null &&
+        !_failures.containsKey(message.eventId);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -365,6 +408,23 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               tooltip: context.l10n.mediaOpenInWindow,
               icon: const Icon(Icons.open_in_new_rounded),
               onPressed: _openInWindow,
+            ),
+          if (canAskAi)
+            PopupMenuButton<ImageTask>(
+              key: const ValueKey('media-ask-ai'),
+              tooltip: context.l10n.imageAiMenu,
+              icon: const Icon(Icons.auto_awesome_outlined),
+              onSelected: (task) => unawaited(_askAi(task)),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: ImageTask.describe,
+                  child: Text(context.l10n.imageAiDescribe),
+                ),
+                PopupMenuItem(
+                  value: ImageTask.readText,
+                  child: Text(context.l10n.imageAiReadText),
+                ),
+              ],
             ),
           if (exporter.canSave)
             IconButton(
