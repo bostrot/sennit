@@ -238,4 +238,51 @@ void main() {
       },
     );
   });
+
+  group('a count keeps its sign where it was written', () {
+    /// The left edge of the glyphs [start]..[end] of the paragraph that paints
+    /// [text] — the visual order, which is what the bidi algorithm decides and
+    /// what a `find.text` cannot see.
+    double leftOf(WidgetTester tester, String text, int start, int end) {
+      final paragraph = tester
+          .renderObjectList<RenderParagraph>(find.byType(RichText))
+          .firstWhere((p) => p.text.toPlainText() == text);
+      return paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: start, extentOffset: end),
+          )
+          .first
+          .left;
+    }
+
+    for (final direction in TextDirection.values) {
+      // "99+" has no strong character, so its neutral "+" takes the
+      // paragraph's direction: inside an Arabic UI it was painted on the
+      // left, and the badge read "+99".
+      testWidgets('99+ reads 99+ under ${direction.name}', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: WeftTheme.build(),
+            home: Directionality(
+              textDirection: direction,
+              child: const Scaffold(
+                body: Center(
+                  child: WeftUnreadBadge(
+                    count: 120,
+                    color: Colors.blue,
+                    ink: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(
+          leftOf(tester, '99+', 2, 3),
+          greaterThan(leftOf(tester, '99+', 0, 2)),
+        );
+      });
+    }
+  });
 }
