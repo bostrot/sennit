@@ -17,6 +17,7 @@ import '../chat/retention_sheet.dart';
 import '../inbox/label_sheet.dart';
 import '../merge/merge_screen.dart';
 import 'avatar_viewer.dart';
+import 'block_flow.dart';
 import 'chat_sound_tile.dart';
 import 'nickname_dialog.dart';
 import 'native_app_link.dart';
@@ -223,6 +224,29 @@ class ContactProfileScreen extends ConsumerWidget {
                   ),
               ],
             ),
+            if (chatCanBeBlocked(chat) &&
+                ref.watch(personBlockerProvider) != null)
+              _Group(
+                key: const ValueKey('contact-group-privacy'),
+                icon: Icons.shield_outlined,
+                title: l10n.settingsSectionPrivacyAndSecurity,
+                subtitle: l10n.contactGroupPrivacySubtitle,
+                children: [
+                  ListTile(
+                    key: const ValueKey('contact-block'),
+                    leading: Icon(
+                      Icons.block_rounded,
+                      color: context.colors.error,
+                    ),
+                    title: Text(
+                      l10n.blockAction,
+                      style: TextStyle(color: context.colors.error),
+                    ),
+                    subtitle: Text(l10n.contactBlockSubtitle),
+                    onTap: () => blockAndClose(context, ref, chat.id),
+                  ),
+                ],
+              ),
             const Divider(height: 1),
             const SizedBox(height: WeftSpace.lg),
             // Last and apart: the one row here that takes the conversation

@@ -6,6 +6,7 @@ import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 import 'chat_repository.dart';
+import 'person_blocker.dart';
 
 /// How long the fake transport waits between progress reports.
 ///
@@ -30,7 +31,104 @@ const int kDemoMaxUploadBytes = 100 * 1024 * 1024;
 /// exercised without a homeserver. It is wired in only when the app runs with
 /// `--dart-define=WEFT_DEMO=true`; the Matrix-backed repository is the default
 /// path once M1 lands.
-class DemoChatRepository implements ChatRepository {
+class DemoChatRepository implements ChatRepository, PersonBlocker {
+  // ---------------------------------------------------------------- blocking
+
+  final _blockedController = StreamController<List<BlockedPerson>>.broadcast();
+
+  /// Blocked people and the chats their block took out of the inbox, so an
+  /// unblock puts the conversation back.
+  final Map<String, (BlockedPerson, Chat?)> _blockedPeople = {};
+
+  /// The networks whose mautrix bridges can block on the network itself.
+  static const _networkBlockable = {
+    ChatNetwork.whatsapp,
+    ChatNetwork.signal,
+    ChatNetwork.telegram,
+    ChatNetwork.instagram,
+    ChatNetwork.messenger,
+  };
+
+  @override
+  List<BlockedPerson> get blocked => [
+    for (final (person, _) in _blockedPeople.values) person,
+  ];
+
+  @override
+  Stream<List<BlockedPerson>> watchBlocked() async* {
+    yield blocked;
+    yield* _blockedController.stream;
+  }
+
+  @override
+  Future<BlockTarget?> blockTarget(String chatId) async {
+    final chat = _chats.where((c) => c.id == chatId).firstOrNull;
+    if (chat == null || chat.isGroup) return null;
+    final legs = [
+      for (final source in chat.sources)
+        if (source.network != ChatNetwork.sms)
+          BlockLeg(
+            userId:
+                _handleById(source.handleId)?.matrixUserId ??
+                '@${source.network.id}_${source.roomId.hashCode}:example.org',
+            network: source.network,
+            name: _handleById(source.handleId)?.displayName ?? chat.title,
+            roomId: source.roomId,
+            canBlockOnNetwork: _networkBlockable.contains(source.network),
+          ),
+    ];
+    if (legs.isEmpty) return null;
+    return BlockTarget(
+      chatId: chatId,
+      name: chat.title,
+      legs: legs,
+      canReport: legs.any((l) => l.network == ChatNetwork.matrix),
+    );
+  }
+
+  NetworkHandle? _handleById(String? id) =>
+      id == null ? null : _handles.where((h) => h.id == id).firstOrNull;
+
+  @override
+  Future<BlockOutcome> block(BlockTarget target, BlockOptions options) async {
+    final chat = _chats.where((c) => c.id == target.chatId).firstOrNull;
+    final remote = <ChatNetwork>[];
+    for (final (i, leg) in target.legs.indexed) {
+      final onNetwork = options.blockOnNetwork && leg.canBlockOnNetwork;
+      if (onNetwork) remote.add(leg.network);
+      _blockedPeople[leg.userId] = (
+        BlockedPerson(
+          userId: leg.userId,
+          network: leg.network,
+          name: leg.name,
+          roomId: leg.roomId,
+          blockedOnNetwork: onNetwork,
+        ),
+        // One leg carries the chat back; the rest only their entry.
+        i == 0 ? chat : null,
+      );
+    }
+    _chats = _chats.where((c) => c.id != target.chatId).toList();
+    _controller.add(_chats);
+    _blockedController.add(blocked);
+    return BlockOutcome(
+      blockedOnNetwork: remote,
+      reported: options.report != null && target.canReport,
+    );
+  }
+
+  @override
+  Future<bool> unblock(String userId) async {
+    final entry = _blockedPeople.remove(userId);
+    final chat = entry?.$2;
+    if (chat != null && _chats.every((c) => c.id != chat.id)) {
+      _chats = [..._chats, chat];
+      _controller.add(_chats);
+    }
+    _blockedController.add(blocked);
+    return true;
+  }
+
   @override
   Future<void> retryFailedSend(String roomId, String eventId) async {}
 
