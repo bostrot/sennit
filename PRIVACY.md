@@ -14,8 +14,10 @@ and no telemetry unless you opt in to anonymous usage statistics.
 Nothing, unless you opt in to anonymous usage statistics (below). The app
 contains no crash reporting service, no advertising SDKs, and no tracking of
 any kind. The developer operates no server that your messages or contacts
-ever reach. The other exception, licence checks in builds downloaded outside
-the app stores, is described under *Sennit Pro* below.
+ever reach. The exceptions, licence checks in builds downloaded outside the
+app stores and the push gateway the App Store and Google Play versions use for
+notifications, are described under *Sennit Pro* and *Push notifications*
+below.
 
 ## Anonymous usage statistics (opt-in)
 
@@ -61,9 +63,34 @@ Sennit Pro is an optional one-time purchase.
   device id, account or app data — to the developer's licence service to
   check that it is valid.
 
+## Push notifications
+
+The App Store and Google Play versions can wake your phone when a message
+arrives while Sennit is closed. Before they do, Sennit explains this once and
+asks you.
+
+- **What is sent:** this device's push token, the ID of the room and of the
+  event, your unread count, and the time. Never the message text, the sender
+  or the room name: Sennit asks your homeserver for "event ID only"
+  notifications, and fetches and decrypts the message itself, on your device.
+- **Who gets it:** your homeserver sends it to Sennit's push gateway
+  (push.bostrot.com, run by the developer in Germany), which passes it to
+  Google (Firebase Cloud Messaging) on Android or Apple (Apple Push
+  Notification service) on iOS for delivery to your device. Google and Apple
+  handle it under their own privacy policies.
+- **What the gateway keeps:** nothing that links your token to your account
+  or to a conversation. It keeps no access log; its error log is deleted
+  after 7 days.
+- **Your choice:** in Settings → Notifications → Push you can use your own
+  gateway instead, or turn push off, which removes this device from your
+  homeserver and deletes the push token. On Android, the built-in connection
+  and UnifiedPush notify you without Google or Sennit's gateway. Builds from
+  the release page do not use Sennit's gateway unless you choose it.
+
 ## Where your data goes
 
-Sennit talks exclusively to servers **you** configure:
+Apart from the push gateway described above, Sennit talks only to servers
+**you** configure:
 
 - **Your Matrix homeserver.** Messages, media, contacts and encryption keys
   sync with the homeserver you sign in to. That server is operated by you or
