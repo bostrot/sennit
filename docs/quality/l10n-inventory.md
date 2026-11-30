@@ -45,7 +45,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 104 | `'$title · $count'` | an interpolation of a room name and a count already formatted. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 176 | `'$count'` | a bare number, not a sentence. |
 | `apps/weft/lib/features/search/search_screen.dart` | 599 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
-| `apps/weft/lib/features/settings/endpoints_screen.dart` | 65 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
+| `apps/weft/lib/features/settings/endpoints_screen.dart` | 63 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 304 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 291 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
 | `apps/weft/lib/features/settings/updates_screen.dart` | 98 | `'• $note'` | a bullet before a release-note line, which is English on the release page. |

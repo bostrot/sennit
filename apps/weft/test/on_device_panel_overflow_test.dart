@@ -1,10 +1,11 @@
-/// The AI settings' "On this device" half in every locale, at both ends of the
+/// The local models screen's chat models in every locale, at both ends of the
 /// text scale, on a phone — the same check as `l10n_overflow_test.dart` for a
 /// section that file cannot reach: it sits at the bottom of a long, lazily
 /// built list.
 ///
 /// Pumped with the least memory there is, so both memory warnings — the
-/// longest text the panel can show — are on screen.
+/// longest text the panel can show — are on screen, and with both models
+/// installed and one in use, so every switch and field is too.
 library;
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,9 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/endpoints_screen.dart';
 import 'package:weft/features/settings/on_device_model_panel.dart';
 import 'package:weft/services/ai/on_device/on_device_models.dart';
+import 'package:weft_store/weft_store.dart';
 
+import 'support/fake_model_installer.dart';
 import 'support/golden_harness.dart';
 
 void main() {
@@ -32,8 +35,10 @@ void main() {
         addTearDown(() => FlutterError.onError = previous);
         final stores = WeftStores.inMemory();
         addTearDown(stores.dispose);
-        final context = TextEditingController();
-        addTearDown(context.dispose);
+        stores.settings.setString(
+          WeftSettings.onDeviceLlmModel,
+          OnDeviceLlmSpec.bonsai8b.id,
+        );
 
         await pumpWeft(
           tester,
@@ -41,14 +46,7 @@ void main() {
             body: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                OnDeviceModelPanel(
-                  selected: OnDeviceLlmSpec.bonsai8b,
-                  onSelect: (_) {},
-                  mobileData: false,
-                  onMobileData: (_) {},
-                  contextField: context,
-                  ramBytes: 3 * 1024 * 1024 * 1024 - 1,
-                ),
+                OnDeviceModelPanel(ramBytes: 3 * 1024 * 1024 * 1024 - 1),
               ],
             ),
           ),
@@ -59,6 +57,9 @@ void main() {
             textScale: scale,
           ),
           stores: stores,
+          modelInstaller: FakeModelInstaller(
+            installed: {for (final spec in OnDeviceLlmSpec.all) spec.id},
+          ),
         );
         await tester.pump();
 
@@ -72,7 +73,7 @@ void main() {
         );
       });
 
-      testWidgets('$tag server or device switch at ${scale}x', (tester) async {
+      testWidgets('$tag on-device row at ${scale}x', (tester) async {
         final errors = <FlutterErrorDetails>[];
         final previous = FlutterError.onError;
         FlutterError.onError = errors.add;
@@ -90,9 +91,10 @@ void main() {
             textScale: scale,
           ),
           stores: stores,
+          modelInstaller: FakeModelInstaller(),
         );
         await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('llm-provider')),
+          find.byKey(const ValueKey('llm-on-device')),
           400,
           scrollable: find.byType(Scrollable).first,
         );
