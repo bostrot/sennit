@@ -196,6 +196,7 @@ class ProController extends Notifier<ProStatus> {
       _expiry = null;
       try {
         await _store?.restore();
+        if (_sellsSennitAiOnWeb && ref.mounted) await checkWebSubscription();
       } on Object catch (error) {
         debugPrint('weft: billing: restore failed: $error');
       }
@@ -214,6 +215,12 @@ class ProController extends Notifier<ProStatus> {
   /// else, and Play refunds it if it is never acknowledged.
   Future<void> start() async {
     unawaited(_recheckLicense());
+    // A web subscription has no store to restore from; the gateway is asked
+    // instead, but only once there is one to re-confirm: asking on every
+    // launch would tell the gateway about accounts that never subscribed.
+    if (_sellsSennitAiOnWeb && state.aiSubscription != null) {
+      unawaited(checkWebSubscription());
+    }
     final store = _store;
     if (store == null || _purchases != null) return;
     _purchases = store.purchases.listen(
@@ -313,14 +320,7 @@ class ProController extends Notifier<ProStatus> {
     );
     switch (answer.result) {
       case SennitAiActivation.activated:
-        if (answer.key != stores.sennitAiKey) {
-          try {
-            await stores.setSennitAiKey(answer.key);
-          } on Object catch (error) {
-            debugPrint('weft: sennit ai: key not stored: $error');
-          }
-          if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
-        }
+        await _keepKey(stores, answer.key);
         return true;
       case SennitAiActivation.rejected:
         // The store's own answer, through the gateway: lapsed, refunded or
@@ -334,6 +334,69 @@ class ProController extends Notifier<ProStatus> {
         debugPrint('weft: sennit ai: activation unreachable');
         return true;
     }
+  }
+
+  Future<void> _keepKey(WeftStores stores, String? key) async {
+    if (key == stores.sennitAiKey) return;
+    try {
+      await stores.setSennitAiKey(key);
+    } on Object catch (error) {
+      debugPrint('weft: sennit ai: key not stored: $error');
+    }
+    if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
+  }
+
+  /// Whether Sennit AI is sold on the web here: a build downloaded from the
+  /// release page, which no store sells to, with the gateway built in.
+  bool get _sellsSennitAiOnWeb =>
+      state.sellsByLicense && ref.read(sennitAiEnabledProvider);
+
+  /// Asks the gateway whether this account has a live subscription bought
+  /// through Stripe — the web's restore, and how a finished checkout reaches
+  /// the app. A definite "no" ends a recorded one; no answer changes nothing.
+  Future<SennitAiActivation> checkWebSubscription() async {
+    final gateway = ref.read(sennitAiGatewayProvider);
+    final stores = storesOrNull(ref);
+    if (gateway == null || stores == null) {
+      return SennitAiActivation.unreachable;
+    }
+    final proof = await ref.read(sennitAiProverProvider)();
+    if (proof == null || !ref.mounted) return SennitAiActivation.unreachable;
+    final answer = await gateway.activate(platform: 'desktop', proof: proof);
+    if (!ref.mounted) return answer.result;
+    switch (answer.result) {
+      case SennitAiActivation.activated:
+        await _keepKey(stores, answer.key);
+        // The gateway does not say which plan; both unlock the same.
+        _record(ProProduct.sennitAiMonthly.id);
+      case SennitAiActivation.rejected:
+        if (state.aiSubscription != null) {
+          stores.settings.remove(kSennitAiSubscriptionSetting);
+          state = state.withAiSubscription(null);
+        }
+      case SennitAiActivation.unreachable:
+        break;
+    }
+    return answer.result;
+  }
+
+  /// Stripe's checkout page for [plan] (`monthly` or `yearly`), made out to
+  /// the signed-in account, or null when it cannot be had.
+  Future<Uri?> webCheckout(String plan) async {
+    final gateway = ref.read(sennitAiGatewayProvider);
+    if (gateway == null) return null;
+    final proof = await ref.read(sennitAiProverProvider)();
+    if (proof == null) return null;
+    return gateway.checkout(plan: plan, proof: proof);
+  }
+
+  /// Stripe's page for changing or cancelling the web subscription.
+  Future<Uri?> webPortal() async {
+    final gateway = ref.read(sennitAiGatewayProvider);
+    if (gateway == null) return null;
+    final proof = await ref.read(sennitAiProverProvider)();
+    if (proof == null) return null;
+    return gateway.portal(proof);
   }
 
   /// How long a confirmed licence goes before the service is asked again.

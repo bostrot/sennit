@@ -1,7 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
 
@@ -249,12 +251,18 @@ class _ProScreenState extends ConsumerState<ProScreen> {
             TextButton(
               onPressed: () => _manage(productId),
               child: Text(l10n.sennitAiManage),
+            )
+          else if (status.sellsByLicense)
+            TextButton(
+              onPressed: _manageOnWeb,
+              child: Text(l10n.sennitAiManage),
             ),
         ],
       );
     }
-    // Only Play and the App Store sell it for now; the licence service that
-    // unlocks the direct builds knows one-time keys only.
+    // Play and the App Store sell it in their builds, Stripe in the builds
+    // from the release page. A build from source sells nothing.
+    if (status.sellsByLicense) return const _WebCheckout();
     if (!status.sellsInStore) {
       return Text(l10n.sennitAiNotHere, style: context.text.bodyMedium);
     }
@@ -311,6 +319,15 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     }
   }
 
+  /// Opens Stripe's page for the web subscription.
+  Future<void> _manageOnWeb() async {
+    final page = await ref.read(proControllerProvider.notifier).webPortal();
+    final opened = page != null && await _launch(page);
+    if (!opened && mounted) {
+      showWeftMessage(context, context.l10n.sennitAiCheckoutUnavailable);
+    }
+  }
+
   /// Opens the store's own subscriptions page: neither store lets an app
   /// cancel a subscription itself.
   Future<void> _manage(String productId) async {
@@ -329,6 +346,149 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     if (!opened && mounted) {
       showWeftMessage(context, context.l10n.proStoreUnavailable);
     }
+  }
+}
+
+Future<bool> _launch(Uri uri) async {
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } on Object catch (error) {
+    debugPrint('weft: could not open $uri: $error');
+    return false;
+  }
+}
+
+/// How a build from the release page sells Sennit AI: Stripe's checkout in
+/// the browser, made out to the signed-in account. The app then asks the
+/// gateway every few seconds until the subscription shows up, and offers to
+/// ask again by hand — also the way to pick up a subscription on another
+/// computer.
+class _WebCheckout extends ConsumerStatefulWidget {
+  const _WebCheckout();
+
+  /// The prices Stripe charges, in euros, including VAT. Stripe's page shows
+  /// the same before anything is paid.
+  static const monthly = 5.99;
+  static const yearly = 59.99;
+
+  /// How long the app keeps asking after the checkout opened.
+  static const waitFor = Duration(minutes: 15);
+  static const every = Duration(seconds: 5);
+
+  @override
+  ConsumerState<_WebCheckout> createState() => _WebCheckoutState();
+}
+
+class _WebCheckoutState extends ConsumerState<_WebCheckout> {
+  bool _opening = false;
+  bool _checking = false;
+  Timer? _poll;
+  DateTime? _waitingSince;
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _subscribe(String plan) async {
+    if (_opening) return;
+    setState(() => _opening = true);
+    final page = await ref
+        .read(proControllerProvider.notifier)
+        .webCheckout(plan);
+    final opened = page != null && await _launch(page);
+    if (!mounted) return;
+    setState(() => _opening = false);
+    if (!opened) {
+      showWeftMessage(context, context.l10n.sennitAiCheckoutUnavailable);
+      return;
+    }
+    _waitingSince = DateTime.now();
+    _poll?.cancel();
+    _poll = Timer.periodic(_WebCheckout.every, (_) => _check(quiet: true));
+    setState(() {});
+  }
+
+  Future<void> _check({bool quiet = false}) async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final result = await ref
+        .read(proControllerProvider.notifier)
+        .checkWebSubscription();
+    if (!mounted) return;
+    setState(() => _checking = false);
+    final since = _waitingSince;
+    if (result == SennitAiActivation.activated ||
+        since == null ||
+        DateTime.now().difference(since) > _WebCheckout.waitFor) {
+      _poll?.cancel();
+      _poll = null;
+      _waitingSince = null;
+    }
+    if (quiet || result == SennitAiActivation.activated) return;
+    showWeftMessage(
+      context,
+      result == SennitAiActivation.rejected
+          ? context.l10n.sennitAiNotFound
+          : context.l10n.sennitAiCheckoutUnavailable,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final euro = NumberFormat.simpleCurrency(
+      locale: Localizations.localeOf(context).toLanguageTag(),
+      name: 'EUR',
+    );
+    final busy = _opening || _poll != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+          child: FilledButton(
+            onPressed: busy ? null : () => _subscribe('monthly'),
+            child: Text(l10n.proBuyMonthly(euro.format(_WebCheckout.monthly))),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+          child: OutlinedButton(
+            onPressed: busy ? null : () => _subscribe('yearly'),
+            child: Text(
+              l10n.sennitAiBuyYearly(euro.format(_WebCheckout.yearly)),
+            ),
+          ),
+        ),
+        if (_poll != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+            child: Text(l10n.sennitAiCheckoutWaiting),
+          ),
+        Text(l10n.sennitAiWebTrialNote, style: context.text.bodySmall),
+        Text(l10n.sennitAiRenewalNote, style: context.text.bodySmall),
+        Text(l10n.sennitAiWebCancelNote, style: context.text.bodySmall),
+        Wrap(
+          spacing: WeftSpace.sm,
+          children: [
+            TextButton(
+              onPressed: _checking ? null : _check,
+              child: Text(l10n.sennitAiCheckSubscription),
+            ),
+            TextButton(
+              onPressed: () => _launch(SennitAi.terms),
+              child: Text(l10n.sennitAiTermsLink),
+            ),
+            TextButton(
+              onPressed: () => _launch(SennitAi.privacy),
+              child: Text(l10n.sennitAiPrivacyLink),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 }
 

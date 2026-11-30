@@ -664,6 +664,119 @@ void main() {
     });
   });
 
+  group('Sennit AI on the web, in a direct build', () {
+    late WeftStores stores;
+    late ProviderContainer container;
+    var activateStatus = 200;
+    String pageUrl = 'https://checkout.stripe.com/c/pay/cs_test_1';
+    final requests = <http.Request>[];
+
+    setUp(() {
+      activateStatus = 200;
+      pageUrl = 'https://checkout.stripe.com/c/pay/cs_test_1';
+      requests.clear();
+      stores = WeftStores.inMemory();
+      container = ProviderContainer(
+        overrides: [
+          storesProvider.overrideWithValue(stores),
+          sennitEditionProvider.overrideWithValue(SennitEdition.direct),
+          storeBillingPlatformProvider.overrideWithValue(false),
+          licenseClientProvider.overrideWithValue(_FakeLicenses().client),
+          sennitAiEnabledProvider.overrideWithValue(true),
+          sennitAiProverProvider.overrideWithValue(
+            () async =>
+                (accessToken: 'openid-token', serverName: 'example.org'),
+          ),
+          sennitAiGatewayProvider.overrideWithValue(
+            SennitAiGateway(
+              baseUrl: Uri.parse('https://ai.example/v1'),
+              httpClient: MockClient((request) async {
+                requests.add(request);
+                if (request.url.path.endsWith('/activate')) {
+                  return activateStatus == 200
+                      ? http.Response('{"key": "sk-web"}', 200)
+                      : http.Response('', activateStatus);
+                }
+                return http.Response(jsonEncode({'url': pageUrl}), 200);
+              }),
+            ),
+          ),
+        ],
+      );
+    });
+
+    tearDown(() {
+      container.dispose();
+      stores.dispose();
+    });
+
+    ProController controller() =>
+        container.read(proControllerProvider.notifier);
+    ProStatus status() => container.read(proControllerProvider);
+    Map<Object?, Object?> body(int i) =>
+        jsonDecode(requests[i].body) as Map<Object?, Object?>;
+
+    test('checkout and portal are made out to the proven account', () async {
+      expect(
+        await controller().webCheckout('yearly'),
+        Uri.parse('https://checkout.stripe.com/c/pay/cs_test_1'),
+      );
+      expect(requests.single.url.path, '/v1/account/checkout');
+      expect(body(0), {
+        'plan': 'yearly',
+        'openid': {
+          'access_token': 'openid-token',
+          'matrix_server_name': 'example.org',
+        },
+      });
+      await controller().webPortal();
+      expect(requests.last.url.path, '/v1/account/portal');
+
+      // Only an https page is opened.
+      pageUrl = 'javascript:alert(1)';
+      expect(await controller().webCheckout('monthly'), isNull);
+    });
+
+    test('a paid checkout unlocks once the gateway knows it', () async {
+      expect(
+        await controller().checkWebSubscription(),
+        SennitAiActivation.activated,
+      );
+      expect(body(0)['platform'], 'desktop');
+      expect(body(0).containsKey('token'), isFalse);
+      expect(status().subscribed(), isTrue);
+      expect(status().unlocks(ProFeature.mcpServer), isTrue);
+      expect(stores.sennitAiKey, 'sk-web');
+    });
+
+    test('a lapsed web subscription locks; no answer keeps it', () async {
+      await controller().checkWebSubscription();
+      activateStatus = 503;
+      await controller().checkWebSubscription();
+      expect(status().subscribed(), isTrue);
+
+      activateStatus = 402;
+      expect(
+        await controller().checkWebSubscription(),
+        SennitAiActivation.rejected,
+      );
+      expect(status().subscribed(), isFalse);
+      expect(stores.settings.getJson(kSennitAiSubscriptionSetting), isNull);
+    });
+
+    test('launch asks the gateway only once there is one to confirm', () async {
+      await controller().start();
+      await pumpEventQueue();
+      expect(requests, isEmpty);
+
+      await controller().checkWebSubscription();
+      requests.clear();
+      await controller().start();
+      await pumpEventQueue();
+      expect(requests.single.url.path, '/v1/account/activate');
+    });
+  });
+
   group('the screens', () {
     final en = lookupAppL10n(const Locale('en'));
 
@@ -894,6 +1007,46 @@ void main() {
       );
       expect(find.text(en.proIncluded), findsOneWidget);
       expect(find.text(en.sennitAiNotHere), findsOneWidget);
+    });
+
+    testWidgets('a direct build sells Sennit AI through the web checkout', (
+      tester,
+    ) async {
+      var activate = 402;
+      await pump(
+        tester,
+        const ProScreen(),
+        edition: SennitEdition.direct,
+        sennitAi: true,
+        gateway: SennitAiGateway(
+          baseUrl: Uri.parse('https://ai.example/v1'),
+          httpClient: MockClient(
+            (_) async => activate == 200
+                ? http.Response('{"key": "sk-web"}', 200)
+                : http.Response('', activate),
+          ),
+        ),
+      );
+      final ai = find.byKey(const ValueKey('sennit-ai-card'));
+      expect(
+        find.descendant(of: ai, matching: find.text(en.proBuyMonthly('€5.99'))),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: ai,
+          matching: find.text(en.sennitAiBuyYearly('€59.99')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(en.sennitAiWebTrialNote), findsOneWidget);
+      expect(find.text(en.sennitAiNotHere), findsNothing);
+
+      // No sign-in to prove the account with in a test: nothing to check.
+      await tester.ensureVisible(find.text(en.sennitAiCheckSubscription));
+      await tester.tap(find.text(en.sennitAiCheckSubscription));
+      await tester.pumpAndSettle();
+      expect(find.text(en.sennitAiCheckoutUnavailable), findsOneWidget);
     });
 
     testWidgets('a direct build asks for a licence key instead of the store', (
