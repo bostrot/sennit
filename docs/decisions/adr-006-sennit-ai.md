@@ -96,8 +96,12 @@ labelled as written by AI.
 bostrot/sennit-ai-gateway (private): Caddy as the only entrance, LiteLLM in
 front of `https://inference.hetzner.com/v1`, a verifier service and Postgres,
 on the DMZ host public-01 behind a Cloudflare tunnel. The app asks for three
-names — `sennit-chat`, `sennit-vision` (both GLM-5.3-Flash today) and
-`sennit-embed` (bge-m3) — so the model can change without an app update.
+names — `sennit-chat`, `sennit-vision` and `sennit-embed` — so the model
+can change without an app update. Until 2026-12-08 chat and vision run on
+Hetzner's free experiment (Qwen3.6-35B-A3B); from then on, or as soon as the
+experiment token fails, the gateway answers from the paid token
+(GLM-5.3-Flash; embeddings bge-m3) with no change in the app. A global
+budget in the gateway keeps the paid token under its monthly cap.
 Each subscriber's key has a monthly budget and rpm/tpm limits; over the
 budget the gateway answers 422 `budget_exceeded`, over the rate 429.
 `noteSennitAiAnswer` sees both on the way back from every request and
