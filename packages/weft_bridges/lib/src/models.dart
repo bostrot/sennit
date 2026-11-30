@@ -363,24 +363,39 @@ class LoginCookiesParams {
   /// a required one is still missing.
   ///
   /// [cookies] is every cookie the browser has for the sign-in site, by name;
-  /// [localStorage] the page's local storage. A field is taken from the first
-  /// of its sources that has a value. Sources this app cannot read (request
-  /// headers and bodies, which need the page's network traffic) are skipped,
+  /// [localStorage] the page's local storage; [requestHeaders] the headers
+  /// the page's own scripts sent, by lower-case name; [special] what
+  /// [extractJs] returned. A field is taken from the first of its sources
+  /// that has a value matching its [LoginCookieField.pattern]. A `Cookie`
+  /// request header is rebuilt from [cookies], since no page script may set
+  /// or read it. Sources this app cannot read (request bodies) are skipped,
   /// and a field that only they could fill counts as missing if required.
   Map<String, String>? collect(
     Map<String, String> cookies, {
     Map<String, String> localStorage = const {},
+    Map<String, CapturedHeader> requestHeaders = const {},
+    Map<String, String> special = const {},
   }) {
     final values = <String, String>{};
     for (final field in fields) {
+      final pattern = field.matcher;
       String? value;
       for (final source in field.sources) {
         value = switch (source.type) {
           'cookie' => cookies[source.name],
           'local_storage' => localStorage[source.name],
+          'request_header' when source.name.toLowerCase() == 'cookie' => [
+            for (final MapEntry(:key, :value) in cookies.entries) '$key=$value',
+          ].join('; '),
+          'request_header' => source.header(requestHeaders),
+          'special' => special[source.name],
           _ => null,
         };
-        if (value != null && value.isNotEmpty) break;
+        if (value != null &&
+            value.isNotEmpty &&
+            (pattern == null || pattern.hasMatch(value))) {
+          break;
+        }
         value = null;
       }
       if (value != null) {
@@ -398,7 +413,21 @@ class LoginCookiesParams {
       for (final source in field.sources)
         if (source.type == 'local_storage') source.name,
   ];
+
+  /// Request headers any field reads, lower-case, so the browser watches the
+  /// page's requests for only those. `Cookie` is not among them: it is
+  /// rebuilt from the cookie store instead.
+  Set<String> get requestHeaderNames => {
+    for (final field in fields)
+      for (final source in field.sources)
+        if (source.type == 'request_header' &&
+            source.name.toLowerCase() != 'cookie')
+          source.name.toLowerCase(),
+  };
 }
+
+/// A request header the sign-in page sent, and the address it went to.
+typedef CapturedHeader = ({String url, String value});
 
 /// One value a `cookies` step needs, and where in the browser it lives.
 @immutable
@@ -407,12 +436,14 @@ class LoginCookieField {
     required this.id,
     this.required = false,
     this.sources = const [],
+    this.pattern,
   });
 
   factory LoginCookieField.fromJson(Map<Object?, Object?> json) =>
       LoginCookieField(
         id: json['id'] as String,
         required: json['required'] == true,
+        pattern: (json['pattern'] as String?)?.nonEmpty,
         sources: [
           if (json['sources'] is List)
             for (final source in (json['sources'] as List).whereType<Map>())
@@ -421,6 +452,8 @@ class LoginCookieField {
                   type: source['type'] as String,
                   name: source['name'] as String,
                   cookieDomain: source['cookie_domain'] as String?,
+                  requestUrlRegex:
+                      (source['request_url_regex'] as String?)?.nonEmpty,
                 ),
         ],
       );
@@ -428,6 +461,22 @@ class LoginCookieField {
   final String id;
   final bool required;
   final List<LoginCookieSource> sources;
+
+  /// What a value has to contain to be the right one: LinkedIn's page sends
+  /// more than one `X-LI-Track`, and only one carries a client version.
+  final String? pattern;
+
+  /// [pattern] as a [RegExp], or null for none — or for one written in a
+  /// dialect Dart cannot read, which is then no reason to refuse a value.
+  RegExp? get matcher {
+    final source = pattern;
+    if (source == null) return null;
+    try {
+      return RegExp(source);
+    } on FormatException {
+      return null;
+    }
+  }
 }
 
 /// Where a [LoginCookieField] is read from: `cookie`, `local_storage`,
@@ -438,11 +487,25 @@ class LoginCookieSource {
     required this.type,
     required this.name,
     this.cookieDomain,
+    this.requestUrlRegex,
   });
 
   final String type;
   final String name;
   final String? cookieDomain;
+
+  /// For a `request_header`, the addresses whose requests count.
+  final String? requestUrlRegex;
+
+  /// This `request_header` source's value among [captured], or null when the
+  /// page has not sent it to an address that counts.
+  String? header(Map<String, CapturedHeader> captured) {
+    final header = captured[name.toLowerCase()];
+    if (header == null) return null;
+    final regex = requestUrlRegex;
+    if (regex != null && !RegExp(regex).hasMatch(header.url)) return null;
+    return header.value;
+  }
 }
 
 /// A step in a login flow.
