@@ -61,6 +61,39 @@ Sennit Pro is an optional one-time purchase.
   device id, account or app data — to the developer's licence service to
   check that it is valid.
 
+## Sennit AI
+
+Sennit AI is an optional subscription that brings an AI model for Sennit's
+AI features. It is off unless you subscribe and pick it in Settings → AI.
+
+- **What is sent, and when.** Only what an AI feature you use needs — for
+  example the recent messages of the chat you asked for a reply suggestion
+  in, or the one picture you asked to have described — and only for that
+  request. Pictures are shrunk and their metadata (such as where they were
+  taken) removed first.
+- **Where it goes.** To Sennit's gateway, run by the developer in Germany,
+  and from there to an open AI model at Hetzner Online GmbH (Germany), which
+  processes it in the EU on the developer's behalf under a data processing
+  agreement (Art. 28 GDPR). No other AI provider sees it.
+- **What is kept.** Nothing of the content: neither the gateway nor Hetzner
+  logs prompts or answers, and nothing is used to train models. The gateway
+  keeps, per account, an HMAC of your Matrix ID (not the ID itself), your
+  access key, which store purchase is yours and until when, and how much of
+  the month's allowance you have used. It deletes these 30 days after the
+  subscription ends.
+- **Proving the account.** To give every device of your account the same
+  access, the app asks your homeserver for an OpenID token, which says who
+  you are and nothing else, and the gateway asks your homeserver whose token
+  it is.
+- **Payment.** Apple, Google or, for downloaded builds, Stripe process the
+  payment. The gateway asks them whether the subscription is active; they do
+  not receive any content from the app.
+- **Other people's messages.** Messages you ask about may contain what
+  others wrote to you. They are processed only to answer your request, as
+  above, and not kept.
+
+Legal basis: performance of the contract (Art. 6(1)(b) GDPR).
+
 ## Where your data goes
 
 Sennit talks exclusively to servers **you** configure:
