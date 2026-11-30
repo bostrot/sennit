@@ -2888,7 +2888,7 @@
   },
   "chatComposerMessageVia": "Message via {network}",
   "@chatComposerMessageVia": {
-    "description": "Placeholder and accessible name of the composer in a merged conversation, naming which messenger the text will go out over. Keep under ~28 chars.",
+    "description": "Screen-reader name of the composer in a merged conversation, naming which messenger the text will go out over. The visible placeholder is just chatComposerMessage. Keep under ~28 chars.",
     "placeholders": {
       "network": {
         "type": "String",

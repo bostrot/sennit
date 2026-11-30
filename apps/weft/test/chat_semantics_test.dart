@@ -292,6 +292,19 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('hints just "Message" and leaves the network to the chip', (
+      tester,
+    ) async {
+      await pumpChat(tester, [
+        seededMessage(eventId: r'$one', body: 'Where are we meeting?'),
+      ]);
+
+      // "Message via …" wrapped to two lines on a narrow phone, and the chip
+      // beside the field already shows the network.
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.decoration?.hintText, 'Message');
+    });
+
     testWidgets('announces reply mode as it appears', (tester) async {
       final handle = tester.ensureSemantics();
       await pumpChat(tester, [
