@@ -5944,11 +5944,11 @@
   "@bridgeFlowCookiesTitle": {
     "description": "Heading of the one sign-in step the app cannot render: it needs a real browser window. Keep under ~34 chars."
   },
-  "bridgeFlowCookiesBody": "This sign-in only works inside a web page, which Sennit can’t open here yet. Go back and pick another way to connect.",
+  "bridgeFlowCookiesBody": "This sign-in only works inside a web page, which Sennit can’t open on this device. Do it in Sennit on your phone, or go back and pick another way to connect.",
   "@bridgeFlowCookiesBody": {
     "description": "The explanation of the browser-only sign-in step, and the way round it. 'Sennit' is the app's name and is never translated."
   },
-  "bridgeFlowCookiesOnlyWay": "{network} can only be connected by signing in on a web page, which Sennit can’t open here yet. Whoever runs your server can make a way without a browser available.",
+  "bridgeFlowCookiesOnlyWay": "{network} can only be connected by signing in on a web page, which Sennit can’t open on this device. Do it in Sennit on your phone; whoever runs your server can also make a way without a browser available.",
   "@bridgeFlowCookiesOnlyWay": {
     "description": "Shown when the only way the server offers to connect a messenger needs a sign-in inside a web browser, which the app cannot do. {network} is the messenger.",
     "placeholders": {

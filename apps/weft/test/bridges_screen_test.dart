@@ -102,6 +102,60 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('a bridge the cached well-known misses is looked up afresh', (
+    tester,
+  ) async {
+    final stores = WeftStores.inMemory();
+    addTearDown(stores.dispose);
+    final asked = <ChatNetwork, Uri?>{};
+    final linkedin = Uri.parse('https://hs.example/_sennit/bridges/linkedin');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          storesProvider.overrideWithValue(stores),
+          detectedBridgesProvider.overrideWithValue(const []),
+          // Cached before the server added LinkedIn.
+          bridgeEndpointsProvider.overrideWith(
+            (ref) async => {
+              'whatsapp': Uri.parse('https://hs.example/_sennit/bridges/wa'),
+            },
+          ),
+          freshBridgeEndpointsProvider.overrideWith(
+            (ref) async => {
+              'whatsapp': Uri.parse('https://hs.example/_sennit/bridges/wa'),
+              'linkedin': linkedin,
+            },
+          ),
+          bridgeBotProbeProvider.overrideWithValue(
+            (_) async => const [
+              DetectedBridge(
+                network: ChatNetwork.linkedin,
+                botUserId: '@linkedinbot:hs.example',
+              ),
+            ],
+          ),
+          bridgeBackendFactoryProvider.overrideWithValue((
+            network, {
+            botUserId,
+            provisioningUrl,
+          }) {
+            asked[network] = provisioningUrl;
+            return _StatusBridge();
+          }),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: weftLocalizationsDelegates,
+          theme: WeftTheme.build(),
+          home: const BridgesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Its published API, not its bot's chat, which has no browser sign-in.
+    expect(asked[ChatNetwork.linkedin], linkedin);
+  });
+
   // Regression hunt for the on-device crash: popping the bridges screen threw
   // `'dependents.isEmpty': is not true` from InheritedElement.debugDeactivated.
   testWidgets('opening and closing the screen does not throw', (tester) async {

@@ -111,4 +111,112 @@ void main() {
     expect(bare.isDone('https://example.org/'), isFalse);
     expect(bare.collect(const {}), isEmpty);
   });
+
+  group('LinkedIn: request headers', () {
+    // As mautrix-linkedin (v0.2611) sends its cookies step, browser headers
+    // trimmed to the user agent.
+    final linkedin = LoginStep.fromJson({
+      'login_id': 'lg',
+      'type': 'cookies',
+      'step_id': 'fi.mau.linkedin.login.enter_cookies',
+      'cookies': {
+        'url': 'https://linkedin.com/login',
+        'extract_js':
+            'Promise.resolve({"fi.mau.linkedin.login.header.user-agent": '
+            'navigator.userAgent})',
+        'wait_for_url_pattern': r'^https://www\.linkedin\.com/feed.*$',
+        'fields': [
+          {
+            'id': 'fi.mau.linkedin.login.cookie_header',
+            'required': true,
+            'sources': [
+              {
+                'type': 'request_header',
+                'name': 'Cookie',
+                'request_url_regex': 'https://www.linkedin.com',
+              },
+            ],
+            'pattern': r'\bJSESSIONID=[^;]+',
+          },
+          {
+            'id': 'fi.mau.linkedin.login.x_li_track',
+            'required': true,
+            'sources': [
+              {
+                'type': 'request_header',
+                'name': 'X-LI-Track',
+                'request_url_regex': 'https://www.linkedin.com',
+              },
+            ],
+            'pattern': 'clientVersion',
+          },
+          {
+            'id': 'fi.mau.linkedin.login.header.user-agent',
+            'sources': [
+              {
+                'type': 'request_header',
+                'name': 'User-Agent',
+                'request_url_regex': r'^https://www\.linkedin\.com/',
+              },
+              {
+                'type': 'special',
+                'name': 'fi.mau.linkedin.login.header.user-agent',
+              },
+            ],
+          },
+        ],
+      },
+    }).cookies!;
+
+    const signedIn = {'JSESSIONID': '"ajax:1"', 'li_at': 'secret'};
+    const track = (
+      url: 'https://www.linkedin.com/voyager/api/me',
+      value: '{"clientVersion":"1.13"}',
+    );
+
+    test('watches only the headers a page script can send', () {
+      expect(linkedin.requestHeaderNames, {'x-li-track', 'user-agent'});
+    });
+
+    test('rebuilds the Cookie header and takes the page\'s headers', () {
+      expect(
+        linkedin.collect(
+          signedIn,
+          requestHeaders: {'x-li-track': track},
+          special: {'fi.mau.linkedin.login.header.user-agent': 'UA'},
+        ),
+        {
+          'fi.mau.linkedin.login.cookie_header':
+              'JSESSIONID="ajax:1"; li_at=secret',
+          'fi.mau.linkedin.login.x_li_track': '{"clientVersion":"1.13"}',
+          'fi.mau.linkedin.login.header.user-agent': 'UA',
+        },
+      );
+    });
+
+    test('waits for a header the page has not sent yet', () {
+      expect(linkedin.collect(signedIn), isNull);
+    });
+
+    test('a header sent elsewhere, or without the pattern, does not count', () {
+      final elsewhere = (url: 'https://static.licdn.com/x', value: track.value);
+      const unversioned = (url: 'https://www.linkedin.com/x', value: '{}');
+      for (final header in [elsewhere, unversioned]) {
+        expect(
+          linkedin.collect(signedIn, requestHeaders: {'x-li-track': header}),
+          isNull,
+        );
+      }
+    });
+
+    test('no session cookie, no sign-in', () {
+      expect(
+        linkedin.collect(
+          const {'lang': 'v=2'},
+          requestHeaders: {'x-li-track': track},
+        ),
+        isNull,
+      );
+    });
+  });
 }
