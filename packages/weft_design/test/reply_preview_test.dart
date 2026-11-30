@@ -11,7 +11,7 @@ import 'package:weft_domain/weft_domain.dart';
 /// line, then the actual reply. The bubble has always stripped that — the
 /// renderer runs the body through `stripReplyFallback` — but the inbox row read
 /// `WeftMessage.body` straight, so a conversation whose last message was a
-/// reply showed `> <@signal_1234:beeper.local> see you at six` and never showed
+/// reply showed `> <@signal_1234:bridge.local> see you at six` and never showed
 /// the answer at all. One line, spent on somebody else's words and a bridge's
 /// internal user id.
 ///
@@ -76,18 +76,18 @@ void main() {
   group('the fallback never reaches the row', () {
     final bodies = <String, String>{
       'a single-line quote':
-          '> <@signal_1234:beeper.local> are we still on for six?\n'
+          '> <@signal_1234:bridge.local> are we still on for six?\n'
           '\n'
           'yes, see you then',
       'a multi-line quote':
-          '> <@signal_1234:beeper.local> are we still on\n'
+          '> <@signal_1234:bridge.local> are we still on\n'
           '> for six, or was it seven?\n'
           '\n'
           'yes, see you then',
       'an emote fallback, with its asterisk':
-          '> * <@signal_1234:beeper.local> waves\n\nyes, see you then',
+          '> * <@signal_1234:bridge.local> waves\n\nyes, see you then',
       'a reply to a reply, nested':
-          '> <@signal_1234:beeper.local> > <@bob:example.org> six?\n'
+          '> <@signal_1234:bridge.local> > <@bob:example.org> six?\n'
           '> yes\n'
           '\n'
           'yes, see you then',
@@ -119,7 +119,7 @@ void main() {
       // conversation nobody has said anything in.
       await pump(
         tester,
-        reply(body: '> <@signal_1234:beeper.local> are we still on for six?\n'),
+        reply(body: '> <@signal_1234:bridge.local> are we still on for six?\n'),
       );
 
       final texts = textsIn(tester);

@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 import 'span.dart';
 import 'url_policy.dart';
@@ -330,13 +331,13 @@ class LinkPreview {
 
   /// Reads one preview the *sender* attached to the event, or null.
   ///
-  /// The entry is a `com.beeper.linkpreviews` / `m.url_previews` object:
+  /// The entry is a [bridgeLinkPreviewsKey] / `m.url_previews` object:
   /// OpenGraph keys plus `matched_url`, the text in the body it describes. It
   /// goes through the same cleaning as a homeserver answer, because it is the
   /// same kind of stranger's content — only delivered by a different stranger.
   ///
   /// [fallbackUrl] is used when the entry names no url of its own. An entry
-  /// whose image is end-to-end encrypted (`beeper:image:encryption`) keeps its
+  /// whose image is end-to-end encrypted ([bridgeImageEncryptionKey]) keeps its
   /// words and loses its picture: the `mxc://` behind it is ciphertext, and
   /// the card's thumbnail path does not decrypt.
   static LinkPreview? fromEmbedded(
@@ -348,7 +349,7 @@ class LinkPreview {
         previewableUrl(_asString(entry['og:url'])) ??
         previewableUrl(fallbackUrl);
     if (url == null) return null;
-    final encryptedImage = entry['beeper:image:encryption'] is Map;
+    final encryptedImage = entry[bridgeImageEncryptionKey] is Map;
     final preview = LinkPreview.fromOpenGraph(url, {
       ...entry,
       if (encryptedImage) 'og:image': null,

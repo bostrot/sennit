@@ -525,7 +525,7 @@ class _ChatTileState extends State<ChatTile> {
   ///
   /// The text cases go through [stripReplyFallback] because [WeftMessage.body]
   /// is the event as sent, and a Matrix rich reply's body *opens with the
-  /// message it answers* — `> <@signal_1234:beeper.local> see you at six`,
+  /// message it answers* — `> <@signal_1234:bridge.local> see you at six`,
   /// then a blank line, then the actual reply. The bubble has always stripped
   /// it, through `parseMessageBody`; this line did not, so the inbox showed the
   /// quoted mxid where the answer belonged, and never showed the answer at all

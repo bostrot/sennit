@@ -129,12 +129,12 @@ void main() {
         final path = request.url.path.replaceFirst('/_matrix', '');
         requests.add((method: request.method, path: path, body: body));
         // The bridge's verdict on a network block, a moment after the send.
-        if (path.contains('/send/com.beeper.block_user/')) {
+        if (path.contains('/send/$bridgeBlockUserType/')) {
           final roomId = Uri.decodeComponent(path.split('/')[4]);
           Timer.run(() {
             client.onTimelineEvent.add(
               sdk.Event(
-                type: 'com.beeper.message_send_status',
+                type: bridgeSendStatusType,
                 content: {
                   'status': 'SUCCESS',
                   'm.relates_to': {
@@ -204,7 +204,7 @@ void main() {
 
     // Only the leg whose bridge can was asked, and it confirmed.
     final sends = requests.where(
-      (r) => r.path.contains('/send/com.beeper.block_user/'),
+      (r) => r.path.contains('/send/$bridgeBlockUserType/'),
     );
     expect(sends.single.path, contains(Uri.encodeComponent(_waRoom)));
     expect(sends.single.body, {'block': true});
