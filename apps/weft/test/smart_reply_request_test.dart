@@ -134,11 +134,32 @@ void main() {
 
     test('any other failure is not retried', () async {
       final (client, bodies) = server(
-        (_) => http.Response('{"error": "down"}', 500),
+        (_) => http.Response('{"error": "down"}', 503),
       );
 
       expect(await ask(client), isEmpty);
       expect(bodies, hasLength(1));
+    });
+
+    test('a template that refuses the turns gets one message', () async {
+      resetPlainEndpoints();
+      addTearDown(resetPlainEndpoints);
+      // llama.cpp raises inside a strict template and answers 500.
+      final (client, bodies) = server(
+        (body) => (body['messages']! as List).length > 1
+            ? http.Response('{"error": "roles must alternate"}', 500)
+            : completion('{"replies": ["Ja, mach das"]}'),
+      );
+
+      expect(await ask(client, thinking: false), ['Ja, mach das']);
+      expect(bodies, hasLength(2));
+      final plain = (bodies.last['messages']! as List).single as Map;
+      expect(plain['role'], 'user');
+      expect(plain['content'], contains('Anna: Soll ich drei Tickets kaufen?'));
+
+      // Remembered: the next ask goes straight to the one message.
+      expect(await ask(client, thinking: false), ['Ja, mach das']);
+      expect(bodies, hasLength(3));
     });
 
     test('the answer stays short', () async {
