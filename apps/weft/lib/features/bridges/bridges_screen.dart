@@ -187,8 +187,23 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   Future<void> _discover() async {
     final endpoints = ref.read(bridgeEndpointsProvider.future);
     final probed = _probeBots();
-    final (found, bots) = await (endpoints, probed).wait;
+    var (found, bots) = await (endpoints, probed).wait;
     if (!mounted) return;
+    // A server that publishes its bridges but not one whose bot answers has
+    // most likely just added it, after the copy here was cached. Without the
+    // fresh copy that bridge would go through its bot's chat, which cannot
+    // do a sign-in in the browser.
+    final published = {
+      for (final key in found.keys) ?_endpointBridge(key)?.key,
+    };
+    if (found.isNotEmpty && bots.any((bot) => !published.contains(bot.key))) {
+      final fresh = await ref.read(freshBridgeEndpointsProvider.future);
+      if (!mounted) return;
+      if (fresh.isNotEmpty) {
+        found = fresh;
+        ref.invalidate(bridgeEndpointsProvider);
+      }
+    }
     setState(() {
       _endpoints = {
         for (final MapEntry(:key, :value) in found.entries)
@@ -211,26 +226,9 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     return DetectedBridge(network: network, bridge: bridge);
   }
 
-  Future<List<DetectedBridge>> _probeBots() async {
-    if (kDemoMode) return const [];
-    try {
-      final session = ref.read(matrixSessionProvider);
-      if (!session.isInitialized) return const [];
-      final client = session.client;
-      final homeserver = client.homeserver;
-      final ownUserId = client.userID;
-      if (homeserver == null || ownUserId == null) return const [];
-      return await probeBridgeBots(
-        homeserver: homeserver,
-        ownUserId: ownUserId,
-        httpClient: client.httpClient,
-        accessToken: client.accessToken,
-        skip: _detected.map((bridge) => bridge.network).toSet(),
-      );
-    } on Object {
-      return const [];
-    }
-  }
+  Future<List<DetectedBridge>> _probeBots() => ref.read(bridgeBotProbeProvider)(
+    _detected.map((bridge) => bridge.network).toSet(),
+  );
 
   /// The way in for [found]: its published API when there is one, its bot's
   /// chat otherwise. Null when there is neither.
@@ -764,7 +762,21 @@ const List<DetectedBridge> _demoDetected = [
 /// Empty on a server that publishes none, which is every server today but the
 /// ones set up for Sennit — and then every network goes through its bot's
 /// chat instead, which works everywhere.
-final bridgeEndpointsProvider = FutureProvider<Map<String, Uri>>((ref) async {
+final bridgeEndpointsProvider = FutureProvider<Map<String, Uri>>(
+  (ref) => _fetchBridgeEndpoints(ref, const Duration(hours: 1)),
+);
+
+/// [bridgeEndpointsProvider] read past the cache, for when a bridge bot
+/// answers that the cached copy does not list: the server has just added it.
+final freshBridgeEndpointsProvider =
+    FutureProvider.autoDispose<Map<String, Uri>>(
+      (ref) => _fetchBridgeEndpoints(ref, Duration.zero),
+    );
+
+Future<Map<String, Uri>> _fetchBridgeEndpoints(
+  Ref ref,
+  Duration cacheLifetime,
+) async {
   if (kDemoMode) return const {};
   try {
     final session = ref.read(matrixSessionProvider);
@@ -775,14 +787,40 @@ final bridgeEndpointsProvider = FutureProvider<Map<String, Uri>>((ref) async {
     // An hour, not the SDK's three days: a server that starts publishing its
     // bridges should reach people who signed in last week the same day. A
     // failed refresh still falls back to the cached copy.
-    final wellKnown = await client.getWellknown(
-      cacheLifetime: const Duration(hours: 1),
-    );
+    final wellKnown = await client.getWellknown(cacheLifetime: cacheLifetime);
     return parseBridgeWellKnown(wellKnown.toJson(), homeserver: homeserver);
   } on Object {
     return const {};
   }
-});
+}
+
+/// Asks the server which bridge bots exist, skipping the networks already
+/// known. A provider so tests can hand the screen bots of their own.
+final bridgeBotProbeProvider =
+    Provider<Future<List<DetectedBridge>> Function(Set<ChatNetwork> skip)>((
+      ref,
+    ) {
+      return (skip) async {
+        if (kDemoMode) return const [];
+        try {
+          final session = ref.read(matrixSessionProvider);
+          if (!session.isInitialized) return const [];
+          final client = session.client;
+          final homeserver = client.homeserver;
+          final ownUserId = client.userID;
+          if (homeserver == null || ownUserId == null) return const [];
+          return await probeBridgeBots(
+            homeserver: homeserver,
+            ownUserId: ownUserId,
+            httpClient: client.httpClient,
+            accessToken: client.accessToken,
+            skip: skip,
+          );
+        } on Object {
+          return const [];
+        }
+      };
+    });
 
 /// Builds the way in to one network's bridge.
 typedef BridgeBackendFactory =
