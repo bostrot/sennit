@@ -435,7 +435,7 @@ class WeftMessage {
 
   /// Link previews the *sender* attached to the event, raw from the wire.
   ///
-  /// `com.beeper.linkpreviews` from the mautrix bridges and Beeper, or MSC4095's
+  /// `bridgeLinkPreviewsKey` from the mautrix bridges, or MSC4095's
   /// `m.url_previews`: a list of OpenGraph-shaped objects, one per link. Kept
   /// raw on purpose — like [formattedBody] they are a stranger's content, and
   /// `weft_richtext` is where they are cleaned (`embeddedLinkPreview`).

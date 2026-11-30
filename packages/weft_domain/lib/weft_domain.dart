@@ -6,6 +6,7 @@ library;
 
 export 'src/block.dart';
 export 'src/bridge_identity.dart';
+export 'src/bridge_wire_types.dart';
 export 'src/calendar_invite.dart';
 export 'src/chat.dart';
 export 'src/contact.dart';

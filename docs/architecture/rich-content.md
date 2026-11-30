@@ -275,7 +275,7 @@ the root arrives.
 A Matrix thread has no name — only the message it hangs off, which is what
 `threadTitleFromRoot` shows in its place. A Telegram forum topic *does*, and
 there is no spec key for one, so the bridges invent one; `kThreadNameKeys` lists
-the spellings mautrix-telegram and the Beeper fork use, in preference order, and
+the spellings mautrix-telegram and a bridge fork use, in preference order, and
 `WeftMessage.threadName` carries whichever turned up. Per message rather than
 only on the root, because the bridges disagree about which event they stamp.
 
@@ -323,10 +323,10 @@ per-network exclusion stays, consistent with the other privacy gates.
 ### Previews the sender attached
 
 The mautrix bridges relay the preview the remote app showed as
-`com.beeper.linkpreviews` (MSC4095 names the same list `m.url_previews`). When an
+`bridgeLinkPreviewsKey` (MSC4095 names the same list `m.url_previews`). When an
 event carries one, the card is drawn from it and the homeserver is never asked —
 in an encrypted room too, since showing it discloses nothing. An image the
-bridge attached encrypted (`beeper:image:encryption`) is dropped, keeping the
+bridge attached encrypted (`bridgeImageEncryptionKey`) is dropped, keeping the
 words, because the thumbnail path does not decrypt. An *empty* list is the
 sender saying "no card" and is honoured. The master switch and the network
 exclusion still apply; the encrypted-rooms switch does not, because it is only

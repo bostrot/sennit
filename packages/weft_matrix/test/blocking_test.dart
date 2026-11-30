@@ -29,7 +29,7 @@ void main() {
     });
 
     test('the block event is what bridgev2 reads', () {
-      expect(kBlockUserEventType, 'com.beeper.block_user');
+      expect(kBlockUserEventType, bridgeBlockUserType);
       expect(blockUserContent(block: true), {'block': true});
       expect(blockUserContent(block: false), {'block': false});
     });
