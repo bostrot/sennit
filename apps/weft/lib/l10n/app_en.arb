@@ -9544,7 +9544,31 @@
   },
   "sennitAiNotHere": "Sennit AI isn’t available in this version of Sennit yet.",
   "@sennitAiNotHere": {
-    "description": "Sennit AI card in a build that cannot sell the subscription yet (desktop, or a build from source)."
+    "description": "Sennit AI card in a build that cannot sell the subscription (a build from source)."
+  },
+  "sennitAiCheckSubscription": "Check subscription",
+  "@sennitAiCheckSubscription": {
+    "description": "Button on the Sennit AI card in builds downloaded from the release page: asks the server whether this account has an active Sennit AI subscription bought on the web (also how a second computer picks it up). Keep short."
+  },
+  "sennitAiCheckoutWaiting": "Finish the payment in your browser. Sennit notices the subscription by itself.",
+  "@sennitAiCheckoutWaiting": {
+    "description": "Shown on the Sennit AI card after Stripe's checkout page opened in the browser, while the app waits for the subscription to appear."
+  },
+  "sennitAiNotFound": "No active Sennit AI subscription was found for this account.",
+  "@sennitAiNotFound": {
+    "description": "Toast after \"Check subscription\" when the server says this Matrix account has no active Sennit AI subscription."
+  },
+  "sennitAiCheckoutUnavailable": "Sennit AI’s checkout can’t be reached right now. Try again later.",
+  "@sennitAiCheckoutUnavailable": {
+    "description": "Toast when the web checkout or the page to manage the web subscription could not be opened (server unreachable, or not signed in)."
+  },
+  "sennitAiWebTrialNote": "Starts with a free 7-day trial. You pay on Stripe’s checkout page in your browser.",
+  "@sennitAiWebTrialNote": {
+    "description": "Small print under the Sennit AI buttons in builds downloaded from the release page: 7 free days first, payment happens on Stripe's checkout page in the browser."
+  },
+  "sennitAiWebCancelNote": "Cancel at any time with “Manage subscription”, here or on the web.",
+  "@sennitAiWebCancelNote": {
+    "description": "Small print under the Sennit AI buttons in builds downloaded from the release page: the web subscription can be cancelled at any time with the \"Manage subscription\" button (sennitAiManage) in the app, or on the web."
   },
   "sennitAiProviderBody": "Your AI features use the open model Sennit AI runs with Hetzner in the EU. What you send is answered and then deleted: no logs of your messages, no training.",
   "@sennitAiProviderBody": {

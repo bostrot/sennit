@@ -128,6 +128,10 @@ void noteSennitAiAnswer(
 ///  "openid": {"access_token": "…", "matrix_server_name": "…"}}
 ///
 /// GET {SennitAi.baseUrl}/account/usage      Authorization: Bearer <key>
+///
+/// POST {SennitAi.baseUrl}/account/checkout  {"plan": "monthly" | "yearly",
+///                                           "openid": {…}}  -> {"url": …}
+/// POST {SennitAi.baseUrl}/account/portal    {"openid": {…}}  -> {"url": …}
 /// ```
 ///
 /// The gateway checks the token with the Play Developer API or the App Store
@@ -167,10 +171,7 @@ class SennitAiGateway {
               'platform': platform,
               'product': ?productId,
               'token': ?token,
-              'openid': {
-                'access_token': proof.accessToken,
-                'matrix_server_name': proof.serverName,
-              },
+              'openid': _openId(proof),
             }),
           )
           .timeout(const Duration(seconds: 20));
@@ -188,6 +189,47 @@ class SennitAiGateway {
       return (result: SennitAiActivation.activated, key: key);
     } on Object {
       return (result: SennitAiActivation.unreachable, key: null);
+    }
+  }
+
+  /// Stripe's checkout page for [plan] (`monthly` or `yearly`), for a build
+  /// downloaded from the release page, which no store sells to. The
+  /// subscription it starts belongs to the account [proof] names, so
+  /// [activate] without a token picks it up once it is paid. Null when the
+  /// gateway does not offer it or cannot be reached.
+  Future<Uri?> checkout({required String plan, required SennitAiProof proof}) =>
+      _page('checkout', {'plan': plan, 'openid': _openId(proof)});
+
+  /// Stripe's page for changing or cancelling the account's web
+  /// subscription, or null when it has none or the gateway cannot be
+  /// reached.
+  Future<Uri?> portal(SennitAiProof proof) =>
+      _page('portal', {'openid': _openId(proof)});
+
+  static Map<String, String> _openId(SennitAiProof proof) => {
+    'access_token': proof.accessToken,
+    'matrix_server_name': proof.serverName,
+  };
+
+  Future<Uri?> _page(String path, Map<String, Object?> body) async {
+    try {
+      final response = await _http
+          .post(
+            _at(path),
+            headers: {
+              'content-type': 'application/json',
+              'accept': 'application/json',
+            },
+            body: jsonEncode(body),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return null;
+      final answer = jsonDecode(response.body);
+      final url = answer is Map<String, Object?> ? answer['url'] : null;
+      final uri = url is String ? Uri.tryParse(url) : null;
+      return uri != null && uri.isScheme('https') ? uri : null;
+    } on Object {
+      return null;
     }
   }
 
