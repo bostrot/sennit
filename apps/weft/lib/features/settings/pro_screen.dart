@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -108,7 +109,7 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     final l10n = context.l10n;
     final status = ref.watch(proControllerProvider);
     final checkout = ref.watch(proCheckoutProvider);
-    final ownership = status.owned() ? status.ownership : null;
+    final sennitAi = ref.watch(sennitAiEnabledProvider);
 
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.proTitle)),
@@ -116,73 +117,37 @@ class _ProScreenState extends ConsumerState<ProScreen> {
         child: ListView(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            Text(l10n.proIntro, style: context.text.bodyLarge),
-            const SizedBox(height: WeftSpace.md),
-            for (final (icon, label) in [
-              (Icons.smart_toy_outlined, l10n.proFeatureAi),
-              (Icons.manage_search_rounded, l10n.proFeatureSearch),
-              (Icons.graphic_eq_rounded, l10n.proFeatureTranscription),
-              (Icons.terminal_rounded, l10n.proFeatureMcp),
-              (Icons.home_outlined, l10n.proFeatureIntegrations),
-            ])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(icon),
-                title: Text(label),
+            // Two cards, because they are two different things: Pro is the
+            // app, paid once; Sennit AI is a model we run, paid monthly.
+            _PlanCard(
+              key: const ValueKey('pro-card'),
+              title: l10n.proTitle,
+              tag: l10n.proOneTimeTag,
+              intro: l10n.proIntro,
+              features: [
+                (Icons.smart_toy_outlined, l10n.proFeatureAi),
+                (Icons.manage_search_rounded, l10n.proFeatureSearch),
+                (Icons.graphic_eq_rounded, l10n.proFeatureTranscription),
+                (Icons.terminal_rounded, l10n.proFeatureMcp),
+                (Icons.home_outlined, l10n.proFeatureIntegrations),
+              ],
+              action: _proAction(status, checkout),
+            ),
+            if (sennitAi) ...[
+              const SizedBox(height: WeftSpace.lg),
+              _PlanCard(
+                key: const ValueKey('sennit-ai-card'),
+                title: l10n.sennitAiTitle,
+                tag: l10n.sennitAiTag,
+                intro: l10n.sennitAiIntro,
+                features: [
+                  (Icons.auto_awesome_outlined, l10n.sennitAiFeatureText),
+                  (Icons.image_search_rounded, l10n.sennitAiFeatureVision),
+                  (Icons.shield_outlined, l10n.sennitAiFeaturePrivacy),
+                ],
+                action: _sennitAiAction(status, checkout),
               ),
-            const SizedBox(height: WeftSpace.lg),
-            if (ownership != null)
-              _Owned(ownership)
-            else if (!status.charges)
-              Text(l10n.proIncluded, style: context.text.titleMedium)
-            else if (status.sellsByLicense)
-              const _LicenseForm()
-            else
-              FutureBuilder<List<StoreOffer>>(
-                future: _offers,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  final offers = snapshot.data ?? const [];
-                  if (offers.isEmpty) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l10n.proStoreUnavailable),
-                        TextButton(
-                          onPressed: () => setState(() => _offers = _load()),
-                          child: Text(l10n.proTryAgain),
-                        ),
-                      ],
-                    );
-                  }
-                  final busy =
-                      _opening || checkout.phase == CheckoutPhase.pending;
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final offer in offers)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-                          child: _OfferButton(
-                            offer: offer,
-                            onPressed: busy ? null : () => _buy(offer),
-                          ),
-                        ),
-                      if (offers.any(
-                        (o) =>
-                            ProProduct.byId(o.productId)?.kind ==
-                            ProProductKind.subscription,
-                      ))
-                        Text(
-                          l10n.proSubscriptionNote,
-                          style: context.text.bodySmall,
-                        ),
-                    ],
-                  );
-                },
-              ),
+            ],
             if (checkout.phase == CheckoutPhase.pending) ...[
               const SizedBox(height: WeftSpace.md),
               Text(l10n.proPending),
@@ -204,6 +169,206 @@ class _ProScreenState extends ConsumerState<ProScreen> {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The store's offers, or what to say while they load or when there are
+  /// none. [build] is given the products this card sells, in order.
+  Widget _offerList(
+    bool Function(ProProduct product) sells,
+    Widget Function(List<StoreOffer> offers) build,
+  ) {
+    final l10n = context.l10n;
+    return FutureBuilder<List<StoreOffer>>(
+      future: _offers,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final offers = [
+          for (final o in snapshot.data ?? const <StoreOffer>[])
+            if (ProProduct.byId(o.productId) case final p? when sells(p)) o,
+        ];
+        if (offers.isEmpty) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.proStoreUnavailable),
+              TextButton(
+                onPressed: () => setState(() => _offers = _load()),
+                child: Text(l10n.proTryAgain),
+              ),
+            ],
+          );
+        }
+        return build(offers);
+      },
+    );
+  }
+
+  Widget _proAction(ProStatus status, CheckoutState checkout) {
+    final l10n = context.l10n;
+    if (status.owned()) {
+      return Text(l10n.proOwnedLifetime, style: context.text.titleMedium);
+    }
+    if (!status.charges) {
+      return Text(l10n.proIncluded, style: context.text.titleMedium);
+    }
+    if (status.sellsByLicense) return const _LicenseForm();
+    final busy = _opening || checkout.phase == CheckoutPhase.pending;
+    return _offerList(
+      (p) => p.kind == ProProductKind.lifetime,
+      (offers) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final offer in offers)
+            FilledButton(
+              onPressed: busy ? null : () => _buy(offer),
+              child: Text(l10n.proBuyLifetime(offer.price)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sennitAiAction(ProStatus status, CheckoutState checkout) {
+    final l10n = context.l10n;
+    if (status.subscribed()) {
+      final productId = status.aiSubscription!.productId;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.sennitAiActive, style: context.text.titleMedium),
+          if (status.sellsInStore)
+            TextButton(
+              onPressed: () => _manage(productId),
+              child: Text(l10n.sennitAiManage),
+            ),
+        ],
+      );
+    }
+    // Only Play and the App Store sell it for now; the licence service that
+    // unlocks the direct builds knows one-time keys only.
+    if (!status.sellsInStore) {
+      return Text(l10n.sennitAiNotHere, style: context.text.bodyMedium);
+    }
+    final busy = _opening || checkout.phase == CheckoutPhase.pending;
+    return _offerList(
+      (p) => p.kind == ProProductKind.subscription,
+      (offers) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final offer in offers)
+            Padding(
+              padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+              child: offer.productId == ProProduct.sennitAiMonthly.id
+                  ? FilledButton(
+                      onPressed: busy ? null : () => _buy(offer),
+                      child: Text(l10n.proBuyMonthly(offer.price)),
+                    )
+                  : OutlinedButton(
+                      onPressed: busy ? null : () => _buy(offer),
+                      child: Text(l10n.sennitAiBuyYearly(offer.price)),
+                    ),
+            ),
+          if (offers.any((o) => o.freeTrial))
+            Text(l10n.sennitAiTrialNote, style: context.text.bodySmall),
+          Text(l10n.proSubscriptionNote, style: context.text.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  /// Opens the store's own subscriptions page: neither store lets an app
+  /// cancel a subscription itself.
+  Future<void> _manage(String productId) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(
+        manageSubscriptionsUri(
+          productId,
+          android: defaultTargetPlatform == TargetPlatform.android,
+        ),
+        mode: LaunchMode.externalApplication,
+      );
+    } on Object catch (error) {
+      debugPrint('weft: billing: could not open the store: $error');
+    }
+    if (!opened && mounted) {
+      showWeftMessage(context, context.l10n.proStoreUnavailable);
+    }
+  }
+}
+
+/// One thing to buy: its name, how it is paid, what it brings, and the
+/// buttons for it.
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    super.key,
+    required this.title,
+    required this.tag,
+    required this.intro,
+    required this.features,
+    required this.action,
+  });
+
+  final String title;
+  final String tag;
+  final String intro;
+  final List<(IconData, String)> features;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(WeftSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: WeftSpace.sm,
+              runSpacing: WeftSpace.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(title, style: context.text.titleLarge),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: WeftSpace.sm,
+                    vertical: WeftSpace.xxs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(WeftSpace.sm),
+                  ),
+                  child: Text(
+                    tag,
+                    style: context.text.labelSmall?.copyWith(
+                      color: colors.onSecondaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: WeftSpace.md),
+            Text(intro, style: context.text.bodyLarge),
+            const SizedBox(height: WeftSpace.sm),
+            for (final (icon, label) in features)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(icon),
+                title: Text(label),
+              ),
+            const SizedBox(height: WeftSpace.md),
+            action,
           ],
         ),
       ),
@@ -299,43 +464,6 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
           child: Text(l10n.proLicenseActivate),
         ),
       ],
-    );
-  }
-}
-
-class _OfferButton extends StatelessWidget {
-  const _OfferButton({required this.offer, required this.onPressed});
-
-  final StoreOffer offer;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final kind = ProProduct.byId(offer.productId)?.kind;
-    final label = switch (kind) {
-      ProProductKind.subscription => l10n.proBuyMonthly(offer.price),
-      _ => l10n.proBuyLifetime(offer.price),
-    };
-    return kind == ProProductKind.lifetime
-        ? FilledButton(onPressed: onPressed, child: Text(label))
-        : OutlinedButton(onPressed: onPressed, child: Text(label));
-  }
-}
-
-class _Owned extends StatelessWidget {
-  const _Owned(this.ownership);
-
-  final ProOwnership ownership;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Text(
-      ownership.product?.kind == ProProductKind.subscription
-          ? l10n.proOwnedMonthly
-          : l10n.proOwnedLifetime,
-      style: context.text.titleMedium,
     );
   }
 }

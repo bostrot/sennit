@@ -9,6 +9,7 @@ import 'package:http/io_client.dart';
 
 import 'on_device/on_device_client.dart';
 import 'on_device/on_device_models.dart' show kOnDeviceLlmBaseUrl;
+import 'sennit_ai.dart';
 
 /// What a chat completion is being asked for, which decides how long it may
 /// take.
@@ -72,6 +73,10 @@ const List<String> kHostedLlmDomains = [
 bool isHostedLlm(String baseUrl) {
   final host = Uri.tryParse(baseUrl.trim())?.host.toLowerCase() ?? '';
   if (host.isEmpty) return false;
+  // Sennit AI's gateway answers like any hosted API.
+  if (SennitAi.enabled && host == Uri.tryParse(SennitAi.baseUrl)?.host) {
+    return true;
+  }
   return kHostedLlmDomains.any(
     (domain) => host == domain || host.endsWith('.$domain'),
   );

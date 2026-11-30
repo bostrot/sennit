@@ -7,14 +7,29 @@ import 'package:weft_store/weft_store.dart';
 import '../services/ai/llm_budget.dart';
 import '../services/ai/llm_limits.dart';
 import '../services/ai/on_device/on_device_models.dart';
+import '../services/ai/sennit_ai.dart';
+import '../services/billing/entitlements.dart';
+import 'billing_providers.dart' show kSennitAiSubscriptionSetting;
 import 'stores.dart';
 
-/// The endpoint every AI feature asks: the model on the phone when the user
-/// picked one and this build can run it, otherwise the configured server.
+/// The endpoint every AI feature asks: Sennit AI when the user picked it, the
+/// model on the phone when they picked one and this build can run it,
+/// otherwise the configured server.
 ///
 /// Either may be empty — nothing configured — which every feature reads as
-/// "stay dormant".
-({String baseUrl, String model}) llmEndpointOf(SettingsStore settings) {
+/// "stay dormant". Sennit AI picked without a live subscription is empty
+/// too, never the user's own server: what was agreed to leave the device for
+/// one provider does not quietly go to another.
+({String baseUrl, String model}) llmEndpointOf(
+  SettingsStore settings, {
+  bool sennitAiEnabled = SennitAi.enabled,
+  String sennitAiBaseUrl = SennitAi.baseUrl,
+}) {
+  if (sennitAiSelected(settings, enabled: sennitAiEnabled)) {
+    return sennitAiSubscribed(settings)
+        ? (baseUrl: sennitAiBaseUrl, model: SennitAi.chatModel)
+        : (baseUrl: '', model: '');
+  }
   final onDevice = onDeviceLlmModelOf(settings);
   if (onDevice != null) {
     return (baseUrl: kOnDeviceLlmBaseUrl, model: onDevice.id);
@@ -24,6 +39,42 @@ import 'stores.dart';
     model: (settings.getString(WeftSettings.llmModel) ?? '').trim(),
   );
 }
+
+/// Whether the user picked Sennit AI, in a build that offers it.
+bool sennitAiSelected(
+  SettingsStore settings, {
+  bool enabled = SennitAi.enabled,
+}) => enabled && settings.getBool(WeftSettings.sennitAi);
+
+/// Whether the store last confirmed a Sennit AI subscription recently enough
+/// for it to count — the same record and grace the gates go by.
+bool sennitAiSubscribed(SettingsStore settings, {DateTime? now}) =>
+    ProOwnership.fromJson(
+      settings.getJson(kSennitAiSubscriptionSetting),
+    )?.isActive(now ?? DateTime.now()) ??
+    false;
+
+/// The key sent with every AI request: the gateway's for Sennit AI, the
+/// user's own otherwise.
+String? llmApiKeyOf(
+  WeftStores stores, {
+  bool sennitAiEnabled = SennitAi.enabled,
+}) => sennitAiSelected(stores.settings, enabled: sennitAiEnabled)
+    ? stores.sennitAiKey
+    : stores.llmApiKey;
+
+/// Where pictures are described and their text read: Sennit AI's vision
+/// model while it is the provider and subscribed, otherwise nowhere — a
+/// self-hosted or on-device text model cannot be assumed to see.
+({String baseUrl, String model})? visionEndpointOf(
+  SettingsStore settings, {
+  bool sennitAiEnabled = SennitAi.enabled,
+  String sennitAiBaseUrl = SennitAi.baseUrl,
+}) =>
+    sennitAiSelected(settings, enabled: sennitAiEnabled) &&
+        sennitAiSubscribed(settings)
+    ? (baseUrl: sennitAiBaseUrl, model: SennitAi.visionModel)
+    : null;
 
 /// The on-device model the AI features use, or null when they use the
 /// server — none picked, or not one this build can run.

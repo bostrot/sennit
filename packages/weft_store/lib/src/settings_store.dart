@@ -92,6 +92,9 @@ class SecretStore {
   static const String llmApiKey = 'llm_api_key';
   static const String paperlessToken = 'paperless_token';
 
+  /// The key Sennit AI's gateway issued for this device's subscription.
+  static const String sennitAiKey = 'sennit_ai_key';
+
   /// The shared calendars' ICS addresses, one per line. A secret because a
   /// private address is one: Google's, iCloud's and Nextcloud's carry the
   /// token that grants read access in the URL itself.
@@ -387,6 +390,11 @@ abstract final class WeftSettings {
   /// Whether the on-device model may download over mobile data. Off unless
   /// set: it is a gigabyte. Per device.
   static const String onDeviceLlmMobileData = 'ai.on_device_mobile_data';
+
+  /// Whether the AI features use Sennit AI, the subscription's model hosted
+  /// in Germany, instead of the user's server or the device. Per device, like
+  /// the subscription that pays for it.
+  static const String sennitAi = 'ai.sennit_ai';
 
   /// Every auto-reply rule, as one JSON blob under a `rules` key.
   ///

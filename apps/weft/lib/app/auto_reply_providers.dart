@@ -146,13 +146,13 @@ final autoReplyEndpointProvider = Provider<AutoReplyEndpoint?>((ref) {
       ref,
       baseUrl: baseUrl,
       model: model,
-      apiKey: stores.llmApiKey,
+      apiKey: llmApiKeyOf(stores),
     );
   }
   return AutoReplyEndpoint.resolve(
     baseUrl: baseUrl,
     model: model,
-    apiKey: stores.llmApiKey,
+    apiKey: llmApiKeyOf(stores),
     limits: limits,
   );
 });

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/ai/sennit_ai.dart';
 import '../services/analytics/usage_stats.dart' show ProPurchaseSource;
 import '../services/billing/billing_store.dart';
 import '../services/billing/entitlements.dart';
@@ -13,6 +14,9 @@ import 'usage_stats_providers.dart';
 /// Where the last confirmed Pro purchase is kept, so a launch with no network
 /// still knows what was bought.
 const kProOwnershipSetting = 'billing.pro_ownership';
+
+/// The last confirmed Sennit AI subscription, apart from the Pro purchase.
+const kSennitAiSubscriptionSetting = 'billing.sennit_ai';
 
 /// The licence key a direct build was unlocked with, and when the licence
 /// service last confirmed it.
@@ -46,6 +50,16 @@ final billingStoreProvider = Provider<BillingStore?>((ref) {
       ref.watch(storeBillingPlatformProvider);
   return charges ? InAppPurchaseBillingStore() : null;
 });
+
+/// Whether this build offers Sennit AI: a gateway address was built in. A
+/// provider so tests can switch it on.
+final sennitAiEnabledProvider = Provider<bool>((_) => SennitAi.enabled);
+
+/// Where a Sennit AI purchase is swapped for a key, or null while Sennit AI
+/// is off.
+final sennitAiGatewayProvider = Provider<SennitAiGateway?>(
+  (ref) => ref.watch(sennitAiEnabledProvider) ? SennitAiGateway() : null,
+);
 
 /// The licence service, or null in a build that is not unlocked by a key.
 final licenseClientProvider = Provider<LicenseClient?>(
@@ -97,7 +111,8 @@ final proCheckoutProvider = NotifierProvider<ProCheckout, CheckoutState>(
   ProCheckout.new,
 );
 
-/// Whether Sennit Pro is unlocked, and the purchase flow that changes it.
+/// Whether Sennit Pro and Sennit AI are unlocked, and the purchase flow that
+/// changes them.
 class ProController extends Notifier<ProStatus> {
   StreamSubscription<List<StorePurchase>>? _purchases;
   Timer? _expiry;
@@ -118,8 +133,11 @@ class ProController extends Notifier<ProStatus> {
       ownership: ProOwnership.fromJson(
         storesOrNull(ref)?.settings.getJson(kProOwnershipSetting),
       ),
+      aiSubscription: ProOwnership.fromJson(
+        storesOrNull(ref)?.settings.getJson(kSennitAiSubscriptionSetting),
+      ),
     );
-    _scheduleExpiry(status.ownership);
+    _scheduleExpiry(status.aiSubscription);
     return status;
   }
 
@@ -142,7 +160,7 @@ class ProController extends Notifier<ProStatus> {
       } on Object catch (error) {
         debugPrint('weft: billing: restore failed: $error');
       }
-      if (ref.mounted) state = state.withOwnership(state.ownership);
+      if (ref.mounted) state = state.withAiSubscription(state.aiSubscription);
     });
   }
 
@@ -188,6 +206,7 @@ class ProController extends Notifier<ProStatus> {
           if (ProProduct.byId(purchase.productId) != null &&
               await ref.read(purchaseVerifierProvider)(purchase)) {
             _record(purchase.productId);
+            await _activateSennitAi(purchase);
             // A purchase, not a restore on a new device.
             if (purchase.status == StorePurchaseStatus.purchased &&
                 ref.mounted) {
@@ -208,14 +227,54 @@ class ProController extends Notifier<ProStatus> {
     }
   }
 
+  /// Saves a confirmed purchase: Pro and the Sennit AI subscription each in
+  /// their own record, so neither replaces the other.
   void _record(String productId) {
     if (!ref.mounted) return;
     var next = ProOwnership(productId: productId, confirmedAt: DateTime.now());
-    final current = state.ownership;
+    final subscription = next.product?.kind == ProProductKind.subscription;
+    final current = subscription ? state.aiSubscription : state.ownership;
     if (current != null) next = next.strongest(current);
-    storesOrNull(ref)?.settings.setJson(kProOwnershipSetting, next.toJson());
-    state = state.withOwnership(next);
-    _scheduleExpiry(next);
+    storesOrNull(ref)?.settings.setJson(
+      subscription ? kSennitAiSubscriptionSetting : kProOwnershipSetting,
+      next.toJson(),
+    );
+    if (subscription) {
+      state = state.withAiSubscription(next);
+      _scheduleExpiry(next);
+    } else {
+      state = state.withOwnership(next);
+    }
+  }
+
+  /// Swaps a confirmed Sennit AI purchase for the gateway's key, once per
+  /// device: every launch's restore brings the purchase back, and the key
+  /// already stored keeps working for as long as the subscription does.
+  Future<void> _activateSennitAi(StorePurchase purchase) async {
+    if (ProProduct.byId(purchase.productId)?.kind !=
+        ProProductKind.subscription) {
+      return;
+    }
+    final gateway = ref.read(sennitAiGatewayProvider);
+    final stores = storesOrNull(ref);
+    final token = purchase.token;
+    if (gateway == null || stores == null || token == null) return;
+    if ((stores.sennitAiKey ?? '').isNotEmpty) return;
+    final answer = await gateway.activate(
+      platform: defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+      productId: purchase.productId,
+      token: token,
+    );
+    if (answer.result != SennitAiActivation.activated) {
+      debugPrint('weft: sennit ai: activation ${answer.result.name}');
+      return;
+    }
+    try {
+      await stores.setSennitAiKey(answer.key);
+    } on Object catch (error) {
+      debugPrint('weft: sennit ai: key not stored: $error');
+    }
+    if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
   }
 
   /// How long a confirmed licence goes before the service is asked again.
@@ -277,11 +336,16 @@ class ProController extends Notifier<ProStatus> {
     }
   }
 
-  /// The store's prices for every Pro product, cheapest commitment first.
+  /// The store's prices for every product this build sells, in the order
+  /// [ProProduct.all] lists them. Sennit AI's only while it is switched on.
   Future<List<StoreOffer>> offers() async {
     final store = _store;
     if (store == null || !await store.isAvailable()) return const [];
-    final offers = await store.offers(ProProduct.ids);
+    final offers = await store.offers({
+      ProProduct.lifetime.id,
+      if (ref.read(sennitAiEnabledProvider))
+        for (final p in ProProduct.sennitAi) p.id,
+    });
     final order = [for (final p in ProProduct.all) p.id];
     return offers..sort(
       (a, b) =>
