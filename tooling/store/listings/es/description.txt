@@ -29,6 +29,6 @@ MENSAJERÍA DEL DÍA A DÍA, GRATIS
 TU SERVIDOR, TUS PUENTES
 Sennit es la app; tú pones un servidor doméstico de Matrix y los puentes para las redes que usas (los puentes mautrix son la configuración de referencia). Sennit detecta tus puentes y te guía para conectar cada red, incluido el inicio de sesión con código QR. Administrar un servidor requiere algo de soltura técnica, y esa independencia es justamente la idea.
 
-Chatear es gratis. Sennit Pro es una única compra dentro de la app, sin suscripción, que desbloquea las funciones de IA, la búsqueda semántica, la transcripción, el servidor MCP y las integraciones.
+Chatear es gratis. Sennit Pro es una única compra dentro de la app, sin suscripción, que desbloquea las funciones de IA, la búsqueda semántica, la transcripción, el servidor MCP y las integraciones. Es tuya para siempre y no incluye un modelo de IA: usas uno que alojas tú o uno que funciona en tu dispositivo.
 
 Sennit no está afiliado a las redes accesibles mediante puentes. Un puente automatiza tus propias cuentas; si las condiciones de cada red lo permiten es algo entre tú y esa red.

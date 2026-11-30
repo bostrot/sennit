@@ -239,12 +239,20 @@ All of Sennit is in this repository, and a build from source has every feature
 switched on. The builds published on Google Play, the App Store and the
 release page are free for messaging — every network, merged chats, calls, SMS,
 keyword search, backups — and sell the parts that take the most work to build
-and keep working as **Sennit Pro**, a single payment with no subscription:
+and keep working as **Sennit Pro**, a single payment with no subscription that
+is yours for good:
 
 - AI auto-replies, reply suggestions, quick messages and the to-do assistant
 - semantic search and voice-note transcription
 - the MCP server
 - the Home Assistant, paperless-ngx and shared-calendar integrations
+
+Pro is the app's features, not an AI model: the AI features run on a model you
+bring — any OpenAI-compatible server you host, or one downloaded to the
+device. A separate, optional monthly subscription, **Sennit AI**, is being
+prepared for people who would rather not run a model themselves: the model
+hosted by us at Hetzner in Germany, with Pro's features included while it is
+active. It is not on sale yet.
 
 Buying Pro is what pays for the project. If you would rather build it
 yourself, that is what the licence is for.
