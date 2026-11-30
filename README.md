@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://sennit.app"><b>sennit.app</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#install">Install</a> ·

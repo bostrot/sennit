@@ -328,7 +328,7 @@ def appstore(listings, apply, screenshots, create_version):
                     'keywords': fields['keywords'],
                     'promotionalText': fields['promotional_text'],
                     'supportUrl': 'https://erictrenkel.com/apps/sennit/',
-                    'marketingUrl': 'https://erictrenkel.com/apps/sennit/',
+                    'marketingUrl': 'https://sennit.app/',
                 }
                 existing = version_locs.get(locale)
                 if live and (existing is None or not existing['attributes'].get('whatsNew')):
