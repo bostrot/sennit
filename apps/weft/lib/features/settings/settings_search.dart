@@ -12,6 +12,8 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../../services/ai/on_device/on_device_models.dart'
+    show onDeviceLlmSupported;
 import '../../services/billing/entitlements.dart';
 import 'ai_screen.dart';
 import 'appearance_sheet.dart';
@@ -258,6 +260,8 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       Icons.memory_rounded,
       to(const ModelsScreen(), gate: ProFeature.aiReplies),
       [
+        if (onDeviceLlmSupported)
+          (l10n.modelsUseForAiTitle, l10n.modelsUseForAiSubtitle),
         (l10n.modelsUseForSearchTitle, l10n.modelsUseForSearchSubtitle),
         (l10n.modelsUseForVoiceTitle, l10n.modelsUseForVoiceSubtitle),
       ],

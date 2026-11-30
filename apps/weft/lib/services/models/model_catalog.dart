@@ -30,6 +30,7 @@ class ModelSpec {
     required this.description,
     required this.capability,
     required this.files,
+    required this.memoryBytes,
     this.licence,
   });
 
@@ -40,8 +41,16 @@ class ModelSpec {
   final List<ModelFile> files;
   final String? licence;
 
+  /// About how much memory the model takes while it runs: the weights plus
+  /// the runtime's working buffers, and for a chat model the cache of a
+  /// default-sized context. Shown on its card, so a user can tell before a
+  /// gigabyte download whether their device can hold it.
+  final int memoryBytes;
+
   int get totalBytes => files.fold(0, (sum, f) => sum + f.sizeBytes);
 }
+
+const int _mib = 1024 * 1024;
 
 abstract final class ModelCatalog {
   /// Embedding model for on-device semantic search.
@@ -59,6 +68,7 @@ abstract final class ModelCatalog {
         'Semantic search fully on this device — message text never leaves it. '
         'Tuned for English; other languages work, less precisely.',
     capability: ModelCapability.embedding,
+    memoryBytes: 100 * _mib,
     licence: 'Apache-2.0',
     files: [
       ModelFile(
@@ -92,6 +102,7 @@ abstract final class ModelCatalog {
         'Transcribes voice messages on this device. Good for clear speech; '
         'multilingual.',
     capability: ModelCapability.speechToText,
+    memoryBytes: 390 * _mib,
     licence: 'MIT',
     files: [
       ModelFile(
@@ -111,6 +122,7 @@ abstract final class ModelCatalog {
         'Noticeably better on accents, background noise and mixed languages. '
         'Three times the download of Base.',
     capability: ModelCapability.speechToText,
+    memoryBytes: 850 * _mib,
     licence: 'MIT',
     files: [
       ModelFile(
@@ -135,6 +147,7 @@ abstract final class ModelCatalog {
     displayName: 'Bonsai 8B',
     description: 'Writes the AI features\' answers on this phone.',
     capability: ModelCapability.chat,
+    memoryBytes: 2080 * _mib,
     licence: 'Apache-2.0',
     files: [
       ModelFile(
@@ -158,6 +171,7 @@ abstract final class ModelCatalog {
     displayName: 'Ternary Bonsai 2 2B',
     description: 'A smaller, faster model for phones with less memory.',
     capability: ModelCapability.chat,
+    memoryBytes: 970 * _mib,
     licence: 'Apache-2.0',
     files: [
       ModelFile(
@@ -171,10 +185,11 @@ abstract final class ModelCatalog {
     ],
   );
 
-  /// The models the models screen offers: search and voice.
+  /// The search and voice models the local models screen offers.
   static const List<ModelSpec> all = [miniLm, whisperBase, whisperSmall];
 
-  /// The models the AI settings offer "On this phone", best first.
+  /// The chat models the local models screen offers for the AI features,
+  /// best first.
   static const List<ModelSpec> chat = [bonsai8b, ternaryBonsai2b];
 
   static ModelSpec? byId(String id) {

@@ -28,6 +28,9 @@ import 'package:weft/data/matrix_chat_repository.dart'
 import 'package:weft/services/account/account_deletion.dart';
 import 'package:weft/services/backup/backup_service.dart';
 import 'package:weft/services/links/link_preview_service.dart';
+import 'package:weft/services/models/model_installer.dart';
+import 'package:weft/features/settings/models_screen.dart'
+    show modelInstallerProvider;
 
 bool _fontsLoaded = false;
 
@@ -294,6 +297,10 @@ Future<void> pumpWeft(
   /// section — the scene every settings golden was captured with.
   String? ownUserId,
 
+  /// What the local models screens find on disk. Null leaves the real
+  /// installer, which finds nothing installed in a test.
+  ModelInstaller? modelInstaller,
+
   /// Whether the scene is still waiting on its first sync of the run.
   ///
   /// Overridden even when false: the real provider waits on the session
@@ -352,6 +359,8 @@ Future<void> pumpWeft(
         if (readReceipts != null)
           sendReadReceiptsProvider.overrideWithValue(readReceipts),
         if (ownUserId != null) ownUserIdProvider.overrideWithValue(ownUserId),
+        if (modelInstaller != null)
+          modelInstallerProvider.overrideWithValue(modelInstaller),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
