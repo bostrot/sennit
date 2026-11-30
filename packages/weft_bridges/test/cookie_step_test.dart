@@ -13,7 +13,8 @@ void main() {
     'step_id': 'fi.mau.meta.cookies',
     'cookies': {
       'url': 'https://www.instagram.com/accounts/login/',
-      'wait_for_url_pattern': r'^https://www\.instagram\.com/(?:direct/(?:inbox/|t/[0-9]+/)?|accounts/onetap/)?(?:\?.*)?$',
+      'wait_for_url_pattern':
+          r'^https://www\.instagram\.com/(?:direct/(?:inbox/|t/[0-9]+/)?|accounts/onetap/)?(?:\?.*)?$',
       'fields': [
         for (final id in ['sessionid', 'csrftoken', 'ds_user_id'])
           {
@@ -198,27 +199,14 @@ void main() {
     });
 
     test('a header sent elsewhere, or without the pattern, does not count', () {
-      expect(
-        linkedin.collect(
-          signedIn,
-          requestHeaders: {
-            'x-li-track': (
-              url: 'https://static.licdn.com/x',
-              value: track.value,
-            ),
-          },
-        ),
-        isNull,
-      );
-      expect(
-        linkedin.collect(
-          signedIn,
-          requestHeaders: {
-            'x-li-track': (url: track.url, value: '{"mpName":"web"}'),
-          },
-        ),
-        isNull,
-      );
+      final elsewhere = (url: 'https://static.licdn.com/x', value: track.value);
+      const unversioned = (url: 'https://www.linkedin.com/x', value: '{}');
+      for (final header in [elsewhere, unversioned]) {
+        expect(
+          linkedin.collect(signedIn, requestHeaders: {'x-li-track': header}),
+          isNull,
+        );
+      }
     });
 
     test('no session cookie, no sign-in', () {
