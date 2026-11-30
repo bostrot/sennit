@@ -23,8 +23,9 @@ Pro ([[ADR-004-sennit-pro]]) unlocks the features, once and for good, and
 never came with a model. Many people who would buy Pro have no server and a
 phone too small for a useful local model.
 
-Sennit AI is the model for them: run by us, on GPU servers at Hetzner in
-Germany, paid for monthly because every request costs a server.
+Sennit AI is the model for them: an open model served by Hetzner's
+inference API in the EU, behind Sennit's own gateway, paid for monthly
+because every request costs tokens.
 
 ## Decision
 
@@ -32,7 +33,7 @@ Germany, paid for monthly because every request costs a server.
 
 | | Sennit Pro | Sennit AI |
 |---|---|---|
-| What | the app's AI features and integrations | a model to run them on, hosted in Germany |
+| What | the app's AI features and integrations | a model to run them on, run in the EU |
 | Paid | once, kept for good | monthly or yearly, while subscribed |
 | Model | none: your own server or the device | ours |
 | Pro features | yes | yes, while the subscription is active |
@@ -85,42 +86,72 @@ server, because what was agreed to go to one place must not go to another.
 
 Pictures go to `visionEndpointOf`, the alias `sennit-vision`
 (`describeImage`: a description, or the text in it). Only Sennit AI answers
-there: a self-hosted text model cannot be assumed to see. The screen that
-offers it on a picture is a follow-up.
+there: a self-hosted text model cannot be assumed to see. The picture viewer
+offers both on a picture's AI button; the picture is shrunk and re-encoded
+first (`kImageAiPlan`), which also drops its metadata, and the answer is
+labelled as written by AI.
 
-### Keys and receipts
+### The gateway
 
-The gateway knows a subscriber by a key, not an account. After a verified
-subscription purchase the app sends the store's proof — Play's purchase token
-or StoreKit 2's signed transaction — to `POST /account/activate` and stores
-the key it gets in the keychain (`sennit_ai_key`). The gateway checks the
-proof with the Play Developer API or the App Store Server API and keeps the
-key valid while the store says the subscription is live, listening to Play's
-real-time developer notifications and Apple's server notifications for
-renewals, cancellations and refunds. The request carries the proof and
-nothing else.
+bostrot/sennit-ai-gateway (private): Caddy as the only entrance, LiteLLM in
+front of `https://inference.hetzner.com/v1`, a verifier service and Postgres,
+on the DMZ host public-01 behind a Cloudflare tunnel. The app asks for three
+names — `sennit-chat`, `sennit-vision` (both GLM-5.3-Flash today) and
+`sennit-embed` (bge-m3) — so the model can change without an app update.
+Each subscriber's key has a monthly budget and rpm/tpm limits; over the
+budget the gateway answers 422 `budget_exceeded`, over the rate 429.
+`noteSennitAiAnswer` sees both on the way back from every request and
+`SennitAiLimitNotice` says so once; the settings and the purchase screen show
+"x % of this month's AI used" from `GET /account/usage`.
 
-**Before Sennit AI is sold**, the gateway must exist, and
-`purchaseVerifierProvider` should ask it rather than trust the store's
-on-device answer: a StoreKit restore can replay a lapsed subscription
-(ADR-004). The key is the real gate either way — a lapsed subscriber's key
-stops working at the gateway, whatever the app believes.
+### Keys, receipts and the account
+
+A subscription belongs to the Sennit (Matrix) account, not the phone. On
+every subscription purchase and every launch's restore the app sends the
+store's proof — Play's purchase token or StoreKit 2's signed transaction —
+and an OpenID token from the user's homeserver to `POST /account/activate`.
+The gateway asks the homeserver whose token it is
+(`/_matrix/federation/v1/openid/userinfo`), checks the purchase with the
+Play Developer API or the App Store Server API, binds the purchase to that
+account (the latest account to claim a purchase takes it over) and returns
+the account's one key, the same on every device. The app keeps it in the
+keychain (`sennit_ai_key`). The request carries the proof, the OpenID token
+and nothing else; the gateway stores an HMAC of the Matrix ID, never the ID.
+
+The gateway's answer is also the check that the subscription is live: a 402
+or 403 (lapsed, refunded, not genuine) records nothing and unlocks nothing,
+which covers a StoreKit restore replaying a lapsed subscription (ADR-004).
+Unreachable is not a "no": the store's answer stands until the next launch
+asks again. The key is the real gate either way — the gateway blocks it on
+expiry, refund or revoke (Play real-time developer notifications, App Store
+Server Notifications V2, Stripe webhooks, and an hourly sweep for a renewal
+notice that never came) and unblocks the same key on renewal.
+
+The gateway also answers Stripe Checkout and the Customer Portal for the
+direct builds (`/account/checkout`, `/account/portal`); the app side of that
+— a "Subscribe" button in the direct build that opens Checkout with the
+OpenID token — is a follow-up.
 
 ### Privacy
 
-The promise, and what it takes to keep it: the servers are Hetzner's in
-Falkenstein, Germany; the gateway logs no message content, only a key, a
-time and a token count for the fair-use limit; requests are not stored after
-the answer and never used for training; a data processing agreement (Art. 28
-GDPR) with Hetzner is in place before launch; `PRIVACY.md` and the store
+The promise, and what it takes to keep it: the model runs at Hetzner in the
+EU (Hetzner Online GmbH, Germany); the gateway, run by Sennit in Germany,
+logs no message content — LiteLLM keeps only each key's running spend, no
+per-request rows — and requests are not stored after the answer and never
+used for training. Before launch: a data processing agreement (Art. 28 GDPR)
+with Hetzner that covers the inference API and confirms its data location
+and retention; `PRIVACY.md` (section "Sennit AI"), the website and the store
 privacy labels say so.
 
 ## Switching it on
 
-1. The gateway and model servers run, and `/account/activate` answers.
+1. The gateway runs (it does, on public-01, as
+   `https://inference.bostrot.com`), has a Hetzner key and the store
+   credentials, and `/v1/account/activate` answers.
 2. The products exist in Play Console and App Store Connect, with their
    prices and trial.
-3. The release pipelines build with `--dart-define=SENNIT_AI_URL=…`. Without
+3. The release pipelines build with
+   `--dart-define=SENNIT_AI_URL=https://inference.bostrot.com/v1`. Without
    it there is no third provider, no second card and nothing is ever sent —
    which is every build until then.
 
