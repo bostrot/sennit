@@ -9370,7 +9370,7 @@
   "@proBadge": {
     "description": "Small badge on a settings row whose feature needs Sennit Pro. Product name; keep it 'Pro'. Keep under ~6 chars."
   },
-  "proSettingsSubtitle": "AI features and integrations",
+  "proSettingsSubtitle": "One-time purchase: AI features and integrations",
   "@proSettingsSubtitle": {
     "description": "Subtitle under 'Sennit Pro' in Settings while it is not bought: what Pro covers. Keep under ~60 chars."
   },
@@ -9378,7 +9378,7 @@
   "@proSettingsSubtitleOwned": {
     "description": "Subtitle under 'Sennit Pro' in Settings once it is bought. Keep under ~60 chars."
   },
-  "proIntro": "Sennit Pro unlocks everything that works with AI or with your other services. Chats, bridges and backups stay free.",
+  "proIntro": "Buy once, keep it forever: everything in the app that works with AI or with your other services. Pro doesn’t include an AI model — you use your own server or a model on this device. Chats, bridges and backups stay free.",
   "@proIntro": {
     "description": "Opening paragraph of the Sennit Pro screen: what it unlocks and what stays free."
   },
@@ -9415,7 +9415,7 @@
   },
   "proBuyMonthly": "Monthly · {price}",
   "@proBuyMonthly": {
-    "description": "Button: subscribe to Sennit Pro monthly, followed by the store's monthly price.",
+    "description": "Button: subscribe to Sennit AI monthly, followed by the store's monthly price.",
     "placeholders": {
       "price": {
         "type": "String",
@@ -9431,10 +9431,6 @@
   "proOwnedLifetime": "You own Sennit Pro. Thank you!",
   "@proOwnedLifetime": {
     "description": "Shown on the Sennit Pro screen after a one-time purchase."
-  },
-  "proOwnedMonthly": "Your Sennit Pro subscription is active. Thank you!",
-  "@proOwnedMonthly": {
-    "description": "Shown on the Sennit Pro screen while a monthly subscription is active."
   },
   "proIncluded": "Everything is included in this build of Sennit.",
   "@proIncluded": {
@@ -9494,6 +9490,77 @@
   "proLicenseUnreachable": "The key couldn’t be checked right now. Try again when you’re online.",
   "@proLicenseUnreachable": {
     "description": "Error under the licence key field: the licence service did not answer, so nothing is known about the key."
+  },
+  "proOneTimeTag": "One-time purchase",
+  "@proOneTimeTag": {
+    "description": "Label on the Sennit Pro card of the purchase screen: Pro is paid once, not monthly. Keep under ~25 chars."
+  },
+  "sennitAiTitle": "Sennit AI",
+  "@sennitAiTitle": {
+    "description": "Heading of the Sennit AI card on the purchase screen. 'Sennit AI' is the product name; keep it as is."
+  },
+  "sennitAiTag": "Monthly subscription",
+  "@sennitAiTag": {
+    "description": "Label on the Sennit AI card: it is a subscription paid every month. Keep under ~25 chars."
+  },
+  "sennitAiIntro": "No AI model of your own? We run one for you on our servers at Hetzner in Germany. While your subscription is active, everything in Sennit Pro is included.",
+  "@sennitAiIntro": {
+    "description": "Opening paragraph of the Sennit AI card: Sennit runs the AI model for the user, in Germany, and the subscription includes Pro while active."
+  },
+  "sennitAiFeatureText": "Reply suggestions, drafts, memory and translation without a server of your own",
+  "@sennitAiFeatureText": {
+    "description": "Sennit AI card, list item: the text AI features work without the user's own server."
+  },
+  "sennitAiFeatureVision": "Describes pictures and reads the text in them",
+  "@sennitAiFeatureVision": {
+    "description": "Sennit AI card, list item: the model can describe pictures and read text in them (OCR)."
+  },
+  "sennitAiFeaturePrivacy": "Hosted in Germany. Messages aren’t stored or used for training",
+  "@sennitAiFeaturePrivacy": {
+    "description": "Sennit AI card, list item: the privacy promise. Hosted in Germany; message content is not stored or used to train models."
+  },
+  "sennitAiBuyYearly": "Yearly · {price}",
+  "@sennitAiBuyYearly": {
+    "description": "Button: subscribe to Sennit AI yearly, followed by the store's yearly price.",
+    "placeholders": {
+      "price": {
+        "type": "String",
+        "description": "The price, already formatted by the store in the user's currency.",
+        "example": "€59.99"
+      }
+    }
+  },
+  "sennitAiTrialNote": "Starts with a free trial. The store shows the details before you pay.",
+  "@sennitAiTrialNote": {
+    "description": "Small print under the Sennit AI buttons when the store offers a free trial."
+  },
+  "sennitAiActive": "Your Sennit AI subscription is active. Thank you!",
+  "@sennitAiActive": {
+    "description": "Shown on the Sennit AI card once the subscription is active."
+  },
+  "sennitAiManage": "Manage subscription",
+  "@sennitAiManage": {
+    "description": "Button: opens the store's page to change or cancel the Sennit AI subscription."
+  },
+  "sennitAiNotHere": "Sennit AI isn’t available in this version of Sennit yet.",
+  "@sennitAiNotHere": {
+    "description": "Sennit AI card in a build that cannot sell the subscription yet (desktop, or a build from source)."
+  },
+  "sennitAiProviderBody": "Your AI features use the model Sennit runs at Hetzner in Germany. What you send is answered and then deleted: no logs of your messages, no training.",
+  "@sennitAiProviderBody": {
+    "description": "AI settings, under the 'Sennit AI' provider choice: where the model runs and what happens to the data."
+  },
+  "sennitAiProviderActive": "Subscribed. Sennit AI is ready.",
+  "@sennitAiProviderActive": {
+    "description": "AI settings, Sennit AI chosen and the subscription is active."
+  },
+  "sennitAiProviderInactive": "This needs a Sennit AI subscription. Until then, the AI features stay off.",
+  "@sennitAiProviderInactive": {
+    "description": "AI settings, Sennit AI chosen but there is no active subscription: the AI features stay off until there is one."
+  },
+  "sennitAiSubscribe": "Subscribe to Sennit AI",
+  "@sennitAiSubscribe": {
+    "description": "Button in AI settings: opens the purchase screen to subscribe to Sennit AI."
   },
   "loginCreateAccount": "Create account",
   "@loginCreateAccount": {
@@ -11806,6 +11873,10 @@
   "endpointsLlmProviderOnDevice": "On this device",
   "@endpointsLlmProviderOnDevice": {
     "description": "Segment label: the AI features use a model downloaded to this phone or Mac. Keep under ~18 chars."
+  },
+  "endpointsLlmProviderSennitAi": "Sennit AI",
+  "@endpointsLlmProviderSennitAi": {
+    "description": "Third choice in the AI provider picker, beside 'Server' and 'On this device': the model Sennit hosts. Product name; keep as is."
   },
   "endpointsOnDeviceIntro": "The AI features run on this device with a model you download once. Nothing you write leaves it. Answers take longer than a server’s and use battery while they are written.",
   "@endpointsOnDeviceIntro": {

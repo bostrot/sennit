@@ -72,7 +72,9 @@ void main() {
         );
       });
 
-      testWidgets('$tag server or device switch at ${scale}x', (tester) async {
+      // With Sennit AI on, the widest the provider switch gets: three
+      // choices.
+      testWidgets('$tag provider switch at ${scale}x', (tester) async {
         final errors = <FlutterErrorDetails>[];
         final previous = FlutterError.onError;
         FlutterError.onError = errors.add;
@@ -83,6 +85,7 @@ void main() {
         await pumpWeft(
           tester,
           const EndpointsScreen(),
+          sennitAi: true,
           size: phone,
           variant: WeftGoldenVariant(
             name: tag,

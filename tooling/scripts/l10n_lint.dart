@@ -76,6 +76,7 @@ const String _allowFile = '$_arbDir/lint_allow.json';
 const Set<String> _neverTranslated = {
   'Sennit',
   'Sennit Web',
+  'Sennit AI',
   'Matrix',
   'MCP',
   'SMS',
