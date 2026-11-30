@@ -105,6 +105,9 @@ class NetworkGlyph extends StatelessWidget {
             )
           : network == ChatNetwork.kleinanzeigen
           ? KleinanzeigenMark(size: size * 0.58, color: ink)
+          : network == ChatNetwork.linkedin
+          // The square mark fills more of the chip than the open glyphs do.
+          ? LinkedInMark(size: size * 0.5, color: ink)
           : _brandIcon == null
           // A lettermark is a logo standing in for a logo, sized from the chip
           // that holds it — so like the avatar's initials it opts out of text
@@ -179,7 +182,8 @@ class NetworkGlyph extends StatelessWidget {
     // anything, and a bridge rather than a question mark, since it is one.
     ChatNetwork.unknown => Icons.hub_rounded,
     // Slack and LinkedIn asked to be removed from Simple Icons over trademark
-    // policy, so those keep their lettermark. Kleinanzeigen has no glyph there
+    // policy: Slack keeps its lettermark, LinkedIn draws the glyph Simple
+    // Icons used to ship, see [LinkedInMark]. Kleinanzeigen has no glyph there
     // either and draws its own, see [KleinanzeigenMark].
     ChatNetwork.slack ||
     ChatNetwork.kleinanzeigen ||

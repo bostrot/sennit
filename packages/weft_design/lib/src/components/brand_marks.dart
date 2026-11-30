@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Kleinanzeigen's mark, for the one network Simple Icons has no glyph for.
+/// Kleinanzeigen's mark, which Simple Icons has no glyph for.
 ///
 /// Traced from the site's own favicon (kleinanzeigen.de/favicon.svg), drawn
 /// in one colour at [size] like the Simple Icons glyphs beside it, so it sits
@@ -74,4 +74,80 @@ class _MarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MarkPainter old) => old.color != color;
+}
+
+/// LinkedIn's "in" mark, which Simple Icons no longer carries.
+///
+/// The path is the one Simple Icons shipped before LinkedIn asked for its
+/// removal: the rounded square with "in" cut out of it, so the chip's colour
+/// shows through the letters as it does on LinkedIn's own logo.
+class LinkedInMark extends StatelessWidget {
+  const LinkedInMark({super.key, required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _LinkedInPainter(color));
+}
+
+class _LinkedInPainter extends CustomPainter {
+  const _LinkedInPainter(this.color);
+
+  final Color color;
+
+  /// The glyph's 24-unit view box.
+  static const double _box = 24;
+
+  // Even-odd, so the letters and the dot are holes in the square.
+  static final Path _path = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(20.447, 20.452)
+    ..lineTo(16.893, 20.452)
+    ..lineTo(16.893, 14.883)
+    ..cubicTo(16.893, 13.555, 16.866, 11.846, 15.041, 11.846)
+    ..cubicTo(13.188, 11.846, 12.905, 13.291, 12.905, 14.785)
+    ..lineTo(12.905, 20.452)
+    ..lineTo(9.351, 20.452)
+    ..lineTo(9.351, 9)
+    ..lineTo(12.765, 9)
+    ..lineTo(12.765, 10.561)
+    ..lineTo(12.811, 10.561)
+    ..cubicTo(13.288, 9.661, 14.448, 8.711, 16.181, 8.711)
+    ..cubicTo(19.782, 8.711, 20.448, 11.081, 20.448, 14.166)
+    ..lineTo(20.448, 20.452)
+    ..close()
+    ..moveTo(5.337, 7.433)
+    ..cubicTo(4.193, 7.433, 3.274, 6.507, 3.274, 5.368)
+    ..cubicTo(3.274, 4.23, 4.194, 3.305, 5.337, 3.305)
+    ..cubicTo(6.477, 3.305, 7.401, 4.23, 7.401, 5.368)
+    ..cubicTo(7.401, 6.507, 6.476, 7.433, 5.337, 7.433)
+    ..close()
+    ..moveTo(7.119, 20.452)
+    ..lineTo(3.555, 20.452)
+    ..lineTo(3.555, 9)
+    ..lineTo(7.119, 9)
+    ..lineTo(7.119, 20.452)
+    ..close()
+    ..moveTo(22.225, 0)
+    ..lineTo(1.771, 0)
+    ..cubicTo(0.792, 0, 0, 0.774, 0, 1.729)
+    ..lineTo(0, 22.271)
+    ..cubicTo(0, 23.227, 0.792, 24, 1.771, 24)
+    ..lineTo(22.222, 24)
+    ..cubicTo(23.2, 24, 24, 23.227, 24, 22.271)
+    ..lineTo(24, 1.729)
+    ..cubicTo(24, 0.774, 23.2, 0, 22.222, 0)
+    ..lineTo(22.225, 0)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / _box, size.height / _box);
+    canvas.drawPath(_path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_LinkedInPainter old) => old.color != color;
 }
