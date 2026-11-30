@@ -62,6 +62,10 @@ enum AttachmentPickSource {
   /// Not an attachment either: an AI-written draft from the user's quick
   /// message list, put into the composer unsent. Chat-view handled.
   quickMessage,
+
+  /// The emoji and stickers panel, offered here on a phone whose composer
+  /// gave that button's place to the AI one. Chat-view handled.
+  emojiAndStickers,
 }
 
 /// Picks files to send, in whatever way the platform actually does that.
@@ -173,6 +177,7 @@ class PlatformAttachmentPicker implements AttachmentPicker {
       AttachmentPickSource.paperless ||
       AttachmentPickSource.sendLater ||
       AttachmentPickSource.quickMessage ||
+      AttachmentPickSource.emojiAndStickers ||
       AttachmentPickSource.calendar => throw UnsupportedError(
         'Sent as an event, not picked as a file',
       ),

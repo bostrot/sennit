@@ -15,6 +15,9 @@ import '../settings/pro_screen.dart' show ProBadge;
 /// [anchorContext] is the button it was opened from; on a Mac the menu is a
 /// popover pointing at it.
 ///
+/// [emojiAndStickers] adds the emoji and stickers panel as the first row, for
+/// a phone composer whose field has the AI button where that one was.
+///
 /// [quickMessageLocked] marks the AI row with the Pro badge in a build where
 /// Pro is not unlocked, so a paid feature never looks like a free one; the
 /// chat view sends a tap on it to the Pro screen.
@@ -28,12 +31,19 @@ Future<AttachmentPickSource?> showAttachmentSourceSheet(
   BuildContext context,
   AttachmentPicker picker, {
   bool paperless = false,
+  bool emojiAndStickers = false,
   bool quickMessageLocked = false,
   String? pollUnavailableReason,
   BuildContext? anchorContext,
 }) {
   final l10n = context.l10n;
   final rows = [
+    if (emojiAndStickers)
+      (
+        source: AttachmentPickSource.emojiAndStickers,
+        icon: Icons.emoji_emotions_outlined,
+        label: l10n.composerPickerTooltip,
+      ),
     (
       source: AttachmentPickSource.media,
       icon: Icons.photo_library_rounded,
