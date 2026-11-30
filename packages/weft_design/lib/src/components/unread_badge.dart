@@ -88,8 +88,12 @@ class WeftUnreadBadge extends StatelessWidget {
         child: Center(
           widthFactor: 1,
           heightFactor: 1,
+          // Left-to-right whatever the UI: "99+" has no letter to take a
+          // direction from, so in Arabic its "+" followed the paragraph to
+          // the left and the badge read "+99".
           child: Text(
             count > 99 ? '99+' : '$count',
+            textDirection: TextDirection.ltr,
             style: TextStyle(
               color: ink,
               fontSize: fontSize,
