@@ -1,0 +1,134 @@
+---
+type: decision
+title: 'ADR-006: Sennit AI, a hosted model as a subscription'
+created: 2026-11-30
+status: proposed
+tags:
+  - billing
+  - ai
+  - privacy
+related:
+  - '[[ADR-004-sennit-pro]]'
+---
+
+# ADR-006: Sennit AI, a hosted model as a subscription
+
+**Status:** proposed — built, switched off · **Date:** 2026-11-30
+
+## Context
+
+Every AI feature in Sennit needs a model, and today the user brings it: an
+OpenAI-compatible server they run, or a model downloaded to the device. Sennit
+Pro ([[ADR-004-sennit-pro]]) unlocks the features, once and for good, and
+never came with a model. Many people who would buy Pro have no server and a
+phone too small for a useful local model.
+
+Sennit AI is the model for them: run by us, on GPU servers at Hetzner in
+Germany, paid for monthly because every request costs a server.
+
+## Decision
+
+### Two products, said plainly
+
+| | Sennit Pro | Sennit AI |
+|---|---|---|
+| What | the app's AI features and integrations | a model to run them on, hosted in Germany |
+| Paid | once, kept for good | monthly or yearly, while subscribed |
+| Model | none: your own server or the device | ours |
+| Pro features | yes | yes, while the subscription is active |
+
+The purchase screen shows them as two cards, and every text that sells Pro —
+the screen, the settings row, the store descriptions, the README — says that
+Pro brings no model. A subscriber does not need Pro as well: the subscription
+includes Pro's features while it runs, so there is one thing to buy whichever
+way someone wants to use AI. Someone who owns Pro and subscribes keeps Pro
+when they cancel.
+
+### Entitlements
+
+`ProFeature.hostedAi` is the one gate Pro does not open
+(`ProFeature.inPro`). `ProStatus` keeps the two purchases apart —
+`ownership` for Pro, `aiSubscription` for Sennit AI, saved under
+`billing.pro_ownership` and `billing.sennit_ai` — so neither replaces the
+other. A live subscription unlocks every feature; `hostedAi` is never free,
+not even in a build that charges for nothing, because such a build has no way
+to take the subscription.
+
+A subscription counts for seven days after the store last confirmed it, as in
+ADR-004.
+
+### Products
+
+| Store | Product | Detail |
+|---|---|---|
+| App Store | `sennit_ai_monthly`, `sennit_ai_yearly` | auto-renewable, subscription group `sennit_ai`, introductory offer: free trial |
+| Play | `sennit_ai_monthly`, `sennit_ai_yearly` | one subscription each, base plan `monthly` / `yearly`, offer `trial-7d` (free trial, new customers) |
+| Stripe | — | not yet: the licence service knows one-time keys only, so the direct builds say "not available in this version yet" |
+
+The same ids on both stores, as for Pro. Play lists a subscription once per
+base plan and offer; `pickPlayOffer` buys the free trial when Play offers it
+to this user, and otherwise the base plan, and the screen shows the renewal
+price rather than the trial's nothing. "Manage subscription" opens the store's
+own page; neither store lets an app cancel.
+
+### The provider
+
+A third choice beside "Server" and "On this device" in the AI settings,
+stored per device in `ai.sennit_ai` (not synced: the subscription belongs to
+this device's store account). `llmEndpointOf` answers with the gateway and
+the model alias `sennit-chat` when it is picked and subscribed, so every
+feature that already asks it — reply chips, the AI draft button,
+auto-replies, quick messages, memory, translation, the to-do assistant — uses
+Sennit AI with no change of its own. Picked but not subscribed, it answers
+nothing, and the features go quiet; it never falls back to the user's own
+server, because what was agreed to go to one place must not go to another.
+
+Pictures go to `visionEndpointOf`, the alias `sennit-vision`
+(`describeImage`: a description, or the text in it). Only Sennit AI answers
+there: a self-hosted text model cannot be assumed to see. The screen that
+offers it on a picture is a follow-up.
+
+### Keys and receipts
+
+The gateway knows a subscriber by a key, not an account. After a verified
+subscription purchase the app sends the store's proof — Play's purchase token
+or StoreKit 2's signed transaction — to `POST /account/activate` and stores
+the key it gets in the keychain (`sennit_ai_key`). The gateway checks the
+proof with the Play Developer API or the App Store Server API and keeps the
+key valid while the store says the subscription is live, listening to Play's
+real-time developer notifications and Apple's server notifications for
+renewals, cancellations and refunds. The request carries the proof and
+nothing else.
+
+**Before Sennit AI is sold**, the gateway must exist, and
+`purchaseVerifierProvider` should ask it rather than trust the store's
+on-device answer: a StoreKit restore can replay a lapsed subscription
+(ADR-004). The key is the real gate either way — a lapsed subscriber's key
+stops working at the gateway, whatever the app believes.
+
+### Privacy
+
+The promise, and what it takes to keep it: the servers are Hetzner's in
+Falkenstein, Germany; the gateway logs no message content, only a key, a
+time and a token count for the fair-use limit; requests are not stored after
+the answer and never used for training; a data processing agreement (Art. 28
+GDPR) with Hetzner is in place before launch; `PRIVACY.md` and the store
+privacy labels say so.
+
+## Switching it on
+
+1. The gateway and model servers run, and `/account/activate` answers.
+2. The products exist in Play Console and App Store Connect, with their
+   prices and trial.
+3. The release pipelines build with `--dart-define=SENNIT_AI_URL=…`. Without
+   it there is no third provider, no second card and nothing is ever sent —
+   which is every build until then.
+
+## Consequences
+
+- A new AI feature that goes through `llmEndpointOf` works with Sennit AI for
+  free; one that builds its own request must use `llmApiKeyOf` for the key.
+- `in_app_purchase_android` is a direct dependency, for the pricing phases.
+- Pro's wording is part of this decision: "one-time, the app's features, no
+  model". A text that lets someone believe Pro includes a hosted model is a
+  bug.

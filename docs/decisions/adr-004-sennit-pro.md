@@ -89,10 +89,10 @@ shows whatever price the store returns, already in the user's currency.
 `tooling/store/iap_products.py` creates the store products; the *Store
 products* workflow runs it with the deploy credentials.
 
-`braid_pro_monthly` is in the code and in no console. The Pro screen lists
-only what the store returns, so it stays invisible until it is created. It is
-meant for the hosted AI endpoint, if one comes: a product that unlocks its
-own set of `ProFeature`s, with the existing gates left as they are.
+`braid_pro_monthly` was in the code and in no console; it is gone. The hosted
+AI endpoint it was meant for is Sennit AI, a separate subscription with its
+own products — see [[ADR-006-sennit-ai]]. Pro stays a one-time purchase for
+the app's features and never includes a hosted model.
 
 ### Proof of purchase
 
@@ -176,8 +176,8 @@ done and checked on its own.
 
 ## Later: the subscription
 
-Create `braid_pro_monthly` in both consoles, add receipt verification behind
-`purchaseVerifierProvider`, and decide which `ProFeature`s it unlocks.
+Superseded by [[ADR-006-sennit-ai]]: the subscription is Sennit AI, the model
+hosted in Germany, not a monthly way to pay for Pro.
 
 ## Consequences
 
