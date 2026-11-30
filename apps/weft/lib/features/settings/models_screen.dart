@@ -9,8 +9,11 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
+import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/models/model_catalog.dart';
 import '../../services/models/model_installer.dart';
+import 'on_device_model_panel.dart';
+import 'settings_section.dart';
 
 final modelInstallerProvider = Provider<ModelInstaller>((ref) {
   final installer = ModelInstaller();
@@ -18,7 +21,11 @@ final modelInstallerProvider = Provider<ModelInstaller>((ref) {
   return installer;
 });
 
-/// Local models: download, progress, delete.
+/// Local models: download, progress, delete, and which one does what.
+///
+/// Every model that runs on the device is here — the chat models that write
+/// the AI features' answers, and the search and voice models — so there is
+/// one place to see what is taking space and what is in use.
 ///
 /// Downloads run through the OS download service, so they continue with the
 /// app backgrounded and show a system notification — leaving this screen, or
@@ -104,12 +111,25 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
               ),
             ),
             const SizedBox(height: WeftSpace.lg),
+            // Windows, Linux and the web cannot run a chat model: no section
+            // offering one they could download and never use.
+            if (onDeviceLlmSupported) ...[
+              SettingsSectionHeader(
+                title: context.l10n.modelsChatSection,
+                subtitle: context.l10n.endpointsOnDeviceIntro,
+              ),
+              const OnDeviceModelPanel(),
+              const SizedBox(height: WeftSpace.xl),
+              SettingsSectionHeader(
+                title: context.l10n.modelsSearchVoiceSection,
+                subtitle: context.l10n.modelsSearchVoiceSubtitle,
+              ),
+            ],
             for (final spec in ModelCatalog.all)
-              _ModelCard(
+              ModelCard(
                 spec: spec,
                 state: installer.stateOf(spec),
-                selectedForVoice: _selectedVoiceModel == spec.id,
-                selectedForSearch: _selectedSearchModel == spec.id,
+                description: spec.description,
                 onInstall: () => installer.install(spec),
                 onCancel: () => installer.cancel(spec),
                 onDelete: () async {
@@ -117,16 +137,30 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
                   if (_selectedSearchModel == spec.id) _useForSearch(null);
                   await installer.delete(spec);
                 },
-                onUseForVoice: spec.capability == ModelCapability.speechToText
-                    ? () => _useForVoice(
+                toggles: [
+                  if (spec.capability == ModelCapability.speechToText)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(context.l10n.modelsUseForVoiceTitle),
+                      subtitle: Text(context.l10n.modelsUseForVoiceSubtitle),
+                      value: _selectedVoiceModel == spec.id,
+                      onChanged: (_) => _useForVoice(
                         _selectedVoiceModel == spec.id ? null : spec.id,
-                      )
-                    : null,
-                onUseForSearch: spec.capability == ModelCapability.embedding
-                    ? () => _useForSearch(
+                      ),
+                    ),
+                  if (spec.capability == ModelCapability.embedding)
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(context.l10n.modelsUseForSearchTitle),
+                      subtitle: Text(context.l10n.modelsUseForSearchSubtitle),
+                      value: _selectedSearchModel == spec.id,
+                      onChanged: (_) => _useForSearch(
                         _selectedSearchModel == spec.id ? null : spec.id,
-                      )
-                    : null,
+                      ),
+                    ),
+                ],
               ),
           ],
         ),
@@ -135,40 +169,77 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
   }
 }
 
-class _ModelCard extends StatelessWidget {
-  const _ModelCard({
+/// A model's size in the unit that reads best: megabytes up to a gigabyte.
+String modelSizeLabel(int bytes) {
+  final mb = bytes / (1024 * 1024);
+  return mb >= 1000
+      ? '${(mb / 1024).toStringAsFixed(1)} GB'
+      : '${mb.round()} MB';
+}
+
+/// One model: what it is, what it needs, and its download.
+///
+/// The same card for a chat, a search and a speech model, so every model on
+/// the screen reads the same way; what differs — which feature it is used
+/// for — comes in as [toggles], shown once it is installed.
+class ModelCard extends StatelessWidget {
+  const ModelCard({
+    super.key,
     required this.spec,
     required this.state,
-    required this.selectedForVoice,
-    required this.selectedForSearch,
+    required this.description,
     required this.onInstall,
     required this.onCancel,
     required this.onDelete,
-    this.onUseForVoice,
-    this.onUseForSearch,
+    this.memoryWarning,
+    this.memoryWarningIsLoud = false,
+    this.waitsForWifi = false,
+    this.toggles = const [],
   });
 
   final ModelSpec spec;
   final ModelState state;
-  final bool selectedForVoice;
-  final bool selectedForSearch;
+  final String description;
   final VoidCallback onInstall;
   final VoidCallback onCancel;
   final VoidCallback onDelete;
 
-  /// Null for models that are not speech-to-text.
-  final VoidCallback? onUseForVoice;
+  /// Said under the description when this device has little memory for the
+  /// model; [memoryWarningIsLoud] when it probably has too little.
+  final String? memoryWarning;
+  final bool memoryWarningIsLoud;
 
-  /// Null for models that are not embedding models.
-  final VoidCallback? onUseForSearch;
+  /// Whether a download that has not started is waiting for Wi-Fi.
+  final bool waitsForWifi;
 
-  static String _mb(int bytes) => '${(bytes / (1024 * 1024)).round()} MB';
+  /// What the installed model is used for.
+  final List<Widget> toggles;
 
   @override
   Widget build(BuildContext context) {
-    final progress = spec.totalBytes == 0
+    final l10n = context.l10n;
+    final name = spec.displayName;
+    final total = spec.totalBytes;
+    final progress = total == 0
         ? 0.0
-        : (state.receivedBytes / spec.totalBytes).clamp(0.0, 1.0);
+        : (state.receivedBytes / total).clamp(0.0, 1.0);
+    final (icon, iconLabel) = switch (spec.capability) {
+      ModelCapability.embedding => (
+        Icons.psychology_outlined,
+        l10n.modelsSearchModel,
+      ),
+      ModelCapability.speechToText => (
+        Icons.graphic_eq_rounded,
+        l10n.modelsSpeechModel,
+      ),
+      ModelCapability.chat => (
+        Icons.auto_awesome_outlined,
+        l10n.modelsChatModel,
+      ),
+    };
+    final muted = context.text.labelSmall?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
 
     return Card(
       margin: const EdgeInsets.only(bottom: WeftSpace.md),
@@ -182,36 +253,52 @@ class _ModelCard extends StatelessWidget {
                 // The glyph is the only thing on the card distinguishing a
                 // model that does search from one that does speech, and one
                 // squiggle is not distinguishable from another by ear.
-                Semantics(
-                  label: spec.capability == ModelCapability.embedding
-                      ? context.l10n.modelsSearchModel
-                      : context.l10n.modelsSpeechModel,
-                  child: Icon(
-                    spec.capability == ModelCapability.embedding
-                        ? Icons.psychology_outlined
-                        : Icons.graphic_eq_rounded,
-                    size: 20,
-                  ),
-                ),
+                Semantics(label: iconLabel, child: Icon(icon, size: 20)),
                 const SizedBox(width: WeftSpace.sm),
                 Expanded(
                   child: Text(
-                    spec.displayName,
+                    name,
                     style: context.text.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                Text(
-                  _mb(spec.totalBytes),
-                  style: context.text.labelSmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
+                Text(modelSizeLabel(total), style: muted),
               ],
             ),
             const SizedBox(height: WeftSpace.xs),
-            Text(spec.description, style: context.text.bodySmall),
+            Text(description, style: context.text.bodySmall),
+            const SizedBox(height: WeftSpace.xs),
+            Text(
+              l10n.modelsMemoryNeed(modelSizeLabel(spec.memoryBytes)),
+              style: muted,
+            ),
+            if (memoryWarning != null) ...[
+              const SizedBox(height: WeftSpace.sm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.memory_rounded,
+                    size: 16,
+                    color: memoryWarningIsLoud
+                        ? context.colors.error
+                        : context.colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: WeftSpace.sm),
+                  Expanded(
+                    child: Text(
+                      memoryWarning!,
+                      style: context.text.bodySmall?.copyWith(
+                        color: memoryWarningIsLoud
+                            ? context.colors.error
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: WeftSpace.md),
             switch (state.phase) {
               ModelPhase.downloading => Column(
@@ -222,29 +309,30 @@ class _ModelCard extends StatelessWidget {
                   // The user asks "how far along?" by navigating here; the
                   // *end* of the download is what gets announced, below.
                   Semantics(
-                    label: context.l10n.modelsDownloading(spec.displayName),
-                    value: context.l10n.uploadPercent((progress * 100).round()),
+                    label: l10n.modelsDownloading(name),
+                    value: l10n.uploadPercent((progress * 100).round()),
                     child: LinearProgressIndicator(value: progress),
                   ),
                   const SizedBox(height: WeftSpace.sm),
                   Row(
                     children: [
-                      Text(
-                        context.l10n.modelsBytesOf(
-                          _mb(state.receivedBytes),
-                          _mb(spec.totalBytes),
+                      Expanded(
+                        child: Text(
+                          state.receivedBytes == 0 && waitsForWifi
+                              ? l10n.endpointsOnDeviceWaitsForWifi
+                              : l10n.modelsBytesOf(
+                                  modelSizeLabel(state.receivedBytes),
+                                  modelSizeLabel(total),
+                                ),
+                          style: context.text.labelSmall,
                         ),
-                        style: context.text.labelSmall,
                       ),
-                      const Spacer(),
                       NamedButton(
-                        label: context.l10n.modelsCancelDownload(
-                          spec.displayName,
-                        ),
+                        label: l10n.modelsCancelDownload(name),
                         onPressed: onCancel,
                         child: TextButton(
                           onPressed: onCancel,
-                          child: Text(context.l10n.commonCancel),
+                          child: Text(l10n.commonCancel),
                         ),
                       ),
                     ],
@@ -260,9 +348,7 @@ class _ModelCard extends StatelessWidget {
                       // which is nothing at all if you were not watching it.
                       Semantics(
                         liveRegion: true,
-                        label: context.l10n.modelsInstalledLive(
-                          spec.displayName,
-                        ),
+                        label: l10n.modelsInstalledLive(name),
                         excludeSemantics: true,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -273,39 +359,22 @@ class _ModelCard extends StatelessWidget {
                               color: context.palette.online,
                             ),
                             const SizedBox(width: WeftSpace.sm),
-                            Text(context.l10n.modelsInstalled),
+                            Text(l10n.modelsInstalled),
                           ],
                         ),
                       ),
                       const Spacer(),
                       NamedButton(
-                        label: context.l10n.modelsDelete(spec.displayName),
+                        label: l10n.modelsDelete(name),
                         onPressed: onDelete,
                         child: TextButton(
                           onPressed: onDelete,
-                          child: Text(context.l10n.commonDelete),
+                          child: Text(l10n.commonDelete),
                         ),
                       ),
                     ],
                   ),
-                  if (onUseForVoice != null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(context.l10n.modelsUseForVoiceTitle),
-                      subtitle: Text(context.l10n.modelsUseForVoiceSubtitle),
-                      value: selectedForVoice,
-                      onChanged: (_) => onUseForVoice!(),
-                    ),
-                  if (onUseForSearch != null)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(context.l10n.modelsUseForSearchTitle),
-                      subtitle: Text(context.l10n.modelsUseForSearchSubtitle),
-                      value: selectedForSearch,
-                      onChanged: (_) => onUseForSearch!(),
-                    ),
+                  ...toggles,
                 ],
               ),
               ModelPhase.failed => Column(
@@ -313,13 +382,10 @@ class _ModelCard extends StatelessWidget {
                 children: [
                   Semantics(
                     liveRegion: true,
-                    label: context.l10n.modelsFailedLive(
-                      spec.displayName,
-                      state.error ?? '',
-                    ),
+                    label: l10n.modelsFailedLive(name, state.error ?? ''),
                     excludeSemantics: true,
                     child: Text(
-                      state.error ?? context.l10n.modelsDownloadFailed,
+                      state.error ?? l10n.modelsDownloadFailed,
                       style: context.text.bodySmall?.copyWith(
                         color: context.colors.error,
                       ),
@@ -327,29 +393,26 @@ class _ModelCard extends StatelessWidget {
                   ),
                   const SizedBox(height: WeftSpace.sm),
                   NamedButton(
-                    label: context.l10n.modelsRetryDownload(spec.displayName),
+                    label: l10n.modelsRetryDownload(name),
                     onPressed: onInstall,
                     child: FilledButton.tonal(
                       onPressed: onInstall,
-                      child: Text(context.l10n.modelsRetryResumes),
+                      child: Text(l10n.modelsRetryResumes),
                     ),
                   ),
                 ],
               ),
-              // Five cards, five buttons reading "Download", one of which is a
-              // 1.5 GB file.
+              // Several cards, several buttons reading "Download", one of
+              // which is a gigabyte.
               ModelPhase.notInstalled => Align(
                 alignment: AlignmentDirectional.centerEnd,
                 child: NamedButton(
-                  label: context.l10n.modelsDownloadNamed(
-                    spec.displayName,
-                    _mb(spec.totalBytes),
-                  ),
+                  label: l10n.modelsDownloadNamed(name, modelSizeLabel(total)),
                   onPressed: onInstall,
                   child: FilledButton.tonalIcon(
                     onPressed: onInstall,
                     icon: const Icon(Icons.download_rounded, size: 18),
-                    label: Text(context.l10n.modelsDownload),
+                    label: Text(l10n.modelsDownload),
                   ),
                 ),
               ),
