@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
@@ -165,6 +166,33 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the count keeps its plus in front in a right-to-left UI', (
+      tester,
+    ) async {
+      final items = [for (var i = 1; i <= 13; i++) photo(i)];
+      await pump(
+        tester,
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: MediaGallery(items: items),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // "+9" has no letter to take a direction from, so under an Arabic UI
+      // its "+" followed the paragraph to the right and the tile read "9+".
+      final paragraph = tester
+          .renderObjectList<RenderParagraph>(find.byType(RichText))
+          .firstWhere((p) => p.text.toPlainText() == '+9');
+      double left(int start, int end) => paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: start, extentOffset: end),
+          )
+          .first
+          .left;
+      expect(left(0, 1), lessThan(left(1, 2)));
     });
 
     testWidgets('exactly four photos carry no count', (tester) async {

@@ -312,9 +312,12 @@ class _MediaTileState extends ConsumerState<MediaTile> {
                       // A count, not a sentence: the spoken version above
                       // says it in words.
                       child: ExcludeSemantics(
+                        // Left-to-right whatever the UI, or Arabic reads
+                        // "9+": a count has no letter to take a direction from.
                         // l10n-ignore: a count, the same in every language this app ships; its screen-reader label is translated.
                         child: Text(
                           '+${widget.more}',
+                          textDirection: TextDirection.ltr,
                           style: context.text.headlineMedium?.copyWith(
                             color: Colors.white,
                           ),

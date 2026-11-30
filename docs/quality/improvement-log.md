@@ -25,6 +25,8 @@ and what was noticed but not done.
 
 - 2026-11-27 · User experience · The jump-to-latest button counts the messages that arrived while you were scrolled up, as a badge and in its spoken name · https://github.com/bostrot/sennit/pull/94
 
+- 2026-11-30 · Bug fix · In Arabic, unread badges read "99+" rather than "+99", and a photo album's last tile "+9" rather than "9+" · https://github.com/bostrot/sennit/pull/116
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -85,6 +87,13 @@ and what was noticed but not done.
   isn't the change. To make an open chat re-read its timeline in a test,
   emit on `watchChats` (the real sync path, works on every surface) rather
   than reacting to a bubble, which the Mac surface does not open a sheet for.
+
+- 2026-11-30 · #94 merged with no review comments; nothing closed
+  unmerged, no issues open. A bidi bug is testable without goldens: find
+  the `RenderParagraph` and compare `getBoxesForSelection` lefts of the
+  sign and the digits — under the test font the boxes still follow the
+  bidi algorithm. `loadGoldenFonts` plus a throwaway `test/tools` file is
+  a quick way to render before/after images for the PR.
 
 ## Ideas backlog
 
@@ -211,9 +220,19 @@ and what was noticed but not done.
   by `share_target_sheet.dart`. Turning them into a small value (name,
   reason, size, limit) that the sheet words through `context.l10n` — the way
   `UploadRejection` already works — would localise them and their sizes.
-- **The unread badge reads "+99" in Arabic and the other RTL layouts.**
+- ~~**The unread badge reads "+99" in Arabic and the other RTL layouts.**~~
+  Done 2026-11-30 (`textDirection: ltr` on the badge's text), together with
+  the album's "+9" tile, which read "9+". Left out: the home-screen widgets
+  draw `SnapshotRow.unreadLabel` natively (SwiftUI, Android `TextView`) and
+  were not checked under an RTL system language; Arabic's "+{count} more
+  tasks" is a translated sentence and left to its translators.
+  Was:
   `WeftUnreadBadge` draws `'99+'` as plain text, so the bidi algorithm puts
   the `+` on the left in a right-to-left locale (seen on the jump-to-latest
   button, and the inbox rows use the same widget). Wrapping it in a
   left-to-right isolate (`\u2066…\u2069`) or `Directionality(ltr)` around
   the digits, with a widget test in `ar`, is probably the whole fix.
+- **Home-screen widget badges under an RTL system language.** The iOS and
+  Android widgets draw "99+" from `SnapshotRow.unreadLabel` with native
+  text, which runs its own bidi; worth one look on a device set to Arabic
+  before deciding whether they need an LTR mark.
