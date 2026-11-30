@@ -31,8 +31,9 @@ Run the workflow manually (workflow_dispatch) for a dry run: everything
 builds, nothing is published.
 
 `pubspec.yaml` stays the single source of truth for the version. The build
-number after the `+` is the commit count, so Android's `versionCode` and
-iOS's `CFBundleVersion` rise monotonically on their own.
+number after the `+` is the commit count plus 1000
+(`tooling/scripts/build_number.sh`), so Android's `versionCode` and iOS's
+`CFBundleVersion` rise monotonically on their own.
 
 ## Release notes
 
@@ -152,9 +153,13 @@ That secret **and** the four Android signing secrets above are required: the
 workflow fails on its first step when any is missing, rather than building a
 debug-signed bundle Play would refuse.
 
-The `versionCode` is the number of commits on `main` (`--build-number`), which
-rises with every commit, so a manual run of a newer `main` needs neither a
-version bump nor a tag. Running it twice on the same commit is refused by
+The `versionCode` is the number of commits on `main` plus 1000
+(`tooling/scripts/build_number.sh`), which rises with every commit, so a
+manual run of a newer `main` needs neither a version bump nor a tag. Only
+`main` uploads: a branch build would take a number `main` reaches later and,
+staying the highest on the track, block `main`'s builds below it. On a branch,
+run the workflow with `dry_run`. The offset is there because one did: a
+branch build took 555 on both stores while `main` was at 550. Running it twice on the same commit is refused by
 Play, as the same build uploaded twice should be. Internal testing is the one track
 Play accepts a build on before the store listing is complete, so this works
 with `tooling/store/` still unuploaded.

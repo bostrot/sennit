@@ -11,8 +11,8 @@ on:
       - main
     paths:
       - 'apps/weft/pubspec.yaml'
-  # The version code is the commit count, so a manual run of a newer main
-  # produces one Play accepts without a pubspec bump.
+  # The version code rises with main's commit count, so a manual run of a
+  # newer main produces one Play accepts without a pubspec bump.
   workflow_dispatch:
     inputs:
       dry_run:
@@ -47,6 +47,17 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Only main uploads
+        # The build number is main's commit count plus an offset, so a
+        # branch build takes a number main reaches later. On the store it
+        # stays the highest, and main's builds are refused below it — on
+        # Play as "does not allow any existing users to upgrade". A branch
+        # can still build and sign with dry_run.
+        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}
+        run: |
+          echo "::error::Only main uploads to the shared test tracks; run ${{ github.ref_name }} with dry_run"
+          exit 1
 
       - name: Check for version change
         id: check_version
@@ -210,9 +221,10 @@ jobs:
 
       - name: Build App Bundle
         if: steps.check_version.outputs.changed == 'true'
-        # The number of commits on the branch: it rises with every commit, so
-        # a manual run of a newer main needs no pubspec bump and no tag, and it
-        # is the same count tooling/scripts/release.sh writes after the `+`.
+        # tooling/scripts/build_number.sh: main's commit count plus an offset.
+        # It rises with every commit, so a manual run of a newer main needs no
+        # pubspec bump and no tag, and it is the number
+        # tooling/scripts/release.sh writes after the `+`.
         # Not the build time. That was here once, on the belief that Sennit's
         # first bundle carried one; it carried 1, and Play then refused to let
         # a release jump from 1 to 1.79 billion without an override that
@@ -221,7 +233,7 @@ jobs:
         # code and the second is refused, which is the right answer to
         # uploading the same build twice. Needs the full history: see
         # `fetch-depth: 0` above.
-        run: flutter build appbundle --release --build-number="$(git rev-list --count HEAD)" --dart-define-from-file="$RUNNER_TEMP/build_info.json" --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} --dart-define=SENNIT_STORE=play
+        run: flutter build appbundle --release --build-number="$(../../tooling/scripts/build_number.sh)" --dart-define-from-file="$RUNNER_TEMP/build_info.json" --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} --dart-define=SENNIT_STORE=play
         working-directory: apps/weft
 
       - name: Show the bundle's signer

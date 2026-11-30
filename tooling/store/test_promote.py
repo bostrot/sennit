@@ -508,8 +508,8 @@ class AppStoreChoiceTest(unittest.TestCase):
 
 
 class ShaForBuildTest(unittest.TestCase):
-    """The build number is `git rev-list --count HEAD` on main; the commit
-    is found again from it, merges included."""
+    """The build number is `git rev-list --count HEAD` on main plus the
+    offset; the commit is found again from it, merges included."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -543,6 +543,27 @@ class ShaForBuildTest(unittest.TestCase):
         # Commit four (count 4) was never main's tip.
         self.assertIsNone(promote.sha_for_build(4))
         self.assertIsNone(promote.sha_for_build(99))
+
+    def test_finds_the_commit_from_an_offset_number(self):
+        merge = self.run_git('rev-parse', 'HEAD')
+        self.assertEqual(promote.sha_for_build(1005), merge)
+        self.assertIsNone(promote.sha_for_build(1004))
+
+
+class CommitCountTest(unittest.TestCase):
+    """Builds from before the offset are the bare count, up to main's last."""
+
+    def test_offset_and_bare_numbers(self):
+        self.assertEqual(promote.commit_count(1551), 551)
+        self.assertEqual(promote.commit_count(549), 549)
+
+    def test_the_branch_builds_between_are_none(self):
+        self.assertIsNone(promote.commit_count(555))
+        self.assertIsNone(promote.commit_count(999))
+
+    def test_the_offset_is_build_number_sh_s(self):
+        with open(os.path.join(promote.REPO, 'tooling', 'scripts', 'build_number.sh')) as f:
+            self.assertIn(f'\nBUILD_OFFSET={promote.BUILD_OFFSET}\n', f.read())
 
 
 if __name__ == '__main__':
