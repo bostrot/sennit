@@ -25,7 +25,7 @@ and what was noticed but not done.
 
 - 2026-11-27 · User experience · The jump-to-latest button counts the messages that arrived while you were scrolled up, as a badge and in its spoken name · https://github.com/bostrot/sennit/pull/94
 
-- 2026-11-30 · Bug fix · In Arabic, unread badges read "99+" rather than "+99", and a photo album's last tile "+9" rather than "9+" · PR_LINK
+- 2026-11-30 · Bug fix · In Arabic, unread badges read "99+" rather than "+99", and a photo album's last tile "+9" rather than "9+" · https://github.com/bostrot/sennit/pull/116
 
 ## Lessons from reviews
 
