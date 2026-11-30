@@ -16,7 +16,7 @@ import '../support/golden_harness.dart';
 /// `packages/weft_design/test/reply_preview_test.dart`, which asserts strings
 /// and a glyph. What a string assertion cannot see is the thing that made the
 /// bug so easy to miss in review: the fallback is *longer than the row*, so a
-/// preview showing `> <@signal_1234:beeper.local> …` was a full, plausible line
+/// preview showing `> <@signal_1234:bridge.local> …` was a full, plausible line
 /// of text that simply happened to be somebody else's. These images are where
 /// that is obvious.
 ///
@@ -73,7 +73,7 @@ void main() {
         replyChat(
           title: 'Anna Maven',
           body:
-              '> <@signal_1234:beeper.local> are we still on for six?\n'
+              '> <@signal_1234:bridge.local> are we still on for six?\n'
               '\n'
               'yes, see you then',
         ),
@@ -94,7 +94,7 @@ void main() {
         replyChat(
           title: 'آنا مافن',
           body:
-              '> <@signal_1234:beeper.local> هل ما زلنا على موعد الساعة السادسة؟\n'
+              '> <@signal_1234:bridge.local> هل ما زلنا على موعد الساعة السادسة؟\n'
               '\n'
               'نعم، أراك حينها',
         ),
@@ -119,7 +119,7 @@ void main() {
       scene(
         replyChat(
           title: 'Anna Maven',
-          body: '> <@signal_1234:beeper.local> are we still on for six?\n',
+          body: '> <@signal_1234:bridge.local> are we still on for six?\n',
         ),
       ),
       size: const Size(460, 140),
