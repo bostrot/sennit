@@ -14,6 +14,7 @@ import '../services/web/pairing_registry.dart';
 import '../services/web/relay_connection.dart';
 import '../services/web/sennit_web_server.dart';
 import '../services/web/web_bundle_store.dart';
+import 'broadcast_lists.dart' show saveBroadcastRow;
 import 'localisation.dart';
 import 'reply_draft_providers.dart' show LocalReplyDrafter;
 import 'providers.dart';
@@ -194,6 +195,13 @@ class SennitWebController extends Notifier<SennitWebServing> {
         // phone's model, key and memory, which never leave it.
         RemoteMethods.aiDraft: (p) => LocalReplyDrafter(ref).answerDraft(p),
         RemoteMethods.aiSuggest: (p) => LocalReplyDrafter(ref).answerSuggest(p),
+        // Broadcast lists edited in the browser are kept here, the only
+        // place the browser's settings come from.
+        RemoteMethods.broadcastSave: (p) async {
+          saveBroadcastRow(stores.settings, p);
+          ref.read(settingsRevisionProvider.notifier).bump();
+          return null;
+        },
       },
       settings: () => _shareableSettings(stores),
     );

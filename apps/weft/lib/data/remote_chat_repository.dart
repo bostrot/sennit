@@ -103,6 +103,17 @@ class RemoteChatRepository implements ChatRepository, SendQueueSource {
     }
   }
 
+  /// Keeps a broadcast list or record on the phone, which mirrors it back.
+  /// A phone on an older Sennit does not know the question; the row then
+  /// stays in this tab only.
+  Future<void> setPhoneSetting(String key, String? value) async {
+    try {
+      await _call(RemoteMethods.broadcastSave, {'key': key, 'value': value});
+    } on Object {
+      // Kept in this tab only, as above.
+    }
+  }
+
   void _onEvent(String name, Object? data) {
     if (name != RemoteMethods.stateEvent || data is! Map) return;
     final frame = data.cast<String, Object?>();

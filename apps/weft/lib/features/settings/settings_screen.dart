@@ -27,6 +27,7 @@ import '../../services/contacts/device_contacts.dart';
 import '../../services/status/status_feed.dart';
 import '../../services/update/app_update.dart';
 import '../lock/screen_shield.dart';
+import '../broadcast/broadcast_lists_screen.dart';
 import '../merge/merge_screen.dart';
 import '../schedule/scheduled_screen.dart';
 import 'app_lock_screen.dart';
@@ -165,6 +166,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: l10n.settingsMergedChatsTitle,
             subtitle: l10n.settingsMergedChatsSubtitle,
             onTap: () => push(const MergeScreen()),
+          ),
+          tile(
+            icon: Icons.campaign_outlined,
+            title: l10n.broadcastListsTitle,
+            subtitle: l10n.broadcastListsSubtitle,
+            onTap: () => push(const BroadcastListsScreen()),
           ),
           if (!kRemoteClient)
             tile(
