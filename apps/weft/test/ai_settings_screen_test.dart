@@ -22,6 +22,7 @@ import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/services/ai/on_device/on_device_models.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/fake_model_installer.dart';
 import 'support/golden_harness.dart';
 
 void main() {
@@ -194,8 +195,8 @@ void main() {
     });
   });
 
-  group('on-device provider', () {
-    Future<WeftStores> pumpWith(
+  group('on-device models', () {
+    Future<WeftStores> pumpEndpointsWith(
       WidgetTester tester,
       void Function(SettingsStore settings) setUp,
     ) async {
@@ -209,45 +210,106 @@ void main() {
         const EndpointsScreen(),
         size: tall,
         stores: stores,
+        modelInstaller: FakeModelInstaller(),
       );
       return stores;
     }
 
-    Finder segment(String label) => find.descendant(
-      of: find.byKey(const ValueKey('llm-provider')),
-      matching: find.text(label),
-    );
+    Future<WeftStores> pumpModels(
+      WidgetTester tester, {
+      Set<String> installed = const {},
+      void Function(SettingsStore settings)? setUp,
+    }) async {
+      final stores = WeftStores.inMemory();
+      stores.settings
+        ..setString(WeftSettings.llmBaseUrl, 'http://nas.local:11434/v1')
+        ..setString(WeftSettings.llmModel, 'llama3.2');
+      setUp?.call(stores.settings);
+      await pumpWeft(
+        tester,
+        const ModelsScreen(),
+        size: tall,
+        stores: stores,
+        modelInstaller: FakeModelInstaller(installed: installed),
+      );
+      return stores;
+    }
 
-    testWidgets('the server fields until "On this device" is picked', (
+    testWidgets('the endpoints screen keeps the server and points to models', (
       tester,
     ) async {
-      await pumpWith(tester, (_) {});
+      await pumpEndpointsWith(tester, (_) {});
+      // No model list and no server-or-device switch here any more.
       expect(find.byType(OnDeviceModelPanel), findsNothing);
+      expect(find.text('Bonsai 8B'), findsNothing);
       expect(find.text('http://nas.local:11434/v1'), findsOneWidget);
+      expect(
+        find.text(en.endpointsOnDeviceOff(en.modelsTitle)),
+        findsOneWidget,
+      );
 
-      await tester.tap(segment(en.endpointsLlmProviderOnDevice));
-      await tester.pump();
-
+      await tester.tap(find.byKey(const ValueKey('llm-on-device')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ModelsScreen), findsOneWidget);
       expect(find.byType(OnDeviceModelPanel), findsOneWidget);
-      expect(find.text('Bonsai 8B'), findsOneWidget);
-      expect(find.text('Ternary Bonsai 2 2B'), findsOneWidget);
-      expect(find.text(en.endpointsOnDeviceMobileDataTitle), findsOneWidget);
-      // The server's address is out of the way, not forgotten.
-      expect(find.text('http://nas.local:11434/v1'), findsNothing);
     });
 
-    testWidgets('saving keeps the server and stores the device model', (
+    testWidgets('the endpoints screen says which device model is in use, '
+        'and Save leaves it', (tester) async {
+      final stores = await pumpEndpointsWith(
+        tester,
+        (s) => s.setString(WeftSettings.onDeviceLlmModel, 'bonsai-8b-q1'),
+      );
+      expect(find.text(en.endpointsOnDeviceInUse('Bonsai 8B')), findsOneWidget);
+      // The server's address is still there to edit, not forgotten.
+      expect(find.text('http://nas.local:11434/v1'), findsOneWidget);
+
+      await tester.tap(find.text(en.commonSave));
+      await tester.pump();
+      expect(
+        stores.settings.getString(WeftSettings.onDeviceLlmModel),
+        'bonsai-8b-q1',
+      );
+      expect(llmEndpointOf(stores.settings).baseUrl, kOnDeviceLlmBaseUrl);
+    });
+
+    testWidgets(
+      'local models lists every chat model with its size and memory',
+      (tester) async {
+        await pumpModels(tester);
+        expect(find.text(en.modelsChatSection), findsOneWidget);
+        expect(find.text(en.modelsSearchVoiceSection), findsOneWidget);
+        for (final spec in OnDeviceLlmSpec.all) {
+          expect(find.text(spec.model.displayName), findsOneWidget);
+          expect(
+            find.text(
+              en.modelsMemoryNeed(modelSizeLabel(spec.model.memoryBytes)),
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(find.text(en.endpointsOnDeviceMobileDataTitle), findsOneWidget);
+        // Nothing installed: nothing to switch on, size or time.
+        expect(find.text(en.modelsUseForAiTitle), findsNothing);
+        expect(find.byKey(const ValueKey('on-device-context')), findsNothing);
+      },
+    );
+
+    testWidgets('switching a model on uses it, and saves its window', (
       tester,
     ) async {
-      final stores = await pumpWith(tester, (_) {});
-      await tester.tap(segment(en.endpointsLlmProviderOnDevice));
+      final stores = await pumpModels(
+        tester,
+        installed: {'bonsai-8b-q1', 'ternary-bonsai-2-2b-q2'},
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('use-ternary-bonsai-2-2b-q2')),
+      );
       await tester.pump();
-      await tester.tap(find.text('Ternary Bonsai 2 2B'));
       await tester.enterText(
         find.byKey(const ValueKey('on-device-context')),
         '2048',
       );
-      await tester.tap(find.text(en.commonSave));
       await tester.pump();
 
       final settings = stores.settings;
@@ -255,7 +317,6 @@ void main() {
         settings.getString(WeftSettings.onDeviceLlmModel),
         'ternary-bonsai-2-2b-q2',
       );
-      expect(settings.getBool(WeftSettings.onDeviceLlmMobileData), isFalse);
       expect(
         settings.getString(WeftSettings.llmBaseUrl),
         'http://nas.local:11434/v1',
@@ -269,28 +330,43 @@ void main() {
       expect(limits.detectedFrom, 'on-device');
       expect(limits.detectedContextTokens, greaterThanOrEqualTo(1024));
       expect(llmEndpointOf(settings).baseUrl, kOnDeviceLlmBaseUrl);
+
+      // One at a time: the other one takes over.
+      await tester.tap(find.byKey(const ValueKey('use-bonsai-8b-q1')));
+      await tester.pump();
+      expect(settings.getString(WeftSettings.onDeviceLlmModel), 'bonsai-8b-q1');
+
+      await tester.tap(find.byKey(const ValueKey('on-device-mobile-data')));
+      await tester.pump();
+      expect(settings.getBool(WeftSettings.onDeviceLlmMobileData), isTrue);
     });
 
-    testWidgets('opens on the device model, and Server switches back', (
-      tester,
-    ) async {
-      final stores = await pumpWith(
+    testWidgets('switching the model off, or deleting it, hands back to the '
+        'server', (tester) async {
+      final stores = await pumpModels(
         tester,
-        (s) => s.setString(WeftSettings.onDeviceLlmModel, 'bonsai-8b-q1'),
+        installed: {'bonsai-8b-q1'},
+        setUp: (s) =>
+            s.setString(WeftSettings.onDeviceLlmModel, 'bonsai-8b-q1'),
       );
-      expect(find.byType(OnDeviceModelPanel), findsOneWidget);
-
-      await tester.tap(segment(en.endpointsLlmProviderServer));
+      await tester.tap(find.byKey(const ValueKey('use-bonsai-8b-q1')));
       await tester.pump();
-      expect(find.text('http://nas.local:11434/v1'), findsOneWidget);
-      await tester.tap(find.text(en.commonSave));
-      await tester.pump();
-
       expect(stores.settings.getString(WeftSettings.onDeviceLlmModel), '');
       expect(
         llmEndpointOf(stores.settings).baseUrl,
         'http://nas.local:11434/v1',
       );
+
+      await tester.tap(find.byKey(const ValueKey('use-bonsai-8b-q1')));
+      await tester.pump();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('model-bonsai-8b-q1')),
+          matching: find.text(en.commonDelete),
+        ),
+      );
+      await tester.pump();
+      expect(stores.settings.getString(WeftSettings.onDeviceLlmModel), '');
     });
   });
 }
