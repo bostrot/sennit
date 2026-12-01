@@ -22,9 +22,10 @@ cancelled because a later push superseded it — is skipped, and the next
 older App Store eligible build on TestFlight is tried under the same rules.
 The run fails only when no build qualifies and one was skipped.
 
-The build number is the commit count of main (`git rev-list --count`), so
-the commit is found again from the number, on the first-parent line of
-origin/main; the checkout needs the full history.
+The build number is the commit count of main plus BUILD_OFFSET
+(tooling/scripts/build_number.sh), so the commit is found again from the
+number, on the first-parent line of origin/main; the checkout needs the full
+history.
 
 Without `--apply` it reads, prints exactly what it would do, and changes
 nothing. Play's would-be release is still checked by Play itself, in an
@@ -97,6 +98,12 @@ STAGED_HOURS = 24
 PLAY_LIMIT = 500
 
 CI_WORKFLOW = 'ci.yaml'
+
+# As in tooling/scripts/build_number.sh. Builds up to LAST_COUNT_BUILD came
+# before the offset and are the bare count; 551 to 999 never were main's
+# (555 was a branch build's).
+BUILD_OFFSET = 1000
+LAST_COUNT_BUILD = 550
 DEPLOY_WORKFLOW = {'play': 'deploy_internal.yml', 'appstore': 'deploy_testflight.yml'}
 
 # App Store version states, by what they mean for tonight's run.
@@ -397,9 +404,22 @@ def git(*args):
                           check=True).stdout.strip()
 
 
+def commit_count(build):
+    """The commit count a build number was made from, or None for one main
+    never made."""
+    if build >= BUILD_OFFSET:
+        return build - BUILD_OFFSET
+    if build <= LAST_COUNT_BUILD:
+        return build
+    return None
+
+
 def sha_for_build(build, ref='origin/main'):
     """The commit on the first-parent line of `ref` whose commit count is
-    `build`: the commit that build number was made from."""
+    that of `build`: the commit that build number was made from."""
+    build = commit_count(build)
+    if build is None:
+        return None
     for sha in git('rev-list', '--first-parent', ref).split():
         count = int(git('rev-list', '--count', sha))
         if count == build:
