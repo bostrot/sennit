@@ -258,6 +258,27 @@ class RemoteChatRepository
   String? avatarUrlFor(String userId, {String? roomId}) => null;
 
   @override
+  Future<List<ChatMember>> membersOf(
+    String chatId, {
+    bool refresh = false,
+  }) async {
+    try {
+      final reply = await _call(RemoteMethods.chatMembers, {
+        'chat': chatId,
+        if (refresh) 'refresh': true,
+      });
+      return [
+        for (final member in reply is List ? reply : const [])
+          if (member is Map)
+            DomainCodec.chatMemberFrom(member.cast<String, Object?>()),
+      ];
+    } on Object {
+      // A phone on an older Sennit does not know the question.
+      return const [];
+    }
+  }
+
+  @override
   Future<MergedTimeline> timelineFor(String chatId) =>
       _timelineByChat[chatId] ??= _openTimeline(chatId).catchError((Object e) {
         _timelineByChat.remove(chatId);

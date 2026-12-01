@@ -18,6 +18,7 @@ export 'src/bridge_discovery.dart';
 export 'src/call_signalling.dart';
 export 'src/database.dart';
 export 'src/devices.dart';
+export 'src/ghost_names.dart';
 export 'src/homeserver.dart';
 export 'src/key_backup.dart';
 export 'src/link_preview.dart';

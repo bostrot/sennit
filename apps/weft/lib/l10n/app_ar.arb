@@ -2193,5 +2193,22 @@
   "unblockNetworkLeft": "لا يزال محظورًا على {network}. ألغِ حظره من تطبيق {network}.",
   "unblockFailed": "تعذّر إلغاء الحظر. تحقق من اتصالك وحاول مرة أخرى.",
   "contactGroupPrivacySubtitle": "حظر، إبلاغ",
-  "contactBlockSubtitle": "لا رسائل ولا دعوات منه على أي شبكة"
+  "contactBlockSubtitle": "لا رسائل ولا دعوات منه على أي شبكة",
+  "groupMembersHeading": "الأعضاء",
+  "groupMembersTitle": "الأعضاء ({count})",
+  "groupMembersSeeAll": "{count, plural, =1{عرض عضو واحد} =2{عرض العضوين} few{عرض الأعضاء الـ{count}} other{عرض الأعضاء الـ{count}}}",
+  "groupMembersLoading": "جارٍ تحميل الأعضاء…",
+  "groupMembersFailed": "تعذّر تحميل الأعضاء",
+  "groupMembersSearchHint": "البحث في الأعضاء",
+  "groupMembersNoMatch": "لا يوجد عضو يطابق “{query}”",
+  "groupMemberYou": "{name} (أنت)",
+  "groupMemberAdmin": "مشرف",
+  "groupMemberInvited": "مدعو",
+  "groupMemberProfile": "عرض الملف الشخصي",
+  "groupMemberMessage": "مراسلة {name}",
+  "groupMemberMessageFailed": "تعذّر بدء محادثة مع {name}.",
+  "groupMemberMerge": "دمج مع جهة اتصال",
+  "groupMemberMergeWith": "دمج {name} مع…",
+  "groupMemberMerged": "تم دمج {name} مع {other}.",
+  "chatGroupSubtitle": "{network} · {count, plural, =1{عضو واحد} =2{عضوان} few{{count} أعضاء} other{{count} عضو}}"
 }

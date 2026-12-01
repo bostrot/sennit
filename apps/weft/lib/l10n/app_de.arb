@@ -2193,5 +2193,22 @@
   "unblockNetworkLeft": "Auf {network} weiterhin gesperrt. Entsperre die Person in der {network}-App.",
   "unblockFailed": "Entsperren fehlgeschlagen. Prüfe deine Verbindung und versuch es noch einmal.",
   "contactGroupPrivacySubtitle": "Sperren, melden",
-  "contactBlockSubtitle": "Keine Nachrichten oder Einladungen mehr, in keinem Netzwerk"
+  "contactBlockSubtitle": "Keine Nachrichten oder Einladungen mehr, in keinem Netzwerk",
+  "groupMembersHeading": "Mitglieder",
+  "groupMembersTitle": "Mitglieder ({count})",
+  "groupMembersSeeAll": "{count, plural, =1{1 Mitglied ansehen} other{Alle {count} Mitglieder ansehen}}",
+  "groupMembersLoading": "Mitglieder werden geladen…",
+  "groupMembersFailed": "Mitglieder konnten nicht geladen werden",
+  "groupMembersSearchHint": "Mitglieder suchen",
+  "groupMembersNoMatch": "Kein Mitglied passt zu „{query}“",
+  "groupMemberYou": "{name} (du)",
+  "groupMemberAdmin": "Admin",
+  "groupMemberInvited": "Eingeladen",
+  "groupMemberProfile": "Profil ansehen",
+  "groupMemberMessage": "{name} schreiben",
+  "groupMemberMessageFailed": "Chat mit {name} konnte nicht gestartet werden.",
+  "groupMemberMerge": "Mit Kontakt zusammenführen",
+  "groupMemberMergeWith": "{name} zusammenführen mit…",
+  "groupMemberMerged": "{name} mit {other} zusammengeführt.",
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 Mitglied} other{{count} Mitglieder}}"
 }
