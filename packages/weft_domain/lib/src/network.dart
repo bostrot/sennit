@@ -108,4 +108,14 @@ enum ChatNetwork {
 
   /// Parses a stored [id] back into a network.
   static ChatNetwork fromId(String id) => _byId[id] ?? ChatNetwork.unknown;
+
+  /// Whether a sent message can be rewritten on this network.
+  ///
+  /// SMS, RCS and email have no edit at all, and the bridges for the rest of
+  /// the list cannot send one. An unknown bridge is given the benefit of the
+  /// doubt: it is a Matrix room first, and Matrix can.
+  bool get supportsEdits => switch (this) {
+    sms || email || gmessages || twitter || bluesky || kleinanzeigen => false,
+    _ => true,
+  };
 }
