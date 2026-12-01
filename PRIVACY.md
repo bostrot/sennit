@@ -5,19 +5,22 @@ hosted copy is the one the app stores link to.*
 
 *Effective: 26 November 2026*
 
-Sennit is a self-hosted messenger. It is designed so that the developer of
-Sennit **cannot** see your data — there is no Sennit cloud, no account with us,
-and no telemetry unless you opt in to anonymous usage statistics.
+Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
+tracking, and no telemetry unless you opt in to anonymous usage statistics.
+No account with us is required: with your own Matrix server and local AI, the
+developer of Sennit **cannot** see your data. Our community server
+(matrix.aachen.dev) and Sennit AI are optional; the hosted copy of this policy
+describes what they store when you choose them.
 
 ## What Sennit collects
 
 Nothing, unless you opt in to anonymous usage statistics (below). The app
 contains no crash reporting service, no advertising SDKs, and no tracking of
-any kind. The developer operates no server that your messages or contacts
-ever reach. The exceptions, licence checks in builds downloaded outside the
-app stores and the push gateway the App Store and Google Play versions use for
-notifications, are described under *Sennit Pro* and *Push notifications*
-below.
+any kind. Unless you choose our community server or Sennit AI, the developer
+operates no server that your messages or contacts ever reach. The exceptions,
+licence checks in builds downloaded outside the app stores and the push
+gateway the App Store and Google Play versions use for notifications, are
+described under *Sennit Pro* and *Push notifications* below.
 
 ## Anonymous usage statistics (opt-in)
 
