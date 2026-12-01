@@ -2232,5 +2232,22 @@
   "groupMemberMerge": "किसी संपर्क से जोड़ें",
   "groupMemberMergeWith": "{name} को इससे जोड़ें…",
   "groupMemberMerged": "{name} को {other} से जोड़ दिया गया।",
-  "chatGroupSubtitle": "{network} · {count, plural, =1{1 सदस्य} other{{count} सदस्य}}"
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 सदस्य} other{{count} सदस्य}}",
+  "deviceCalendarTitle": "डिवाइस कैलेंडर",
+  "deviceCalendarSubtitle": "आपका एजेंडा, स्वीकार किए गए आमंत्रण और व्यस्त समय",
+  "deviceCalendarIntro": "Sennit इस फ़ोन का कैलेंडर इस्तेमाल करता है, उन सभी खातों के साथ जिन्हें वह सिंक करता है: Google, iCloud, Exchange या DAVx5 के ज़रिए आपका अपना सर्वर। आपके स्वीकार किए गए आमंत्रण वहीं सहेजे जाते हैं और किसी के समय बदलने पर अपडेट रहते हैं। आपके इवेंट फ़ोन से बाहर कभी नहीं जाते।",
+  "deviceCalendarAllow": "कैलेंडर की अनुमति दें",
+  "deviceCalendarWriteOnly": "Sennit इवेंट जोड़ सकता है पर उन्हें देख नहीं सकता, इसलिए वह न आपका एजेंडा दिखा सकता है, न सहेजे गए इवेंट अपडेट कर सकता है। दोनों के लिए पूरी अनुमति दें।",
+  "deviceCalendarAllowFull": "पूरी अनुमति दें",
+  "deviceCalendarDenied": "कैलेंडर की अनुमति बंद है। फ़ोन की सेटिंग में Sennit के लिए इसे चालू करें।",
+  "deviceCalendarRestricted": "इस डिवाइस पर स्क्रीन टाइम या डिवाइस मैनेजमेंट ने कैलेंडर की अनुमति रोक रखी है।",
+  "deviceCalendarGranted": "Sennit आपके कैलेंडर पढ़ और उनमें लिख सकता है।",
+  "deviceCalendarUseSection": "इस्तेमाल होने वाले कैलेंडर",
+  "deviceCalendarUseSubtitle": "ये आपके एजेंडा में दिखते हैं और Sennit के यह जाँचने में गिने जाते हैं कि आप खाली हैं या नहीं।",
+  "deviceCalendarTargetSection": "नए इवेंट यहाँ जाएँगे",
+  "deviceCalendarReadOnly": "केवल पढ़ें",
+  "deviceCalendarNone": "इस फ़ोन पर अभी कोई कैलेंडर नहीं है। सिस्टम सेटिंग या DAVx5 में कोई खाता जोड़ें।",
+  "deviceCalendarLoadFailed": "कैलेंडर पढ़े नहीं जा सके।",
+  "deviceCalendarUnsupported": "डिवाइस कैलेंडर Android और iOS के लिए Sennit में उपलब्ध है। यहाँ इंटीग्रेशन में साझा कैलेंडर जोड़ें, और Sennit आपके कैलेंडर ऐप के लिए .ics फ़ाइलें बनाता है।",
+  "deviceCalendarTargetSubtitle": "आपके स्वीकार किए गए आमंत्रण और Sennit में बनाए गए इवेंट।"
 }

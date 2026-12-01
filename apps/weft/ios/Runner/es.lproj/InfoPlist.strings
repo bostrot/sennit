@@ -13,7 +13,9 @@
 "NSCameraUsageDescription" = "Sennit necesita la cámara para que puedas hacer una foto y enviarla, o escanear el código que muestra otro dispositivo al verificarlo.";
 "NSLocationWhenInUseUsageDescription" = "Sennit comparte tu ubicación solo cuando tocas «compartir ubicación» en un chat.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Sennit comparte tu ubicación solo cuando tocas «compartir ubicación» en un chat. Nunca la sigue en segundo plano.";
-"NSCalendarsUsageDescription" = "Sennit añade un evento a tu calendario solo cuando se lo pides, para una fecha mencionada en un chat.";
+"NSCalendarsUsageDescription" = "Sennit muestra tu calendario junto a tus chats, guarda como eventos las invitaciones que aceptas y las mantiene al día. Los eventos se quedan en este dispositivo; tu IA solo sabe cuándo estás ocupado, y solo si lo activas.";
+"NSCalendarsFullAccessUsageDescription" = "Sennit muestra tu calendario junto a tus chats, guarda como eventos las invitaciones que aceptas y las mantiene al día. Los eventos se quedan en este dispositivo; tu IA solo sabe cuándo estás ocupado, y solo si lo activas.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "Sennit añade un evento a tu calendario cuando aceptas una invitación o se lo pides para una fecha mencionada en un chat.";
 "NSFaceIDUsageDescription" = "Sennit usa Face ID para desbloquear la app cuando activas el bloqueo de la app.";
 "NSContactsUsageDescription" = "Sennit muestra los nombres de tu agenda en lugar de los que les asignan las redes de mensajería. Los contactos se comparan en este dispositivo y nunca se suben.";
 "NSMicrophoneUsageDescription" = "Sennit necesita el micrófono para que puedas hablar en una llamada de voz o de vídeo.";

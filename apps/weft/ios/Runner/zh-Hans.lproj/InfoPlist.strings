@@ -13,7 +13,9 @@
 "NSCameraUsageDescription" = "Sennit 需要使用相机，以便你拍摄照片并发送，或在验证另一台设备时扫描它显示的二维码。";
 "NSLocationWhenInUseUsageDescription" = "Sennit 只有在你于聊天中点按「共享位置」时才会共享你的位置。";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Sennit 只有在你于聊天中点按「共享位置」时才会共享你的位置，绝不会在后台持续获取。";
-"NSCalendarsUsageDescription" = "Sennit 只有在你要求时，才会把聊天中提到的日期添加为日历日程。";
+"NSCalendarsUsageDescription" = "Sennit 会在聊天旁显示你的日历，把你接受的邀请保存为日程并保持更新。日程只保存在本设备上；你的人工智能只会知道你何时忙碌，而且只在你开启后才会。";
+"NSCalendarsFullAccessUsageDescription" = "Sennit 会在聊天旁显示你的日历，把你接受的邀请保存为日程并保持更新。日程只保存在本设备上；你的人工智能只会知道你何时忙碌，而且只在你开启后才会。";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "当你接受邀请，或为聊天中提到的日期提出要求时，Sennit 会在你的日历中添加日程。";
 "NSFaceIDUsageDescription" = "开启应用锁后，Sennit 会用面容 ID 解锁应用。";
 "NSContactsUsageDescription" = "Sennit 会显示你通讯录中的名字，而不是消息网络分配的名字。匹配只在本设备上进行，绝不会上传。";
 "NSMicrophoneUsageDescription" = "Sennit 需要使用麦克风，以便你在语音或视频通话中讲话。";

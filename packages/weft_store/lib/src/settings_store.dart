@@ -248,6 +248,24 @@ abstract final class WeftSettings {
   /// embedding model — which is why it may default on.
   static const String agendaDetect = 'agenda.detect';
 
+  /// The device calendars Sennit reads for its agenda and for busy times, as
+  /// a JSON list under `ids`. Unset means every visible calendar.
+  ///
+  /// The `calendar.` keys stay on this device: device sync carries no
+  /// `calendar.` prefix, and a calendar id means nothing on another phone.
+  static const String calendarNativeRead = 'calendar.native_read';
+
+  /// The device calendar new events and accepted invitations go into. Unset
+  /// means the account's primary calendar.
+  static const String calendarNativeTarget = 'calendar.native_target';
+
+  /// Whether auto-replies and reply suggestions may be told when the device
+  /// calendar says the user is busy. Off unless set: granting calendar access
+  /// is for the agenda and invitations, and sharing busy times with a model is
+  /// a separate yes. Times only, never titles, as with
+  /// [calendarForAi].
+  static const String calendarNativeForAi = 'calendar.native_for_ai';
+
   /// Networks whose chats stay out of the combined "All" inbox, as a JSON
   /// list of ids under `networks`. Tapping the network in the rail is the
   /// way in — a work bridge that should not mingle with private chats, most

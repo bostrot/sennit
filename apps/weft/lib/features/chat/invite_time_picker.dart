@@ -4,6 +4,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../app/calendar_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/native_calendar_providers.dart';
 import '../../services/agenda/ics_calendar.dart';
 
 /// How long an invitation is assumed to last when checking it against the
@@ -18,7 +19,7 @@ const int _maxSpansShown = 4;
 /// view.
 ///
 /// The plain date-and-time pair, plus two things when a shared calendar is set
-/// up on the integrations screen: the time picker's header lists the day's
+/// up on the integrations screen or the device calendar can be read: the time picker's header lists the day's
 /// busy times, and a time that lands on one of them is questioned before it is
 /// used. Without a calendar — or with one that does not answer in time — it is
 /// exactly the plain pair, because a slow calendar server must never stand
@@ -50,10 +51,11 @@ Future<DateTime?> pickInviteTime(
     const Duration(seconds: 5),
     onTimeout: () => null,
   );
+  final device = await _deviceBusy(ref, dayStart, dayEnd);
   if (!context.mounted) return null;
-  final busy = events == null
+  final busy = events == null && device == null
       ? null
-      : mergeBusy(events.busyBetween(dayStart, dayEnd));
+      : mergeBusy([...?events?.busyBetween(dayStart, dayEnd), ...?device]);
 
   final l10n = context.l10n;
   String? help;
@@ -127,4 +129,26 @@ String describeBusyOnDay(BusyBlock block, DateTime dayStart, String allDay) {
   // Midnight at the end reads as 24:00 in a span, not as the start of a day.
   final end = to == dayEnd ? '24:00' : clock.format(to);
   return '${clock.format(from)}–$end';
+}
+
+/// The device calendar's busy times on one day, or null when it cannot be
+/// read — no access, no such calendar here, or too slow — so "free all day"
+/// is only ever said by a calendar that was actually asked.
+Future<List<BusyBlock>?> _deviceBusy(
+  WidgetRef ref,
+  DateTime from,
+  DateTime to,
+) async {
+  final device = ref.read(nativeBusyCalendarProvider);
+  if (device == null) return null;
+  try {
+    final access = await ref.read(nativeCalendarAccessProvider.future);
+    if (!access.canRead) return null;
+    return await device
+        .busyBetween(from, to)
+        .timeout(const Duration(seconds: 5));
+  } on Object catch (error) {
+    debugPrint('weft: device calendar not read for the picker: $error');
+    return null;
+  }
 }
