@@ -261,6 +261,24 @@ void main() {
     );
   });
 
+  test('LINE: the QR scan leads, e-mail and password second', () {
+    expect(
+      methods(ChatNetwork.line, [
+        'dev.highest.matrix.line.qr_login',
+        'dev.highest.matrix.line.email_login',
+      ]),
+      [
+        ('dev.highest.matrix.line.qr_login', LoginMethodKind.qr, true, false),
+        (
+          'dev.highest.matrix.line.email_login',
+          LoginMethodKind.password,
+          false,
+          false,
+        ),
+      ],
+    );
+  });
+
   test('Bluesky: the one password flow', () {
     expect(methods(ChatNetwork.bluesky, ['password']), [
       ('password', LoginMethodKind.password, false, false),

@@ -207,6 +207,20 @@ void main() {
       expect(textLimitFor(ChatNetwork.kleinanzeigen), 4000);
     });
 
+    test('LINE by its network id and repository', () {
+      for (final raw in [
+        'line',
+        'LINE',
+        'github.com/highesttt/matrix-line-messenger',
+      ]) {
+        expect(
+          ChatNetwork.fromBridgeProtocol(raw),
+          ChatNetwork.line,
+          reason: raw,
+        );
+      }
+    });
+
     test('unknown protocols still surface rather than throwing', () {
       expect(
         ChatNetwork.fromBridgeProtocol('fancynewapp'),

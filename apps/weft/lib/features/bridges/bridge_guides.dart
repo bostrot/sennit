@@ -209,6 +209,17 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
       'app': LoginMethodKind.bot,
     },
   ),
+  // Scanning with the LINE app needs no password typed here.
+  ChatNetwork.line: NetworkLoginGuide(
+    order: [
+      'dev.highest.matrix.line.qr_login',
+      'dev.highest.matrix.line.email_login',
+    ],
+    kinds: {
+      'dev.highest.matrix.line.qr_login': LoginMethodKind.qr,
+      'dev.highest.matrix.line.email_login': LoginMethodKind.password,
+    },
+  ),
   // X's sign-in page passes its own checks; the password flow runs into
   // some of them. Google and Apple refuse to sign in inside an app's web
   // view, so those two would only ever fail here.
