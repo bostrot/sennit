@@ -31,4 +31,6 @@ O Sennit é o app; você traz um servidor doméstico Matrix e as pontes das rede
 
 Conversar é grátis. O Sennit Pro é uma compra única no app, sem assinatura, que libera os recursos de IA, a busca semântica, a transcrição, o servidor MCP e as integrações. O Pro fica seu para sempre e não inclui um modelo de IA: você usa um que hospeda ou um que roda no seu aparelho.
 
+O Sennit AI é uma assinatura opcional, mensal ou anual, para quem não tem um modelo próprio. Os pedidos são processados em servidores na UE; seus pedidos e as respostas da IA não são guardados nem registrados, e só o uso é contado para o seu limite mensal. Enquanto estiver ativa, tudo do Sennit Pro está incluído.
+
 O Sennit não tem vínculo com as redes acessíveis por pontes. Uma ponte automatiza as suas próprias contas; se os termos de cada rede permitem isso é algo entre você e essa rede.

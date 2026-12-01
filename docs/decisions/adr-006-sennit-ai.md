@@ -24,7 +24,7 @@ never came with a model. Many people who would buy Pro have no server and a
 phone too small for a useful local model.
 
 Sennit AI is the model for them: an open model served by an AI inference
-provider hosted in Germany, behind Sennit's own gateway, paid for monthly
+provider with servers in the EU, behind Sennit's own gateway, paid for monthly
 because every request costs tokens.
 
 ## Decision
@@ -139,13 +139,21 @@ OpenID token — is a follow-up.
 ### Privacy
 
 The promise, and what it takes to keep it: the model runs at an AI inference
-provider hosted in Germany; the gateway, run by Sennit in Germany,
+provider with servers in the EU, which stores and logs no prompts or
+outputs (zero retention; it keeps time and token counts for billing); the
+gateway, run by Sennit in Germany,
 logs no message content — LiteLLM keeps only each key's running spend, no
 per-request rows — and requests are not stored after the answer and never
-used for training. Before launch: a data processing agreement (Art. 28 GDPR)
-with the inference provider that covers the inference API and confirms its data location
-and retention; `PRIVACY.md` (section "Sennit AI"), the website and the store
+used for training. A data processing agreement (Art. 28 GDPR) with the
+inference provider covers it (concluded 2026-12-01); `PRIVACY.md` (section "Sennit AI"), the website and the store
 privacy labels say so.
+The data processing agreement was concluded on 2026-12-01 for the whole
+provider account, the experiment platform included, and the provider keeps
+no prompts or outputs there either; so the free experiment token serves until
+2026-12-08 with the paid one as fallback. `SENNIT_PAID_ONLY=true` in the
+gateway sends everything to the paid token at once, should that ever be
+needed. Checked on 2026-12-01 with a marker string in failing and succeeding
+requests: no prompt or reply in any container log or in the database.
 
 ## Switching it on
 

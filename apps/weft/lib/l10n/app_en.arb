@@ -9514,9 +9514,9 @@
   "@sennitAiTag": {
     "description": "Label on the Sennit AI card: it is a subscription paid every month. Keep under ~25 chars."
   },
-  "sennitAiIntro": "No AI model of your own? Sennit AI brings one: an open model hosted in Germany. While your subscription is active, everything in Sennit Pro is included.",
+  "sennitAiIntro": "No AI model of your own? Sennit AI brings one: an open model, processed on servers in the EU. While your subscription is active, everything in Sennit Pro is included.",
   "@sennitAiIntro": {
-    "description": "Opening paragraph of the Sennit AI card: Sennit AI brings an open AI model, hosted in Germany, and the subscription includes Pro while active."
+    "description": "Opening paragraph of the Sennit AI card: Sennit AI brings an open AI model, processed on servers in the EU, and the subscription includes Pro while active."
   },
   "sennitAiFeatureText": "Reply suggestions, drafts, memory and translation without a server of your own",
   "@sennitAiFeatureText": {
@@ -9526,9 +9526,9 @@
   "@sennitAiFeatureVision": {
     "description": "Sennit AI card, list item: the model can describe pictures and read text in them (OCR)."
   },
-  "sennitAiFeaturePrivacy": "Run in the EU. Messages aren’t stored or used for training",
+  "sennitAiFeaturePrivacy": "Processed in the EU. Prompts and replies aren’t stored, logged or used for training",
   "@sennitAiFeaturePrivacy": {
-    "description": "Sennit AI card, list item: the privacy promise. Runs in the EU; message content is not stored or used to train models."
+    "description": "Sennit AI card, list item: the privacy promise. Processed in the EU; prompts and replies are not stored, logged or used to train models."
   },
   "sennitAiBuyYearly": "Yearly · {price}",
   "@sennitAiBuyYearly": {
@@ -9581,9 +9581,9 @@
   "@sennitAiWebCancelNote": {
     "description": "Small print under the Sennit AI buttons in builds downloaded from the release page: the web subscription can be cancelled at any time with the \"Manage subscription\" button (sennitAiManage) in the app, or on the web."
   },
-  "sennitAiProviderBody": "Your AI features use an open model hosted in Germany. What you send is answered and then deleted: no logs of your messages, no training.",
+  "sennitAiProviderBody": "Your AI features use an open model, processed on servers in the EU. Your prompts and the AI’s replies are not stored or logged, neither by us nor by our AI hosting provider, and never used for training. We only keep usage counts (time and number of tokens) for your monthly limit.",
   "@sennitAiProviderBody": {
-    "description": "AI settings, under the 'Sennit AI' provider choice: where the model runs and what happens to the data."
+    "description": "AI settings, under the 'Sennit AI' provider choice: where the model runs (servers in the EU), that prompts and replies are not stored or logged by Sennit or its AI hosting provider, and that only usage counts (time, tokens) are kept for the monthly limit."
   },
   "sennitAiProviderActive": "Subscribed. Sennit AI is ready.",
   "@sennitAiProviderActive": {

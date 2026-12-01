@@ -252,7 +252,7 @@ Pro is the app's features, not an AI model: the AI features run on a model you
 bring — any OpenAI-compatible server you host, or one downloaded to the
 device. A separate, optional monthly subscription, **Sennit AI**, is being
 prepared for people who would rather not run a model themselves: an open
-model, hosted in Germany behind our own gateway, with Pro's features
+model, processed on servers in the EU behind our own gateway, with Pro's features
 included while it is active. It is not on sale yet.
 
 Buying Pro is what pays for the project. If you would rather build it

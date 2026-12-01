@@ -34,8 +34,9 @@ disappearing messages), and keep it true: the AI features, semantic search,
 transcription, MCP server and integrations are Sennit Pro. Pro is a one-time
 purchase for the app's features and includes no AI model — the user brings
 their own or runs one on the device. Sennit AI, the optional monthly
-subscription with a model run in the EU, is a separate product; do not
-mention it in a listing until it is on sale.
+or yearly subscription with a model processed on servers in the EU, is a
+separate product with its own paragraph: no prompts or replies are stored or
+logged, only usage counts. Never name the AI hosting provider.
 
 ## Screenshots
 

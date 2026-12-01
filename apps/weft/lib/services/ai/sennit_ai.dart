@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// Sennit AI: the optional subscription that brings its own model: Sennit's
-/// gateway in front of an AI inference provider hosted in Germany.
+/// gateway in front of an AI hosting provider with servers in the EU.
 ///
 /// Off until a build names the gateway with
 /// `--dart-define=SENNIT_AI_URL=https://…/v1`. With no address there is no
