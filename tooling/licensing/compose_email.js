@@ -45,6 +45,7 @@ function compose(licence) {
             <li>Paste the key and press <strong style="color:#111827;">Activate</strong>.</li>
           </ol>
           <p style="margin:14px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;">The key is for Sennit downloaded from the release page. Sennit from Google Play or the App Store sells Pro through the store instead.</p>
+          <p style="margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;">Step by step: <a href="https://sennit.app/thanks/" style="color:#4f46e5;text-decoration:none;">sennit.app/thanks</a></p>
         </td></tr>
         <tr><td style="padding:28px 32px 28px 32px;">
           <p style="margin:0;font-size:13px;line-height:1.6;color:#6b7280;">Keep this email — it is your proof of purchase. Questions or a lost key: reply to this email or write to <a href="mailto:license@bostrot.com" style="color:#4f46e5;text-decoration:none;">license@bostrot.com</a>.</p>
@@ -63,6 +64,7 @@ function compose(licence) {
     '',
     'How to activate: open Sennit, go to Settings, open "Sennit Pro", paste the key and press Activate.',
     'The key is for Sennit downloaded from the release page; it never expires and covers every device you use yourself.',
+    'Step by step: https://sennit.app/thanks/',
     '',
     'Keep this email as your proof of purchase. Questions or a lost key: license@bostrot.com',
   ].join('\n');
