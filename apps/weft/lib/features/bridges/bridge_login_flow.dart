@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -45,6 +50,7 @@ class BridgeLoginFlowScreen extends StatefulWidget {
     this.onUseAdminRoom,
     this.browserSignIn,
     this.externalSignIn,
+    this.onPhone,
   });
 
   final BridgeLoginBackend client;
@@ -71,6 +77,11 @@ class BridgeLoginFlowScreen extends StatefulWidget {
   /// a `cookies` step. Defaults to Mattermost's where the platform can catch
   /// the redirect; tests hand in a fake.
   final ExternalSignIn? externalSignIn;
+
+  /// Whether Sennit runs on a phone, which most likely holds the account too
+  /// and so cannot scan a QR code on its own screen. Null asks the platform;
+  /// tests say.
+  final bool? onPhone;
 
   @override
   State<BridgeLoginFlowScreen> createState() => _BridgeLoginFlowScreenState();
@@ -120,6 +131,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
 
   String get _networkName => widget.bridgeLabel ?? widget.network.label;
 
+  bool get _onPhone =>
+      widget.onPhone ?? (!kIsWeb && (Platform.isAndroid || Platform.isIOS));
+
   @override
   void initState() {
     super.initState();
@@ -163,13 +177,18 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
       flows,
       withUnlisted: widget.client.acceptsUnlistedFlows,
       browser: _browser != null,
+      onPhone: _onPhone,
     );
     setState(() => _methods = methods);
     final everyday = methods.where((m) => !m.advanced).toList();
     // One everyday way in skips the chooser: Signal has exactly one, and
     // asking "how do you want to connect?" with one answer is a pointless
-    // tap. The rarer ways stay reachable from "Try another way".
-    if (methods.length == 1 || everyday.length == 1) {
+    // tap. A way that works on this one phone skips it too, since the other
+    // everyday way is a QR code it cannot scan. The rest stay reachable from
+    // "Try another way" and "Use a QR code from another device".
+    if (methods.isNotEmpty && methods.first.sameDevice) {
+      _choose(methods.first);
+    } else if (methods.length == 1 || everyday.length == 1) {
       _choose(methods.length == 1 ? methods.single : everyday.single);
     } else {
       setState(() => _choosing = true);
@@ -218,6 +237,26 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   }
 
   bool get _hasAlternatives => (_methods?.length ?? 0) > 1;
+
+  /// The QR code to fall back to from a way that works on this phone, when
+  /// the person has a second device after all.
+  LoginMethod? get _qrFallback {
+    if (_method?.sameDevice != true) return null;
+    return _methods?.where((m) => m.kind == LoginMethodKind.qr).firstOrNull;
+  }
+
+  VoidCallback? get _onUseQr {
+    final qr = _qrFallback;
+    return qr == null ? null : () => _choose(qr);
+  }
+
+  /// "Try another way", unless the QR code is the only other way and has a
+  /// button of its own.
+  VoidCallback? get _onTryAnother {
+    if (!_hasAlternatives) return null;
+    if (_qrFallback != null && _methods!.length <= 2) return null;
+    return _chooseAnother;
+  }
 
   /// How a `cookies` step is done here, or null when it cannot be.
   ///
@@ -418,7 +457,8 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
           ),
           details: session.error,
           onRetry: _restart,
-          onTryAnother: _hasAlternatives ? _chooseAnother : null,
+          onTryAnother: _onTryAnother,
+          onUseQr: _onUseQr,
           onClose: () => _leave(false),
         ),
         // Which buttons the step gets depends on what the server offers in
@@ -437,13 +477,14 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
             providers: _providersFor(s),
             onOpenExternal: (provider) => _openExternal(s, provider),
             externalBusy: _externalBusy,
-            onTryAnother: _hasAlternatives ? _chooseAnother : null,
+            onTryAnother: _onTryAnother,
+            onUseQr: _onUseQr,
           ),
         (BridgeLoginStatus.waitingForUser, final s?)
             when s.type == LoginStepType.cookies =>
           _CookiesUnsupported(
             networkName: _networkName,
-            onTryAnother: _hasAlternatives ? _chooseAnother : null,
+            onTryAnother: _onTryAnother,
             onUseAdminRoom: widget.onUseAdminRoom,
           ),
         (BridgeLoginStatus.waitingForUser, final s?) => _InputStep(
@@ -458,7 +499,8 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
               : null,
           onChanged: () => setState(() {}),
           onSubmit: () => _submit(s),
-          onTryAnother: _hasAlternatives ? _chooseAnother : null,
+          onTryAnother: _onTryAnother,
+          onUseQr: _onUseQr,
         ),
         (BridgeLoginStatus.waitingForRemote, final s?) => _WaitStep(
           step: s,
@@ -466,7 +508,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
           networkName: _networkName,
           flowName: _method?.flow.name ?? '',
           refreshes: session.refreshes,
-          onTryAnother: _hasAlternatives ? _chooseAnother : null,
+          onPhone: _onPhone,
+          onTryAnother: _onTryAnother,
+          onUseQr: _onUseQr,
           onCancel: () => _leave(false),
         ),
         _ => _Working(label: context.l10n.bridgeFlowConnecting),
@@ -681,6 +725,7 @@ class _InputStep extends StatelessWidget {
     required this.onSubmit,
     this.bridgeError,
     this.onTryAnother,
+    this.onUseQr,
   });
 
   final LoginStep step;
@@ -696,6 +741,7 @@ class _InputStep extends StatelessWidget {
   /// the step open.
   final String? bridgeError;
   final VoidCallback? onTryAnother;
+  final VoidCallback? onUseQr;
 
   /// The heading, from what is being asked for.
   String _heading(BuildContext context) {
@@ -775,6 +821,10 @@ class _InputStep extends StatelessWidget {
           onPressed: onSubmit,
           child: Text(context.l10n.commonContinue),
         ),
+        if (onUseQr != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          _UseQrButton(onPressed: onUseQr!),
+        ],
         if (onTryAnother != null) ...[
           const SizedBox(height: WeftSpace.sm),
           TextButton(
@@ -933,7 +983,9 @@ class _WaitStep extends StatefulWidget {
     required this.flowName,
     required this.refreshes,
     required this.onCancel,
+    this.onPhone = false,
     this.onTryAnother,
+    this.onUseQr,
   });
 
   final LoginStep step;
@@ -942,7 +994,12 @@ class _WaitStep extends StatefulWidget {
   final String flowName;
   final int refreshes;
   final VoidCallback onCancel;
+
+  /// A QR code here is most likely on the very phone that should scan it, so
+  /// it is offered to share to another screen.
+  final bool onPhone;
   final VoidCallback? onTryAnother;
+  final VoidCallback? onUseQr;
 
   @override
   State<_WaitStep> createState() => _WaitStepState();
@@ -978,8 +1035,25 @@ class _WaitStepState extends State<_WaitStep> {
           ),
         ),
         const SizedBox(height: WeftSpace.lg),
+        if (data != null && type == 'qr' && widget.onPhone) ...[
+          _Notice(
+            text: l10n.bridgeFlowQrOnThisPhone(widget.networkName),
+            info: true,
+          ),
+          const SizedBox(height: WeftSpace.md),
+        ],
         if (data != null && type == 'qr')
           Center(child: QrCard.data(data, size: 240, semanticsLabel: title)),
+        if (data != null && type == 'qr' && widget.onPhone)
+          Center(
+            child: Builder(
+              builder: (button) => TextButton.icon(
+                onPressed: () => unawaited(_shareQr(button, data)),
+                icon: const Icon(Icons.ios_share_rounded, size: 16),
+                label: Text(l10n.bridgeFlowShareQr),
+              ),
+            ),
+          ),
         if (data != null && type == 'code') _BigCode(code: data),
         if (data != null && type == 'emoji')
           Center(
@@ -1054,6 +1128,10 @@ class _WaitStepState extends State<_WaitStep> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+        ],
+        if (widget.onUseQr != null) ...[
+          const SizedBox(height: WeftSpace.md),
+          _UseQrButton(onPressed: widget.onUseQr!),
         ],
         const SizedBox(height: WeftSpace.md),
         Wrap(
@@ -1181,36 +1259,43 @@ class _PhoneSteps extends StatelessWidget {
 
 /// A warning line inside a step, for "that code was wrong".
 class _Notice extends StatelessWidget {
-  const _Notice({required this.text});
+  const _Notice({required this.text, this.info = false});
 
   final String text;
 
+  /// Advice rather than a warning: same shape, calmer colours.
+  final bool info;
+
   @override
   Widget build(BuildContext context) {
+    final background = info
+        ? context.colors.secondaryContainer
+        : context.colors.errorContainer;
+    final foreground = info
+        ? context.colors.onSecondaryContainer
+        : context.colors.onErrorContainer;
     return Semantics(
-      liveRegion: true,
+      liveRegion: !info,
       child: Container(
         padding: const EdgeInsets.all(WeftSpace.sm),
         decoration: BoxDecoration(
-          color: context.colors.errorContainer,
+          color: background,
           borderRadius: WeftRadius.allSm,
         ),
         child: Row(
           children: [
             ExcludeSemantics(
               child: Icon(
-                Icons.error_outline_rounded,
+                info ? Icons.info_outline_rounded : Icons.error_outline_rounded,
                 size: 18,
-                color: context.colors.onErrorContainer,
+                color: foreground,
               ),
             ),
             const SizedBox(width: WeftSpace.sm),
             Expanded(
               child: Text(
                 text,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onErrorContainer,
-                ),
+                style: context.text.bodySmall?.copyWith(color: foreground),
               ),
             ),
           ],
@@ -1218,6 +1303,62 @@ class _Notice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The way back to a QR code from a way that works on one phone, for someone
+/// who has a second device after all.
+class _UseQrButton extends StatelessWidget {
+  const _UseQrButton({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: onPressed,
+    icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+    label: Text(context.l10n.bridgeMethodQrOtherDeviceTitle),
+  );
+}
+
+/// Hands the QR code to the share sheet as a picture, to show on a computer,
+/// a tablet or a second phone: the phone that holds the account cannot scan
+/// its own screen, and Signal and Telegram refuse the code's link when it is
+/// opened there instead.
+Future<void> _shareQr(BuildContext context, String data) async {
+  final box = context.findRenderObject() as RenderBox?;
+  final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+  final png = await qrPng(data);
+  await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile.fromData(png, mimeType: 'image/png', name: 'qr.png')],
+      sharePositionOrigin: origin,
+    ),
+  );
+}
+
+/// [data] as a QR code in a PNG: dark modules on white with a quiet zone,
+/// which is what scanners expect whatever the screen showing it does.
+@visibleForTesting
+Future<Uint8List> qrPng(String data, {double size = 720}) async {
+  const margin = 48.0;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawRect(
+      Rect.fromLTWH(0, 0, size + 2 * margin, size + 2 * margin),
+      Paint()..color = Colors.white,
+    )
+    ..translate(margin, margin);
+  QrPainter(
+    data: data,
+    version: QrVersions.auto,
+    eyeStyle: const QrEyeStyle(color: Colors.black),
+    dataModuleStyle: const QrDataModuleStyle(color: Colors.black),
+  ).paint(canvas, Size.square(size));
+  final side = (size + 2 * margin).round();
+  final image = await recorder.endRecording().toImage(side, side);
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+  image.dispose();
+  return bytes!.buffer.asUint8List();
 }
 
 /// A sign-in on the network's own page, before it opens.
@@ -1234,6 +1375,7 @@ class _BrowserStep extends StatelessWidget {
     this.onOpenExternal,
     this.externalBusy = false,
     this.onTryAnother,
+    this.onUseQr,
   });
 
   final ChatNetwork network;
@@ -1253,6 +1395,7 @@ class _BrowserStep extends StatelessWidget {
   final bool externalBusy;
 
   final VoidCallback? onTryAnother;
+  final VoidCallback? onUseQr;
 
   @override
   Widget build(BuildContext context) {
@@ -1290,6 +1433,10 @@ class _BrowserStep extends StatelessWidget {
             icon: const Icon(Icons.open_in_new_rounded, size: 18),
             label: Text(l10n.bridgeBrowserContinue(networkName)),
           ),
+        if (onUseQr != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          _UseQrButton(onPressed: onUseQr!),
+        ],
         if (onTryAnother != null) ...[
           const SizedBox(height: WeftSpace.sm),
           TextButton(
@@ -1419,6 +1566,7 @@ class _Failed extends StatefulWidget {
     this.details,
     this.onRetry,
     this.onTryAnother,
+    this.onUseQr,
     this.onUseAdminRoom,
   });
 
@@ -1429,6 +1577,7 @@ class _Failed extends StatefulWidget {
   final String? details;
   final VoidCallback? onRetry;
   final VoidCallback? onTryAnother;
+  final VoidCallback? onUseQr;
   final VoidCallback? onUseAdminRoom;
   final VoidCallback onClose;
 
@@ -1493,6 +1642,7 @@ class _FailedState extends State<_Failed> {
               onPressed: widget.onRetry,
               child: Text(context.l10n.settingsTryAgain),
             ),
+          if (widget.onUseQr != null) _UseQrButton(onPressed: widget.onUseQr!),
           if (widget.onTryAnother != null)
             TextButton(
               onPressed: widget.onTryAnother,
