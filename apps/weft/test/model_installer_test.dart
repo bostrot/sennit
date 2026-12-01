@@ -20,6 +20,11 @@ class _ScriptedTransport implements ModelDownloadTransport {
   final int chunks = 4;
   final bool fail;
   Completer<void>? hold;
+
+  /// Completes once every chunk before [hold] is on disk. Pumping the event
+  /// queue does not wait for real file writes, so a test that cancels
+  /// mid-download waits for this instead.
+  final held = Completer<void>();
   final requests = <({Uri url, bool wifiOnly})>[];
 
   @override
@@ -36,7 +41,10 @@ class _ScriptedTransport implements ModelDownloadTransport {
     requests.add((url: url, wifiOnly: requiresWiFi));
     await target.parent.create(recursive: true);
     for (var i = 1; i <= chunks; i++) {
-      if (i == chunks) await hold?.future;
+      if (i == chunks) {
+        if (!held.isCompleted) held.complete();
+        await hold?.future;
+      }
       if (shouldContinue != null && !await shouldContinue()) {
         throw const DownloadCancelled();
       }
@@ -105,7 +113,7 @@ void main() {
       final transport = _ScriptedTransport()..hold = Completer<void>();
       final (models, phases) = await installer(transport);
       final running = models.install(_spec);
-      await pumpEventQueue();
+      await transport.held.future;
       expect(models.stateOf(_spec).phase, ModelPhase.downloading);
 
       models.cancel(_spec);
