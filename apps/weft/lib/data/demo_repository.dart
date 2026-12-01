@@ -176,6 +176,8 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
     required String title,
     required DateTime start,
     DateTime? end,
+    bool cancelled = false,
+    String? bridgedText,
   }) async {}
 
   @override
@@ -433,11 +435,15 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   }) => send(chatId, '📅 $title', via: via);
 
   @override
+  Stream<CalendarInvite> watchCalendarInvites() => const Stream.empty();
+
+  @override
   Future<void> respondCalendarInvite(
     String roomId,
     String inviteEventId, {
     required CalendarReply reply,
     DateTime? proposedStart,
+    String? bridgedText,
   }) async {}
 
   @override

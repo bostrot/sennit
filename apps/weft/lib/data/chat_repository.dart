@@ -114,13 +114,19 @@ abstract class ChatRepository {
 
   /// Moves an already-sent proposal to a new time, as an `m.replace` edit so
   /// every other client — and every bridge — shows it the way they show any
-  /// edited message.
+  /// edited message. The uid stays, so a calendar entry made from it moves.
+  ///
+  /// [cancelled] calls it off the same way. [bridgedText] is the line people
+  /// and bridges read for a cancellation, in the sender's language; see
+  /// `kBridgedCancelledMark` for its shape.
   Future<void> editCalendarInvite(
     String roomId,
     String inviteEventId, {
     required String title,
     required DateTime start,
     DateTime? end,
+    bool cancelled = false,
+    String? bridgedText,
   }) async {}
 
   /// Where the other side has read up to: one entry **per reader**, naming the
@@ -186,12 +192,22 @@ abstract class ChatRepository {
   ({bool online, DateTime? lastActiveAt})? presenceFor(String chatId) => null;
 
   /// Answers [inviteEventId]'s calendar invitation.
+  ///
+  /// [bridgedText] is what an invitation that came in over a bridge gets back
+  /// as text — the only thing the bridge carries — in the replier's language;
+  /// see `kBridgedReplyMarks` for its shape. Null sends it in English.
   Future<void> respondCalendarInvite(
     String roomId,
     String inviteEventId, {
     required CalendarReply reply,
     DateTime? proposedStart,
+    String? bridgedText,
   });
+
+  /// Invitations as they arrive and change — sent, moved, called off — in
+  /// every conversation, for following them into the device calendar. Edits
+  /// come as the invitation they make, under the same uid.
+  Stream<CalendarInvite> watchCalendarInvites() => const Stream.empty();
 
   /// Starts an MSC3381 poll in the conversation.
   ///

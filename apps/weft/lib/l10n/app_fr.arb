@@ -2290,5 +2290,17 @@
   "deviceCalendarNone": "Ce téléphone n’a encore aucun calendrier. Ajoutez un compte dans les réglages du système ou dans DAVx5.",
   "deviceCalendarLoadFailed": "Les calendriers n’ont pas pu être lus.",
   "deviceCalendarUnsupported": "Le calendrier de l’appareil est disponible dans Sennit pour Android et iOS. Ici, ajoutez des calendriers partagés dans Intégrations, et Sennit crée des fichiers .ics pour votre app de calendrier.",
-  "deviceCalendarTargetSubtitle": "Les invitations que vous acceptez et les événements créés dans Sennit."
+  "deviceCalendarTargetSubtitle": "Les invitations que vous acceptez et les événements créés dans Sennit.",
+  "chatInviteBridgedAccepted": "Acceptée",
+  "chatInviteBridgedDeclined": "Refusée",
+  "chatInviteBridgedProposing": "Je propose plutôt {time}",
+  "chatInviteCancelled": "Annulé",
+  "chatInviteCancel": "Annuler",
+  "chatInviteCancelConfirmTitle": "Annuler cet événement ?",
+  "chatInviteCancelConfirmBody": "Tout le monde dans la discussion le verra comme annulé, et Sennit le retire des calendriers où il a été enregistré.",
+  "chatInviteCancelKeep": "Le garder",
+  "chatInviteInCalendar": "Dans votre calendrier",
+  "chatInviteSavedIn": "Enregistré dans {calendar}",
+  "chatInviteSaved": "Enregistré dans votre calendrier",
+  "chatInviteNoCalendar": "Aucun calendrier n’accepte de nouveaux événements. Choisissez-en un dans Réglages, Calendrier de l’appareil."
 }

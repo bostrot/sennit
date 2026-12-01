@@ -587,6 +587,115 @@ void main() {
       expect(parsed.end, isNull);
     });
 
+    test('a native cancellation is carried on the card', () {
+      final message = map({
+        'msgtype': 'm.text',
+        'body': '🚫 Cancelled: 📅 Dinner',
+        kCalendarInviteKey: {
+          'uid': 'weft-1@weft.bostrot.com',
+          'title': 'Dinner',
+          'start': '2026-08-21T17:30:00.000Z',
+          'cancelled': true,
+        },
+      })!;
+      expect(message.calendarInvite!.cancelled, isTrue);
+    });
+
+    test('reply lines parse in any language, by their emoji', () {
+      final start = DateTime.utc(2026, 8, 21, 17, 30).toLocal();
+      final line = bridgedCalendarInviteLine('Dinner', start);
+      for (final (text, reply) in [
+        ('✅ Accepted: $line', CalendarReply.accepted),
+        ('✅ 已接受: $line', CalendarReply.accepted),
+        ('❌ Abgesagt: $line', CalendarReply.declined),
+        (
+          '🔄 Proposing 22.8.2026, 18:00 instead: $line',
+          CalendarReply.reschedule,
+        ),
+        // What older Wefts send: the v1 line.
+        ('✅ Accepted: 📅 Dinner — 21.8.2026, 19:30', CalendarReply.accepted),
+      ]) {
+        final parsed = parseBridgedCalendarReply(text);
+        expect(parsed, isNotNull, reason: text);
+        expect(parsed!.reply, reply, reason: text);
+        expect(parsed.invite.title, 'Dinner', reason: text);
+      }
+      expect(
+        parseBridgedCalendarReply(
+          '🔄 Proposing 22.8.2026, 18:00 instead: $line',
+        )!.proposedStart,
+        DateTime(2026, 8, 22, 18),
+      );
+      // Not replies: no colon before the line, an unknown emoji, plain text.
+      expect(parseBridgedCalendarReply('✅ $line'), isNull);
+      expect(parseBridgedCalendarReply('🎉 Yay: $line'), isNull);
+      expect(parseBridgedCalendarReply('sounds good'), isNull);
+    });
+
+    test('the follower reads invitations, edits and cancellations', () {
+      sdk.Event event(Map<String, Object?> content, {String id = r'$e:x'}) =>
+          sdk.Event(
+            type: sdk.EventTypes.Message,
+            content: content,
+            eventId: id,
+            senderId: '@sam:example.org',
+            originServerTs: DateTime(2026, 8, 17, 9, 30),
+            room: room,
+          );
+      final block = {
+        'uid': 'weft-1@weft.bostrot.com',
+        'title': 'Dinner',
+        'start': '2026-08-21T17:30:00.000Z',
+      };
+
+      final sent = calendarInviteUpdateFrom(
+        event({'msgtype': 'm.text', 'body': 'x', kCalendarInviteKey: block}),
+      )!;
+      expect(sent.uid, 'weft-1@weft.bostrot.com');
+
+      final moved = calendarInviteUpdateFrom(
+        event({
+          'msgtype': 'm.text',
+          'body': '* x',
+          kCalendarInviteKey: {...block, 'start': '2026-08-22T17:30:00.000Z'},
+          'm.new_content': {
+            'msgtype': 'm.text',
+            'body': 'x',
+            kCalendarInviteKey: {
+              ...block,
+              'start': '2026-08-22T17:30:00.000Z',
+              'cancelled': true,
+            },
+          },
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$orig:x'},
+        }),
+      )!;
+      expect(moved.uid, 'weft-1@weft.bostrot.com');
+      expect(moved.start, DateTime.utc(2026, 8, 22, 17, 30).toLocal());
+      expect(moved.cancelled, isTrue);
+
+      // A bridged line edited by the far side: the uid is the original's.
+      final line = bridgedCalendarInviteLine(
+        'Dinner',
+        DateTime.utc(2026, 8, 23, 17).toLocal(),
+      );
+      final bridged = calendarInviteUpdateFrom(
+        event({
+          'msgtype': 'm.text',
+          'body': '* $line',
+          'm.new_content': {'msgtype': 'm.text', 'body': line},
+          'm.relates_to': {'rel_type': 'm.replace', 'event_id': r'$orig:x'},
+        }),
+      )!;
+      expect(bridged.uid, r'bridged-$orig:x');
+      expect(bridged.start, DateTime.utc(2026, 8, 23, 17).toLocal());
+
+      expect(
+        calendarInviteUpdateFrom(event({'msgtype': 'm.text', 'body': 'hi'})),
+        isNull,
+      );
+    });
+
     test('an ordinary message mentioning a calendar emoji stays text', () {
       final message = map({
         'msgtype': 'm.text',
@@ -1656,6 +1765,81 @@ void main() {
         resolveSender: resolveSender,
       )!;
     }
+
+    test('answers that came back over a bridge show on the card', () async {
+      final start = DateTime.utc(2026, 8, 22, 17, 30).toLocal();
+      final line = bridgedCalendarInviteLine('Dinner', start);
+      final invite = message(
+        body: line,
+        senderId: '@whatsapp_anna:example.org',
+      );
+      final proposed = DateTime.utc(2026, 8, 23, 16).toLocal();
+      final answers = [
+        // An old answer, superseded by the same person's newer one.
+        message(
+          eventId: r'$a1:example.org',
+          senderId: '@whatsapp_ben:example.org',
+          body: '❌ Declined: $line',
+          at: DateTime(2026, 8, 17, 10),
+        ),
+        message(
+          eventId: r'$a2:example.org',
+          senderId: '@whatsapp_ben:example.org',
+          body: '✅ Zugesagt: $line',
+          at: DateTime(2026, 8, 17, 11),
+        ),
+        message(
+          eventId: r'$a3:example.org',
+          senderId: '@whatsapp_cleo:example.org',
+          body: '🔄 أقترح ${bridgedCalendarTime(proposed)} بدلًا من ذلك: $line',
+          at: DateTime(2026, 8, 17, 12),
+        ),
+        // About another invitation: not an answer to this one.
+        message(
+          eventId: r'$a4:example.org',
+          senderId: '@whatsapp_dan:example.org',
+          body: '✅ Accepted: ${bridgedCalendarInviteLine('Lunch', start)}',
+          at: DateTime(2026, 8, 17, 12),
+        ),
+      ];
+
+      final mapped = await mapWith(invite, answers);
+      final responses = {
+        for (final r in mapped.calendarInvite!.responses) r.senderId: r,
+      };
+      expect(responses.keys, {
+        '@whatsapp_ben:example.org',
+        '@whatsapp_cleo:example.org',
+      });
+      expect(
+        responses['@whatsapp_ben:example.org']!.reply,
+        CalendarReply.accepted,
+      );
+      final cleo = responses['@whatsapp_cleo:example.org']!;
+      expect(cleo.reply, CalendarReply.reschedule);
+      expect(cleo.proposedStart, proposed);
+    });
+
+    test(
+      'a cancelled bridged invitation is still the same invitation',
+      () async {
+        final start = DateTime.utc(2026, 8, 22, 17, 30).toLocal();
+        final line = bridgedCalendarInviteLine('Dinner', start);
+        final invite = message(
+          body: line,
+          senderId: '@whatsapp_anna:example.org',
+        );
+        final cancelled = replacement(
+          eventId: r'$edit:example.org',
+          body: '🚫 Abgesagt: $line',
+          at: DateTime(2026, 8, 17, 10),
+          senderId: '@whatsapp_anna:example.org',
+        );
+        final mapped = await mapWith(invite, [cancelled]);
+        expect(mapped.calendarInvite!.cancelled, isTrue);
+        expect(mapped.calendarInvite!.uid, r'bridged-$original:example.org');
+      },
+    );
 
     test('a proposed new time reads on the local clock', () async {
       final start = DateTime(2026, 8, 22, 0, 48);

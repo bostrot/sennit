@@ -2290,5 +2290,17 @@
   "deviceCalendarNone": "Todavía no hay calendarios en este móvil. Añade una cuenta en los ajustes del sistema o en DAVx5.",
   "deviceCalendarLoadFailed": "No se han podido leer los calendarios.",
   "deviceCalendarUnsupported": "El calendario del móvil está disponible en Sennit para Android e iOS. Aquí, añade calendarios compartidos en Integraciones y Sennit crea archivos .ics para tu app de calendario.",
-  "deviceCalendarTargetSubtitle": "Las invitaciones que aceptas y los eventos que creas en Sennit."
+  "deviceCalendarTargetSubtitle": "Las invitaciones que aceptas y los eventos que creas en Sennit.",
+  "chatInviteBridgedAccepted": "Aceptada",
+  "chatInviteBridgedDeclined": "Rechazada",
+  "chatInviteBridgedProposing": "Propongo {time} en su lugar",
+  "chatInviteCancelled": "Cancelado",
+  "chatInviteCancel": "Cancelar evento",
+  "chatInviteCancelConfirmTitle": "¿Cancelar este evento?",
+  "chatInviteCancelConfirmBody": "Todos en el chat lo verán como cancelado y Sennit lo quitará de los calendarios donde se guardó.",
+  "chatInviteCancelKeep": "Mantener",
+  "chatInviteInCalendar": "En tu calendario",
+  "chatInviteSavedIn": "Guardado en {calendar}",
+  "chatInviteSaved": "Guardado en tu calendario",
+  "chatInviteNoCalendar": "Ningún calendario acepta eventos nuevos. Elige uno en Ajustes, Calendario del móvil."
 }
