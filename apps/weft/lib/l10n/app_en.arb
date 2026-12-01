@@ -8066,6 +8066,17 @@
     "description": "Shown in place of an inbox row's preview while somebody in that conversation is writing. The app appends an ellipsis to the visible form. Lower case; keep under ~14 chars.",
     "maxLength": 28
   },
+  "avatarOnNetwork": "on {network}",
+  "@avatarOnNetwork": {
+    "description": "Screen-reader-only clause after a person's name on their profile picture, saying the one messenger they are reached on. Lower case, no full stop: one clause in a comma-joined sentence (\"Anna, on Signal, online\"). It says where the person is, not which way a message travelled.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Signal"
+      }
+    }
+  },
   "chatTileOnline": "online",
   "@chatTileOnline": {
     "description": "Screen-reader-only clause in an inbox row's sentence saying the contact is reachable right now. Lower case, no full stop."

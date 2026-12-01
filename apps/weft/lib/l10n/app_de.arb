@@ -1388,6 +1388,7 @@
   "chatTilePinned": "angeheftet",
   "chatTileMuted": "stumm",
   "chatTileTyping": "schreibt",
+  "avatarOnNetwork": "auf {network}",
   "chatTileOnline": "online",
   "chatTileMergedAcross": "{count, plural, other{über {count} Netzwerke zusammengeführt: {networks}}}",
   "chatTileUnread": "{count, plural, =1{1 ungelesen} other{{count} ungelesen}}",

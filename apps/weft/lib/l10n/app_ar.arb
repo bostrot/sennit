@@ -1388,6 +1388,7 @@
   "chatTilePinned": "مثبّتة",
   "chatTileMuted": "مكتومة",
   "chatTileTyping": "يكتب",
+  "avatarOnNetwork": "على {network}",
   "chatTileOnline": "متصل",
   "chatTileMergedAcross": "{count, plural, other{مدمجة عبر {count} شبكات: {networks}}}",
   "chatTileUnread": "{count, plural, =1{واحدة غير مقروءة} other{{count} غير مقروءة}}",
