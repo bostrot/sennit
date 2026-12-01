@@ -7,10 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/stores.dart';
 import 'package:weft/features/notifications/push_explanation_screen.dart';
 import 'package:weft/services/notifications/background_push.dart';
 import 'package:weft/services/notifications/push_registration.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart';
 
 void main() {
   group('which gateway', () {
@@ -64,6 +66,57 @@ void main() {
       expect(gatewayForMode(PushGatewayMode.custom, ''), isNull);
       expect(gatewayForMode(PushGatewayMode.off, 'https://a.example'), isNull);
       expect(gatewayForMode(null, 'https://a.example'), isNull);
+    });
+  });
+
+  group('retired gateway', () {
+    const retired = 'https://push.aachen.dev/_matrix/push/v1/notify';
+
+    test('a URL on push.aachen.dev reads as Sennit\'s gateway', () {
+      for (final stored in [null, 'custom', 'sennit']) {
+        final mode = effectivePushMode(
+          stored: stored,
+          customUrl: retired,
+          offerSennit: false,
+        );
+        expect(mode, PushGatewayMode.sennit);
+        expect(gatewayForMode(mode, retired), Uri.parse(kSennitPushGateway));
+      }
+    });
+
+    test('off stays off', () {
+      expect(
+        effectivePushMode(stored: 'off', customUrl: retired, offerSennit: true),
+        PushGatewayMode.off,
+      );
+    });
+
+    test('the stored URL moves to Sennit\'s gateway', () {
+      final settings = WeftStores.inMemory().settings
+        ..setString(WeftSettings.notifyPushGateway, ' $retired ')
+        ..setString(WeftSettings.notifyPushMode, 'custom');
+
+      expect(migrateRetiredPushGateway(settings), isTrue);
+      expect(settings.getString(WeftSettings.notifyPushGateway), isNull);
+      expect(settings.getString(WeftSettings.notifyPushMode), 'sennit');
+      expect(migrateRetiredPushGateway(settings), isFalse);
+    });
+
+    test('other URLs and off are left alone', () {
+      final settings = WeftStores.inMemory().settings
+        ..setString(
+          WeftSettings.notifyPushGateway,
+          'https://sygnal.example.org/_matrix/push/v1/notify',
+        )
+        ..setString(WeftSettings.notifyPushMode, 'custom');
+      expect(migrateRetiredPushGateway(settings), isFalse);
+      expect(settings.getString(WeftSettings.notifyPushMode), 'custom');
+
+      final off = WeftStores.inMemory().settings
+        ..setString(WeftSettings.notifyPushGateway, retired)
+        ..setString(WeftSettings.notifyPushMode, 'off');
+      expect(migrateRetiredPushGateway(off), isTrue);
+      expect(off.getString(WeftSettings.notifyPushMode), 'off');
     });
   });
 
