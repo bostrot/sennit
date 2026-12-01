@@ -13,6 +13,7 @@ import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/auto_reply_providers.dart';
 import 'app/billing_providers.dart';
+import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
 import 'app/l10n_labels.dart';
@@ -775,6 +776,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           // One memory per direct chat, and temporary facts gone when their
           // day has passed — on the device, whatever learning is set to.
           ref.read(memoryHousekeeperProvider)?.start();
+          // Invitations saved to the device calendar move and go with the
+          // chat: a reschedule or a cancellation updates that same event.
+          ref.read(inviteCalendarFollowerProvider)?.start();
           // Held, not read once: a listener is what makes the backfill rebuild
           // — and so start — the moment a model or an endpoint is switched on,
           // rather than the next time something happens to ask for it.

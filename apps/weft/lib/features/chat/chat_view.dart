@@ -16,7 +16,14 @@ import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
-import 'package:weft_matrix/weft_matrix.dart' show RoomTrust, Sticker;
+import 'package:weft_matrix/weft_matrix.dart'
+    show
+        RoomTrust,
+        Sticker,
+        bridgedCalendarInviteLine,
+        bridgedCalendarTime,
+        kBridgedCancelledMark,
+        kBridgedReplyMarks;
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_search/weft_search.dart';
@@ -33,6 +40,7 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
 import '../../app/person_memory_providers.dart';
+import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/review_providers.dart';
@@ -84,6 +92,7 @@ import '../stickers/sticker_picker.dart';
 import '../stickers/sticker_providers.dart';
 import '../stickers/stickers_screen.dart' show showRoomStickerPacksSheet;
 import '../../services/agenda/device_calendar.dart';
+import '../../services/agenda/invite_calendar.dart';
 import 'agenda_chip.dart';
 import 'ai_reply_button.dart';
 import 'attachment_bubble.dart';
@@ -2356,7 +2365,41 @@ class _ChatViewState extends ConsumerState<ChatView> {
   Future<void> _addInviteToCalendar(WeftMessage message) async {
     final invite = message.calendarInvite;
     if (invite == null) return;
-    final failed = context.l10n.chatCalendarOpenFailed;
+    await _saveInvite(invite);
+  }
+
+  bool _inviteSaved(CalendarInvite? invite) =>
+      invite != null &&
+      (ref.read(inviteCalendarProvider)?.isSaved(invite.uid) ?? false);
+
+  /// The line a bridged answer quotes: the invitation as it stands now.
+  static String _bridgedLine(CalendarInvite invite) =>
+      bridgedCalendarInviteLine(invite.title, invite.start, end: invite.end);
+
+  /// Saves [invite] as a device event that follows it, or — where Sennit may
+  /// not write the calendar itself — opens the system editor prefilled, as
+  /// before there was a device calendar to write.
+  Future<void> _saveInvite(CalendarInvite invite) async {
+    final l10n = context.l10n;
+    try {
+      final result = await ref.read(inviteCalendarProvider)?.save(invite);
+      switch (result?.outcome) {
+        case InviteSaveOutcome.created || InviteSaveOutcome.updated:
+          final name = result!.calendarName;
+          _showMessage(
+            name == null ? l10n.chatInviteSaved : l10n.chatInviteSavedIn(name),
+          );
+          if (mounted) setState(() {});
+          return;
+        case InviteSaveOutcome.noCalendar:
+          _showMessage(l10n.chatInviteNoCalendar);
+          return;
+        case InviteSaveOutcome.noAccess || null:
+          break;
+      }
+    } on Object catch (error) {
+      debugPrint('weft: invitation not saved to the calendar: $error');
+    }
     try {
       await addToDeviceCalendar(
         title: invite.title,
@@ -2366,8 +2409,66 @@ class _ChatViewState extends ConsumerState<ChatView> {
       );
     } on Object catch (error) {
       debugPrint('weft: add to calendar failed: $error');
-      _showMessage(failed);
+      _showMessage(l10n.chatCalendarOpenFailed);
     }
+  }
+
+  /// Calls off an invitation the user sent: an edit everyone sees, and the
+  /// event it became in their own calendar taken out.
+  Future<void> _cancelInvite(WeftMessage message) async {
+    final invite = message.calendarInvite;
+    if (invite == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.chatInviteCancelConfirmTitle),
+        content: Text(context.l10n.chatInviteCancelConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.chatInviteCancelKeep),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.chatInviteCancel),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final text =
+        '$kBridgedCancelledMark ${context.l10n.chatInviteCancelled}: '
+        '${_bridgedLine(invite)}';
+    final sent = await _run(
+      () => ref
+          .read(chatRepositoryProvider)
+          .editCalendarInvite(
+            message.roomId,
+            message.eventId,
+            title: invite.title,
+            start: invite.start,
+            end: invite.end,
+            cancelled: true,
+            bridgedText: text,
+          ),
+    );
+    if (!sent) return;
+    try {
+      await ref
+          .read(inviteCalendarProvider)
+          ?.follow(
+            CalendarInvite(
+              uid: invite.uid,
+              title: invite.title,
+              start: invite.start,
+              end: invite.end,
+              cancelled: true,
+            ),
+          );
+    } on Object catch (error) {
+      debugPrint('weft: cancelled invitation stays in the calendar: $error');
+    }
+    if (mounted) setState(() {});
   }
 
   /// Moves a calendar proposal the user already sent. The room sees an edit;
@@ -3056,6 +3157,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                               message.calendarInvite == null
                                               ? null
                                               : () => _editInvite(message),
+                                          onCancelInvite:
+                                              message.calendarInvite == null
+                                              ? null
+                                              : () => _cancelInvite(message),
+                                          inviteSaved: _inviteSaved(
+                                            message.calendarInvite,
+                                          ),
                                           onVote:
                                               message.kind == MessageKind.poll
                                               ? (answers) => _run(
@@ -3982,28 +4090,51 @@ class _ChatViewState extends ConsumerState<ChatView> {
     CalendarReply reply,
     DateTime? proposedStart,
   ) async {
-    // The sender adopting a proposed time is not an *answer* — it is the next
-    // version of the invitation, sent at that time.
+    final invite = message.calendarInvite!;
+    // The sender adopting a proposed time is not an *answer* — it is the
+    // invitation moved, sent as an edit so its uid stays and every calendar
+    // entry made from it moves along.
     if (message.isOwn && proposedStart != null) {
-      final invite = message.calendarInvite!;
-      final chat = ref
-          .read(chatsProvider)
-          .value
-          ?.where((c) => c.id == _chatId)
-          .firstOrNull;
+      final end = invite.end;
       await _run(
         () => ref
             .read(chatRepositoryProvider)
-            .sendCalendarInvite(
-              _chatId,
+            .editCalendarInvite(
+              message.roomId,
+              message.eventId,
               title: invite.title,
               start: proposedStart,
-              via: chat?.sendNetwork,
+              end: end == null
+                  ? null
+                  : proposedStart.add(end.difference(invite.start)),
             ),
       );
       return;
     }
-    await _run(
+
+    // An invitation from across a bridge gets its answer back as text, in
+    // the replier's language; the emoji and the quoted line are what a
+    // Sennit on the other side reads.
+    final l10n = context.l10n;
+    String? bridgedText;
+    if (invite.uid.startsWith('bridged-')) {
+      final mark = kBridgedReplyMarks.entries
+          .firstWhere((entry) => entry.value == reply)
+          .key;
+      final word = switch (reply) {
+        CalendarReply.accepted => l10n.chatInviteBridgedAccepted,
+        CalendarReply.declined => l10n.chatInviteBridgedDeclined,
+        CalendarReply.reschedule =>
+          proposedStart == null
+              ? l10n.chatInviteAnotherTime
+              : l10n.chatInviteBridgedProposing(
+                  bridgedCalendarTime(proposedStart),
+                ),
+      };
+      bridgedText = '$mark $word: ${_bridgedLine(invite)}';
+    }
+
+    final sent = await _run(
       () => ref
           .read(chatRepositoryProvider)
           .respondCalendarInvite(
@@ -4011,21 +4142,24 @@ class _ChatViewState extends ConsumerState<ChatView> {
             message.eventId,
             reply: reply,
             proposedStart: proposedStart,
+            bridgedText: bridgedText,
           ),
     );
-    if (reply == CalendarReply.accepted && message.calendarInvite != null) {
+    if (!sent) return;
+    switch (reply) {
       // Accepting means it goes in the calendar — that is what accept *is*.
-      final invite = message.calendarInvite!;
-      try {
-        await addToDeviceCalendar(
-          title: invite.title,
-          start: invite.start,
-          end: invite.end,
-          uid: invite.uid,
-        );
-      } on Object catch (error) {
-        debugPrint('weft: calendar add failed: $error');
-      }
+      case CalendarReply.accepted:
+        await _saveInvite(invite);
+      // Declining after accepting takes it out again.
+      case CalendarReply.declined:
+        try {
+          await ref.read(inviteCalendarProvider)?.remove(invite);
+        } on Object catch (error) {
+          debugPrint('weft: declined invitation stays in calendar: $error');
+        }
+        if (mounted) setState(() {});
+      case CalendarReply.reschedule:
+        break;
     }
   }
 
@@ -5366,6 +5500,8 @@ class _MessageBubble extends StatelessWidget {
     this.onRespondInvite,
     this.onAddInviteToCalendar,
     this.onEditInvite,
+    this.onCancelInvite,
+    this.inviteSaved = false,
     this.content,
     this.highlighted = false,
     this.transcribing = false,
@@ -5424,6 +5560,13 @@ class _MessageBubble extends StatelessWidget {
 
   /// Sender only: re-times this message's invitation.
   final VoidCallback? onEditInvite;
+
+  /// Sender only: calls this message's invitation off.
+  final VoidCallback? onCancelInvite;
+
+  /// Whether this message's invitation was saved to the device calendar,
+  /// which then follows it.
+  final bool inviteSaved;
 
   /// Whether to print the sender's name above the content — group chats,
   /// where "who wrote this" is not answered by which side it sits on.
@@ -5991,6 +6134,8 @@ class _MessageBubble extends StatelessWidget {
                                 onRespond: onRespondInvite,
                                 onAddToCalendar: onAddInviteToCalendar,
                                 onEditTime: own ? onEditInvite : null,
+                                onCancel: own ? onCancelInvite : null,
+                                saved: inviteSaved,
                               )
                             else if (message.kind == MessageKind.poll &&
                                 message.poll != null)
@@ -7396,10 +7541,10 @@ class _LocationContent extends StatelessWidget {
 
 /// A proposed calendar entry, with the negotiation the sender asked for.
 ///
-/// The receiving side can accept — which also opens their device calendar,
-/// because that is what accepting *means* — decline, or propose another time.
-/// The sender watches the answers arrive, and a proposed new time comes with
-/// a one-tap "invite again at that time".
+/// The receiving side can accept — which also saves it to their device
+/// calendar, because that is what accepting *means* — decline, or propose
+/// another time. The sender watches the answers arrive, adopts a proposed time
+/// with one tap (an edit, so the saved events move along), or calls it off.
 class _CalendarInviteContent extends StatelessWidget {
   const _CalendarInviteContent({
     required this.message,
@@ -7407,11 +7552,19 @@ class _CalendarInviteContent extends StatelessWidget {
     this.onRespond,
     this.onAddToCalendar,
     this.onEditTime,
+    this.onCancel,
+    this.saved = false,
   });
 
   final WeftMessage message;
   final bool own;
   final void Function(CalendarReply reply, DateTime? proposedStart)? onRespond;
+
+  /// Sender only: calls the proposal off, sent as an edit.
+  final VoidCallback? onCancel;
+
+  /// Whether it was saved to the device calendar, which then follows it.
+  final bool saved;
 
   /// Puts the proposal into the device calendar. On every card: the sender
   /// wants their own proposal in their calendar too.
@@ -7426,6 +7579,9 @@ class _CalendarInviteContent extends StatelessWidget {
     final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
     final invite = message.calendarInvite!;
     final when = DateFormat.yMMMEd().add_Hm().format(invite.start);
+    // A cancelled invitation keeps its card, struck through, and loses its
+    // verbs: there is nothing left to answer or move.
+    final live = !invite.cancelled;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -7438,6 +7594,8 @@ class _CalendarInviteContent extends StatelessWidget {
             context.l10n.chatCalendarInvitation,
             invite.title,
             when,
+            if (!live) context.l10n.chatInviteCancelled,
+            if (live && saved) context.l10n.chatInviteInCalendar,
           ]),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -7454,14 +7612,26 @@ class _CalendarInviteContent extends StatelessWidget {
                       style: context.text.bodyMedium?.copyWith(
                         color: onBubble,
                         fontWeight: FontWeight.w700,
+                        decoration: live ? null : TextDecoration.lineThrough,
                       ),
                     ),
                     Text(
                       when,
                       style: context.text.labelSmall?.copyWith(
                         color: palette.mutedOnBubble(own),
+                        decoration: live ? null : TextDecoration.lineThrough,
                       ),
                     ),
+                    if (!live || saved)
+                      Text(
+                        live
+                            ? context.l10n.chatInviteInCalendar
+                            : context.l10n.chatInviteCancelled,
+                        style: context.text.labelSmall?.copyWith(
+                          color: onBubble,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -7489,7 +7659,7 @@ class _CalendarInviteContent extends StatelessWidget {
               ),
             }, style: context.text.labelSmall?.copyWith(color: onBubble)),
           ),
-        if (onRespond != null && !own) ...[
+        if (live && onRespond != null && !own) ...[
           const SizedBox(height: WeftSpace.sm),
           Wrap(
             spacing: WeftSpace.sm,
@@ -7519,7 +7689,11 @@ class _CalendarInviteContent extends StatelessWidget {
         ],
         // The sender's own card used to be inert — nothing happened on tap,
         // which read as broken. Its verbs: into my calendar, or move it.
-        if (own && (onAddToCalendar != null || onEditTime != null)) ...[
+        if (live &&
+            own &&
+            (onAddToCalendar != null ||
+                onEditTime != null ||
+                onCancel != null)) ...[
           const SizedBox(height: WeftSpace.sm),
           Wrap(
             spacing: WeftSpace.sm,
@@ -7543,11 +7717,21 @@ class _CalendarInviteContent extends StatelessWidget {
                   icon: const Icon(Icons.edit_calendar_rounded, size: 16),
                   label: Text(context.l10n.chatInviteChangeTime),
                 ),
+              if (onCancel != null)
+                OutlinedButton.icon(
+                  onPressed: onCancel,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: onBubble,
+                    side: BorderSide(color: onBubble.withValues(alpha: 0.55)),
+                  ),
+                  icon: const Icon(Icons.event_busy_rounded, size: 16),
+                  label: Text(context.l10n.chatInviteCancel),
+                ),
             ],
           ),
         ],
         // The sender's shortcut: someone proposed a time, make it the plan.
-        if (onRespond != null && own)
+        if (live && onRespond != null && own)
           for (final response in invite.responses)
             if (response.reply == CalendarReply.reschedule &&
                 response.proposedStart != null)

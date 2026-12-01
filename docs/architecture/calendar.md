@@ -53,6 +53,33 @@ no CalDAV and installs no sync adapter.
   so the link survives a reinstall and an answer or a reschedule finds the
   same event again.
 
+## Invitations as events
+
+`InviteCalendar` (`services/agenda/invite_calendar.dart`) turns an accepted
+invitation into a device event and keeps it in step:
+
+- **Accept** saves it in the chosen calendar under the invitation's uid —
+  remembered in `calendar.invite_links` and written into the event's URL, so
+  either one finds it again. Accepting twice updates, never duplicates.
+  Without write access the system editor opens prefilled, as before.
+- **Reschedule.** The sender's edit (a new time, or adopting a proposed one)
+  keeps the uid. `InviteCalendarFollower` listens to
+  `ChatRepository.watchCalendarInvites()` — originals and edits, native
+  blocks and bridged lines alike — and moves the saved event.
+- **Cancel** is an edit with `cancelled: true`; over a bridge the line is led
+  by `🚫 <word>: `. The saved event is removed and the card is struck through.
+- **Decline** after accepting removes it.
+- Only events Sennit saved are touched: an invitation never accepted does not
+  appear because someone moved it, and an event deleted by hand stays
+  deleted.
+
+Attendee status shows on the card, one line per person. Matrix answers are
+`com.bostrot.weft.calendar.response` references. Answers from across a
+bridge come back as text — `✅ <word>: 📅 …`, `❌ …`, `🔄 <word with the
+proposed time>: 📅 …` — in the replier's language; the mapping reads the
+emoji and the quoted line, never the word, and folds the newest answer per
+person onto the bridged invitation.
+
 ## Privacy
 
 The AI is told *when* the user is busy, never *what*: `BusyBlock` has no

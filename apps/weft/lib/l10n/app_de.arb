@@ -2290,5 +2290,17 @@
   "deviceCalendarNone": "Auf diesem Telefon gibt es noch keine Kalender. Füge ein Konto in den Systemeinstellungen oder in DAVx5 hinzu.",
   "deviceCalendarLoadFailed": "Die Kalender konnten nicht gelesen werden.",
   "deviceCalendarUnsupported": "Der Gerätekalender ist in Sennit für Android und iOS verfügbar. Hier fügst du geteilte Kalender unter Integrationen hinzu, und Sennit erstellt .ics-Dateien für deine Kalender-App.",
-  "deviceCalendarTargetSubtitle": "Einladungen, die du annimmst, und Termine, die du in Sennit anlegst."
+  "deviceCalendarTargetSubtitle": "Einladungen, die du annimmst, und Termine, die du in Sennit anlegst.",
+  "chatInviteBridgedAccepted": "Zugesagt",
+  "chatInviteBridgedDeclined": "Abgesagt",
+  "chatInviteBridgedProposing": "Vorschlag stattdessen {time}",
+  "chatInviteCancelled": "Abgesagt",
+  "chatInviteCancel": "Termin absagen",
+  "chatInviteCancelConfirmTitle": "Diesen Termin absagen?",
+  "chatInviteCancelConfirmBody": "Alle im Chat sehen ihn als abgesagt, und Sennit nimmt ihn aus den Kalendern, in denen er gespeichert wurde.",
+  "chatInviteCancelKeep": "Behalten",
+  "chatInviteInCalendar": "In deinem Kalender",
+  "chatInviteSavedIn": "In {calendar} gespeichert",
+  "chatInviteSaved": "In deinem Kalender gespeichert",
+  "chatInviteNoCalendar": "Kein Kalender nimmt neue Termine an. Wähle einen unter Einstellungen, Gerätekalender."
 }

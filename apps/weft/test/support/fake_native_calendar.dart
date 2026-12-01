@@ -35,6 +35,9 @@ class FakeNativeCalendar implements NativeCalendar {
 
   CalendarAccess accessNow;
 
+  /// Where an event goes when no calendar is named.
+  String defaultCalendarId = 'home';
+
   /// What a request turns [accessNow] into.
   CalendarAccess grantOnRequest;
   int requests = 0;
@@ -89,10 +92,10 @@ class FakeNativeCalendar implements NativeCalendar {
   }
 
   @override
-  Future<String> create(String calendarId, DeviceEventDraft draft) async {
+  Future<String> create(String? calendarId, DeviceEventDraft draft) async {
     if (!accessNow.canWrite) throw StateError('no write access');
     final id = 'e${_nextId++}';
-    stored.add(_from(id, calendarId, draft));
+    stored.add(_from(id, calendarId ?? defaultCalendarId, draft));
     return id;
   }
 

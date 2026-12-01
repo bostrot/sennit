@@ -347,6 +347,8 @@ class RemoteChatHost {
           title: s(p, 'title'),
           start: time(p, 'start')!,
           end: time(p, 'end'),
+          cancelled: p['cancelled'] == true,
+          bridgedText: p['text'] as String?,
         ),
       ),
       RemoteMethods.respondCalendarInvite: act(
@@ -355,6 +357,7 @@ class RemoteChatHost {
           s(p, 'event'),
           reply: CalendarReply.values.byName(s(p, 'reply')),
           proposedStart: time(p, 'proposed'),
+          bridgedText: p['text'] as String?,
         ),
       ),
       RemoteMethods.createPoll: act(
