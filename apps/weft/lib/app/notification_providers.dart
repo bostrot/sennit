@@ -28,6 +28,7 @@ import 'providers.dart';
 import 'snapshot_providers.dart';
 import 'session_providers.dart';
 import 'billing_providers.dart';
+import 'llm_settings.dart' show llmApiKeyOf;
 import 'stores.dart';
 import 'calendar_providers.dart';
 
@@ -306,7 +307,7 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
   // AI answer chips on message notifications.
   service.suggestReplies = notificationReplySuggester(
     settings: () => ref.read(storesProvider).settings,
-    apiKey: () => ref.read(storesProvider).llmApiKey,
+    apiKey: () => llmApiKeyOf(ref.read(storesProvider)),
     proUnlocked: () => proUnlockedNow(ref, ProFeature.aiReplies),
     serviceChatIds: () => repository.serviceChatIds,
     // The same calendar section, under the same gate, as the auto-reply —

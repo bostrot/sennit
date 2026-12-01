@@ -479,7 +479,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             tile(
               icon: Icons.workspace_premium_outlined,
               title: l10n.proTitle,
-              subtitle: pro.owned()
+              subtitle: pro.owned() || pro.subscribed()
                   ? l10n.proSettingsSubtitleOwned
                   : l10n.proSettingsSubtitle,
               onTap: () => pushProScreen(context),

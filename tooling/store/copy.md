@@ -35,7 +35,12 @@ When changing the English, change every language in the same pull request,
 as with the app's own strings. Write each one natively rather than word for
 word, with the terms the app's catalogue uses (bridges, merged chats,
 disappearing messages), and keep it true: the AI features, semantic search,
-transcription, MCP server and integrations are Sennit Pro.
+transcription, MCP server and integrations are Sennit Pro. Pro is a one-time
+purchase for the app's features and includes no AI model — the user brings
+their own or runs one on the device. Sennit AI, the optional monthly
+or yearly subscription with a model processed on servers in the EU, is a
+separate product with its own paragraph: no prompts or replies are stored or
+logged, only usage counts. Never name the AI hosting provider.
 
 ## Screenshots
 

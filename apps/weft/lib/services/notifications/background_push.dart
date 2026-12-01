@@ -16,7 +16,9 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
-import '../../app/billing_providers.dart' show kProOwnershipSetting;
+import '../../app/billing_providers.dart'
+    show kProOwnershipSetting, kSennitAiSubscriptionSetting;
+import '../../app/llm_settings.dart' show llmApiKeyOf;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 
@@ -260,7 +262,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     // live in the UI engine's providers.
     service.suggestReplies = notificationReplySuggester(
       settings: () => stores.settings,
-      apiKey: () => stores.llmApiKey,
+      apiKey: () => llmApiKeyOf(stores),
       proUnlocked: () => ProStatus(
         edition: SennitEdition.current,
         storeBillingPlatform:
@@ -268,6 +270,9 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
             defaultTargetPlatform == TargetPlatform.iOS,
         ownership: ProOwnership.fromJson(
           stores.settings.getJson(kProOwnershipSetting),
+        ),
+        aiSubscription: ProOwnership.fromJson(
+          stores.settings.getJson(kSennitAiSubscriptionSetting),
         ),
       ).unlocks(ProFeature.aiReplies),
       serviceChatIds: () => repository.serviceChatIds,

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:weft/app/llm_settings.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/demo_repository.dart';
@@ -479,6 +480,7 @@ void main() {
       MediaExporter? exporter,
       ChatRepository? repository,
       MediaWindows? windows,
+      ({String baseUrl, String model})? vision,
     }) async {
       // A fresh tree each time, so a test that pumps twice gets one viewer.
       await tester.pumpWidget(const SizedBox());
@@ -504,6 +506,7 @@ void main() {
             videoSurfaceProvider.overrideWithValue(
               (context, file) => Text('video:${p.basename(file.path)}'),
             ),
+            visionEndpointProvider.overrideWithValue(vision),
           ],
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
@@ -551,6 +554,33 @@ void main() {
       expect(request.fileName, 'holiday.jpg');
       expect(windows.openFor('chat'), {'window-1'});
       expect(find.byType(MediaViewer), findsNothing);
+    });
+
+    testWidgets('with Sennit AI, a picture can be described or read', (
+      tester,
+    ) async {
+      final en = lookupAppL10n(const Locale('en'));
+      await pumpViewer(tester, items: [media(kind: MessageKind.image)]);
+      expect(find.byKey(const ValueKey('media-ask-ai')), findsNothing);
+
+      await pumpViewer(
+        tester,
+        items: [media(kind: MessageKind.image)],
+        vision: (baseUrl: 'https://ai.example/v1', model: 'sennit-vision'),
+      );
+      await tester.tap(find.byKey(const ValueKey('media-ask-ai')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.imageAiDescribe), findsOneWidget);
+      expect(find.text(en.imageAiReadText), findsOneWidget);
+    });
+
+    testWidgets('a video is never offered to the vision model', (tester) async {
+      await pumpViewer(
+        tester,
+        items: [media(kind: MessageKind.video)],
+        vision: (baseUrl: 'https://ai.example/v1', model: 'sennit-vision'),
+      );
+      expect(find.byKey(const ValueKey('media-ask-ai')), findsNothing);
     });
 
     testWidgets('a phone is not offered a window', (tester) async {

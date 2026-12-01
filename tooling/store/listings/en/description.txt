@@ -29,6 +29,8 @@ EVERYDAY MESSAGING, FREE
 YOUR SERVER, YOUR BRIDGES
 Sennit is the app; you bring a Matrix homeserver and bridges for the networks you use (mautrix bridges are the reference setup). Sennit finds your bridges and walks you through connecting each network, QR code logins included. Running a homeserver takes some technical comfort, and that independence is the whole point.
 
-Messaging is free. Sennit Pro is a single in-app purchase, not a subscription, and unlocks the AI features, semantic search, transcription, the MCP server and the integrations.
+Messaging is free. Sennit Pro is a single in-app purchase, not a subscription, and unlocks the AI features, semantic search, transcription, the MCP server and the integrations. It is yours for good and does not include an AI model: you use one you host, or one that runs on your device.
+
+Sennit AI is an optional monthly or yearly subscription for people who don't run a model of their own. Requests are processed on servers in the EU; your prompts and the AI's replies are not stored or logged, and only usage counts are kept for your monthly limit. While it is active, everything in Sennit Pro is included.
 
 Sennit is not affiliated with the networks reachable through bridges. Bridging automates your own accounts; whether a network's terms allow that is between you and the network.

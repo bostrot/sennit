@@ -109,6 +109,45 @@ void main() {
               '${errors.isEmpty ? '' : errors.first.exceptionAsString()}',
         );
       });
+
+      // With Sennit AI on, the switch between the user's server and it.
+      testWidgets('$tag provider switch at ${scale}x', (tester) async {
+        final errors = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        addTearDown(() => FlutterError.onError = previous);
+        final stores = WeftStores.inMemory();
+        addTearDown(stores.dispose);
+
+        await pumpWeft(
+          tester,
+          const EndpointsScreen(),
+          sennitAi: true,
+          size: phone,
+          variant: WeftGoldenVariant(
+            name: tag,
+            locale: locale,
+            textScale: scale,
+          ),
+          stores: stores,
+          modelInstaller: FakeModelInstaller(),
+        );
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('llm-provider')),
+          400,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump();
+
+        expect(
+          errors,
+          isEmpty,
+          reason:
+              '$tag at ${scale}x reported ${errors.length} error(s). The '
+              'first:\n'
+              '${errors.isEmpty ? '' : errors.first.exceptionAsString()}',
+        );
+      });
     }
   }
 }

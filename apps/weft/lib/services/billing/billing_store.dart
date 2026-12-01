@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart'
+    show PricingPhaseWrapper;
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 
 /// Where a store purchase stands, in the words Sennit acts on.
 enum StorePurchaseStatus { pending, purchased, restored, canceled, error }
@@ -14,6 +17,7 @@ class StorePurchase {
     required this.status,
     this.needsCompletion = false,
     this.error,
+    this.token,
     this.raw,
   });
 
@@ -27,6 +31,11 @@ class StorePurchase {
 
   final String? error;
 
+  /// What a server checks the purchase with: Play's purchase token, or
+  /// StoreKit 2's signed transaction. Sennit AI's gateway takes it in
+  /// exchange for a key.
+  final String? token;
+
   /// The plugin's own object, handed back on [BillingStore.complete].
   final Object? raw;
 }
@@ -38,13 +47,56 @@ class StoreOffer {
     required this.productId,
     required this.title,
     required this.price,
+    this.freeTrial = false,
   });
 
   final String productId;
   final String title;
 
-  /// Already formatted in the user's currency by the store.
+  /// Already formatted in the user's currency by the store. For a
+  /// subscription, what each renewal costs — not a trial's nothing.
   final String price;
+
+  /// The store offers this user a free trial of it. Only Play says so
+  /// before the purchase sheet; StoreKit shows its trial in the sheet.
+  final bool freeTrial;
+}
+
+/// One way Play sells a subscription: a base plan, or an offer on it.
+@immutable
+class PlaySubscriptionOffer {
+  const PlaySubscriptionOffer({
+    required this.index,
+    required this.phasePrices,
+    required this.renewalPrice,
+  });
+
+  /// The offer's position in the product's list, as the plugin numbers it.
+  final int index;
+
+  /// Each pricing phase's amount in micros, first phase first.
+  final List<int> phasePrices;
+
+  /// The last phase's formatted price: what the plan renews at.
+  final String renewalPrice;
+
+  bool get freeTrial => phasePrices.length > 1 && phasePrices.first == 0;
+}
+
+/// The one offer to show and to buy among the ones Play lists for a
+/// subscription: a free trial when this user may have one — Play lists
+/// only the offers a user is eligible for — and otherwise the base plan.
+///
+/// Buying through the base plan's offer would skip a trial the user is
+/// owed, and showing every offer would list one plan several times.
+PlaySubscriptionOffer pickPlayOffer(List<PlaySubscriptionOffer> offers) {
+  for (final o in offers) {
+    if (o.freeTrial) return o;
+  }
+  return offers.firstWhere(
+    (o) => o.phasePrices.length == 1,
+    orElse: () => offers.first,
+  );
 }
 
 /// The store, behind the few calls Sennit makes.
@@ -62,6 +114,18 @@ abstract interface class BillingStore {
   Future<void> restore();
   Future<void> complete(StorePurchase purchase);
 }
+
+/// The page where Play or the App Store lets the user change or cancel a
+/// subscription. Neither store allows an app to cancel one itself.
+Uri manageSubscriptionsUri(String productId, {required bool android}) => android
+    ? Uri.https('play.google.com', '/store/account/subscriptions', {
+        'sku': productId,
+        'package': kAndroidPackage,
+      })
+    : Uri.https('apps.apple.com', '/account/subscriptions');
+
+/// The Android application id, for the Play subscriptions page.
+const kAndroidPackage = 'com.bostrot.weft';
 
 /// Play Billing on Android and StoreKit on iOS, through `in_app_purchase`.
 class InAppPurchaseBillingStore implements BillingStore {
@@ -90,12 +154,46 @@ class InAppPurchaseBillingStore implements BillingStore {
       );
     }
     final offers = <StoreOffer>[];
+    final play = <String, List<GooglePlayProductDetails>>{};
     for (final d in response.productDetails) {
+      // Play lists a subscription once per base plan and offer.
+      if (d is GooglePlayProductDetails && d.subscriptionIndex != null) {
+        (play[d.id] ??= []).add(d);
+        continue;
+      }
       _details[d.id] = d;
       offers.add(StoreOffer(productId: d.id, title: d.title, price: d.price));
     }
+    for (final MapEntry(key: id, value: list) in play.entries) {
+      final options = [
+        for (final d in list)
+          PlaySubscriptionOffer(
+            index: d.subscriptionIndex!,
+            phasePrices: [
+              for (final phase in _phases(d)) phase.priceAmountMicros,
+            ],
+            renewalPrice: _phases(d).last.formattedPrice,
+          ),
+      ];
+      final pick = pickPlayOffer(options);
+      final details = list.firstWhere((d) => d.subscriptionIndex == pick.index);
+      _details[id] = details;
+      offers.add(
+        StoreOffer(
+          productId: id,
+          title: details.title,
+          price: pick.renewalPrice,
+          freeTrial: pick.freeTrial,
+        ),
+      );
+    }
     return offers;
   }
+
+  static List<PricingPhaseWrapper> _phases(GooglePlayProductDetails d) => d
+      .productDetails
+      .subscriptionOfferDetails![d.subscriptionIndex!]
+      .pricingPhases;
 
   @override
   Future<bool> buy(String productId) async {
@@ -132,6 +230,7 @@ class InAppPurchaseBillingStore implements BillingStore {
     },
     needsCompletion: p.pendingCompletePurchase,
     error: p.error?.message,
+    token: p.verificationData.serverVerificationData,
     raw: p,
   );
 }

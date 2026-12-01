@@ -173,6 +173,9 @@ dependencies:
   pdfrx: ^2.4.7
   flutter_contacts: ^2.3.1
   in_app_purchase: ^3.3.1
+  # Play lists a subscription once per offer; picking the free trial needs
+  # its pricing phases.
+  in_app_purchase_android: ^0.5.5
   fc_native_video_thumbnail: ^4.0.0
   flutter_inappwebview: ^6.1.5
   # The relay's phone id; already in the build through weft_remote.

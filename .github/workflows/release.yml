@@ -52,8 +52,12 @@ env:
     --dart-define=BRAID_CHECKOUT_URL=${{ vars.BRAID_CHECKOUT_URL }}
   # What goes to Play and the App Store sells it in the store, once the
   # BRAID_STORE_EDITION repository variable says `store` — which it should
-  # only say when the products exist in both consoles.
-  STORE_DEFINES: --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }}
+  # only say when the products exist in both consoles. Sennit AI, the hosted
+  # model, is offered only once the SENNIT_AI_URL variable names its gateway
+  # (ADR-006).
+  STORE_DEFINES: >-
+    --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }}
+    --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }}
   # Which store's rating sheet the build may show (review_prompt.dart); the
   # release page's builds pass none and never ask.
   PLAY_DEFINES: --dart-define=SENNIT_STORE=play
