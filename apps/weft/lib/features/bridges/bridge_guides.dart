@@ -541,6 +541,11 @@ String friendlyLoginError(
       failure == BridgeFailure.rejected) {
     return l10n.bridgeErrorNotAllowed(name);
   }
+  // Silence in the bot's chat is not the same as a server that cannot be
+  // reached: the bot may be up and ignoring that chat.
+  if (code == BridgeCommandClient.errorNoReply) {
+    return l10n.bridgeErrorNoReply(name);
+  }
   if (failure == BridgeFailure.unreachable ||
       failure == BridgeFailure.unavailable ||
       failure == BridgeFailure.timeout ||
