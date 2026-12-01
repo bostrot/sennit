@@ -1167,14 +1167,53 @@ String _foldDigits(String text) => String.fromCharCodes(
   }),
 );
 
-/// The start and end an invitation [line] names, or null when it is not one.
-/// Visible for testing; the app reads invitations through the mapping.
-({String title, DateTime start, DateTime? end})? parseBridgedCalendarInvite(
-  String line,
-) {
-  final match = bridgedCalendarInvitePattern.firstMatch(
-    _foldDigits(line.trim()),
-  );
+/// What an invitation line says: title, start, end, and whether it was
+/// called off.
+typedef BridgedCalendarInvite = ({
+  String title,
+  DateTime start,
+  DateTime? end,
+  bool cancelled,
+});
+
+/// The emoji that opens a cancelled invitation's line, before the sender's
+/// own word for it and a colon: `🚫 Abgesagt: 📅 Dinner — …`.
+const String kBridgedCancelledMark = '🚫';
+
+/// The answers a bridged reply line can carry, by the emoji that opens it:
+/// `✅ Accepted: 📅 Dinner — …`. The word after the emoji is the replier's
+/// own language and is never read; the emoji and the invitation line are.
+const Map<String, CalendarReply> kBridgedReplyMarks = {
+  '✅': CalendarReply.accepted,
+  '❌': CalendarReply.declined,
+  '🔄': CalendarReply.reschedule,
+};
+
+/// [text] split at the invitation line it quotes: the `<emoji> <word>: `
+/// lead-in and the `📅 …` line, or null when it is not shaped like that.
+({String mark, String lead, String line})? _quotedInvite(String text) {
+  final at = text.indexOf('📅 ');
+  if (at <= 0) return null;
+  final lead = text.substring(0, at);
+  if (!lead.endsWith(': ')) return null;
+  final mark = lead.split(' ').first;
+  return (mark: mark, lead: lead, line: text.substring(at));
+}
+
+/// The invitation [line] names, or null when it is not one. A line led by
+/// [kBridgedCancelledMark] is the same invitation, called off. Visible for
+/// testing; the app reads invitations through the mapping.
+BridgedCalendarInvite? parseBridgedCalendarInvite(String line) {
+  var text = line.trim();
+  var cancelled = false;
+  if (text.startsWith('* ')) text = text.substring(2); // an edit's fallback
+  final quoted = _quotedInvite(text);
+  if (quoted != null) {
+    if (quoted.mark != kBridgedCancelledMark) return null;
+    cancelled = true;
+    text = quoted.line;
+  }
+  final match = bridgedCalendarInvitePattern.firstMatch(_foldDigits(text));
   if (match == null) return null;
   int at(int group) => int.parse(match[group]!);
 
@@ -1184,6 +1223,7 @@ String _foldDigits(String text) => String.fromCharCodes(
       title: match[1]!,
       start: DateTime(at(4), at(3), at(2), at(5), at(6)),
       end: null,
+      cancelled: cancelled,
     );
   }
 
@@ -1201,7 +1241,135 @@ String _foldDigits(String text) => String.fromCharCodes(
     // "23:00–01:00" without a date crosses midnight.
     if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
   }
-  return (title: match[1]!, start: start, end: end);
+  return (title: match[1]!, start: start, end: end, cancelled: cancelled);
+}
+
+/// A bridged answer to an invitation: what was answered, the time proposed
+/// instead (for a [CalendarReply.reschedule] that names one), and the
+/// invitation line it quotes.
+typedef BridgedCalendarReply = ({
+  CalendarReply reply,
+  DateTime? proposedStart,
+  BridgedCalendarInvite invite,
+});
+
+final _v2Time = RegExp(
+  r'(\d{4})-(\d{2})-(\d{2}) (\d{1,2}):(\d{2}) \(UTC([+−-])(\d{2}):?(\d{2})\)',
+);
+final _v1Time = RegExp(r'(\d{1,2})\.(\d{1,2})\.(\d{4}), (\d{1,2}):(\d{2})');
+
+/// The answer [text] gives, when it is a reply line Sennit writes for a
+/// bridge (see [kBridgedReplyMarks]); null otherwise. Visible for testing.
+BridgedCalendarReply? parseBridgedCalendarReply(String text) {
+  final quoted = _quotedInvite(text.trim());
+  if (quoted == null) return null;
+  final reply = kBridgedReplyMarks[quoted.mark];
+  if (reply == null) return null;
+  final invite = parseBridgedCalendarInvite(quoted.line);
+  if (invite == null || invite.cancelled) return null;
+
+  DateTime? proposed;
+  if (reply == CalendarReply.reschedule) {
+    final lead = _foldDigits(quoted.lead);
+    final v2 = _v2Time.firstMatch(lead);
+    final v1 = _v1Time.firstMatch(lead);
+    if (v2 != null) {
+      int at(int group) => int.parse(v2[group]!);
+      final offset =
+          Duration(hours: at(7), minutes: at(8)) * (v2[6] == '+' ? 1 : -1);
+      proposed = DateTime.utc(
+        at(1),
+        at(2),
+        at(3),
+        at(4),
+        at(5),
+      ).subtract(offset).toLocal();
+    } else if (v1 != null) {
+      int at(int group) => int.parse(v1[group]!);
+      proposed = DateTime(at(3), at(2), at(1), at(4), at(5));
+    }
+  }
+  return (reply: reply, proposedStart: proposed, invite: invite);
+}
+
+/// Answers to the bridged invitation [invite] that came back over the bridge
+/// as text: the newest per person, from everyone but [senderId] (who sent the
+/// invitation).
+List<CalendarResponse> _bridgedRepliesTo(
+  BridgedCalendarInvite invite, {
+  required String senderId,
+  required sdk.Timeline timeline,
+}) {
+  final latest = <String, (sdk.Event, BridgedCalendarReply)>{};
+  for (final candidate in timeline.events) {
+    if (candidate.senderId == senderId) continue;
+    if (candidate.type != sdk.EventTypes.Message) continue;
+    final text = candidate.text;
+    if (!text.contains('📅')) continue;
+    final reply = parseBridgedCalendarReply(text);
+    if (reply == null ||
+        reply.invite.title != invite.title ||
+        !reply.invite.start.isAtSameMomentAs(invite.start)) {
+      continue;
+    }
+    final previous = latest[candidate.senderId];
+    if (previous == null ||
+        candidate.originServerTs.isAfter(previous.$1.originServerTs)) {
+      latest[candidate.senderId] = (candidate, reply);
+    }
+  }
+  return [
+    for (final MapEntry(key: sender, value: (event, reply)) in latest.entries)
+      CalendarResponse(
+        senderId: sender,
+        senderName: stripNetworkTag(
+          event.senderFromMemoryOrFallback.calcDisplayname(),
+        ),
+        reply: reply.reply,
+        proposedStart: reply.proposedStart,
+      ),
+  ];
+}
+
+/// What [event] says about an invitation, for following it into a device
+/// calendar: an invitation as sent, or an edit that moves or cancels one —
+/// native block or bridged line alike. Null for everything else.
+///
+/// Unlike the mapping for the timeline, an edit is read on its own here: the
+/// edit *is* the news, and the original may be long out of memory.
+CalendarInvite? calendarInviteUpdateFrom(sdk.Event event) {
+  if (event.type != sdk.EventTypes.Message) return null;
+  final content = event.content;
+  final target = editTargetEventId(content);
+  final source = target == null ? content : content['m.new_content'];
+  if (source is! Map) return null;
+
+  final block = source[kCalendarInviteKey];
+  if (block is Map) {
+    final uid = block['uid'];
+    final title = block['title'];
+    final start = DateTime.tryParse(block['start'] as String? ?? '');
+    if (uid is! String || title is! String || start == null) return null;
+    return CalendarInvite(
+      uid: uid,
+      title: title,
+      start: start.toLocal(),
+      end: DateTime.tryParse(block['end'] as String? ?? '')?.toLocal(),
+      cancelled: block['cancelled'] == true,
+    );
+  }
+
+  final body = source['body'];
+  if (body is! String || !body.contains('📅')) return null;
+  final parsed = parseBridgedCalendarInvite(body);
+  if (parsed == null) return null;
+  return CalendarInvite(
+    uid: 'bridged-${target ?? event.eventId}',
+    title: parsed.title,
+    start: parsed.start,
+    end: parsed.end,
+    cancelled: parsed.cancelled,
+  );
 }
 
 CalendarInvite? _bridgedCalendarInviteFrom(
@@ -1213,14 +1381,31 @@ CalendarInvite? _bridgedCalendarInviteFrom(
   if (event.content[kCalendarInviteKey] is Map) return null;
   final parsed = parseBridgedCalendarInvite(event.text);
   if (parsed == null) return null;
+  // Answers in two kinds: a Sennit on this side answering with a reference,
+  // and people on the far side, whose answers come back as text lines.
+  final responses = {
+    for (final response in [
+      if (timeline != null)
+        ..._bridgedRepliesTo(
+          parsed,
+          senderId: event.senderId,
+          timeline: timeline,
+        ),
+      ..._calendarResponsesFor(relationsOf ?? event, timeline: timeline),
+    ])
+      response.senderId: response,
+  };
   return CalendarInvite(
     // The original uid was stripped with the rest of the block; the event id
-    // is just as unique and stable within this room.
-    uid: 'bridged-${event.eventId}',
+    // is just as unique and stable within this room. The *original's* id:
+    // [event] is the newest edit's content, and a uid that changed with every
+    // reschedule would make each one a new invitation.
+    uid: 'bridged-${(relationsOf ?? event).eventId}',
     title: parsed.title,
     start: parsed.start,
     end: parsed.end,
-    responses: _calendarResponsesFor(relationsOf ?? event, timeline: timeline),
+    cancelled: parsed.cancelled,
+    responses: responses.values.toList(growable: false),
   );
 }
 
@@ -1241,6 +1426,7 @@ CalendarInvite? _calendarInviteFrom(
     title: title,
     start: start.toLocal(),
     end: DateTime.tryParse(block['end'] as String? ?? '')?.toLocal(),
+    cancelled: block['cancelled'] == true,
     // Answers reference the *original* event id, edits notwithstanding.
     responses: _calendarResponsesFor(relationsOf ?? event, timeline: timeline),
   );

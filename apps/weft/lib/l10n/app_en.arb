@@ -13210,5 +13210,71 @@
   "deviceCalendarTargetSubtitle": "Invitations you accept and events you make in Sennit.",
   "@deviceCalendarTargetSubtitle": {
     "description": "Explains the 'New events go to' choice: which calendar receives accepted invitations and events made in Sennit."
+  },
+  "chatInviteBridgedAccepted": "Accepted",
+  "@chatInviteBridgedAccepted": {
+    "description": "Word in the text line sent back over a bridge (WhatsApp, Signal…) when accepting a calendar invitation: '✅ Accepted: 📅 Dinner — 2026-08-22 19:30 (UTC+02:00)'. The emoji and the colon are added by the app. Must not contain a colon.",
+    "maxLength": 30
+  },
+  "chatInviteBridgedDeclined": "Declined",
+  "@chatInviteBridgedDeclined": {
+    "description": "Word in the text line sent back over a bridge when declining a calendar invitation: '❌ Declined: 📅 …'. The emoji and the colon are added by the app. Must not contain a colon.",
+    "maxLength": 30
+  },
+  "chatInviteBridgedProposing": "Proposing {time} instead",
+  "@chatInviteBridgedProposing": {
+    "description": "Words in the text line sent back over a bridge when proposing another time for a calendar invitation: '🔄 Proposing 2026-08-23 18:00 (UTC+02:00) instead: 📅 …'. {time} is the proposed time in a fixed machine-readable form; keep it whole. Must not contain a colon.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "2026-08-23 18:00 (UTC+02:00)"
+      }
+    }
+  },
+  "chatInviteCancelled": "Cancelled",
+  "@chatInviteCancelled": {
+    "description": "Label for a calendar invitation its sender called off: shown on the card, and the word in the line sent over a bridge ('🚫 Cancelled: 📅 …'). Must not contain a colon.",
+    "maxLength": 24
+  },
+  "chatInviteCancel": "Cancel event",
+  "@chatInviteCancel": {
+    "description": "Button on the sender's own calendar invitation card that calls the event off. Keep under ~22 chars.",
+    "maxLength": 22
+  },
+  "chatInviteCancelConfirmTitle": "Cancel this event?",
+  "@chatInviteCancelConfirmTitle": {
+    "description": "Title of the dialog confirming that the sender wants to call off a calendar invitation."
+  },
+  "chatInviteCancelConfirmBody": "Everyone in the chat sees it as cancelled, and Sennit takes it out of the calendars it was saved to.",
+  "@chatInviteCancelConfirmBody": {
+    "description": "Body of the dialog confirming a calendar invitation's cancellation."
+  },
+  "chatInviteCancelKeep": "Keep it",
+  "@chatInviteCancelKeep": {
+    "description": "Button in the cancellation dialog that keeps the event. Keep under ~16 chars.",
+    "maxLength": 16
+  },
+  "chatInviteInCalendar": "In your calendar",
+  "@chatInviteInCalendar": {
+    "description": "Small line on a calendar invitation card saying it has been saved to the device calendar and will follow changes. Keep under ~28 chars.",
+    "maxLength": 28
+  },
+  "chatInviteSavedIn": "Saved in {calendar}",
+  "@chatInviteSavedIn": {
+    "description": "Toast after an accepted invitation was saved as an event. {calendar} is the device calendar's own name (e.g. 'Familie', 'Work').",
+    "placeholders": {
+      "calendar": {
+        "type": "String",
+        "example": "Familie"
+      }
+    }
+  },
+  "chatInviteSaved": "Saved to your calendar",
+  "@chatInviteSaved": {
+    "description": "Toast after an invitation was saved or updated in the device calendar, when the calendar's name is not known."
+  },
+  "chatInviteNoCalendar": "No calendar takes new events. Choose one under Settings, Device calendar.",
+  "@chatInviteNoCalendar": {
+    "description": "Toast when no device calendar accepts new events. 'Device calendar' is the settings screen named by deviceCalendarTitle."
   }
 }

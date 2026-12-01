@@ -89,7 +89,16 @@ class RecordingChatRepository implements ChatRepository {
     required String title,
     required DateTime start,
     DateTime? end,
-  }) async {}
+    bool cancelled = false,
+    String? bridgedText,
+  }) async => calls.add(
+    RecordedCall(
+      'editCalendarInvite',
+      eventId: inviteEventId,
+      body: bridgedText,
+      key: cancelled ? 'cancelled' : start.toUtc().toIso8601String(),
+    ),
+  );
 
   @override
   List<({String roomId, String userId, String eventId, DateTime at})>
@@ -134,12 +143,23 @@ class RecordingChatRepository implements ChatRepository {
   }) async {}
 
   @override
+  Stream<CalendarInvite> watchCalendarInvites() => const Stream.empty();
+
+  @override
   Future<void> respondCalendarInvite(
     String roomId,
     String inviteEventId, {
     required CalendarReply reply,
     DateTime? proposedStart,
-  }) async {}
+    String? bridgedText,
+  }) async => calls.add(
+    RecordedCall(
+      'respondCalendarInvite',
+      eventId: inviteEventId,
+      body: bridgedText,
+      key: reply.name,
+    ),
+  );
 
   @override
   Future<void> createPoll(

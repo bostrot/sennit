@@ -2290,5 +2290,17 @@
   "deviceCalendarNone": "इस फ़ोन पर अभी कोई कैलेंडर नहीं है। सिस्टम सेटिंग या DAVx5 में कोई खाता जोड़ें।",
   "deviceCalendarLoadFailed": "कैलेंडर पढ़े नहीं जा सके।",
   "deviceCalendarUnsupported": "डिवाइस कैलेंडर Android और iOS के लिए Sennit में उपलब्ध है। यहाँ इंटीग्रेशन में साझा कैलेंडर जोड़ें, और Sennit आपके कैलेंडर ऐप के लिए .ics फ़ाइलें बनाता है।",
-  "deviceCalendarTargetSubtitle": "आपके स्वीकार किए गए आमंत्रण और Sennit में बनाए गए इवेंट।"
+  "deviceCalendarTargetSubtitle": "आपके स्वीकार किए गए आमंत्रण और Sennit में बनाए गए इवेंट।",
+  "chatInviteBridgedAccepted": "स्वीकार",
+  "chatInviteBridgedDeclined": "अस्वीकार",
+  "chatInviteBridgedProposing": "इसके बजाय {time} का सुझाव",
+  "chatInviteCancelled": "रद्द",
+  "chatInviteCancel": "इवेंट रद्द करें",
+  "chatInviteCancelConfirmTitle": "यह इवेंट रद्द करें?",
+  "chatInviteCancelConfirmBody": "चैट में सभी इसे रद्द देखेंगे, और Sennit इसे उन कैलेंडरों से हटा देगा जिनमें यह सहेजा गया था।",
+  "chatInviteCancelKeep": "रहने दें",
+  "chatInviteInCalendar": "आपके कैलेंडर में",
+  "chatInviteSavedIn": "{calendar} में सहेजा गया",
+  "chatInviteSaved": "आपके कैलेंडर में सहेजा गया",
+  "chatInviteNoCalendar": "कोई भी कैलेंडर नए इवेंट नहीं लेता। सेटिंग्स, डिवाइस कैलेंडर में कोई एक चुनें।"
 }

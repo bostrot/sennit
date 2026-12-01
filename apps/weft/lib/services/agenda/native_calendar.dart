@@ -44,8 +44,10 @@ abstract interface class NativeCalendar {
   /// One occurrence by its [DeviceEvent.id], or null when it is gone.
   Future<DeviceEvent?> event(String id);
 
-  /// Writes [draft] into [calendarId] and returns the new event's id.
-  Future<String> create(String calendarId, DeviceEventDraft draft);
+  /// Writes [draft] into [calendarId] and returns the new event's id. A null
+  /// [calendarId] is the system's default calendar — all there is to name
+  /// with write-only access, which cannot list calendars.
+  Future<String> create(String? calendarId, DeviceEventDraft draft);
 
   /// Changes the event [id] to [draft].
   Future<void> update(String id, DeviceEventDraft draft);
@@ -280,7 +282,7 @@ class PluginNativeCalendar implements NativeCalendar {
   );
 
   @override
-  Future<String> create(String calendarId, DeviceEventDraft draft) =>
+  Future<String> create(String? calendarId, DeviceEventDraft draft) =>
       _plugin.createEvent(
         calendarId: calendarId,
         title: draft.title,
@@ -341,7 +343,7 @@ class UnsupportedNativeCalendar implements NativeCalendar {
   Future<DeviceEvent?> event(String id) async => null;
 
   @override
-  Future<String> create(String calendarId, DeviceEventDraft draft) =>
+  Future<String> create(String? calendarId, DeviceEventDraft draft) =>
       throw UnsupportedError('No device calendar on this platform');
 
   @override

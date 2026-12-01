@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/agenda/invite_calendar.dart';
 import '../services/agenda/native_calendar.dart';
+import 'providers.dart' show chatRepositoryProvider;
 import 'stores.dart';
 
 /// The phone's calendar store, or a stand-in that has none on desktop and
@@ -107,4 +109,32 @@ final nativeBusyCalendarProvider = Provider<NativeBusyCalendar?>((ref) {
     calendar,
     calendarIds: ref.watch(nativeCalendarChoiceProvider).readIds,
   );
+});
+
+/// Invitations into the device calendar, or null where there is none.
+final inviteCalendarProvider = Provider<InviteCalendar?>((ref) {
+  final calendar = ref.watch(nativeCalendarProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (!calendar.supported || settings == null) return null;
+  return InviteCalendar(
+    calendar: calendar,
+    settings: settings,
+    // Read at the moment of saving, not captured: the user may have picked
+    // another calendar since.
+    targetFor: (calendars) =>
+        NativeCalendarChoice.of(settings).targetIn(calendars),
+  );
+});
+
+/// Moves and cancellations followed into the device calendar while the app
+/// runs. Started when the session is ready.
+final inviteCalendarFollowerProvider = Provider<InviteCalendarFollower?>((ref) {
+  final calendar = ref.watch(inviteCalendarProvider);
+  if (calendar == null) return null;
+  final follower = InviteCalendarFollower(
+    ref.watch(chatRepositoryProvider).watchCalendarInvites(),
+    calendar,
+  );
+  ref.onDispose(follower.dispose);
+  return follower;
 });

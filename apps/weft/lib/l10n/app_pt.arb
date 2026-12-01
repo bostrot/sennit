@@ -2291,5 +2291,17 @@
   "deviceCalendarNone": "Ainda não há agendas neste celular. Adicione uma conta nas configurações do sistema ou no DAVx5.",
   "deviceCalendarLoadFailed": "Não foi possível ler as agendas.",
   "deviceCalendarUnsupported": "A agenda do aparelho está disponível no Sennit para Android e iOS. Aqui, adicione agendas compartilhadas em Integrações, e o Sennit cria arquivos .ics para o seu app de agenda.",
-  "deviceCalendarTargetSubtitle": "Os convites que você aceita e os eventos que cria no Sennit."
+  "deviceCalendarTargetSubtitle": "Os convites que você aceita e os eventos que cria no Sennit.",
+  "chatInviteBridgedAccepted": "Aceito",
+  "chatInviteBridgedDeclined": "Recusado",
+  "chatInviteBridgedProposing": "Proponho {time} em vez disso",
+  "chatInviteCancelled": "Cancelado",
+  "chatInviteCancel": "Cancelar evento",
+  "chatInviteCancelConfirmTitle": "Cancelar este evento?",
+  "chatInviteCancelConfirmBody": "Todos na conversa o verão como cancelado, e o Sennit o tira das agendas em que foi salvo.",
+  "chatInviteCancelKeep": "Manter",
+  "chatInviteInCalendar": "Na sua agenda",
+  "chatInviteSavedIn": "Salvo em {calendar}",
+  "chatInviteSaved": "Salvo na sua agenda",
+  "chatInviteNoCalendar": "Nenhuma agenda aceita novos eventos. Escolha uma em Configurações, Agenda do aparelho."
 }

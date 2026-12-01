@@ -69,6 +69,8 @@ class _NoRoomsRepository implements ChatRepository {
     required String title,
     required DateTime start,
     DateTime? end,
+    bool cancelled = false,
+    String? bridgedText,
   }) async {}
 
   @override
@@ -111,11 +113,15 @@ class _NoRoomsRepository implements ChatRepository {
   }) async {}
 
   @override
+  Stream<CalendarInvite> watchCalendarInvites() => const Stream.empty();
+
+  @override
   Future<void> respondCalendarInvite(
     String roomId,
     String inviteEventId, {
     required CalendarReply reply,
     DateTime? proposedStart,
+    String? bridgedText,
   }) async {}
 
   @override

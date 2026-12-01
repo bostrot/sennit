@@ -418,13 +418,22 @@ class RemoteChatRepository
     required String title,
     required DateTime start,
     DateTime? end,
+    bool cancelled = false,
+    String? bridgedText,
   }) => _act(RemoteMethods.editCalendarInvite, {
     'room': roomId,
     'event': inviteEventId,
     'title': title,
     'start': start.millisecondsSinceEpoch,
     'end': ?end?.millisecondsSinceEpoch,
+    if (cancelled) 'cancelled': true,
+    'text': ?bridgedText,
   });
+
+  // The browser has no device calendar to follow invitations into; the
+  // phone that serves it does that itself.
+  @override
+  Stream<CalendarInvite> watchCalendarInvites() => const Stream.empty();
 
   @override
   Future<void> respondCalendarInvite(
@@ -432,11 +441,13 @@ class RemoteChatRepository
     String inviteEventId, {
     required CalendarReply reply,
     DateTime? proposedStart,
+    String? bridgedText,
   }) => _act(RemoteMethods.respondCalendarInvite, {
     'room': roomId,
     'event': inviteEventId,
     'reply': reply.name,
     'proposed': ?proposedStart?.millisecondsSinceEpoch,
+    'text': ?bridgedText,
   });
 
   @override
