@@ -164,3 +164,56 @@ final deviceEventsProvider = FutureProvider.autoDispose
         return a.start.compareTo(b.start);
       });
     });
+
+/// The device calendar each group chat is linked to, by chat id.
+final calendarPinsProvider = Provider<Map<String, String>>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final raw = storesOrNull(
+    ref,
+  )?.settings.getJson(WeftSettings.calendarChatPins);
+  return {
+    for (final MapEntry(:key, :value) in (raw ?? const {}).entries)
+      if (value is String) key: value,
+  };
+});
+
+/// Links [chatId] to [calendarId], or unlinks it when null.
+void saveCalendarPin(
+  SettingsStore settings,
+  String chatId,
+  String? calendarId,
+) {
+  final raw = settings.getJson(WeftSettings.calendarChatPins) ?? const {};
+  settings.setJson(WeftSettings.calendarChatPins, {
+    for (final MapEntry(:key, :value) in raw.entries)
+      if (key != chatId) key: value,
+    chatId: ?calendarId,
+  });
+}
+
+/// How far ahead a group's next event is looked for: further out is not
+/// "next" in any sense a chat header should show.
+const Duration kGroupNextEventHorizon = Duration(days: 14);
+
+/// The next event in the calendar linked to [chatId] — still running or yet
+/// to start, within [kGroupNextEventHorizon] — or null.
+final groupNextEventProvider = FutureProvider.autoDispose
+    .family<DeviceEvent?, String>((ref, chatId) async {
+      final calendarId = ref.watch(calendarPinsProvider)[chatId];
+      if (calendarId == null) return null;
+      final access = await ref.watch(nativeCalendarAccessProvider.future);
+      if (!access.canRead) return null;
+      final now = DateTime.now();
+      final events = await ref
+          .watch(nativeCalendarProvider)
+          .events(
+            now,
+            now.add(kGroupNextEventHorizon),
+            calendarIds: {calendarId},
+          );
+      final upcoming = [
+        for (final event in events)
+          if (!event.cancelled && event.end.isAfter(now)) event,
+      ]..sort((a, b) => a.start.compareTo(b.start));
+      return upcoming.firstOrNull;
+    });
