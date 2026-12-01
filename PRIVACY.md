@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 26 November 2026*
+*Effective: 1 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -62,9 +62,14 @@ Sennit Pro is an optional one-time purchase.
 - **Builds downloaded from the project's release page:** you buy a licence
   key through Stripe. Stripe processes the payment, and the developer keeps
   your email address and licence key to deliver and support the licence.
-  When you enter the key, the app sends **the key and nothing else** — no
-  device id, account or app data — to the developer's licence service to
-  check that it is valid.
+  A key works on up to five devices at a time. To count them, the app sends
+  the developer's licence service the key, the platform (for example
+  "Windows") and an **anonymous device ID**: a salted hash of a random number
+  made up for this install, which says nothing about you or your hardware.
+  It sends no account, name or app data. It does so when you enter the key,
+  at app start and about once a week. The service keeps, per key, each
+  device's ID, platform, the name you give it and when it was first and last
+  seen; a device not seen for 180 days is deleted.
 
 ## Sennit AI
 

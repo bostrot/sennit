@@ -174,6 +174,22 @@ class ProOwnership {
   int get hashCode => Object.hash(productId, confirmedAt);
 }
 
+/// Why a licence key that unlocked Pro on this device has stopped doing so
+/// for now. Pausing locks the Pro features and nothing else: no setting,
+/// message or model is touched, and Pro comes back as it was.
+enum LicensePause {
+  /// The licence service has not confirmed the key for longer than
+  /// `ProController.licenseOfflineGrace`.
+  offline,
+
+  /// The key is in use on as many devices as it covers, and this is not one
+  /// of them.
+  limit,
+
+  /// The owner removed this device from the key.
+  removed,
+}
+
 /// Everything a gate needs to answer "may this run?".
 @immutable
 class ProStatus {
@@ -182,6 +198,7 @@ class ProStatus {
     required this.storeBillingPlatform,
     this.ownership,
     this.aiSubscription,
+    this.licensePause,
   });
 
   final SennitEdition edition;
@@ -198,6 +215,9 @@ class ProStatus {
   /// owns Pro and subscribes has both, and cancelling the one must leave the
   /// other.
   final ProOwnership? aiSubscription;
+
+  /// Set while the licence key behind [ownership] is paused on this device.
+  final LicensePause? licensePause;
 
   /// Whether this build asks for payment at all. False means every gate is
   /// open and no Pro screen is shown.
@@ -223,9 +243,11 @@ class ProStatus {
     return owned(now: at);
   }
 
-  /// True when the user owns Pro, as opposed to getting it for free.
+  /// True when the user owns Pro, as opposed to getting it for free, and it
+  /// is not paused here.
   bool owned({DateTime? now}) =>
-      ownership?.isActive(now ?? DateTime.now()) ?? false;
+      licensePause == null &&
+      (ownership?.isActive(now ?? DateTime.now()) ?? false);
 
   /// True while the Sennit AI subscription is live.
   bool subscribed({DateTime? now}) =>
@@ -236,6 +258,7 @@ class ProStatus {
     storeBillingPlatform: storeBillingPlatform,
     ownership: next,
     aiSubscription: aiSubscription,
+    licensePause: licensePause,
   );
 
   ProStatus withAiSubscription(ProOwnership? next) => ProStatus(
@@ -243,6 +266,15 @@ class ProStatus {
     storeBillingPlatform: storeBillingPlatform,
     ownership: ownership,
     aiSubscription: next,
+    licensePause: licensePause,
+  );
+
+  ProStatus withLicensePause(LicensePause? next) => ProStatus(
+    edition: edition,
+    storeBillingPlatform: storeBillingPlatform,
+    ownership: ownership,
+    aiSubscription: aiSubscription,
+    licensePause: next,
   );
 }
 
