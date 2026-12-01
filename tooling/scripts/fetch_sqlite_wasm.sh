@@ -24,7 +24,8 @@ esac
 
 tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
-curl -fsSL -o "$tmp" \
+# GitHub's release downloads fail now and then; retry rather than fail CI.
+curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o "$tmp" \
   "https://github.com/simolus3/sqlite3.dart/releases/download/sqlite3-$version/sqlite3.wasm"
 echo "$sha  $tmp" | shasum -a 256 -c - >/dev/null
 mkdir -p "$out"
