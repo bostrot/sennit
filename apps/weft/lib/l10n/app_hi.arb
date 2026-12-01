@@ -2340,5 +2340,9 @@
   "calendarFromChat": "चैट से",
   "calendarDaySemantics": "{date}, {count, plural, =0{कोई इवेंट नहीं} =1{1 इवेंट} other{{count} इवेंट}}",
   "calendarPreviousMonth": "पिछला महीना",
-  "calendarNextMonth": "अगला महीना"
+  "calendarNextMonth": "अगला महीना",
+  "groupCalendarTitle": "ग्रुप कैलेंडर",
+  "groupCalendarNone": "जुड़ा नहीं है",
+  "groupCalendarExplain": "इस कैलेंडर का अगला इवेंट चैट के ऊपर दिखता है, और यहाँ स्वीकार किए गए आमंत्रण इसी में सहेजे जाते हैं।",
+  "groupCalendarNext": "अगला: {title} · {when}"
 }

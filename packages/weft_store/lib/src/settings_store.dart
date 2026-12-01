@@ -278,6 +278,11 @@ abstract final class WeftSettings {
   /// finds the event again. Local, like every `calendar.` key.
   static const String calendarInviteLinks = 'calendar.invite_links';
 
+  /// Group chats linked to a device calendar: a JSON map of chat id to
+  /// calendar id. The chat shows that calendar's next event, and invitations
+  /// accepted in it are saved there. Local, like every `calendar.` key.
+  static const String calendarChatPins = 'calendar.chat_pins';
+
   /// Networks whose chats stay out of the combined "All" inbox, as a JSON
   /// list of ids under `networks`. Tapping the network in the rail is the
   /// way in — a work bridge that should not mingle with private chats, most
