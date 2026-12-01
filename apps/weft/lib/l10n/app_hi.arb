@@ -2302,5 +2302,15 @@
   "chatInviteInCalendar": "आपके कैलेंडर में",
   "chatInviteSavedIn": "{calendar} में सहेजा गया",
   "chatInviteSaved": "आपके कैलेंडर में सहेजा गया",
-  "chatInviteNoCalendar": "कोई भी कैलेंडर नए इवेंट नहीं लेता। सेटिंग्स, डिवाइस कैलेंडर में कोई एक चुनें।"
+  "chatInviteNoCalendar": "कोई भी कैलेंडर नए इवेंट नहीं लेता। सेटिंग्स, डिवाइस कैलेंडर में कोई एक चुनें।",
+  "eventSheetSuggesting": "शीर्षक के लिए चैट पढ़ी जा रही है…",
+  "eventSheetSuggested": "चैट से सुझाया गया। जाँच लें, फिर सहेजें।",
+  "eventSheetNotice": "सहेजने से पहले आपके कैलेंडर में कुछ नहीं जाता।",
+  "eventSheetName": "शीर्षक",
+  "eventSheetPlace": "जगह",
+  "eventSheetAllDay": "पूरे दिन",
+  "eventSheetStarts": "शुरू",
+  "eventSheetEnds": "खत्म",
+  "eventSheetCalendar": "कैलेंडर",
+  "eventSheetOpenApp": "कैलेंडर ऐप में खोलें"
 }

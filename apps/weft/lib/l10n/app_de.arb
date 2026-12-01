@@ -2302,5 +2302,15 @@
   "chatInviteInCalendar": "In deinem Kalender",
   "chatInviteSavedIn": "In {calendar} gespeichert",
   "chatInviteSaved": "In deinem Kalender gespeichert",
-  "chatInviteNoCalendar": "Kein Kalender nimmt neue Termine an. Wähle einen unter Einstellungen, Gerätekalender."
+  "chatInviteNoCalendar": "Kein Kalender nimmt neue Termine an. Wähle einen unter Einstellungen, Gerätekalender.",
+  "eventSheetSuggesting": "Titel wird aus dem Chat gelesen …",
+  "eventSheetSuggested": "Aus dem Chat vorgeschlagen. Prüfe es und sichere es dann.",
+  "eventSheetNotice": "Erst beim Sichern landet etwas in deinem Kalender.",
+  "eventSheetName": "Titel",
+  "eventSheetPlace": "Ort",
+  "eventSheetAllDay": "Ganztägig",
+  "eventSheetStarts": "Beginn",
+  "eventSheetEnds": "Ende",
+  "eventSheetCalendar": "Kalender",
+  "eventSheetOpenApp": "In Kalender-App öffnen"
 }

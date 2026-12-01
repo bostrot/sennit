@@ -2303,5 +2303,15 @@
   "chatInviteInCalendar": "已在你的日历中",
   "chatInviteSavedIn": "已保存到{calendar}",
   "chatInviteSaved": "已保存到你的日历",
-  "chatInviteNoCalendar": "没有可接收新日程的日历。请在“设置”>“设备日历”中选择一个。"
+  "chatInviteNoCalendar": "没有可接收新日程的日历。请在“设置”>“设备日历”中选择一个。",
+  "eventSheetSuggesting": "正在从聊天中提取标题…",
+  "eventSheetSuggested": "根据聊天内容建议。请检查后保存。",
+  "eventSheetNotice": "保存前不会向你的日历写入任何内容。",
+  "eventSheetName": "标题",
+  "eventSheetPlace": "地点",
+  "eventSheetAllDay": "全天",
+  "eventSheetStarts": "开始",
+  "eventSheetEnds": "结束",
+  "eventSheetCalendar": "日历",
+  "eventSheetOpenApp": "在日历应用中打开"
 }

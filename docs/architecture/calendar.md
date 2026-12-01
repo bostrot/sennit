@@ -80,6 +80,23 @@ proposed time>: 📅 …` — in the replier's language; the mapping reads the
 emoji and the quoted line, never the word, and folds the newest answer per
 person onto the bridged invitation.
 
+## Chat to event
+
+The detector (`event_detector.dart`) finds dates in every shipped language;
+`AgendaChip` offers them under the message. A tap opens `EventSheet`:
+
+- the rule-made title at once, then — when a model is configured — the
+  model's title, place and length (`suggestEventDetails`, one request, the
+  conversation around the message, in the chat's language);
+- every field editable; what the user typed is never overwritten by a late
+  suggestion;
+- **nothing is written before Save.** With write access Save writes the
+  device calendar directly (under `msg-<event id>`, so saving again moves the
+  same event); without, it opens the system editor or the `.ics` share sheet.
+
+What reaches the model is the conversation, as before — never anything from
+the user's calendar.
+
 ## Privacy
 
 The AI is told *when* the user is busy, never *what*: `BusyBlock` has no
