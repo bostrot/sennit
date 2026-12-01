@@ -549,6 +549,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// with it; nothing reaches the gateway until the user has answered.
   Future<void> _explainPushOnce() async {
     if (!NotificationPlatform.supportsPush) return;
+    if (migrateRetiredPushGateway(ref.read(storesProvider).settings)) {
+      ref.read(settingsRevisionProvider.notifier).bump();
+    }
     if (ref.read(pushModeProvider) != null) return;
     if (await ref.read(pushTransportProvider.future) == null) return;
 

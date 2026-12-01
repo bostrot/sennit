@@ -299,6 +299,9 @@ class MatrixPusherRegistry {
   /// Weft that registered without `event_id_only` — counts as different and is
   /// rewritten, so upgrading the app stops the homeserver sending bodies to the
   /// gateway without the user doing anything.
+  ///
+  /// A server-side pusher on another gateway URL is deleted before the new one
+  /// is written, so it starts without the old URL's delivery backoff.
   Future<bool> ensureRegistered(
     WeftPusher pusher, {
     String? previousPushKey,
@@ -316,6 +319,14 @@ class MatrixPusherRegistry {
         WeftPusher.fromJson(current) == pusher &&
         WeftPusher.formatOf(current) == kEventIdOnlyFormat) {
       return false;
+    }
+
+    // Moving to another gateway deletes first: a replace in place may keep
+    // the homeserver's failure backoff for the old URL, which delays the
+    // first push through the new one by hours.
+    final previousGateway = WeftPusher.fromJson(current)?.gatewayUrl;
+    if (previousGateway != null && previousGateway != pusher.gatewayUrl) {
+      await unregister(appId: pusher.appId, pushKey: pusher.pushKey);
     }
 
     await register(pusher);

@@ -341,20 +341,33 @@ typedef NotificationAvatarLoader = Future<String?> Function(String url);
 class MatrixNotificationAvatars {
   MatrixNotificationAvatars({
     required Directory cacheDirectory,
-    required Map<String, String>? headers,
+    required Map<String, String>? Function() headers,
     http.Client? client,
+    this.retryAfter = const Duration(minutes: 5),
   }) : _cacheDirectory = cacheDirectory,
        _headers = headers,
        _client = client ?? http.Client();
 
   final Directory _cacheDirectory;
-  final Map<String, String>? _headers;
+
+  /// Asked per fetch, not once: a token refresh replaces them.
+  final Map<String, String>? Function() _headers;
   final http.Client _client;
   final Map<String, String?> _resolved = {};
+
+  /// How long a failed fetch is remembered. Not for the rest of the run: a 401
+  /// during a token refresh or a 502 while the homeserver restarts would
+  /// otherwise cost that face until the app is restarted.
+  final Duration retryAfter;
+  final Map<String, DateTime> _failedAt = {};
 
   Future<String?> load(String url) async {
     if (url.isEmpty) return null;
     if (_resolved.containsKey(url)) return _resolved[url];
+    final failedAt = _failedAt[url];
+    if (failedAt != null && DateTime.now().difference(failedAt) < retryAfter) {
+      return null;
+    }
 
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.hasScheme || uri.scheme.startsWith('mxc')) {
@@ -373,9 +386,10 @@ class MatrixNotificationAvatars {
         await file.create(recursive: true);
         await file.writeAsBytes(uri.data!.contentAsBytes());
       } else if (!file.existsSync()) {
-        final response = await _client.get(uri, headers: _headers);
+        final response = await _client.get(uri, headers: _headers());
         if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
-          return _resolved[url] = null;
+          _failedAt[url] = DateTime.now();
+          return null;
         }
         await file.create(recursive: true);
         await file.writeAsBytes(response.bodyBytes);
@@ -385,7 +399,8 @@ class MatrixNotificationAvatars {
       // A dead socket, a full disk, a 401 from an authenticated media endpoint
       // after a token refresh. None of them is a reason not to notify.
       debugPrint('weft: notification avatar $url could not be loaded: $error');
-      return _resolved[url] = null;
+      _failedAt[url] = DateTime.now();
+      return null;
     }
   }
 

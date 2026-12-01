@@ -151,3 +151,159 @@ class _LinkedInPainter extends CustomPainter {
   @override
   bool shouldRepaint(_LinkedInPainter old) => old.color != color;
 }
+
+/// Slack's hash mark, which Simple Icons no longer carries.
+///
+/// The path is the one Simple Icons shipped before Slack asked for its
+/// removal: four pairs of rounded bars around an open centre, in one colour
+/// like the glyphs beside it.
+class SlackMark extends StatelessWidget {
+  const SlackMark({super.key, required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _SlackPainter(color));
+}
+
+class _SlackPainter extends CustomPainter {
+  const _SlackPainter(this.color);
+
+  final Color color;
+
+  /// The glyph's 24-unit view box.
+  static const double _box = 24;
+
+  static final Path _path = Path()
+    ..moveTo(5.042, 15.165)
+    ..arcToPoint(
+      const Offset(2.522, 17.688),
+      radius: const Radius.circular(2.528),
+    )
+    ..arcToPoint(const Offset(0, 15.165), radius: const Radius.circular(2.528))
+    ..arcToPoint(
+      const Offset(2.522, 12.645),
+      radius: const Radius.circular(2.527),
+    )
+    ..lineTo(5.042, 12.645)
+    ..lineTo(5.042, 15.165)
+    ..close()
+    ..moveTo(6.313, 15.165)
+    ..arcToPoint(
+      const Offset(8.834, 12.645),
+      radius: const Radius.circular(2.527),
+    )
+    ..arcToPoint(
+      const Offset(11.355, 15.165),
+      radius: const Radius.circular(2.527),
+    )
+    ..lineTo(11.355, 21.478)
+    ..arcToPoint(const Offset(8.834, 24), radius: const Radius.circular(2.528))
+    ..arcToPoint(
+      const Offset(6.313, 21.478),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(6.313, 15.165)
+    ..close()
+    ..moveTo(8.834, 5.042)
+    ..arcToPoint(
+      const Offset(6.313, 2.522),
+      radius: const Radius.circular(2.528),
+    )
+    ..arcToPoint(const Offset(8.834, 0), radius: const Radius.circular(2.528))
+    ..arcToPoint(
+      const Offset(11.355, 2.522),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(11.355, 5.042)
+    ..lineTo(8.834, 5.042)
+    ..close()
+    ..moveTo(8.834, 6.313)
+    ..arcToPoint(
+      const Offset(11.355, 8.834),
+      radius: const Radius.circular(2.528),
+    )
+    ..arcToPoint(
+      const Offset(8.834, 11.355),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(2.522, 11.355)
+    ..arcToPoint(const Offset(0, 8.834), radius: const Radius.circular(2.528))
+    ..arcToPoint(
+      const Offset(2.522, 6.313),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(8.834, 6.313)
+    ..close()
+    ..moveTo(18.956, 8.834)
+    ..arcToPoint(
+      const Offset(21.478, 6.313),
+      radius: const Radius.circular(2.528),
+    )
+    ..arcToPoint(const Offset(24, 8.834), radius: const Radius.circular(2.528))
+    ..arcToPoint(
+      const Offset(21.478, 11.355),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(18.956, 11.355)
+    ..lineTo(18.956, 8.834)
+    ..close()
+    ..moveTo(17.688, 8.834)
+    ..arcToPoint(
+      const Offset(15.165, 11.355),
+      radius: const Radius.circular(2.528),
+    )
+    ..arcToPoint(
+      const Offset(12.645, 8.834),
+      radius: const Radius.circular(2.527),
+    )
+    ..lineTo(12.645, 2.522)
+    ..arcToPoint(const Offset(15.165, 0), radius: const Radius.circular(2.527))
+    ..arcToPoint(
+      const Offset(17.688, 2.522),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(17.688, 8.834)
+    ..close()
+    ..moveTo(15.165, 18.956)
+    ..arcToPoint(
+      const Offset(17.688, 21.478),
+      radius: const Radius.circular(2.528),
+    )
+    ..arcToPoint(const Offset(15.165, 24), radius: const Radius.circular(2.528))
+    ..arcToPoint(
+      const Offset(12.645, 21.478),
+      radius: const Radius.circular(2.527),
+    )
+    ..lineTo(12.645, 18.956)
+    ..lineTo(15.165, 18.956)
+    ..close()
+    ..moveTo(15.165, 17.688)
+    ..arcToPoint(
+      const Offset(12.645, 15.165),
+      radius: const Radius.circular(2.527),
+    )
+    ..arcToPoint(
+      const Offset(15.165, 12.645),
+      radius: const Radius.circular(2.526),
+    )
+    ..lineTo(21.478, 12.645)
+    ..arcToPoint(const Offset(24, 15.165), radius: const Radius.circular(2.527))
+    ..arcToPoint(
+      const Offset(21.478, 17.688),
+      radius: const Radius.circular(2.528),
+    )
+    ..lineTo(15.165, 17.688)
+    ..close();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / _box, size.height / _box);
+    canvas.drawPath(_path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SlackPainter old) => old.color != color;
+}

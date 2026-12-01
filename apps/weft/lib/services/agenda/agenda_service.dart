@@ -46,6 +46,13 @@ class AgendaService {
     'wir treffen uns am dienstag um vier',
     'dein termin ist nächste woche beim arzt',
     'die abgabe ist spätestens am freitag',
+    'nos vemos el viernes por la tarde',
+    'tu cita con el médico es la próxima semana',
+    'on se retrouve jeudi pour le dîner',
+    'a reunião é na segunda-feira de manhã',
+    'हम शुक्रवार को मिलेंगे',
+    'موعدنا يوم الخميس في المساء',
+    '我们周五下午见面',
   ];
 
   bool get enabled =>

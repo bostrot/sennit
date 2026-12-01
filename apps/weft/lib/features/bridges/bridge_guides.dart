@@ -18,6 +18,9 @@ enum LoginMethodKind {
   /// Type your number, then type the code the network sends you.
   phone,
 
+  /// Type your e-mail address, then the code the network mails you.
+  email,
+
   password,
 
   /// A Google account sign-in that pairs by tapping an emoji.
@@ -63,6 +66,7 @@ class LoginMethod {
     LoginMethodKind.qr => Icons.qr_code_2_rounded,
     LoginMethodKind.pairingCode => Icons.pin_outlined,
     LoginMethodKind.phone => Icons.smartphone_rounded,
+    LoginMethodKind.email => Icons.mail_outline_rounded,
     LoginMethodKind.password => Icons.password_rounded,
     LoginMethodKind.google => Icons.account_circle_outlined,
     LoginMethodKind.browser => Icons.public_rounded,
@@ -194,6 +198,39 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
       'password': LoginMethodKind.password,
     },
   ),
+  // Slack's own page handles SSO and second factors; the e-mailed code is
+  // there for devices with no browser. A Slack app is for workspace admins.
+  ChatNetwork.slack: NetworkLoginGuide(
+    order: ['token', 'email', 'app'],
+    advanced: {'app'},
+    kinds: {
+      'token': LoginMethodKind.browser,
+      'email': LoginMethodKind.email,
+      'app': LoginMethodKind.bot,
+    },
+  ),
+  // Scanning with the LINE app needs no password typed here.
+  ChatNetwork.line: NetworkLoginGuide(
+    order: [
+      'dev.highest.matrix.line.qr_login',
+      'dev.highest.matrix.line.email_login',
+    ],
+    kinds: {
+      'dev.highest.matrix.line.qr_login': LoginMethodKind.qr,
+      'dev.highest.matrix.line.email_login': LoginMethodKind.password,
+    },
+  ),
+  // X's sign-in page passes its own checks; the password flow runs into
+  // some of them. Google and Apple refuse to sign in inside an app's web
+  // view, so those two would only ever fail here.
+  ChatNetwork.twitter: NetworkLoginGuide(
+    order: ['cookies', 'password'],
+    hidden: {'google', 'apple'},
+    kinds: {
+      'cookies': LoginMethodKind.browser,
+      'password': LoginMethodKind.password,
+    },
+  ),
 };
 
 /// A flow's kind from its id, name and description, for flows no guide names.
@@ -213,6 +250,7 @@ LoginMethodKind classifyFlow(BridgeLoginFlow flow) {
   if (text.contains('password') || text.contains('username')) {
     return LoginMethodKind.password;
   }
+  if (text.contains('email')) return LoginMethodKind.email;
   return LoginMethodKind.other;
 }
 
@@ -283,6 +321,7 @@ String methodTitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
       LoginMethodKind.qr => l10n.bridgeMethodQrTitle,
       LoginMethodKind.pairingCode => l10n.bridgeMethodPairingCodeTitle,
       LoginMethodKind.phone => l10n.bridgeMethodPhoneTitle,
+      LoginMethodKind.email => l10n.bridgeMethodEmailTitle,
       LoginMethodKind.password => l10n.bridgeMethodPasswordTitle,
       LoginMethodKind.google => l10n.bridgeMethodGoogleTitle,
       LoginMethodKind.browser => l10n.bridgeMethodBrowserTitle(network.label),
@@ -299,6 +338,7 @@ String? methodSubtitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
         network.label,
       ),
       LoginMethodKind.phone => l10n.bridgeMethodPhoneSubtitle(network.label),
+      LoginMethodKind.email => l10n.bridgeMethodEmailSubtitle(network.label),
       LoginMethodKind.password => l10n.bridgeMethodPasswordSubtitle(
         network.label,
       ),
@@ -373,6 +413,10 @@ String? fieldHint(AppL10n l10n, ChatNetwork network, LoginInputField field) =>
       (ChatNetwork.telegram, '2fa_code') => l10n.bridgeHintTelegramCode,
       (ChatNetwork.telegram, 'password') => l10n.bridgeHintTelegramPassword,
       (ChatNetwork.telegram, 'token') => l10n.bridgeHintTelegramBotToken,
+      (ChatNetwork.slack, '2fa_code') => l10n.bridgeHintEmailCode(
+        network.label,
+      ),
+      (ChatNetwork.bluesky, 'password') => l10n.bridgeHintBlueskyPassword,
       (_, '2fa_code') => l10n.bridgeHintCode(network.label),
       _ => null,
     };
