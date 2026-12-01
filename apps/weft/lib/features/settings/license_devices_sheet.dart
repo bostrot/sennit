@@ -117,7 +117,7 @@ class _LicenseDevicesSheetState extends ConsumerState<LicenseDevicesSheet> {
     final locale = Localizations.localeOf(context).toLanguageTag();
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
           WeftSpace.lg,
           0,
           WeftSpace.lg,
