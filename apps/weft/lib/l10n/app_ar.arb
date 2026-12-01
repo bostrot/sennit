@@ -2302,5 +2302,15 @@
   "chatInviteInCalendar": "في تقويمك",
   "chatInviteSavedIn": "حُفظ في {calendar}",
   "chatInviteSaved": "حُفظ في تقويمك",
-  "chatInviteNoCalendar": "لا يقبل أي تقويم مواعيد جديدة. اختر واحدًا من الإعدادات، تقويم الجهاز."
+  "chatInviteNoCalendar": "لا يقبل أي تقويم مواعيد جديدة. اختر واحدًا من الإعدادات، تقويم الجهاز.",
+  "eventSheetSuggesting": "تُقرأ المحادثة لاقتراح عنوان…",
+  "eventSheetSuggested": "مقترح من المحادثة. راجعه ثم احفظه.",
+  "eventSheetNotice": "لا يُضاف شيء إلى تقويمك حتى تحفظ.",
+  "eventSheetName": "العنوان",
+  "eventSheetPlace": "المكان",
+  "eventSheetAllDay": "طوال اليوم",
+  "eventSheetStarts": "يبدأ",
+  "eventSheetEnds": "ينتهي",
+  "eventSheetCalendar": "التقويم",
+  "eventSheetOpenApp": "فتح في تطبيق التقويم"
 }

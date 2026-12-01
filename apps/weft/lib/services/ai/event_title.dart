@@ -264,6 +264,33 @@ Future<String?> suggestEventTitle({
   AiMemory? memory,
   http.Client? client,
   Duration? timeout,
+}) async => (await suggestEventDetails(
+  baseUrl: baseUrl,
+  model: model,
+  apiKey: apiKey,
+  transcript: transcript,
+  budget: budget,
+  memory: memory,
+  client: client,
+  timeout: timeout,
+))?.title;
+
+/// What the model makes of a planned event: its [EventDetails.title], and
+/// where and for how long when the chat says so.
+typedef EventDetails = ({String title, String? place, int? minutes});
+
+/// [suggestEventTitle], with the place and the length the chat names. The
+/// same single request — asking for two more optional keys costs a few
+/// tokens, a second round trip would cost seconds.
+Future<EventDetails?> suggestEventDetails({
+  required String baseUrl,
+  required String model,
+  String? apiKey,
+  required List<String> transcript,
+  LlmBudget? budget,
+  AiMemory? memory,
+  http.Client? client,
+  Duration? timeout,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) {
@@ -295,8 +322,10 @@ Future<String?> suggestEventTitle({
                 'someone they are talking to. The line marked '
                 '"$kEventTitleMarker" is the message that set the date; '
                 'the lines around it say what the plan is. Output ONLY a '
-                'JSON object with a "title" string — no analysis, no '
-                'commentary, no markdown. The title says what the event '
+                'JSON object with a "title" string, plus a "place" string '
+                'and a "minutes" number only when the chat says where it is '
+                'and how long it lasts — no analysis, no commentary, no '
+                'markdown. The title says what the event '
                 'is, and with whom and where when the chat says so: '
                 '"Dinner with Sam at Luigi\'s", not "Meeting". At most '
                 'eight words, in the same language as the chat, without '
@@ -329,7 +358,8 @@ Future<String?> suggestEventTitle({
           },
           {
             'role': 'assistant',
-            'content': '{"title": "Dinner with Sam at Luigi\'s"}',
+            'content':
+                '{"title": "Dinner with Sam at Luigi\'s", "place": "Luigi\'s"}',
           },
           {
             'role': 'user',
@@ -339,7 +369,7 @@ Future<String?> suggestEventTitle({
       },
       maxTokens: room.maxTokens,
       retryMaxTokens: room.retryMaxTokens,
-      answered: (content) => parseEventTitle(content) != null,
+      answered: (content) => parseEventDetails(content) != null,
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.eventTitle),
       what: 'event title',
     );
@@ -352,16 +382,58 @@ Future<String?> suggestEventTitle({
       debugPrint('weft: event title: no content in the completion');
       return null;
     }
-    final title = parseEventTitle(content);
-    if (title == null) {
+    final details = parseEventDetails(content);
+    if (details == null) {
       debugPrint('weft: event title: nothing usable in ${jsonEncode(content)}');
     }
-    return title;
+    return details;
   } on Object catch (error) {
     debugPrint('weft: event title against $url failed: $error');
     return null;
   } finally {
     if (owned) httpClient.close();
+  }
+}
+
+/// The title, place and length in whatever the model said, or null when it
+/// gave no usable title. A place or a length that does not look like one is
+/// dropped on its own; the title still stands.
+EventDetails? parseEventDetails(String content) {
+  final title = parseEventTitle(content);
+  if (title == null) return null;
+  final parsed = _eventJson(content);
+  final place = parsed?['place'];
+  final minutes = parsed?['minutes'];
+  return (
+    title: title,
+    place:
+        place is String &&
+            place.trim().isNotEmpty &&
+            place.length <= 80 &&
+            !place.contains('<')
+        ? place.trim()
+        : null,
+    minutes: minutes is num && minutes >= 5 && minutes <= 24 * 60
+        ? minutes.round()
+        : null,
+  );
+}
+
+/// The JSON object in [content], unwrapped from thinking and fences.
+Map<Object?, Object?>? _eventJson(String content) {
+  var text = content
+      .replaceAll(RegExp(r'<think>[\s\S]*?</think>', caseSensitive: false), '')
+      .trim();
+  final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(text);
+  if (fence != null) text = fence[1]!.trim();
+  final start = text.indexOf('{');
+  final end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    final parsed = jsonDecode(text.substring(start, end + 1));
+    return parsed is Map ? parsed : null;
+  } on FormatException {
+    return null;
   }
 }
 

@@ -91,21 +91,27 @@ class InviteCalendar {
   Future<DeviceEvent?> savedEvent(
     CalendarInvite invite, {
     CalendarAccess? access,
+  }) => _savedEvent(invite.uid, invite.start, access: access);
+
+  Future<DeviceEvent?> _savedEvent(
+    String uid,
+    DateTime around, {
+    CalendarAccess? access,
   }) async {
     access ??= await _calendar.access();
     if (!access.canRead) return null;
-    final id = _links[invite.uid];
+    final id = _links[uid];
     if (id != null) {
       final event = await _calendar.event(id);
-      if (event != null && event.inviteUid == invite.uid) return event;
+      if (event != null && event.inviteUid == uid) return event;
     }
-    final around = await _calendar.events(
-      invite.start.subtract(searchWindow),
-      invite.start.add(searchWindow),
+    final nearby = await _calendar.events(
+      around.subtract(searchWindow),
+      around.add(searchWindow),
     );
-    for (final event in around) {
-      if (event.inviteUid == invite.uid) {
-        _link(invite.uid, event.id);
+    for (final event in nearby) {
+      if (event.inviteUid == uid) {
+        _link(uid, event.id);
         return event;
       }
     }
@@ -113,14 +119,30 @@ class InviteCalendar {
   }
 
   /// Saves [invite] — new, or over the event saved for it before.
-  Future<InviteSaveResult> save(CalendarInvite invite) async {
+  Future<InviteSaveResult> save(CalendarInvite invite) =>
+      saveEvent(invite.uid, draftFor(invite), around: invite.start);
+
+  /// Saves [draft] under [uid] — new, or over the event saved under it
+  /// before — into [calendarId], or the chosen calendar when null.
+  ///
+  /// The same bookkeeping as an invitation, for an event made from a message:
+  /// its uid is the message's, so saving it twice moves one event.
+  Future<InviteSaveResult> saveEvent(
+    String uid,
+    DeviceEventDraft draft, {
+    String? calendarId,
+    DateTime? around,
+  }) async {
     final access = await _calendar.access();
     if (!access.canWrite) {
       return (outcome: InviteSaveOutcome.noAccess, calendarName: null);
     }
-    final draft = draftFor(invite);
 
-    final existing = await savedEvent(invite, access: access);
+    final existing = await _savedEvent(
+      uid,
+      around ?? draft.start,
+      access: access,
+    );
     if (existing != null) {
       await _calendar.update(existing.id, draft);
       return (outcome: InviteSaveOutcome.updated, calendarName: null);
@@ -130,13 +152,18 @@ class InviteCalendar {
     // the system's default calendar is the one there is.
     DeviceCalendarInfo? target;
     if (access.canRead) {
-      target = targetFor(await _calendar.calendars());
+      final calendars = await _calendar.calendars();
+      target =
+          calendars
+              .where((c) => c.id == calendarId && !c.readOnly)
+              .firstOrNull ??
+          targetFor(calendars);
       if (target == null) {
         return (outcome: InviteSaveOutcome.noCalendar, calendarName: null);
       }
     }
     final id = await _calendar.create(target?.id, draft);
-    _link(invite.uid, id);
+    _link(uid, id);
     return (outcome: InviteSaveOutcome.created, calendarName: target?.name);
   }
 

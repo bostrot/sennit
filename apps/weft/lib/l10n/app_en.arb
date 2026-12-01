@@ -13276,5 +13276,52 @@
   "chatInviteNoCalendar": "No calendar takes new events. Choose one under Settings, Device calendar.",
   "@chatInviteNoCalendar": {
     "description": "Toast when no device calendar accepts new events. 'Device calendar' is the settings screen named by deviceCalendarTitle."
+  },
+  "eventSheetSuggesting": "Reading the chat for a title…",
+  "@eventSheetSuggesting": {
+    "description": "Shown in the add-to-calendar sheet while the AI reads the chat to suggest a title and place."
+  },
+  "eventSheetSuggested": "Suggested from the chat. Check it, then save.",
+  "@eventSheetSuggested": {
+    "description": "Shown in the add-to-calendar sheet after the AI filled in the title (and maybe place and length). The user must check and tap Save."
+  },
+  "eventSheetNotice": "Nothing goes into your calendar until you save.",
+  "@eventSheetNotice": {
+    "description": "Shown in the add-to-calendar sheet when no AI suggestion is involved: reassures that nothing is written yet."
+  },
+  "eventSheetName": "Title",
+  "@eventSheetName": {
+    "description": "Label of the event title field in the add-to-calendar sheet. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "eventSheetPlace": "Place",
+  "@eventSheetPlace": {
+    "description": "Label of the place field in the add-to-calendar sheet. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "eventSheetAllDay": "All day",
+  "@eventSheetAllDay": {
+    "description": "Switch in the add-to-calendar sheet: the event lasts the whole day, with no time. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "eventSheetStarts": "Starts",
+  "@eventSheetStarts": {
+    "description": "Label before the start date/time in the add-to-calendar sheet. Keep under ~14 chars.",
+    "maxLength": 14
+  },
+  "eventSheetEnds": "Ends",
+  "@eventSheetEnds": {
+    "description": "Label before the end date/time in the add-to-calendar sheet. Keep under ~14 chars.",
+    "maxLength": 14
+  },
+  "eventSheetCalendar": "Calendar",
+  "@eventSheetCalendar": {
+    "description": "Label of the calendar picker in the add-to-calendar sheet. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "eventSheetOpenApp": "Open in calendar app",
+  "@eventSheetOpenApp": {
+    "description": "Main button of the add-to-calendar sheet when Sennit may not write the calendar itself: hands the event to the system calendar app or the share sheet. Keep under ~26 chars.",
+    "maxLength": 26
   }
 }
