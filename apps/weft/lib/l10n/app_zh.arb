@@ -965,6 +965,8 @@
   "matrixInfoBody": "Matrix 是一个开放、去中心化的聊天网络，不归任何一家公司所有：各自独立的服务器彼此互通，就像电子邮件服务商一样。你的账号存放在其中一台服务器上，即你的主服务器，并可从那里联系任何其他服务器上的人。",
   "matrixInfoPublicTitle": "使用我们的公共服务器",
   "matrixInfoPublicBody": "{server} 是我们为 Sennit 运营的公共服务器，也是最快的入门方式。",
+  "communityServerNote": "{server} 是免费的社区服务器，不提供任何保证。",
+  "communityServerTerms": "使用条款",
   "matrixInfoUseServer": "使用 {server}",
   "matrixInfoSelfHostTitle": "自行托管",
   "matrixInfoSelfHostBody": "运行自己的主服务器，你的账号和数据都由你掌控。可以从这里开始：",

@@ -148,6 +148,69 @@ void main() {
     });
   });
 
+  group('The community server', () {
+    const note =
+        'matrix.aachen.dev is a free community server, with no '
+        'guarantees.';
+
+    testWidgets('is named free and without guarantees, with its terms', (
+      tester,
+    ) async {
+      final launched = <String>[];
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url']! as String);
+        }
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+
+      await pumpResolved(tester);
+      expect(find.text(note), findsOneWidget);
+      await tester.tap(find.text('Terms'));
+      await tester.pumpAndSettle();
+
+      expect(launched, [MatrixServerLinks.communityTerms.toString()]);
+      expect(MatrixServerLinks.communityTerms.fragment, 'community-server');
+    });
+
+    testWidgets('stays on the form while creating an account', (tester) async {
+      await pumpResolved(tester);
+      await openCreateForm(tester);
+      expect(find.text(note), findsOneWidget);
+    });
+
+    testWidgets('is not said of another server', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            matrixSessionProvider.overrideWithValue(
+              _FakeSession(offer: RegistrationOffer.open),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: weftLocalizationsDelegates,
+            supportedLocales: weftSupportedLocales,
+            theme: WeftTheme.build(),
+            home: const LoginScreen(),
+          ),
+        ),
+      );
+      expect(find.text(note), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, 'elsewhere.org');
+      await tester.pump();
+      expect(find.text(note), findsNothing);
+    });
+  });
+
   testWidgets('a new install is pointed at the default server', (tester) async {
     final session = await pumpResolved(tester);
     expect(session.resolved, kDefaultHomeserver);
@@ -291,6 +354,7 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       expect(find.textContaining('signs you in on its own page'), findsOne);
 
+      await tester.ensureVisible(find.text('Continue with matrix.aachen.dev'));
       await tester.tap(find.text('Continue with matrix.aachen.dev'));
       await tester.pumpAndSettle();
 
@@ -324,6 +388,7 @@ void main() {
         methods: oauth,
         browser: browser,
       );
+      await tester.ensureVisible(find.text('Continue with matrix.aachen.dev'));
       await tester.tap(find.text('Continue with matrix.aachen.dev'));
       await tester.pumpAndSettle();
 
@@ -345,6 +410,7 @@ void main() {
         BrowserLoginFailure.denied,
         'access_denied',
       );
+      await tester.ensureVisible(find.text('Continue with matrix.aachen.dev'));
       await tester.tap(find.text('Continue with matrix.aachen.dev'));
       await tester.pumpAndSettle();
 

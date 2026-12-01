@@ -98,6 +98,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   String get _serverName =>
       _discovery?.serverName ?? _discovery?.baseUrl.host ?? _homeserver.text;
 
+  /// The server field names the community server, typed or resolved.
+  bool get _onCommunityServer =>
+      _serverName.trim().toLowerCase() == kDefaultHomeserver;
+
   /// The localpart as the server will store it. Matrix localparts are
   /// lowercase, and a phone keyboard capitalises the first letter of a name.
   String get _newLocalpart => _username.text.trim().toLowerCase();
@@ -516,6 +520,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     autocorrect: false,
                     keyboardType: TextInputType.url,
                     onSubmitted: (_) => _resolveServer(),
+                    // Rebuilds the community-server note as the address
+                    // changes.
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       hintText: 'example.org',
                       prefixIcon: const Icon(Icons.dns_outlined, size: 20),
@@ -537,6 +544,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 if (_discovery case final d?) ...[
                   const SizedBox(height: WeftSpace.sm),
                   _ServerSummary(discovery: d),
+                ],
+                if (_onCommunityServer) ...[
+                  const SizedBox(height: WeftSpace.xs),
+                  const CommunityServerNote(),
                 ],
                 Align(
                   alignment: AlignmentDirectional.centerStart,
