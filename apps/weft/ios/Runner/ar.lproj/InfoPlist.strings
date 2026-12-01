@@ -13,7 +13,9 @@
 "NSCameraUsageDescription" = "يحتاج Sennit إلى الكاميرا لتلتقط صورة وترسلها، أو لتمسح الرمز الذي يعرضه جهاز آخر عند التحقق منه.";
 "NSLocationWhenInUseUsageDescription" = "لا يشارك Sennit موقعك إلا حين تنقر «مشاركة الموقع» في محادثة.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "لا يشارك Sennit موقعك إلا حين تنقر «مشاركة الموقع» في محادثة. لا يتتبعه Sennit في الخلفية أبدًا.";
-"NSCalendarsUsageDescription" = "لا يضيف Sennit موعدًا إلى تقويمك إلا حين تطلب ذلك لتاريخ من محادثة.";
+"NSCalendarsUsageDescription" = "يعرض Sennit تقويمك بجانب محادثاتك، ويحفظ الدعوات التي تقبلها كمواعيد ويُبقيها محدّثة. تبقى المواعيد على هذا الجهاز؛ ولا يعرف الذكاء الاصطناعي إلا أوقات انشغالك، وفقط إذا فعّلت ذلك.";
+"NSCalendarsFullAccessUsageDescription" = "يعرض Sennit تقويمك بجانب محادثاتك، ويحفظ الدعوات التي تقبلها كمواعيد ويُبقيها محدّثة. تبقى المواعيد على هذا الجهاز؛ ولا يعرف الذكاء الاصطناعي إلا أوقات انشغالك، وفقط إذا فعّلت ذلك.";
+"NSCalendarsWriteOnlyAccessUsageDescription" = "يضيف Sennit موعدًا إلى تقويمك عندما تقبل دعوة أو تطلب ذلك لتاريخ من محادثة.";
 "NSFaceIDUsageDescription" = "يستخدم Sennit بصمة الوجه Face ID لفتح التطبيق عند تشغيل قفل التطبيق.";
 "NSContactsUsageDescription" = "يعرض Sennit الأسماء من دفتر عناوينك بدل الأسماء التي تضعها شبكات المراسلة. تتم المطابقة على هذا الجهاز ولا تُرفع أبدًا.";
 "NSMicrophoneUsageDescription" = "يحتاج Sennit إلى الميكروفون لتتحدث في مكالمة صوتية أو مكالمة فيديو.";

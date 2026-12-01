@@ -16,6 +16,7 @@ import 'package:weft_matrix/weft_matrix.dart'
 import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
@@ -26,6 +27,7 @@ import 'package:weft/data/demo_repository.dart';
 import 'package:weft/data/matrix_chat_repository.dart'
     show AttachmentBytesLoader;
 import 'package:weft/services/account/account_deletion.dart';
+import 'package:weft/services/agenda/native_calendar.dart';
 import 'package:weft/services/backup/backup_service.dart';
 import 'package:weft/services/links/link_preview_service.dart';
 import 'package:weft/services/models/model_installer.dart';
@@ -301,6 +303,10 @@ Future<void> pumpWeft(
   /// installer, which finds nothing installed in a test.
   ModelInstaller? modelInstaller,
 
+  /// The phone's calendar store. Null leaves the real provider, which has
+  /// none in a test host (it is not Android or iOS).
+  NativeCalendar? nativeCalendar,
+
   /// Whether the scene is still waiting on its first sync of the run.
   ///
   /// Overridden even when false: the real provider waits on the session
@@ -361,6 +367,8 @@ Future<void> pumpWeft(
         if (ownUserId != null) ownUserIdProvider.overrideWithValue(ownUserId),
         if (modelInstaller != null)
           modelInstallerProvider.overrideWithValue(modelInstaller),
+        if (nativeCalendar != null)
+          nativeCalendarProvider.overrideWithValue(nativeCalendar),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

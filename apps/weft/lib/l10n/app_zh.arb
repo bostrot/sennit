@@ -2233,5 +2233,22 @@
   "groupMemberMerge": "与联系人合并",
   "groupMemberMergeWith": "将 {name} 合并到…",
   "groupMemberMerged": "已将 {name} 与 {other} 合并。",
-  "chatGroupSubtitle": "{network} · {count, plural, other{{count} 位成员}}"
+  "chatGroupSubtitle": "{network} · {count, plural, other{{count} 位成员}}",
+  "deviceCalendarTitle": "设备日历",
+  "deviceCalendarSubtitle": "你的日程、已接受的邀请和忙碌时间",
+  "deviceCalendarIntro": "Sennit 使用这部手机上的日历，以及它同步的所有账户：Google、iCloud、Exchange，或通过 DAVx5 连接的你自己的服务器。你接受的邀请会保存在那里，有人改时间时也会随之更新。你的日程不会离开手机。",
+  "deviceCalendarAllow": "允许访问日历",
+  "deviceCalendarWriteOnly": "Sennit 可以添加日程，但无法查看，因此无法显示你的日程，也无法更新它保存的日程。允许完全访问即可同时使用两者。",
+  "deviceCalendarAllowFull": "允许完全访问",
+  "deviceCalendarDenied": "日历访问已关闭。请在手机设置中为 Sennit 开启。",
+  "deviceCalendarRestricted": "此设备上的日历访问已被屏幕使用时间或设备管理限制。",
+  "deviceCalendarGranted": "Sennit 可以读取和写入你的日历。",
+  "deviceCalendarUseSection": "使用的日历",
+  "deviceCalendarUseSubtitle": "会显示在你的日程中，并在 Sennit 判断你是否有空时计入。",
+  "deviceCalendarTargetSection": "新日程保存到",
+  "deviceCalendarReadOnly": "只读",
+  "deviceCalendarNone": "这部手机上还没有日历。请在系统设置或 DAVx5 中添加账户。",
+  "deviceCalendarLoadFailed": "无法读取日历。",
+  "deviceCalendarUnsupported": "设备日历可在 Android 和 iOS 版 Sennit 中使用。在这里，请在“集成”中添加共享日历，Sennit 会为你的日历应用生成 .ics 文件。",
+  "deviceCalendarTargetSubtitle": "你接受的邀请和你在 Sennit 中创建的日程。"
 }

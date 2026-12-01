@@ -80,15 +80,41 @@ List<Uri> icsUrisFrom(String? raw) {
 
 /// The user's shared calendars as the rest of the app asks about them: one
 /// answer about when they are busy, however many addresses are behind it.
-abstract interface class SharedCalendar {
+/// Anything that can say when the user is busy: shared calendars, the
+/// device calendar, or several of them at once.
+abstract interface class BusyCalendar {
+  /// Busy blocks overlapping [from]…[to], merged where they touch.
+  Future<List<BusyBlock>> busyBetween(DateTime from, DateTime to);
+}
+
+abstract interface class SharedCalendar implements BusyCalendar {
   /// The events, fetched when the copy in memory is missing or old. Throws
   /// [IcsFetchException] when they cannot be had.
   Future<IcsEventSet> load({bool force = false});
 
-  /// Busy blocks overlapping [from]…[to], merged where they touch.
+  @override
   Future<List<BusyBlock>> busyBetween(DateTime from, DateTime to);
 
   void dispose();
+}
+
+/// Several [BusyCalendar]s answering as one — the shared calendars and the
+/// device calendar, say. All or none, for the same reason as
+/// [IcsCalendarGroup].
+class BusyCalendarGroup implements BusyCalendar {
+  BusyCalendarGroup(Iterable<BusyCalendar> calendars)
+    : calendars = List.unmodifiable(calendars);
+
+  final List<BusyCalendar> calendars;
+
+  @override
+  Future<List<BusyBlock>> busyBetween(DateTime from, DateTime to) async =>
+      mergeBusy([
+        for (final busy in await Future.wait([
+          for (final calendar in calendars) calendar.busyBetween(from, to),
+        ]))
+          ...busy,
+      ]);
 }
 
 /// Several calendars answering as one — work and private, say.
@@ -977,7 +1003,7 @@ final _schedulingCjk = RegExp(
 /// cannot be read — every AI feature must still answer without it, and none
 /// of them may wait on a slow calendar server for long.
 Future<String?> calendarContextFor({
-  required SharedCalendar? calendar,
+  required BusyCalendar? calendar,
   required bool enabled,
   required List<String> transcript,
   DateTime Function()? clock,

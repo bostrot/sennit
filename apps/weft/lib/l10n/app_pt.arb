@@ -2233,5 +2233,22 @@
   "groupMemberMerge": "Mesclar com um contato",
   "groupMemberMergeWith": "Mesclar {name} com…",
   "groupMemberMerged": "{name} mesclado com {other}.",
-  "chatGroupSubtitle": "{network} · {count, plural, =1{1 membro} other{{count} membros}}"
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 membro} other{{count} membros}}",
+  "deviceCalendarTitle": "Agenda do aparelho",
+  "deviceCalendarSubtitle": "Seus compromissos, convites aceitos e horários ocupados",
+  "deviceCalendarIntro": "O Sennit usa a agenda deste celular, com todas as contas que ela sincroniza: Google, iCloud, Exchange ou seu próprio servidor via DAVx5. Os convites que você aceita são salvos lá e ficam atualizados quando alguém muda o horário. Seus eventos nunca saem do celular.",
+  "deviceCalendarAllow": "Permitir acesso à agenda",
+  "deviceCalendarWriteOnly": "O Sennit pode adicionar eventos, mas não vê-los, então não consegue mostrar seus compromissos nem atualizar os eventos que salvou. Permita o acesso total para usar as duas coisas.",
+  "deviceCalendarAllowFull": "Permitir acesso total",
+  "deviceCalendarDenied": "O acesso à agenda está desativado. Ative-o para o Sennit nas configurações do celular.",
+  "deviceCalendarRestricted": "O acesso à agenda está bloqueado neste aparelho pelo Tempo de Uso ou pelo gerenciamento do dispositivo.",
+  "deviceCalendarGranted": "O Sennit pode ler e gravar nas suas agendas.",
+  "deviceCalendarUseSection": "Agendas usadas",
+  "deviceCalendarUseSubtitle": "Aparecem nos seus compromissos e contam quando o Sennit verifica se você está livre.",
+  "deviceCalendarTargetSection": "Novos eventos vão para",
+  "deviceCalendarReadOnly": "Somente leitura",
+  "deviceCalendarNone": "Ainda não há agendas neste celular. Adicione uma conta nas configurações do sistema ou no DAVx5.",
+  "deviceCalendarLoadFailed": "Não foi possível ler as agendas.",
+  "deviceCalendarUnsupported": "A agenda do aparelho está disponível no Sennit para Android e iOS. Aqui, adicione agendas compartilhadas em Integrações, e o Sennit cria arquivos .ics para o seu app de agenda.",
+  "deviceCalendarTargetSubtitle": "Os convites que você aceita e os eventos que cria no Sennit."
 }

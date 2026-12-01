@@ -4,6 +4,7 @@ import 'package:weft_store/weft_store.dart';
 import '../services/agenda/ics_calendar.dart';
 import '../services/billing/entitlements.dart';
 import 'billing_providers.dart';
+import 'native_calendar_providers.dart';
 import 'stores.dart';
 
 /// The shared calendars the user added on the integrations screen, answering
@@ -40,18 +41,26 @@ Future<String?> aiCalendarContext(
   List<String> transcript, {
   Duration timeout = const Duration(seconds: 6),
 }) async {
-  final bool enabled;
+  final bool shared;
+  final bool device;
   try {
-    enabled = ref
-        .read(storesProvider)
-        .settings
-        .getBool(WeftSettings.calendarForAi, fallback: true);
+    final settings = ref.read(storesProvider).settings;
+    shared = settings.getBool(WeftSettings.calendarForAi, fallback: true);
+    device = settings.getBool(WeftSettings.calendarNativeForAi);
   } on Object {
     return null;
   }
+  final calendars = <BusyCalendar>[
+    if (shared) ?ref.read(icsCalendarProvider),
+    if (device) ?ref.read(nativeBusyCalendarProvider),
+  ];
   return calendarContextFor(
-    calendar: ref.read(icsCalendarProvider),
-    enabled: enabled,
+    calendar: calendars.isEmpty
+        ? null
+        : calendars.length == 1
+        ? calendars.single
+        : BusyCalendarGroup(calendars),
+    enabled: true,
     transcript: transcript,
     timeout: timeout,
   );
