@@ -227,6 +227,46 @@ void main() {
     ]);
   });
 
+  // As mautrix-slack (v26.11) lists its flows.
+  const slackFlows = ['email', 'token', 'app'];
+
+  test('Slack with a browser: its own page leads, the app folded', () {
+    expect(methods(ChatNetwork.slack, slackFlows, browser: true), [
+      ('token', LoginMethodKind.browser, true, false),
+      ('email', LoginMethodKind.email, false, false),
+      ('app', LoginMethodKind.bot, false, true),
+    ]);
+  });
+
+  test('Slack without a browser: the e-mailed code is the way in', () {
+    expect(methods(ChatNetwork.slack, slackFlows), [
+      ('token', LoginMethodKind.browser, false, true),
+      ('email', LoginMethodKind.email, false, false),
+      ('app', LoginMethodKind.bot, false, true),
+    ]);
+  });
+
+  test('X: Google and Apple never offered, its own page first', () {
+    expect(
+      methods(ChatNetwork.twitter, [
+        'cookies',
+        'password',
+        'google',
+        'apple',
+      ], browser: true),
+      [
+        ('cookies', LoginMethodKind.browser, true, false),
+        ('password', LoginMethodKind.password, false, false),
+      ],
+    );
+  });
+
+  test('Bluesky: the one password flow', () {
+    expect(methods(ChatNetwork.bluesky, ['password']), [
+      ('password', LoginMethodKind.password, false, false),
+    ]);
+  });
+
   test('flows nobody named are classified from their words', () {
     LoginMethodKind kind(String name, [String? description]) => classifyFlow(
       BridgeLoginFlow(id: 'x', name: name, description: description),
@@ -236,6 +276,14 @@ void main() {
     expect(kind('Phone number'), LoginMethodKind.phone);
     expect(kind('Password', 'Log in with username'), LoginMethodKind.password);
     expect(kind('Bot'), LoginMethodKind.bot);
+    expect(
+      kind('Email', 'Sign in with your email address'),
+      LoginMethodKind.email,
+    );
+    expect(
+      kind('Password', 'Your username or email and password'),
+      LoginMethodKind.password,
+    );
     expect(kind('Something new'), LoginMethodKind.other);
   });
 
