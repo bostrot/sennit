@@ -38,7 +38,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/auth/login_screen.dart` | 905 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 196 | `'Google'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 203 | `'Entra ID'` | a product name, as Mattermost's login page shows it. |
-| `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1164 | `'${index + 1}'` | a step number, the same in every language. |
+| `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1242 | `'${index + 1}'` | a step number, the same in every language. |
 | `apps/weft/lib/features/chat/emoji_autocomplete.dart` | 394 | `':${suggestion.name}:'` | an emoji shortcode, the same name in every language, as Slack and GitHub use it. |
 | `apps/weft/lib/features/chat/media_gallery.dart` | 319 | `'+${widget.more}'` | a count, the same in every language this app ships; its screen-reader label is translated. |
 | `apps/weft/lib/features/chat/media_window.dart` | 65 | `'Sennit'` | the app's own name, never translated. |

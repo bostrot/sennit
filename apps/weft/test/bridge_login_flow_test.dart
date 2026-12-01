@@ -170,6 +170,7 @@ Future<void> _pump(
   String? reloginId,
   BrowserSignIn? browserSignIn,
   ExternalSignIn? externalSignIn,
+  bool onPhone = false,
 }) async {
   // Tall enough that a QR step's every line is built, as on a phone held
   // upright; the default test window is a landscape 800×600.
@@ -187,6 +188,7 @@ Future<void> _pump(
         reloginId: reloginId,
         browserSignIn: browserSignIn,
         externalSignIn: externalSignIn,
+        onPhone: onPhone,
       ),
     ),
   );
@@ -985,6 +987,131 @@ void main() {
       await _settle(tester);
       expect(find.text('Paste a login token'), findsOneWidget);
     });
+  });
+
+  group('on the phone that holds the account', () {
+    testWidgets('WhatsApp starts the pairing code, the QR one tap away', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.phone_code', 'code', 'ABCD-EFGH'),
+      ], flows: _waFlows);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, onPhone: true);
+
+      expect(bridge.calls.take(2), ['flows', 'start phone']);
+      expect(find.textContaining('How do you want'), findsNothing);
+      expect(find.text('Use a QR code from another device'), findsOneWidget);
+      expect(
+        find.text('Try another way'),
+        findsNothing,
+        reason: 'the QR code is the only other way, and has its own button',
+      );
+
+      await _type(tester, '+491701234567');
+      expect(find.text('ABCD-EFGH'), findsOneWidget);
+      expect(find.text('Copy code'), findsOneWidget);
+      expect(find.text('Use a QR code from another device'), findsOneWidget);
+    });
+
+    testWidgets('the QR fallback says why and offers to share it', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.qr', 'qr', 'https://wa.me/x'),
+      ], flows: _waFlows);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, onPhone: true);
+      await tester.tap(find.text('Use a QR code from another device'));
+      await _settle(tester);
+
+      expect(bridge.calls, contains('start qr'));
+      expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
+      expect(find.textContaining('only with its camera'), findsOneWidget);
+      expect(find.text('Share QR code'), findsOneWidget);
+      // Back to the chooser, where the pairing code still leads.
+      await tester.tap(find.text('Try another way'));
+      await _settle(tester);
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.text('Use a QR code from another device'), findsOneWidget);
+    });
+
+    testWidgets('Telegram starts with the phone number', (tester) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.telegram.login.phone_number', [_phoneField]),
+      ], flows: _tgFlows);
+      await _pump(tester, bridge, ChatNetwork.telegram, onPhone: true);
+
+      expect(bridge.calls.take(2), ['flows', 'start phone']);
+      expect(find.text('Use a QR code from another device'), findsOneWidget);
+      expect(
+        find.text('Try another way'),
+        findsOneWidget,
+        reason: 'the bot token is a third way',
+      );
+    });
+
+    testWidgets('Signal has only the QR, and offers to share it', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge(
+        [_display('fi.mau.signal.login.qr', 'qr', 'sgnl://linkdevice?x')],
+        flows: const [BridgeLoginFlow(id: 'qr', name: 'QR')],
+      );
+      await _pump(tester, bridge, ChatNetwork.signal, onPhone: true);
+
+      expect(bridge.calls.take(2), ['flows', 'start qr']);
+      expect(
+        find.text(
+          'Signal scans this only with its camera, so the phone it is on '
+          'can’t read it from its own screen. Share the code to a computer '
+          'or tablet and scan it there.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Share QR code'), findsOneWidget);
+      expect(find.text('Use a QR code from another device'), findsNothing);
+    });
+
+    testWidgets('Google Messages offers the QR first, Google beside it', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge(
+        [_display('fi.mau.gmessages.qr', 'qr', 'https://support.google.com/x')],
+        flows: const [BridgeLoginFlow(id: 'google', name: 'Google account')],
+      )..supportsCookies = true;
+      await _pump(
+        tester,
+        bridge,
+        ChatNetwork.gmessages,
+        onPhone: true,
+        browserSignIn: (context, params, name) async => null,
+      );
+
+      expect(bridge.calls, ['flows']);
+      expect(find.text('Use a QR code from another device'), findsOneWidget);
+      expect(find.text('Sign in with your Google account'), findsOneWidget);
+      expect(find.textContaining('Google may refuse'), findsOneWidget);
+
+      await tester.tap(find.text('Use a QR code from another device'));
+      await _settle(tester);
+      expect(bridge.calls.take(2), ['flows', 'start qr']);
+      expect(find.text('Share QR code'), findsOneWidget);
+    });
+
+    testWidgets('a computer keeps the QR code first', (tester) async {
+      final bridge = _FakeBridge(const [], flows: _waFlows);
+      await _pump(tester, bridge, ChatNetwork.whatsapp);
+
+      expect(bridge.calls, ['flows']);
+      expect(find.text('Scan a QR code'), findsOneWidget);
+      expect(find.text('Use a QR code from another device'), findsNothing);
+    });
+  });
+
+  test('the shared QR code is a picture', () async {
+    final png = await qrPng('sgnl://linkdevice?uuid=x', size: 120);
+    expect(png.take(4), [0x89, 0x50, 0x4E, 0x47]);
   });
 
   group('any network', () {
