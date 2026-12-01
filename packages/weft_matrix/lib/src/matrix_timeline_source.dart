@@ -75,8 +75,11 @@ class MatrixTimelineSource extends TimelineSource {
   int _cacheLength = -1;
   int _cacheSignature = 0;
 
-  static int _signatureOf(List<sdk.Event> events) {
-    var hash = 0;
+  /// Also keyed on how many member events the room holds: members are
+  /// lazy-loaded, and a sender named by their id until their member event
+  /// arrives would otherwise stay that way until the next message.
+  static int _signatureOf(List<sdk.Event> events, sdk.Room room) {
+    var hash = room.states[sdk.EventTypes.RoomMember]?.length ?? 0;
     for (final event in events) {
       hash = Object.hash(hash, event.eventId, event.status, event.type);
     }
@@ -86,7 +89,7 @@ class MatrixTimelineSource extends TimelineSource {
   @override
   List<WeftMessage> get loaded {
     final events = _timeline.events;
-    final signature = _signatureOf(events);
+    final signature = _signatureOf(events, _timeline.room);
 
     if (_cache != null &&
         _cacheLength == events.length &&

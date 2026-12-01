@@ -93,6 +93,12 @@ class _NoRoomsRepository implements ChatRepository {
   String? avatarUrlFor(String userId, {String? roomId}) => null;
 
   @override
+  Future<List<ChatMember>> membersOf(
+    String chatId, {
+    bool refresh = false,
+  }) async => const [];
+
+  @override
   int get timelineEpoch => 0;
 
   @override

@@ -2193,5 +2193,22 @@
   "unblockNetworkLeft": "{network} पर अब भी ब्लॉक हैं। उन्हें {network} ऐप में अनब्लॉक करें।",
   "unblockFailed": "अनब्लॉक नहीं हो सका। अपना कनेक्शन जांचें और फिर कोशिश करें।",
   "contactGroupPrivacySubtitle": "ब्लॉक, रिपोर्ट",
-  "contactBlockSubtitle": "किसी भी नेटवर्क पर उनसे कोई मैसेज या न्योता नहीं"
+  "contactBlockSubtitle": "किसी भी नेटवर्क पर उनसे कोई मैसेज या न्योता नहीं",
+  "groupMembersHeading": "सदस्य",
+  "groupMembersTitle": "सदस्य ({count})",
+  "groupMembersSeeAll": "{count, plural, =1{1 सदस्य देखें} other{सभी {count} सदस्य देखें}}",
+  "groupMembersLoading": "सदस्य लोड हो रहे हैं…",
+  "groupMembersFailed": "सदस्य लोड नहीं हो सके",
+  "groupMembersSearchHint": "सदस्य खोजें",
+  "groupMembersNoMatch": "“{query}” से कोई सदस्य मेल नहीं खाता",
+  "groupMemberYou": "{name} (आप)",
+  "groupMemberAdmin": "एडमिन",
+  "groupMemberInvited": "आमंत्रित",
+  "groupMemberProfile": "प्रोफ़ाइल देखें",
+  "groupMemberMessage": "{name} को संदेश भेजें",
+  "groupMemberMessageFailed": "{name} के साथ चैट शुरू नहीं हो सकी।",
+  "groupMemberMerge": "किसी संपर्क से जोड़ें",
+  "groupMemberMergeWith": "{name} को इससे जोड़ें…",
+  "groupMemberMerged": "{name} को {other} से जोड़ दिया गया।",
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 सदस्य} other{{count} सदस्य}}"
 }

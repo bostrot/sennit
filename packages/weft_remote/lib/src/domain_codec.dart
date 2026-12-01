@@ -57,6 +57,28 @@ abstract final class DomainCodec {
     preferredSendNetwork: _network(j['via']),
   );
 
+  static Map<String, Object?> chatMember(ChatMember m) => {
+    'id': m.userId,
+    'room': m.roomId,
+    'net': m.network.id,
+    'name': m.displayName,
+    'avatarUrl': ?m.avatarUrl,
+    if (m.isAdmin) 'admin': true,
+    if (m.isSelf) 'self': true,
+    if (m.invited) 'invited': true,
+  };
+
+  static ChatMember chatMemberFrom(Map<String, Object?> j) => ChatMember(
+    userId: j['id']! as String,
+    roomId: j['room']! as String,
+    network: _network(j['net']) ?? ChatNetwork.unknown,
+    displayName: j['name']! as String,
+    avatarUrl: j['avatarUrl'] as String?,
+    isAdmin: j['admin'] == true,
+    isSelf: j['self'] == true,
+    invited: j['invited'] == true,
+  );
+
   static Map<String, Object?> source(ChatSource s) => {
     'room': s.roomId,
     'net': s.network.id,
