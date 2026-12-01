@@ -12,6 +12,7 @@ export 'src/chat.dart';
 export 'src/chat_member.dart';
 export 'src/contact.dart';
 export 'src/handle.dart';
+export 'src/ics_event.dart';
 export 'src/link.dart';
 export 'src/media_preview.dart';
 export 'src/message.dart';
