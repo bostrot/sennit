@@ -31,4 +31,6 @@ Sennit est l’app ; vous apportez un serveur d’accueil Matrix et les passerel
 
 La messagerie est gratuite. Sennit Pro est un achat intégré unique, sans abonnement, qui débloque les fonctions d’IA, la recherche sémantique, la transcription, le serveur MCP et les intégrations. Pro est à toi pour toujours et n’inclut pas de modèle d’IA : tu utilises celui que tu héberges, ou un modèle qui tourne sur ton appareil.
 
+Sennit AI est un abonnement facultatif, mensuel ou annuel, pour celles et ceux qui n’ont pas leur propre modèle. Les requêtes sont traitées sur des serveurs dans l’UE ; tes requêtes et les réponses de l’IA ne sont ni conservées ni journalisées, seul l’usage est compté pour ta limite mensuelle. Tant qu’il est actif, tout Sennit Pro est inclus.
+
 Sennit n’est affilié à aucun des réseaux accessibles via des passerelles. Une passerelle automatise vos propres comptes ; savoir si les conditions d’un réseau le permettent relève de vous et de ce réseau.

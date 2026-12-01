@@ -74,15 +74,19 @@ AI features. It is off unless you subscribe and pick it in Settings → AI.
   request. Pictures are shrunk and their metadata (such as where they were
   taken) removed first.
 - **Where it goes.** To Sennit's gateway, run by the developer in Germany,
-  and from there to an AI inference provider hosted in Germany, which runs an
-  open model and processes it only on the developer's behalf under a data
-  processing agreement (Art. 28 GDPR). No other AI provider sees it.
-- **What is kept.** Nothing of the content: neither the gateway nor the
-  inference provider logs prompts or answers, and nothing is used to train models. The gateway
-  keeps, per account, an HMAC of your Matrix ID (not the ID itself), your
-  access key, which store purchase is yours and until when, and how much of
-  the month's allowance you have used. It deletes these 30 days after the
-  subscription ends.
+  and from there to an AI hosting provider, which runs an open model and
+  processes the request on servers in the EU, only on the developer's behalf
+  and under a data processing agreement (Art. 28 GDPR). No other AI provider
+  sees it.
+- **What is kept.** Your prompts and the AI's replies are not stored or
+  logged — neither by us nor by our AI hosting provider — and never used to
+  train models. What is kept are usage counts: the time of each request and
+  its number of tokens, for your monthly limit and for billing (the hosting
+  provider keeps the same, without content, for its invoices to us). The
+  gateway also keeps, per account, an HMAC of your Matrix ID (not the ID
+  itself), your access key, which purchase is yours and until when, and how
+  much of the month's allowance you have used. It deletes these 30 days
+  after the subscription ends.
 - **Proving the account.** To give every device of your account the same
   access, the app asks your homeserver for an OpenID token, which says who
   you are and nothing else, and the gateway asks your homeserver whose token
