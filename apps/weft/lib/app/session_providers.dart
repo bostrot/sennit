@@ -180,6 +180,13 @@ final sessionStateProvider = StreamProvider<WeftSessionState>(
   },
 );
 
+/// The access token as the SDK refreshes it; see
+/// [WeftMatrixSession.accessTokens].
+final accessTokenProvider = StreamProvider<String?>((ref) {
+  if (kNoMatrix) return const Stream.empty();
+  return ref.watch(matrixSessionProvider).accessTokens;
+});
+
 /// Whether the client holds a usable login right now.
 ///
 /// For providers that build something on top of the signed-in client — the

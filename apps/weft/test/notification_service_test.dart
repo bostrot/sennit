@@ -2001,9 +2001,11 @@ void main() {
     MatrixNotificationAvatars avatars({
       Map<String, String>? headers,
       Future<http.Response> Function(http.Request)? respond,
+      Duration retryAfter = const Duration(minutes: 5),
     }) => MatrixNotificationAvatars(
       cacheDirectory: cache,
-      headers: headers,
+      headers: () => headers,
+      retryAfter: retryAfter,
       client: MockClient((request) async {
         fetched.add(request.url);
         return respond?.call(request) ?? http.Response.bytes([1, 2, 3], 200);
@@ -2075,6 +2077,38 @@ void main() {
         }
       },
     );
+
+    test('a failure is asked again once it has expired', () async {
+      var down = true;
+      final loader = avatars(
+        retryAfter: Duration.zero,
+        respond: (_) async =>
+            down ? http.Response('nope', 401) : http.Response.bytes([1], 200),
+      );
+      expect(await loader.load('https://example.org/thumb/y'), isNull);
+
+      // The token was refreshed, or the homeserver came back.
+      down = false;
+      expect(await loader.load('https://example.org/thumb/y'), isNotNull);
+      expect(fetched, hasLength(2));
+    });
+
+    test('the headers are read per fetch, not once', () async {
+      var token = 'old';
+      final seen = <String?>[];
+      final loader = MatrixNotificationAvatars(
+        cacheDirectory: cache,
+        headers: () => {'Authorization': 'Bearer $token'},
+        client: MockClient((request) async {
+          seen.add(request.headers['Authorization']);
+          return http.Response.bytes([1], 200);
+        }),
+      );
+      await loader.load('https://example.org/thumb/a');
+      token = 'refreshed';
+      await loader.load('https://example.org/thumb/b');
+      expect(seen, ['Bearer old', 'Bearer refreshed']);
+    });
   });
 }
 

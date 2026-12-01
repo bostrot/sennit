@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:flutter/foundation.dart' show Uint8List;
@@ -164,19 +165,14 @@ class WeftAvatar extends StatelessWidget {
           ),
           if (imageUrl != null)
             ClipOval(
-              child: Image(
+              child: _AvatarPicture(
+                url: imageUrl!,
                 image: ResizeImage.resizeIfNeeded(
                   (inner * 3).round(),
                   null,
                   weftAvatarImage(imageUrl!, headers: imageHeaders),
                 ),
-                width: inner,
-                height: inner,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stack) {
-                  debugPrint('weft: avatar failed for $imageUrl — $error');
-                  return const SizedBox.shrink();
-                },
+                size: inner,
               ),
             ),
         ],
@@ -302,6 +298,104 @@ class _Badged extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       child: child,
+    );
+  }
+}
+
+/// The picture over the initials, asked for again after it fails.
+///
+/// A failed fetch is evicted from the image cache, but the [Image] that showed
+/// the failure keeps it for as long as it is mounted and its provider stays
+/// equal — which, for a visible inbox row, is the whole session. A homeserver
+/// outage of a minute therefore left every picture on screen as initials until
+/// the app was restarted. So a failure is retried with a growing pause, and at
+/// once when the app comes back to the foreground.
+class _AvatarPicture extends StatefulWidget {
+  const _AvatarPicture({
+    required this.url,
+    required this.image,
+    required this.size,
+  });
+
+  final String url;
+  final ImageProvider image;
+  final double size;
+
+  @override
+  State<_AvatarPicture> createState() => _AvatarPictureState();
+}
+
+class _AvatarPictureState extends State<_AvatarPicture>
+    with WidgetsBindingObserver {
+  /// Bumped per retry; a new key is a new [Image], which resolves afresh.
+  int _attempt = 0;
+  bool _failed = false;
+  Timer? _retry;
+
+  /// 5 s, 10 s, 20 s … up to five minutes, then every five minutes.
+  Duration get _pause =>
+      Duration(seconds: (5 << _attempt.clamp(0, 6)).clamp(5, 300));
+
+  @override
+  void didUpdateWidget(_AvatarPicture oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) _reset();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _failed) _again();
+  }
+
+  void _onError() {
+    if (_failed) return;
+    _failed = true;
+    WidgetsBinding.instance.addObserver(this);
+    _retry = Timer(_pause, _again);
+  }
+
+  void _again() {
+    _retry?.cancel();
+    if (!mounted) return;
+    unawaited(widget.image.evict());
+    setState(() {
+      _attempt++;
+      _failed = false;
+    });
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  void _reset() {
+    _retry?.cancel();
+    if (_failed) WidgetsBinding.instance.removeObserver(this);
+    _attempt = 0;
+    _failed = false;
+  }
+
+  @override
+  void dispose() {
+    _reset();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Image(
+      key: ValueKey(_attempt),
+      image: widget.image,
+      width: widget.size,
+      height: widget.size,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stack) {
+        if (!_failed) {
+          debugPrint('weft: avatar failed for ${widget.url} — $error');
+          // Not during build: the retry may set state.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _onError();
+          });
+        }
+        return const SizedBox.shrink();
+      },
     );
   }
 }
