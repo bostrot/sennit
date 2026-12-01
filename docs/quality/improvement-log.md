@@ -27,7 +27,7 @@ and what was noticed but not done.
 
 - 2026-11-30 · Bug fix · In Arabic, unread badges read "99+" rather than "+99", and a photo album's last tile "+9" rather than "9+" · https://github.com/bostrot/sennit/pull/116
 
-- 2026-12-01 · Accessibility · A profile picture's spoken label ("on Signal", "merged across 2 networks: …", "online") follows the app's language on profiles, call screens, search and pickers · PR_LINK
+- 2026-12-01 · Accessibility · A profile picture's spoken label ("on Signal", "merged across 2 networks: …", "online") follows the app's language on profiles, call screens, search and pickers · https://github.com/bostrot/sennit/pull/128
 
 ## Lessons from reviews
 
