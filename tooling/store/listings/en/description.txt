@@ -1,6 +1,6 @@
 One inbox. Your server. Nobody in between.
 
-Sennit brings all your chats into one private inbox. It is a Matrix client built for bridges: connect it to a homeserver you run and the bridges you choose, and conversations from networks like WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS and Matrix land in a single list. No hosted middleman, no Sennit account, and no message ever passes through our servers. We don't run any.
+Sennit brings all your chats into one private inbox. It is a Matrix client built for bridges: connect it to a homeserver you run and the bridges you choose, and conversations from networks like WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS and Matrix land in a single list. No account with us required: bring your own Matrix server and local AI. Our community server and Sennit AI are optional.
 
 ONE PERSON, ONE THREAD
 The same person on three networks becomes one conversation. Replies go out on the network their last message came from, or the one you pick. Only exact matches merge on their own; everything else is a suggestion you decide on.
@@ -22,7 +22,7 @@ EVERYDAY MESSAGING, FREE
 • Calls, voice messages, photos and videos, polls, location sharing
 • Scheduled sending and reminders
 • Calendar invites you can accept, decline or reschedule right in the chat
-• On Android: notifications without Google services, through your own sync connection or UnifiedPush
+[play] • On Android: notifications without Google services, through your own sync connection or UnifiedPush
 • Home screen widgets, a watch app and a two-pane tablet layout
 • Encrypted backups
 

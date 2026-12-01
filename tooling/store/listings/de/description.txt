@@ -1,6 +1,6 @@
 Ein Posteingang. Dein Server. Niemand dazwischen.
 
-Sennit bringt alle deine Chats in einen privaten Posteingang. Die App ist ein Matrix-Client, gebaut für Bridges: Verbinde sie mit einem Homeserver, den du selbst betreibst, und den Bridges deiner Wahl, und Unterhaltungen aus Netzwerken wie WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS und Matrix landen in einer einzigen Liste. Kein Vermittler, kein Sennit-Konto, und keine Nachricht läuft über unsere Server. Wir betreiben gar keine.
+Sennit bringt alle deine Chats in einen privaten Posteingang. Die App ist ein Matrix-Client, gebaut für Bridges: Verbinde sie mit einem Homeserver, den du selbst betreibst, und den Bridges deiner Wahl, und Unterhaltungen aus Netzwerken wie WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS und Matrix landen in einer einzigen Liste. Kein Konto bei uns nötig: Bring deinen eigenen Matrix-Server und lokale KI mit. Unser Community-Server und Sennit AI sind optional.
 
 EINE PERSON, EIN VERLAUF
 Dieselbe Person in drei Netzwerken wird zu einer Unterhaltung. Antworten gehen über das Netzwerk, aus dem die letzte Nachricht kam, oder über das, das du wählst. Von selbst zusammengeführt wird nur bei exakter Übereinstimmung; alles andere ist ein Vorschlag, über den du entscheidest.
@@ -22,7 +22,7 @@ MESSAGING FÜR JEDEN TAG, KOSTENLOS
 • Anrufe, Sprachnachrichten, Fotos und Videos, Umfragen, Standort teilen
 • Zeitversetztes Senden und Erinnerungen
 • Kalendereinladungen direkt im Chat annehmen, ablehnen oder verschieben
-• Auf Android: Benachrichtigungen ohne Google-Dienste, über deine eigene Sync-Verbindung oder UnifiedPush
+[play] • Auf Android: Benachrichtigungen ohne Google-Dienste, über deine eigene Sync-Verbindung oder UnifiedPush
 • Widgets für den Startbildschirm, eine Smartwatch-App und eine zweispaltige Tablet-Ansicht
 • Verschlüsselte Sicherungen
 

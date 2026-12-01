@@ -16,6 +16,10 @@ text and nothing else:
     keywords.txt           App Store keywords        100
     promotional_text.txt   App Store promo text      170
 
+A description line that starts with `[play] ` goes to Play only: the App Store
+rejects any mention of another platform (guideline 2.3.10), so lines about
+Android stay out of its copy.
+
 The limits are checked before anything is sent. Each folder fans out to the
 store locales in LOCALES; Spanish serves Spain and Latin America alike, and a
 language missing from one store is simply not sent there.
@@ -87,6 +91,9 @@ ASC_IMAGES = {
     'APP_IPAD_PRO_3GEN_129': 'ipad_13_*.png',
 }
 
+# Marks a description line that only Play gets.
+PLAY_ONLY = '[play] '
+
 EDITABLE = {'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED'}
 
 # "What's New" for a language that has no Play text of its own for the version
@@ -119,6 +126,10 @@ def load():
                 continue
             with open(path, encoding='utf-8') as f:
                 text = f.read().strip()
+            if field == 'description':
+                fields['appstore_description'] = '\n'.join(
+                    l for l in text.split('\n') if not l.startswith(PLAY_ONLY))
+                text = text.replace(PLAY_ONLY, '')
             if len(text) > limit:
                 problems.append(f'{language}/{field}.txt: {len(text)} > {limit} characters')
             fields[field] = text
@@ -324,7 +335,7 @@ def appstore(listings, apply, screenshots, create_version):
         for language, fields in listings.items():
             for locale in LOCALES[language][1]:
                 attributes = {
-                    'locale': locale, 'description': fields['description'],
+                    'locale': locale, 'description': fields['appstore_description'],
                     'keywords': fields['keywords'],
                     'promotionalText': fields['promotional_text'],
                     'supportUrl': 'https://erictrenkel.com/apps/sennit/',
