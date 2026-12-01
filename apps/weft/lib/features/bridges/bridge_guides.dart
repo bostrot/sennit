@@ -47,6 +47,8 @@ class LoginMethod {
     this.recommended = false,
     this.advanced = false,
     this.inAppBrowser = false,
+    this.sameDevice = false,
+    this.otherDevice = false,
   });
 
   final BridgeLoginFlow flow;
@@ -61,6 +63,15 @@ class LoginMethod {
 
   /// A browser sign-in this device can open, inside the app.
   final bool inAppBrowser;
+
+  /// The way in that works on the phone that holds the account, started
+  /// without asking: on that phone a QR code on this screen has nothing to
+  /// scan it.
+  final bool sameDevice;
+
+  /// A QR code on a phone, where it needs a second device to scan it — or to
+  /// be shown on, for the phone that holds the account.
+  final bool otherDevice;
 
   IconData get icon => switch (kind) {
     LoginMethodKind.qr => Icons.qr_code_2_rounded,
@@ -91,6 +102,8 @@ class NetworkLoginGuide {
     this.hidden = const {},
     this.kinds = const {},
     this.extra = const [],
+    this.phoneOrder,
+    this.phoneAdvanced,
   });
 
   /// Flow ids in the order to offer them; the first present is recommended.
@@ -111,23 +124,47 @@ class NetworkLoginGuide {
   /// favour of a Google account sign-in that needs a browser, but still
   /// accepts `login qr` — and QR is the one of the two this app can do.
   final List<BridgeLoginFlow> extra;
+
+  /// [order] for when Sennit runs on a phone, where the network's app most
+  /// likely runs too. That phone cannot scan a QR code on its own screen, so
+  /// a way that works on one device leads and is started at once. Null keeps
+  /// [order].
+  final List<String>? phoneOrder;
+
+  /// [advanced] on a phone. Null keeps [advanced].
+  final Set<String>? phoneAdvanced;
 }
 
 const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
+  // On one phone the pairing code leads: WhatsApp takes it under Linked
+  // devices, where it would otherwise ask to scan.
   ChatNetwork.whatsapp: NetworkLoginGuide(
     order: ['qr', 'phone'],
     kinds: {'phone': LoginMethodKind.pairingCode},
+    phoneOrder: ['phone', 'qr'],
   ),
+  // Signal links only through its camera: the `sgnl://linkdevice` link in the
+  // code is refused when opened, on Android and iOS alike, and the scanner
+  // reads no pictures. A phone shows the code with a way to share it to
+  // another screen.
   ChatNetwork.signal: NetworkLoginGuide(order: ['qr']),
+  // Telegram sends the code into its own app, on the same phone; it refuses
+  // its `tg://login` QR link when opened there.
   ChatNetwork.telegram: NetworkLoginGuide(
     order: ['qr', 'phone', 'bot'],
+    phoneOrder: ['phone', 'qr', 'bot'],
     advanced: {'bot'},
     hidden: {'manual'},
     kinds: {'bot': LoginMethodKind.bot},
   ),
+  // The Google account would pair on one phone — Google Messages there asks
+  // to tap an emoji — but Google refuses most sign-ins inside an app's web
+  // view. So a phone keeps the QR code first, with its way to share it, and
+  // offers the Google account beside it rather than folded away.
   ChatNetwork.gmessages: NetworkLoginGuide(
     order: ['qr', 'google'],
     advanced: {'google'},
+    phoneAdvanced: {},
     kinds: {'google': LoginMethodKind.google},
     extra: [BridgeLoginFlow(id: 'qr', name: 'QR')],
   ),
@@ -209,11 +246,17 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
       'app': LoginMethodKind.bot,
     },
   ),
-  // Scanning with the LINE app needs no password typed here.
+  // Scanning with the LINE app needs no password typed here, but on the
+  // phone that has LINE the e-mail sign-in leads: LINE confirms it with a
+  // code on that same phone.
   ChatNetwork.line: NetworkLoginGuide(
     order: [
       'dev.highest.matrix.line.qr_login',
       'dev.highest.matrix.line.email_login',
+    ],
+    phoneOrder: [
+      'dev.highest.matrix.line.email_login',
+      'dev.highest.matrix.line.qr_login',
     ],
     kinds: {
       'dev.highest.matrix.line.qr_login': LoginMethodKind.qr,
@@ -257,14 +300,18 @@ LoginMethodKind classifyFlow(BridgeLoginFlow flow) {
 /// The bridge's flows as the methods to offer, best first.
 ///
 /// [withUnlisted] adds the guide's [NetworkLoginGuide.extra] flows, which only
-/// a backend that starts unlisted flows can use.
+/// a backend that starts unlisted flows can use. [onPhone] orders them for a
+/// phone that holds the account itself ([NetworkLoginGuide.phoneOrder]).
 List<LoginMethod> loginMethodsFor(
   ChatNetwork network,
   List<BridgeLoginFlow> flows, {
   bool withUnlisted = true,
   bool browser = false,
+  bool onPhone = false,
 }) {
   final guide = networkLoginGuides[network] ?? const NetworkLoginGuide();
+  final order = (onPhone ? guide.phoneOrder : null) ?? guide.order;
+  final folded = (onPhone ? guide.phoneAdvanced : null) ?? guide.advanced;
   final all = [
     ...flows,
     if (withUnlisted)
@@ -273,8 +320,8 @@ List<LoginMethod> loginMethodsFor(
   ].where((flow) => !guide.hidden.contains(flow.id)).toList();
 
   int rank(BridgeLoginFlow flow) {
-    final index = guide.order.indexOf(flow.id);
-    return index < 0 ? guide.order.length : index;
+    final index = order.indexOf(flow.id);
+    return index < 0 ? order.length : index;
   }
 
   // Stable: flows the guide does not rank keep the bridge's order.
@@ -288,17 +335,21 @@ List<LoginMethod> loginMethodsFor(
   for (final (_, flow) in indexed) {
     final kind = guide.kinds[flow.id] ?? classifyFlow(flow);
     // A browser sign-in is folded away where this device cannot open one:
-    // listed beside a QR code, it would be a dead end.
+    // listed beside a QR code, it would be a dead end. Google's account
+    // sign-in is one too.
+    final needsBrowser =
+        kind == LoginMethodKind.browser || kind == LoginMethodKind.google;
     final advanced =
-        guide.advanced.contains(flow.id) ||
-        (kind == LoginMethodKind.browser && !browser) ||
+        folded.contains(flow.id) ||
+        (needsBrowser && !browser) ||
         kind == LoginMethodKind.token;
     methods.add(
       LoginMethod(
         flow: flow,
         kind: kind,
         advanced: advanced,
-        inAppBrowser: browser && kind == LoginMethodKind.browser,
+        inAppBrowser: browser && needsBrowser,
+        otherDevice: onPhone && kind == LoginMethodKind.qr,
       ),
     );
   }
@@ -306,11 +357,15 @@ List<LoginMethod> loginMethodsFor(
     return methods;
   }
   final first = methods.indexWhere((method) => !method.advanced);
+  final lead = methods[first];
   methods[first] = LoginMethod(
-    flow: methods[first].flow,
-    kind: methods[first].kind,
-    inAppBrowser: methods[first].inAppBrowser,
+    flow: lead.flow,
+    kind: lead.kind,
+    inAppBrowser: lead.inAppBrowser,
+    otherDevice: lead.otherDevice,
     recommended: methods.where((m) => !m.advanced).length > 1,
+    sameDevice:
+        onPhone && guide.phoneOrder != null && lead.kind != LoginMethodKind.qr,
   );
   return methods;
 }
@@ -318,7 +373,10 @@ List<LoginMethod> loginMethodsFor(
 /// What a method is called on the chooser.
 String methodTitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
     switch (method.kind) {
-      LoginMethodKind.qr => l10n.bridgeMethodQrTitle,
+      LoginMethodKind.qr =>
+        method.otherDevice
+            ? l10n.bridgeMethodQrOtherDeviceTitle
+            : l10n.bridgeMethodQrTitle,
       LoginMethodKind.pairingCode => l10n.bridgeMethodPairingCodeTitle,
       LoginMethodKind.phone => l10n.bridgeMethodPhoneTitle,
       LoginMethodKind.email => l10n.bridgeMethodEmailTitle,
@@ -333,7 +391,10 @@ String methodTitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
 /// The line under a method's title.
 String? methodSubtitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
     switch (method.kind) {
-      LoginMethodKind.qr => l10n.bridgeMethodQrSubtitle(network.label),
+      LoginMethodKind.qr =>
+        method.otherDevice
+            ? l10n.bridgeMethodQrOtherDeviceSubtitle(network.label)
+            : l10n.bridgeMethodQrSubtitle(network.label),
       LoginMethodKind.pairingCode => l10n.bridgeMethodPairingCodeSubtitle(
         network.label,
       ),
@@ -342,7 +403,10 @@ String? methodSubtitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
       LoginMethodKind.password => l10n.bridgeMethodPasswordSubtitle(
         network.label,
       ),
-      LoginMethodKind.google => l10n.bridgeMethodGoogleSubtitle,
+      LoginMethodKind.google =>
+        method.inAppBrowser
+            ? l10n.bridgeMethodGoogleSubtitleBrowser
+            : l10n.bridgeMethodGoogleSubtitle,
       LoginMethodKind.browser =>
         method.inAppBrowser
             ? l10n.bridgeMethodBrowserSubtitleInApp(network.label)

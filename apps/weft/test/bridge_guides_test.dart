@@ -29,6 +29,83 @@ void main() {
     ]);
   });
 
+  group('on a phone', () {
+    List<(String, bool, bool, bool)> onPhone(
+      ChatNetwork network,
+      List<String> ids, {
+      bool browser = true,
+    }) => [
+      for (final m in loginMethodsFor(
+        network,
+        [for (final id in ids) BridgeLoginFlow(id: id, name: id)],
+        browser: browser,
+        onPhone: true,
+      ))
+        (m.flow.id, m.sameDevice, m.otherDevice, m.advanced),
+    ];
+
+    test('WhatsApp: the pairing code leads, the QR needs another device', () {
+      expect(onPhone(ChatNetwork.whatsapp, ['qr', 'phone']), [
+        ('phone', true, false, false),
+        ('qr', false, true, false),
+      ]);
+    });
+
+    test('Telegram: the phone number leads', () {
+      expect(onPhone(ChatNetwork.telegram, ['phone', 'qr', 'bot']), [
+        ('phone', true, false, false),
+        ('qr', false, true, false),
+        ('bot', false, false, true),
+      ]);
+    });
+
+    test('Google Messages: the QR leads, the Google account beside it', () {
+      // Google refuses most sign-ins inside an app, so it does not lead.
+      expect(onPhone(ChatNetwork.gmessages, ['google']), [
+        ('qr', false, true, false),
+        ('google', false, false, false),
+      ]);
+      expect(
+        onPhone(ChatNetwork.gmessages, ['google'], browser: false),
+        [('qr', false, true, false), ('google', false, false, true)],
+        reason: 'without a browser the Google sign-in is a dead end',
+      );
+    });
+
+    test('LINE: e-mail and password lead', () {
+      expect(
+        onPhone(ChatNetwork.line, [
+          'dev.highest.matrix.line.qr_login',
+          'dev.highest.matrix.line.email_login',
+        ]),
+        [
+          ('dev.highest.matrix.line.email_login', true, false, false),
+          ('dev.highest.matrix.line.qr_login', false, true, false),
+        ],
+      );
+    });
+
+    test(
+      'Signal: the QR is all there is, and is not started as same-phone',
+      () {
+        expect(onPhone(ChatNetwork.signal, ['qr']), [
+          ('qr', false, true, false),
+        ]);
+      },
+    );
+
+    test('the QR says it needs another device', () {
+      final qr = loginMethodsFor(ChatNetwork.whatsapp, const [
+        BridgeLoginFlow(id: 'qr', name: 'QR'),
+        BridgeLoginFlow(id: 'phone', name: 'Pairing code'),
+      ], onPhone: true).last;
+      expect(
+        methodTitle(l10n, ChatNetwork.whatsapp, qr),
+        l10n.bridgeMethodQrOtherDeviceTitle,
+      );
+    });
+  });
+
   test('Signal: the one QR, nothing to recommend it over', () {
     expect(methods(ChatNetwork.signal, ['qr']), [
       ('qr', LoginMethodKind.qr, false, false),
