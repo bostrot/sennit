@@ -13,6 +13,13 @@ class ListingsTest(unittest.TestCase):
         loaded = listings.load()
         self.assertEqual(set(loaded), set(listings.LOCALES))
 
+    def test_app_store_copy_names_no_other_platform(self):
+        # Guideline 2.3.10: Play-only lines stay out, and the marker never ships.
+        for language, fields in listings.load().items():
+            self.assertNotIn('android', fields['appstore_description'].lower(), language)
+            self.assertNotIn(listings.PLAY_ONLY, fields['description'], language)
+            self.assertIn('Android', fields['description'], language)
+
     def test_every_language_has_screenshots(self):
         for language in listings.LOCALES:
             for pattern in {**listings.PLAY_IMAGES, **listings.ASC_IMAGES}.values():
