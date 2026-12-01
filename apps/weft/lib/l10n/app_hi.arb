@@ -1388,6 +1388,7 @@
   "chatTilePinned": "पिन की गई",
   "chatTileMuted": "म्यूट",
   "chatTileTyping": "लिख रहे हैं",
+  "avatarOnNetwork": "{network} पर",
   "chatTileOnline": "ऑनलाइन",
   "chatTileMergedAcross": "{count, plural, other{{count} नेटवर्क में जोड़ी गई: {networks}}}",
   "chatTileUnread": "{count, plural, =1{1 अनपढ़ा} other{{count} अनपढ़े}}",

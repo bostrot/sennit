@@ -1,5 +1,9 @@
 ## Unreleased
 
+* `WeftAvatar`: the screen-reader clauses after the name ("on Signal",
+  "merged across 2 networks: …", "online") come from
+  `WeftDesignStringsScope` instead of fixed English. `WeftDesignStrings` takes
+  an `onNetwork` clause for the single-network case; English is the default.
 * `MacSearchField`: Escape empties a field with text in it and leaves an
   empty one, as the system's search fields do; mid-composition it is left to
   the input method. The clear button now appears as soon as something is typed,

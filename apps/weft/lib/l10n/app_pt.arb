@@ -1389,6 +1389,7 @@
   "chatTilePinned": "fixada",
   "chatTileMuted": "silenciada",
   "chatTileTyping": "digitando",
+  "avatarOnNetwork": "no {network}",
   "chatTileOnline": "online",
   "chatTileMergedAcross": "{count, plural, other{mesclada em {count} redes: {networks}}}",
   "chatTileUnread": "{count, plural, =1{1 não lida} other{{count} não lidas}}",
