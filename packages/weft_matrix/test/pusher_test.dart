@@ -360,6 +360,43 @@ void main() {
       expect(bodies.last['pushkey'], 'fcm-token-2');
     });
 
+    test(
+      'deletes the pusher on an old gateway before re-registering',
+      () async {
+        // A replace in place can keep the homeserver's backoff for the old URL.
+        final moved = _serverPusher()
+          ..['data'] = {
+            'url': 'https://push.old.example/_matrix/push/v1/notify',
+            'format': 'event_id_only',
+          };
+        final bodies = <Map<String, Object?>>[];
+        final registry = _registryWith(
+          MockClient((request) async {
+            if (request.method == 'POST') {
+              bodies.add(jsonDecode(request.body) as Map<String, Object?>);
+            }
+            return http.Response(
+              jsonEncode({
+                'pushers': [moved],
+              }),
+              200,
+            );
+          }),
+        );
+
+        expect(await registry.ensureRegistered(_pusher()), isTrue);
+        expect(bodies, hasLength(2));
+        expect(bodies.first['kind'], isNull);
+        expect(bodies.first['pushkey'], 'fcm-token-1');
+        expect(bodies.last['kind'], 'http');
+        expect(bodies.last['pushkey'], 'fcm-token-1');
+        expect(
+          (bodies.last['data'] as Map)['url'],
+          'https://push.weft.example/_matrix/push/v1/notify',
+        );
+      },
+    );
+
     test('leaves other devices alone when the token is unchanged', () async {
       // Every device of the account registers under the same app id with its
       // own token: deleting "the others" would silence the user's other phone.

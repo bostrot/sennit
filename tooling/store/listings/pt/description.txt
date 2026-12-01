@@ -1,6 +1,6 @@
 Uma caixa de entrada. Seu servidor. Ninguém no meio.
 
-O Sennit reúne todas as suas conversas numa caixa de entrada privada. Ele é um cliente Matrix feito para pontes: conecte-o a um servidor doméstico que você administra e às pontes que escolher, e as conversas de redes como WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS e Matrix chegam numa única lista. Sem intermediários, sem conta no Sennit, e nenhuma mensagem passa pelos nossos servidores. Não temos nenhum.
+O Sennit reúne todas as suas conversas numa caixa de entrada privada. Ele é um cliente Matrix feito para pontes: conecte-o a um servidor doméstico que você administra e às pontes que escolher, e as conversas de redes como WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS e Matrix chegam numa única lista. Não precisa de conta com a gente: use seu próprio servidor Matrix e uma IA local. Nosso servidor comunitário e o Sennit AI são opcionais.
 
 UMA PESSOA, UMA CONVERSA
 A mesma pessoa em três redes vira uma única conversa. As respostas saem pela rede de onde veio a última mensagem dela, ou pela que você escolher. Só correspondências exatas são mescladas sozinhas; o resto é uma sugestão que você decide.
@@ -22,7 +22,7 @@ MENSAGENS DO DIA A DIA, DE GRAÇA
 • Chamadas, mensagens de voz, fotos e vídeos, enquetes, compartilhamento de localização
 • Envio agendado e lembretes
 • Convites de agenda para aceitar, recusar ou remarcar direto no chat
-• No Android: notificações sem os serviços do Google, pela sua própria conexão de sincronização ou UnifiedPush
+[play] • No Android: notificações sem os serviços do Google, pela sua própria conexão de sincronização ou UnifiedPush
 • Widgets na tela inicial, app para relógio e layout de tablet em duas colunas
 • Backups criptografados
 

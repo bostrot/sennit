@@ -83,6 +83,15 @@ class WeftMatrixSession {
 
   Stream<WeftSessionState> get states => _stateController.stream;
 
+  /// The access token, each time the SDK replaces it.
+  ///
+  /// A refresh keeps [states] where it was on purpose (see
+  /// [sessionStateAfterLogin]), so anything that copied the token — the media
+  /// headers — has to listen here, or it goes on sending the old one, and
+  /// every picture fetched after the refresh is a 401.
+  Stream<String?> get accessTokens => _tokenController.stream;
+  final _tokenController = StreamController<String?>.broadcast();
+
   /// Whether vodozemac is up and this client can do E2EE at all.
   bool get encryptionEnabled => _client?.encryptionEnabled ?? false;
 
@@ -720,11 +729,15 @@ class WeftMatrixSession {
 
   Future<void> dispose() async {
     await _stateController.close();
+    await _tokenController.close();
     await _client?.dispose();
     _client = null;
   }
 
   void _onLoginStateChanged(sdk.LoginState loginState) {
+    if (loginState == sdk.LoginState.loggedIn && !_tokenController.isClosed) {
+      _tokenController.add(_client?.accessToken);
+    }
     _emit(
       sessionStateAfterLogin(
         loginState,

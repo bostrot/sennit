@@ -284,6 +284,170 @@ void main() {
       expect(hit!.start, DateTime(local.year, local.month, local.day + 1, 9));
     });
   });
+
+  group('every shipped language', () {
+    // Tue 24 Nov 2026, mid-morning.
+    final tuesday = DateTime(2026, 11, 24, 10);
+    AgendaCandidate? at(String text) => detectAgendaEvent(text, now: tuesday);
+
+    test('relative days, weekdays and times', () {
+      final cases = <String, DateTime>{
+        // ES
+        'cena mañana a las 9 de la noche': DateTime(2026, 11, 25, 21),
+        'reunión el viernes a las 10:30': DateTime(2026, 11, 27, 10, 30),
+        'cita pasado mañana a las 17h': DateTime(2026, 11, 26, 17),
+        'quedamos hoy a las 8 de la tarde': DateTime(2026, 11, 24, 20),
+        'cita en dos semanas a las 9:00': DateTime(2026, 12, 8, 9),
+        'cumpleaños el 15 de diciembre a las 18:00': DateTime(2026, 12, 15, 18),
+        // FR
+        'dîner demain à 20h': DateTime(2026, 11, 25, 20),
+        'rendez-vous jeudi à 14h30': DateTime(2026, 11, 26, 14, 30),
+        'réunion après-demain à 9h': DateTime(2026, 11, 26, 9),
+        'rdv ce soir à 19h': DateTime(2026, 11, 24, 19),
+        'entretien le 3 décembre à 11h': DateTime(2026, 12, 3, 11),
+        'rdv dans 3 jours à 10h': DateTime(2026, 11, 27, 10),
+        // PT
+        'jantar amanhã às 20h': DateTime(2026, 11, 25, 20),
+        'reunião na sexta às 15:00': DateTime(2026, 11, 27, 15),
+        'consulta quinta-feira às 7 da noite': DateTime(2026, 11, 26, 19),
+        'festa depois de amanhã às 21h': DateTime(2026, 11, 26, 21),
+        'prazo em 2 semanas': DateTime(2026, 12, 8, 9),
+        'aniversário dia 12 de dezembro': DateTime(2026, 12, 12, 9),
+        // HI
+        'कल शाम 7 बजे मीटिंग': DateTime(2026, 11, 25, 19),
+        'शुक्रवार को डिनर 8:30 पर': DateTime(2026, 11, 27, 8, 30),
+        'परसों सुबह 10 बजे डॉक्टर': DateTime(2026, 11, 26, 10),
+        'आज रात साढ़े 9 बजे पार्टी': DateTime(2026, 11, 24, 21, 30),
+        'दो हफ्ते में मीटिंग': DateTime(2026, 12, 8, 9),
+        'मीटिंग १५ दिसंबर को': DateTime(2026, 12, 15, 9),
+        // AR
+        'اجتماع غداً الساعة 10': DateTime(2026, 11, 25, 10),
+        'عشاء يوم الجمعة الساعة 8 مساءً': DateTime(2026, 11, 27, 20),
+        'موعد بعد غد الساعة ٣:٣٠': DateTime(2026, 11, 26, 3, 30),
+        'حفلة اليوم الساعة 9 مساء': DateTime(2026, 11, 24, 21),
+        'موعد بعد أسبوعين': DateTime(2026, 12, 8, 9),
+        'موعد الطبيب 5 ديسمبر': DateTime(2026, 12, 5, 9),
+        // ZH
+        '明天下午3点开会': DateTime(2026, 11, 25, 15),
+        '周五晚上七点半吃晚饭': DateTime(2026, 11, 27, 19, 30),
+        '下周三上午10点面试': DateTime(2026, 12, 2, 10),
+        '后天9:00见面': DateTime(2026, 11, 26, 9),
+        '12月5日聚会': DateTime(2026, 12, 5, 9),
+        '三天后开会': DateTime(2026, 11, 27, 9),
+        '今晚8点电影': DateTime(2026, 11, 24, 20),
+      };
+      cases.forEach((text, expected) {
+        final hit = at(text);
+        expect(hit, isNotNull, reason: text);
+        expect(hit!.start, expected, reason: text);
+      });
+    });
+
+    test('every weekday name, every language', () {
+      // Said on Tuesday 24 Nov: Monday is the 30th, Sunday the 29th.
+      const names = {
+        'es': [
+          'lunes',
+          'martes',
+          'miércoles',
+          'jueves',
+          'viernes',
+          'sábado',
+          'domingo',
+        ],
+        'fr': [
+          'lundi',
+          'mardi',
+          'mercredi',
+          'jeudi',
+          'vendredi',
+          'samedi',
+          'dimanche',
+        ],
+        'pt': [
+          'segunda-feira',
+          'terça-feira',
+          'quarta-feira',
+          'quinta-feira',
+          'sexta-feira',
+          'sábado',
+          'domingo',
+        ],
+        'hi': [
+          'सोमवार',
+          'मंगलवार',
+          'बुधवार',
+          'गुरुवार',
+          'शुक्रवार',
+          'शनिवार',
+          'रविवार',
+        ],
+        'ar': [
+          'الاثنين',
+          'الثلاثاء',
+          'الأربعاء',
+          'الخميس',
+          'الجمعة',
+          'السبت',
+          'الأحد',
+        ],
+        'zh': ['周一', '星期二', '礼拜三', '周四', '星期五', '周六', '星期天'],
+      };
+      names.forEach((lang, days) {
+        for (var day = 0; day < 7; day++) {
+          final ahead = day == 1 ? 7 : (day + 1 - 2) % 7;
+          final hit = at('${days[day]} 18:00');
+          expect(hit, isNotNull, reason: '$lang ${days[day]}');
+          expect(
+            hit!.start,
+            DateTime(2026, 11, 24 + ahead, 18),
+            reason: '$lang ${days[day]}',
+          );
+        }
+      });
+    });
+
+    test('numbers in other scripts and numeric dates', () {
+      expect(at('موعد ٢٥/١٢ الساعة ١٠')!.start, DateTime(2026, 12, 25, 10));
+      expect(at('मीटिंग २५/१२ को १०:००')!.start, DateTime(2026, 12, 25, 10));
+      expect(at('reunión el 25/12/2026')!.start, DateTime(2026, 12, 25, 9));
+      expect(at('meeting on 2026-12-25')!.start, DateTime(2026, 12, 25, 9));
+      expect(at('réunion le 25-12-2026')!.start, DateTime(2026, 12, 25, 9));
+      expect(at('２０２６年12月25日 18:00')!.start, DateTime(2026, 12, 25, 18));
+    });
+
+    test('words that only look like dates stay quiet', () {
+      for (final text in [
+        // Morning, not tomorrow.
+        'buenos días, qué tal la mañana',
+        // Second time, not Monday.
+        'é a segunda vez que digo isso',
+        // Half a cup.
+        'add 1/2 cup of sugar',
+        // A little, not one o'clock.
+        '快一点好吗',
+        // Lunch, not tomorrow.
+        'الغداء كان لذيذ',
+      ]) {
+        expect(at(text), isNull, reason: text);
+      }
+      // "por la mañana" is a part of the day, and Friday stays the day.
+      expect(
+        at('cita el viernes por la mañana')!.start,
+        DateTime(2026, 11, 27, 9),
+      );
+    });
+
+    test('titles drop the "when" in every language', () {
+      expect(at('cena mañana a las 9 de la noche')!.title, 'Cena');
+      expect(at('dîner demain à 20h')!.title, 'Dîner');
+      expect(at('jantar amanhã às 20h')!.title, 'Jantar');
+      expect(at('कल शाम 7 बजे मीटिंग')!.title, 'मीटिंग');
+      expect(at('اجتماع غداً الساعة 10')!.title, 'اجتماع');
+      expect(at('明天下午3点开会')!.title, '开会');
+      expect(at('周五晚上七点半吃晚饭')!.title, '吃晚饭');
+    });
+  });
 }
 
 const _en = [

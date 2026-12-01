@@ -39,8 +39,9 @@ around **bridged messaging**: pair it with a homeserver you run and
 your contacts live on becomes one conversation list — end-to-end encrypted
 where the network allows it, and never routed through a third party.
 
-No hosted middleman, no account with anyone, no message that ever touches
-infrastructure you don't own.
+**Private by design.** No ads, no tracking. No account with us required:
+bring your own Matrix server and local AI. Our community server and Sennit AI
+are optional.
 
 ## Features
 

@@ -444,7 +444,9 @@ final avatarFileLoaderProvider = FutureProvider<NotificationAvatarLoader?>((
     // The same headers the inbox's avatars are fetched with. Matrix v1.11 put
     // media behind `Authorization: Bearer`, so without them every face is a 401
     // — which looks exactly like having no avatar.
-    headers: ref.read(mediaHeadersProvider),
+    // Read per fetch: a token refresh replaces them, and a loader still
+    // holding the old ones fetches every face as a 401.
+    headers: () => ref.read(mediaHeadersProvider),
   );
   ref.onDispose(avatars.dispose);
   return avatars.load;

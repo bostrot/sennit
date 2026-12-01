@@ -538,6 +538,55 @@ void main() {
       expect(message.calendarInvite!.uid, startsWith('bridged-'));
     });
 
+    test('the v2 line carries an end and lands on the same instant', () {
+      final message = map({
+        'msgtype': 'm.text',
+        'body': '\u{1F4C5} Dinner — 2026-08-21 19:30–21:00 (UTC+02:00)',
+      })!;
+
+      final invite = message.calendarInvite!;
+      expect(invite.title, 'Dinner');
+      expect(invite.start, DateTime.utc(2026, 8, 21, 17, 30).toLocal());
+      expect(invite.end, DateTime.utc(2026, 8, 21, 19).toLocal());
+    });
+
+    test('v2 lines round-trip, across midnight and in any zone', () {
+      final start = DateTime.utc(2026, 12, 31, 22, 15).toLocal();
+      for (final end in [
+        null,
+        start.add(const Duration(hours: 1)),
+        start.add(const Duration(hours: 5)),
+        start.add(const Duration(days: 2)),
+      ]) {
+        final line = bridgedCalendarInviteLine(
+          'Silvester — bei Tom',
+          start,
+          end: end,
+        );
+        final parsed = parseBridgedCalendarInvite(line)!;
+        expect(parsed.title, 'Silvester — bei Tom', reason: line);
+        expect(parsed.start, start, reason: line);
+        expect(parsed.end, end, reason: line);
+      }
+    });
+
+    test('a v2 line from another zone and with other digits', () {
+      final parsed = parseBridgedCalendarInvite(
+        '\u{1F4C5} عشاء — ٢٠٢٦-٠٨-٢١ ١٩:٣٠ (UTC-05:30)',
+      )!;
+      expect(parsed.title, 'عشاء');
+      expect(parsed.start, DateTime.utc(2026, 8, 22, 1).toLocal());
+      expect(parsed.end, isNull);
+    });
+
+    test('the v1 line still parses as the sender local time', () {
+      final parsed = parseBridgedCalendarInvite(
+        '\u{1F4C5} Dinner — 21.8.2026, 19:30',
+      )!;
+      expect(parsed.start, DateTime(2026, 8, 21, 19, 30));
+      expect(parsed.end, isNull);
+    });
+
     test('an ordinary message mentioning a calendar emoji stays text', () {
       final message = map({
         'msgtype': 'm.text',

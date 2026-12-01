@@ -1,6 +1,6 @@
 Une boîte de réception. Votre serveur. Personne entre les deux.
 
-Sennit réunit toutes vos discussions dans une boîte de réception privée. C’est un client Matrix conçu pour les passerelles : connectez-le à un serveur d’accueil que vous gérez et aux passerelles de votre choix, et les conversations de réseaux comme WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS et Matrix arrivent dans une seule liste. Aucun intermédiaire, aucun compte Sennit, et aucun message ne transite par nos serveurs. Nous n’en avons pas.
+Sennit réunit toutes vos discussions dans une boîte de réception privée. C’est un client Matrix conçu pour les passerelles : connectez-le à un serveur d’accueil que vous gérez et aux passerelles de votre choix, et les conversations de réseaux comme WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS et Matrix arrivent dans une seule liste. Aucun compte chez nous n’est nécessaire : utilisez votre propre serveur Matrix et une IA locale. Notre serveur communautaire et Sennit AI sont facultatifs.
 
 UNE PERSONNE, UNE CONVERSATION
 La même personne sur trois réseaux devient une seule conversation. Vos réponses partent par le réseau d’où vient son dernier message, ou par celui que vous choisissez. Seules les correspondances exactes fusionnent d’elles-mêmes ; le reste est une suggestion que vous validez.
@@ -22,7 +22,7 @@ LA MESSAGERIE AU QUOTIDIEN, GRATUITE
 • Appels, messages vocaux, photos et vidéos, sondages, partage de position
 • Envoi programmé et rappels
 • Invitations d’agenda à accepter, refuser ou reprogrammer directement dans la discussion
-• Sur Android : notifications sans les services Google, via votre propre connexion de synchronisation ou UnifiedPush
+[play] • Sur Android : notifications sans les services Google, via votre propre connexion de synchronisation ou UnifiedPush
 • Widgets d’écran d’accueil, app pour montre et affichage tablette sur deux colonnes
 • Sauvegardes chiffrées
 

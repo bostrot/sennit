@@ -27,6 +27,10 @@ python3 tooling/store/listings.py all --screenshots --apply
 | `keywords.txt` | Apple keywords, comma-separated | 100 |
 | `promotional_text.txt` | Apple promotional text, changeable without review | 170 |
 
+A description line that starts with `[play] ` goes to Play only. Apple
+rejects any mention of another platform (guideline 2.3.10), so every line
+about Android carries that marker; `test_listings.py` checks it.
+
 When changing the English, change every language in the same pull request,
 as with the app's own strings. Write each one natively rather than word for
 word, with the terms the app's catalogue uses (bridges, merged chats,

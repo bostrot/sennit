@@ -21,6 +21,22 @@ Only `POST /_matrix/push/v1/notify` is public. Traefik routes nothing else
 for the host, Cloudflare blocks everything else and rate-limits per IP, and
 `nftables` on push-01 accepts `:5000` from edge-02 and itself only.
 
+### push.aachen.dev (retired)
+
+Some installs registered `https://push.aachen.dev/_matrix/push/v1/notify`.
+On the LAN that name resolves to a private address, which tuwunel's
+`ip_range_denylist` refuses, so those pushes failed. Since 2026-12-01 the
+app moves such pushers to push.bostrot.com. Until no pusher uses the old
+name (list them per user with the `/pushers` API), two stopgaps stay:
+
+- the `sennit-push` Traefik router on edge-02 also matches
+  `Host(push.aachen.dev)`, reached through the `*.aachen.dev` tunnel route;
+- tuwunel's service in the public-01 Coolify compose pins
+  `push.aachen.dev` to its Cloudflare addresses with `extra_hosts`, so it
+  does not get the LAN answer.
+
+Remove both once the last such pusher is gone.
+
 ## App ids
 
 | App id | Pushkin | Used by |
