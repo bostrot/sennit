@@ -6395,6 +6395,36 @@
       }
     }
   },
+  "bridgeMethodEmailTitle": "Sign in with your email",
+  "@bridgeMethodEmailTitle": {
+    "description": "Title of the sign-in method where the messenger e-mails the user a code. Under ~30 chars."
+  },
+  "bridgeMethodEmailSubtitle": "{network} emails you a code to type in.",
+  "@bridgeMethodEmailSubtitle": {
+    "description": "One line under the e-mail sign-in method. {network} is the messenger. Under ~60 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Slack"
+      }
+    }
+  },
+  "bridgeHintEmailCode": "{network} sent the code to your email.",
+  "@bridgeHintEmailCode": {
+    "description": "Help line under the code field when the messenger e-mailed the code. {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Slack"
+      }
+    }
+  },
+  "bridgeHintBlueskyPassword": "An app password with access to direct messages works too.",
+  "@bridgeHintBlueskyPassword": {
+    "description": "Help line under the Bluesky password field: an app password (Bluesky settings) that may read direct messages works instead of the account password. Under ~80 chars."
+  },
   "bridgeFlowLoadingMethods": "Getting {network} ready…",
   "@bridgeFlowLoadingMethods": {
     "description": "Shown with a spinner while Sennit asks the server how a messenger can be connected. {network} is the messenger.",
