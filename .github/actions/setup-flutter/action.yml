@@ -50,3 +50,15 @@ runs:
         echo "$root/bin" >> "$GITHUB_PATH"
         echo "PUB_CACHE=$HOME/.pub-cache" >> "$GITHUB_ENV"
         "$root/bin/flutter" --version
+    # pdfium_dart's build hook downloads PDFium once per build, with no retry,
+    # and a failed request fails the whole job. The libraries it would fetch
+    # are kept in the cache and put where the hook finds them first.
+    - name: Restore PDFium
+      uses: actions/cache@v4
+      with:
+        path: .dart_tool/hooks_runner/shared/pdfium_dart/build
+        key: pdfium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tooling/scripts/prefetch_pdfium.sh') }}
+        restore-keys: pdfium-${{ runner.os }}-${{ runner.arch }}-
+    - name: Fetch PDFium
+      shell: bash
+      run: tooling/scripts/prefetch_pdfium.sh
