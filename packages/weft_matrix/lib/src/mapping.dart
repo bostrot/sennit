@@ -1098,9 +1098,111 @@ const String kAutoReplyKey = 'com.bostrot.weft.auto_reply';
 /// the only part of an invitation that survives a trip through a bridge.
 /// Matching it on the way back in is what makes an invite sent over Signal
 /// or WhatsApp interactive for a Weft on the receiving end.
+///
+/// Two shapes, because it is a wire format and older Wefts still send the
+/// first:
+/// - v1, `📅 Dinner — 22.8.2026, 19:30`: the sender's local time, German
+///   date order, no end and no zone;
+/// - v2, `📅 Dinner — 2026-08-22 19:30–21:00 (UTC+02:00)`: ISO date order
+///   that reads the same in every language, an optional end (with its own
+///   date when it falls on another day) and the sender's UTC offset, so the
+///   receiver lands on the same instant wherever it is. See
+///   [bridgedCalendarInviteLine].
 final RegExp bridgedCalendarInvitePattern = RegExp(
-  r'^📅 (.+) — (\d{1,2})\.(\d{1,2})\.(\d{4}), (\d{1,2}):(\d{2})$',
+  r'^📅 (.+) — (?:'
+  r'(\d{1,2})\.(\d{1,2})\.(\d{4}), (\d{1,2}):(\d{2})'
+  r'|(\d{4})-(\d{2})-(\d{2}) (\d{1,2}):(\d{2})'
+  r'(?:[–-](?:(\d{4})-(\d{2})-(\d{2}) )?(\d{1,2}):(\d{2}))?'
+  r' \(UTC([+−-])(\d{2}):?(\d{2})\)'
+  r')$',
 );
+
+/// [bridgedCalendarInvitePattern]'s v2 line for an invitation: what people
+/// read and what a bridge carries.
+String bridgedCalendarInviteLine(
+  String title,
+  DateTime start, {
+  DateTime? end,
+}) {
+  final from = start.toLocal();
+  final buffer = StringBuffer('📅 $title — ${_isoDate(from)} ${_hhmm(from)}');
+  if (end != null) {
+    final until = end.toLocal();
+    final sameDay =
+        until.year == from.year &&
+        until.month == from.month &&
+        until.day == from.day;
+    buffer.write('–${sameDay ? '' : '${_isoDate(until)} '}${_hhmm(until)}');
+  }
+  buffer.write(' (${_utcOffset(from)})');
+  return buffer.toString();
+}
+
+/// One point in time the way [bridgedCalendarInviteLine] writes it, for
+/// lines that mention a time without being an invitation ("proposing …").
+String bridgedCalendarTime(DateTime time) {
+  final t = time.toLocal();
+  return '${_isoDate(t)} ${_hhmm(t)} (${_utcOffset(t)})';
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+String _isoDate(DateTime t) =>
+    '${t.year.toString().padLeft(4, '0')}-${_two(t.month)}-${_two(t.day)}';
+String _hhmm(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+String _utcOffset(DateTime t) {
+  final offset = t.timeZoneOffset;
+  final minutes = offset.inMinutes.abs();
+  return 'UTC${offset.isNegative ? '-' : '+'}'
+      '${_two(minutes ~/ 60)}:${_two(minutes % 60)}';
+}
+
+/// Digits from other scripts folded to ASCII. A bridge carries the line as
+/// typed, and a keyboard or a relaying client may have localised the numbers.
+String _foldDigits(String text) => String.fromCharCodes(
+  text.runes.map((rune) {
+    for (final zero in const [0x0660, 0x06F0, 0x0966, 0xFF10]) {
+      if (rune >= zero && rune <= zero + 9) return 0x30 + rune - zero;
+    }
+    return rune;
+  }),
+);
+
+/// The start and end an invitation [line] names, or null when it is not one.
+/// Visible for testing; the app reads invitations through the mapping.
+({String title, DateTime start, DateTime? end})? parseBridgedCalendarInvite(
+  String line,
+) {
+  final match = bridgedCalendarInvitePattern.firstMatch(
+    _foldDigits(line.trim()),
+  );
+  if (match == null) return null;
+  int at(int group) => int.parse(match[group]!);
+
+  if (match[2] != null) {
+    // v1: the sender's local time, which is all it ever said.
+    return (
+      title: match[1]!,
+      start: DateTime(at(4), at(3), at(2), at(5), at(6)),
+      end: null,
+    );
+  }
+
+  final sign = match[17] == '+' ? 1 : -1;
+  final offset = Duration(hours: at(18), minutes: at(19)) * sign;
+  DateTime instant(int y, int mo, int d, int h, int mi) =>
+      DateTime.utc(y, mo, d, h, mi).subtract(offset).toLocal();
+
+  final start = instant(at(7), at(8), at(9), at(10), at(11));
+  DateTime? end;
+  if (match[15] != null) {
+    end = match[12] != null
+        ? instant(at(12), at(13), at(14), at(15), at(16))
+        : instant(at(7), at(8), at(9), at(15), at(16));
+    // "23:00–01:00" without a date crosses midnight.
+    if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
+  }
+  return (title: match[1]!, start: start, end: end);
+}
 
 CalendarInvite? _bridgedCalendarInviteFrom(
   sdk.Event event, {
@@ -1109,22 +1211,15 @@ CalendarInvite? _bridgedCalendarInviteFrom(
 }) {
   // An event that still carries the custom key takes the native path.
   if (event.content[kCalendarInviteKey] is Map) return null;
-  final match = bridgedCalendarInvitePattern.firstMatch(event.text.trim());
-  if (match == null) return null;
-  final start = DateTime(
-    int.parse(match[4]!),
-    int.parse(match[3]!),
-    int.parse(match[2]!),
-    int.parse(match[5]!),
-    int.parse(match[6]!),
-  );
+  final parsed = parseBridgedCalendarInvite(event.text);
+  if (parsed == null) return null;
   return CalendarInvite(
     // The original uid was stripped with the rest of the block; the event id
     // is just as unique and stable within this room.
     uid: 'bridged-${event.eventId}',
-    title: match[1]!,
-    start: start,
-    end: null,
+    title: parsed.title,
+    start: parsed.start,
+    end: parsed.end,
     responses: _calendarResponsesFor(relationsOf ?? event, timeline: timeline),
   );
 }
