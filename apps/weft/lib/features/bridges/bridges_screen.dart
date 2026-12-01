@@ -848,11 +848,21 @@ final bridgeBackendFactoryProvider = Provider<BridgeBackendFactory>((ref) {
     if (botUserId != null) {
       return BridgeCommandClient(
         channel: MatrixBotChannel(client: client, botUserId: botUserId),
+        commandPrefix: _commandPrefixes[network],
       );
     }
     return null;
   };
 });
+
+/// The command prefixes Sennit types for bridges whose chat may not be their
+/// management room.
+///
+/// Discord only: its legacy bridge ignores bare commands in any chat but the
+/// one in its database, and its prefix is the one every install keeps. A
+/// prefix guessed wrong would be ignored the same way, so the bridgev2 bots,
+/// which register any new chat with them, stay bare.
+const _commandPrefixes = {ChatNetwork.discord: '!discord'};
 
 /// The networks as one grouped list.
 ///
