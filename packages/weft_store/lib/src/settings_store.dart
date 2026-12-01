@@ -269,6 +269,11 @@ abstract final class WeftSettings {
   /// [calendarForAi].
   static const String calendarNativeForAi = 'calendar.native_for_ai';
 
+  /// Invitations saved into the device calendar: a JSON map of invitation
+  /// uid to device event id, so an answer, a reschedule or a cancellation
+  /// finds the event again. Local, like every `calendar.` key.
+  static const String calendarInviteLinks = 'calendar.invite_links';
+
   /// Networks whose chats stay out of the combined "All" inbox, as a JSON
   /// list of ids under `networks`. Tapping the network in the rail is the
   /// way in — a work bridge that should not mingle with private chats, most

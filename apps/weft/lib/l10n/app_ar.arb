@@ -2290,5 +2290,17 @@
   "deviceCalendarNone": "لا توجد تقاويم على هذا الهاتف بعد. أضف حسابًا في إعدادات النظام أو في DAVx5.",
   "deviceCalendarLoadFailed": "تعذرت قراءة التقاويم.",
   "deviceCalendarUnsupported": "تقويم الجهاز متاح في Sennit لأندرويد وiOS. هنا، أضف التقاويم المشتركة من التكاملات، وينشئ Sennit ملفات ‎.ics لتطبيق التقويم لديك.",
-  "deviceCalendarTargetSubtitle": "الدعوات التي تقبلها والمواعيد التي تنشئها في Sennit."
+  "deviceCalendarTargetSubtitle": "الدعوات التي تقبلها والمواعيد التي تنشئها في Sennit.",
+  "chatInviteBridgedAccepted": "مقبولة",
+  "chatInviteBridgedDeclined": "مرفوضة",
+  "chatInviteBridgedProposing": "أقترح {time} بدلًا من ذلك",
+  "chatInviteCancelled": "أُلغي",
+  "chatInviteCancel": "إلغاء الموعد",
+  "chatInviteCancelConfirmTitle": "إلغاء هذا الموعد؟",
+  "chatInviteCancelConfirmBody": "سيراه الجميع في المحادثة ملغى، وسيزيله Sennit من التقاويم التي حُفظ فيها.",
+  "chatInviteCancelKeep": "إبقاؤه",
+  "chatInviteInCalendar": "في تقويمك",
+  "chatInviteSavedIn": "حُفظ في {calendar}",
+  "chatInviteSaved": "حُفظ في تقويمك",
+  "chatInviteNoCalendar": "لا يقبل أي تقويم مواعيد جديدة. اختر واحدًا من الإعدادات، تقويم الجهاز."
 }

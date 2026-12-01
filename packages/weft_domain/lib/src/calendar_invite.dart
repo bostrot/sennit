@@ -34,6 +34,7 @@ class CalendarInvite {
     required this.start,
     this.end,
     this.responses = const [],
+    this.cancelled = false,
   });
 
   /// Stable across reschedules, so a v2 of the invite supersedes v1.
@@ -44,6 +45,10 @@ class CalendarInvite {
   final DateTime? end;
 
   final List<CalendarResponse> responses;
+
+  /// The sender called it off. Sent as an edit, like a reschedule, so the
+  /// card and any calendar entry made from it follow.
+  final bool cancelled;
 
   CalendarResponse? responseOf(String senderId) {
     for (final response in responses) {

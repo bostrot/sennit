@@ -807,6 +807,7 @@ class MatrixChatRepository
     String inviteEventId, {
     required CalendarReply reply,
     DateTime? proposedStart,
+    String? bridgedText,
   }) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError('That conversation is gone');
@@ -831,6 +832,10 @@ class MatrixChatRepository
     final inviteEvent = await room.getEventById(inviteEventId);
     if (inviteEvent != null &&
         inviteEvent.content[kCalendarInviteKey] is! Map) {
+      if (bridgedText != null) {
+        await room.sendTextEvent(bridgedText);
+        return;
+      }
       final line = switch (reply) {
         CalendarReply.accepted => '✅ Accepted: ${inviteEvent.text}',
         CalendarReply.declined => '❌ Declined: ${inviteEvent.text}',
@@ -851,6 +856,8 @@ class MatrixChatRepository
     required String title,
     required DateTime start,
     DateTime? end,
+    bool cancelled = false,
+    String? bridgedText,
   }) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError('That conversation is gone');
@@ -868,8 +875,14 @@ class MatrixChatRepository
       'title': title,
       'start': when.toIso8601String(),
       'end': until.toIso8601String(),
+      if (cancelled) 'cancelled': true,
     };
-    final readable = bridgedCalendarInviteLine(title, start, end: until);
+    final line = bridgedCalendarInviteLine(title, start, end: until);
+    // A cancellation keeps the line, led by its mark, so a Sennit across a
+    // bridge still knows which invitation it was.
+    final readable = !cancelled
+        ? line
+        : bridgedText ?? '$kBridgedCancelledMark Cancelled: $line';
 
     // A standard m.replace: Weft peers re-read the block from the newest
     // version, everyone else — bridges included — shows an edited message.
@@ -888,6 +901,15 @@ class MatrixChatRepository
       },
     });
   }
+
+  @override
+  Stream<CalendarInvite> watchCalendarInvites() => _session
+      .client
+      .onTimelineEvent
+      .stream
+      .map(calendarInviteUpdateFrom)
+      .where((invite) => invite != null)
+      .cast<CalendarInvite>();
 
   @override
   Future<String?> createDirectChat(String matrixUserId) async {

@@ -2291,5 +2291,17 @@
   "deviceCalendarNone": "这部手机上还没有日历。请在系统设置或 DAVx5 中添加账户。",
   "deviceCalendarLoadFailed": "无法读取日历。",
   "deviceCalendarUnsupported": "设备日历可在 Android 和 iOS 版 Sennit 中使用。在这里，请在“集成”中添加共享日历，Sennit 会为你的日历应用生成 .ics 文件。",
-  "deviceCalendarTargetSubtitle": "你接受的邀请和你在 Sennit 中创建的日程。"
+  "deviceCalendarTargetSubtitle": "你接受的邀请和你在 Sennit 中创建的日程。",
+  "chatInviteBridgedAccepted": "已接受",
+  "chatInviteBridgedDeclined": "已拒绝",
+  "chatInviteBridgedProposing": "建议改为 {time}",
+  "chatInviteCancelled": "已取消",
+  "chatInviteCancel": "取消日程",
+  "chatInviteCancelConfirmTitle": "取消此日程？",
+  "chatInviteCancelConfirmBody": "聊天中的所有人都会看到它已取消，Sennit 也会将它从保存过的日历中移除。",
+  "chatInviteCancelKeep": "保留",
+  "chatInviteInCalendar": "已在你的日历中",
+  "chatInviteSavedIn": "已保存到{calendar}",
+  "chatInviteSaved": "已保存到你的日历",
+  "chatInviteNoCalendar": "没有可接收新日程的日历。请在“设置”>“设备日历”中选择一个。"
 }
