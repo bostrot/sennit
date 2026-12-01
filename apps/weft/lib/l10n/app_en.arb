@@ -12684,5 +12684,124 @@
   "contactBlockSubtitle": "No messages or invites from them, on any network",
   "@contactBlockSubtitle": {
     "description": "Subtitle of the Block row on a contact's profile."
+  },
+  "groupMembersHeading": "Members",
+  "@groupMembersHeading": {
+    "description": "Title of the screen listing everyone in a group, while the list is still loading. Keep under ~20 chars."
+  },
+  "groupMembersTitle": "Members ({count})",
+  "@groupMembersTitle": {
+    "description": "Heading of the member list in a group chat's info, and title of the full member screen: how many people are in the group. Keep under ~24 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupMembersSeeAll": "{count, plural, =1{See 1 member} other{See all {count} members}}",
+  "@groupMembersSeeAll": {
+    "description": "Row under the first few members in a group chat's info; opens the full, searchable member list. Keep under ~30 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "groupMembersLoading": "Loading members…",
+  "@groupMembersLoading": {
+    "description": "Shown in a group chat's info while the member list is fetched from the server."
+  },
+  "groupMembersFailed": "Couldn’t load the members",
+  "@groupMembersFailed": {
+    "description": "Shown in a group chat's info when the member list could not be fetched; a Retry button sits next to it."
+  },
+  "groupMembersSearchHint": "Search members",
+  "@groupMembersSearchHint": {
+    "description": "Hint in the search field at the top of a group's member list. Keep under ~24 chars."
+  },
+  "groupMembersNoMatch": "No member matches “{query}”",
+  "@groupMembersNoMatch": {
+    "description": "Shown in a group's member list when the search finds nobody.",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "groupMemberYou": "{name} (you)",
+  "@groupMemberYou": {
+    "description": "The local user's own row in a group's member list: their name, marked as them.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupMemberAdmin": "Admin",
+  "@groupMemberAdmin": {
+    "description": "Small badge on a group member who is an admin of the group. Keep under ~10 chars."
+  },
+  "groupMemberInvited": "Invited",
+  "@groupMemberInvited": {
+    "description": "Under a group member who was invited and has not joined yet. Keep under ~16 chars."
+  },
+  "groupMemberProfile": "View profile",
+  "@groupMemberProfile": {
+    "description": "Row in a group member's sheet: opens the profile of the user's own chat with this person. Keep under ~28 chars."
+  },
+  "groupMemberMessage": "Message {name}",
+  "@groupMemberMessage": {
+    "description": "Row in a group member's sheet: opens, or starts, a one-to-one chat with this person.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupMemberMessageFailed": "Couldn’t start a chat with {name}.",
+  "@groupMemberMessageFailed": {
+    "description": "Shown when a one-to-one chat with a group member could not be started.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupMemberMerge": "Merge with a contact",
+  "@groupMemberMerge": {
+    "description": "Row in a group member's sheet: merges the user's chat with this person with another contact, so they become one conversation. Keep under ~30 chars."
+  },
+  "groupMemberMergeWith": "Merge {name} with…",
+  "@groupMemberMergeWith": {
+    "description": "Title of the list of contacts to merge a group member with.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupMemberMerged": "Merged {name} with {other}.",
+  "@groupMemberMerged": {
+    "description": "Confirmation after merging a group member with another contact.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 member} other{{count} members}}",
+  "@chatGroupSubtitle": {
+    "description": "Subtitle under a group chat's name in the chat header: the network it is on and how many people are in it. Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
   }
 }

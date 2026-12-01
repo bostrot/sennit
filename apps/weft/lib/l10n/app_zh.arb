@@ -2194,5 +2194,22 @@
   "unblockNetworkLeft": "在 {network} 上仍处于屏蔽状态。请在 {network} 应用中取消屏蔽。",
   "unblockFailed": "取消屏蔽失败。请检查网络连接后重试。",
   "contactGroupPrivacySubtitle": "屏蔽、举报",
-  "contactBlockSubtitle": "在任何网络上都不再接收对方的消息或邀请"
+  "contactBlockSubtitle": "在任何网络上都不再接收对方的消息或邀请",
+  "groupMembersHeading": "成员",
+  "groupMembersTitle": "成员（{count}）",
+  "groupMembersSeeAll": "{count, plural, other{查看全部 {count} 位成员}}",
+  "groupMembersLoading": "正在加载成员…",
+  "groupMembersFailed": "无法加载成员",
+  "groupMembersSearchHint": "搜索成员",
+  "groupMembersNoMatch": "没有与“{query}”匹配的成员",
+  "groupMemberYou": "{name}（你）",
+  "groupMemberAdmin": "管理员",
+  "groupMemberInvited": "已邀请",
+  "groupMemberProfile": "查看资料",
+  "groupMemberMessage": "给 {name} 发消息",
+  "groupMemberMessageFailed": "无法与 {name} 开始聊天。",
+  "groupMemberMerge": "与联系人合并",
+  "groupMemberMergeWith": "将 {name} 合并到…",
+  "groupMemberMerged": "已将 {name} 与 {other} 合并。",
+  "chatGroupSubtitle": "{network} · {count, plural, other{{count} 位成员}}"
 }

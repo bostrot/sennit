@@ -169,4 +169,31 @@ void main() {
       isFalse,
     );
   });
+
+  test('a group member survives the wire, flags and all', () {
+    const member = ChatMember(
+      userId: '@whatsapp_4915112345678:x',
+      roomId: '!g:x',
+      network: ChatNetwork.whatsapp,
+      displayName: 'Anna',
+      avatarUrl: 'https://x/a.png',
+      isAdmin: true,
+      invited: true,
+    );
+    expect(
+      DomainCodec.chatMemberFrom(_wire(DomainCodec.chatMember(member))),
+      member,
+    );
+    const plain = ChatMember(
+      userId: '@me:x',
+      roomId: '!g:x',
+      network: ChatNetwork.matrix,
+      displayName: 'Me',
+      isSelf: true,
+    );
+    expect(
+      DomainCodec.chatMemberFrom(_wire(DomainCodec.chatMember(plain))),
+      plain,
+    );
+  });
 }

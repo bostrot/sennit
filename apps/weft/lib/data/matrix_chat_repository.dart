@@ -343,7 +343,7 @@ class MatrixChatRepository
           _thumbnail(profile.avatarUrl?.toString()) != shown?.avatarUrl ||
           (name != null &&
               name.isNotEmpty &&
-              _stripNetworkTag(name) != shown?.displayName);
+              stripNetworkTag(name) != shown?.displayName);
       if (news) _scheduleRebuild();
     });
   }
@@ -972,10 +972,92 @@ class MatrixChatRepository
             _botCache[room.id] == user.id) {
           continue;
         }
-        names.add(_stripNetworkTag(user.calcDisplayname()));
+        names.add(ghostDisplayName(user, source.network));
       }
     }
     return names;
+  }
+
+  /// Each room's member list as last fetched, so reopening a group's info
+  /// does not ask for a few thousand member events again.
+  final Map<String, List<ChatMember>> _members = {};
+
+  @override
+  Future<List<ChatMember>> membersOf(
+    String chatId, {
+    bool refresh = false,
+  }) async {
+    final chat = _chatById[chatId];
+    if (chat == null) return const [];
+    final members = <ChatMember>[];
+    for (final source in chat.sources) {
+      if (source.network == ChatNetwork.sms) continue;
+      final room = _client.getRoomById(source.roomId);
+      if (room == null) continue;
+      final cached = refresh ? null : _members[room.id];
+      members.addAll(
+        cached ?? await _fetchMembers(room, source.network, refresh: refresh),
+      );
+    }
+    return members..sort(ChatMember.compare);
+  }
+
+  Future<List<ChatMember>> _fetchMembers(
+    sdk.Room room,
+    ChatNetwork network, {
+    bool refresh = false,
+  }) async {
+    final List<sdk.User> users;
+    try {
+      // Kept in memory for a group of everyday size, which is also what lets
+      // the timeline name senders whose member events had not synced. A big
+      // public room is left to the cache here rather than the SDK's state.
+      users = await room.requestParticipants(
+        const [sdk.Membership.join, sdk.Membership.invite],
+        true,
+        (room.summary.mJoinedMemberCount ?? 0) <= 500,
+        // A list that looks complete is still asked for again on a refresh:
+        // the counts match after one person left and another joined.
+        refresh,
+      );
+    } on Object catch (error) {
+      debugPrint('weft: member list of ${room.id} failed: $error');
+      return [
+        for (final user in room.getParticipants(const [
+          sdk.Membership.join,
+          sdk.Membership.invite,
+        ]))
+          ?_memberOf(room, network, user),
+      ];
+    }
+    return _members[room.id] = [
+      for (final user in users) ?_memberOf(room, network, user),
+    ];
+  }
+
+  /// [user] as a list shows them, or null for the bridge's bot: plumbing,
+  /// not a person in the group.
+  ChatMember? _memberOf(sdk.Room room, ChatNetwork network, sdk.User user) {
+    final bot = _bridgeBotOf(room);
+    if (user.id == bot) return null;
+    final self = user.id == _client.userID;
+    // A Matrix user in a bridged group is the user's relay or another Matrix
+    // account, and is named as one.
+    final ghostNetwork = self || networkFromUserId(user.id) == network
+        ? network
+        : ChatNetwork.matrix;
+    return ChatMember(
+      userId: user.id,
+      roomId: room.id,
+      network: network,
+      displayName: ghostDisplayName(user, ghostNetwork),
+      avatarUrl: _thumbnail(user.avatarUrl?.toString()),
+      isAdmin:
+          room.getPowerLevelByUserId(user.id).level >=
+          sdk.PowerLevel.defaultModeratorLevel,
+      isSelf: self,
+      invited: user.membership == sdk.Membership.invite,
+    );
   }
 
   @override
@@ -1426,7 +1508,7 @@ class MatrixChatRepository
     return BlockedPerson(
       userId: person.userId,
       network: person.network,
-      name: _stripNetworkTag(profile!.displayName!),
+      name: stripNetworkTag(profile!.displayName!),
       avatarUrl: avatar,
       roomId: person.roomId,
       blockedOnNetwork: person.blockedOnNetwork,
@@ -2868,11 +2950,11 @@ class MatrixChatRepository
         .displayName
         ?.trim();
     if (fromMember != null && fromMember.isNotEmpty) {
-      return _stripNetworkTag(fromMember);
+      return stripNetworkTag(fromMember);
     }
     final fetched = _profiles[peerId]?.displayName?.trim();
     if (fetched != null && fetched.isNotEmpty) {
-      return _stripNetworkTag(fetched);
+      return stripNetworkTag(fetched);
     }
     // Neither the room nor the server has said yet — which, with lazy-loaded
     // members, is every conversation at the start of every run. What the last
@@ -3064,19 +3146,8 @@ class MatrixChatRepository
   final Map<(String, ChatNetwork), String?> _phones = {};
 
   /// Bridge ghosts encode the remote identifier in their localpart.
-  static String _remoteIdFor(String matrixUserId, ChatNetwork network) {
-    if (network == ChatNetwork.matrix) return matrixUserId;
-
-    var localpart = matrixUserId.startsWith('@')
-        ? matrixUserId.substring(1)
-        : matrixUserId;
-    final colon = localpart.indexOf(':');
-    if (colon >= 0) localpart = localpart.substring(0, colon);
-    if (localpart.startsWith('_')) localpart = localpart.substring(1);
-
-    final underscore = localpart.indexOf('_');
-    return underscore >= 0 ? localpart.substring(underscore + 1) : localpart;
-  }
+  static String _remoteIdFor(String matrixUserId, ChatNetwork network) =>
+      ghostRemoteId(matrixUserId, network);
 
   String? _thumbnail(String? mxc) {
     if (mxc == null) return null;
@@ -3193,31 +3264,6 @@ class MatrixChatRepository
     return null;
   }
 
-  /// Compiled once: this runs for every conversation on every rebuild.
-  static final RegExp _networkTag = RegExp(
-    r'\s*\((WA|WhatsApp|Signal|Telegram|TG|SMS|FB|'
-    r'Messenger|IG|Instagram|Discord|Slack|GChat|iMessage|LinkedIn|'
-    r'Meta|X|Twitter|MM|Mattermost)\)\s*$',
-  );
-
-  /// A network-decorated ghost name, undecorated.
-  ///
-  /// Bridge display-name templates append the network — "Anna (WA)",
-  /// "Anna (Signal)" — which is redundant in a UI that already labels every
-  /// chat with its network glyph, and noise in a merged conversation.
-  static String _stripNetworkTag(String name) {
-    final known = _untagged[name];
-    if (known != null) return known;
-    final stripped = name.replaceFirst(_networkTag, '').trim();
-    final result = stripped.isEmpty ? name : stripped;
-    // The same few thousand names, asked about on every rebuild. Dropped
-    // wholesale when it grows, so a renamed contact cannot leak for ever.
-    if (_untagged.length > 8192) _untagged.clear();
-    return _untagged[name] = result;
-  }
-
-  static final Map<String, String> _untagged = {};
-
   /// What the inbox calls this room.
   ///
   /// The SDK's `getLocalizedDisplayname` names an unnamed room after its
@@ -3239,7 +3285,7 @@ class MatrixChatRepository
 
     final explicit = room.getState(sdk.EventTypes.RoomName)?.content['name'];
     if (explicit is String && explicit.trim().isNotEmpty) {
-      return _stripNetworkTag(explicit);
+      return stripNetworkTag(explicit);
     }
 
     final resolved = _peerDisplayName(room, peerId);
@@ -3249,7 +3295,7 @@ class MatrixChatRepository
     // number is a worse name than "Anna" but a far better one than
     // "WhatsApp bridge bot, Anna (WA)".
     _ensureProfile(peerId, room: room);
-    return _stripNetworkTag(_remoteIdFor(peerId, _networkOf(room)));
+    return stripNetworkTag(_remoteIdFor(peerId, _networkOf(room)));
   }
 
   /// Room avatar, else the DM partner's member event, else a fetched profile.

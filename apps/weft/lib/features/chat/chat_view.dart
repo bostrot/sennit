@@ -4616,7 +4616,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                         Text(
                           _withOnline(
                             context,
-                            chat.networks.firstOrNull?.label ?? '',
+                            _networkLine(context),
                             online: online,
                           ),
                           style: context.text.labelSmall?.copyWith(
@@ -4723,6 +4723,15 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     }
   }
 
+  /// The network, and for a group how many people are in it — the user
+  /// included, the bridge's bot not — once the server has said.
+  String _networkLine(BuildContext context) {
+    final network = chat.networks.firstOrNull?.label ?? '';
+    final peers = chat.participantCount;
+    if (!chat.isGroup || peers == null) return network;
+    return context.l10n.chatGroupSubtitle(network, peers + 1);
+  }
+
   /// Adds " · online" to whatever the subtitle line already said.
   ///
   /// Its own function rather than an interpolation at each site because the
@@ -4753,11 +4762,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         online: online,
       ),
-      _ => _withOnline(
-        context,
-        chat.networks.firstOrNull?.label ?? '',
-        online: online,
-      ),
+      _ => _withOnline(context, _networkLine(context), online: online),
     };
     final subtitleColor = switch ((typing.isNotEmpty, chat.isMerged, online)) {
       (true, _, _) => context.colors.primary,

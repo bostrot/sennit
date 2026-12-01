@@ -9,6 +9,7 @@ export 'src/bridge_identity.dart';
 export 'src/bridge_wire_types.dart';
 export 'src/calendar_invite.dart';
 export 'src/chat.dart';
+export 'src/chat_member.dart';
 export 'src/contact.dart';
 export 'src/handle.dart';
 export 'src/link.dart';
