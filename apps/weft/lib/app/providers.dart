@@ -159,6 +159,8 @@ final mediaHeadersProvider = Provider<Map<String, String>?>((ref) {
     case WeftSessionState.ready:
       break;
   }
+  // The token itself, too: a refresh replaces it without changing the state.
+  ref.watch(accessTokenProvider);
   return mediaAuthHeaders(ref.watch(matrixSessionProvider).client);
 });
 
