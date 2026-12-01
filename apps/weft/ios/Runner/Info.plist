@@ -38,16 +38,23 @@
 	     The camera description above already covers a video call. -->
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Sennit shares your position only when you tap "share location" in a chat.</string>
-	<!-- Neither of the next two is a permission Sennit asks for. App Store
-	     Connect scans the binary for the APIs behind them — geolocator links
-	     the "always" location call, add_2_calendar links EventKit — and
-	     refuses a build whose Info.plist has no sentence for an API it can
-	     see, used or not: the first TestFlight upload failed processing on
-	     the calendar one. The sentences say what the app does do. -->
+	<!-- Not a permission Sennit asks for. App Store Connect scans the
+	     binary for the APIs behind it — geolocator links the "always"
+	     location call — and refuses a build whose Info.plist has no sentence
+	     for an API it can see, used or not. The sentence says what the app
+	     does do. -->
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Sennit shares your position only when you tap "share location" in a chat. It never follows it in the background.</string>
+	<!-- iOS 16 and older; the two keys after it are iOS 17's split. -->
 	<key>NSCalendarsUsageDescription</key>
-	<string>Sennit adds an event to your calendar only when you ask it to, for a date mentioned in a chat.</string>
+	<string>Sennit shows your calendar next to your chats, saves invitations you accept as events and keeps them up to date. Events stay on this device; your AI only learns when you are busy, and only if you turn that on.</string>
+	<!-- iOS 17 splits calendar access in two. Full access is what the
+	     calendar screen asks for, after saying why in the app; write-only is
+	     what a plain "add to calendar" falls back to when that was refused. -->
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Sennit shows your calendar next to your chats, saves invitations you accept as events and keeps them up to date. Events stay on this device; your AI only learns when you are busy, and only if you turn that on.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Sennit adds an event to your calendar when you accept an invitation or ask it to, for a date mentioned in a chat.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Sennit uses Face ID to unlock the app when you turn on App lock.</string>
 	<key>NSContactsUsageDescription</key>

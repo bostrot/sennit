@@ -2214,5 +2214,22 @@
   "groupMemberMerge": "Mit Kontakt zusammenführen",
   "groupMemberMergeWith": "{name} zusammenführen mit…",
   "groupMemberMerged": "{name} mit {other} zusammengeführt.",
-  "chatGroupSubtitle": "{network} · {count, plural, =1{1 Mitglied} other{{count} Mitglieder}}"
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 Mitglied} other{{count} Mitglieder}}",
+  "deviceCalendarTitle": "Gerätekalender",
+  "deviceCalendarSubtitle": "Deine Termine, angenommene Einladungen und belegte Zeiten",
+  "deviceCalendarIntro": "Sennit nutzt den Kalender auf diesem Telefon, mit jedem Konto, das er synchronisiert: Google, iCloud, Exchange oder dein eigener Server über DAVx5. Angenommene Einladungen landen dort und bleiben aktuell, wenn jemand sie verschiebt. Deine Termine verlassen das Telefon nie.",
+  "deviceCalendarAllow": "Kalenderzugriff erlauben",
+  "deviceCalendarWriteOnly": "Sennit kann Termine eintragen, aber nicht sehen. Deshalb kann es weder deine Termine zeigen noch eingetragene Termine aktualisieren. Erlaube den vollen Zugriff, um beides zu nutzen.",
+  "deviceCalendarAllowFull": "Vollen Zugriff erlauben",
+  "deviceCalendarDenied": "Der Kalenderzugriff ist aus. Schalte ihn in den Einstellungen deines Telefons für Sennit ein.",
+  "deviceCalendarRestricted": "Der Kalenderzugriff ist auf diesem Gerät durch Bildschirmzeit oder eine Geräteverwaltung gesperrt.",
+  "deviceCalendarGranted": "Sennit kann deine Kalender lesen und darin eintragen.",
+  "deviceCalendarUseSection": "Verwendete Kalender",
+  "deviceCalendarUseSubtitle": "Erscheinen in deinen Terminen und zählen, wenn Sennit prüft, ob du Zeit hast.",
+  "deviceCalendarTargetSection": "Neue Termine landen in",
+  "deviceCalendarReadOnly": "Nur lesen",
+  "deviceCalendarNone": "Auf diesem Telefon gibt es noch keine Kalender. Füge ein Konto in den Systemeinstellungen oder in DAVx5 hinzu.",
+  "deviceCalendarLoadFailed": "Die Kalender konnten nicht gelesen werden.",
+  "deviceCalendarUnsupported": "Der Gerätekalender ist in Sennit für Android und iOS verfügbar. Hier fügst du geteilte Kalender unter Integrationen hinzu, und Sennit erstellt .ics-Dateien für deine Kalender-App.",
+  "deviceCalendarTargetSubtitle": "Einladungen, die du annimmst, und Termine, die du in Sennit anlegst."
 }

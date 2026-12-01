@@ -2214,5 +2214,22 @@
   "groupMemberMerge": "دمج مع جهة اتصال",
   "groupMemberMergeWith": "دمج {name} مع…",
   "groupMemberMerged": "تم دمج {name} مع {other}.",
-  "chatGroupSubtitle": "{network} · {count, plural, =1{عضو واحد} =2{عضوان} few{{count} أعضاء} other{{count} عضو}}"
+  "chatGroupSubtitle": "{network} · {count, plural, =1{عضو واحد} =2{عضوان} few{{count} أعضاء} other{{count} عضو}}",
+  "deviceCalendarTitle": "تقويم الجهاز",
+  "deviceCalendarSubtitle": "مواعيدك والدعوات المقبولة وأوقات انشغالك",
+  "deviceCalendarIntro": "يستخدم Sennit التقويم الموجود على هذا الهاتف، مع كل الحسابات التي يزامنها: Google أو iCloud أو Exchange أو خادمك الخاص عبر DAVx5. تُحفظ الدعوات التي تقبلها هناك وتبقى محدّثة عندما يغيّر أحدهم موعدها. لا تغادر مواعيدك الهاتف أبدًا.",
+  "deviceCalendarAllow": "السماح بالوصول للتقويم",
+  "deviceCalendarWriteOnly": "يستطيع Sennit إضافة المواعيد لكنه لا يراها، لذا لا يمكنه عرض جدولك أو تحديث المواعيد التي حفظها. اسمح بالوصول الكامل لاستخدام الأمرين.",
+  "deviceCalendarAllowFull": "السماح بالوصول الكامل",
+  "deviceCalendarDenied": "الوصول إلى التقويم متوقف. فعّله لـ Sennit من إعدادات هاتفك.",
+  "deviceCalendarRestricted": "الوصول إلى التقويم محظور على هذا الجهاز بسبب مدة استخدام الجهاز أو إدارة الجهاز.",
+  "deviceCalendarGranted": "يستطيع Sennit قراءة تقاويمك والكتابة فيها.",
+  "deviceCalendarUseSection": "التقاويم المستخدمة",
+  "deviceCalendarUseSubtitle": "تظهر في جدولك وتُحتسب عندما يتحقق Sennit مما إذا كنت متفرغًا.",
+  "deviceCalendarTargetSection": "تُضاف المواعيد الجديدة إلى",
+  "deviceCalendarReadOnly": "للقراءة فقط",
+  "deviceCalendarNone": "لا توجد تقاويم على هذا الهاتف بعد. أضف حسابًا في إعدادات النظام أو في DAVx5.",
+  "deviceCalendarLoadFailed": "تعذرت قراءة التقاويم.",
+  "deviceCalendarUnsupported": "تقويم الجهاز متاح في Sennit لأندرويد وiOS. هنا، أضف التقاويم المشتركة من التكاملات، وينشئ Sennit ملفات ‎.ics لتطبيق التقويم لديك.",
+  "deviceCalendarTargetSubtitle": "الدعوات التي تقبلها والمواعيد التي تنشئها في Sennit."
 }

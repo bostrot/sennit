@@ -1,0 +1,110 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_store/weft_store.dart';
+
+import '../services/agenda/native_calendar.dart';
+import 'stores.dart';
+
+/// The phone's calendar store, or a stand-in that has none on desktop and
+/// the web. Overridden with a fake in tests.
+final nativeCalendarProvider = Provider<NativeCalendar>(
+  (ref) => nativeCalendarPlatform
+      ? PluginNativeCalendar()
+      : const UnsupportedNativeCalendar(),
+);
+
+/// How much calendar access the app holds. Invalidate it after asking, and
+/// when the app comes back from the system settings.
+final nativeCalendarAccessProvider = FutureProvider<CalendarAccess>((
+  ref,
+) async {
+  final calendar = ref.watch(nativeCalendarProvider);
+  if (!calendar.supported) return CalendarAccess.unsupported;
+  try {
+    return await calendar.access();
+  } on Object {
+    // A plugin that cannot answer is no access, not a broken screen.
+    return CalendarAccess.denied;
+  }
+});
+
+/// Every calendar on the device, or none without read access.
+final deviceCalendarsProvider = FutureProvider<List<DeviceCalendarInfo>>((
+  ref,
+) async {
+  final access = await ref.watch(nativeCalendarAccessProvider.future);
+  if (!access.canRead) return const [];
+  return ref.watch(nativeCalendarProvider).calendars();
+});
+
+/// Which device calendars Sennit reads and where it writes.
+class NativeCalendarChoice {
+  const NativeCalendarChoice({this.readIds, this.targetId});
+
+  /// Read from [WeftSettings.calendarNativeRead].
+  factory NativeCalendarChoice.of(SettingsStore settings) {
+    final ids = settings.getJson(WeftSettings.calendarNativeRead)?['ids'];
+    return NativeCalendarChoice(
+      readIds: ids is List ? {for (final id in ids) '$id'} : null,
+      targetId: settings.getString(WeftSettings.calendarNativeTarget),
+    );
+  }
+
+  /// The calendars shown and used for busy times; null for all of them.
+  final Set<String>? readIds;
+
+  /// Where new events go; null for the primary calendar.
+  final String? targetId;
+
+  bool reads(String calendarId) => readIds?.contains(calendarId) ?? true;
+
+  /// The calendar new events go into, out of [calendars]: the chosen one
+  /// while it exists and takes writes, else the primary writable calendar,
+  /// else the first writable one, else none.
+  DeviceCalendarInfo? targetIn(List<DeviceCalendarInfo> calendars) {
+    final writable = [
+      for (final calendar in calendars)
+        if (!calendar.readOnly) calendar,
+    ];
+    for (final calendar in writable) {
+      if (calendar.id == targetId) return calendar;
+    }
+    for (final calendar in writable) {
+      if (calendar.primary) return calendar;
+    }
+    return writable.firstOrNull;
+  }
+
+  static void saveReadIds(SettingsStore settings, Set<String>? ids) {
+    if (ids == null) {
+      settings.remove(WeftSettings.calendarNativeRead);
+    } else {
+      settings.setJson(WeftSettings.calendarNativeRead, {
+        'ids': ids.toList()..sort(),
+      });
+    }
+  }
+
+  static void saveTarget(SettingsStore settings, String id) =>
+      settings.setString(WeftSettings.calendarNativeTarget, id);
+}
+
+/// The user's [NativeCalendarChoice], rebuilt when settings are saved.
+final nativeCalendarChoiceProvider = Provider<NativeCalendarChoice>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  return settings == null
+      ? const NativeCalendarChoice()
+      : NativeCalendarChoice.of(settings);
+});
+
+/// The device calendar's busy times for the AI and the invitation picker,
+/// limited to the calendars the user chose — or null when there is no device
+/// calendar to ask.
+final nativeBusyCalendarProvider = Provider<NativeBusyCalendar?>((ref) {
+  final calendar = ref.watch(nativeCalendarProvider);
+  if (!calendar.supported) return null;
+  return NativeBusyCalendar(
+    calendar,
+    calendarIds: ref.watch(nativeCalendarChoiceProvider).readIds,
+  );
+});
