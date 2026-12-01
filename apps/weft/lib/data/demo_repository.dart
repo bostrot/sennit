@@ -243,6 +243,42 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   @override
   String? avatarUrlFor(String userId, {String? roomId}) => null;
 
+  /// The design team's people, so the member list has someone to show
+  /// without a homeserver.
+  @override
+  Future<List<ChatMember>> membersOf(
+    String chatId, {
+    bool refresh = false,
+  }) async {
+    if (chatId != kGroupChatId) return const [];
+    ChatMember member(
+      String id,
+      String name, {
+      bool admin = false,
+      bool self = false,
+    }) => ChatMember(
+      userId: id,
+      roomId: kGroupChatId,
+      network: ChatNetwork.matrix,
+      displayName: name,
+      isAdmin: admin,
+      isSelf: self,
+    );
+    // l10n-ignore: demo fixture, never shipped to a real inbox.
+    return [
+      member('@me:example.org', 'Jordan Lee', self: true),
+      member('@priya:example.org', 'Priya', admin: true),
+      member('@marcus:example.org', 'Marcus Chen'),
+      member('@lena:example.org', 'Lena Vogel'),
+      member('@tomas:example.org', 'Tomás Ruiz'),
+      member('@aiko:example.org', 'Aiko Tanaka'),
+      member('@sam:example.org', 'Sam Okafor'),
+    ]..sort(ChatMember.compare);
+  }
+
+  /// The demo's one group, which the member list tests open.
+  static const String kGroupChatId = '!design_room:example.org';
+
   @override
   int get timelineEpoch => 0;
 
@@ -1211,6 +1247,7 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
         // l10n-ignore: demo fixture, never shipped to a real inbox.
         title: 'Design Team',
         isGroup: true,
+        participantCount: 6,
         canMentionEveryone: true,
         sources: const [
           ChatSource(
