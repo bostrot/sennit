@@ -50,15 +50,19 @@ runs:
         echo "$root/bin" >> "$GITHUB_PATH"
         echo "PUB_CACHE=$HOME/.pub-cache" >> "$GITHUB_ENV"
         "$root/bin/flutter" --version
-    # pdfium_dart's build hook downloads PDFium once per build, with no retry,
-    # and a failed request fails the whole job. The libraries it would fetch
-    # are kept in the cache and put where the hook finds them first.
-    - name: Restore PDFium
+    # The build hooks of pdfium_dart and sqlite3 download native libraries
+    # once per build, with no retry, and one failed or truncated request fails
+    # the whole job. Both skip the download when the library is already in
+    # their shared output, so that is kept in the cache, and PDFium is fetched
+    # into it with retries before any build runs.
+    - name: Restore native libraries
       uses: actions/cache@v4
       with:
-        path: .dart_tool/hooks_runner/shared/pdfium_dart/build
-        key: pdfium-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tooling/scripts/prefetch_pdfium.sh') }}
-        restore-keys: pdfium-${{ runner.os }}-${{ runner.arch }}-
+        path: |
+          .dart_tool/hooks_runner/shared/pdfium_dart/build
+          .dart_tool/hooks_runner/shared/sqlite3/build
+        key: native-libs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'tooling/scripts/prefetch_pdfium.sh') }}
+        restore-keys: native-libs-${{ runner.os }}-${{ runner.arch }}-
     - name: Fetch PDFium
       shell: bash
       run: tooling/scripts/prefetch_pdfium.sh
