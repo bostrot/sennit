@@ -47,6 +47,7 @@ class WeftDesignStrings {
     this.draft = 'Draft:',
     this.messageUndecryptable = 'Encrypted message',
     this.mentioned = 'mentions you',
+    this.onNetwork = _englishOnNetwork,
   });
 
   /// Screen-reader hint for the long-press that starts multi-select.
@@ -116,6 +117,10 @@ class WeftDesignStrings {
   /// included — "Draft:" — so a language that spaces its colon can.
   final String draft;
 
+  /// "on Signal" — the clause an avatar adds to a person's name when it shows
+  /// the one network they are reached on.
+  final String Function(String network) onNetwork;
+
   /// Readable English, for a component with no scope above it.
   static const WeftDesignStrings english = WeftDesignStrings(
     selectHint: 'select',
@@ -135,6 +140,8 @@ class WeftDesignStrings {
 
 String _englishMergedAcross(int count, String networks) =>
     'merged across $count networks: $networks';
+
+String _englishOnNetwork(String network) => 'on $network';
 
 String _englishUnread(int count) => '$count unread';
 

@@ -268,6 +268,40 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('speaks the words of the scope above it', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pump(
+        tester,
+        WeftDesignStringsScope(
+          strings: WeftDesignStrings(
+            selectHint: 'auswählen',
+            pinned: 'angeheftet',
+            muted: 'stumm',
+            typing: 'schreibt',
+            online: 'online',
+            mergedAcross: (count, networks) =>
+                'über $count Netzwerke zusammengeführt: $networks',
+            unreadCount: (count) => '$count ungelesen',
+            deliveryState: (_) => '',
+            noMessagesYet: 'Noch keine Nachrichten',
+            messageDeleted: 'Nachricht gelöscht',
+            messageKind: (_) => 'Nachricht',
+            reply: 'Antwort',
+            onNetwork: (network) => 'auf $network',
+          ),
+          child: const WeftAvatar(
+            label: 'Anna Maven',
+            networks: [ChatNetwork.signal],
+          ),
+        ),
+      );
+
+      // These clauses were English literals inside the package, so a German
+      // reader heard "Anna Maven, on Signal" on every profile and call screen.
+      expect(labelsIn(tester), ['Anna Maven, auf Signal']);
+      handle.dispose();
+    });
+
     testWidgets('goes quiet when the row beside it already said the name', (
       tester,
     ) async {
