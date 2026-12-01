@@ -16,12 +16,10 @@ import '../../app/stores.dart';
 import '../../services/ai/llm_budget.dart';
 import '../../services/ai/llm_limits.dart';
 import '../../services/ai/llm_request.dart' show isHostedLlm;
-import '../../services/ai/on_device/device_memory.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/ai/smart_replies.dart' show probeLlm;
 import '../../services/transcription/transcription_languages.dart';
 import 'models_screen.dart';
-import 'on_device_model_panel.dart';
 import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
 import 'settings_section.dart';
 
@@ -36,9 +34,6 @@ enum _Endpoint {
   /// The key this endpoint's test result is filed under.
   final String testKey;
 }
-
-/// Where the AI features' answers are written.
-enum _LlmProvider { server, onDevice, sennitAi }
 
 /// Configuration for the user's own transcription and embedding endpoints.
 ///
@@ -85,42 +80,12 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
   late String _sttLanguage =
       _settings.getString(WeftSettings.transcriptionLanguage) ?? '';
 
-  /// Where the AI features run: the user's server, this device, or Sennit
-  /// AI.
-  late _LlmProvider _provider =
-      sennitAiSelected(_settings, enabled: ref.read(sennitAiEnabledProvider))
-      ? _LlmProvider.sennitAi
-      : onDeviceLlmModelOf(_settings) != null
-      ? _LlmProvider.onDevice
-      : _LlmProvider.server;
-
-  bool get _onDevice => _provider == _LlmProvider.onDevice;
-
-  /// The on-device model picked; the larger one unless this device has too
-  /// little memory for it.
-  late OnDeviceLlmSpec _onDeviceModel =
-      onDeviceLlmModelOf(_settings) ??
-      (ramFitFor(OnDeviceLlmSpec.bonsai8b, deviceMemoryBytes()) ==
-              OnDeviceRamFit.tooLittle
-          ? OnDeviceLlmSpec.ternaryBonsai2b
-          : OnDeviceLlmSpec.bonsai8b);
-
-  late bool _onDeviceMobileData = _settings.getBool(
-    WeftSettings.onDeviceLlmMobileData,
+  /// Whether Sennit AI writes the answers instead of the server below (or a
+  /// model on this device, which the local models screen picks).
+  late bool _sennitAi = sennitAiSelected(
+    _settings,
+    enabled: ref.read(sennitAiEnabledProvider),
   );
-
-  /// The context the user set for each on-device model, edited in one field.
-  late final _onDeviceContext = TextEditingController(
-    text: _onDeviceContextFor(_onDeviceModel),
-  );
-
-  String _onDeviceContextFor(OnDeviceLlmSpec spec) =>
-      llmModelSettingsOf(
-        _settings,
-        baseUrl: kOnDeviceLlmBaseUrl,
-        model: spec.id,
-      ).contextTokens?.toString() ??
-      '';
 
   late final _llmUrl = TextEditingController(
     text: _settings.getString(WeftSettings.llmBaseUrl) ?? '',
@@ -190,7 +155,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     _llmSuggestionModel,
     _llmContext,
     _llmAnswer,
-    _onDeviceContext,
   ];
 
   @override
@@ -508,43 +472,12 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       return n != null && n > 0 ? n : null;
     }
 
-    // The server's settings stay as they are while the device's model or
-    // Sennit AI is in use, so switching back finds them where they were.
+    // The server's settings stay as they are while Sennit AI or the
+    // device's model is in use, so switching back finds them where they
+    // were. The model on the device, if any, is picked on the local models
+    // screen and saved there.
     if (ref.read(sennitAiEnabledProvider)) {
-      _settings.setBool(
-        WeftSettings.sennitAi,
-        value: _provider == _LlmProvider.sennitAi,
-      );
-    }
-    if (onDeviceLlmSupported) {
-      _settings.setString(
-        WeftSettings.onDeviceLlmModel,
-        _onDevice ? _onDeviceModel.id : '',
-      );
-      _settings.setBool(
-        WeftSettings.onDeviceLlmMobileData,
-        value: _onDeviceMobileData,
-      );
-      if (_onDevice) {
-        // The window the user asked for, and the most this device's memory
-        // holds as the detected one: the budgets take the smaller.
-        storeLlmModelSettings(
-          _settings,
-          baseUrl: kOnDeviceLlmBaseUrl,
-          model: _onDeviceModel.id,
-          value:
-              llmModelSettingsOf(
-                _settings,
-                baseUrl: kOnDeviceLlmBaseUrl,
-                model: _onDeviceModel.id,
-              ).copyWith(
-                contextTokens: () => tokens(_onDeviceContext),
-                detectedContextTokens: () =>
-                    onDeviceContextCap(_onDeviceModel, deviceMemoryBytes()),
-                detectedFrom: () => 'on-device',
-              ),
-        );
-      }
+      _settings.setBool(WeftSettings.sennitAi, value: _sennitAi);
     }
     if (_llmUrl.text.trim().isNotEmpty && _llmModel.text.trim().isNotEmpty) {
       storeLlmModelSettings(
@@ -600,8 +533,15 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     Navigator.of(context).pop();
   }
 
+  void _openModels() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const ModelsScreen()));
+
   @override
   Widget build(BuildContext context) {
+    // The local models screen saves as it goes: coming back from it, the
+    // model in use may have changed under this one.
+    ref.watch(settingsRevisionProvider);
     return Scaffold(
       appBar: WeftAppBar(
         title: Text(context.l10n.endpointsTitle),
@@ -623,9 +563,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
                 title: Text(context.l10n.modelsTitle),
                 subtitle: Text(context.l10n.endpointsLocalModelsSubtitle),
                 trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const ModelsScreen()),
-                ),
+                onTap: _openModels,
               ),
             ),
             const SizedBox(height: WeftSpace.xl),
@@ -720,24 +658,17 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
               title: context.l10n.endpointsLlmTitle,
               subtitle: context.l10n.endpointsLlmSubtitle,
             ),
-            if (onDeviceLlmSupported || ref.watch(sennitAiEnabledProvider)) ...[
+            if (ref.watch(sennitAiEnabledProvider)) ...[
               _providerPicker(),
               const SizedBox(height: WeftSpace.md),
             ],
-            if (_provider == _LlmProvider.sennitAi)
+            if (_sennitAi)
               const _SennitAiPanel()
-            else if (onDeviceLlmSupported && _onDevice)
-              OnDeviceModelPanel(
-                selected: _onDeviceModel,
-                onSelect: (spec) => setState(() {
-                  _onDeviceModel = spec;
-                  _onDeviceContext.text = _onDeviceContextFor(spec);
-                }),
-                mobileData: _onDeviceMobileData,
-                onMobileData: (v) => setState(() => _onDeviceMobileData = v),
-                contextField: _onDeviceContext,
-              )
             else ...[
+              if (onDeviceLlmSupported) ...[
+                _onDeviceTile(),
+                const SizedBox(height: WeftSpace.md),
+              ],
               _field(
                 _llmUrl,
                 context.l10n.settingsBaseUrlField,
@@ -764,37 +695,52 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     );
   }
 
-  /// Server, this device or Sennit AI: where every AI feature's answers are
-  /// written.
+  /// Your own server, or Sennit AI: where every AI feature's answers are
+  /// written. Shown only while this build offers Sennit AI.
   Widget _providerPicker() {
     final l10n = context.l10n;
     return Semantics(
       label: l10n.endpointsLlmProvider,
       container: true,
-      child: SegmentedButton<_LlmProvider>(
+      child: SegmentedButton<bool>(
         key: const ValueKey('llm-provider'),
         segments: [
           ButtonSegment(
-            value: _LlmProvider.server,
+            value: false,
             icon: const Icon(Icons.dns_outlined),
             label: Text(l10n.endpointsLlmProviderServer),
           ),
-          if (onDeviceLlmSupported)
-            ButtonSegment(
-              value: _LlmProvider.onDevice,
-              icon: const Icon(Icons.smartphone_rounded),
-              label: Text(l10n.endpointsLlmProviderOnDevice),
-            ),
-          if (ref.watch(sennitAiEnabledProvider))
-            ButtonSegment(
-              value: _LlmProvider.sennitAi,
-              icon: const Icon(Icons.cloud_outlined),
-              label: Text(l10n.endpointsLlmProviderSennitAi),
-            ),
+          ButtonSegment(
+            value: true,
+            icon: const Icon(Icons.cloud_outlined),
+            label: Text(l10n.endpointsLlmProviderSennitAi),
+          ),
         ],
-        selected: {_provider},
+        selected: {_sennitAi},
         onSelectionChanged: (choice) =>
-            setState(() => _provider = choice.first),
+            setState(() => _sennitAi = choice.first),
+      ),
+    );
+  }
+
+  /// Whether a model on this device writes the answers instead of the server
+  /// below, and the way to the local models screen, where it is picked.
+  Widget _onDeviceTile() {
+    final l10n = context.l10n;
+    final inUse = onDeviceLlmModelOf(_settings);
+    return Card(
+      key: const ValueKey('llm-on-device'),
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: const Icon(Icons.smartphone_rounded),
+        title: Text(l10n.endpointsLlmProviderOnDevice),
+        subtitle: Text(
+          inUse == null
+              ? l10n.endpointsOnDeviceOff(l10n.modelsTitle)
+              : l10n.endpointsOnDeviceInUse(inUse.model.displayName),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: _openModels,
       ),
     );
   }

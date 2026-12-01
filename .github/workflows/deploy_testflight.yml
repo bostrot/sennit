@@ -56,6 +56,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Only main uploads
+        # The build number is main's commit count plus an offset, so a
+        # branch build takes a number main reaches later. On the store it
+        # stays the highest, and main's builds are refused below it — on
+        # Play as "does not allow any existing users to upgrade". A branch
+        # can still build and sign with dry_run.
+        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}
+        run: |
+          echo "::error::Only main uploads to the shared test tracks; run ${{ github.ref_name }} with dry_run"
+          exit 1
+
       - name: Select Xcode 26
         # Explicit rather than the image default, which is the image's to
         # change: the newest Xcode 26 on the runner, or a loud failure before
@@ -148,8 +159,9 @@ jobs:
             --app-asset apps/weft/assets/release_notes.json
 
       - name: Configure the build
-        # The commit count, as on Play: one number for the same commit on
-        # both stores, rising with every commit and needing no bump. The
+        # tooling/scripts/build_number.sh, as on Play: one number for the
+        # same commit on both stores, rising with every commit on main and
+        # needing no bump. The
         # extensions and the watch app read it from Generated.xcconfig, and
         # an appex whose version differs from its host is refused at upload.
         # The build details for Settings → About ride along in the same
@@ -158,7 +170,7 @@ jobs:
         run: |
           ../../tooling/scripts/build_info.sh > "$RUNNER_TEMP/build_info.json"
           flutter build ios --release --config-only --no-codesign \
-            --build-number="$(git rev-list --count HEAD)" \
+            --build-number="$(../../tooling/scripts/build_number.sh)" \
             --dart-define-from-file="$RUNNER_TEMP/build_info.json" \
             --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} \
             --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }} \
@@ -288,4 +300,4 @@ jobs:
           APP_STORE_CONNECT_KEY_P8_BASE64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_BASE64 }}
         run: |
           python3 tooling/store/build_notes.py "$VERSION" \
-            "$(git rev-list --count HEAD)" "$RUNNER_TEMP/store_notes.txt"
+            "$(tooling/scripts/build_number.sh)" "$RUNNER_TEMP/store_notes.txt"

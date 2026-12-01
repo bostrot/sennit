@@ -2,6 +2,8 @@ import 'dart:collection';
 
 import 'package:weft_domain/weft_domain.dart';
 
+import 'reply_prompt.dart' show kOwnSpeaker, messagePlaceholder, otherSpeaker;
+
 /// How much of a conversation any AI feature may send to the model.
 ///
 /// One number for every feature rather than one per feature, because it is a
@@ -122,8 +124,26 @@ List<String> fitTranscript(List<String> lines, int maxChars) {
 /// rather than as markup, and whatever a `<script>` held never reaches it at
 /// all. Newlines are collapsed because the prompt is one message per line and
 /// a body with a line break in it would read as a second speaker.
+///
+/// A photo, a voice note without a transcript, a poll or a reaction is a
+/// short placeholder ([messagePlaceholder]) rather than its file name, and a
+/// message that is nothing a person said is left out.
 List<String> transcriptLinesFor(Iterable<WeftMessage> messages) => [
   for (final message in messages)
-    '${message.isOwn ? 'You' : message.senderName}: '
-        '${message.searchableText.replaceAll(RegExp(r'\s+'), ' ').trim()}',
+    if (_promptText(message) case final text?)
+      '${message.isOwn ? kOwnSpeaker : otherSpeaker(message.senderName)}: '
+          '$text',
 ];
+
+String? _promptText(WeftMessage message) {
+  final words = message.searchableText.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (message.kind == MessageKind.text && !message.isReaction) {
+    return words.isEmpty ? null : words;
+  }
+  if ((message.kind == MessageKind.voice ||
+          message.kind == MessageKind.audio) &&
+      (message.transcript?.trim().isNotEmpty ?? false)) {
+    return message.transcript!.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+  return messagePlaceholder(message);
+}

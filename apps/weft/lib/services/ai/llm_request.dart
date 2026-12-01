@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -227,6 +227,9 @@ class LlmAnswer {
 /// [optional] is merged into [body] until the server refuses a request with
 /// a 400 or 422 — it is then asked once more, and from then on, without it.
 ///
+/// [plainMessages] replaces `body['messages']` when the server refuses those
+/// — see [usePlainMessages].
+///
 /// A timeout throws [TimeoutException] and a cancel
 /// [http.RequestAbortedException], as [postLlm] does; anything else that is
 /// not JSON throws too.
@@ -242,14 +245,21 @@ Future<LlmAnswer> requestCompletion(
   Future<void>? cancel,
   String what = 'llm',
   Map<String, Object?> optional = const {},
+  List<Map<String, String>>? plainMessages,
 }) async {
   var extra = optional;
+  var plain = plainMessages != null && usePlainMessages(url);
   Future<LlmAnswer> ask(int tokens) async {
     Future<http.Response> post() => postLlm(
       client,
       url,
       headers: headers,
-      body: jsonEncode({...body, ...extra, 'max_tokens': tokens}),
+      body: jsonEncode({
+        ...body,
+        ...extra,
+        if (plain) 'messages': plainMessages,
+        'max_tokens': tokens,
+      }),
       timeout: timeout,
       cancel: cancel,
     );
@@ -264,6 +274,15 @@ Future<LlmAnswer> requestCompletion(
       );
       extra = const {};
       response = await post();
+    }
+    if (plainMessages != null && !plain && _refusesTurns(response.statusCode)) {
+      debugPrint(
+        'weft: $what: ${response.statusCode} for chat turns, asking with one '
+        'message',
+      );
+      plain = true;
+      response = await post();
+      if (response.statusCode == 200) _plainEndpoints.add(_endpointKey(url));
     }
     if (response.statusCode != 200) {
       return LlmAnswer(status: response.statusCode);
@@ -301,8 +320,9 @@ Future<LlmAnswer> requestCompletion(
 ///
 /// [timeout] bounds the whole answer, not the gap between pieces, as it does
 /// for every other request; [cancel] aborts it. [optional] is dropped after a
-/// 400 or 422, as [requestCompletion] does. There is no second ask after a
-/// cut-off answer: the caller gives the room for one ask.
+/// 400 or 422, and [plainMessages] taken after a refusal, as
+/// [requestCompletion] does. There is no second ask after a cut-off answer:
+/// the caller gives the room for one ask.
 Future<LlmAnswer> streamCompletion(
   http.Client client,
   Uri url, {
@@ -314,6 +334,7 @@ Future<LlmAnswer> streamCompletion(
   Future<void>? cancel,
   String what = 'llm',
   Map<String, Object?> optional = const {},
+  List<Map<String, String>>? plainMessages,
 }) async {
   final abort = Completer<void>();
   void stop() {
@@ -322,13 +343,17 @@ Future<LlmAnswer> streamCompletion(
 
   unawaited(cancel?.whenComplete(stop));
 
-  Future<LlmAnswer> ask(Map<String, Object?> extra) async {
+  Future<LlmAnswer> ask(
+    Map<String, Object?> extra, {
+    bool plain = false,
+  }) async {
     final request =
         http.AbortableRequest('POST', url, abortTrigger: abort.future)
           ..headers.addAll(headers)
           ..body = jsonEncode({
             ...body,
             ...extra,
+            if (plain) 'messages': plainMessages,
             'max_tokens': maxTokens,
             'stream': true,
           });
@@ -408,15 +433,25 @@ Future<LlmAnswer> streamCompletion(
   }
 
   Future<LlmAnswer> run() async {
-    final first = await ask(optional);
-    if (optional.isEmpty || (first.status != 400 && first.status != 422)) {
-      return first;
+    final startPlain = plainMessages != null && usePlainMessages(url);
+    var extra = optional;
+    var answer = await ask(extra, plain: startPlain);
+    if (optional.isNotEmpty && (answer.status == 400 || answer.status == 422)) {
+      debugPrint(
+        'weft: $what: ${answer.status} with ${optional.keys.join(', ')}, '
+        'asking without',
+      );
+      extra = const {};
+      answer = await ask(extra, plain: startPlain);
     }
-    debugPrint(
-      'weft: $what: ${first.status} with ${optional.keys.join(', ')}, '
-      'asking without',
-    );
-    return ask(const {});
+    if (plainMessages != null && !startPlain && _refusesTurns(answer.status)) {
+      debugPrint(
+        'weft: $what: ${answer.status} for chat turns, asking with one message',
+      );
+      answer = await ask(extra, plain: true);
+      if (answer.ok) _plainEndpoints.add(_endpointKey(url));
+    }
+    return answer;
   }
 
   try {
@@ -426,3 +461,26 @@ Future<LlmAnswer> streamCompletion(
     rethrow;
   }
 }
+
+/// The endpoints that refused a reply prompt's chat turns and answered the
+/// same prompt as one message, for the life of the process.
+///
+/// Some chat templates have no system role (Gemma's) or raise on anything
+/// but strictly alternating `user`/`assistant` turns (several Mistral and
+/// Llama ones in llama.cpp), and say so with a 400, a 422 or — a template
+/// that raises inside the server — a 500. One refusal costs one more request;
+/// after that, the endpoint is sent the one message straight away.
+final Set<String> _plainEndpoints = {};
+
+String _endpointKey(Uri url) => url.toString();
+
+/// Whether [url] has refused chat turns before, so a request with
+/// `plainMessages` should send those from the start.
+bool usePlainMessages(Uri url) => _plainEndpoints.contains(_endpointKey(url));
+
+/// Forgets which endpoints refused chat turns. For tests.
+@visibleForTesting
+void resetPlainEndpoints() => _plainEndpoints.clear();
+
+bool _refusesTurns(int status) =>
+    status == 400 || status == 422 || status == 500;
