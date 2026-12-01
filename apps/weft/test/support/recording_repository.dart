@@ -41,7 +41,8 @@ class RecordingChatRepository implements ChatRepository {
   Future<void> forgetLocally(String roomId, String eventId) async {}
 
   @override
-  Future<void> markUnread(String chatId) async {}
+  Future<void> markUnread(String chatId) async =>
+      calls.add(RecordedCall('markUnread', key: chatId));
 
   @override
   Future<void> markUnreadFrom(

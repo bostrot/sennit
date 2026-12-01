@@ -456,7 +456,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _openChats = ref.read(openChatsProvider);
     _mediaWindows = ref.read(mediaWindowsProvider);
     _composerHandle = ref.read(composerHandleProvider)
-      ..register(this, _composerFocus);
+      ..register(this, _composerFocus, chatId: () => _chatId);
     _latestHandle = ref.read(latestMessageHandleProvider);
     // A preview is a peek over a conversation that is still open underneath;
     // the key belongs to that one.
@@ -2035,6 +2035,102 @@ class _ChatViewState extends ConsumerState<ChatView> {
     return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 
+  /// Whether [message] is one the reader may rewrite: their own words, still
+  /// there. The network is asked separately, by [_tryEdit], so that a key
+  /// pressed on an SMS can say why nothing happened.
+  bool _isEditable(WeftMessage message) =>
+      message.isOwn && message.kind == MessageKind.text && !message.redacted;
+
+  bool _isDeletable(WeftMessage message) => message.isOwn && !message.redacted;
+
+  /// The reader's newest message that [_isEditable] — what ↑ in an empty
+  /// composer rewrites. One still sending or that failed is skipped: there is
+  /// nothing on the server yet to replace.
+  WeftMessage? _lastEditable() {
+    for (final message in _view.messages) {
+      if (!message.isOwn) continue;
+      if (message.deliveryState == DeliveryState.sending ||
+          message.deliveryState == DeliveryState.failed) {
+        continue;
+      }
+      return _isEditable(message) ? message : null;
+    }
+    return null;
+  }
+
+  /// [_startEdit] from the keyboard, or a line saying the network cannot.
+  void _tryEdit(WeftMessage message) {
+    if (!message.network.supportsEdits) {
+      _showMessage(context.l10n.chatEditUnsupported(message.network.label));
+      return;
+    }
+    _startEdit(message);
+  }
+
+  /// The bubble under the pointer, for the message keys when no bubble has the
+  /// focus. Not state: nothing is drawn from it.
+  WeftMessage? _hovered;
+
+  void _hoverOn(WeftMessage message, {required bool inside}) {
+    if (inside) {
+      _hovered = message;
+    } else if (_hovered?.eventId == message.eventId) {
+      _hovered = null;
+    }
+  }
+
+  /// Scrolls the thread a screen towards [older] messages or back down.
+  void _scrollPage({required bool older}) {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    // The list is reversed: the past is up, and up is the larger offset.
+    final step = position.viewportDimension * 0.85 * (older ? 1 : -1);
+    unawaited(
+      _scroll.animateTo(
+        (position.pixels + step).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+        duration: context.motion.normal,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  /// The message list's own keys — R, E, Delete — for the bubble under the
+  /// pointer. A focused bubble answers for itself first (see
+  /// [_MessageBubble.onEdit]); this is what is left when the focus is
+  /// elsewhere in the list, which is where a click in the thread puts it.
+  Widget _messageKeyHandlers(Widget list) {
+    if (widget.preview) return list;
+    WeftMessage? hovered() => _hovered?.redacted ?? true ? null : _hovered;
+    return Shortcuts(
+      shortcuts: messageKeyShortcuts,
+      child: Actions(
+        actions: messageKeyActions(
+          reply: () {
+            final message = hovered();
+            if (message != null) {
+              _enterComposerContext(ComposerContext.reply(message));
+            }
+          },
+          replyEnabled: () => hovered() != null,
+          edit: () => _tryEdit(hovered()!),
+          editEnabled: () {
+            final message = hovered();
+            return message != null && _isEditable(message);
+          },
+          delete: () => unawaited(_delete(hovered()!)),
+          deleteEnabled: () {
+            final message = hovered();
+            return message != null && _isDeletable(message);
+          },
+        ),
+        child: list,
+      ),
+    );
+  }
+
   void _startEdit(WeftMessage message) {
     // The fallback goes: an edit of a reply must not put the quoted context
     // back into the words the user is about to re-send.
@@ -2112,23 +2208,27 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// takes focus when a selection starts, so its node has to be *under* the
   /// [Shortcuts] for ⌘C to be seen at all. It is scoped to the list and not to
   /// the screen so the composer keeps the framework's own copy for its caret.
+  ///
+  /// The message keys go outside both, for the same reason.
   Widget _selectableMessages(Widget list) {
-    if (!context.hasPointer) return list;
-    return Shortcuts(
-      shortcuts: messageCopyShortcuts,
-      child: Actions(
-        actions: <Type, Action<Intent>>{
-          // Disabled with nothing selected, so the key carries on to the
-          // focused bubble's own handler — or, failing that, out of the chat
-          // entirely — rather than being swallowed here.
-          CopyMessageIntent: WeftGuardedAction<CopyMessageIntent>(
-            onInvoke: () => unawaited(_copySelectionOr(null)),
-            enabled: () => _hasSelection,
+    if (!context.hasPointer) return _messageKeyHandlers(list);
+    return _messageKeyHandlers(
+      Shortcuts(
+        shortcuts: messageCopyShortcuts,
+        child: Actions(
+          actions: <Type, Action<Intent>>{
+            // Disabled with nothing selected, so the key carries on to the
+            // focused bubble's own handler — or, failing that, out of the chat
+            // entirely — rather than being swallowed here.
+            CopyMessageIntent: WeftGuardedAction<CopyMessageIntent>(
+              onInvoke: () => unawaited(_copySelectionOr(null)),
+              enabled: () => _hasSelection,
+            ),
+          },
+          child: SelectionArea(
+            onSelectionChanged: (content) => _selection = content,
+            child: list,
           ),
-        },
-        child: SelectionArea(
-          onSelectionChanged: (content) => _selection = content,
-          child: list,
         ),
       ),
     );
@@ -2881,6 +2981,28 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                                     anchor: anchor,
                                                   ),
                                                 ),
+                                          onEdit:
+                                              !widget.preview &&
+                                                  _isEditable(message)
+                                              ? () => _tryEdit(message)
+                                              : null,
+                                          onDelete:
+                                              !widget.preview &&
+                                                  _isDeletable(message)
+                                              ? () =>
+                                                    unawaited(_delete(message))
+                                              : null,
+                                          onReact: widget.preview
+                                              ? null
+                                              : () => unawaited(
+                                                  _pickReaction(message),
+                                                ),
+                                          onHover: widget.preview
+                                              ? null
+                                              : (inside) => _hoverOn(
+                                                  message,
+                                                  inside: inside,
+                                                ),
                                           onJumpToReply: (eventId) =>
                                               _jumpTo(eventId),
                                           onToggleReaction: widget.preview
@@ -3095,6 +3217,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
                               setState(() => _recording = true),
                           inThread: rootId != null,
                           aiButton: _aiButton(chat),
+                          onEditLast: switch (_lastEditable()) {
+                            final message? => () => _tryEdit(message),
+                            null => null,
+                          },
                         ),
                 ),
             ],
@@ -3123,12 +3249,31 @@ class _ChatViewState extends ConsumerState<ChatView> {
         if (!didPop) _closeSearch();
       },
       child: Shortcuts(
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape):
-              CancelComposerContextIntent(),
+        shortcuts: {
+          const SingleActivator(LogicalKeyboardKey.escape):
+              const CancelComposerContextIntent(),
+          ...conversationShortcuts(),
         },
         child: Actions(
           actions: <Type, Action<Intent>>{
+            ScrollConversationIntent: CallbackAction<ScrollConversationIntent>(
+              onInvoke: (intent) {
+                _scrollPage(older: intent.older);
+                return null;
+              },
+            ),
+            // The bubble the reader is on answers first; this is the hovered
+            // one, or else the newest message — "react to the last thing
+            // said", which is what the key is for most of the time.
+            ReactToMessageIntent: WeftGuardedAction<ReactToMessageIntent>(
+              onInvoke: () {
+                final message = _hovered ?? _view.messages.firstOrNull;
+                if (message != null) unawaited(_pickReaction(message));
+              },
+              enabled: () =>
+                  !widget.preview &&
+                  (_hovered != null || _view.messages.isNotEmpty),
+            ),
             CancelComposerContextIntent:
                 WeftGuardedAction<CancelComposerContextIntent>(
                   onInvoke: () => _composerContext != null
@@ -5076,6 +5221,7 @@ class _BubbleHoverShell extends StatefulWidget {
     this.onQuickReply,
     this.onQuickReact,
     this.onActionsAt,
+    this.onHover,
   });
 
   final bool own;
@@ -5083,6 +5229,7 @@ class _BubbleHoverShell extends StatefulWidget {
   final VoidCallback? onQuickReply;
   final ValueChanged<BuildContext>? onQuickReact;
   final void Function(Offset globalPosition)? onActionsAt;
+  final ValueChanged<bool>? onHover;
 
   @override
   State<_BubbleHoverShell> createState() => _BubbleHoverShellState();
@@ -5096,8 +5243,14 @@ class _BubbleHoverShellState extends State<_BubbleHoverShell> {
     if (!context.hasPointer) return widget.child;
 
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onEnter: (_) {
+        setState(() => _hovered = true);
+        widget.onHover?.call(true);
+      },
+      onExit: (_) {
+        setState(() => _hovered = false);
+        widget.onHover?.call(false);
+      },
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         // Silent to a screen reader. A `GestureDetector` that declares any tap
@@ -5224,6 +5377,10 @@ class _MessageBubble extends StatelessWidget {
     this.onCopy,
     this.onQuickReply,
     this.onQuickReact,
+    this.onEdit,
+    this.onDelete,
+    this.onReact,
+    this.onHover,
     this.onJumpToReply,
     this.onToggleReaction,
     this.onAddReaction,
@@ -5295,6 +5452,16 @@ class _MessageBubble extends StatelessWidget {
   /// The hover cluster's one-click verbs.
   final VoidCallback? onQuickReply;
   final ValueChanged<BuildContext>? onQuickReact;
+
+  /// E, Delete and ⌘⇧\ with this bubble focused — null where the verb does
+  /// not apply, so the key carries on to the chat, which answers for the
+  /// bubble under the pointer instead. R is [onQuickReply].
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final VoidCallback? onReact;
+
+  /// The pointer arriving on the bubble (true) or leaving it (false).
+  final ValueChanged<bool>? onHover;
 
   /// Reply-chip tap. Takes the target's event id rather than closing over it,
   /// so the bubble does not need to know how the list scrolls.
@@ -5611,11 +5778,18 @@ class _MessageBubble extends StatelessWidget {
                   onQuickReply: onQuickReply,
                   onQuickReact: onQuickReact,
                   onActionsAt: onActionsAt,
+                  onHover: onHover,
                   child: Actions(
                     actions: <Type, Action<Intent>>{
                       CopyMessageIntent: WeftGuardedAction<CopyMessageIntent>(
                         onInvoke: () => onCopy?.call(),
                         enabled: () => onCopy != null,
+                      ),
+                      ...messageKeyActions(
+                        reply: onQuickReply,
+                        edit: onEdit,
+                        delete: onDelete,
+                        react: onReact,
                       ),
                     },
                     child: WeftFocusable(
@@ -6356,7 +6530,12 @@ class _Composer extends StatelessWidget {
     this.onRecordVoice,
     this.inThread = false,
     this.aiButton,
+    this.onEditLast,
   });
+
+  /// Rewrites the reader's newest message — ↑ in an empty field. Null when
+  /// they have none to rewrite, which leaves ↑ to the field.
+  final VoidCallback? onEditLast;
 
   /// The AI reply button, beside Send; null where it is switched off. On a
   /// phone it sits inside the field instead, where the emoji button was.
@@ -6564,10 +6743,25 @@ class _Composer extends StatelessWidget {
                           // reachable line two.
                           child: Shortcuts(
                             shortcuts: kIsWeb
-                                ? browserComposerShortcuts
-                                : composerShortcuts,
+                                ? browserComposerShortcutsFor(
+                                    sendOnEnter: sendOnEnter,
+                                  )
+                                : composerShortcutsFor(
+                                    sendOnEnter: sendOnEnter,
+                                  ),
                             child: Actions(
                               actions: <Type, Action<Intent>>{
+                                // Disabled — so ↑ moves the caret as ever —
+                                // unless the field is empty and the composer is
+                                // not already replying or editing.
+                                EditLastMessageIntent:
+                                    WeftGuardedAction<EditLastMessageIntent>(
+                                      onInvoke: () => onEditLast?.call(),
+                                      enabled: () =>
+                                          onEditLast != null &&
+                                          composing == null &&
+                                          controller.text.isEmpty,
+                                    ),
                                 SendComposerIntent:
                                     CallbackAction<SendComposerIntent>(
                                       onInvoke: (_) {

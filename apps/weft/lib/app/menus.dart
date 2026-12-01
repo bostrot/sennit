@@ -296,18 +296,40 @@ class WeftMenuBar extends ConsumerWidget {
                   ),
                   onSelected: () => _invoke(const PreviousChatIntent()),
                 ),
+                PlatformMenuItem(
+                  label: l10n.shortcutNextUnreadChat,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.arrowDown,
+                    alt: true,
+                    shift: true,
+                  ),
+                  onSelected: () => _invoke(const NextUnreadChatIntent()),
+                ),
+                PlatformMenuItem(
+                  label: l10n.shortcutPreviousUnreadChat,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.arrowUp,
+                    alt: true,
+                    shift: true,
+                  ),
+                  onSelected: () => _invoke(const PreviousUnreadChatIntent()),
+                ),
               ],
             ),
             PlatformMenuItemGroup(
               members: [
                 PlatformMenuItem(
+                  label: l10n.inboxMarkUnread,
+                  shortcut: const SingleActivator(
+                    LogicalKeyboardKey.keyU,
+                    meta: true,
+                    shift: true,
+                  ),
+                  onSelected: () => _invoke(const MarkChatUnreadIntent()),
+                ),
+                PlatformMenuItem(
                   label: l10n.menuMarkAllRead,
-                  onSelected: () {
-                    final repository = ref.read(chatRepositoryProvider);
-                    for (final chat in ref.read(visibleChatsProvider)) {
-                      if (chat.unreadCount > 0) repository.markRead(chat.id);
-                    }
-                  },
+                  onSelected: () => _invoke(const MarkAllReadIntent()),
                 ),
                 PlatformMenuItem(
                   label: l10n.menuMergedChats,

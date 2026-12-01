@@ -28,12 +28,16 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:weft_domain/weft_domain.dart';
+
+import '../features/inbox/new_chat_sheet.dart';
 import '../features/search/search_screen.dart';
+import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_sheet.dart';
 import 'localisation.dart';
 import 'providers.dart';
@@ -105,6 +109,76 @@ class InsertComposerNewlineIntent extends Intent {
   const InsertComposerNewlineIntent();
 }
 
+/// Open the next conversation with something unread in it.
+class NextUnreadChatIntent extends Intent {
+  const NextUnreadChatIntent();
+}
+
+/// Open the previous conversation with something unread in it.
+class PreviousUnreadChatIntent extends Intent {
+  const PreviousUnreadChatIntent();
+}
+
+/// Pick an entry of the network rail: 0 is "All", 1 the first network.
+class ShowNetworkIntent extends Intent {
+  const ShowNetworkIntent(this.index);
+
+  final int index;
+}
+
+/// Start a new conversation.
+class NewChatIntent extends Intent {
+  const NewChatIntent();
+}
+
+/// Open settings.
+class OpenSettingsIntent extends Intent {
+  const OpenSettingsIntent();
+}
+
+/// Mark every conversation in the inbox read.
+class MarkAllReadIntent extends Intent {
+  const MarkAllReadIntent();
+}
+
+/// Mark the open conversation unread again.
+class MarkChatUnreadIntent extends Intent {
+  const MarkChatUnreadIntent();
+}
+
+/// Rewrite your own newest message — ↑ in an empty composer.
+class EditLastMessageIntent extends Intent {
+  const EditLastMessageIntent();
+}
+
+/// Reply to the message the reader is on: the focused bubble, or the one
+/// under the pointer.
+class ReplyToMessageIntent extends Intent {
+  const ReplyToMessageIntent();
+}
+
+/// Rewrite the message the reader is on, when it is theirs.
+class EditMessageIntent extends Intent {
+  const EditMessageIntent();
+}
+
+/// Delete the message the reader is on, when it is theirs. Always confirmed.
+class DeleteMessageIntent extends Intent {
+  const DeleteMessageIntent();
+}
+
+/// React to the message the reader is on, or to the newest one.
+class ReactToMessageIntent extends Intent {
+  const ReactToMessageIntent();
+}
+
+/// Scroll the open conversation by a screen; [older] is towards the past.
+class ScrollConversationIntent extends Intent {
+  const ScrollConversationIntent({required this.older});
+
+  final bool older;
+}
+
 /// One row of the shortcuts sheet, and — when it has an [intent] — one entry in
 /// the app-wide [Shortcuts] map.
 ///
@@ -119,6 +193,8 @@ class WeftKeyBinding {
     required this.description,
     required this.activators,
     this.intent,
+    this.intents,
+    this.isRange = false,
   });
 
   final String description;
@@ -128,6 +204,20 @@ class WeftKeyBinding {
 
   /// Null for a binding a screen installs itself.
   final Intent? intent;
+
+  /// One intent per activator, for a binding whose keys each do a different
+  /// one of the same thing — ⌘1 to ⌘9. Wins over [intent].
+  final List<Intent>? intents;
+
+  /// Whether the sheet shows [activators] as one span, "⌘ + 1–9", rather than
+  /// as nine key caps.
+  final bool isRange;
+
+  /// The intent [activators]`[index]` sends in the app-wide map.
+  Intent? intentAt(int index) => intents?[index] ?? intent;
+
+  /// Whether this binding belongs in the app-wide map at all.
+  bool get isAppWide => intent != null || intents != null;
 }
 
 /// Every binding Weft has, in the order the sheet shows them.
@@ -136,8 +226,22 @@ class WeftKeyBinding {
 /// wrong on macOS, where Ctrl+F moves the caret forward a character inside a
 /// text field — a shortcut that stole it would break editing in the composer to
 /// save one branch here.
-List<WeftKeyBinding> weftKeyBindings(AppL10n l10n, {bool? useMetaKey}) {
+///
+/// [inBrowser] leaves out what a browser keeps for itself and never hands to a
+/// page — Ctrl+N, Ctrl+1…9 and Ctrl+Page Up/Down are its windows and tabs,
+/// and Shift+Esc is Chrome's task manager — so Sennit Web's sheet does not
+/// promise a key that would open a tab instead.
+///
+/// [sendOnEnter] is the composer setting, so the sheet says what Return does
+/// on this machine rather than what it does by default.
+List<WeftKeyBinding> weftKeyBindings(
+  AppL10n l10n, {
+  bool? useMetaKey,
+  bool? inBrowser,
+  bool sendOnEnter = true,
+}) {
   final meta = useMetaKey ?? _platformUsesMetaKey;
+  final web = inBrowser ?? kIsWeb;
   SingleActivator primary(
     LogicalKeyboardKey key, {
     bool shift = false,
@@ -145,12 +249,24 @@ List<WeftKeyBinding> weftKeyBindings(AppL10n l10n, {bool? useMetaKey}) {
   }) =>
       SingleActivator(key, control: !meta, meta: meta, shift: shift, alt: alt);
 
+  const digits = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+  ];
+
   return [
     WeftKeyBinding(
       description: l10n.shortcutNextChat,
       activators: [
         const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true),
-        primary(LogicalKeyboardKey.pageDown),
+        if (!web) primary(LogicalKeyboardKey.pageDown),
       ],
       intent: const NextChatIntent(),
     ),
@@ -158,10 +274,34 @@ List<WeftKeyBinding> weftKeyBindings(AppL10n l10n, {bool? useMetaKey}) {
       description: l10n.shortcutPreviousChat,
       activators: [
         const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true),
-        primary(LogicalKeyboardKey.pageUp),
+        if (!web) primary(LogicalKeyboardKey.pageUp),
       ],
       intent: const PreviousChatIntent(),
     ),
+    WeftKeyBinding(
+      description: l10n.shortcutNextUnreadChat,
+      activators: const [
+        SingleActivator(LogicalKeyboardKey.arrowDown, alt: true, shift: true),
+      ],
+      intent: const NextUnreadChatIntent(),
+    ),
+    WeftKeyBinding(
+      description: l10n.shortcutPreviousUnreadChat,
+      activators: const [
+        SingleActivator(LogicalKeyboardKey.arrowUp, alt: true, shift: true),
+      ],
+      intent: const PreviousUnreadChatIntent(),
+    ),
+    // ⌘1 is "All", the rail's first entry, and the networks follow in the
+    // rail's own order — the folder keys of the desktop messengers that have
+    // a sidebar like it.
+    if (!web)
+      WeftKeyBinding(
+        description: l10n.shortcutShowNetwork,
+        activators: [for (final key in digits) primary(key)],
+        intents: [for (var i = 0; i < digits.length; i++) ShowNetworkIntent(i)],
+        isRange: true,
+      ),
     WeftKeyBinding(
       description: l10n.inboxSearchAll,
       activators: [
@@ -170,10 +310,36 @@ List<WeftKeyBinding> weftKeyBindings(AppL10n l10n, {bool? useMetaKey}) {
       ],
       intent: const FocusSearchIntent(),
     ),
+    if (!web)
+      WeftKeyBinding(
+        description: l10n.inboxNewChatTooltip,
+        activators: [primary(LogicalKeyboardKey.keyN)],
+        intent: const NewChatIntent(),
+      ),
     WeftKeyBinding(
       description: l10n.shortcutWriteMessage,
       activators: [primary(LogicalKeyboardKey.keyM, shift: true)],
       intent: const FocusComposerIntent(),
+    ),
+    WeftKeyBinding(
+      description: l10n.inboxMarkUnread,
+      activators: [primary(LogicalKeyboardKey.keyU, shift: true)],
+      intent: const MarkChatUnreadIntent(),
+    ),
+    // Shift+Esc rather than a chord: it is what the team messengers use, it
+    // types nothing, and a bare Escape stays with whatever is on top.
+    if (!web)
+      WeftKeyBinding(
+        description: l10n.inboxMenuMarkAllRead,
+        activators: const [
+          SingleActivator(LogicalKeyboardKey.escape, shift: true),
+        ],
+        intent: const MarkAllReadIntent(),
+      ),
+    WeftKeyBinding(
+      description: l10n.commonSettings,
+      activators: [primary(LogicalKeyboardKey.comma)],
+      intent: const OpenSettingsIntent(),
     ),
     // The chat's jump-to-latest button, from the keyboard. ⌘↓ on a Mac and
     // Ctrl+End elsewhere, because those are what "to the end" already means
@@ -206,21 +372,60 @@ List<WeftKeyBinding> weftKeyBindings(AppL10n l10n, {bool? useMetaKey}) {
       ],
       intent: const GoBackIntent(),
     ),
-    // The composer's three. Documented here, bound there — see the library
-    // comment above for why they are not in the app-wide map.
+    // The composer's. Documented here, bound there — see the library comment
+    // above for why they are not in the app-wide map.
     WeftKeyBinding(
       description: l10n.shortcutSend,
-      activators: const [SingleActivator(LogicalKeyboardKey.enter)],
+      activators: [
+        if (sendOnEnter)
+          const SingleActivator(LogicalKeyboardKey.enter)
+        else
+          primary(LogicalKeyboardKey.enter),
+      ],
     ),
     WeftKeyBinding(
       description: l10n.shortcutNewLine,
-      activators: const [
-        SingleActivator(LogicalKeyboardKey.enter, shift: true),
+      activators: [
+        if (!sendOnEnter) const SingleActivator(LogicalKeyboardKey.enter),
+        const SingleActivator(LogicalKeyboardKey.enter, shift: true),
       ],
     ),
     WeftKeyBinding(
       description: l10n.shortcutCancelReply,
       activators: const [SingleActivator(LogicalKeyboardKey.escape)],
+    ),
+    WeftKeyBinding(
+      description: l10n.shortcutEditLastMessage,
+      activators: const [SingleActivator(LogicalKeyboardKey.arrowUp)],
+    ),
+    // The conversation's. Bare letters, which is safe only because they are
+    // bound around the message list and never around the composer: with the
+    // caret in the field, R is an R.
+    WeftKeyBinding(
+      description: l10n.shortcutReplyToMessage,
+      activators: const [SingleActivator(LogicalKeyboardKey.keyR)],
+    ),
+    WeftKeyBinding(
+      description: l10n.shortcutEditMessage,
+      activators: const [SingleActivator(LogicalKeyboardKey.keyE)],
+    ),
+    WeftKeyBinding(
+      description: l10n.shortcutDeleteMessage,
+      activators: const [
+        SingleActivator(LogicalKeyboardKey.delete),
+        SingleActivator(LogicalKeyboardKey.backspace),
+      ],
+    ),
+    WeftKeyBinding(
+      description: l10n.shortcutReactToMessage,
+      activators: [primary(LogicalKeyboardKey.backslash, shift: true)],
+    ),
+    WeftKeyBinding(
+      description: l10n.shortcutScrollConversation,
+      activators: const [
+        SingleActivator(LogicalKeyboardKey.pageUp),
+        SingleActivator(LogicalKeyboardKey.pageDown),
+      ],
     ),
   ];
 }
@@ -232,14 +437,98 @@ List<WeftKeyBinding> weftKeyBindings(AppL10n l10n, {bool? useMetaKey}) {
 /// The locale is [weftPlatformL10n] rather than the app's resolved one because
 /// this map reads only activators and intents — the descriptions it walks past
 /// never reach a screen, so which language they were built in cannot matter.
-Map<ShortcutActivator, Intent> weftShortcutMap({bool? useMetaKey}) {
+Map<ShortcutActivator, Intent> weftShortcutMap({
+  bool? useMetaKey,
+  bool? inBrowser,
+}) {
   return {
     for (final binding in weftKeyBindings(
       weftPlatformL10n(),
       useMetaKey: useMetaKey,
+      inBrowser: inBrowser,
     ))
-      if (binding.intent case final intent?)
-        for (final activator in binding.activators) activator: intent,
+      if (binding.isAppWide)
+        for (var i = 0; i < binding.activators.length; i++)
+          binding.activators[i]: binding.intentAt(i)!,
+  };
+}
+
+/// The keys a conversation's message list answers to: the focused bubble's,
+/// or — with the focus in the list — the one under the pointer.
+///
+/// Delete *and* Backspace, because the key a Mac labels "delete" is the one
+/// that sends Backspace.
+const Map<ShortcutActivator, Intent> messageKeyShortcuts = {
+  SingleActivator(LogicalKeyboardKey.keyR): ReplyToMessageIntent(),
+  SingleActivator(LogicalKeyboardKey.keyE): EditMessageIntent(),
+  SingleActivator(LogicalKeyboardKey.delete): DeleteMessageIntent(),
+  SingleActivator(LogicalKeyboardKey.backspace): DeleteMessageIntent(),
+};
+
+/// The actions behind [messageKeyShortcuts]: a bubble's own, or the
+/// conversation's for the bubble under the pointer.
+///
+/// Each is disabled while the caret is in a text field, which is what lets
+/// bare letters be shortcuts at all — a field inside the list, a poll option
+/// or a caption, still gets its R — and disabled where its verb is null, so
+/// the key carries on to the next handler out.
+Map<Type, Action<Intent>> messageKeyActions({
+  VoidCallback? reply,
+  VoidCallback? edit,
+  VoidCallback? delete,
+  VoidCallback? react,
+  bool Function()? replyEnabled,
+  bool Function()? editEnabled,
+  bool Function()? deleteEnabled,
+}) {
+  bool can(VoidCallback? verb, bool Function()? enabled) =>
+      verb != null && (enabled?.call() ?? true) && !focusIsInTextField();
+  return {
+    ReplyToMessageIntent: WeftGuardedAction<ReplyToMessageIntent>(
+      onInvoke: () => reply!(),
+      enabled: () => can(reply, replyEnabled),
+    ),
+    EditMessageIntent: WeftGuardedAction<EditMessageIntent>(
+      onInvoke: () => edit!(),
+      enabled: () => can(edit, editEnabled),
+    ),
+    DeleteMessageIntent: WeftGuardedAction<DeleteMessageIntent>(
+      onInvoke: () => delete!(),
+      enabled: () => can(delete, deleteEnabled),
+    ),
+    // Not muted by a text field: it carries ⌘/Ctrl and Shift, so it types
+    // nothing, and reacting from the composer is the point of it.
+    ReactToMessageIntent: WeftGuardedAction<ReactToMessageIntent>(
+      onInvoke: () => react!(),
+      enabled: () => react != null,
+    ),
+  };
+}
+
+/// Whether the caret is in a text field.
+bool focusIsInTextField() =>
+    FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>() !=
+    null;
+
+/// The keys the whole conversation answers to, composer included.
+///
+/// Page Up and Page Down scroll the thread even with the caret in the
+/// composer, which has at most five lines to page through; with Shift they are
+/// still the field's, for selecting.
+Map<ShortcutActivator, Intent> conversationShortcuts({bool? useMetaKey}) {
+  final meta = useMetaKey ?? _platformUsesMetaKey;
+  return {
+    const SingleActivator(LogicalKeyboardKey.pageUp):
+        const ScrollConversationIntent(older: true),
+    const SingleActivator(LogicalKeyboardKey.pageDown):
+        const ScrollConversationIntent(older: false),
+    SingleActivator(
+      LogicalKeyboardKey.backslash,
+      shift: true,
+      control: !meta,
+      meta: meta,
+    ): const ReactToMessageIntent(),
   };
 }
 
@@ -333,6 +622,10 @@ final Map<ShortcutActivator, Intent> browserComposerShortcuts = {
 Map<ShortcutActivator, Intent> composerShortcutsFor({
   required bool sendOnEnter,
 }) => {
+  // Only ever enabled with the field empty and nothing being replied to, so
+  // in a draft ↑ still moves the caret up a line.
+  const SingleActivator(LogicalKeyboardKey.arrowUp):
+      const EditLastMessageIntent(),
   const SingleActivator(LogicalKeyboardKey.enter, meta: true):
       const SendComposerIntent(),
   const SingleActivator(LogicalKeyboardKey.enter, control: true):
@@ -363,6 +656,16 @@ Map<ShortcutActivator, Intent> composerShortcutsFor({
       const PasteIntoComposerIntent(),
   const SingleActivator(LogicalKeyboardKey.keyV, control: true):
       const PasteIntoComposerIntent(),
+};
+
+/// [composerShortcutsFor] in a browser — see [browserComposerShortcuts].
+Map<ShortcutActivator, Intent> browserComposerShortcutsFor({
+  required bool sendOnEnter,
+}) => {
+  for (final MapEntry(:key, :value) in composerShortcutsFor(
+    sendOnEnter: sendOnEnter,
+  ).entries)
+    if (value is! PasteIntoComposerIntent) key: value,
 };
 
 /// Replaces the selection in [controller] with a line break.
@@ -399,11 +702,14 @@ void insertComposerNewline(TextEditingController controller) {
 class ComposerHandle {
   FocusNode? _node;
   Object? _owner;
+  String? Function()? _chatId;
 
-  /// Claims the handle for [owner]'s [node].
-  void register(Object owner, FocusNode node) {
+  /// Claims the handle for [owner]'s [node]. [chatId] names the conversation
+  /// it writes into, for the shortcuts that act on "this chat" from outside it.
+  void register(Object owner, FocusNode node, {String? Function()? chatId}) {
     _owner = owner;
     _node = node;
+    _chatId = chatId;
   }
 
   /// Releases it, if [owner] still holds it.
@@ -415,10 +721,14 @@ class ComposerHandle {
     if (identical(_owner, owner)) {
       _owner = null;
       _node = null;
+      _chatId = null;
     }
   }
 
   bool get isAvailable => _node?.canRequestFocus ?? false;
+
+  /// The open conversation, or null when none is.
+  String? get chatId => _chatId?.call();
 
   /// Moves focus to the composer. False when there is no conversation open.
   bool focus() {
@@ -590,6 +900,10 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
   /// landed the user back on a search they thought they had left.
   bool _searchOpen = false;
 
+  /// Settings, or a new conversation, is already open — for the same reason.
+  bool _settingsOpen = false;
+  bool _newChatOpen = false;
+
   NavigatorState? get _navigator => widget.navigatorKey.currentState;
   BuildContext? get _context => widget.navigatorKey.currentContext;
 
@@ -616,6 +930,65 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
     ref.read(chatRepositoryProvider).markRead(chat.id);
   }
 
+  /// Opens the nearest conversation past the current one, in [delta]'s
+  /// direction, that has something unread. Does not wrap: at the last unread
+  /// one the key stops, the way the inbox list stops.
+  void _moveUnread(int delta) {
+    final next = _unreadNeighbour(delta);
+    if (next == null) return;
+    ref.read(selectedChatProvider.notifier).select(next.id);
+    ref.read(chatRepositoryProvider).markRead(next.id);
+  }
+
+  Chat? _unreadNeighbour(int delta) {
+    final chats = ref.read(visibleChatsProvider);
+    final current = ref.read(selectedChatProvider);
+    final index = chats.indexWhere((chat) => chat.id == current);
+    final start = index < 0 ? (delta > 0 ? -1 : chats.length) : index;
+    for (var i = start + delta; i >= 0 && i < chats.length; i += delta) {
+      if (chats[i].unreadCount > 0) return chats[i];
+    }
+    return null;
+  }
+
+  /// The rail's entry [index]: "All" at 0, then the networks in its order.
+  void _showNetwork(int index) {
+    final filter = ref.read(networkFilterProvider.notifier);
+    if (index == 0) {
+      filter.clear();
+      return;
+    }
+    filter.only(ref.read(availableNetworksProvider)[index - 1]);
+  }
+
+  /// The conversation "this chat" means: the one on screen, or the one
+  /// selected in the inbox while it is still opening.
+  String? get _openChatId =>
+      ref.read(composerHandleProvider).chatId ?? ref.read(selectedChatProvider);
+
+  void _markAllRead() {
+    final repository = ref.read(chatRepositoryProvider);
+    for (final chat in ref.read(visibleChatsProvider)) {
+      if (chat.unreadCount > 0) unawaited(repository.markRead(chat.id));
+    }
+  }
+
+  void _openNewChat() {
+    final context = _context;
+    if (context == null || _newChatOpen) return;
+    _newChatOpen = true;
+    showNewChatSheet(context, ref).whenComplete(() => _newChatOpen = false);
+  }
+
+  void _openSettings() {
+    final navigator = _navigator;
+    if (navigator == null || _settingsOpen) return;
+    _settingsOpen = true;
+    navigator
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))
+        .whenComplete(() => _settingsOpen = false);
+  }
+
   void _openSearch() {
     final navigator = _navigator;
     if (navigator == null || _searchOpen) return;
@@ -637,6 +1010,33 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
       shortcuts: weftShortcutMap(),
       child: Actions(
         actions: <Type, Action<Intent>>{
+          NextUnreadChatIntent: WeftGuardedAction<NextUnreadChatIntent>(
+            onInvoke: () => _moveUnread(1),
+            enabled: () => _twoPane && _unreadNeighbour(1) != null,
+          ),
+          PreviousUnreadChatIntent: WeftGuardedAction<PreviousUnreadChatIntent>(
+            onInvoke: () => _moveUnread(-1),
+            enabled: () => _twoPane && _unreadNeighbour(-1) != null,
+          ),
+          ShowNetworkIntent: _ShowNetworkAction(
+            onInvoke: _showNetwork,
+            count: () => ref.read(availableNetworksProvider).length + 1,
+          ),
+          NewChatIntent: WeftGuardedAction<NewChatIntent>(
+            onInvoke: _openNewChat,
+          ),
+          OpenSettingsIntent: WeftGuardedAction<OpenSettingsIntent>(
+            onInvoke: _openSettings,
+          ),
+          MarkAllReadIntent: WeftGuardedAction<MarkAllReadIntent>(
+            onInvoke: _markAllRead,
+          ),
+          MarkChatUnreadIntent: WeftGuardedAction<MarkChatUnreadIntent>(
+            onInvoke: () => unawaited(
+              ref.read(chatRepositoryProvider).markUnread(_openChatId!),
+            ),
+            enabled: () => _openChatId != null,
+          ),
           NextChatIntent: WeftGuardedAction<NextChatIntent>(
             onInvoke: () => _moveChat(1),
             enabled: () => _twoPane,
@@ -672,6 +1072,24 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
   }
 }
 
+/// [ShowNetworkIntent], disabled past the end of the rail so ⌘9 on a rail of
+/// three does nothing rather than something surprising.
+class _ShowNetworkAction extends Action<ShowNetworkIntent> {
+  _ShowNetworkAction({required this.onInvoke, required this.count});
+
+  final ValueChanged<int> onInvoke;
+  final int Function() count;
+
+  @override
+  bool isEnabled(ShowNetworkIntent intent) => intent.index < count();
+
+  @override
+  Object? invoke(ShowNetworkIntent intent) {
+    onInvoke(intent.index);
+    return null;
+  }
+}
+
 bool get _platformUsesMetaKey =>
     defaultTargetPlatform == TargetPlatform.macOS ||
     defaultTargetPlatform == TargetPlatform.iOS;
@@ -688,6 +1106,12 @@ String describeShortcut(SingleActivator activator) {
   ].join(' + ');
 }
 
+/// A run of activators that differ only in their key, as the sheet prints it
+/// — "⌘ + 1–9".
+String describeShortcutRange(List<SingleActivator> activators) =>
+    '${describeShortcut(activators.first)}–'
+    '${_triggerLabel(activators.last.trigger)}';
+
 String _triggerLabel(LogicalKeyboardKey key) {
   // `keyLabel` is empty for a handful of keys and gives the raw name for a few
   // more; these are the ones Weft actually binds.
@@ -702,6 +1126,12 @@ String _triggerLabel(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.pageUp) return 'Page Up';
   if (key == LogicalKeyboardKey.pageDown) return 'Page Down';
   if (key == LogicalKeyboardKey.end) return 'End';
+  if (key == LogicalKeyboardKey.delete) {
+    return _platformUsesMetaKey ? '⌦' : 'Del';
+  }
+  if (key == LogicalKeyboardKey.backspace) {
+    return _platformUsesMetaKey ? '⌫' : 'Backspace';
+  }
   final label = key.keyLabel;
   return label.isEmpty ? key.debugName ?? '?' : label;
 }
