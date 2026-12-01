@@ -12833,5 +12833,79 @@
         "type": "int"
       }
     }
+  },
+  "deviceCalendarTitle": "Device calendar",
+  "@deviceCalendarTitle": {
+    "description": "Title of the settings screen and settings row for the phone's own calendar (Android calendar / iOS Calendar). Keep under ~24 chars.",
+    "maxLength": 24
+  },
+  "deviceCalendarSubtitle": "Your agenda, accepted invitations and busy times",
+  "@deviceCalendarSubtitle": {
+    "description": "Subtitle of the settings row that opens the device calendar screen."
+  },
+  "deviceCalendarIntro": "Sennit uses the calendar on this phone, with every account it syncs: Google, iCloud, Exchange, or your own server through DAVx5. Invitations you accept are saved there and stay up to date when someone moves them. Your events never leave the phone.",
+  "@deviceCalendarIntro": {
+    "description": "Explanation at the top of the device calendar screen, shown before the system permission prompt. DAVx5, Google, iCloud and Exchange are product names."
+  },
+  "deviceCalendarAllow": "Allow calendar access",
+  "@deviceCalendarAllow": {
+    "description": "Button that shows the system prompt for full calendar access. Keep under ~28 chars.",
+    "maxLength": 28
+  },
+  "deviceCalendarWriteOnly": "Sennit can add events but cannot see them, so it cannot show your agenda or update events it saved. Allow full access to use both.",
+  "@deviceCalendarWriteOnly": {
+    "description": "Shown when the user granted only 'add events' (write-only) calendar access on iOS."
+  },
+  "deviceCalendarAllowFull": "Allow full access",
+  "@deviceCalendarAllowFull": {
+    "description": "Button upgrading write-only calendar access to full access. Keep under ~28 chars.",
+    "maxLength": 28
+  },
+  "deviceCalendarDenied": "Calendar access is off. Turn it on for Sennit in your phone''s settings.",
+  "@deviceCalendarDenied": {
+    "description": "Shown when calendar access was refused for good; the button below opens the system settings."
+  },
+  "deviceCalendarRestricted": "Calendar access is blocked on this device by Screen Time or device management.",
+  "@deviceCalendarRestricted": {
+    "description": "Shown when calendar access is blocked by Screen Time or device management (iOS) and the user cannot change it."
+  },
+  "deviceCalendarGranted": "Sennit can read and write your calendars.",
+  "@deviceCalendarGranted": {
+    "description": "Status line when Sennit has full read and write access to the device calendar."
+  },
+  "deviceCalendarUseSection": "Calendars to use",
+  "@deviceCalendarUseSection": {
+    "description": "Section heading above the list of device calendars with checkboxes. Keep under ~30 chars.",
+    "maxLength": 30
+  },
+  "deviceCalendarUseSubtitle": "Shown in your agenda and counted when Sennit checks whether you are free.",
+  "@deviceCalendarUseSubtitle": {
+    "description": "Explains the calendar checkboxes."
+  },
+  "deviceCalendarTargetSection": "New events go to",
+  "@deviceCalendarTargetSection": {
+    "description": "Section heading above the radio list choosing which calendar new events and accepted invitations go into. Keep under ~30 chars.",
+    "maxLength": 30
+  },
+  "deviceCalendarReadOnly": "Read only",
+  "@deviceCalendarReadOnly": {
+    "description": "Small label next to a calendar that cannot be written to (a subscription, birthdays, a shared read-only calendar). Keep under ~16 chars.",
+    "maxLength": 16
+  },
+  "deviceCalendarNone": "There are no calendars on this phone yet. Add an account in the system settings or in DAVx5.",
+  "@deviceCalendarNone": {
+    "description": "Shown when access is granted but the phone has no calendars. DAVx5 is a product name."
+  },
+  "deviceCalendarLoadFailed": "The calendars could not be read.",
+  "@deviceCalendarLoadFailed": {
+    "description": "Shown when the list of device calendars could not be read; a Retry button follows."
+  },
+  "deviceCalendarUnsupported": "The device calendar is available in Sennit for Android and iOS. Here, add shared calendars under Integrations, and Sennit makes .ics files for your calendar app.",
+  "@deviceCalendarUnsupported": {
+    "description": "Shown on desktop and the web, where there is no device calendar to read. 'Integrations' is the name of the settings screen for shared calendar subscriptions; use the same word as settingsIntegrationsTitle."
+  },
+  "deviceCalendarTargetSubtitle": "Invitations you accept and events you make in Sennit.",
+  "@deviceCalendarTargetSubtitle": {
+    "description": "Explains the 'New events go to' choice: which calendar receives accepted invitations and events made in Sennit."
   }
 }

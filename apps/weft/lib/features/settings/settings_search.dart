@@ -14,11 +14,13 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/localisation.dart';
 import '../../services/ai/on_device/on_device_models.dart'
     show onDeviceLlmSupported;
+import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/billing/entitlements.dart';
 import 'ai_screen.dart';
 import 'appearance_sheet.dart';
 import 'auto_reply_screen.dart';
 import 'backup_screen.dart';
+import 'device_calendar_screen.dart';
 import 'device_sync_screen.dart';
 import 'endpoints_screen.dart';
 import 'integrations_screen.dart';
@@ -335,6 +337,16 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         (l10n.surfacesPreviewsTitle, l10n.surfacesPreviewsSubtitle),
       ],
     ),
+    if (nativeCalendarPlatform)
+      ...under(
+        [l10n.deviceCalendarTitle],
+        Icons.event_outlined,
+        to(const DeviceCalendarScreen()),
+        [
+          (l10n.deviceCalendarUseSection, l10n.deviceCalendarUseSubtitle),
+          (l10n.deviceCalendarTargetSection, l10n.deviceCalendarTargetSubtitle),
+        ],
+      ),
     ...under(
       [l10n.settingsIntegrationsTitle],
       Icons.home_outlined,

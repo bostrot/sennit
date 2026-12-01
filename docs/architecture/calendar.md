@@ -1,0 +1,80 @@
+---
+type: reference
+title: Calendar
+created: 2026-12-01
+tags:
+  - calendar
+  - agenda
+  - invitations
+related:
+  - '[[auto-reply]]'
+  - '[[multi-device]]'
+  - '[[l10n-pipeline]]'
+---
+
+# Calendar
+
+Sennit is a calendar-aware messenger, not a calendar app. It agrees on events
+in chats and lets a real calendar store them: the **phone's own calendar**
+(Android `CalendarContract`, iOS EventKit), fed by whatever the phone syncs —
+Stalwart or Nextcloud through DAVx5, Google, iCloud, Exchange. Sennit speaks
+no CalDAV and installs no sync adapter.
+
+## Layers
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Event detector | `services/agenda/event_detector.dart` | Rules for dates and times in all eight shipped languages; the chip under a message |
+| Invitations | `weft_domain/calendar_invite.dart`, `weft_matrix/mapping.dart`, `matrix_chat_repository.dart` | `com.bostrot.weft.calendar` events, answers, edits; the readable line bridges carry |
+| ICS files | `weft_domain/ics_event.dart` | UTC times, a stable UID, ORGANIZER/ATTENDEE on a `METHOD:REQUEST` |
+| Shared calendars | `services/agenda/ics_calendar.dart` | ICS subscriptions (Pro), read busy-only |
+| Device calendar | `services/agenda/native_calendar.dart`, `app/native_calendar_providers.dart` | Read and write the phone's calendar through `device_calendar_plus` (MIT) |
+| Settings | `features/settings/device_calendar_screen.dart` | Access, which calendars are used, where new events go, AI busy times |
+
+## Device calendar
+
+`NativeCalendar` is the seam: `PluginNativeCalendar` on Android and iOS,
+`UnsupportedNativeCalendar` elsewhere, `FakeNativeCalendar` in tests.
+
+- **Access.** The settings screen explains what full access is for before the
+  system prompt, and asks only from its button. iOS 17's write-only tier is
+  shown as such, with a way to upgrade; a refusal for good points at the
+  system settings, and coming back re-reads the access. Purpose strings are
+  `NSCalendarsFullAccessUsageDescription`,
+  `NSCalendarsWriteOnlyAccessUsageDescription` and the pre-17
+  `NSCalendarsUsageDescription`, in every `InfoPlist.strings`. Android needs
+  `READ_CALENDAR` and `WRITE_CALENDAR`.
+- **Which calendars.** `calendar.native_read` (unset: all visible calendars)
+  and `calendar.native_target` (unset: the account's primary calendar, else
+  the first writable one). The `calendar.` keys never sync between devices:
+  a calendar id means nothing on another phone.
+- **Invitation link.** An event Sennit writes for an invitation carries
+  `sennit://invite/<uid>` in its URL field. Every sync provider keeps the URL,
+  so the link survives a reinstall and an answer or a reschedule finds the
+  same event again.
+
+## Privacy
+
+The AI is told *when* the user is busy, never *what*: `BusyBlock` has no
+title or place, and that holds for the device calendar as for shared ones.
+Device busy times reach a prompt only with `calendar.native_for_ai` on (off
+unless set) and only when the conversation is about scheduling
+(`mentionsScheduling`). Event titles are shown in Sennit's own UI and never
+leave the phone.
+
+## Desktop and web
+
+There is no calendar store on Windows, Linux or the web, and the plugin does
+not cover macOS yet. There the device calendar row is hidden from settings,
+the screen (if reached) says so, and Sennit keeps to shared ICS calendars for
+busy times and `.ics` files for adding events.
+
+## Bridged invitations
+
+The body line is the only part of an invitation that crosses a bridge. Two
+shapes are read; new invitations send v2.
+
+- v1: `📅 Dinner — 22.8.2026, 19:30` — sender's local time, no end, no zone.
+- v2: `📅 Dinner — 2026-08-22 19:30–21:00 (UTC+02:00)` — ISO order that reads
+  the same in every language, an optional end, and the sender's offset so the
+  receiver lands on the same instant. Digits in other scripts are folded.

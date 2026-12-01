@@ -2214,5 +2214,22 @@
   "groupMemberMerge": "Fusionner avec un contact",
   "groupMemberMergeWith": "Fusionner {name} avec…",
   "groupMemberMerged": "{name} fusionné avec {other}.",
-  "chatGroupSubtitle": "{network} · {count, plural, =1{1 membre} other{{count} membres}}"
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 membre} other{{count} membres}}",
+  "deviceCalendarTitle": "Calendrier de l’appareil",
+  "deviceCalendarSubtitle": "Votre agenda, les invitations acceptées et vos créneaux occupés",
+  "deviceCalendarIntro": "Sennit utilise le calendrier de ce téléphone, avec tous les comptes qu’il synchronise : Google, iCloud, Exchange ou votre propre serveur via DAVx5. Les invitations acceptées y sont enregistrées et restent à jour quand quelqu’un les déplace. Vos événements ne quittent jamais le téléphone.",
+  "deviceCalendarAllow": "Autoriser le calendrier",
+  "deviceCalendarWriteOnly": "Sennit peut ajouter des événements mais pas les voir : il ne peut donc ni afficher votre agenda ni mettre à jour les événements enregistrés. Autorisez l’accès complet pour profiter des deux.",
+  "deviceCalendarAllowFull": "Autoriser l’accès complet",
+  "deviceCalendarDenied": "L’accès au calendrier est désactivé. Activez-le pour Sennit dans les réglages du téléphone.",
+  "deviceCalendarRestricted": "L’accès au calendrier est bloqué sur cet appareil par Temps d’écran ou par la gestion de l’appareil.",
+  "deviceCalendarGranted": "Sennit peut lire et modifier vos calendriers.",
+  "deviceCalendarUseSection": "Calendriers utilisés",
+  "deviceCalendarUseSubtitle": "Affichés dans votre agenda et pris en compte quand Sennit vérifie si vous êtes libre.",
+  "deviceCalendarTargetSection": "Nouveaux événements dans",
+  "deviceCalendarReadOnly": "Lecture seule",
+  "deviceCalendarNone": "Ce téléphone n’a encore aucun calendrier. Ajoutez un compte dans les réglages du système ou dans DAVx5.",
+  "deviceCalendarLoadFailed": "Les calendriers n’ont pas pu être lus.",
+  "deviceCalendarUnsupported": "Le calendrier de l’appareil est disponible dans Sennit pour Android et iOS. Ici, ajoutez des calendriers partagés dans Intégrations, et Sennit crée des fichiers .ics pour votre app de calendrier.",
+  "deviceCalendarTargetSubtitle": "Les invitations que vous acceptez et les événements créés dans Sennit."
 }

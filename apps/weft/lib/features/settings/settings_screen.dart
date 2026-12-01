@@ -24,6 +24,7 @@ import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
 import '../../services/billing/entitlements.dart';
+import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/device_contacts.dart';
 import '../../services/status/status_feed.dart';
 import '../../services/update/app_update.dart';
@@ -36,6 +37,7 @@ import 'appearance_sheet.dart';
 import 'ai_screen.dart';
 import 'backup_screen.dart';
 import 'delete_account_screen.dart';
+import 'device_calendar_screen.dart';
 import 'device_sync_screen.dart';
 import 'integrations_screen.dart';
 import 'devices_screen.dart';
@@ -411,6 +413,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.settingsSurfacesSubtitle,
               onTap: () => push(const SurfacesScreen()),
             ),
+            // Phones only: desktop and the web have no calendar store, and
+            // keep to shared calendars and .ics files (calendar.md).
+            if (nativeCalendarPlatform)
+              tile(
+                icon: Icons.event_outlined,
+                title: l10n.deviceCalendarTitle,
+                subtitle: l10n.deviceCalendarSubtitle,
+                onTap: () => push(const DeviceCalendarScreen()),
+              ),
             tile(
               icon: Icons.home_outlined,
               title: l10n.settingsIntegrationsTitle,
