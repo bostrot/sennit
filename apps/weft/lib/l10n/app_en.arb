@@ -6117,6 +6117,22 @@
       }
     }
   },
+  "bridgeMethodQrOtherDeviceTitle": "Use a QR code from another device",
+  "@bridgeMethodQrOtherDeviceTitle": {
+    "description": "On a phone, title of the QR sign-in method and the button that switches to it from a method that works on one phone (pairing code, phone number, Google account). The QR code must be scanned by the phone holding the account, so it needs a second device. Under ~36 chars.",
+    "maxLength": 48
+  },
+  "bridgeMethodQrOtherDeviceSubtitle": "If {network} is on another phone, or you can show the code on a second screen.",
+  "@bridgeMethodQrOtherDeviceSubtitle": {
+    "description": "One line under 'Use a QR code from another device'. {network} is the messenger. Under ~90 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
   "bridgeMethodPairingCodeTitle": "Use a code instead of scanning",
   "@bridgeMethodPairingCodeTitle": {
     "description": "Title of the sign-in method where the user types their phone number and then types a code shown in Sennit into WhatsApp, instead of scanning. Under ~34 chars."
@@ -6169,6 +6185,10 @@
   "bridgeMethodGoogleSubtitle": "Needs a sign-in in a web browser, which Sennit can’t do yet.",
   "@bridgeMethodGoogleSubtitle": {
     "description": "One line under the Google account method; explains it needs a web browser Sennit cannot open. Under ~70 chars."
+  },
+  "bridgeMethodGoogleSubtitleBrowser": "Sign in to Google, then tap the matching emoji in Google Messages. Google may refuse sign-in inside an app.",
+  "@bridgeMethodGoogleSubtitleBrowser": {
+    "description": "One line under the Google Messages 'Sign in with your Google account' method when Sennit can open the sign-in page; the second sentence warns that Google often blocks sign-in inside an app's web view. 'Google' and 'Google Messages' are not translated. Under ~120 chars."
   },
   "bridgeMethodBrowserTitle": "Sign in on the {network} website",
   "@bridgeMethodBrowserTitle": {
@@ -6496,6 +6516,22 @@
   "bridgeFlowTroubleScanningBody": "Turn up your screen brightness and hold the phone about 20 cm away. If it still won’t scan, go back and pick another way to connect.",
   "@bridgeFlowTroubleScanningBody": {
     "description": "Text revealed under 'Trouble scanning?'."
+  },
+  "bridgeFlowQrOnThisPhone": "{network} scans this only with its camera, so the phone it is on can’t read it from its own screen. Share the code to a computer or tablet and scan it there.",
+  "@bridgeFlowQrOnThisPhone": {
+    "description": "Note above a QR code when Sennit runs on a phone: the messenger app on this same phone cannot scan its own screen (Signal and Telegram also refuse the code's link), so the person shares the code to another screen. {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "bridgeFlowShareQr": "Share QR code",
+  "@bridgeFlowShareQr": {
+    "description": "Button under a QR code on a phone that shares the code as a picture, to show it on another screen. Under ~24 chars.",
+    "maxLength": 40
   },
   "bridgeFlowTryAnotherWay": "Try another way",
   "@bridgeFlowTryAnotherWay": {
