@@ -4,6 +4,7 @@ import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
+import 'ghost_names.dart';
 import 'polls.dart';
 
 /// State event types bridges use to announce themselves.
@@ -272,7 +273,7 @@ WeftMessage? mapEvent(
       roomId: event.roomId ?? '',
       network: network,
       senderId: event.senderId,
-      senderName: event.senderFromMemoryOrFallback.calcDisplayname(),
+      senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
       timestamp: event.originServerTs,
       kind: MessageKind.poll,
       isOwn: event.senderId == ownUserId,
@@ -303,7 +304,7 @@ WeftMessage? mapEvent(
         roomId: event.roomId ?? '',
         network: network,
         senderId: event.senderId,
-        senderName: event.senderFromMemoryOrFallback.calcDisplayname(),
+        senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
         timestamp: event.originServerTs,
         kind: MessageKind.event,
         isOwn: event.senderId == ownUserId,
@@ -326,7 +327,7 @@ WeftMessage? mapEvent(
       roomId: event.roomId ?? '',
       network: network,
       senderId: event.senderId,
-      senderName: event.senderFromMemoryOrFallback.calcDisplayname(),
+      senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
       timestamp: event.originServerTs,
       kind: MessageKind.event,
       isOwn: event.senderId == ownUserId,
@@ -378,7 +379,7 @@ WeftMessage? mapEvent(
         roomId: event.roomId ?? '',
         network: network,
         senderId: event.senderId,
-        senderName: event.senderFromMemoryOrFallback.calcDisplayname(),
+        senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
         timestamp: event.originServerTs,
         kind: MessageKind.event,
         isOwn: event.senderId == ownUserId,
@@ -405,7 +406,7 @@ WeftMessage? mapEvent(
     roomId: event.roomId ?? '',
     network: network,
     senderId: event.senderId,
-    senderName: event.senderFromMemoryOrFallback.calcDisplayname(),
+    senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
     timestamp: event.originServerTs,
     kind: event.type == sdk.EventTypes.Sticker
         ? MessageKind.sticker
@@ -690,7 +691,7 @@ WeftMessage? mapReactionNotice(
     roomId: reaction.roomId ?? '',
     network: network,
     senderId: reaction.senderId,
-    senderName: reaction.senderFromMemoryOrFallback.calcDisplayname(),
+    senderName: ghostDisplayName(reaction.senderFromMemoryOrFallback, network),
     timestamp: reaction.originServerTs,
     kind: reactedTo.kind,
     isOwn: false,
@@ -815,7 +816,7 @@ WeftMessage? mapReactionPreview(
     roomId: reaction.roomId ?? '',
     network: network,
     senderId: reaction.senderId,
-    senderName: reaction.senderFromMemoryOrFallback.calcDisplayname(),
+    senderName: ghostDisplayName(reaction.senderFromMemoryOrFallback, network),
     timestamp: reaction.originServerTs,
     kind: readable ? reactedTo.kind : MessageKind.text,
     isOwn: reaction.senderId == ownUserId,
@@ -1056,7 +1057,9 @@ PollData? _pollFrom(
             PollRelatedEvent(
               type: related.type,
               senderId: related.senderId,
-              senderName: related.senderFromMemoryOrFallback.calcDisplayname(),
+              senderName: stripNetworkTag(
+                related.senderFromMemoryOrFallback.calcDisplayname(),
+              ),
               timestamp: related.originServerTs,
               content: related.content,
             ),
@@ -1177,7 +1180,9 @@ List<CalendarResponse> _calendarResponsesFor(
       if (reply == null) continue;
       responses[entry.key] = CalendarResponse(
         senderId: entry.key,
-        senderName: entry.value.senderFromMemoryOrFallback.calcDisplayname(),
+        senderName: stripNetworkTag(
+          entry.value.senderFromMemoryOrFallback.calcDisplayname(),
+        ),
         reply: reply,
         // Written in UTC; the card shows it on the reader's own clock, as it
         // does the invitation's own start.

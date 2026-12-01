@@ -115,6 +115,12 @@ class RecordingChatRepository implements ChatRepository {
   String? avatarUrlFor(String userId, {String? roomId}) => null;
 
   @override
+  Future<List<ChatMember>> membersOf(
+    String chatId, {
+    bool refresh = false,
+  }) async => inner.membersOf(chatId, refresh: refresh);
+
+  @override
   int get timelineEpoch => 0;
 
   @override

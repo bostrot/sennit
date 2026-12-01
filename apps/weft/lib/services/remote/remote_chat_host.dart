@@ -383,6 +383,15 @@ class RemoteChatHost {
         () async =>
             DomainCodec.pollSupport(await _repo.pollSupport(s(p, 'room'))),
       ),
+      RemoteMethods.chatMembers: (p) => _guard(
+        () async => [
+          for (final member in await _repo.membersOf(
+            s(p, 'chat'),
+            refresh: p['refresh'] == true,
+          ))
+            DomainCodec.chatMember(member),
+        ],
+      ),
       RemoteMethods.react: act(
         (p) => _repo.react(s(p, 'chat'), s(p, 'event'), s(p, 'key')),
       ),
