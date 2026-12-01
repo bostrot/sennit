@@ -16,6 +16,10 @@ text and nothing else:
     keywords.txt           App Store keywords        100
     promotional_text.txt   App Store promo text      170
 
+An `appstore_<field>.txt` beside a file replaces it for the App Store only:
+App Review refuses mentions of other platforms (guideline 2.3.10), so the
+App Store's description and keywords leave out Android-only features.
+
 The limits are checked before anything is sent. Each folder fans out to the
 store locales in LOCALES; Spanish serves Spain and Latin America alike, and a
 language missing from one store is simply not sent there.
@@ -103,6 +107,11 @@ WHATS_NEW = {
 }
 
 
+def apple(fields, field):
+    """A field as the App Store gets it: its own wording if there is one."""
+    return fields.get(f'appstore_{field}', fields[field])
+
+
 def log(store, message):
     print(f'[{store}] {message}', flush=True)
 
@@ -122,6 +131,16 @@ def load():
             if len(text) > limit:
                 problems.append(f'{language}/{field}.txt: {len(text)} > {limit} characters')
             fields[field] = text
+            # The App Store's own wording where it differs: App Review refuses
+            # mentions of other platforms (guideline 2.3.10).
+            own = os.path.join(LISTINGS, language, f'appstore_{field}.txt')
+            if os.path.exists(own):
+                with open(own, encoding='utf-8') as f:
+                    text = f.read().strip()
+                if len(text) > limit:
+                    problems.append(f'{language}/appstore_{field}.txt: {len(text)} > {limit} '
+                                    'characters')
+                fields[f'appstore_{field}'] = text
         listings[language] = fields
     if problems:
         raise SystemExit('listings do not fit:\n  ' + '\n  '.join(problems))
@@ -313,8 +332,8 @@ def appstore(listings, apply, screenshots, create_version):
             for locale in LOCALES[language][1]:
                 if info:
                     asc_upsert('appInfoLocalizations', info_locs.get(locale), {
-                        'locale': locale, 'name': fields['name'],
-                        'subtitle': fields['subtitle'], 'privacyPolicyUrl': PRIVACY_URL,
+                        'locale': locale, 'name': apple(fields, 'name'),
+                        'subtitle': apple(fields, 'subtitle'), 'privacyPolicyUrl': PRIVACY_URL,
                     }, {'appInfo': {'data': {'type': 'appInfos', 'id': info['id']}}},
                         token, apply, f'{locale} app info')
         version_locs = {l['attributes']['locale']: l for l in call(
@@ -324,9 +343,10 @@ def appstore(listings, apply, screenshots, create_version):
         for language, fields in listings.items():
             for locale in LOCALES[language][1]:
                 attributes = {
-                    'locale': locale, 'description': fields['description'],
-                    'keywords': fields['keywords'],
-                    'promotionalText': fields['promotional_text'],
+                    'locale': locale,
+                    'description': apple(fields, 'description'),
+                    'keywords': apple(fields, 'keywords'),
+                    'promotionalText': apple(fields, 'promotional_text'),
                     'supportUrl': 'https://erictrenkel.com/apps/sennit/',
                     'marketingUrl': 'https://sennit.app/',
                 }
@@ -351,7 +371,7 @@ def appstore(listings, apply, screenshots, create_version):
                              if loc['attributes']['locale'] in apple), None)
             if language:
                 asc_upsert('appStoreVersionLocalizations', loc,
-                           {'promotionalText': listings[language]['promotional_text']},
+                           {'promotionalText': apple(listings[language], 'promotional_text')},
                            None, token, apply, f'{loc["attributes"]["locale"]} live version')
     if not apply:
         log('appstore', 'dry run: nothing changed')
