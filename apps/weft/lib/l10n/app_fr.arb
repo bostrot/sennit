@@ -2302,5 +2302,15 @@
   "chatInviteInCalendar": "Dans votre calendrier",
   "chatInviteSavedIn": "Enregistré dans {calendar}",
   "chatInviteSaved": "Enregistré dans votre calendrier",
-  "chatInviteNoCalendar": "Aucun calendrier n’accepte de nouveaux événements. Choisissez-en un dans Réglages, Calendrier de l’appareil."
+  "chatInviteNoCalendar": "Aucun calendrier n’accepte de nouveaux événements. Choisissez-en un dans Réglages, Calendrier de l’appareil.",
+  "eventSheetSuggesting": "Lecture de la discussion pour un titre…",
+  "eventSheetSuggested": "Suggéré d’après la discussion. Vérifiez, puis enregistrez.",
+  "eventSheetNotice": "Rien n’est ajouté à votre calendrier avant l’enregistrement.",
+  "eventSheetName": "Titre",
+  "eventSheetPlace": "Lieu",
+  "eventSheetAllDay": "Toute la journée",
+  "eventSheetStarts": "Début",
+  "eventSheetEnds": "Fin",
+  "eventSheetCalendar": "Calendrier",
+  "eventSheetOpenApp": "Ouvrir dans l’agenda"
 }

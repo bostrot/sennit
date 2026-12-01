@@ -7,16 +7,15 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../services/agenda/agenda_service.dart';
-import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_detector.dart';
+import 'event_sheet.dart';
 
 /// The "add to calendar" offer under a message that names a date.
 ///
 /// Draws nothing until the detector has said yes — a chip that appears and
 /// vanishes as an async check resolves would make the whole timeline twitch.
-/// On phones the tap opens the system calendar's event editor prefilled; on
-/// desktop, where no such editor is exposed, it produces an `.ics` and hands
-/// it to the share sheet, which every calendar app accepts.
+/// The tap opens [showEventSheet]: the event as found, filled in by the model
+/// where there is one, saved only when the user confirms.
 class AgendaChip extends ConsumerStatefulWidget {
   const AgendaChip({super.key, required this.message, this.conversation});
 
@@ -34,8 +33,7 @@ class AgendaChip extends ConsumerStatefulWidget {
 class _AgendaChipState extends ConsumerState<AgendaChip> {
   AgendaCandidate? _candidate;
 
-  /// True while the title is being fetched and the calendar opened — the
-  /// model can take seconds, and a chip that looks idle gets tapped twice.
+  /// True while the sheet is open, so a second tap does not open another.
   bool _adding = false;
 
   @override
@@ -60,21 +58,12 @@ class _AgendaChipState extends ConsumerState<AgendaChip> {
     return '$day, ${DateFormat.Hm().format(candidate.start)}';
   }
 
-  Future<void> _add() async {
-    final candidate = _candidate!;
-    final title = await ref
-        .read(agendaServiceProvider)
-        .titleFor(
-          widget.message,
-          candidate,
-          conversation: widget.conversation?.call() ?? const [],
-        );
-    await addToDeviceCalendar(
-      title: title,
-      start: candidate.start,
-      allDay: !candidate.hasTime,
-    );
-  }
+  Future<void> _add() => showEventSheet(
+    context,
+    message: widget.message,
+    candidate: _candidate!,
+    conversation: widget.conversation?.call() ?? const [],
+  );
 
   @override
   Widget build(BuildContext context) {

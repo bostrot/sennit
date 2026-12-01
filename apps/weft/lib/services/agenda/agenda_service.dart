@@ -84,11 +84,24 @@ class AgendaService {
     }
   }
 
-  /// Titles the model has already been asked for, so a second tap on the
-  /// same chip opens the calendar at once.
-  final Map<String, String> _titles = {};
+  /// What the model said about each message already asked for, so a second
+  /// tap on the same chip opens the sheet at once.
+  final Map<String, EventDetails> _details = {};
+
+  /// Whether a model is configured to name events. Without one the sheet
+  /// opens with the rule-made title and nothing to wait for.
+  bool get suggests => _ref.read(autoReplyEndpointProvider) != null;
 
   /// What to call [candidate] in a calendar.
+  Future<String> titleFor(
+    WeftMessage message,
+    AgendaCandidate candidate, {
+    Iterable<WeftMessage> conversation = const [],
+  }) async =>
+      (await detailsFor(message, candidate, conversation: conversation)).title;
+
+  /// What to call [candidate] in a calendar, and where and for how long when
+  /// the conversation says so.
   ///
   /// The configured LLM names it when there is one, from [conversation] around
   /// [message] — both sides of it, see [eventTitleTranscript] — rather than
@@ -96,18 +109,20 @@ class AgendaService {
   /// names nothing. Without a model, when it fails, or when all it says is
   /// "Meeting", the rule-made [AgendaCandidate.title] stands. Asked only here
   /// — on the tap, not at detection — so a message leaves the device because
-  /// its chip was used, never merely because it was scrolled past.
-  Future<String> titleFor(
+  /// its chip was used, never merely because it was scrolled past. Nothing
+  /// from the user's calendar is ever part of the prompt.
+  Future<EventDetails> detailsFor(
     WeftMessage message,
     AgendaCandidate candidate, {
     Iterable<WeftMessage> conversation = const [],
   }) async {
-    final known = _titles[message.eventId];
+    final known = _details[message.eventId];
     if (known != null) return known;
+    final rules = (title: candidate.title, place: null, minutes: null);
     final endpoint = _ref.read(autoReplyEndpointProvider);
-    if (endpoint == null) return candidate.title;
+    if (endpoint == null) return rules;
 
-    final suggested = await suggestEventTitle(
+    final suggested = await suggestEventDetails(
       baseUrl: endpoint.baseUrl,
       model: endpoint.model,
       apiKey: endpoint.apiKey,
@@ -121,13 +136,16 @@ class AgendaService {
       budget: endpoint.budget,
       memory: _memoryFor(message, conversation),
     );
-    final title = chooseEventTitle(
-      model: suggested,
-      fallback: candidate.title,
-      message: message.body,
+    if (suggested == null) return rules;
+    return _details[message.eventId] = (
+      title: chooseEventTitle(
+        model: suggested.title,
+        fallback: candidate.title,
+        message: message.body,
+      ),
+      place: suggested.place,
+      minutes: suggested.minutes,
     );
-    if (title == candidate.title) return title;
-    return _titles[message.eventId] = title;
   }
 
   /// What the title prompt is told about [message]'s chat and its people, or

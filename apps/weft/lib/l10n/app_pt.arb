@@ -2303,5 +2303,15 @@
   "chatInviteInCalendar": "Na sua agenda",
   "chatInviteSavedIn": "Salvo em {calendar}",
   "chatInviteSaved": "Salvo na sua agenda",
-  "chatInviteNoCalendar": "Nenhuma agenda aceita novos eventos. Escolha uma em Configurações, Agenda do aparelho."
+  "chatInviteNoCalendar": "Nenhuma agenda aceita novos eventos. Escolha uma em Configurações, Agenda do aparelho.",
+  "eventSheetSuggesting": "Lendo a conversa para sugerir um título…",
+  "eventSheetSuggested": "Sugerido a partir da conversa. Confira e depois salve.",
+  "eventSheetNotice": "Nada vai para a sua agenda até você salvar.",
+  "eventSheetName": "Título",
+  "eventSheetPlace": "Local",
+  "eventSheetAllDay": "Dia inteiro",
+  "eventSheetStarts": "Início",
+  "eventSheetEnds": "Fim",
+  "eventSheetCalendar": "Agenda",
+  "eventSheetOpenApp": "Abrir no app de agenda"
 }
