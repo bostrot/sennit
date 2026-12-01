@@ -832,6 +832,55 @@ void main() {
       expect(flows.map((f) => f.id), ['qr', 'token']);
     });
 
+    // Live: a chat the bridge does not have on record as the management room
+    // drops bare commands without a word, and the screen waited 45 seconds
+    // for "The bridge bot did not answer."
+    test('with a prefix every command is heard in any chat', () async {
+      final bot = _FakeBot((command, bot) {
+        if (!command.startsWith('!discord ')) return const [];
+        final bare = command.substring('!discord '.length);
+        if (bare == 'list-logins') {
+          return [
+            _text(bot, 'Unknown command, use the `help` command for help.'),
+          ];
+        }
+        if (bare == 'login') return [_image(bot, 'https://discord.com/ra/abc')];
+        return const [];
+      });
+      final client = BridgeCommandClient(
+        channel: bot,
+        commandPrefix: '!discord',
+        replyTimeout: const Duration(milliseconds: 300),
+        settle: const Duration(milliseconds: 30),
+      );
+      addTearDown(client.dispose);
+
+      final step = await client.startLogin('qr');
+
+      expect(client.dialect, BotDialect.legacy);
+      expect(step.displayData, 'https://discord.com/ra/abc');
+      expect(bot.sent, ['!discord list-logins', '!discord login']);
+    });
+
+    test('silence is reported as no reply', () async {
+      final bot = _FakeBot((_, _) => const []);
+      final client = _client(bot);
+      addTearDown(client.dispose);
+
+      await expectLater(
+        client.loginFlows(),
+        throwsA(
+          isA<BridgeException>()
+              .having(
+                (e) => e.errorCode,
+                'errorCode',
+                BridgeCommandClient.errorNoReply,
+              )
+              .having((e) => e.failure, 'failure', BridgeFailure.timeout),
+        ),
+      );
+    });
+
     test('QR, then success after the scan', () async {
       final bot = discord();
       final client = _client(bot);
