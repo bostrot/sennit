@@ -2312,5 +2312,15 @@
   "eventSheetStarts": "يبدأ",
   "eventSheetEnds": "ينتهي",
   "eventSheetCalendar": "التقويم",
-  "eventSheetOpenApp": "فتح في تطبيق التقويم"
+  "eventSheetOpenApp": "فتح في تطبيق التقويم",
+  "calendarTitle": "التقويم",
+  "calendarToday": "اليوم",
+  "calendarAgenda": "القائمة",
+  "calendarDay": "اليوم",
+  "calendarNothing": "لا شيء مخطط",
+  "calendarAccessNeeded": "اسمح لـ Sennit بقراءة تقويمك لترى جدولك هنا.",
+  "calendarFromChat": "من محادثة",
+  "calendarDaySemantics": "{date}، {count, plural, =0{لا مواعيد} =1{موعد واحد} =2{موعدان} few{{count} مواعيد} other{{count} موعدًا}}",
+  "calendarPreviousMonth": "الشهر السابق",
+  "calendarNextMonth": "الشهر التالي"
 }

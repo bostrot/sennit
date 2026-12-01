@@ -13323,5 +13323,58 @@
   "@eventSheetOpenApp": {
     "description": "Main button of the add-to-calendar sheet when Sennit may not write the calendar itself: hands the event to the system calendar app or the share sheet. Keep under ~26 chars.",
     "maxLength": 26
+  },
+  "calendarTitle": "Calendar",
+  "@calendarTitle": {
+    "description": "Title of the calendar screen (agenda, month strip, day view) and its menu entry. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "calendarToday": "Today",
+  "@calendarToday": {
+    "description": "Button on the calendar screen that jumps back to today. Keep under ~12 chars.",
+    "maxLength": 12
+  },
+  "calendarAgenda": "Agenda",
+  "@calendarAgenda": {
+    "description": "Segment on the calendar screen: the list of upcoming events. Keep under ~12 chars.",
+    "maxLength": 12
+  },
+  "calendarDay": "Day",
+  "@calendarDay": {
+    "description": "Segment on the calendar screen: the hour-by-hour view of one day. Keep under ~12 chars.",
+    "maxLength": 12
+  },
+  "calendarNothing": "Nothing planned",
+  "@calendarNothing": {
+    "description": "Shown on the calendar screen when the chosen day or the coming weeks have no events."
+  },
+  "calendarAccessNeeded": "Let Sennit read your calendar to see your agenda here.",
+  "@calendarAccessNeeded": {
+    "description": "Shown on the calendar screen when Sennit may not read the device calendar yet; a button to the device calendar settings follows."
+  },
+  "calendarFromChat": "From a chat",
+  "@calendarFromChat": {
+    "description": "Screen-reader label and tooltip on an event that came from a chat invitation."
+  },
+  "calendarDaySemantics": "{date}, {count, plural, =0{no events} =1{1 event} other{{count} events}}",
+  "@calendarDaySemantics": {
+    "description": "Screen-reader label for one day in the month strip: the date and how many events it has.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Saturday, 12 December"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarPreviousMonth": "Previous month",
+  "@calendarPreviousMonth": {
+    "description": "Tooltip of the button showing the previous month in the month strip."
+  },
+  "calendarNextMonth": "Next month",
+  "@calendarNextMonth": {
+    "description": "Tooltip of the button showing the next month in the month strip."
   }
 }

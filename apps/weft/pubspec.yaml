@@ -90,6 +90,8 @@ dependencies:
   # for the agenda and busy times, written when an invitation is accepted.
   # MIT. See docs/architecture/calendar.md.
   device_calendar_plus: ^0.12.0
+  # The read-only day view on the calendar screen. MIT, pure Dart.
+  kalender: ^0.34.0
   # One-shot position for "share my location". The permission prompt is the
   # OS's own, asked at the moment of sharing and never before.
   geolocator: ^14.0.2

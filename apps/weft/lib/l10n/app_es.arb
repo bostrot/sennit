@@ -2312,5 +2312,15 @@
   "eventSheetStarts": "Empieza",
   "eventSheetEnds": "Termina",
   "eventSheetCalendar": "Calendario",
-  "eventSheetOpenApp": "Abrir en el calendario"
+  "eventSheetOpenApp": "Abrir en el calendario",
+  "calendarTitle": "Calendario",
+  "calendarToday": "Hoy",
+  "calendarAgenda": "Agenda",
+  "calendarDay": "Día",
+  "calendarNothing": "Nada previsto",
+  "calendarAccessNeeded": "Permite que Sennit lea tu calendario para ver tu agenda aquí.",
+  "calendarFromChat": "De un chat",
+  "calendarDaySemantics": "{date}, {count, plural, =0{sin eventos} =1{1 evento} other{{count} eventos}}",
+  "calendarPreviousMonth": "Mes anterior",
+  "calendarNextMonth": "Mes siguiente"
 }

@@ -2312,5 +2312,15 @@
   "eventSheetStarts": "शुरू",
   "eventSheetEnds": "खत्म",
   "eventSheetCalendar": "कैलेंडर",
-  "eventSheetOpenApp": "कैलेंडर ऐप में खोलें"
+  "eventSheetOpenApp": "कैलेंडर ऐप में खोलें",
+  "calendarTitle": "कैलेंडर",
+  "calendarToday": "आज",
+  "calendarAgenda": "सूची",
+  "calendarDay": "दिन",
+  "calendarNothing": "कुछ तय नहीं है",
+  "calendarAccessNeeded": "अपना एजेंडा यहाँ देखने के लिए Sennit को अपना कैलेंडर पढ़ने दें।",
+  "calendarFromChat": "चैट से",
+  "calendarDaySemantics": "{date}, {count, plural, =0{कोई इवेंट नहीं} =1{1 इवेंट} other{{count} इवेंट}}",
+  "calendarPreviousMonth": "पिछला महीना",
+  "calendarNextMonth": "अगला महीना"
 }
