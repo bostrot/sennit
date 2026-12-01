@@ -23,8 +23,8 @@ Pro ([[ADR-004-sennit-pro]]) unlocks the features, once and for good, and
 never came with a model. Many people who would buy Pro have no server and a
 phone too small for a useful local model.
 
-Sennit AI is the model for them: an open model served by Hetzner's
-inference API in the EU, behind Sennit's own gateway, paid for monthly
+Sennit AI is the model for them: an open model served by an AI inference
+provider hosted in Germany, behind Sennit's own gateway, paid for monthly
 because every request costs tokens.
 
 ## Decision
@@ -94,11 +94,11 @@ labelled as written by AI.
 ### The gateway
 
 bostrot/sennit-ai-gateway (private): Caddy as the only entrance, LiteLLM in
-front of `https://inference.hetzner.com/v1`, a verifier service and Postgres,
+front of the inference provider's OpenAI-compatible API, a verifier service and Postgres,
 on the DMZ host public-01 behind a Cloudflare tunnel. The app asks for three
 names — `sennit-chat`, `sennit-vision` and `sennit-embed` — so the model
 can change without an app update. Until 2026-12-08 chat and vision run on
-Hetzner's free experiment (Qwen3.6-35B-A3B); from then on, or as soon as the
+the provider's free experiment (Qwen3.6-35B-A3B); from then on, or as soon as the
 experiment token fails, the gateway answers from the paid token
 (GLM-5.3-Flash; embeddings bge-m3) with no change in the app. A global
 budget in the gateway keeps the paid token under its monthly cap.
@@ -138,19 +138,19 @@ OpenID token — is a follow-up.
 
 ### Privacy
 
-The promise, and what it takes to keep it: the model runs at Hetzner in the
-EU (Hetzner Online GmbH, Germany); the gateway, run by Sennit in Germany,
+The promise, and what it takes to keep it: the model runs at an AI inference
+provider hosted in Germany; the gateway, run by Sennit in Germany,
 logs no message content — LiteLLM keeps only each key's running spend, no
 per-request rows — and requests are not stored after the answer and never
 used for training. Before launch: a data processing agreement (Art. 28 GDPR)
-with Hetzner that covers the inference API and confirms its data location
+with the inference provider that covers the inference API and confirms its data location
 and retention; `PRIVACY.md` (section "Sennit AI"), the website and the store
 privacy labels say so.
 
 ## Switching it on
 
 1. The gateway runs (it does, on public-01, as
-   `https://inference.bostrot.com`), has a Hetzner key and the store
+   `https://inference.bostrot.com`), has the provider's key and the store
    credentials, and `/v1/account/activate` answers.
 2. The products exist in Play Console and App Store Connect, with their
    prices and trial.

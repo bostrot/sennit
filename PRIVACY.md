@@ -74,11 +74,11 @@ AI features. It is off unless you subscribe and pick it in Settings → AI.
   request. Pictures are shrunk and their metadata (such as where they were
   taken) removed first.
 - **Where it goes.** To Sennit's gateway, run by the developer in Germany,
-  and from there to an open AI model at Hetzner Online GmbH (Germany), which
-  processes it in the EU on the developer's behalf under a data processing
-  agreement (Art. 28 GDPR). No other AI provider sees it.
-- **What is kept.** Nothing of the content: neither the gateway nor Hetzner
-  logs prompts or answers, and nothing is used to train models. The gateway
+  and from there to an AI inference provider hosted in Germany, which runs an
+  open model and processes it only on the developer's behalf under a data
+  processing agreement (Art. 28 GDPR). No other AI provider sees it.
+- **What is kept.** Nothing of the content: neither the gateway nor the
+  inference provider logs prompts or answers, and nothing is used to train models. The gateway
   keeps, per account, an HMAC of your Matrix ID (not the ID itself), your
   access key, which store purchase is yours and until when, and how much of
   the month's allowance you have used. It deletes these 30 days after the
