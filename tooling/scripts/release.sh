@@ -5,8 +5,9 @@
 #   tooling/scripts/release.sh 1.2.0
 #   git push && git push origin v1.2.0     # this triggers the Release workflow
 #
-# The build number after the + is the commit count, so it rises monotonically
-# — Android's versionCode and iOS's CFBundleVersion both come from it.
+# The build number after the + is tooling/scripts/build_number.sh's, so it
+# rises monotonically — Android's versionCode and iOS's CFBundleVersion both
+# come from it.
 
 set -euo pipefail
 
@@ -46,7 +47,7 @@ done
 python3 "$REPO/tooling/scripts/release_notes.py" --check >/dev/null
 
 # +1 for the release commit this script is about to make.
-BUILD=$(( $(git -C "$REPO" rev-list --count HEAD) + 1 ))
+BUILD=$(( $(cd "$REPO" && tooling/scripts/build_number.sh) + 1 ))
 
 perl -pi -e "s/^version: .*/version: $VERSION+$BUILD/" "$PUBSPEC"
 grep -q "^version: $VERSION+$BUILD$" "$PUBSPEC" || {

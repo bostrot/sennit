@@ -221,8 +221,8 @@ void main() {
         .where((c) => c.method == 'send' || c.method == 'sendRich')
         .map((c) => c.body);
 
-    String lastPrompt(Map<String, Object?> body) =>
-        ((body['messages']! as List).last as Map)['content'] as String;
+    String systemPrompt(Map<String, Object?> body) =>
+        ((body['messages']! as List).first as Map)['content'] as String;
 
     testWidgets('a tap puts a draft into the composer, unsent', (tester) async {
       await pump(
@@ -239,7 +239,7 @@ void main() {
       expect(find.text(l10n.aiReplyWritten), findsOneWidget);
       expect(sends(), isEmpty);
       expect(drafts.single['stream'], isTrue);
-      expect(lastPrompt(drafts.single), contains('It is for: Anna'));
+      expect(systemPrompt(drafts.single), contains("chat with Anna"));
 
       // Regenerate replaces the draft, from the same starting point.
       await tester.tap(find.byTooltip(l10n.quickMessageRegenerate));
@@ -262,7 +262,7 @@ void main() {
       await tester.tap(button());
       await tester.pumpAndSettle();
 
-      expect(lastPrompt(drafts.single), contains('say no politely'));
+      expect(systemPrompt(drafts.single), contains('say no politely'));
       expect(composerText(tester), 'Sorry, I can\'t make it this time.');
 
       await tester.tap(find.text(l10n.aiReplyUndo));
@@ -430,11 +430,12 @@ void main() {
         language: 'de',
         typed: 'Ja, ich komme sehr gerne heute Abend vorbei!',
       );
-      final last = messages.last['content']!;
-      expect(last, contains('Ja, ich komme sehr gerne'));
-      expect(last, contains('shorter'));
-      expect(last, contains('Write it in: German'));
-      expect(last, contains('Anna: Kommst du?'));
+      final system = messages.messages.first['content']!;
+      expect(system, contains('Ja, ich komme sehr gerne'));
+      expect(system, contains('shorter'));
+      expect(system, contains('Keep the language of the draft'));
+      expect(messages.messages.last['role'], 'user');
+      expect(messages.messages.last['content'], startsWith('Kommst du?'));
     });
 
     test('reasoning is never shown while a draft streams', () {

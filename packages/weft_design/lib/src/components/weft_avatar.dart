@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../semantics.dart';
+import '../strings.dart';
 import '../theme.dart';
 import 'network_glyph.dart';
 
@@ -100,15 +101,19 @@ class WeftAvatar extends StatelessWidget {
   ///
   /// The merge is signalled three ways for a sighted user — the ring, the glyph
   /// strip, the label — and was signalled zero ways for a reader, who heard the
-  /// *initials* instead, because the fallback `Text` was never excluded.
-  String get _label => semanticsSentence([
+  /// *initials* instead, because the fallback `Text` was never excluded. The
+  /// clauses come from [WeftDesignStringsScope], so the reader hears them in
+  /// the app's language rather than in English.
+  String _label(WeftDesignStrings words) => semanticsSentence([
     label,
     if (_isMerged)
-      'merged across ${networks.length} networks: '
-          '${networks.map((n) => n.label).join(', ')}'
+      words.mergedAcross(
+        networks.length,
+        networks.map((n) => n.label).join(', '),
+      )
     else if (showNetworkBadge && networks.length == 1)
-      'on ${networks.single.label}',
-    if (online) 'online',
+      words.onNetwork(networks.single.label),
+    if (online) words.online,
   ]);
 
   @override
@@ -199,7 +204,8 @@ class WeftAvatar extends StatelessWidget {
       );
     }
 
-    final described = semanticsLabel ?? _label;
+    final described =
+        semanticsLabel ?? _label(WeftDesignStringsScope.of(context));
 
     // `excludeSemantics` rather than a label beside the children: what a reader
     // actually heard here was the initials — "AB" — because the fallback `Text`

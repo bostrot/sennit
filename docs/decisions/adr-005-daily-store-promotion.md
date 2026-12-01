@@ -99,8 +99,9 @@ It is promoted when all of these hold:
    when a release reached a track. For Play it is when the successful
    `deploy_internal.yml` run on that commit finished.
 3. **CI passed on its commit, and its deploy succeeded there.** The build
-   number is `git rev-list --count` of `main`, so the commit is found again
-   from the number, on the first-parent line of `origin/main`. The run then
+   number is `git rev-list --count` of `main` plus 1000 (bare up to 550,
+   before the offset), so the commit is found again from the number, on the
+   first-parent line of `origin/main`. The run then
    needs a successful `ci.yaml` run and a successful deploy run (Play:
    `deploy_internal.yml`, TestFlight: `deploy_testflight.yml`) with that
    `head_sha`. If CI on a release commit was cancelled because a newer push

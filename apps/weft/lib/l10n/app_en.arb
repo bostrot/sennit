@@ -215,7 +215,7 @@
   "@settingsModelsTitle": {
     "description": "Title of a settings row that opens the local-models screen, where AI models are downloaded to run on the device instead of a server. Keep under ~24 chars."
   },
-  "settingsModelsSubtitle": "Run search and transcription on this device",
+  "settingsModelsSubtitle": "Run AI, search and transcription on this device",
   "@settingsModelsSubtitle": {
     "description": "One-line subtitle under 'Local models'. The contrast being drawn is device versus remote server. Keep under ~60 chars."
   },
@@ -4061,7 +4061,7 @@
     "description": "App bar title of the local models screen. 'Local' means running on this device rather than on a server. Keep under ~22 chars.",
     "maxLength": 40
   },
-  "modelsIntro": "Run search embeddings and voice transcription on this device instead of an endpoint — nothing leaves the phone. Downloads are large; they continue in the background with a notification, resume if interrupted, and it is safe to leave the app.",
+  "modelsIntro": "Run AI models on this device instead of a server — nothing you write leaves it. Downloads are large; they continue in the background with a notification, resume if interrupted, and it is safe to leave the app.",
   "@modelsIntro": {
     "description": "The paragraph at the top of the local models screen. Two facts: nothing leaves the device, and the downloads are big but safe to leave running."
   },
@@ -4497,7 +4497,7 @@
   "@endpointsNotice": {
     "description": "The privacy notice at the top of the endpoints screen. The point: sending plaintext to a remote endpoint undoes end-to-end encryption for whatever is sent."
   },
-  "endpointsLocalModelsSubtitle": "Run search and transcription on this device instead of an endpoint. If you use these, the settings below can stay off.",
+  "endpointsLocalModelsSubtitle": "Download, pick and delete the models that run on this device. If you use them, the settings below can stay off.",
   "@endpointsLocalModelsSubtitle": {
     "description": "Subtitle of the card at the top of the endpoints screen that leads to the local models screen. Says why the rest of the screen may be unnecessary."
   },
@@ -8065,6 +8065,17 @@
   "@chatTileTyping": {
     "description": "Shown in place of an inbox row's preview while somebody in that conversation is writing. The app appends an ellipsis to the visible form. Lower case; keep under ~14 chars.",
     "maxLength": 28
+  },
+  "avatarOnNetwork": "on {network}",
+  "@avatarOnNetwork": {
+    "description": "Screen-reader-only clause after a person's name on their profile picture, saying the one messenger they are reached on. Lower case, no full stop: one clause in a comma-joined sentence (\"Anna, on Signal, online\"). It says where the person is, not which way a message travelled.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Signal"
+      }
+    }
   },
   "chatTileOnline": "online",
   "@chatTileOnline": {
@@ -11962,14 +11973,6 @@
     "description": "Button in the usage-statistics dialog: no, do not send statistics. Same visual weight as the allow button. Keep under ~14 chars.",
     "maxLength": 20
   },
-  "endpointsLlmProvider": "Where the AI runs",
-  "@endpointsLlmProvider": {
-    "description": "Accessibility label of the switch between running the AI on a server or on this device. About 30 chars."
-  },
-  "endpointsLlmProviderServer": "Server",
-  "@endpointsLlmProviderServer": {
-    "description": "Segment label: the AI features use a server (an OpenAI-compatible endpoint). One short word; the segmented button is narrow. Keep under ~12 chars."
-  },
   "endpointsLlmProviderOnDevice": "On this device",
   "@endpointsLlmProviderOnDevice": {
     "description": "Segment label: the AI features use a model downloaded to this phone or Mac. Keep under ~18 chars."
@@ -11977,6 +11980,14 @@
   "endpointsLlmProviderSennitAi": "Sennit AI",
   "@endpointsLlmProviderSennitAi": {
     "description": "Third choice in the AI provider picker, beside 'Server' and 'On this device': the model Sennit hosts. Product name; keep as is."
+  },
+  "endpointsLlmProviderServer": "Server",
+  "@endpointsLlmProviderServer": {
+    "description": "Segment label: the AI features use a server (an OpenAI-compatible endpoint). One short word; the segmented button is narrow. Keep under ~12 chars."
+  },
+  "endpointsLlmProvider": "Where the AI runs",
+  "@endpointsLlmProvider": {
+    "description": "Accessibility label of the switch between running the AI on a server or on this device. About 30 chars."
   },
   "endpointsOnDeviceIntro": "The AI features run on this device with a model you download once. Nothing you write leaves it. Answers take longer than a server’s and use battery while they are written.",
   "@endpointsOnDeviceIntro": {
@@ -12059,6 +12070,60 @@
   "endpointsOnDeviceNotDownloaded": "Download the model to use it.",
   "@endpointsOnDeviceNotDownloaded": {
     "description": "Shown when the speed test or a feature needs the on-device model but it is not downloaded yet. About 40 chars."
+  },
+  "modelsChatSection": "AI features",
+  "@modelsChatSection": {
+    "description": "Section heading on the local models screen above the chat models (Bonsai) that write the AI features' answers. Keep under ~28 chars."
+  },
+  "modelsSearchVoiceSection": "Search and voice",
+  "@modelsSearchVoiceSection": {
+    "description": "Section heading on the local models screen above the search and speech models. Keep under ~28 chars."
+  },
+  "modelsSearchVoiceSubtitle": "Semantic search and voice transcription without an endpoint.",
+  "@modelsSearchVoiceSubtitle": {
+    "description": "Subtitle under 'Search and voice' on the local models screen. About 70 chars."
+  },
+  "modelsChatModel": "AI model",
+  "@modelsChatModel": {
+    "description": "Screen-reader-only label for the glyph on a chat model's card, next to 'Search model' and 'Speech model'."
+  },
+  "modelsUseForAiTitle": "Use for AI features",
+  "@modelsUseForAiTitle": {
+    "description": "Toggle on an installed chat model's card: this model writes the AI features' answers. Only one can be on. Keep under ~34 chars."
+  },
+  "modelsUseForAiSubtitle": "Writes the answers on this device instead of your server.",
+  "@modelsUseForAiSubtitle": {
+    "description": "Subtitle under the AI features toggle on a chat model card. Keep under ~64 chars."
+  },
+  "modelsMemoryNeed": "Needs about {size} of memory",
+  "@modelsMemoryNeed": {
+    "description": "Line on every model card: how much memory the model takes while it runs. {size} is a size with its unit, such as '2.1 GB' or '390 MB'. Keep under ~40 chars.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "2.1 GB"
+      }
+    }
+  },
+  "endpointsOnDeviceInUse": "{model} writes the answers on this device. The server below is not used while it is on.",
+  "@endpointsOnDeviceInUse": {
+    "description": "In the AI assistant section of the endpoints screen, when a model on this device writes the answers. {model} is the model's name, such as 'Bonsai 8B'. Tapping it opens the local models screen. About 100 chars.",
+    "placeholders": {
+      "model": {
+        "type": "String",
+        "example": "Bonsai 8B"
+      }
+    }
+  },
+  "endpointsOnDeviceOff": "To write the answers on this device instead, pick a model in {screen}.",
+  "@endpointsOnDeviceOff": {
+    "description": "In the AI assistant section of the endpoints screen, when no model on this device is in use. {screen} is the name of the local models screen ('Local models'). Tapping it opens that screen. About 90 chars.",
+    "placeholders": {
+      "screen": {
+        "type": "String",
+        "example": "Local models"
+      }
+    }
   },
   "composerPickerTooltip": "Emoji and stickers",
   "@composerPickerTooltip": {

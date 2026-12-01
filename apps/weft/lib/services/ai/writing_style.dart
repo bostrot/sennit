@@ -294,9 +294,9 @@ String stylePromptBlock(AiStyle? style, {required int maxChars}) {
   final usual = style.usual.trim();
   final lines = <String>[
     'Write as the user: whatever you write is sent from their phone, in '
-        'their name. Match how the user writes in this chat — their '
-        'language or mix of languages, du or Sie, length, capitalisation, '
-        'punctuation, emojis, typical words and tone. Not how the other '
+        'their name. Match how the user writes in this chat — du or Sie, '
+        'length, capitalisation, punctuation, emojis, typical words and '
+        'tone — but in the language the chat is in now. Not how the other '
         'person writes, and not like an assistant: nothing more polished '
         'than the user would type.',
     if (mine.isNotEmpty)

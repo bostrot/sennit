@@ -79,6 +79,7 @@ class FakeComposer {
     required String instruction,
     required String chatTitle,
     required List<String> transcript,
+    bool? group,
     String? calendar,
     AiMemory? memory,
     LlmBudget? budget,

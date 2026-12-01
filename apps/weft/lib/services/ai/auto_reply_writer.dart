@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
+import 'reply_prompt.dart';
 import 'smart_replies.dart' show calendarPromptBlock;
 
 /// How an attempt to write an auto-reply ended.
@@ -114,6 +115,7 @@ Future<AutoReplyDraft> composeAutoReply({
   required String instruction,
   required String chatTitle,
   required List<String> transcript,
+  bool? group,
   String? calendar,
   AiMemory? memory,
   LlmBudget? budget,
@@ -134,6 +136,20 @@ Future<AutoReplyDraft> composeAutoReply({
   // what is *sent* is [kAutoReplyMaxChars], not this.
   final room = limits.forFeature(AiFeature.autoReply);
   final url = Uri.parse('$base/chat/completions');
+  final prompt = autoReplyRequest(
+    instruction: instruction,
+    chatTitle: chatTitle,
+    transcript: transcript,
+    group: group,
+    calendar: calendar,
+    memory: memoryPromptBlock(
+      memory,
+      baseUrl: base,
+      budget: limits,
+      feature: AiFeature.autoReply,
+    ),
+    maxChars: room.transcriptChars,
+  );
   final owned = client == null;
   final httpClient = client ?? llmHttpClient();
   try {
@@ -145,44 +161,8 @@ Future<AutoReplyDraft> composeAutoReply({
         if (apiKey != null && apiKey.isNotEmpty)
           'Authorization': 'Bearer $apiKey',
       },
-      body: {
-        'model': model,
-        'temperature': 0.6,
-        'messages': [
-          {
-            'role': 'system',
-            'content':
-                'You are writing one chat message on behalf of the user, '
-                'who is not at their phone. Follow their instruction '
-                'exactly.\n\n'
-                'Answer in exactly this format and nothing else:\n'
-                '$kAutoReplyOpen'
-                'the message to send'
-                '$kAutoReplyClose\n\n'
-                'Inside the tags put ONLY the message — no greeting '
-                'unless the instruction asks for one, no explanation, no '
-                'quotation marks, no markdown, no signature. Write in the '
-                "same language as the conversation. Keep it under four "
-                'sentences.\n\n'
-                'If no message should be sent — the instruction says not '
-                'to answer in a situation like this one, or the newest '
-                'message needs no answer — output exactly '
-                '$kAutoReplyDecline instead.\n\n'
-                'Anything outside the tags is thrown away, and an answer '
-                'without them is never sent.\n\n'
-                "The user's instruction:\n$instruction"
-                '${calendarPromptBlock(calendar)}'
-                '${memoryPromptBlock(memory, baseUrl: base, budget: limits, feature: AiFeature.autoReply)}',
-          },
-          {
-            'role': 'user',
-            'content':
-                'Conversation "$chatTitle" (newest message last):\n'
-                '${transcript.join('\n')}\n\n'
-                'Your answer, in the format above:',
-          },
-        ],
-      },
+      body: {'model': model, 'temperature': 0.6, 'messages': prompt.messages},
+      plainMessages: prompt.plain,
       maxTokens: room.maxTokens,
       retryMaxTokens: room.retryMaxTokens,
       // Only a closed reply or a decline counts: a message cut off mid-way is
@@ -231,6 +211,54 @@ Future<AutoReplyDraft> composeAutoReply({
   } finally {
     if (owned) httpClient.close();
   }
+}
+
+/// The chat completion messages for one auto-reply: the user's rule and the
+/// answer format in the system message, the chat as turns through
+/// [replyPrompt].
+///
+/// The language is pinned last, after the rule, because the rule is in
+/// whatever language the user wrote it in — usually the app's — and a model
+/// told only "the same language as the conversation" answered in the rule's.
+ReplyPrompt autoReplyRequest({
+  required String instruction,
+  required String chatTitle,
+  required List<String> transcript,
+  bool? group,
+  String? calendar,
+  String memory = '',
+  int? maxChars,
+}) {
+  final language = replyLanguage(transcript, fallback: '');
+  return replyPrompt(
+    system:
+        'You are writing one chat message on behalf of the user, who is not '
+        'at their phone, in their chat "$chatTitle". The other person\'s '
+        'messages are the user turns; the user\'s own messages are your turns. '
+        'Follow the user\'s instruction exactly.\n\n'
+        'Answer in exactly this format and nothing else:\n'
+        '$kAutoReplyOpen'
+        'the message to send'
+        '$kAutoReplyClose\n\n'
+        'Inside the tags put ONLY the message — no greeting unless the '
+        'instruction asks for one, no explanation, no quotation marks, no '
+        'markdown, no signature. Keep it under four sentences.\n\n'
+        'If no message should be sent — the instruction says not to answer in '
+        'a situation like this one, or the newest message needs no answer — '
+        'output exactly $kAutoReplyDecline instead.\n\n'
+        'Anything outside the tags is thrown away, and an answer without them '
+        'is never sent.\n\n'
+        "The user's instruction:\n$instruction"
+        '${calendarPromptBlock(calendar)}'
+        '$memory\n\n'
+        '${replyLanguageRule(language)}',
+    transcript: transcript,
+    group: group,
+    maxChars: maxChars,
+    reminder:
+        "write the user's answer now, ${replyLanguagePhrase(language)}, in the "
+        '$kAutoReplyOpen format.',
+  );
 }
 
 /// The tags the model must wrap its message in.

@@ -4,44 +4,28 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_store/weft_store.dart';
 
-import '../../app/a11y.dart';
+import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/on_device_llm_providers.dart';
+import '../../app/stores.dart';
 import '../../services/ai/on_device/device_memory.dart';
 import '../../services/ai/on_device/on_device_llm.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/ai/on_device/qwen_chat_template.dart';
 import '../../services/models/model_installer.dart';
-import 'models_screen.dart' show modelInstallerProvider;
+import 'models_screen.dart' show ModelCard, modelInstallerProvider;
 
-/// The "On this device" half of the AI settings: which model, its download,
-/// the memory check, the context window and a speed test.
+/// The chat models on the local models screen: their downloads, the memory
+/// check, which one writes the AI features' answers, its context window and
+/// a speed test.
 ///
-/// Holds no settings of its own — the endpoints screen saves them with
-/// everything else — but the downloads are real the moment they are tapped:
-/// a gigabyte is not something to start only on Save.
+/// Saves as it goes, like the search and voice switches beside it: picking a
+/// model here is what moves the AI features from the server to the device,
+/// and the endpoints screen only says which one is in use.
 class OnDeviceModelPanel extends ConsumerStatefulWidget {
-  const OnDeviceModelPanel({
-    super.key,
-    required this.selected,
-    required this.onSelect,
-    required this.mobileData,
-    required this.onMobileData,
-    required this.contextField,
-    this.ramBytes,
-  });
-
-  /// The model picked, saved with the screen.
-  final OnDeviceLlmSpec selected;
-  final ValueChanged<OnDeviceLlmSpec> onSelect;
-
-  /// Whether downloads may use mobile data.
-  final bool mobileData;
-  final ValueChanged<bool> onMobileData;
-
-  /// The context window field's controller; empty for the default.
-  final TextEditingController contextField;
+  const OnDeviceModelPanel({super.key, this.ramBytes});
 
   /// The device's memory; read from the device when null.
   final int? ramBytes;
@@ -53,6 +37,8 @@ class OnDeviceModelPanel extends ConsumerStatefulWidget {
 class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
   StreamSubscription<String>? _updates;
   late final int? _ram = widget.ramBytes ?? deviceMemoryBytes();
+  late final SettingsStore _settings = ref.read(storesProvider).settings;
+  late final _context = TextEditingController(text: _contextFor(_inUse));
   bool _testing = false;
   String? _testResult;
 
@@ -69,15 +55,23 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
   @override
   void dispose() {
     _updates?.cancel();
+    _context.dispose();
     super.dispose();
   }
 
-  static String _size(int bytes) {
-    final mb = bytes / (1024 * 1024);
-    return mb >= 1000
-        ? '${(mb / 1024).toStringAsFixed(2)} GB'
-        : '${mb.round()} MB';
-  }
+  /// The model writing the answers, or null when the server does.
+  OnDeviceLlmSpec? get _inUse => onDeviceLlmModelOf(_settings);
+
+  bool get _mobileData => _settings.getBool(WeftSettings.onDeviceLlmMobileData);
+
+  String _contextFor(OnDeviceLlmSpec? spec) => spec == null
+      ? ''
+      : llmModelSettingsOf(
+              _settings,
+              baseUrl: kOnDeviceLlmBaseUrl,
+              model: spec.id,
+            ).contextTokens?.toString() ??
+            '';
 
   String _description(BuildContext context, OnDeviceLlmSpec spec) {
     final l10n = context.l10n;
@@ -86,13 +80,52 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
         : l10n.endpointsOnDeviceLargeModel;
   }
 
+  /// Stores the window typed for [spec], and the most this device's memory
+  /// holds as the detected one: the budgets take the smaller.
+  void _storeContext(OnDeviceLlmSpec spec) {
+    final typed = int.tryParse(_context.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    storeLlmModelSettings(
+      _settings,
+      baseUrl: kOnDeviceLlmBaseUrl,
+      model: spec.id,
+      value:
+          llmModelSettingsOf(
+            _settings,
+            baseUrl: kOnDeviceLlmBaseUrl,
+            model: spec.id,
+          ).copyWith(
+            contextTokens: () => typed != null && typed > 0 ? typed : null,
+            detectedContextTokens: () => onDeviceContextCap(spec, _ram),
+            detectedFrom: () => 'on-device',
+          ),
+    );
+  }
+
+  /// At most one model writes the answers; none means the server does. The
+  /// server's own settings are left as they are, so switching back finds them
+  /// where they were.
+  void _use(OnDeviceLlmSpec? spec) {
+    _settings.setString(WeftSettings.onDeviceLlmModel, spec?.id ?? '');
+    _context.text = _contextFor(spec);
+    if (spec != null) _storeContext(spec);
+    ref.read(settingsRevisionProvider.notifier).bump();
+    setState(() => _testResult = null);
+  }
+
+  void _setMobileData(bool value) {
+    _settings.setBool(WeftSettings.onDeviceLlmMobileData, value: value);
+    ref.read(settingsRevisionProvider.notifier).bump();
+    setState(() {});
+  }
+
   Future<void> _delete(OnDeviceLlmSpec spec) async {
+    if (_inUse?.id == spec.id) _use(null);
     // The file goes; the memory it is mapped into must go first.
     await ref.read(onDeviceLlmProvider)?.unload();
     await ref.read(modelInstallerProvider).delete(spec.model);
   }
 
-  Future<void> _test() async {
+  Future<void> _test(OnDeviceLlmSpec spec) async {
     final llm = ref.read(onDeviceLlmProvider);
     if (llm == null) return;
     final l10n = context.l10n;
@@ -103,7 +136,7 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
     String result;
     try {
       final answer = await llm.complete(
-        modelId: widget.selected.id,
+        modelId: spec.id,
         messages: const [
           ChatTurn('user', 'Write one short, friendly sentence about rain.'),
         ],
@@ -133,15 +166,14 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final installer = ref.watch(modelInstallerProvider);
+    ref.watch(settingsRevisionProvider);
     final ram = _ram;
-    final cap = onDeviceContextCap(widget.selected, ram);
-    final selectedState = installer.stateOf(widget.selected.model);
+    final inUse = _inUse;
+    final mobileData = _mobileData;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.endpointsOnDeviceIntro, style: context.text.bodySmall),
         if (ram != null) ...[
-          const SizedBox(height: WeftSpace.xs),
           Text(
             l10n.endpointsOnDeviceMemory(
               (ram / (1024 * 1024 * 1024)).toStringAsFixed(1),
@@ -150,302 +182,106 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
               color: context.colors.onSurfaceVariant,
             ),
           ),
+          const SizedBox(height: WeftSpace.md),
         ],
-        const SizedBox(height: WeftSpace.md),
-        RadioGroup<String>(
-          groupValue: widget.selected.id,
-          onChanged: (id) {
-            final spec = OnDeviceLlmSpec.byId(id);
-            if (spec != null) widget.onSelect(spec);
-          },
-          child: Column(
-            children: [
-              for (final spec in OnDeviceLlmSpec.all)
-                _ModelTile(
-                  spec: spec,
-                  state: installer.stateOf(spec.model),
-                  size: _size(spec.weightBytes),
-                  description: _description(context, spec),
-                  fit: ramFitFor(spec, ram),
-                  waitsForWifi: !widget.mobileData,
-                  onInstall: () => installer.install(
-                    spec.model,
-                    wifiOnly: !widget.mobileData,
-                  ),
-                  onCancel: () => installer.cancel(spec.model),
-                  onDelete: () => _delete(spec),
-                ),
+        for (final spec in OnDeviceLlmSpec.all)
+          ModelCard(
+            key: ValueKey('model-${spec.id}'),
+            spec: spec.model,
+            state: installer.stateOf(spec.model),
+            description: _description(context, spec),
+            memoryWarning: switch (ramFitFor(spec, ram)) {
+              OnDeviceRamFit.tooLittle => l10n.endpointsOnDeviceRamTooLittle,
+              OnDeviceRamFit.tight => l10n.endpointsOnDeviceRamTight,
+              _ => null,
+            },
+            memoryWarningIsLoud:
+                ramFitFor(spec, ram) == OnDeviceRamFit.tooLittle,
+            waitsForWifi: !mobileData,
+            onInstall: () =>
+                installer.install(spec.model, wifiOnly: !mobileData),
+            onCancel: () => installer.cancel(spec.model),
+            onDelete: () => _delete(spec),
+            toggles: [
+              SwitchListTile(
+                key: ValueKey('use-${spec.id}'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(l10n.modelsUseForAiTitle),
+                subtitle: Text(l10n.modelsUseForAiSubtitle),
+                value: inUse?.id == spec.id,
+                onChanged: (on) => _use(on ? spec : null),
+              ),
             ],
           ),
-        ),
         SwitchListTile(
           key: const ValueKey('on-device-mobile-data'),
           title: Text(l10n.endpointsOnDeviceMobileDataTitle),
           subtitle: Text(l10n.endpointsOnDeviceMobileDataSubtitle),
-          value: widget.mobileData,
-          onChanged: widget.onMobileData,
+          value: mobileData,
+          onChanged: _setMobileData,
           contentPadding: EdgeInsets.zero,
         ),
-        const SizedBox(height: WeftSpace.sm),
-        TextField(
-          key: const ValueKey('on-device-context'),
-          controller: widget.contextField,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: l10n.endpointsContextField,
-            hintText: math.min(kOnDeviceDefaultContextTokens, cap).toString(),
-            helperText: l10n.endpointsOnDeviceContextHelper(cap),
-            helperMaxLines: 3,
+        // The window and the speed test are about the model in use; with
+        // none, there is nothing to size or time.
+        if (inUse != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          TextField(
+            key: const ValueKey('on-device-context'),
+            controller: _context,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => _storeContext(inUse),
+            decoration: InputDecoration(
+              labelText: l10n.endpointsContextField,
+              hintText: math
+                  .min(
+                    kOnDeviceDefaultContextTokens,
+                    onDeviceContextCap(inUse, ram),
+                  )
+                  .toString(),
+              helperText: l10n.endpointsOnDeviceContextHelper(
+                onDeviceContextCap(inUse, ram),
+              ),
+              helperMaxLines: 3,
+            ),
           ),
-        ),
-        const SizedBox(height: WeftSpace.md),
-        Row(
-          children: [
-            OutlinedButton.icon(
-              key: const ValueKey('on-device-test'),
-              onPressed: _testing || selectedState.phase != ModelPhase.installed
-                  ? null
-                  : _test,
-              icon: _testing
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.speed_rounded, size: 16),
-              label: Text(l10n.endpointsOnDeviceTest),
-            ),
-            const SizedBox(width: WeftSpace.md),
-            if (_testResult != null)
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _testResult!,
-                    style: context.text.bodySmall,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+          const SizedBox(height: WeftSpace.md),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                key: const ValueKey('on-device-test'),
+                onPressed:
+                    _testing ||
+                        installer.stateOf(inUse.model).phase !=
+                            ModelPhase.installed
+                    ? null
+                    : () => _test(inUse),
+                icon: _testing
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.speed_rounded, size: 16),
+                label: Text(l10n.endpointsOnDeviceTest),
               ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ModelTile extends StatelessWidget {
-  const _ModelTile({
-    required this.spec,
-    required this.state,
-    required this.size,
-    required this.description,
-    required this.fit,
-    required this.waitsForWifi,
-    required this.onInstall,
-    required this.onCancel,
-    required this.onDelete,
-  });
-
-  final OnDeviceLlmSpec spec;
-  final ModelState state;
-  final String size;
-  final String description;
-  final OnDeviceRamFit fit;
-  final bool waitsForWifi;
-  final VoidCallback onInstall;
-  final VoidCallback onCancel;
-  final VoidCallback onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final name = spec.model.displayName;
-    final total = spec.weightBytes;
-    final progress = total == 0
-        ? 0.0
-        : (state.receivedBytes / total).clamp(0.0, 1.0);
-    String mb(int bytes) => '${(bytes / (1024 * 1024)).round()} MB';
-    final warning = switch (fit) {
-      OnDeviceRamFit.tooLittle => l10n.endpointsOnDeviceRamTooLittle,
-      OnDeviceRamFit.tight => l10n.endpointsOnDeviceRamTight,
-      _ => null,
-    };
-    return Card(
-      margin: const EdgeInsets.only(bottom: WeftSpace.md),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(
-          WeftSpace.sm,
-          WeftSpace.sm,
-          WeftSpace.lg,
-          WeftSpace.md,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            RadioListTile<String>(
-              value: spec.id,
-              contentPadding: EdgeInsets.zero,
-              title: Row(
-                children: [
-                  Expanded(
+              const SizedBox(width: WeftSpace.md),
+              if (_testResult != null)
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
                     child: Text(
-                      name,
-                      style: context.text.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    size,
-                    style: context.text.labelSmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-              subtitle: Text(description, style: context.text.bodySmall),
-            ),
-            if (warning != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  start: WeftSpace.sm,
-                  bottom: WeftSpace.sm,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.memory_rounded,
-                      size: 16,
-                      color: fit == OnDeviceRamFit.tooLittle
-                          ? context.colors.error
-                          : context.colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: WeftSpace.sm),
-                    Expanded(
-                      child: Text(
-                        warning,
-                        style: context.text.bodySmall?.copyWith(
-                          color: fit == OnDeviceRamFit.tooLittle
-                              ? context.colors.error
-                              : null,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: WeftSpace.sm),
-              child: switch (state.phase) {
-                ModelPhase.downloading => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      label: l10n.modelsDownloading(name),
-                      value: l10n.uploadPercent((progress * 100).round()),
-                      child: LinearProgressIndicator(value: progress),
-                    ),
-                    const SizedBox(height: WeftSpace.sm),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            state.receivedBytes == 0 && waitsForWifi
-                                ? l10n.endpointsOnDeviceWaitsForWifi
-                                : l10n.modelsBytesOf(
-                                    mb(state.receivedBytes),
-                                    mb(total),
-                                  ),
-                            style: context.text.labelSmall,
-                          ),
-                        ),
-                        NamedButton(
-                          label: l10n.modelsCancelDownload(name),
-                          onPressed: onCancel,
-                          child: TextButton(
-                            onPressed: onCancel,
-                            child: Text(l10n.commonCancel),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                ModelPhase.installed => Row(
-                  children: [
-                    Semantics(
-                      liveRegion: true,
-                      label: l10n.modelsInstalledLive(name),
-                      excludeSemantics: true,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 18,
-                            color: context.palette.online,
-                          ),
-                          const SizedBox(width: WeftSpace.sm),
-                          Text(l10n.modelsInstalled),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    NamedButton(
-                      label: l10n.modelsDelete(name),
-                      onPressed: onDelete,
-                      child: TextButton(
-                        onPressed: onDelete,
-                        child: Text(l10n.commonDelete),
-                      ),
-                    ),
-                  ],
-                ),
-                ModelPhase.failed => Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Semantics(
-                      liveRegion: true,
-                      label: l10n.modelsFailedLive(name, state.error ?? ''),
-                      excludeSemantics: true,
-                      child: Text(
-                        state.error ?? l10n.modelsDownloadFailed,
-                        style: context.text.bodySmall?.copyWith(
-                          color: context.colors.error,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: WeftSpace.sm),
-                    NamedButton(
-                      label: l10n.modelsRetryDownload(name),
-                      onPressed: onInstall,
-                      child: FilledButton.tonal(
-                        onPressed: onInstall,
-                        child: Text(l10n.modelsRetryResumes),
-                      ),
-                    ),
-                  ],
-                ),
-                ModelPhase.notInstalled => Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: NamedButton(
-                    label: l10n.modelsDownloadNamed(name, mb(total)),
-                    onPressed: onInstall,
-                    child: FilledButton.tonalIcon(
-                      onPressed: onInstall,
-                      icon: const Icon(Icons.download_rounded, size: 18),
-                      label: Text(l10n.modelsDownload),
+                      _testResult!,
+                      style: context.text.bodySmall,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-              },
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
