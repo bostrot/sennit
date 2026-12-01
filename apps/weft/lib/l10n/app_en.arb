@@ -9636,9 +9636,9 @@
   "@proBuyDirect": {
     "description": "Button in a build downloaded from the release page: opens the checkout web page in the browser. Keep under ~28 chars."
   },
-  "proLicenseNote": "One payment, no subscription. Your licence key arrives by email and works on all your devices.",
+  "proLicenseNote": "One payment, no subscription. Your licence key arrives by email and works on up to five of your devices.",
   "@proLicenseNote": {
-    "description": "Small print under the buy button: what happens after paying on the web."
+    "description": "Small print under the buy button: what happens after paying on the web. A key covers up to five devices."
   },
   "proLicenseLabel": "Licence key",
   "@proLicenseLabel": {
@@ -9655,6 +9655,102 @@
   "proLicenseUnreachable": "The key couldn’t be checked right now. Try again when you’re online.",
   "@proLicenseUnreachable": {
     "description": "Error under the licence key field: the licence service did not answer, so nothing is known about the key."
+  },
+  "proLicenseDeviceNote": "To count your devices, licence checks send an anonymous ID made up for this install — nothing that identifies you or your hardware.",
+  "@proLicenseDeviceNote": {
+    "description": "Privacy note under the licence key field: what the licence check sends to count devices. One honest sentence."
+  },
+  "proLicenseLimit": "This key is already in use on {limit} devices. Remove one of them to use it here.",
+  "@proLicenseLimit": {
+    "description": "Error under the licence key field: the key is good but already used on as many devices as it covers. {limit} is that number (5).",
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "proLicenseManageDevices": "Manage devices",
+  "@proLicenseManageDevices": {
+    "description": "Button: open the list of devices the licence key is used on. Keep under ~24 chars."
+  },
+  "proLicenseDevicesTitle": "Devices on your licence",
+  "@proLicenseDevicesTitle": {
+    "description": "Title of the sheet listing the devices a Sennit Pro licence key is used on. Keep under ~30 chars."
+  },
+  "proLicenseDevicesCount": "{count} of {limit} in use",
+  "@proLicenseDevicesCount": {
+    "description": "Line under the devices title: {count} devices use the key, out of {limit} it covers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "proLicenseThisDevice": "This device",
+  "@proLicenseThisDevice": {
+    "description": "Tag next to the device in the list that is the one being used right now. Keep under ~16 chars."
+  },
+  "proLicenseLastSeen": "Last checked {date}",
+  "@proLicenseLastSeen": {
+    "description": "Subtitle of a device in the licence list: when it last checked the licence. {date} is a short date.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "3 Dec 2026"
+      }
+    }
+  },
+  "proLicenseRemoveDevice": "Remove",
+  "@proLicenseRemoveDevice": {
+    "description": "Button on a device in the licence list: take it off the licence and free its place. Keep under ~16 chars."
+  },
+  "proLicenseRenameDevice": "Rename",
+  "@proLicenseRenameDevice": {
+    "description": "Button on a device in the licence list: give it a name. Keep under ~16 chars."
+  },
+  "proLicenseDeviceName": "Device name",
+  "@proLicenseDeviceName": {
+    "description": "Label of the text field for a device's name in the licence list. Keep under ~24 chars."
+  },
+  "proLicenseDeviceRemoved": "Removed. Its place is free.",
+  "@proLicenseDeviceRemoved": {
+    "description": "Short confirmation after a device was taken off the licence."
+  },
+  "proLicenseDevicesUnreachable": "The devices couldn’t be loaded. Try again when you’re online.",
+  "@proLicenseDevicesUnreachable": {
+    "description": "Shown in the device list when the licence service could not be reached."
+  },
+  "proLicenseManageOnWeb": "Manage on the web",
+  "@proLicenseManageOnWeb": {
+    "description": "Button in the device list: open the web page where a link to manage the devices is sent by email. Keep under ~24 chars."
+  },
+  "proLicensePausedOffline": "Sennit Pro is paused: your licence hasn’t been checked for two weeks. Nothing is lost; once you’re online it comes back.",
+  "@proLicensePausedOffline": {
+    "description": "Shown on the Pro screen when Pro is paused because the licence could not be checked for two weeks. Reassures that nothing is lost."
+  },
+  "proLicensePausedLimit": "Sennit Pro is paused here: your key is in use on as many devices as it covers. Remove one, then use Pro here again.",
+  "@proLicensePausedLimit": {
+    "description": "Shown on the Pro screen when Pro is paused on this device because the key is in use on as many devices as it covers."
+  },
+  "proLicensePausedRemoved": "Sennit Pro is paused here because this device was removed from your licence. Nothing is lost.",
+  "@proLicensePausedRemoved": {
+    "description": "Shown on the Pro screen when this device was removed from the licence (from another device or the web). Reassures that nothing is lost."
+  },
+  "proLicenseUseHere": "Use Pro on this device",
+  "@proLicenseUseHere": {
+    "description": "Button on the Pro screen while Pro is paused: take this device's place on the licence back. Keep under ~28 chars."
+  },
+  "proLicensePlatform": "{platform, select, android{Android} ios{iPhone or iPad} macos{Mac} windows{Windows PC} linux{Linux PC} web{Browser} other{Device}}",
+  "@proLicensePlatform": {
+    "description": "A device in the licence list that has no name yet, called after its platform. Keep each under ~16 chars.",
+    "placeholders": {
+      "platform": {
+        "type": "String"
+      }
+    }
   },
   "proOneTimeTag": "One-time purchase",
   "@proOneTimeTag": {

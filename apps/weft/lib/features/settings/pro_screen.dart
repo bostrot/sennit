@@ -14,6 +14,7 @@ import '../../services/ai/sennit_ai.dart';
 import '../../services/billing/billing_store.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/billing/license_client.dart';
+import 'license_devices_sheet.dart';
 
 /// Opens [ProScreen].
 void pushProScreen(BuildContext context) {
@@ -216,12 +217,27 @@ class _ProScreenState extends ConsumerState<ProScreen> {
   Widget _proAction(ProStatus status, CheckoutState checkout) {
     final l10n = context.l10n;
     if (status.owned()) {
-      return Text(l10n.proOwnedLifetime, style: context.text.titleMedium);
+      if (!status.sellsByLicense) {
+        return Text(l10n.proOwnedLifetime, style: context.text.titleMedium);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.proOwnedLifetime, style: context.text.titleMedium),
+          TextButton(
+            onPressed: () => showLicenseDevices(context),
+            child: Text(l10n.proLicenseManageDevices),
+          ),
+        ],
+      );
     }
     if (!status.charges) {
       return Text(l10n.proIncluded, style: context.text.titleMedium);
     }
-    if (status.sellsByLicense) return const _LicenseForm();
+    if (status.sellsByLicense) {
+      final pause = status.licensePause;
+      return pause == null ? const _LicenseForm() : _LicensePaused(pause);
+    }
     final busy = _opening || checkout.phase == CheckoutPhase.pending;
     return _offerList(
       (p) => p.kind == ProProductKind.lifetime,
@@ -579,6 +595,9 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
   bool _checking = false;
   String? _error;
 
+  /// Set when the key was good but full, so the devices can be opened.
+  bool _atLimit = false;
+
   @override
   void dispose() {
     _key.dispose();
@@ -602,19 +621,17 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
     setState(() {
       _checking = true;
       _error = null;
+      _atLimit = false;
     });
-    final verdict = await ref
+    final answer = await ref
         .read(proControllerProvider.notifier)
         .activateLicense(_key.text);
     if (!mounted) return;
     final l10n = context.l10n;
     setState(() {
       _checking = false;
-      _error = switch (verdict) {
-        LicenseVerdict.valid => null,
-        LicenseVerdict.invalid => l10n.proLicenseInvalid,
-        LicenseVerdict.unreachable => l10n.proLicenseUnreachable,
-      };
+      _atLimit = answer.verdict == LicenseVerdict.limit;
+      _error = licenseError(l10n, answer);
     });
   }
 
@@ -652,6 +669,90 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
           onPressed: _checking ? null : _activate,
           child: Text(l10n.proLicenseActivate),
         ),
+        if (_atLimit)
+          TextButton(
+            onPressed: () => showLicenseDevices(context, key: _key.text),
+            child: Text(l10n.proLicenseManageDevices),
+          ),
+        const SizedBox(height: WeftSpace.sm),
+        Text(l10n.proLicenseDeviceNote, style: context.text.bodySmall),
+      ],
+    );
+  }
+}
+
+/// What to say under the key when the licence service turned it down, or
+/// null when it did not.
+String? licenseError(AppL10n l10n, LicenseAnswer answer) =>
+    switch (answer.verdict) {
+      LicenseVerdict.valid => null,
+      LicenseVerdict.invalid => l10n.proLicenseInvalid,
+      LicenseVerdict.limit => l10n.proLicenseLimit(answer.limit ?? 5),
+      LicenseVerdict.removed => l10n.proLicensePausedRemoved,
+      LicenseVerdict.unreachable => l10n.proLicenseUnreachable,
+    };
+
+/// A licence key that unlocked Pro here and is paused for now: why, and the
+/// way back. Pausing touches nothing but the Pro gates.
+class _LicensePaused extends ConsumerStatefulWidget {
+  const _LicensePaused(this.pause);
+
+  final LicensePause pause;
+
+  @override
+  ConsumerState<_LicensePaused> createState() => _LicensePausedState();
+}
+
+class _LicensePausedState extends ConsumerState<_LicensePaused> {
+  bool _checking = false;
+  String? _error;
+
+  Future<void> _resume() async {
+    if (_checking) return;
+    setState(() {
+      _checking = true;
+      _error = null;
+    });
+    final answer = await ref
+        .read(proControllerProvider.notifier)
+        .resumeLicense();
+    if (!mounted) return;
+    final l10n = context.l10n;
+    setState(() {
+      _checking = false;
+      _error = licenseError(l10n, answer);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(switch (widget.pause) {
+          LicensePause.offline => l10n.proLicensePausedOffline,
+          LicensePause.limit => l10n.proLicensePausedLimit,
+          LicensePause.removed => l10n.proLicensePausedRemoved,
+        }),
+        if (_error != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          Text(_error!, style: TextStyle(color: context.colors.error)),
+        ],
+        const SizedBox(height: WeftSpace.md),
+        FilledButton(
+          onPressed: _checking ? null : _resume,
+          child: Text(
+            widget.pause == LicensePause.offline
+                ? l10n.proTryAgain
+                : l10n.proLicenseUseHere,
+          ),
+        ),
+        if (widget.pause != LicensePause.offline)
+          TextButton(
+            onPressed: () => showLicenseDevices(context),
+            child: Text(l10n.proLicenseManageDevices),
+          ),
       ],
     );
   }

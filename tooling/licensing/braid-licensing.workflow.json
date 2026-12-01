@@ -1,5 +1,5 @@
 {
-  "name": "Sennit Licensing",
+  "name": "Braid Licensing",
   "nodes": [
     {
       "parameters": {
@@ -133,7 +133,7 @@
         -940,
         0
       ],
-      "notes": "Every checkout on the Stripe account reaches this endpoint. Only sessions from the Sennit payment link, which carries metadata app=braid, get a licence."
+      "notes": "Every checkout on the Stripe account reaches this endpoint. Only sessions from the Braid payment link, which carries metadata app=braid, get a licence."
     },
     {
       "parameters": {
@@ -167,7 +167,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Turns a *verified* Stripe Checkout session into a licence row.\n//\n// This file is the body of the \"Build licence\" Code node in\n// braid-licensing.workflow.json, verbatim — licence_test.js fails if the two\n// drift. It also loads as a CommonJS module so the logic runs under\n// `node --test`.\n//\n// The event body that reached the webhook is not trusted. The node before\n// this one re-fetched the session straight from the Stripe API with our own\n// key, and the IF after it dropped anything that is not paid or is not a\n// Sennit sale. So everything below reads from the re-fetched session, never\n// from the posted payload. \"Existing licence\" then looked the session up in\n// the licence table: a row that is already there means Stripe delivered this\n// event before (it retries on anything but a 2xx) and the customer may\n// already hold that key — so it is kept, never rotated.\n\n// Crockford-ish alphabet: no I, O, 0 or 1, so a key read off a screen and\n// typed into the app cannot be ambiguous.\nconst ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n\nfunction block(n) {\n  let bytes = null;\n  try {\n    bytes = globalThis.crypto.getRandomValues(new Uint8Array(n));\n  } catch (e) {\n    bytes = null;\n  }\n  let out = '';\n  for (let i = 0; i < n; i++) {\n    const v = bytes ? bytes[i] : Math.floor(Math.random() * 256);\n    out += ALPHABET[v % ALPHABET.length];\n  }\n  return out;\n}\n\n// The shape the app accepts: see `normalizeLicenseKey` in\n// apps/weft/lib/services/billing/license_client.dart.\nfunction newKey() {\n  return ['BRAID', block(5), block(5), block(5), block(5)].join('-');\n}\n\nfunction sessionLicence(session, existing) {\n  const kept = existing && existing.license_key;\n  const details = session.customer_details || {};\n  return {\n    // Stored lower-case so lookups are case-insensitive; the email and the\n    // app upper-case it.\n    license_key: String(kept || newKey()).toLowerCase(),\n    // Whether this event had been seen before; the email is only sent once.\n    resent: !!kept,\n    email: session.customer_email || details.email || '',\n    stripe_id: session.customer || '',\n    session_id: session.id,\n    plan: 'pro',\n  };\n}\n\n// --- n8n Code node entry point -------------------------------------------\n// Present only inside n8n; under `node` this falls through to the export.\nif (typeof $input !== 'undefined') {\n  const session = $('Re-fetch session').item.json;\n  return [{ json: sessionLicence(session, $input.first().json || {}) }];\n}\n\nmodule.exports = { sessionLicence, newKey, ALPHABET };\n"
+        "jsCode": "// Turns a *verified* Stripe Checkout session into a licence row.\n//\n// This file is the body of the \"Build licence\" Code node in\n// braid-licensing.workflow.json, verbatim — licence_test.js fails if the two\n// drift. It also loads as a CommonJS module so the logic runs under\n// `node --test`.\n//\n// The event body that reached the webhook is not trusted. The node before\n// this one re-fetched the session straight from the Stripe API with our own\n// key, and the IF after it dropped anything that is not paid or is not a\n// Sennit sale. So everything below reads from the re-fetched session, never\n// from the posted payload. \"Existing licence\" then looked the session up in\n// the licence table: a row that is already there means Stripe delivered this\n// event before (it retries on anything but a 2xx) and the customer may\n// already hold that key — so it is kept, never rotated.\n\n// Crockford-ish alphabet: no I, O, 0 or 1, so a key read off a screen and\n// typed into the app cannot be ambiguous.\nconst ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n\nfunction block(n) {\n  let bytes = null;\n  try {\n    bytes = globalThis.crypto.getRandomValues(new Uint8Array(n));\n  } catch (e) {\n    bytes = null;\n  }\n  let out = '';\n  for (let i = 0; i < n; i++) {\n    const v = bytes ? bytes[i] : Math.floor(Math.random() * 256);\n    out += ALPHABET[v % ALPHABET.length];\n  }\n  return out;\n}\n\n// The shape the app accepts: see `normalizeLicenseKey` in\n// apps/weft/lib/services/billing/license_client.dart.\nfunction newKey() {\n  return ['BRAID', block(5), block(5), block(5), block(5)].join('-');\n}\n\n// What opens the licence's device page (see decide.js): random, kept with\n// the licence, and only ever sent to the buyer's address.\nfunction newManageToken() {\n  return block(32);\n}\n\nfunction sessionLicence(session, existing) {\n  const kept = existing && existing.license_key;\n  const details = session.customer_details || {};\n  return {\n    // Stored lower-case so lookups are case-insensitive; the email and the\n    // app upper-case it.\n    license_key: String(kept || newKey()).toLowerCase(),\n    // Whether this event had been seen before; the email is only sent once.\n    resent: !!kept,\n    email: session.customer_email || details.email || '',\n    stripe_id: session.customer || '',\n    session_id: session.id,\n    plan: 'pro',\n    manage_token: (existing && existing.manage_token) || newManageToken(),\n  };\n}\n\n// --- n8n Code node entry point -------------------------------------------\n// Present only inside n8n; under `node` this falls through to the export.\nif (typeof $input !== 'undefined') {\n  const session = $('Re-fetch session').item.json;\n  return [{ json: sessionLicence(session, $input.first().json || {}) }];\n}\n\nmodule.exports = { sessionLicence, newKey, newManageToken, ALPHABET };\n"
       },
       "id": "ca1b23c2-593c-513a-8b95-272e8c3f77a9",
       "name": "Build licence",
@@ -203,7 +203,8 @@
             "active": true,
             "plan": "={{ $json.plan }}",
             "session_id": "={{ $json.session_id }}",
-            "stripe_id": "={{ $json.stripe_id }}"
+            "stripe_id": "={{ $json.stripe_id }}",
+            "manage_token": "={{ $json.manage_token }}"
           },
           "matchingColumns": [],
           "schema": [
@@ -266,6 +267,16 @@
               "type": "string",
               "readOnly": false,
               "removed": false
+            },
+            {
+              "id": "manage_token",
+              "displayName": "manage_token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
             }
           ],
           "attemptToConvertTypes": false,
@@ -284,7 +295,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Writes the licence email.\n//\n// This file is the body of the \"Compose licence email\" Code node in\n// braid-licensing.workflow.json, verbatim — licence_test.js fails if the two\n// drift. Everything comes from Build licence, which read the re-fetched,\n// verified Stripe session; Save licence has just stored the same row. Plain\n// HTML with inline styles so every mail client renders it.\nfunction compose(licence) {\n  const key = String(licence.license_key || '').toUpperCase();\n  const to = String(licence.email || '').trim();\n  const esc = (s) => String(s).replace(/[&<>\"']/g, (c) => ({\n    '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;',\n  }[c]));\n\n  const html = `<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Your Sennit Pro licence key</title>\n</head>\n<body style=\"margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;\">\n  <div style=\"display:none;max-height:0;overflow:hidden;\">Your Sennit Pro licence key is inside.</div>\n  <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f3f4f6;padding:32px 16px;\">\n    <tr><td align=\"center\">\n      <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e5e7eb;overflow:hidden;\">\n        <tr><td style=\"padding:28px 32px 0 32px;font-size:18px;font-weight:600;color:#111827;\">Sennit</td></tr>\n        <tr><td style=\"padding:20px 32px 0 32px;\">\n          <h1 style=\"margin:0;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#111827;\">You&rsquo;re all set</h1>\n          <p style=\"margin:14px 0 0 0;font-size:16px;line-height:1.6;color:#4b5563;\">Thank you for buying Sennit Pro. Your licence never expires and covers every device you use yourself. Here is your key:</p>\n        </td></tr>\n        <tr><td style=\"padding:24px 32px 0 32px;\">\n          <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;\">\n            <tr><td style=\"padding:18px 20px;\">\n              <p style=\"margin:0 0 8px 0;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#6b7280;\">Your licence key</p>\n              <p style=\"margin:0;font-family:SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:18px;line-height:1.5;letter-spacing:0.02em;color:#111827;word-break:break-all;\">${esc(key)}</p>\n            </td></tr>\n          </table>\n        </td></tr>\n        <tr><td style=\"padding:24px 32px 0 32px;\">\n          <p style=\"margin:0 0 10px 0;font-size:15px;font-weight:600;color:#111827;\">How to activate</p>\n          <ol style=\"margin:0;padding-left:20px;font-size:15px;line-height:1.7;color:#4b5563;\">\n            <li>Open Sennit and go to <strong style=\"color:#111827;\">Settings</strong>.</li>\n            <li>Open <strong style=\"color:#111827;\">Sennit Pro</strong>.</li>\n            <li>Paste the key and press <strong style=\"color:#111827;\">Activate</strong>.</li>\n          </ol>\n          <p style=\"margin:14px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;\">The key is for Sennit downloaded from the release page. Sennit from Google Play or the App Store sells Pro through the store instead.</p>\n          <p style=\"margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;\">Step by step: <a href=\"https://sennit.app/thanks/\" style=\"color:#4f46e5;text-decoration:none;\">sennit.app/thanks</a></p>\n        </td></tr>\n        <tr><td style=\"padding:28px 32px 28px 32px;\">\n          <p style=\"margin:0;font-size:13px;line-height:1.6;color:#6b7280;\">Keep this email — it is your proof of purchase. Questions or a lost key: reply to this email or write to <a href=\"mailto:license@bostrot.com\" style=\"color:#4f46e5;text-decoration:none;\">license@bostrot.com</a>.</p>\n        </td></tr>\n      </table>\n      <p style=\"margin:18px 0 0 0;font-size:12px;line-height:1.6;color:#9ca3af;\">Sent by Eric Trenkel &middot; Sennit</p>\n    </td></tr>\n  </table>\n</body>\n</html>`;\n\n  const text = [\n    'Thank you for buying Sennit Pro.',\n    '',\n    `Your licence key: ${key}`,\n    '',\n    'How to activate: open Sennit, go to Settings, open \"Sennit Pro\", paste the key and press Activate.',\n    'The key is for Sennit downloaded from the release page; it never expires and covers every device you use yourself.',\n    'Step by step: https://sennit.app/thanks/',\n    '',\n    'Keep this email as your proof of purchase. Questions or a lost key: license@bostrot.com',\n  ].join('\\n');\n\n  return {\n    to,\n    subject: 'Your Sennit Pro licence key',\n    html,\n    text,\n    // Nothing to send to, or already sent: the row is saved either way.\n    skip: !to || licence.resent === true,\n  };\n}\n\n// --- n8n Code node entry point -------------------------------------------\n// Present only inside n8n; under `node` this falls through to the export.\nif (typeof $input !== 'undefined') {\n  return [{ json: compose($('Build licence').item.json) }];\n}\n\nmodule.exports = { compose };\n"
+        "jsCode": "// Writes the licence email.\n//\n// This file is the body of the \"Compose licence email\" Code node in\n// braid-licensing.workflow.json, verbatim — licence_test.js fails if the two\n// drift. Everything comes from Build licence, which read the re-fetched,\n// verified Stripe session; Save licence has just stored the same row. Plain\n// HTML with inline styles so every mail client renders it.\n// The device page; decide.js serves it. Kept in step with its MANAGE_URL.\nconst MANAGE_URL = 'https://n8n.aachen.dev/webhook/braid/manage';\n\nfunction compose(licence) {\n  const key = String(licence.license_key || '').toUpperCase();\n  const manage = licence.manage_token\n    ? `${MANAGE_URL}?t=${encodeURIComponent(licence.manage_token)}`\n    : MANAGE_URL;\n  const to = String(licence.email || '').trim();\n  const esc = (s) => String(s).replace(/[&<>\"']/g, (c) => ({\n    '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;',\n  }[c]));\n\n  const html = `<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Your Sennit Pro licence key</title>\n</head>\n<body style=\"margin:0;padding:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;\">\n  <div style=\"display:none;max-height:0;overflow:hidden;\">Your Sennit Pro licence key is inside.</div>\n  <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f3f4f6;padding:32px 16px;\">\n    <tr><td align=\"center\">\n      <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"max-width:560px;background:#ffffff;border-radius:16px;border:1px solid #e5e7eb;overflow:hidden;\">\n        <tr><td style=\"padding:28px 32px 0 32px;font-size:18px;font-weight:600;color:#111827;\">Sennit</td></tr>\n        <tr><td style=\"padding:20px 32px 0 32px;\">\n          <h1 style=\"margin:0;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#111827;\">You&rsquo;re all set</h1>\n          <p style=\"margin:14px 0 0 0;font-size:16px;line-height:1.6;color:#4b5563;\">Thank you for buying Sennit Pro. Your licence never expires and works on up to five devices of your own at a time. Here is your key:</p>\n        </td></tr>\n        <tr><td style=\"padding:24px 32px 0 32px;\">\n          <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;\">\n            <tr><td style=\"padding:18px 20px;\">\n              <p style=\"margin:0 0 8px 0;font-size:11px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#6b7280;\">Your licence key</p>\n              <p style=\"margin:0;font-family:SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;font-size:18px;line-height:1.5;letter-spacing:0.02em;color:#111827;word-break:break-all;\">${esc(key)}</p>\n            </td></tr>\n          </table>\n        </td></tr>\n        <tr><td style=\"padding:24px 32px 0 32px;\">\n          <p style=\"margin:0 0 10px 0;font-size:15px;font-weight:600;color:#111827;\">How to activate</p>\n          <ol style=\"margin:0;padding-left:20px;font-size:15px;line-height:1.7;color:#4b5563;\">\n            <li>Open Sennit and go to <strong style=\"color:#111827;\">Settings</strong>.</li>\n            <li>Open <strong style=\"color:#111827;\">Sennit Pro</strong>.</li>\n            <li>Paste the key and press <strong style=\"color:#111827;\">Activate</strong>.</li>\n          </ol>\n          <p style=\"margin:14px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;\">The key is for Sennit downloaded from the release page. Sennit from Google Play or the App Store sells Pro through the store instead.</p>\n          <p style=\"margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;\">Step by step: <a href=\"https://sennit.app/thanks/\" style=\"color:#4f46e5;text-decoration:none;\">sennit.app/thanks</a></p>\n          <p style=\"margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;\">New computer or phone? <a href=\"${esc(manage)}\" style=\"color:#4f46e5;text-decoration:none;\">Manage your devices</a> to free a place.</p>\n        </td></tr>\n        <tr><td style=\"padding:28px 32px 28px 32px;\">\n          <p style=\"margin:0;font-size:13px;line-height:1.6;color:#6b7280;\">Keep this email — it is your proof of purchase. Questions or a lost key: reply to this email or write to <a href=\"mailto:license@bostrot.com\" style=\"color:#4f46e5;text-decoration:none;\">license@bostrot.com</a>.</p>\n        </td></tr>\n      </table>\n      <p style=\"margin:18px 0 0 0;font-size:12px;line-height:1.6;color:#9ca3af;\">Sent by Eric Trenkel &middot; Sennit</p>\n    </td></tr>\n  </table>\n</body>\n</html>`;\n\n  const text = [\n    'Thank you for buying Sennit Pro.',\n    '',\n    `Your licence key: ${key}`,\n    '',\n    'How to activate: open Sennit, go to Settings, open \"Sennit Pro\", paste the key and press Activate.',\n    'The key is for Sennit downloaded from the release page; it never expires and works on up to five devices of your own at a time.',\n    'Step by step: https://sennit.app/thanks/',\n    `Manage your devices: ${manage}`,\n    '',\n    'Keep this email as your proof of purchase. Questions or a lost key: license@bostrot.com',\n  ].join('\\n');\n\n  return {\n    to,\n    subject: 'Your Sennit Pro licence key',\n    html,\n    text,\n    // Nothing to send to, or already sent: the row is saved either way.\n    skip: !to || licence.resent === true,\n  };\n}\n\n// --- n8n Code node entry point -------------------------------------------\n// Present only inside n8n; under `node` this falls through to the export.\nif (typeof $input !== 'undefined') {\n  return [{ json: compose($('Build licence').item.json) }];\n}\n\nmodule.exports = { compose };\n"
       },
       "id": "b26877b3-04a0-5695-97ca-2806bdc84fed",
       "name": "Compose licence email",
@@ -355,10 +366,12 @@
           "id": "6Al7qoq3cTMXlrHX",
           "name": "Protonmail Bostrot"
         }
-      }
+      },
+      "webhookId": "0141dfa4-f183-4cd6-9d07-69713dd8624a"
     },
     {
       "parameters": {
+        "httpMethod": "GET",
         "path": "braid/validate",
         "responseMode": "responseNode",
         "options": {}
@@ -368,11 +381,91 @@
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
-        -1600,
-        360
+        0,
+        600
       ],
-      "webhookId": "65a4e8f0-6165-5266-8326-cdcd40a88b9a",
-      "notes": "GET ?license=BRAID-… — the app asks once on activation and about monthly afterwards. The request carries nothing but the key."
+      "webhookId": "65a4e8f0-6165-5266-8326-cdcd40a88b9a"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "braid/activate",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "3cabb7c0-ef02-515f-a55f-4b8925e34b45",
+      "name": "Activate licence",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        760
+      ],
+      "webhookId": "ba32ab78-f938-53b4-a206-60ccf134f123"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "braid/devices",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "75a84e64-0af0-5764-8b3b-ce9eb2e18521",
+      "name": "Licence devices",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        920
+      ],
+      "webhookId": "813104cb-f7ab-5044-9304-b459a0e5ab28"
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "braid/manage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "245d64ea-32e6-51dc-8c0a-5720ebe3978f",
+      "name": "Device page",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        1080
+      ],
+      "webhookId": "aae7a60b-cf65-58ec-960b-db5cee8427b0"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "braid/manage",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b192c1b6-4b52-5cfd-b59b-e800e5b542f6",
+      "name": "Device page form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        1240
+      ],
+      "webhookId": "a7471d50-c4bd-5904-af5e-3062466e4f9e"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads a request to the licence service and counts it against the limits.\n//\n// This file is the body of the \"Read request\" Code node in\n// braid-licensing.workflow.json, verbatim — licence_test.js fails if the two\n// drift. Every webhook but the Stripe one comes through here, so everything\n// after it sees one shape whatever the path, method or encoding.\n//\n// The counters live in the workflow's static data, which n8n saves after\n// each production run. Two requests at the same moment can both read the\n// old count; a limit that is off by one under a burst is fine for this.\n\n// Requests per hour. The app asks at start and about weekly, so a real user\n// never comes near; a script trying keys does.\nconst LIMITS = {\n  ip: 120,\n  key: 60,\n  // The page that emails a management link: per address asked for, and per\n  // IP on top of the general limit.\n  mail: 3,\n  mailIp: 10,\n};\nconst HOUR = 60 * 60 * 1000;\n\nconst OPS = {\n  'braid/validate': 'validate',\n  'braid/activate': 'activate',\n  'braid/devices': 'devices',\n  'braid/manage': 'manage',\n};\n\nfunction text(value, max) {\n  return String(value ?? '').trim().slice(0, max);\n}\n\nfunction clientIp(headers) {\n  const h = headers || {};\n  const forwarded = String(h['x-forwarded-for'] || '').split(',')[0].trim();\n  return forwarded || String(h['x-real-ip'] || '') || 'unknown';\n}\n\n// Counts one request against bucket `id` and says whether it is over\n// `limit`. Buckets reset an hour after they start.\nfunction hit(rate, id, limit, now) {\n  const bucket = rate[id];\n  if (!bucket || bucket.reset <= now) {\n    rate[id] = { n: 1, reset: now + HOUR };\n    return false;\n  }\n  bucket.n += 1;\n  return bucket.n > limit;\n}\n\nfunction readRequest(hook, store, now) {\n  const path = String(hook.webhookUrl || '').replace(/\\/+$/, '');\n  const op = Object.keys(OPS).find((p) => path.endsWith(p));\n  const input = { ...(hook.query || {}), ...(hook.body || {}) };\n  const key = text(input.license, 64).toLowerCase();\n  const req = {\n    op: op ? OPS[op] : 'unknown',\n    key,\n    device: text(input.device, 64).toLowerCase(),\n    platform: text(input.platform, 16).toLowerCase(),\n    name: text(input.name, 40),\n    action: text(input.action, 16).toLowerCase(),\n    id: Number.parseInt(String(input.id ?? ''), 10) || -1,\n    token: text(input.t, 64),\n    email: text(input.email, 254).toLowerCase(),\n    limited: false,\n  };\n\n  const rate = (store.rate = store.rate || {});\n  for (const id of Object.keys(rate)) if (rate[id].reset <= now) delete rate[id];\n  const ip = clientIp(hook.headers);\n  let limited = hit(rate, `ip:${ip}`, LIMITS.ip, now);\n  if (key) limited = hit(rate, `key:${key}`, LIMITS.key, now) || limited;\n  if (req.op === 'manage' && req.email) {\n    limited = hit(rate, `mail:${req.email}`, LIMITS.mail, now) || limited;\n    limited = hit(rate, `mailip:${ip}`, LIMITS.mailIp, now) || limited;\n  }\n  req.limited = limited;\n  return req;\n}\n\n// --- n8n Code node entry point -------------------------------------------\n// Present only inside n8n; under `node` this falls through to the export.\nif (typeof $input !== 'undefined') {\n  const hook = $input.first().json;\n  return [{ json: readRequest(hook, $getWorkflowStaticData('global'), Date.now()) }];\n}\n\nmodule.exports = { readRequest, LIMITS };\n"
+      },
+      "id": "2cacf0eb-2006-547d-8b85-890a96f4036c",
+      "name": "Read request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        920
+      ]
     },
     {
       "parameters": {
@@ -383,11 +476,18 @@
           "mode": "list",
           "cachedResultName": "braid-licenses"
         },
+        "matchType": "anyCondition",
         "filters": {
           "conditions": [
             {
               "keyName": "license_key",
-              "keyValue": "={{ String($json.query.license ?? '').trim().toLowerCase() || '-' }}"
+              "condition": "eq",
+              "keyValue": "={{ $json.key || '-' }}"
+            },
+            {
+              "keyName": "manage_token",
+              "condition": "eq",
+              "keyValue": "={{ $json.token || '-' }}"
             }
           ]
         },
@@ -398,26 +498,449 @@
       "type": "n8n-nodes-base.dataTable",
       "typeVersion": 1.1,
       "position": [
-        -1380,
-        360
+        480,
+        920
       ],
       "alwaysOutputData": true
     },
     {
       "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ { valid: !!$json.license_key && ($json.active === true || $json.active === 'true') }.toJsonString() }}",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "KtezufTapmW8EZuS",
+          "mode": "list",
+          "cachedResultName": "braid-licenses"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "ilike",
+              "keyValue": "={{ $('Read request').first().json.email || '-' }}"
+            }
+          ]
+        },
+        "limit": 10
+      },
+      "id": "44ee2187-c925-5b69-baae-7b4a69d15391",
+      "name": "Find by email",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        920
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "MeByGUy8tS9VEVf8",
+          "mode": "list",
+          "cachedResultName": "braid-activations"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "license_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Find licence').first().json.license_key || '-' }}"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "id": "7ccff81e-dbcf-5576-9db1-519b0861252b",
+      "name": "Find devices",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        920
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decides what a request to the licence service gets, and what to write.\n//\n// This file is the body of the \"Decide\" Code node in\n// braid-licensing.workflow.json, verbatim — licence_test.js fails if the two\n// drift. The nodes before it read the request (Read request), the licence it\n// names by key or by management link (Find licence), the licences bought\n// with an email address (Find by email) and the devices on the licence (Find\n// devices). The nodes after it carry out what this returns: forget devices\n// not seen for half a year, save one, email management links, and answer.\n//\n// A removed device keeps its row, marked `removed`, so its next check is\n// told so and the app asks for the key again; typing the key in takes a\n// free place as any new device does. Deleting the row instead would let the\n// device's next weekly check quietly take its place back.\n//\n// A licence covers up to LIMIT devices. A device is an anonymous id the app\n// makes up on first run (see `LicenseDevice` in\n// apps/weft/lib/services/billing/license_client.dart) — a salted hash, never\n// anything that names the person or the machine.\n\nconst LIMIT = 5;\nconst STALE_DAYS = 180;\nconst DAY = 24 * 60 * 60 * 1000;\n\n// Keys sold before the limit existed: every device that checks in before\n// GRANDFATHER_UNTIL is let in, even past the limit, so nobody who already\n// uses more than five loses one. After that only new devices are held to it.\nconst GRANDFATHER_BEFORE = Date.parse('2026-12-01T21:00:00Z');\nconst GRANDFATHER_UNTIL = Date.parse('2027-03-01T00:00:00Z');\n\nconst MANAGE_URL = 'https://n8n.aachen.dev/webhook/braid/manage';\nconst ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\n\nfunction randomToken(n) {\n  let bytes = null;\n  try {\n    bytes = globalThis.crypto.getRandomValues(new Uint8Array(n));\n  } catch (e) {\n    bytes = null;\n  }\n  let out = '';\n  for (let i = 0; i < n; i++) {\n    const v = bytes ? bytes[i] : Math.floor(Math.random() * 256);\n    out += ALPHABET[v % ALPHABET.length];\n  }\n  return out;\n}\n\nfunction manageLink(token) {\n  return `${MANAGE_URL}?t=${encodeURIComponent(token)}`;\n}\n\nfunction isActive(licence) {\n  return !!(licence && licence.license_key) &&\n    (licence.active === true || licence.active === 'true');\n}\n\nfunction time(value) {\n  const t = Date.parse(String(value || ''));\n  return Number.isNaN(t) ? 0 : t;\n}\n\nfunction grandfathered(licence, now) {\n  return time(licence.createdAt) > 0 &&\n    time(licence.createdAt) < GRANDFATHER_BEFORE &&\n    now < GRANDFATHER_UNTIL;\n}\n\nfunction removed(row) {\n  return row.removed === true || row.removed === 'true';\n}\n\n// The rows that still mean something: on this licence, and seen in the last\n// half year.\nfunction recentRows(licence, rows, now) {\n  const since = now - STALE_DAYS * DAY;\n  return rows.filter((r) => r && r.id && r.license_key === licence.license_key &&\n    time(r.last_seen) >= since);\n}\n\n// The devices that count against the limit.\nfunction liveDevices(licence, rows, now) {\n  return recentRows(licence, rows, now).filter((r) => !removed(r));\n}\n\nfunction deviceView(row, current) {\n  return {\n    id: row.id,\n    name: row.name || '',\n    platform: row.platform || '',\n    first_seen: row.first_seen,\n    last_seen: row.last_seen,\n    current: !!current && row.device === current,\n  };\n}\n\nconst PLATFORMS = ['android', 'ios', 'macos', 'windows', 'linux', 'web'];\n\nfunction json(status, body) {\n  return { status, type: 'application/json', body: JSON.stringify(body) };\n}\n\n// --- the app's API ---------------------------------------------------------\n\nfunction api(req, licence, rows, now) {\n  const out = { save: null };\n  if (req.limited) return { ...out, respond: json(429, { status: 'rate_limited' }) };\n  if (req.op === 'validate' && !req.device) {\n    // What the app sent before devices were counted, and what versions from\n    // then still send: the key alone. They keep working.\n    return { ...out, respond: json(200, { valid: isActive(licence) }) };\n  }\n  if (!isActive(licence)) {\n    return { ...out, respond: json(200, { valid: false, status: 'invalid' }) };\n  }\n  const live = liveDevices(licence, rows, now);\n  const stamp = new Date(now).toISOString();\n\n  if (req.op === 'validate' || req.op === 'activate') {\n    if (!/^[0-9a-f]{64}$/.test(req.device)) {\n      return { ...out, respond: json(400, { status: 'bad_request' }) };\n    }\n    const platform = PLATFORMS.includes(req.platform) ? req.platform : '';\n    const known = recentRows(licence, rows, now).find((r) => r.device === req.device);\n    // The app's regular check, as opposed to someone typing the key in. The\n    // action names are WSL Manager's, whose licence service works the same.\n    const check = req.action === 'revalidate' ||\n      (req.op === 'validate' && req.action !== 'activate');\n    if (known && removed(known) && check) {\n      // Removed by the owner. Only typing the key in again brings it back.\n      return { ...out, respond: json(200, { valid: false, status: 'removed', limit: LIMIT }) };\n    }\n    const mine = known && !removed(known) ? known : null;\n    if (mine) {\n      return {\n        ...out,\n        save: { ...mine, platform: platform || mine.platform, last_seen: stamp },\n        respond: json(200, { valid: true, status: 'active', devices: live.length, limit: LIMIT }),\n      };\n    }\n    const over = live.length >= LIMIT;\n    if (over && !grandfathered(licence, now)) {\n      return {\n        ...out,\n        respond: json(200, {\n          valid: false, status: 'limit', devices: live.length, limit: LIMIT,\n          manage: MANAGE_URL,\n        }),\n      };\n    }\n    return {\n      ...out,\n      save: {\n        ...(known || {}),\n        license_key: licence.license_key,\n        device: req.device,\n        platform,\n        name: req.name || (known && known.name) || '',\n        first_seen: stamp,\n        last_seen: stamp,\n        grandfathered: over,\n        removed: false,\n      },\n      respond: json(200, {\n        valid: true, status: 'active', devices: live.length + 1, limit: LIMIT,\n      }),\n    };\n  }\n\n  if (req.op === 'devices') {\n    const target = live.find((r) => r.id === req.id);\n    let shown = live;\n    if (req.action === 'remove' && target) {\n      out.save = { ...target, removed: true };\n      shown = live.filter((r) => r !== target);\n    } else if (req.action === 'rename' && target && req.name) {\n      out.save = { ...target, name: req.name };\n      shown = live.map((r) => (r === target ? out.save : r));\n    }\n    return {\n      ...out,\n      respond: json(200, {\n        valid: true,\n        status: 'active',\n        limit: LIMIT,\n        devices: shown.map((r) => deviceView(r, req.device)),\n      }),\n    };\n  }\n  return { ...out, respond: json(404, { status: 'not_found' }) };\n}\n\n// --- the management page -------------------------------------------------\n\nfunction esc(s) {\n  return String(s).replace(/[&<>\"']/g, (c) => ({\n    '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;',\n  }[c]));\n}\n\nconst PLATFORM_NAMES = {\n  android: 'Android', ios: 'iPhone or iPad', macos: 'Mac', windows: 'Windows',\n  linux: 'Linux', web: 'Web',\n};\n\nfunction page(title, body) {\n  return `<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"robots\" content=\"noindex\">\n<title>${esc(title)}</title>\n<style>\n  body{margin:0;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827}\n  main{max-width:560px;margin:32px auto;padding:28px 24px;background:#fff;border:1px solid #e5e7eb;border-radius:16px}\n  h1{margin:0 0 12px;font-size:24px;font-weight:600}\n  p{font-size:15px;line-height:1.6;color:#4b5563}\n  ul{list-style:none;padding:0;margin:20px 0}\n  li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e5e7eb}\n  li div{flex:1;min-width:0}\n  small{color:#6b7280}\n  button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #d1d5db;background:#fff;cursor:pointer}\n  button.primary{background:#4f46e5;border-color:#4f46e5;color:#fff}\n  input{font:inherit;width:100%;box-sizing:border-box;padding:10px 12px;margin:8px 0 12px;border:1px solid #d1d5db;border-radius:8px}\n  .note{padding:10px 14px;border-radius:8px;background:#eef2ff;color:#3730a3}\n  @media (prefers-color-scheme:dark){\n    body{background:#111827;color:#f9fafb} main{background:#1f2937;border-color:#374151}\n    p,small{color:#d1d5db} li{border-color:#374151} button{background:#374151;color:#f9fafb;border-color:#4b5563}\n    input{background:#111827;color:#f9fafb;border-color:#4b5563} .note{background:#312e81;color:#e0e7ff}\n  }\n</style>\n</head>\n<body><main>\n<p style=\"margin:0 0 16px;font-weight:600;color:#6b7280\">Sennit</p>\n${body}\n</main></body>\n</html>`;\n}\n\nfunction htmlResponse(status, title, body) {\n  return { status, type: 'text/html; charset=utf-8', body: page(title, body) };\n}\n\nfunction askForEmail(note) {\n  return htmlResponse(200, 'Manage your Sennit Pro devices', `\n<h1>Manage your devices</h1>\n${note ? `<p class=\"note\">${esc(note)}</p>` : ''}\n<p>Enter the email address you bought Sennit Pro with. We send a link to that address that lets you see and remove the devices your licence is used on.</p>\n<form method=\"post\">\n  <label for=\"email\">Email address</label>\n  <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"email\" required>\n  <button class=\"primary\" type=\"submit\">Send me a link</button>\n</form>`);\n}\n\nfunction deviceList(licence, live, token, note, now) {\n  const items = live\n    .slice()\n    .sort((a, b) => time(b.last_seen) - time(a.last_seen))\n    .map((r) => {\n      const days = Math.floor((now - time(r.last_seen)) / DAY);\n      const seen = days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;\n      const label = r.name || PLATFORM_NAMES[r.platform] || 'A device';\n      const kind = PLATFORM_NAMES[r.platform] || '';\n      return `<li><div><strong>${esc(label)}</strong><br><small>${esc(kind ? `${kind} · ` : '')}last seen ${esc(seen)}</small></div>\n<form method=\"post\"><input type=\"hidden\" name=\"t\" value=\"${esc(token)}\"><input type=\"hidden\" name=\"action\" value=\"remove\"><input type=\"hidden\" name=\"id\" value=\"${esc(r.id)}\"><button type=\"submit\">Remove</button></form></li>`;\n    })\n    .join('\\n');\n  const key = String(licence.license_key || '').toUpperCase();\n  return htmlResponse(200, 'Your Sennit Pro devices', `\n<h1>Your devices</h1>\n${note ? `<p class=\"note\">${esc(note)}</p>` : ''}\n<p>Licence ${esc(key.slice(0, 11))}… is in use on <strong>${live.length} of ${LIMIT}</strong> devices.</p>\n${live.length ? `<ul>${items}</ul>` : '<p>No device uses it right now.</p>'}\n<p><small>Removing a device frees its place, and Sennit there asks for the key again. Devices not seen for ${STALE_DAYS} days are freed on their own.</small></p>`);\n}\n\nfunction manage(req, licence, emailLicences, rows, now) {\n  const out = { save: null, mail: [] };\n  if (req.limited) {\n    return { ...out, respond: htmlResponse(429, 'Too many requests', '<h1>Too many requests</h1><p>Please try again in an hour.</p>') };\n  }\n  // A management link: the token is the only thing that opens the list.\n  if (req.token) {\n    if (!isActive(licence) || licence.manage_token !== req.token) {\n      return { ...out, respond: askForEmail('That link does not work any more. Ask for a new one below.') };\n    }\n    const live = liveDevices(licence, rows, now);\n    const target = live.find((r) => r.id === req.id);\n    if (req.action === 'remove' && target) {\n      out.save = { ...target, removed: true };\n      const left = live.filter((r) => r !== target);\n      const name = target.name || PLATFORM_NAMES[target.platform] || 'The device';\n      return { ...out, respond: deviceList(licence, left, req.token, `${name} was removed.`, now) };\n    }\n    return { ...out, respond: deviceList(licence, live, req.token, '', now) };\n  }\n  if (req.email) {\n    // The same answer whether or not the address bought anything, so the\n    // page does not tell strangers who the customers are.\n    for (const l of emailLicences) {\n      if (!isActive(l) || !l.id || String(l.email || '').trim().toLowerCase() !== req.email) continue;\n      const token = l.manage_token || randomToken(32);\n      out.mail.push({ id: l.id, to: String(l.email).trim(), manage_token: token, ...manageEmail(l, token) });\n    }\n    return {\n      ...out,\n      respond: htmlResponse(200, 'Check your email', `\n<h1>Check your email</h1>\n<p>If a Sennit Pro licence was bought with that address, a link to manage its devices is on its way. It can take a few minutes; look in the spam folder too.</p>`),\n    };\n  }\n  return { ...out, respond: askForEmail('') };\n}\n\nfunction manageEmail(licence, token) {\n  const link = manageLink(token);\n  const key = String(licence.license_key || '').toUpperCase().slice(0, 11);\n  return {\n    subject: 'Manage your Sennit Pro devices',\n    text: [\n      `Here is the link to the devices your Sennit Pro licence (${key}…) is used on:`,\n      '',\n      link,\n      '',\n      'Anyone with this link can remove devices from your licence, so keep it to yourself.',\n      'You did not ask for it? Then nothing changes; you can ignore this email.',\n    ].join('\\n'),\n    html: `<!doctype html><html lang=\"en\"><body style=\"margin:0;padding:32px 16px;background:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;\">\n<div style=\"max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:28px 32px;\">\n<p style=\"margin:0 0 16px 0;font-size:18px;font-weight:600;\">Sennit</p>\n<p style=\"font-size:16px;line-height:1.6;color:#4b5563;\">Here is the link to the devices your Sennit Pro licence (${esc(key)}…) is used on:</p>\n<p style=\"margin:20px 0;\"><a href=\"${esc(link)}\" style=\"display:inline-block;padding:12px 20px;border-radius:10px;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:600;\">Manage your devices</a></p>\n<p style=\"font-size:13px;line-height:1.6;color:#6b7280;\">Anyone with this link can remove devices from your licence, so keep it to yourself. You did not ask for it? Then nothing changes; you can ignore this email.</p>\n</div></body></html>`,\n  };\n}\n\nfunction decide(req, licence, emailLicences, rows, now) {\n  const result = req.op === 'manage'\n    ? manage(req, licence || {}, emailLicences || [], rows || [], now)\n    : { mail: [], ...api(req, licence || {}, rows || [], now) };\n  return {\n    ...result,\n    // Every request on a known licence also forgets its stale devices.\n    forgetKey: (licence && licence.license_key) || '-',\n    forgetBefore: new Date(now - STALE_DAYS * DAY).toISOString(),\n  };\n}\n\n// --- n8n Code node entry point -------------------------------------------\n// Present only inside n8n; under `node` this falls through to the export.\nif (typeof $input !== 'undefined') {\n  const rows = (nodeName) => $(nodeName).all().map((i) => i.json).filter((r) => r && r.id);\n  const req = $('Read request').first().json;\n  const licence = rows('Find licence')[0] || {};\n  return [{ json: decide(req, licence, rows('Find by email'), rows('Find devices'), Date.now()) }];\n}\n\nmodule.exports = { decide, LIMIT, STALE_DAYS, GRANDFATHER_BEFORE, GRANDFATHER_UNTIL, MANAGE_URL, manageLink };\n"
+      },
+      "id": "a9c84b1f-36cd-5660-8822-7ca8efa4e544",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "m1",
+              "leftValue": "={{ $json.mail.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
         "options": {}
       },
-      "id": "f265a2d8-52c2-5e54-87ba-c1a9890b3fef",
-      "name": "Respond verdict",
+      "id": "8c4a9171-e69a-59ba-b562-613fe6578b2d",
+      "name": "Mail links?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1360,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $('Decide').first().json.mail.map((m) => ({ json: m }));"
+      },
+      "id": "1f0009a7-5f86-5e4e-a7a1-ce0b11d83115",
+      "name": "Links to mail",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1580,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "KtezufTapmW8EZuS",
+          "mode": "list",
+          "cachedResultName": "braid-licenses"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "manage_token": "={{ $json.manage_token }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "manage_token",
+              "displayName": "manage_token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "a2977f6a-8b5f-521b-920d-0172a02ecd66",
+      "name": "Keep manage token",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1800,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "Eric from Sennit <eric@bostrot.com>",
+        "toEmail": "={{ $('Links to mail').item.json.to }}",
+        "subject": "={{ $('Links to mail').item.json.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $('Links to mail').item.json.text }}",
+        "html": "={{ $('Links to mail').item.json.html }}",
+        "options": {
+          "appendAttribution": false,
+          "replyTo": "license@bostrot.com"
+        }
+      },
+      "id": "b99b1b07-f10e-5950-b342-86f5f17ae849",
+      "name": "Send manage link",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2020,
+        800
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "6Al7qoq3cTMXlrHX",
+          "name": "Protonmail Bostrot"
+        }
+      },
+      "webhookId": "5a09b677-ba75-5f20-9c60-9c854dd17f71"
+    },
+    {
+      "parameters": {
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "value": "MeByGUy8tS9VEVf8",
+          "mode": "list",
+          "cachedResultName": "braid-activations"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "license_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.forgetKey }}"
+            },
+            {
+              "keyName": "last_seen",
+              "condition": "lt",
+              "keyValue": "={{ $('Decide').first().json.forgetBefore }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1c616d64-3ebd-5aaa-9f0a-e572ad434000",
+      "name": "Forget stale devices",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        920
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d1",
+              "leftValue": "={{ !!$('Decide').first().json.save }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "673b856c-8665-508b-9539-f488572acc98",
+      "name": "Save device?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2460,
+        920
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "MeByGUy8tS9VEVf8",
+          "mode": "list",
+          "cachedResultName": "braid-activations"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "license_key",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.save.license_key }}"
+            },
+            {
+              "keyName": "device",
+              "condition": "eq",
+              "keyValue": "={{ $('Decide').first().json.save.device }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "license_key": "={{ $('Decide').first().json.save.license_key }}",
+            "device": "={{ $('Decide').first().json.save.device }}",
+            "platform": "={{ $('Decide').first().json.save.platform }}",
+            "name": "={{ $('Decide').first().json.save.name }}",
+            "first_seen": "={{ $('Decide').first().json.save.first_seen }}",
+            "last_seen": "={{ $('Decide').first().json.save.last_seen }}",
+            "grandfathered": "={{ $('Decide').first().json.save.grandfathered }}",
+            "removed": "={{ $('Decide').first().json.save.removed }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "license_key",
+              "displayName": "license_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "device",
+              "displayName": "device",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_seen",
+              "displayName": "first_seen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_seen",
+              "displayName": "last_seen",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "grandfathered",
+              "displayName": "grandfathered",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "removed",
+              "displayName": "removed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "82cffbf3-df4c-5373-b2e8-09b3213ee73b",
+      "name": "Save device",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2680,
+        840
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Decide').first().json.respond.body }}",
+        "options": {
+          "responseCode": "={{ $('Decide').first().json.respond.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "content-type",
+                "value": "={{ $('Decide').first().json.respond.type }}"
+              },
+              {
+                "name": "cache-control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "cce7efcc-de02-56f7-af5b-779d4ff67603",
+      "name": "Respond",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.5,
       "position": [
-        -1160,
-        360
+        2900,
+        920
       ],
-      "notes": "To revoke a licence after a refund, untick `active` on its row in the braid-licenses table."
+      "executeOnce": true
     }
   ],
   "connections": {
@@ -448,17 +971,6 @@
         [
           {
             "node": "Paid Sennit sale",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Paid Sennit sale": {
-      "main": [
-        [
-          {
-            "node": "Existing licence",
             "type": "main",
             "index": 0
           }
@@ -520,7 +1032,73 @@
         ]
       ]
     },
+    "Paid Sennit sale": {
+      "main": [
+        [
+          {
+            "node": "Existing licence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Validate licence": {
+      "main": [
+        [
+          {
+            "node": "Read request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activate licence": {
+      "main": [
+        [
+          {
+            "node": "Read request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Licence devices": {
+      "main": [
+        [
+          {
+            "node": "Read request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Device page": {
+      "main": [
+        [
+          {
+            "node": "Read request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Device page form": {
+      "main": [
+        [
+          {
+            "node": "Read request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read request": {
       "main": [
         [
           {
@@ -535,7 +1113,131 @@
       "main": [
         [
           {
-            "node": "Respond verdict",
+            "node": "Find by email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find by email": {
+      "main": [
+        [
+          {
+            "node": "Find devices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find devices": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Mail links?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mail links?": {
+      "main": [
+        [
+          {
+            "node": "Links to mail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forget stale devices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Links to mail": {
+      "main": [
+        [
+          {
+            "node": "Keep manage token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep manage token": {
+      "main": [
+        [
+          {
+            "node": "Send manage link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send manage link": {
+      "main": [
+        [
+          {
+            "node": "Forget stale devices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Forget stale devices": {
+      "main": [
+        [
+          {
+            "node": "Save device?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save device?": {
+      "main": [
+        [
+          {
+            "node": "Save device",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save device": {
+      "main": [
+        [
+          {
+            "node": "Respond",
             "type": "main",
             "index": 0
           }
