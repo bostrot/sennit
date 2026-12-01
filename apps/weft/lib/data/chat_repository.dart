@@ -69,6 +69,19 @@ abstract class ChatRepository {
   /// when the repository does.
   String? avatarUrlFor(String userId, {String? roomId}) => null;
 
+  /// Everyone in a group conversation, every leg of a merged one included,
+  /// the bridge bots left out, in [ChatMember.compare] order.
+  ///
+  /// Asks the server for the full list where only part of it has synced —
+  /// rooms sync with lazy-loaded members, so what is in memory is the people
+  /// who spoke recently, not the group — and keeps the answer for the rest of
+  /// the run. [refresh] asks again regardless. Empty for a repository that
+  /// cannot say.
+  Future<List<ChatMember>> membersOf(
+    String chatId, {
+    bool refresh = false,
+  }) async => const [];
+
   /// Merge / unmerge / dismiss, routed through the repository rather than the
   /// graph directly so the decision is persisted and the inbox rebuilt in one
   /// step. Mutating [identityGraph] behind the repository's back would leave

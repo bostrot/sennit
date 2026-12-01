@@ -19,6 +19,7 @@ import '../merge/merge_screen.dart';
 import 'avatar_viewer.dart';
 import 'block_flow.dart';
 import 'chat_sound_tile.dart';
+import 'group_members.dart';
 import 'nickname_dialog.dart';
 import 'native_app_link.dart';
 import 'person_memory_screen.dart';
@@ -109,8 +110,14 @@ class ContactProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-            _SectionHeader(l10n.contactOnTheseNetworks),
-            for (final handle in handles) _HandleTile(handle: handle),
+            // A group is the people in it; a person is where they can be
+            // reached.
+            if (chat.isGroup)
+              GroupMembersSection(chat: chat)
+            else ...[
+              _SectionHeader(l10n.contactOnTheseNetworks),
+              for (final handle in handles) _HandleTile(handle: handle),
+            ],
             ListTile(
               leading: const Icon(Icons.merge_rounded),
               title: Text(l10n.contactManageMerges),

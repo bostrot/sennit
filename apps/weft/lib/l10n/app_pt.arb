@@ -2233,5 +2233,22 @@
   "unblockNetworkLeft": "Continua bloqueado no {network}. Desbloqueie no app do {network}.",
   "unblockFailed": "Não foi possível desbloquear. Verifique sua conexão e tente de novo.",
   "contactGroupPrivacySubtitle": "Bloquear, denunciar",
-  "contactBlockSubtitle": "Sem mensagens nem convites dessa pessoa em nenhuma rede"
+  "contactBlockSubtitle": "Sem mensagens nem convites dessa pessoa em nenhuma rede",
+  "groupMembersHeading": "Membros",
+  "groupMembersTitle": "Membros ({count})",
+  "groupMembersSeeAll": "{count, plural, =1{Ver 1 membro} other{Ver os {count} membros}}",
+  "groupMembersLoading": "Carregando membros…",
+  "groupMembersFailed": "Não foi possível carregar os membros",
+  "groupMembersSearchHint": "Buscar membros",
+  "groupMembersNoMatch": "Nenhum membro corresponde a “{query}”",
+  "groupMemberYou": "{name} (você)",
+  "groupMemberAdmin": "Admin",
+  "groupMemberInvited": "Convidado",
+  "groupMemberProfile": "Ver perfil",
+  "groupMemberMessage": "Enviar mensagem para {name}",
+  "groupMemberMessageFailed": "Não foi possível iniciar uma conversa com {name}.",
+  "groupMemberMerge": "Mesclar com um contato",
+  "groupMemberMergeWith": "Mesclar {name} com…",
+  "groupMemberMerged": "{name} mesclado com {other}.",
+  "chatGroupSubtitle": "{network} · {count, plural, =1{1 membro} other{{count} membros}}"
 }
