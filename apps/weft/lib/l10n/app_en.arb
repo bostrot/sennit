@@ -5547,6 +5547,22 @@
       }
     }
   },
+  "communityServerNote": "{server} is a free community server, with no guarantees.",
+  "@communityServerNote": {
+    "description": "One line under the server field on the sign-in screen, and in the 'What is a Matrix server?' sheet, while {server} is our free community server. It is run as a courtesy, separate from the app, with no uptime or data guarantees; a link to its terms sits beside it. 'community server' is a free server open to everyone. Keep it short.",
+    "maxLength": 90,
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "matrix.aachen.dev"
+      }
+    }
+  },
+  "communityServerTerms": "Terms",
+  "@communityServerTerms": {
+    "description": "Small link beside communityServerNote that opens the terms of use of the community server in the browser. Keep under ~20 chars.",
+    "maxLength": 24
+  },
   "matrixInfoUseServer": "Use {server}",
   "@matrixInfoUseServer": {
     "description": "Button in the Matrix explainer that fills the sign-in server field with our public server. {server} is a server address.",

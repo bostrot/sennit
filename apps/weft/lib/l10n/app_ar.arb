@@ -964,6 +964,8 @@
   "matrixInfoBody": "Matrix شبكة محادثة مفتوحة ولا مركزية. لا تديرها شركة واحدة: خوادم مستقلة تتواصل فيما بينها، كما يفعل مزودو البريد الإلكتروني. يعيش حسابك على أحدها، خادمك المنزلي، ومنه تصل إلى الناس على أي خادم آخر.",
   "matrixInfoPublicTitle": "استخدم خادمنا العام",
   "matrixInfoPublicBody": "{server} هو الخادم العام الذي نشغّله لـ Sennit. إنه أسرع طريقة للبدء.",
+  "communityServerNote": "{server} خادم مجتمعي مجاني بلا أي ضمانات.",
+  "communityServerTerms": "الشروط",
   "matrixInfoUseServer": "استخدام {server}",
   "matrixInfoSelfHostTitle": "استضف خادمك",
   "matrixInfoSelfHostBody": "تشغيل خادمك المنزلي يبقي حسابك وبياناتك تحت سيطرتك. أماكن جيدة للبدء:",

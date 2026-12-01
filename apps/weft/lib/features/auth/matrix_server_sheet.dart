@@ -16,6 +16,58 @@ abstract final class MatrixServerLinks {
     'https://github.com/spantaleev/matrix-docker-ansible-deploy',
   );
   static final bridges = Uri.parse('https://matrix.org/ecosystem/bridges/');
+
+  /// The terms for [kDefaultHomeserver]: free, without guarantees, and not
+  /// part of any purchase.
+  static final communityTerms = Uri.parse(
+    'https://erictrenkel.com/apps/sennit/terms.html#community-server',
+  );
+}
+
+Future<void> _openLink(BuildContext context, Uri uri) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final failed = context.l10n.chatLinkNoHandler;
+  var opened = false;
+  try {
+    opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } on Exception {
+    opened = false;
+  }
+  if (!opened) messenger?.showSnackBar(SnackBar(content: Text(failed)));
+}
+
+/// One line under [kDefaultHomeserver] wherever it is offered: it is a free
+/// community server with no guarantees, and the link says the rest.
+///
+/// Signing up there is the moment someone could mistake it for part of what
+/// they bought, so the line sits on the form rather than only in the sheet.
+class CommunityServerNote extends StatelessWidget {
+  const CommunityServerNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            l10n.communityServerNote(kDefaultHomeserver),
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            textStyle: context.text.bodySmall,
+          ),
+          onPressed: () => _openLink(context, MatrixServerLinks.communityTerms),
+          child: Text(l10n.communityServerTerms),
+        ),
+      ],
+    );
+  }
 }
 
 /// "What is a Matrix server?" — the small way into [showMatrixServerSheet].
@@ -67,18 +119,6 @@ class MatrixServerSheet extends StatelessWidget {
 
   final VoidCallback? onUseDefault;
 
-  Future<void> _open(BuildContext context, Uri uri) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final failed = context.l10n.chatLinkNoHandler;
-    var opened = false;
-    try {
-      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } on Exception {
-      opened = false;
-    }
-    if (!opened) messenger?.showSnackBar(SnackBar(content: Text(failed)));
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -96,7 +136,7 @@ class MatrixServerSheet extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       leading: const Icon(Icons.open_in_new_rounded, size: 18),
       title: Text(label),
-      onTap: () => _open(context, uri),
+      onTap: () => _openLink(context, uri),
     );
 
     return SafeArea(
@@ -124,6 +164,8 @@ class MatrixServerSheet extends StatelessWidget {
             Text(l10n.matrixInfoPublicTitle, style: heading),
             const SizedBox(height: WeftSpace.xs),
             Text(l10n.matrixInfoPublicBody(kDefaultHomeserver), style: body),
+            const SizedBox(height: WeftSpace.xs),
+            const CommunityServerNote(),
             if (onUseDefault case final use?) ...[
               const SizedBox(height: WeftSpace.md),
               FilledButton.tonal(
