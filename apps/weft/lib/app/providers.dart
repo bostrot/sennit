@@ -370,20 +370,22 @@ final sendReadReceiptsProvider = Provider<bool>((ref) {
 
 /// Whether Return sends the message, or breaks the line.
 ///
-/// Off by default. Sennit's composer grows to five lines and people write
-/// paragraphs in it; a Return that sends turns every attempt at a second line
-/// into a message nobody meant to send, and there is no unsending it on a
-/// network the message has already left.
+/// On by default, as in every desktop messenger: Return sends and Shift+Return
+/// breaks the line. Someone who writes paragraphs can turn it off, and then
+/// Return breaks the line and ⌘/Ctrl+Return sends.
 final sendOnEnterProvider = Provider<bool>((ref) {
   ref.watch(settingsRevisionProvider);
   try {
-    return ref.read(storesProvider).settings.getBool(WeftSettings.sendOnEnter);
+    return ref
+        .read(storesProvider)
+        .settings
+        .getBool(WeftSettings.sendOnEnter, fallback: true);
   } on Object {
     // `Object`, not `StateError`: reading a provider that threw during its own
     // creation rethrows a `ProviderException` wrapping the cause, so catching
     // the cause catches nothing — and the composer's setting took the whole
     // chat view down with it before the stores had finished bootstrapping.
-    return false;
+    return true;
   }
 });
 
@@ -466,6 +468,10 @@ class NetworkFilterNotifier extends Notifier<Set<InboxNetwork>> {
   }
 
   void clear() => state = const {};
+
+  /// Shows [network] alone, whatever was picked before — the ⌘1…9 keys, which
+  /// go *to* a rail entry rather than toggling it.
+  void only(InboxNetwork network) => state = {network};
 }
 
 final networkFilterProvider =

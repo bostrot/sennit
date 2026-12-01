@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import '../../app/localisation.dart';
 
+import '../../app/providers.dart';
 import '../../app/shortcuts.dart';
 
 /// Every keyboard binding Weft has, in one place.
@@ -24,12 +26,15 @@ Future<void> showShortcutsSheet(BuildContext context) {
   );
 }
 
-class _ShortcutsSheet extends StatelessWidget {
+class _ShortcutsSheet extends ConsumerWidget {
   const _ShortcutsSheet();
 
   @override
-  Widget build(BuildContext context) {
-    final bindings = weftKeyBindings(context.l10n);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bindings = weftKeyBindings(
+      context.l10n,
+      sendOnEnter: ref.watch(sendOnEnterProvider),
+    );
 
     return SafeArea(
       child: Padding(
@@ -59,6 +64,13 @@ class _ShortcutsSheet extends StatelessWidget {
                 itemBuilder: (_, i) => _BindingRow(binding: bindings[i]),
               ),
             ),
+            const SizedBox(height: WeftSpace.lg),
+            Text(
+              context.l10n.shortcutsMessageHint,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ),
@@ -73,7 +85,9 @@ class _BindingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keys = binding.activators.map(describeShortcut).toList();
+    final keys = binding.isRange
+        ? [describeShortcutRange(binding.activators)]
+        : binding.activators.map(describeShortcut).toList();
     final or = context.l10n.shortcutsOr;
 
     // One node, not one per key cap. "Next conversation, Alt + Arrow Down or

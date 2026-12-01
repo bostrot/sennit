@@ -803,11 +803,9 @@ class _ContactNamesToggle extends ConsumerWidget {
 ///
 /// What the Return key does in the composer.
 ///
-/// Off by default, which is the opposite of most messengers and deliberate:
-/// this composer grows to five lines and people write paragraphs in it, so a
-/// Return that sends turns every attempt at a second line into a message
-/// nobody meant to send — and there is no unsending one that has already left
-/// for another network.
+/// On by default, as in every desktop messenger. Off is for whoever writes
+/// paragraphs in this five-line composer and would rather a stray Return broke
+/// the line than sent half a message.
 class _SendOnEnterToggle extends ConsumerWidget {
   const _SendOnEnterToggle();
 
@@ -821,7 +819,7 @@ class _SendOnEnterToggle extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    final on = stores.settings.getBool(WeftSettings.sendOnEnter);
+    final on = ref.watch(sendOnEnterProvider);
     return SwitchListTile(
       secondary: const Icon(Icons.keyboard_return_rounded),
       title: Text(context.l10n.settingsSendOnEnterTitle),

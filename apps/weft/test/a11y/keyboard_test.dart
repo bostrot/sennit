@@ -11,9 +11,14 @@ import 'package:weft/app/shortcuts.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/chat/emoji_picker_sheet.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
+import 'package:weft/features/inbox/new_chat_sheet.dart';
 import 'package:weft/features/search/search_screen.dart';
+import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/settings/shortcuts_sheet.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_store/weft_store.dart';
 
 import '../support/recording_repository.dart';
 import '../support/semantics_probe.dart';
@@ -327,6 +332,16 @@ void main() {
   /// Every entry runs against *every* activator the binding carries: Weft
   /// binds two keys to four of its five commands, and a per-binding test that
   /// only pressed the first one would have left half the table unexercised.
+  // What the unread keys should land on, worked out before the key is pressed:
+  // opening a conversation reads it, so afterwards it is no longer unread.
+  String? expectedChat;
+  String? unreadAt(ProviderContainer container, {required bool last}) {
+    final unread = container
+        .read(visibleChatsProvider)
+        .where((chat) => chat.unreadCount > 0);
+    return (last ? unread.lastOrNull : unread.firstOrNull)?.id;
+  }
+
   final effects =
       <
         String,
@@ -350,6 +365,60 @@ void main() {
             container.read(selectedChatProvider),
             container.read(visibleChatsProvider).last.id,
           ),
+        ),
+        'Next unread conversation': (
+          arrange: (tester, container) async {
+            expectedChat = unreadAt(container, last: false);
+            expect(expectedChat, isNotNull, reason: 'the demo has unread');
+          },
+          expectFired: (tester, container) =>
+              expect(container.read(selectedChatProvider), expectedChat),
+        ),
+        'Previous unread conversation': (
+          arrange: (tester, container) async {
+            expectedChat = unreadAt(container, last: true);
+          },
+          expectFired: (tester, container) =>
+              expect(container.read(selectedChatProvider), expectedChat),
+        ),
+        // ⌘1 is "All": it clears whatever the rail was showing. The other
+        // eight are the group below.
+        'Show All or one network': (
+          arrange: (tester, container) async {
+            container
+                .read(networkFilterProvider.notifier)
+                .only(container.read(availableNetworksProvider).first);
+            await tester.pump();
+          },
+          expectFired: (tester, container) =>
+              expect(container.read(networkFilterProvider), isEmpty),
+        ),
+        'New chat': (
+          arrange: (tester, container) async {},
+          expectFired: (tester, container) =>
+              expect(find.byType(NewChatScreen), findsOneWidget),
+        ),
+        'Mark unread': (
+          arrange: (tester, container) async {
+            container.read(selectedChatProvider.notifier).select('merged:anna');
+            await tester.pumpAndSettle();
+          },
+          expectFired: (tester, container) =>
+              expect(repository.lastCallTo('markUnread')?.key, 'merged:anna'),
+        ),
+        'Mark all as read': (
+          arrange: (tester, container) async {},
+          expectFired: (tester, container) => expect(
+            container
+                .read(visibleChatsProvider)
+                .where((chat) => chat.unreadCount > 0),
+            isEmpty,
+          ),
+        ),
+        'Settings': (
+          arrange: (tester, container) async {},
+          expectFired: (tester, container) =>
+              expect(find.byType(SettingsScreen), findsOneWidget),
         ),
         'Search all conversations': (
           arrange: (tester, container) async {},
@@ -405,7 +474,7 @@ void main() {
     test('the expectations below cover every app-wide binding', () {
       final bound = weftKeyBindings(
         en,
-      ).where((b) => b.intent != null).map((b) => b.description).toSet();
+      ).where((b) => b.isAppWide).map((b) => b.description).toSet();
       // Both directions. A missing expectation is an untested command; a stale
       // one is an expectation about a key nobody can press any more.
       expect(effects.keys.toSet(), bound);
@@ -415,7 +484,13 @@ void main() {
       // One test per key rather than a loop inside one, so the second
       // combination is proved to do the thing rather than proved to find it
       // already done by the first — and so a failure names the key.
-      for (final activator in bindingFor(entry.key).activators) {
+      final binding = bindingFor(entry.key);
+      // A range is one command with nine keys that each pick something
+      // different; its first key is here and the rest have their own group.
+      for (final activator
+          in binding.isRange
+              ? binding.activators.take(1)
+              : binding.activators) {
         testWidgets('${entry.key} — ${describeShortcut(activator)}', (
           tester,
         ) async {
@@ -437,8 +512,12 @@ void main() {
       // inside the chat and fall through when they have nothing to do.
       for (final activator in weftShortcutMap().keys) {
         activator as SingleActivator;
+        // Shift+Esc is the one exception, and it keeps the rule's point: it
+        // types nothing, so no field can lose a character to it.
+        final typesNothing =
+            activator.trigger == LogicalKeyboardKey.escape && activator.shift;
         expect(
-          activator.control || activator.meta || activator.alt,
+          activator.control || activator.meta || activator.alt || typesNothing,
           isTrue,
           reason: '${activator.trigger.keyLabel} is bound with no modifier',
         );
@@ -719,6 +798,247 @@ void main() {
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Sennit composer');
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, 'draft');
+    });
+  });
+  group('the rail keys', () {
+    SingleActivator digit(int n) =>
+        bindingFor('Show All or one network').activators[n - 1];
+
+    testWidgets('Ctrl+2 shows the first network alone', (tester) async {
+      final container = await pumpApp(tester);
+      final first = container.read(availableNetworksProvider).first;
+
+      await pressActivator(tester, digit(2));
+      expect(container.read(networkFilterProvider), {first});
+
+      // Again is still that network — the key goes to an entry, it does not
+      // toggle it back to All the way a click on the rail does.
+      await pressActivator(tester, digit(2));
+      expect(container.read(networkFilterProvider), {first});
+    });
+
+    testWidgets('a key past the end of the rail does nothing', (tester) async {
+      final container = await pumpApp(tester);
+      final count = container.read(availableNetworksProvider).length;
+      expect(count, lessThan(8), reason: 'needs a rail shorter than nine');
+
+      await pressActivator(tester, digit(9));
+      expect(container.read(networkFilterProvider), isEmpty);
+    });
+
+    testWidgets('the sheet shows the nine keys as one span', (tester) async {
+      await pumpApp(tester);
+      await press(tester, 'Keyboard shortcuts');
+      expect(find.text('Ctrl + 1–9'), findsOneWidget);
+    });
+  });
+
+  group('in a browser', () {
+    test('no key a browser keeps for its tabs and windows is promised', () {
+      final keys = [
+        for (final binding in weftKeyBindings(en, inBrowser: true))
+          ...binding.activators,
+      ];
+      bool has(LogicalKeyboardKey key, {bool shift = false}) =>
+          keys.any((a) => a.trigger == key && a.control && a.shift == shift);
+      expect(has(LogicalKeyboardKey.keyN), isFalse, reason: 'new window');
+      expect(has(LogicalKeyboardKey.digit1), isFalse, reason: 'first tab');
+      expect(has(LogicalKeyboardKey.pageDown), isFalse, reason: 'next tab');
+      expect(
+        keys.any((a) => a.trigger == LogicalKeyboardKey.escape && a.shift),
+        isFalse,
+        reason: "Shift+Esc is Chrome's task manager",
+      );
+      // And the map is built from the same table, so it binds none of them.
+      expect(
+        weftShortcutMap(inBrowser: true).keys,
+        isNot(
+          contains(
+            const SingleActivator(LogicalKeyboardKey.keyN, control: true),
+          ),
+        ),
+      );
+    });
+
+    test('the cross-platform keys stay', () {
+      final described = {
+        for (final binding in weftKeyBindings(en, inBrowser: true))
+          binding.description,
+      };
+      expect(described, containsAll(['Next unread conversation', 'Settings']));
+    });
+  });
+
+  group('editing from the keyboard', () {
+    Future<void> pumpChat(WidgetTester tester) async {
+      await pumpApp(tester, home: const ChatView(chatId: 'merged:anna'));
+    }
+
+    TextEditingController composer(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!;
+
+    Future<void> focusComposer(WidgetTester tester) async {
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+    }
+
+    testWidgets('Up in an empty composer edits your last message', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await focusComposer(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel edit'), findsOneWidget);
+      final original = composer(tester).text;
+      expect(original, isNotEmpty, reason: 'the old words, ready to change');
+
+      // Enter saves, which is an edit and not a new message.
+      composer(tester).text = '$original!';
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(repository.lastCallTo('editMessage')?.body, '$original!');
+      expect(repository.lastCallTo('send'), isNull);
+    });
+
+    testWidgets('Escape abandons the edit', (tester) async {
+      await pumpChat(tester);
+      await focusComposer(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel edit'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel edit'), findsNothing);
+      expect(repository.lastCallTo('editMessage'), isNull);
+    });
+
+    testWidgets('Up in a draft moves the caret, not into an edit', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await focusComposer(tester);
+      await tester.enterText(find.byType(TextField), 'half a thought');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel edit'), findsNothing);
+      expect(composer(tester).text, 'half a thought');
+    });
+
+    testWidgets('Return breaks the line when the setting says so', (
+      tester,
+    ) async {
+      stores.settings.setBool(WeftSettings.sendOnEnter, value: false);
+      await pumpChat(tester);
+      await focusComposer(tester);
+      await tester.enterText(find.byType(TextField), 'first');
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(composer(tester).text, 'first\n');
+      expect(repository.lastCallTo('send'), isNull);
+
+      await pressActivator(
+        tester,
+        const SingleActivator(LogicalKeyboardKey.enter, control: true),
+      );
+      expect(repository.lastCallTo('send')?.body, 'first');
+    });
+
+    test('networks that cannot edit say so', () {
+      expect(ChatNetwork.sms.supportsEdits, isFalse);
+      expect(ChatNetwork.email.supportsEdits, isFalse);
+      expect(ChatNetwork.telegram.supportsEdits, isTrue);
+      expect(ChatNetwork.matrix.supportsEdits, isTrue);
+    });
+  });
+
+  group('the message keys', () {
+    Future<void> pumpChat(WidgetTester tester) async {
+      await pumpApp(tester, home: const ChatView(chatId: 'merged:anna'));
+    }
+
+    /// Puts the focus on the first of the reader's own bubbles, as Tab would.
+    Future<void> focusOwnBubble(WidgetTester tester) async {
+      final bubble = find
+          .byWidgetPredicate(
+            (w) => w is WeftFocusable && w.label.startsWith('You'),
+          )
+          .first;
+      final inside = find
+          .descendant(of: bubble, matching: find.byType(Container))
+          .first;
+      Focus.of(tester.element(inside)).requestFocus();
+      await tester.pump();
+    }
+
+    testWidgets('R replies to the focused message', (tester) async {
+      await pumpChat(tester);
+      await focusOwnBubble(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel reply'), findsOneWidget);
+      // And the caret is in the composer, where a reply is written — so the
+      // next R is a letter, not a second reply.
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Sennit composer');
+    });
+
+    testWidgets('E edits your own focused message', (tester) async {
+      await pumpChat(tester);
+      await focusOwnBubble(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel edit'), findsOneWidget);
+    });
+
+    testWidgets('Delete asks first, then deletes', (tester) async {
+      await pumpChat(tester);
+      await focusOwnBubble(tester);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this message?'), findsOneWidget);
+      expect(repository.lastCallTo('redact'), isNull);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Delete').last);
+      await tester.pumpAndSettle();
+      expect(repository.lastCallTo('redact'), isNotNull);
+    });
+
+    testWidgets('the reaction key opens the picker from the composer', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+
+      await press(tester, 'React to a message');
+      expect(find.byType(EmojiPicker), findsOneWidget);
+    });
+
+    testWidgets('Page Up scrolls the conversation from the composer', (
+      tester,
+    ) async {
+      await pumpChat(tester);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(timeline(tester).pixels, 0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+      await tester.pumpAndSettle();
+      final up = timeline(tester).pixels;
+      expect(up, greaterThan(0));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      await tester.pumpAndSettle();
+      expect(timeline(tester).pixels, lessThan(up));
     });
   });
 }

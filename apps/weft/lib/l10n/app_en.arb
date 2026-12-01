@@ -7257,6 +7257,56 @@
   "@shortcutCancelReply": {
     "description": "What Escape does in the composer: drops the quoted message or abandons the edit. Sentence case, no full stop. Keep under ~28 chars."
   },
+  "shortcutNextUnreadChat": "Next unread conversation",
+  "@shortcutNextUnreadChat": {
+    "description": "What a keyboard shortcut does: open the next conversation that has unread messages. Sentence case, no full stop. Keep under ~30 chars."
+  },
+  "shortcutPreviousUnreadChat": "Previous unread conversation",
+  "@shortcutPreviousUnreadChat": {
+    "description": "What a keyboard shortcut does: open the previous conversation that has unread messages. Sentence case, no full stop. Keep under ~30 chars."
+  },
+  "shortcutShowNetwork": "Show All or one network",
+  "@shortcutShowNetwork": {
+    "description": "What Cmd/Ctrl+1…9 do: 1 shows All, 2–9 show one network from the sidebar. 'All' is the sidebar's own entry. Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutEditLastMessage": "Edit your last message",
+  "@shortcutEditLastMessage": {
+    "description": "What the Up arrow does in an empty composer: start editing your own newest message. Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutReplyToMessage": "Reply to the message",
+  "@shortcutReplyToMessage": {
+    "description": "What R does on a focused or hovered message in the shortcuts sheet. Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutEditMessage": "Edit your message",
+  "@shortcutEditMessage": {
+    "description": "What E does on your own focused or hovered message. Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutDeleteMessage": "Delete your message",
+  "@shortcutDeleteMessage": {
+    "description": "What Delete does on your own focused or hovered message (asks to confirm first). Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutReactToMessage": "React to a message",
+  "@shortcutReactToMessage": {
+    "description": "What Cmd/Ctrl+Shift+\\\\ does: open the reaction picker for the hovered message, or the newest one. Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutScrollConversation": "Scroll the conversation",
+  "@shortcutScrollConversation": {
+    "description": "What Page Up/Page Down do: scroll the open conversation by a screen. Sentence case, no full stop. Keep under ~28 chars."
+  },
+  "shortcutsMessageHint": "Message keys act on the message you hover or focus.",
+  "@shortcutsMessageHint": {
+    "description": "Footnote under the shortcuts list: the message keys (R, E, Delete…) act on the message under the mouse pointer or the one with keyboard focus. One short sentence."
+  },
+  "chatEditUnsupported": "{network} can’t edit sent messages",
+  "@chatEditUnsupported": {
+    "description": "Short notice when the user tries to edit a message from the keyboard on a network that cannot edit sent messages (SMS, email…). {network} is the network's name, e.g. 'SMS'. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "SMS"
+      }
+    }
+  },
   "shareSearchChats": "Search chats",
   "@shareSearchChats": {
     "description": "Accessible name and placeholder of the field that filters the conversation list in the share sheet. Keep under ~20 chars.",
