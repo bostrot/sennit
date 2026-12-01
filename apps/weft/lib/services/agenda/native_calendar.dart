@@ -54,6 +54,10 @@ abstract interface class NativeCalendar {
 
   /// Removes the event [id].
   Future<void> delete(String id);
+
+  /// Shows the event [id] in the system's own calendar UI, where it can be
+  /// edited — Sennit's views are read-only.
+  Future<void> open(String id);
 }
 
 /// What the user allowed. [writeOnly] exists on iOS 17 and later: events can
@@ -311,6 +315,9 @@ class PluginNativeCalendar implements NativeCalendar {
 
   @override
   Future<void> delete(String id) => _plugin.deleteEvent(instanceId: id);
+
+  @override
+  Future<void> open(String id) => _plugin.showEventModal(id);
 }
 
 /// The [NativeCalendar] of a platform without one: desktop and the web.
@@ -352,6 +359,10 @@ class UnsupportedNativeCalendar implements NativeCalendar {
 
   @override
   Future<void> delete(String id) =>
+      throw UnsupportedError('No device calendar on this platform');
+
+  @override
+  Future<void> open(String id) =>
       throw UnsupportedError('No device calendar on this platform');
 }
 

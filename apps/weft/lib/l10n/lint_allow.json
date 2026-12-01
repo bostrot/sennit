@@ -70,7 +70,8 @@
     "stickersCount": "Same word as messageKindSticker; the plural is the Spanish one too.",
     "verifyNoItIsNot": "'No' is the Spanish answer.",
     "blockReportReasonSpam": "'Spam' is standard Spanish (RAE lists 'espam', which nobody uses in apps).",
-    "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too."
+    "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too.",
+    "calendarAgenda": "“Agenda” is the ordinary Spanish word for a list of appointments."
   },
   "fr": {
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
@@ -110,7 +111,8 @@
     "snapshotRedactedRowTitle": "'Conversation' is French.",
     "stickersCount": "Same word as messageKindSticker; the plural is the French one too.",
     "blockReportReasonSpam": "'Spam' is what French apps and Matrix clients say; 'pourriel' reads as Québec-only.",
-    "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too."
+    "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too.",
+    "calendarAgenda": "« Agenda » is the ordinary French word for a list of appointments."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",

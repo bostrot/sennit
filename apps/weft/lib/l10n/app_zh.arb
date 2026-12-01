@@ -2313,5 +2313,15 @@
   "eventSheetStarts": "开始",
   "eventSheetEnds": "结束",
   "eventSheetCalendar": "日历",
-  "eventSheetOpenApp": "在日历应用中打开"
+  "eventSheetOpenApp": "在日历应用中打开",
+  "calendarTitle": "日历",
+  "calendarToday": "今天",
+  "calendarAgenda": "列表",
+  "calendarDay": "日",
+  "calendarNothing": "暂无安排",
+  "calendarAccessNeeded": "允许 Sennit 读取你的日历，即可在这里查看日程。",
+  "calendarFromChat": "来自聊天",
+  "calendarDaySemantics": "{date}，{count, plural, other{{count} 个日程}}",
+  "calendarPreviousMonth": "上个月",
+  "calendarNextMonth": "下个月"
 }
