@@ -25,6 +25,7 @@ void main() {
     SecretStore.llmApiKey: 'llm',
     SecretStore.calendarIcsUrl: 'https://calendar.example/private.ics',
     SecretStore.personMemory: '{"version":1,"notes":{}}',
+    SecretStore.sennitAiKey: 'sennit-ai',
   };
 
   setUp(() => secrets = _RecordingSecrets(values));
@@ -37,8 +38,8 @@ void main() {
     addTearDown(stores.dispose);
 
     expect(secrets.reads.toSet(), values.keys.toSet());
-    // Seven, not one. One means they went back to being read in a row, which
-    // is seven keychain round trips laid end to end in front of the first
+    // Eight, not one. One means they went back to being read in a row, which
+    // is eight keychain round trips laid end to end in front of the first
     // frame.
     expect(secrets.peakInFlight, values.length);
   });
@@ -61,6 +62,7 @@ void main() {
     expect(stores.llmApiKey, 'llm');
     expect(stores.calendarIcsUrl, 'https://calendar.example/private.ics');
     expect(stores.personMemory, '{"version":1,"notes":{}}');
+    expect(stores.sennitAiKey, 'sennit-ai');
   });
 
   test('a keychain with nothing in it opens the stores anyway', () async {
@@ -78,8 +80,8 @@ void main() {
 
   test('a keychain that refuses fails the bootstrap, once', () async {
     // The startup-error screen is driven by this future rejecting. Reading the
-    // seven together must not turn one refusal into six unhandled errors
-    // alongside it — `Future.wait` listens to all seven, so it does not.
+    // eight together must not turn one refusal into seven unhandled errors
+    // alongside it — `Future.wait` listens to all eight, so it does not.
     final failing = _RecordingSecrets(
       values,
       failOn: SecretStore.paperlessToken,

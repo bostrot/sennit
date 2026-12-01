@@ -49,6 +49,7 @@ import 'features/lock/screen_shield.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/notifications_screen.dart';
+import 'features/settings/sennit_ai_limit_notice.dart';
 import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/search/search_screen.dart';
@@ -873,7 +874,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
                     navigatorKey: _navigatorKey,
                     child: CallOverlay(
                       navigatorKey: _navigatorKey,
-                      child: child ?? const SizedBox.shrink(),
+                      child: SennitAiLimitNotice(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),

@@ -24,7 +24,11 @@ typedef ReplySuggester =
 /// too.
 String smartReplyModel(SettingsStore settings) {
   final endpoint = llmEndpointOf(settings);
-  if (isOnDeviceLlm(endpoint.baseUrl)) return endpoint.model;
+  // Neither the phone's model nor Sennit AI has a second model beside it:
+  // the chips use the one there is.
+  if (isOnDeviceLlm(endpoint.baseUrl) || sennitAiSelected(settings)) {
+    return endpoint.model;
+  }
   final own = (settings.getString(WeftSettings.llmSuggestionModel) ?? '')
       .trim();
   return own.isNotEmpty ? own : endpoint.model;

@@ -63,6 +63,8 @@ abstract final class SyncPolicy {
     'search.local_model',
     'ai.on_device_model',
     'ai.on_device_mobile_data',
+    // Sennit AI is paid for by this device's store account.
+    'ai.sennit_ai',
     // The OS gives each install one permission prompt, and each device
     // registers its own pusher.
     'notify.permission_asked',

@@ -15,6 +15,7 @@ import 'package:weft_matrix/weft_matrix.dart'
     show DetectedBridge, DeviceManager, KeyBackup;
 import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 
+import 'package:weft/app/billing_providers.dart' show sennitAiEnabledProvider;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
@@ -312,6 +313,10 @@ Future<void> pumpWeft(
   /// Overridden even when false: the real provider waits on the session
   /// bootstrap, and a scene has no session to boot.
   bool catchingUp = false,
+
+  /// Whether the build offers Sennit AI. Null leaves the real provider, off
+  /// unless the build names a gateway.
+  bool? sennitAi,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size;
@@ -352,6 +357,8 @@ Future<void> pumpWeft(
         if (deviceManager != null)
           deviceManagerProvider.overrideWithValue(deviceManager),
         if (keyBackup != null) keyBackupProvider.overrideWithValue(keyBackup),
+        if (sennitAi != null)
+          sennitAiEnabledProvider.overrideWithValue(sennitAi),
         if (backupService != null)
           backupServiceProvider.overrideWithValue(backupService),
         // What the homeserver appears to run. Without this the bridges screen

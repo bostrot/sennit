@@ -32,11 +32,11 @@ enum SennitEdition {
   );
 }
 
-/// What Sennit Pro unlocks.
+/// What Sennit Pro and Sennit AI unlock.
 ///
-/// One purchase unlocks all of them; the split exists so every gate names what
-/// it guards, and so a later plan (a hosted AI endpoint, say) can unlock a
-/// different set without touching the gates themselves.
+/// The Pro purchase unlocks every one but [hostedAi]; a live Sennit AI
+/// subscription unlocks all of them. The split exists so every gate names
+/// what it guards.
 enum ProFeature {
   /// Anything that sends a conversation to the user's LLM endpoint:
   /// auto-replies, reply suggestions on notifications, quick messages, the
@@ -55,12 +55,19 @@ enum ProFeature {
 
   /// Home Assistant, paperless-ngx and the shared calendar.
   integrations,
+
+  /// Sennit AI, the model Sennit runs in Germany. Pro never unlocks it: Pro
+  /// is the app, bought once, and every request here costs a server.
+  hostedAi;
+
+  /// Whether the one-time Pro purchase unlocks this.
+  bool get inPro => this != hostedAi;
 }
 
 /// How a product is sold.
 enum ProProductKind { lifetime, subscription }
 
-/// The store products Sennit Pro is sold as.
+/// The store products Sennit Pro and Sennit AI are sold as.
 ///
 /// The ids must match what is set up in Play Console and App Store Connect —
 /// the same id on both, which is what lets one table serve both stores.
@@ -68,19 +75,31 @@ enum ProProductKind { lifetime, subscription }
 class ProProduct {
   const ProProduct._(this.id, this.kind);
 
-  /// A one-time purchase (non-consumable on both stores).
+  /// Sennit Pro: a one-time purchase (non-consumable on both stores) for the
+  /// app's features, forever. It brings no model.
   static const lifetime = ProProduct._(
     'braid_pro_lifetime',
     ProProductKind.lifetime,
   );
 
-  /// A monthly auto-renewing subscription.
-  static const monthly = ProProduct._(
-    'braid_pro_monthly',
+  /// Sennit AI, billed monthly: an auto-renewing subscription in the group
+  /// `sennit_ai` on the App Store, and a subscription with the base plan
+  /// `monthly` and the free-trial offer `trial-7d` on Play.
+  static const sennitAiMonthly = ProProduct._(
+    'sennit_ai_monthly',
     ProProductKind.subscription,
   );
 
-  static const all = [lifetime, monthly];
+  /// Sennit AI, billed yearly: the same group, base plan `yearly`.
+  static const sennitAiYearly = ProProduct._(
+    'sennit_ai_yearly',
+    ProProductKind.subscription,
+  );
+
+  static const all = [lifetime, sennitAiMonthly, sennitAiYearly];
+
+  /// The Sennit AI plans, monthly first.
+  static const sennitAi = [sennitAiMonthly, sennitAiYearly];
 
   static Set<String> get ids => {for (final p in all) p.id};
 
@@ -162,6 +181,7 @@ class ProStatus {
     required this.edition,
     required this.storeBillingPlatform,
     this.ownership,
+    this.aiSubscription,
   });
 
   final SennitEdition edition;
@@ -171,7 +191,13 @@ class ProStatus {
   /// locking features there would lock them for good.
   final bool storeBillingPlatform;
 
+  /// The Pro purchase.
   final ProOwnership? ownership;
+
+  /// The Sennit AI subscription, kept apart from [ownership]: someone who
+  /// owns Pro and subscribes has both, and cancelling the one must leave the
+  /// other.
+  final ProOwnership? aiSubscription;
 
   /// Whether this build asks for payment at all. False means every gate is
   /// open and no Pro screen is shown.
@@ -184,19 +210,39 @@ class ProStatus {
   /// Pro is unlocked with a licence key here, on every platform.
   bool get sellsByLicense => edition == SennitEdition.direct;
 
+  /// Whether [feature] may run.
+  ///
+  /// A live Sennit AI subscription includes everything Pro does, so a
+  /// subscriber buys one thing. [ProFeature.hostedAi] is never free: a build
+  /// that does not charge has no way to subscribe, and so no Sennit AI.
   bool unlocks(ProFeature feature, {DateTime? now}) {
+    final at = now ?? DateTime.now();
+    if (subscribed(now: at)) return true;
+    if (!feature.inPro) return false;
     if (!charges) return true;
-    return ownership?.isActive(now ?? DateTime.now()) ?? false;
+    return owned(now: at);
   }
 
   /// True when the user owns Pro, as opposed to getting it for free.
   bool owned({DateTime? now}) =>
       ownership?.isActive(now ?? DateTime.now()) ?? false;
 
+  /// True while the Sennit AI subscription is live.
+  bool subscribed({DateTime? now}) =>
+      aiSubscription?.isActive(now ?? DateTime.now()) ?? false;
+
   ProStatus withOwnership(ProOwnership? next) => ProStatus(
     edition: edition,
     storeBillingPlatform: storeBillingPlatform,
     ownership: next,
+    aiSubscription: aiSubscription,
+  );
+
+  ProStatus withAiSubscription(ProOwnership? next) => ProStatus(
+    edition: edition,
+    storeBillingPlatform: storeBillingPlatform,
+    ownership: ownership,
+    aiSubscription: next,
   );
 }
 

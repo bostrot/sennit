@@ -173,6 +173,7 @@ jobs:
             --build-number="$(../../tooling/scripts/build_number.sh)" \
             --dart-define-from-file="$RUNNER_TEMP/build_info.json" \
             --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} \
+            --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }} \
             --dart-define=SENNIT_STORE=appstore
         working-directory: apps/weft
 

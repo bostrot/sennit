@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
 
 import '../../app/a11y.dart';
+import '../../app/billing_providers.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
@@ -19,6 +20,7 @@ import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/ai/smart_replies.dart' show probeLlm;
 import '../../services/transcription/transcription_languages.dart';
 import 'models_screen.dart';
+import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
 import 'settings_section.dart';
 
 /// The three endpoints this screen configures, as "copy from" names them.
@@ -77,6 +79,13 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
   /// Empty for "detect it": the dropdown needs a non-null value to select.
   late String _sttLanguage =
       _settings.getString(WeftSettings.transcriptionLanguage) ?? '';
+
+  /// Whether Sennit AI writes the answers instead of the server below (or a
+  /// model on this device, which the local models screen picks).
+  late bool _sennitAi = sennitAiSelected(
+    _settings,
+    enabled: ref.read(sennitAiEnabledProvider),
+  );
 
   late final _llmUrl = TextEditingController(
     text: _settings.getString(WeftSettings.llmBaseUrl) ?? '',
@@ -463,8 +472,13 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       return n != null && n > 0 ? n : null;
     }
 
-    // The model on the device, if any, is picked on the local models screen
-    // and saved there; this screen keeps the server's settings either way.
+    // The server's settings stay as they are while Sennit AI or the
+    // device's model is in use, so switching back finds them where they
+    // were. The model on the device, if any, is picked on the local models
+    // screen and saved there.
+    if (ref.read(sennitAiEnabledProvider)) {
+      _settings.setBool(WeftSettings.sennitAi, value: _sennitAi);
+    }
     if (_llmUrl.text.trim().isNotEmpty && _llmModel.text.trim().isNotEmpty) {
       storeLlmModelSettings(
         _settings,
@@ -644,31 +658,67 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
               title: context.l10n.endpointsLlmTitle,
               subtitle: context.l10n.endpointsLlmSubtitle,
             ),
-            if (onDeviceLlmSupported) ...[
-              _onDeviceTile(),
+            if (ref.watch(sennitAiEnabledProvider)) ...[
+              _providerPicker(),
               const SizedBox(height: WeftSpace.md),
             ],
-            _field(
-              _llmUrl,
-              context.l10n.settingsBaseUrlField,
-              hint: 'http://localhost:11434/v1',
-            ),
-            _field(
-              _llmModel,
-              context.l10n.settingsModelField,
-              hint: 'llama3.2',
-            ),
-            _field(
-              _llmKey,
-              context.l10n.settingsApiKeyField,
-              secret: true,
-              hint: context.l10n.settingsKeepCurrentKeyHint,
-            ),
-            _copyRow(_Endpoint.llm),
-            _testRow(_Endpoint.llm.testKey, _probeLlmEndpoint),
-            ..._limitsSection(),
+            if (_sennitAi)
+              const _SennitAiPanel()
+            else ...[
+              if (onDeviceLlmSupported) ...[
+                _onDeviceTile(),
+                const SizedBox(height: WeftSpace.md),
+              ],
+              _field(
+                _llmUrl,
+                context.l10n.settingsBaseUrlField,
+                hint: 'http://localhost:11434/v1',
+              ),
+              _field(
+                _llmModel,
+                context.l10n.settingsModelField,
+                hint: 'llama3.2',
+              ),
+              _field(
+                _llmKey,
+                context.l10n.settingsApiKeyField,
+                secret: true,
+                hint: context.l10n.settingsKeepCurrentKeyHint,
+              ),
+              _copyRow(_Endpoint.llm),
+              _testRow(_Endpoint.llm.testKey, _probeLlmEndpoint),
+              ..._limitsSection(),
+            ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// Your own server, or Sennit AI: where every AI feature's answers are
+  /// written. Shown only while this build offers Sennit AI.
+  Widget _providerPicker() {
+    final l10n = context.l10n;
+    return Semantics(
+      label: l10n.endpointsLlmProvider,
+      container: true,
+      child: SegmentedButton<bool>(
+        key: const ValueKey('llm-provider'),
+        segments: [
+          ButtonSegment(
+            value: false,
+            icon: const Icon(Icons.dns_outlined),
+            label: Text(l10n.endpointsLlmProviderServer),
+          ),
+          ButtonSegment(
+            value: true,
+            icon: const Icon(Icons.cloud_outlined),
+            label: Text(l10n.endpointsLlmProviderSennitAi),
+          ),
+        ],
+        selected: {_sennitAi},
+        onSelectionChanged: (choice) =>
+            setState(() => _sennitAi = choice.first),
       ),
     );
   }
@@ -858,6 +908,36 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         keyboardType: number ? TextInputType.number : TextInputType.url,
         decoration: InputDecoration(labelText: label, hintText: hint),
       ),
+    );
+  }
+}
+
+/// Sennit AI as a provider: where it runs, and whether it is paid for.
+class _SennitAiPanel extends ConsumerWidget {
+  const _SennitAiPanel();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final subscribed = ref.watch(proControllerProvider).subscribed();
+    return Column(
+      key: const ValueKey('sennit-ai-panel'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.sennitAiProviderBody, style: context.text.bodyMedium),
+        const SizedBox(height: WeftSpace.md),
+        if (subscribed) ...[
+          Text(l10n.sennitAiProviderActive, style: context.text.titleSmall),
+          const SennitAiUsageLine(),
+        ] else ...[
+          Text(l10n.sennitAiProviderInactive, style: context.text.bodySmall),
+          const SizedBox(height: WeftSpace.sm),
+          FilledButton(
+            onPressed: () => pushProScreen(context),
+            child: Text(l10n.sennitAiSubscribe),
+          ),
+        ],
+      ],
     );
   }
 }
