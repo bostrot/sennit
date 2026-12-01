@@ -9503,9 +9503,9 @@
   "@sennitAiTag": {
     "description": "Label on the Sennit AI card: it is a subscription paid every month. Keep under ~25 chars."
   },
-  "sennitAiIntro": "No AI model of your own? Sennit AI brings one: an open model run by Hetzner in the EU. While your subscription is active, everything in Sennit Pro is included.",
+  "sennitAiIntro": "No AI model of your own? Sennit AI brings one: an open model hosted in Germany. While your subscription is active, everything in Sennit Pro is included.",
   "@sennitAiIntro": {
-    "description": "Opening paragraph of the Sennit AI card: Sennit AI brings an open AI model, run by Hetzner in the EU, and the subscription includes Pro while active."
+    "description": "Opening paragraph of the Sennit AI card: Sennit AI brings an open AI model, hosted in Germany, and the subscription includes Pro while active."
   },
   "sennitAiFeatureText": "Reply suggestions, drafts, memory and translation without a server of your own",
   "@sennitAiFeatureText": {
@@ -9570,7 +9570,7 @@
   "@sennitAiWebCancelNote": {
     "description": "Small print under the Sennit AI buttons in builds downloaded from the release page: the web subscription can be cancelled at any time with the \"Manage subscription\" button (sennitAiManage) in the app, or on the web."
   },
-  "sennitAiProviderBody": "Your AI features use the open model Sennit AI runs with Hetzner in the EU. What you send is answered and then deleted: no logs of your messages, no training.",
+  "sennitAiProviderBody": "Your AI features use an open model hosted in Germany. What you send is answered and then deleted: no logs of your messages, no training.",
   "@sennitAiProviderBody": {
     "description": "AI settings, under the 'Sennit AI' provider choice: where the model runs and what happens to the data."
   },
