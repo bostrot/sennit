@@ -6,16 +6,20 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 /// Puts one event into the device's calendar, however this platform does that.
 ///
 /// Phones open the system calendar's event editor prefilled; desktop produces
 /// an `.ics` and hands it to the share sheet, which every calendar app takes.
+/// [uid] keeps an invitation's own identity in that file; without one, the
+/// event gets a uid derived from its title and start.
 Future<void> addToDeviceCalendar({
   required String title,
   required DateTime start,
   DateTime? end,
   bool allDay = false,
+  String? uid,
 }) async {
   final isMobile =
       !kIsWeb &&
@@ -48,18 +52,16 @@ Future<void> addToDeviceCalendar({
     if (opened) return;
   }
 
-  String stamp(DateTime t) =>
-      '${t.year.toString().padLeft(4, '0')}'
-      '${t.month.toString().padLeft(2, '0')}'
-      '${t.day.toString().padLeft(2, '0')}T'
-      '${t.hour.toString().padLeft(2, '0')}'
-      '${t.minute.toString().padLeft(2, '0')}00';
-  final ics =
-      'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sennit//EN\r\n'
-      'BEGIN:VEVENT\r\n'
-      'DTSTART:${stamp(start)}\r\nDTEND:${stamp(until)}\r\n'
-      'SUMMARY:${title.replaceAll(RegExp(r'[\r\n]'), ' ')}\r\n'
-      'END:VEVENT\r\nEND:VCALENDAR\r\n';
+  // UTC times, not floating ones — a floating time is read on the
+  // receiver's clock — and a uid that is the same for the same event, so
+  // sharing it twice updates the entry instead of adding another.
+  final ics = buildIcsEvent(
+    uid: uid ?? stableIcsUid(title, start, allDay: allDay),
+    title: title,
+    start: start,
+    end: end,
+    allDay: allDay,
+  );
   final dir = await getTemporaryDirectory();
   final file = File(p.join(dir.path, 'weft-event.ics'));
   await file.writeAsString(ics);

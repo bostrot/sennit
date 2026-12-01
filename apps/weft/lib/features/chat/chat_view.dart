@@ -2262,6 +2262,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         title: invite.title,
         start: invite.start,
         end: invite.end,
+        uid: invite.uid,
       );
     } on Object catch (error) {
       debugPrint('weft: add to calendar failed: $error');
@@ -3875,6 +3876,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           title: invite.title,
           start: invite.start,
           end: invite.end,
+          uid: invite.uid,
         );
       } on Object catch (error) {
         debugPrint('weft: calendar add failed: $error');

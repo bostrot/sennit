@@ -739,18 +739,33 @@ class MatrixChatRepository
     final when = start.toUtc();
     final until = (end ?? start.add(const Duration(hours: 1))).toUtc();
 
-    String stamp(DateTime t) =>
-        '${t.year.toString().padLeft(4, '0')}'
-        '${t.month.toString().padLeft(2, '0')}'
-        '${t.day.toString().padLeft(2, '0')}T'
-        '${t.hour.toString().padLeft(2, '0')}'
-        '${t.minute.toString().padLeft(2, '0')}00Z';
-    final ics =
-        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Sennit//EN\r\n'
-        'METHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:$uid\r\n'
-        'DTSTART:${stamp(when)}\r\nDTEND:${stamp(until)}\r\n'
-        'SUMMARY:${title.replaceAll(RegExp(r'[\r\n]'), ' ')}\r\n'
-        'END:VEVENT\r\nEND:VCALENDAR\r\n';
+    // METHOD:REQUEST is an invitation, and an invitation without an
+    // ORGANIZER is one strict clients reject or demote to a plain publish.
+    // Matrix ids are the only addresses chat people have; see [IcsPerson].
+    final own = _client.userID;
+    final ics = own == null
+        ? buildIcsEvent(uid: uid, title: title, start: when, end: until)
+        : buildIcsEvent(
+            uid: uid,
+            title: title,
+            start: when,
+            end: until,
+            method: 'REQUEST',
+            organizer: IcsPerson.matrix(
+              own,
+              name: room
+                  .unsafeGetUserFromMemoryOrFallback(own)
+                  .calcDisplayname(),
+            ),
+            attendees: [
+              for (final user in room.getParticipants(const [
+                sdk.Membership.join,
+                sdk.Membership.invite,
+              ]))
+                if (user.id != own)
+                  IcsPerson.matrix(user.id, name: user.calcDisplayname()),
+            ],
+          );
 
     final calendarBlock = {
       'uid': uid,
@@ -758,7 +773,7 @@ class MatrixChatRepository
       'start': when.toIso8601String(),
       'end': until.toIso8601String(),
     };
-    final readable = _readableInvite(title, start);
+    final readable = bridgedCalendarInviteLine(title, start, end: until);
 
     if (room.encrypted) {
       // No plain-media upload in an encrypted room; the custom key carries
@@ -772,7 +787,7 @@ class MatrixChatRepository
     }
 
     final mxc = await _client.uploadContent(
-      Uint8List.fromList(ics.codeUnits),
+      Uint8List.fromList(utf8.encode(ics)),
       filename: '$title.ics',
       contentType: 'text/calendar',
     );
@@ -781,7 +796,7 @@ class MatrixChatRepository
       'body': readable,
       'filename': '$title.ics',
       'url': mxc.toString(),
-      'info': {'mimetype': 'text/calendar', 'size': ics.length},
+      'info': {'mimetype': 'text/calendar', 'size': utf8.encode(ics).length},
       kCalendarInviteKey: calendarBlock,
     });
   }
@@ -822,7 +837,7 @@ class MatrixChatRepository
         CalendarReply.reschedule =>
           proposedStart == null
               ? '🔄 Asking for another time: ${inviteEvent.text}'
-              : '🔄 Proposing ${_readableTime(proposedStart)} '
+              : '🔄 Proposing ${bridgedCalendarTime(proposedStart)} '
                     'instead: ${inviteEvent.text}',
       };
       await room.sendTextEvent(line);
@@ -854,7 +869,7 @@ class MatrixChatRepository
       'start': when.toIso8601String(),
       'end': until.toIso8601String(),
     };
-    final readable = _readableInvite(title, start);
+    final readable = bridgedCalendarInviteLine(title, start, end: until);
 
     // A standard m.replace: Weft peers re-read the block from the newest
     // version, everyone else — bridges included — shows an edited message.
@@ -4064,22 +4079,4 @@ bool isReadLocally({
   if (receiptEventId == null || receiptTs == null) return false;
   if (receiptEventId == lastEventId) return true;
   return receiptTs >= lastEventTs;
-}
-
-/// The line an invitation carries for people and bridges:
-/// `📅 Dinner — 22.8.2026, 19:30`, the shape [bridgedCalendarInvitePattern]
-/// reads back.
-String _readableInvite(String title, DateTime start) =>
-    '📅 $title — ${_readableTime(start)}';
-
-/// [time] on the user's own clock, `22.8.2026, 19:30`.
-///
-/// Converted first: a time that came back from the wire — a proposed new time,
-/// adopted with one tap — is in UTC, and its hour read as it stood put the
-/// invitation two hours off in a German summer.
-String _readableTime(DateTime time) {
-  final t = time.toLocal();
-  return '${t.day}.${t.month}.${t.year}, '
-      '${t.hour.toString().padLeft(2, '0')}:'
-      '${t.minute.toString().padLeft(2, '0')}';
 }
