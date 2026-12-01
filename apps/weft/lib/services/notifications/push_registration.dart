@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart';
 
 import '../../app/localisation.dart';
 import 'background_push.dart' show runFirebaseBackgroundPush;
@@ -71,6 +72,19 @@ const String kIosSandboxPushAppId = 'com.bostrot.weft.ios.dev';
 const String kSennitPushGateway =
     'https://push.bostrot.com/_matrix/push/v1/notify';
 
+/// Hosts Sennit's gateway was reachable under once and is no longer.
+///
+/// push.aachen.dev resolves to a private address next to the homeserver, which
+/// the homeserver's IP range denylist refuses, so a pusher left on it is never
+/// delivered. A URL on one of these reads as [PushGatewayMode.sennit].
+const Set<String> kRetiredSennitPushHosts = {'push.aachen.dev'};
+
+/// Whether [url] points at one of [kRetiredSennitPushHosts].
+bool isRetiredSennitPushGateway(String? url) {
+  final host = Uri.tryParse(url?.trim() ?? '')?.host.toLowerCase();
+  return host != null && kRetiredSennitPushHosts.contains(host);
+}
+
 /// Which gateway wakes this device.
 enum PushGatewayMode {
   /// [kSennitPushGateway].
@@ -98,9 +112,34 @@ PushGatewayMode? effectivePushMode({
   required bool offerSennit,
 }) {
   final parsed = PushGatewayMode.parse(stored);
+  if (parsed != PushGatewayMode.off && isRetiredSennitPushGateway(customUrl)) {
+    return PushGatewayMode.sennit;
+  }
   if (parsed != null) return parsed;
   if ((customUrl ?? '').trim().isNotEmpty) return PushGatewayMode.custom;
   return offerSennit ? null : PushGatewayMode.custom;
+}
+
+/// Moves a stored URL on a retired Sennit host over to Sennit's gateway, and
+/// returns whether anything changed.
+///
+/// [effectivePushMode] already reads such a URL as Sennit's; this also clears
+/// it from storage, so the settings screen stops offering it back.
+bool migrateRetiredPushGateway(SettingsStore settings) {
+  if (!isRetiredSennitPushGateway(
+    settings.getString(WeftSettings.notifyPushGateway),
+  )) {
+    return false;
+  }
+  settings.remove(WeftSettings.notifyPushGateway);
+  if (PushGatewayMode.parse(settings.getString(WeftSettings.notifyPushMode)) !=
+      PushGatewayMode.off) {
+    settings.setString(
+      WeftSettings.notifyPushMode,
+      PushGatewayMode.sennit.name,
+    );
+  }
+  return true;
 }
 
 /// The gateway a [mode] registers with, or null for none.
