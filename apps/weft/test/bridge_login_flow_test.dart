@@ -171,6 +171,7 @@ Future<void> _pump(
   BrowserSignIn? browserSignIn,
   ExternalSignIn? externalSignIn,
   bool onPhone = false,
+  VoidCallback? onUseAdminRoom,
 }) async {
   // Tall enough that a QR step's every line is built, as on a phone held
   // upright; the default test window is a landscape 800×600.
@@ -189,6 +190,7 @@ Future<void> _pump(
         browserSignIn: browserSignIn,
         externalSignIn: externalSignIn,
         onPhone: onPhone,
+        onUseAdminRoom: onUseAdminRoom,
       ),
     ),
   );
@@ -986,6 +988,53 @@ void main() {
       await tester.tap(find.text('More ways to connect'));
       await _settle(tester);
       expect(find.text('Paste a login token'), findsOneWidget);
+    });
+
+    testWidgets('a session the bridge already has reads as connected', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        const BridgeException(
+          "You're already logged in",
+          errorCode: BridgeCommandClient.errorAlreadyLoggedIn,
+        ),
+      ]);
+      await _pump(
+        tester,
+        bridge,
+        ChatNetwork.discord,
+        flows: const [BridgeLoginFlow(id: 'qr', name: 'QR code')],
+      );
+
+      expect(find.text('Discord is connected'), findsOneWidget);
+      expect(
+        find.textContaining('already signed in to Discord'),
+        findsOneWidget,
+      );
+      expect(find.text('Could not sign in'), findsNothing);
+    });
+
+    testWidgets('a bot that stays silent offers its chat', (tester) async {
+      var opened = false;
+      final bridge = _FakeBridge(const [])
+        ..flowsError = const BridgeException(
+          'The bridge bot did not answer.',
+          errorCode: BridgeCommandClient.errorNoReply,
+          failure: BridgeFailure.timeout,
+        );
+      await _pump(
+        tester,
+        bridge,
+        ChatNetwork.discord,
+        onUseAdminRoom: () => opened = true,
+      );
+
+      expect(
+        find.textContaining('The Discord bot on your server didn’t reply'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Open the Discord bridge chat'));
+      expect(opened, isTrue);
     });
   });
 

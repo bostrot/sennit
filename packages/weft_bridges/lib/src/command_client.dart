@@ -36,6 +36,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
   BridgeCommandClient({
     required BridgeBotChannel channel,
     BotDialect? dialect,
+    this.commandPrefix,
     this.replyTimeout = const Duration(seconds: 45),
     this.waitTimeout = const Duration(minutes: 5),
     this.settle = const Duration(seconds: 3),
@@ -43,6 +44,17 @@ class BridgeCommandClient implements BridgeLoginBackend {
        _dialect = dialect;
 
   final BridgeBotChannel _channel;
+
+  /// What the bot's commands start with outside its management room, such as
+  /// `!discord`; null sends them bare.
+  ///
+  /// A bridge reads bare text as a command only in the one chat it has on
+  /// record as the person's management room, and drops it without a word
+  /// anywhere else. Which chat that is lives in the bridge's database, not in
+  /// the room, so a chat the bridge lost track of — its database replaced, a
+  /// newer chat with the bot registered in its place — looks exactly like a
+  /// bot that is down. With the prefix every chat with the bot is heard.
+  final String? commandPrefix;
 
   /// How long to wait for the bot to answer a command at all.
   final Duration replyTimeout;
@@ -87,6 +99,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
   static const errorNotFound = 'CHAT.SENNIT.LOGIN_NOT_FOUND';
   static const errorNeedsBrowser = 'CHAT.SENNIT.NEEDS_BROWSER';
   static const errorOngoing = 'CHAT.SENNIT.ONGOING_LOGIN';
+  static const errorNoReply = 'CHAT.SENNIT.NO_REPLY';
 
   final List<BotMessage> _queue = [];
   Completer<void>? _arrived;
@@ -124,8 +137,9 @@ class BridgeCommandClient implements BridgeLoginBackend {
     if (cancelling != null) await cancelling;
     await _channel.open();
     _queue.clear();
+    final prefix = commandPrefix;
     try {
-      await _channel.send(command);
+      await _channel.send(prefix == null ? command : '$prefix $command');
     } on Exception catch (e) {
       throw BridgeException(
         'Could not send to the bridge bot: $e',
@@ -597,6 +611,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
 
   BridgeException _noAnswer() => const BridgeException(
     'The bridge bot did not answer.',
+    errorCode: errorNoReply,
     failure: BridgeFailure.timeout,
   );
 

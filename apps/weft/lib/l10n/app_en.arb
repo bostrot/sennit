@@ -5989,6 +5989,17 @@
   "@bridgeFlowConnectedBody": {
     "description": "The reassurance under 'is connected': syncing is under way and takes as long as it takes."
   },
+  "bridgeFlowAlreadyConnectedBody": "Your server is already signed in to {network}, so there’s nothing to do here. Its chats appear in the inbox as messages arrive.",
+  "@bridgeFlowAlreadyConnectedBody": {
+    "description": "Under '{network} is connected' when the sign-in found the server already signed in to this messenger (the bridge has a session). {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Discord"
+      }
+    }
+  },
   "bridgeFlowFailed": "Could not sign in",
   "@bridgeFlowFailed": {
     "description": "Heading of the failure step of a bridge sign-in. The reason follows below it, from the bridge and untranslated. Keep under ~26 chars."
@@ -6684,6 +6695,17 @@
         "type": "String",
         "description": "A messenger's display name, never translated.",
         "example": "WhatsApp"
+      }
+    }
+  },
+  "bridgeErrorNoReply": "The {network} bot on your server didn’t reply. It may be restarting, or it isn’t reading your chat with it. Try again in a minute, or open that chat to see what it says.",
+  "@bridgeErrorNoReply": {
+    "description": "Friendly error: the bridge bot got the sign-in command in its chat but never answered. Shown with a button that opens that chat. {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Discord"
       }
     }
   },

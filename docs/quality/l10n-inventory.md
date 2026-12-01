@@ -38,7 +38,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/auth/login_screen.dart` | 916 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 196 | `'Google'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 203 | `'Entra ID'` | a product name, as Mattermost's login page shows it. |
-| `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1242 | `'${index + 1}'` | a step number, the same in every language. |
+| `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1265 | `'${index + 1}'` | a step number, the same in every language. |
 | `apps/weft/lib/features/chat/emoji_autocomplete.dart` | 394 | `':${suggestion.name}:'` | an emoji shortcode, the same name in every language, as Slack and GitHub use it. |
 | `apps/weft/lib/features/chat/media_gallery.dart` | 319 | `'+${widget.more}'` | a count, the same in every language this app ships; its screen-reader label is translated. |
 | `apps/weft/lib/features/chat/media_window.dart` | 65 | `'Sennit'` | the app's own name, never translated. |
@@ -49,5 +49,5 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 304 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 291 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
 | `apps/weft/lib/features/settings/updates_screen.dart` | 98 | `'• $note'` | a bullet before a release-note line, which is English on the release page. |
-| `apps/weft/lib/main.dart` | 819 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/main.dart` | 822 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 71 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |

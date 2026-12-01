@@ -398,6 +398,13 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     Navigator.of(context).pop(connected);
   }
 
+  static bool _alreadyConnected(String? code) =>
+      code == BridgeCommandClient.errorAlreadyLoggedIn;
+
+  /// The bot got the command and said nothing: its chat is the place to look.
+  static bool _noReply(String? code) =>
+      code == BridgeCommandClient.errorNoReply;
+
   String get _title => widget.reloginId != null
       ? context.l10n.bridgeFlowReconnectTitle(_networkName)
       : context.l10n.botLoginTitle(_networkName);
@@ -409,7 +416,17 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     final methods = _methods;
 
     final Widget body;
-    if (_loadError != null) {
+    if (_alreadyConnected(_loadError?.errorCode) ||
+        (session?.status == BridgeLoginStatus.failed &&
+            _alreadyConnected(session?.errorCode))) {
+      // The bridge already holds a session: that is where the person wanted
+      // to end up, not a failure to explain.
+      body = _Done(
+        network: widget.network,
+        alreadyConnected: true,
+        onClose: () => Navigator.of(context).pop(true),
+      );
+    } else if (_loadError != null) {
       body = _Failed(
         networkName: _networkName,
         message: friendlyLoginError(
@@ -421,6 +438,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
         details: _loadError!.message,
         onRetry: _loadFlows,
         onClose: () => _leave(false),
+        onUseAdminRoom: _noReply(_loadError!.errorCode)
+            ? widget.onUseAdminRoom
+            : null,
       );
     } else if (methods == null) {
       body = _Working(
@@ -460,6 +480,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
           onTryAnother: _onTryAnother,
           onUseQr: _onUseQr,
           onClose: () => _leave(false),
+          onUseAdminRoom: _noReply(session.errorCode)
+              ? widget.onUseAdminRoom
+              : null,
         ),
         // Which buttons the step gets depends on what the server offers in
         // the browser, so it waits for that answer — a moment, and only on
@@ -1512,10 +1535,17 @@ class _CookiesUnsupported extends StatelessWidget {
 }
 
 class _Done extends StatelessWidget {
-  const _Done({required this.network, required this.onClose});
+  const _Done({
+    required this.network,
+    required this.onClose,
+    this.alreadyConnected = false,
+  });
 
   final ChatNetwork network;
   final VoidCallback onClose;
+
+  /// Nothing was signed in just now: the bridge had a session already.
+  final bool alreadyConnected;
 
   @override
   Widget build(BuildContext context) {
@@ -1541,7 +1571,9 @@ class _Done extends StatelessWidget {
           ),
           const SizedBox(height: WeftSpace.sm),
           Text(
-            context.l10n.bridgeFlowConnectedBody,
+            alreadyConnected
+                ? context.l10n.bridgeFlowAlreadyConnectedBody(network.label)
+                : context.l10n.bridgeFlowConnectedBody,
             textAlign: TextAlign.center,
             style: context.text.bodySmall?.copyWith(
               color: context.colors.onSurfaceVariant,
