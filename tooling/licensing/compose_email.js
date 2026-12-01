@@ -5,8 +5,14 @@
 // drift. Everything comes from Build licence, which read the re-fetched,
 // verified Stripe session; Save licence has just stored the same row. Plain
 // HTML with inline styles so every mail client renders it.
+// The device page; decide.js serves it. Kept in step with its MANAGE_URL.
+const MANAGE_URL = 'https://n8n.aachen.dev/webhook/braid/manage';
+
 function compose(licence) {
   const key = String(licence.license_key || '').toUpperCase();
+  const manage = licence.manage_token
+    ? `${MANAGE_URL}?t=${encodeURIComponent(licence.manage_token)}`
+    : MANAGE_URL;
   const to = String(licence.email || '').trim();
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -27,7 +33,7 @@ function compose(licence) {
         <tr><td style="padding:28px 32px 0 32px;font-size:18px;font-weight:600;color:#111827;">Sennit</td></tr>
         <tr><td style="padding:20px 32px 0 32px;">
           <h1 style="margin:0;font-size:26px;line-height:1.25;font-weight:600;letter-spacing:-0.01em;color:#111827;">You&rsquo;re all set</h1>
-          <p style="margin:14px 0 0 0;font-size:16px;line-height:1.6;color:#4b5563;">Thank you for buying Sennit Pro. Your licence never expires and covers every device you use yourself. Here is your key:</p>
+          <p style="margin:14px 0 0 0;font-size:16px;line-height:1.6;color:#4b5563;">Thank you for buying Sennit Pro. Your licence never expires and works on up to five devices of your own at a time. Here is your key:</p>
         </td></tr>
         <tr><td style="padding:24px 32px 0 32px;">
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:12px;">
@@ -46,6 +52,7 @@ function compose(licence) {
           </ol>
           <p style="margin:14px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;">The key is for Sennit downloaded from the release page. Sennit from Google Play or the App Store sells Pro through the store instead.</p>
           <p style="margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;">Step by step: <a href="https://sennit.app/thanks/" style="color:#4f46e5;text-decoration:none;">sennit.app/thanks</a></p>
+          <p style="margin:10px 0 0 0;font-size:14px;line-height:1.6;color:#6b7280;">New computer or phone? <a href="${esc(manage)}" style="color:#4f46e5;text-decoration:none;">Manage your devices</a> to free a place.</p>
         </td></tr>
         <tr><td style="padding:28px 32px 28px 32px;">
           <p style="margin:0;font-size:13px;line-height:1.6;color:#6b7280;">Keep this email — it is your proof of purchase. Questions or a lost key: reply to this email or write to <a href="mailto:license@bostrot.com" style="color:#4f46e5;text-decoration:none;">license@bostrot.com</a>.</p>
@@ -63,8 +70,9 @@ function compose(licence) {
     `Your licence key: ${key}`,
     '',
     'How to activate: open Sennit, go to Settings, open "Sennit Pro", paste the key and press Activate.',
-    'The key is for Sennit downloaded from the release page; it never expires and covers every device you use yourself.',
+    'The key is for Sennit downloaded from the release page; it never expires and works on up to five devices of your own at a time.',
     'Step by step: https://sennit.app/thanks/',
+    `Manage your devices: ${manage}`,
     '',
     'Keep this email as your proof of purchase. Questions or a lost key: license@bostrot.com',
   ].join('\n');

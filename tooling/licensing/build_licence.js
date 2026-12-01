@@ -39,6 +39,12 @@ function newKey() {
   return ['BRAID', block(5), block(5), block(5), block(5)].join('-');
 }
 
+// What opens the licence's device page (see decide.js): random, kept with
+// the licence, and only ever sent to the buyer's address.
+function newManageToken() {
+  return block(32);
+}
+
 function sessionLicence(session, existing) {
   const kept = existing && existing.license_key;
   const details = session.customer_details || {};
@@ -52,6 +58,7 @@ function sessionLicence(session, existing) {
     stripe_id: session.customer || '',
     session_id: session.id,
     plan: 'pro',
+    manage_token: (existing && existing.manage_token) || newManageToken(),
   };
 }
 
@@ -62,4 +69,4 @@ if (typeof $input !== 'undefined') {
   return [{ json: sessionLicence(session, $input.first().json || {}) }];
 }
 
-module.exports = { sessionLicence, newKey, ALPHABET };
+module.exports = { sessionLicence, newKey, newManageToken, ALPHABET };

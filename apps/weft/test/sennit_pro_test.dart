@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,24 +36,123 @@ import 'package:weft/services/billing/billing_store.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/billing/license_client.dart';
 
-/// A licence service that knows one key, and can be switched off.
+/// A licence service that knows one key, counts its devices as the real one
+/// does (see tooling/licensing/decide.js), and can be switched off.
 class _FakeLicenses {
   static const good = 'BRAID-ABCDE-FGHJK-LMNPQ-RSTUV';
   final asked = <String>[];
+  final bodies = <Map<String, Object?>>[];
   bool online = true;
   bool revoked = false;
+  int limit = 5;
+
+  /// device hash → its row; `removed` rows keep their place in the map.
+  final rows =
+      <String, ({int id, String name, String platform, bool removed})>{};
+  var _nextId = 1;
+
+  void addDevice(String device, {String name = '', bool removed = false}) =>
+      rows[device] = (
+        id: _nextId++,
+        name: name,
+        platform: 'linux',
+        removed: removed,
+      );
+
+  int get active => rows.values.where((r) => !r.removed).length;
 
   LicenseClient get client => LicenseClient(
     api: Uri.parse('https://licences.example/braid/'),
     httpClient: MockClient((request) async {
-      expect(request.url.path, '/braid/validate');
-      final key = request.url.queryParameters['license']!;
+      expect(request.method, 'POST');
+      final body = jsonDecode(request.body) as Map<String, Object?>;
+      final key = body['license']! as String;
       asked.add(key);
+      bodies.add(body);
       if (!online) return http.Response('bad gateway', 502);
-      return http.Response('{"valid": ${key == good && !revoked}}', 200);
+      if (key != good || revoked) {
+        return http.Response('{"valid": false, "status": "invalid"}', 200);
+      }
+      final device = body['device']! as String;
+      expect(device, matches(RegExp(r'^[0-9a-f]{64}$')));
+      if (request.url.path == '/braid/activate') {
+        final known = rows[device];
+        String status;
+        if (known != null && known.removed && body['action'] == 'revalidate') {
+          status = 'removed';
+        } else if (known != null && !known.removed) {
+          status = 'active';
+        } else if (active >= limit) {
+          status = 'limit';
+        } else {
+          if (known != null) {
+            rows[device] = (
+              id: known.id,
+              name: known.name,
+              platform: known.platform,
+              removed: false,
+            );
+          } else {
+            addDevice(device);
+          }
+          status = 'active';
+        }
+        return http.Response(
+          jsonEncode({
+            'valid': status == 'active',
+            'status': status,
+            'devices': active,
+            'limit': limit,
+          }),
+          200,
+        );
+      }
+      expect(request.url.path, '/braid/devices');
+      final id = body['id'];
+      for (final MapEntry(key: hash, value: row) in rows.entries.toList()) {
+        if (row.id != id || row.removed) continue;
+        if (body['action'] == 'remove') {
+          rows[hash] = (
+            id: row.id,
+            name: row.name,
+            platform: row.platform,
+            removed: true,
+          );
+        } else if (body['action'] == 'rename') {
+          rows[hash] = (
+            id: row.id,
+            name: body['name']! as String,
+            platform: row.platform,
+            removed: false,
+          );
+        }
+      }
+      return http.Response(
+        jsonEncode({
+          'valid': true,
+          'status': 'active',
+          'limit': limit,
+          'devices': [
+            for (final MapEntry(key: hash, value: row) in rows.entries)
+              if (!row.removed)
+                {
+                  'id': row.id,
+                  'name': row.name,
+                  'platform': row.platform,
+                  'last_seen': '2026-12-01T10:00:00.000Z',
+                  'current': hash == device,
+                },
+          ],
+        }),
+        200,
+      );
     }),
   );
 }
+
+/// This install's id in the tests, and another device's.
+final _thisDevice = LicenseDevice.hash('11111111-1111-4111-8111-111111111111');
+final _otherDevice = LicenseDevice.hash('22222222-2222-4222-8222-222222222222');
 
 class _FakeStore implements BillingStore {
   final controller = StreamController<List<StorePurchase>>.broadcast();
@@ -572,6 +672,7 @@ void main() {
           sennitEditionProvider.overrideWithValue(SennitEdition.direct),
           storeBillingPlatformProvider.overrideWithValue(false),
           licenseClientProvider.overrideWithValue(licences.client),
+          licenseDeviceIdProvider.overrideWithValue(() async => _thisDevice),
         ],
       );
     });
@@ -585,37 +686,60 @@ void main() {
         container.read(proControllerProvider.notifier);
     ProStatus status() => container.read(proControllerProvider);
 
-    void backdateCheck() => stores.settings.setJson(kProLicenseSetting, {
-      'key': _FakeLicenses.good,
-      'checked': DateTime.now()
-          .subtract(ProController.licenseRecheck * 2)
-          .toUtc()
-          .toIso8601String(),
-    });
+    /// The stored licence as if last confirmed [ago], in this version's
+    /// format or, with [legacy], the one from before devices were counted.
+    void lastChecked(Duration ago, {bool legacy = false}) =>
+        stores.settings.setJson(kProLicenseSetting, {
+          'key': _FakeLicenses.good,
+          'checked': DateTime.now().subtract(ago).toUtc().toIso8601String(),
+          if (!legacy) 'v': 2,
+        });
 
-    test('a good key unlocks for good and is remembered', () async {
-      expect(status().unlocks(ProFeature.mcpServer), isFalse);
-      expect(
-        await controller().activateLicense(' braid-abcde-fghjk-lmnpq-rstuv'),
-        LicenseVerdict.valid,
-      );
-      expect(status().unlocks(ProFeature.mcpServer), isTrue);
-      expect(controller().licenseKey, _FakeLicenses.good);
-      expect(
-        ProOwnership.fromJson(
-          stores.settings.getJson(kProOwnershipSetting),
-        )?.product,
-        ProProduct.lifetime,
-      );
-    });
+    /// A fresh launch: the controller reads the record again, then starts.
+    Future<void> relaunch() async {
+      container.invalidate(proControllerProvider);
+      await controller().start();
+      await pumpEventQueue();
+    }
+
+    test(
+      'a good key takes a place for this device and is remembered',
+      () async {
+        expect(status().unlocks(ProFeature.mcpServer), isFalse);
+        final answer = await controller().activateLicense(
+          ' braid-abcde-fghjk-lmnpq-rstuv',
+        );
+        expect(answer.verdict, LicenseVerdict.valid);
+        expect(status().unlocks(ProFeature.mcpServer), isTrue);
+        expect(controller().licenseKey, _FakeLicenses.good);
+        expect(
+          ProOwnership.fromJson(
+            stores.settings.getJson(kProOwnershipSetting),
+          )?.product,
+          ProProduct.lifetime,
+        );
+        // The key, the anonymous id and the platform: nothing else.
+        expect(licences.bodies.single.keys, {
+          'license',
+          'device',
+          'platform',
+          'action',
+        });
+        expect(licences.bodies.single['device'], _thisDevice);
+        expect(licences.bodies.single['action'], 'activate');
+        expect(licences.rows.keys, [_thisDevice]);
+      },
+    );
 
     test('an unknown key and a mistyped one unlock nothing', () async {
       expect(
-        await controller().activateLicense('BRAID-22222-22222-22222-22222'),
+        (await controller().activateLicense(
+          'BRAID-22222-22222-22222-22222',
+        )).verdict,
         LicenseVerdict.invalid,
       );
       expect(
-        await controller().activateLicense('nonsense'),
+        (await controller().activateLicense('nonsense')).verdict,
         LicenseVerdict.invalid,
       );
       expect(licences.asked, ['BRAID-22222-22222-22222-22222']);
@@ -625,11 +749,96 @@ void main() {
     test('an unreachable service is not a verdict on the key', () async {
       licences.online = false;
       expect(
-        await controller().activateLicense(_FakeLicenses.good),
+        (await controller().activateLicense(_FakeLicenses.good)).verdict,
         LicenseVerdict.unreachable,
       );
       expect(status().owned(), isFalse);
     });
+
+    test('a key in use on five other devices is turned away here', () async {
+      for (var i = 0; i < 5; i++) {
+        licences.addDevice(LicenseDevice.hash('other-$i'));
+      }
+      final answer = await controller().activateLicense(_FakeLicenses.good);
+      expect(answer.verdict, LicenseVerdict.limit);
+      expect(answer.limit, 5);
+      expect(status().owned(), isFalse);
+      expect(controller().licenseKey, isNull);
+
+      // Freeing a place from here, with the typed key, lets it in.
+      final listed = await controller().licenseDevices(key: _FakeLicenses.good);
+      expect(listed!.devices, hasLength(5));
+      await controller().licenseDevices(
+        key: _FakeLicenses.good,
+        remove: listed.devices.first,
+      );
+      expect(
+        (await controller().activateLicense(_FakeLicenses.good)).verdict,
+        LicenseVerdict.valid,
+      );
+      expect(status().owned(), isTrue);
+    });
+
+    test(
+      'removing another device frees its place, and renaming sticks',
+      () async {
+        licences.addDevice(_otherDevice, name: 'Old laptop');
+        await controller().activateLicense(_FakeLicenses.good);
+        var listed = await controller().licenseDevices();
+        expect(listed!.devices.where((d) => d.current), hasLength(1));
+        final other = listed.devices.firstWhere((d) => !d.current);
+        listed = await controller().licenseDevices(
+          rename: (id: other.id, name: 'Kitchen PC'),
+        );
+        expect(listed!.devices.map((d) => d.name), contains('Kitchen PC'));
+        listed = await controller().licenseDevices(remove: other);
+        expect(listed!.devices, hasLength(1));
+        expect(status().owned(), isTrue);
+      },
+    );
+
+    test('removing this device locks Pro here and forgets the key', () async {
+      await controller().activateLicense(_FakeLicenses.good);
+      final listed = await controller().licenseDevices();
+      await controller().licenseDevices(
+        remove: listed!.devices.singleWhere((d) => d.current),
+      );
+      expect(status().owned(), isFalse);
+      expect(controller().licenseKey, isNull);
+      expect(stores.settings.getJson(kProOwnershipSetting), isNull);
+    });
+
+    test(
+      'removed from another device, Pro pauses here until taken back',
+      () async {
+        await controller().activateLicense(_FakeLicenses.good);
+        licences.addDevice(
+          _thisDevice,
+          removed: true,
+        ); // what the other device did
+        lastChecked(const Duration(days: 1));
+        await relaunch();
+        expect(status().licensePause, LicensePause.removed);
+        expect(status().owned(), isFalse);
+        expect(status().unlocks(ProFeature.mcpServer), isFalse);
+        // The key and the purchase record stay: nothing is lost.
+        expect(controller().licenseKey, _FakeLicenses.good);
+        expect(stores.settings.getJson(kProOwnershipSetting), isNotNull);
+
+        // A restart offline remembers the pause.
+        licences.online = false;
+        await relaunch();
+        expect(status().licensePause, LicensePause.removed);
+
+        licences.online = true;
+        expect(
+          (await controller().resumeLicense()).verdict,
+          LicenseVerdict.valid,
+        );
+        expect(status().licensePause, isNull);
+        expect(status().owned(), isTrue);
+      },
+    );
 
     test('a fresh licence is not asked about again on launch', () async {
       await controller().activateLicense(_FakeLicenses.good);
@@ -640,27 +849,96 @@ void main() {
     });
 
     test(
-      'a stale licence is re-checked, and survives the server being down',
+      'a launch re-checks, and offline within the grace Pro stays',
       () async {
         await controller().activateLicense(_FakeLicenses.good);
-        backdateCheck();
+        lastChecked(const Duration(days: 8));
         licences.online = false;
-        await controller().start();
-        await pumpEventQueue();
+        await relaunch();
         expect(licences.asked.last, _FakeLicenses.good);
+        expect(licences.bodies.last['action'], 'revalidate');
+        expect(status().owned(), isTrue);
+      },
+    );
+
+    test(
+      'two weeks without a check pause Pro, and the next answer resumes it',
+      () async {
+        await controller().activateLicense(_FakeLicenses.good);
+        lastChecked(
+          ProController.licenseOfflineGrace + const Duration(days: 1),
+        );
+        licences.online = false;
+        await relaunch();
+        expect(status().licensePause, LicensePause.offline);
+        expect(status().owned(), isFalse);
+        expect(controller().licenseKey, _FakeLicenses.good);
+
+        licences.online = true;
+        await relaunch();
+        expect(status().licensePause, isNull);
+        expect(status().owned(), isTrue);
+      },
+    );
+
+    test(
+      'a licence from before devices were counted keeps working and registers',
+      () async {
+        // What version 1.0.28 left behind: a key, a month-old check, no
+        // device anywhere.
+        stores.settings.setJson(
+          kProOwnershipSetting,
+          ProOwnership(
+            productId: ProProduct.lifetime.id,
+            confirmedAt: DateTime(2026, 11, 20),
+          ).toJson(),
+        );
+        lastChecked(const Duration(days: 29), legacy: true);
+        licences.online = false;
+        await relaunch();
+        // Offline at the first launch of this version: the grace starts now.
+        expect(status().licensePause, isNull);
+        expect(status().owned(), isTrue);
+
+        licences.online = true;
+        lastChecked(const Duration(days: 8));
+        await relaunch();
+        expect(licences.rows.keys, [_thisDevice]);
         expect(status().owned(), isTrue);
       },
     );
 
     test('a licence the service has deactivated locks again', () async {
       await controller().activateLicense(_FakeLicenses.good);
-      backdateCheck();
+      lastChecked(const Duration(days: 8));
       licences.revoked = true;
-      await controller().start();
-      await pumpEventQueue();
+      await relaunch();
       expect(status().owned(), isFalse);
       expect(controller().licenseKey, isNull);
       expect(stores.settings.getJson(kProOwnershipSetting), isNull);
+    });
+  });
+
+  group('the anonymous licence device id', () {
+    test('is a salted SHA-256 of a random UUID', () {
+      final id = LicenseDevice.newInstallId();
+      expect(
+        id,
+        matches(
+          RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          ),
+        ),
+      );
+      expect(LicenseDevice.newInstallId(), isNot(id));
+      final hash = LicenseDevice.hash(id);
+      expect(hash, matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(LicenseDevice.hash(id), hash);
+      expect(
+        hash,
+        isNot(sha256.convert(utf8.encode(id)).toString()),
+        reason: 'the salt keeps the id from matching any other app',
+      );
     });
   });
 
@@ -682,6 +960,7 @@ void main() {
           sennitEditionProvider.overrideWithValue(SennitEdition.direct),
           storeBillingPlatformProvider.overrideWithValue(false),
           licenseClientProvider.overrideWithValue(_FakeLicenses().client),
+          licenseDeviceIdProvider.overrideWithValue(() async => _thisDevice),
           sennitAiEnabledProvider.overrideWithValue(true),
           sennitAiProverProvider.overrideWithValue(
             () async =>
@@ -1060,6 +1339,7 @@ void main() {
             sennitEditionProvider.overrideWithValue(SennitEdition.direct),
             storeBillingPlatformProvider.overrideWithValue(false),
             licenseClientProvider.overrideWithValue(licences.client),
+            licenseDeviceIdProvider.overrideWithValue(() async => _thisDevice),
             licenseCheckoutProvider.overrideWithValue(
               Uri.parse('https://shop.example/braid'),
             ),
@@ -1096,6 +1376,69 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.proOwnedLifetime), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets('a key at its limit opens the devices to free a place', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(600, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      final licences = _FakeLicenses();
+      for (var i = 0; i < 5; i++) {
+        licences.addDevice(LicenseDevice.hash('other-$i'), name: 'PC $i');
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storesProvider.overrideWithValue(stores),
+            sennitEditionProvider.overrideWithValue(SennitEdition.direct),
+            storeBillingPlatformProvider.overrideWithValue(false),
+            licenseClientProvider.overrideWithValue(licences.client),
+            licenseDeviceIdProvider.overrideWithValue(() async => _thisDevice),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: weftLocalizationsDelegates,
+            supportedLocales: weftSupportedLocales,
+            theme: WeftTheme.build(),
+            home: const ProScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(en.proLicenseDeviceNote), findsOneWidget);
+
+      Future<void> settle() async {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(find.byType(TextField), _FakeLicenses.good);
+      await tester.tap(find.text(en.proLicenseActivate));
+      await settle();
+      expect(find.text(en.proLicenseLimit(5)), findsOneWidget);
+
+      await tester.tap(find.text(en.proLicenseManageDevices));
+      await settle();
+      expect(find.text(en.proLicenseDevicesTitle), findsOneWidget);
+      expect(find.text(en.proLicenseDevicesCount(5, 5)), findsOneWidget);
+      expect(find.text('PC 0'), findsOneWidget);
+
+      await tester.tap(find.byTooltip(en.proLicenseRemoveDevice).first);
+      await settle();
+      expect(find.text(en.proLicenseDevicesCount(4, 5)), findsOneWidget);
+      expect(find.text('PC 0'), findsNothing);
+
+      Navigator.of(tester.element(find.text('PC 1'))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.proLicenseActivate));
+      await settle();
+      expect(find.text(en.proOwnedLifetime), findsOneWidget);
+      expect(find.text(en.proLicenseManageDevices), findsOneWidget);
     });
   });
 }

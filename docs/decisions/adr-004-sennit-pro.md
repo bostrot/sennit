@@ -115,13 +115,22 @@ has since lapsed.
 ### Licence keys
 
 A direct build's Pro screen has a button to the checkout page and a field for
-the key. The key is checked once with the licence service
+the key. The key is checked with the licence service
 (`tooling/licensing/`, an n8n workflow fed by a Stripe webhook) and then
-saved; the app asks again about once a month. Only a definite "not valid"
-takes Pro away, so a server that is down, or a year offline, costs the user
-nothing. The request carries the key and nothing else — no device id, no
-account — because a licence covers every device its owner uses and there is
-nothing to count.
+saved; the app asks again at launch and about weekly. Only a definite "not
+valid" takes Pro away for good.
+
+Since 2026-12-01 a key covers **five devices**. Each install names itself
+with an anonymous id — a salted SHA-256 of a random UUID made on first use,
+the same scheme as WSL Manager's — and the service counts the ids per key. A
+sixth device is turned away with a pointer to the device list, in the app
+and on a web page behind a link emailed to the buyer; a device not seen for
+180 days frees its place by itself. A licence the service has not confirmed
+for 14 days pauses Pro until the next answer — the features lock, nothing
+else changes. Keys sold before the limit let every device in that checks in
+before 2027-03-01, so nobody who already used more than five loses one.
+Neither this nor the key itself is protection: the app is open source. It
+is a nudge, and it keeps a key posted online from serving everyone.
 
 ## Before the repository goes public
 

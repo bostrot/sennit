@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:weft_store/weft_store.dart' show SecretStore;
+
 import '../services/ai/sennit_ai.dart';
 import '../services/analytics/usage_stats.dart' show ProPurchaseSource;
 import '../services/billing/billing_store.dart';
@@ -22,6 +24,9 @@ const kSennitAiSubscriptionSetting = 'billing.sennit_ai';
 /// The licence key a direct build was unlocked with, and when the licence
 /// service last confirmed it.
 const kProLicenseSetting = 'billing.pro_license';
+
+/// This install's licence id, only when the keychain would not keep it.
+const kLicenseInstallSetting = 'billing.license_install';
 
 /// The build's edition. A provider so tests can be the store build.
 final sennitEditionProvider = Provider<SennitEdition>(
@@ -107,6 +112,35 @@ final licenseClientProvider = Provider<LicenseClient?>(
       : null,
 );
 
+/// This install's anonymous id for the licence service — see
+/// [LicenseDevice]. A provider so tests need no keychain.
+typedef LicenseDeviceId = Future<String> Function();
+
+final licenseDeviceIdProvider = Provider<LicenseDeviceId>(
+  (ref) => () async {
+    final stores = storesOrNull(ref);
+    String? id;
+    try {
+      id = await stores?.secrets.read(SecretStore.licenseInstallId);
+    } on Object catch (error) {
+      debugPrint('weft: billing: no install id from the keychain: $error');
+    }
+    // Where it went when the keychain refused: a new id on every launch
+    // would take a new place on the licence each time.
+    id ??= stores?.settings.getString(kLicenseInstallSetting);
+    if (id == null || id.isEmpty) {
+      id = LicenseDevice.newInstallId();
+      try {
+        await stores?.secrets.write(SecretStore.licenseInstallId, id);
+      } on Object catch (error) {
+        debugPrint('weft: billing: install id kept in settings: $error');
+        stores?.settings.setString(kLicenseInstallSetting, id);
+      }
+    }
+    return LicenseDevice.hash(id);
+  },
+);
+
 /// The web page a direct build sends people to to buy a licence, or null.
 final licenseCheckoutProvider = Provider<Uri?>(
   (_) => LicenseEndpoints.checkout.isEmpty
@@ -165,6 +199,8 @@ class ProController extends Notifier<ProStatus> {
       _purchases = null;
       _expiry?.cancel();
       _expiry = null;
+      _licenseTimer?.cancel();
+      _licenseTimer = null;
     });
     final status = ProStatus(
       edition: ref.watch(sennitEditionProvider),
@@ -175,6 +211,12 @@ class ProController extends Notifier<ProStatus> {
       aiSubscription: ProOwnership.fromJson(
         storesOrNull(ref)?.settings.getJson(kSennitAiSubscriptionSetting),
       ),
+      licensePause: ref.watch(sennitEditionProvider) == SennitEdition.direct
+          ? _pauseOf(
+              storesOrNull(ref)?.settings.getJson(kProLicenseSetting),
+              DateTime.now(),
+            )
+          : null,
     );
     _scheduleExpiry(status.aiSubscription);
     return status;
@@ -214,7 +256,7 @@ class ProController extends Notifier<ProStatus> {
   /// or one bought on another device — arrives on this stream and nowhere
   /// else, and Play refunds it if it is never acknowledged.
   Future<void> start() async {
-    unawaited(_recheckLicense());
+    unawaited(_recheckLicense(minAge: licenseLaunchRecheck));
     // A web subscription has no store to restore from; the gateway is asked
     // instead, but only once there is one to re-confirm: asking on every
     // launch would tell the gateway about accounts that never subscribed.
@@ -399,10 +441,16 @@ class ProController extends Notifier<ProStatus> {
     return gateway.portal(proof);
   }
 
-  /// How long a confirmed licence goes before the service is asked again.
-  /// The ask only ever takes Pro away on a definite "no" — after a refund,
-  /// say — so being offline for a year costs nothing.
-  static const licenseRecheck = Duration(days: 30);
+  /// How long a confirmed licence goes before the running app asks again.
+  /// A launch asks as well, unless the last answer is fresher than
+  /// [licenseLaunchRecheck].
+  static const licenseRecheck = Duration(days: 7);
+  static const licenseLaunchRecheck = Duration(hours: 6);
+
+  /// How long Pro keeps working on a licence the service cannot confirm —
+  /// offline, or the service down. After that it pauses until the next
+  /// answer; nothing else changes.
+  static const licenseOfflineGrace = Duration(days: 14);
 
   /// The key this install was unlocked with, for the Pro screen to show.
   String? get licenseKey {
@@ -410,52 +458,156 @@ class ProController extends Notifier<ProStatus> {
     return key is String ? key : null;
   }
 
-  /// Checks a typed licence key with the licence service and, when it is
-  /// good, unlocks Pro for good. Anything that is not shaped like a key is
-  /// [LicenseVerdict.invalid] without a request.
-  Future<LicenseVerdict> activateLicense(String input) async {
-    final client = ref.read(licenseClientProvider);
-    if (client == null) return LicenseVerdict.unreachable;
-    final key = normalizeLicenseKey(input);
-    if (key == null) return LicenseVerdict.invalid;
-    final verdict = await client.validate(key);
-    if (verdict == LicenseVerdict.valid && ref.mounted) {
-      _saveLicense(key);
-      _record(ProProduct.lifetime.id);
-      ref.read(usageStatsProvider).proPurchased(ProPurchaseSource.licence);
+  /// The pause a stored licence record implies before anything is asked.
+  ///
+  /// A record from before devices were counted has no `v`: its last check
+  /// may be a month old, so the grace starts from the first launch of this
+  /// version instead (see [_recheckLicense]).
+  static LicensePause? _pauseOf(Map<String, Object?>? saved, DateTime now) {
+    if (saved == null || saved['key'] is! String) return null;
+    switch (saved['pause']) {
+      case 'limit':
+        return LicensePause.limit;
+      case 'removed':
+        return LicensePause.removed;
     }
-    return verdict;
+    if (saved['v'] != 2) return null;
+    final checked = DateTime.tryParse('${saved['checked']}');
+    if (checked == null) return null;
+    return now.difference(checked) > licenseOfflineGrace
+        ? LicensePause.offline
+        : null;
   }
 
-  void _saveLicense(String key) => storesOrNull(ref)?.settings.setJson(
-    kProLicenseSetting,
-    {'key': key, 'checked': DateTime.now().toUtc().toIso8601String()},
-  );
+  /// Checks a typed licence key with the licence service and, when it is
+  /// good, takes a place on it for this device and unlocks Pro. Anything
+  /// that is not shaped like a key is [LicenseVerdict.invalid] without a
+  /// request.
+  Future<LicenseAnswer> activateLicense(String input) async {
+    final client = ref.read(licenseClientProvider);
+    if (client == null) return LicenseAnswer.unreachable;
+    final key = normalizeLicenseKey(input);
+    if (key == null) return const LicenseAnswer(LicenseVerdict.invalid);
+    final answer = await client.activate(
+      key,
+      device: await ref.read(licenseDeviceIdProvider)(),
+    );
+    if (answer.verdict == LicenseVerdict.valid && ref.mounted) {
+      final fresh = licenseKey != key || state.ownership == null;
+      _saveLicense(key);
+      _record(ProProduct.lifetime.id);
+      state = state.withLicensePause(null);
+      if (fresh) {
+        ref.read(usageStatsProvider).proPurchased(ProPurchaseSource.licence);
+      }
+    }
+    return answer;
+  }
 
-  Future<void> _recheckLicense() async {
+  /// Takes this device's place back on the stored key — after the owner
+  /// freed one, say. The answer is [activateLicense]'s.
+  Future<LicenseAnswer> resumeLicense() async {
+    final key = licenseKey;
+    if (key == null) return const LicenseAnswer(LicenseVerdict.invalid);
+    final answer = await activateLicense(key);
+    if (answer.verdict == LicenseVerdict.unreachable) {
+      await _recheckLicense(minAge: Duration.zero);
+    }
+    return answer;
+  }
+
+  void _saveLicense(String key, {LicensePause? pause, DateTime? checked}) =>
+      storesOrNull(ref)?.settings.setJson(kProLicenseSetting, {
+        'key': key,
+        'checked': (checked ?? DateTime.now()).toUtc().toIso8601String(),
+        'v': 2,
+        if (pause == LicensePause.limit) 'pause': 'limit',
+        if (pause == LicensePause.removed) 'pause': 'removed',
+      });
+
+  Timer? _licenseTimer;
+
+  /// Asks the service about the stored key when the last answer is older
+  /// than [minAge]: at launch, then about weekly while the app runs.
+  Future<void> _recheckLicense({Duration minAge = licenseRecheck}) async {
     final client = ref.read(licenseClientProvider);
     final settings = storesOrNull(ref)?.settings;
     if (client == null || settings == null) return;
     final saved = settings.getJson(kProLicenseSetting);
     final key = saved?['key'];
     if (key is! String) return;
-    final checked = DateTime.tryParse('${saved?['checked']}');
-    if (checked != null &&
-        DateTime.now().difference(checked) < licenseRecheck) {
+    _licenseTimer ??= Timer.periodic(const Duration(days: 1), (_) {
+      if (ref.mounted) unawaited(_recheckLicense());
+    });
+    var checked = DateTime.tryParse('${saved?['checked']}');
+    if (saved?['v'] != 2) {
+      // The grace for an older record starts now; see [_pauseOf].
+      checked = DateTime.now();
+      _saveLicense(key, checked: checked);
+    }
+    final paused = state.licensePause;
+    if (paused == null &&
+        checked != null &&
+        DateTime.now().difference(checked) < minAge) {
       return;
     }
-    final verdict = await client.validate(key);
+    final answer = await client.activate(
+      key,
+      device: await ref.read(licenseDeviceIdProvider)(),
+      revalidate: true,
+    );
     if (!ref.mounted) return;
-    switch (verdict) {
+    switch (answer.verdict) {
       case LicenseVerdict.valid:
         _saveLicense(key);
+        state = state.withLicensePause(null);
       case LicenseVerdict.invalid:
         settings.remove(kProLicenseSetting);
         settings.remove(kProOwnershipSetting);
-        state = state.withOwnership(null);
+        state = state.withOwnership(null).withLicensePause(null);
+      case LicenseVerdict.limit || LicenseVerdict.removed:
+        final pause = answer.verdict == LicenseVerdict.limit
+            ? LicensePause.limit
+            : LicensePause.removed;
+        _saveLicense(key, pause: pause);
+        state = state.withLicensePause(pause);
       case LicenseVerdict.unreachable:
-        break;
+        final pause = _pauseOf(
+          settings.getJson(kProLicenseSetting),
+          DateTime.now(),
+        );
+        if (pause != state.licensePause) state = state.withLicensePause(pause);
     }
+  }
+
+  /// The devices the stored key — or [key], typed in but not yet accepted —
+  /// is in use on. Removes [remove] or renames [rename] first. Null when the
+  /// service cannot be reached.
+  ///
+  /// Removing this device itself also forgets the key here: Pro locks, and
+  /// typing the key in again takes a place again.
+  Future<LicensedDevices?> licenseDevices({
+    String? key,
+    LicensedDevice? remove,
+    ({int id, String name})? rename,
+  }) async {
+    final client = ref.read(licenseClientProvider);
+    final which = key == null ? licenseKey : normalizeLicenseKey(key);
+    if (client == null || which == null) return null;
+    final result = await client.devices(
+      which,
+      device: await ref.read(licenseDeviceIdProvider)(),
+      remove: remove?.id,
+      rename: rename,
+    );
+    final removedSelf = remove?.current ?? false;
+    if (result != null && removedSelf && which == licenseKey && ref.mounted) {
+      final settings = storesOrNull(ref)?.settings;
+      settings?.remove(kProLicenseSetting);
+      settings?.remove(kProOwnershipSetting);
+      state = state.withOwnership(null).withLicensePause(null);
+    }
+    return result;
   }
 
   /// The store's prices for every product this build sells, in the order

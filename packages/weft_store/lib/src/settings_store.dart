@@ -95,6 +95,10 @@ class SecretStore {
   /// The key Sennit AI's gateway issued for this device's subscription.
   static const String sennitAiKey = 'sennit_ai_key';
 
+  /// The random id that tells this install apart on a Sennit Pro licence key
+  /// (only a salted hash of it is sent). Never synced: it names this device.
+  static const String licenseInstallId = 'licence_install_id';
+
   /// The shared calendars' ICS addresses, one per line. A secret because a
   /// private address is one: Google's, iCloud's and Nextcloud's carry the
   /// token that grants read access in the URL itself.
