@@ -1389,6 +1389,7 @@
   "chatTilePinned": "已置顶",
   "chatTileMuted": "已静音",
   "chatTileTyping": "正在输入",
+  "avatarOnNetwork": "在 {network} 上",
   "chatTileOnline": "在线",
   "chatTileMergedAcross": "{count, plural, other{跨 {count} 个网络合并：{networks}}}",
   "chatTileUnread": "{count, plural, other{{count} 条未读}}",

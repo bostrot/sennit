@@ -6,6 +6,7 @@
 // a photo drew "Photo" on the quote, whatever the app's language.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/design_strings.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/features/chat/message_actions_sheet.dart';
 import 'package:weft/features/chat/reply_chip.dart';
@@ -176,6 +177,60 @@ void main() {
         find.text('Wartet auf Verbindung. Wird von selbst gesendet.'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('avatar', () {
+    // The words come through the scope the app installs at its root; the
+    // avatar on a profile, a call screen or a search result has no row
+    // around it to say the name in the reader's language instead.
+    Widget scoped(WeftAvatar avatar) => Builder(
+      builder: (context) => WeftDesignStringsScope(
+        strings: weftDesignStringsFrom(context.l10n),
+        child: avatar,
+      ),
+    );
+
+    testWidgets('names the network it shows in German', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        scoped(
+          const WeftAvatar(
+            label: 'Anna',
+            networks: [ChatNetwork.signal],
+            online: true,
+          ),
+        ),
+      );
+
+      expect(find.bySemanticsLabel('Anna, auf Signal, online'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'\bon Signal')), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('says a merge in Arabic', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        locale: const Locale('ar'),
+        scoped(
+          const WeftAvatar(
+            label: 'Anna',
+            networks: [ChatNetwork.signal, ChatNetwork.whatsapp],
+          ),
+        ),
+      );
+
+      final l10n = AppL10n.of(tester.element(find.byType(WeftAvatar)));
+      expect(
+        find.bySemanticsLabel(
+          'Anna, ${l10n.chatTileMergedAcross(2, 'Signal, WhatsApp')}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(RegExp('merged across')), findsNothing);
+      semantics.dispose();
     });
   });
 }

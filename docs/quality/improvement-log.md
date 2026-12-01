@@ -27,6 +27,8 @@ and what was noticed but not done.
 
 - 2026-11-30 · Bug fix · In Arabic, unread badges read "99+" rather than "+99", and a photo album's last tile "+9" rather than "9+" · https://github.com/bostrot/sennit/pull/116
 
+- 2026-12-01 · Accessibility · A profile picture's spoken label ("on Signal", "merged across 2 networks: …", "online") follows the app's language on profiles, call screens, search and pickers · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -94,6 +96,14 @@ and what was noticed but not done.
   sign and the digits — under the test font the boxes still follow the
   bidi algorithm. `loadGoldenFonts` plus a throwaway `test/tools` file is
   a quick way to render before/after images for the PR.
+
+- 2026-12-01 · #116 merged with no review comments; nothing closed
+  unmerged, no issues open. Before adding a key, look for one with the same
+  English but check its translations: `chatOnNetwork` ("on {network}") is
+  "über"/"via" (a message travelled through) in German and French, which is
+  wrong for "where the person is" — hence a new `avatarOnNetwork`. And
+  `WeftDesignStrings` already existed for package widgets; the avatar just
+  had not been moved onto it.
 
 ## Ideas backlog
 
@@ -206,7 +216,11 @@ and what was noticed but not done.
   Sennit has chat requests (`chat_requests_test.dart`); check which MSC the
   servers support and whether a "block invites from people you don't share a
   room with" switch fits there. Probably a design note first.
-- **The avatar's screen-reader label is English in every language.**
+- ~~**The avatar's screen-reader label is English in every language.**~~
+  Done 2026-12-01 through `WeftDesignStringsScope` (no caller changes
+  needed). Left out: the merged list is still joined with ", " in both the
+  avatar and `ChatTile` (see the Chinese `、` entry above).
+  Was:
   `WeftAvatar._label` in `packages/weft_design/lib/src/components/weft_avatar.dart`
   builds "merged across 3 networks: …", "on Signal" and "online" by hand,
   inside a package with no `AppL10n`, so the l10n audit does not look there.
@@ -236,3 +250,11 @@ and what was noticed but not done.
   Android widgets draw "99+" from `SnapshotRow.unreadLabel` with native
   text, which runs its own bidi; worth one look on a device set to Arabic
   before deciding whether they need an LTR mark.
+- **`/myroomnick` and other slash commands.** Element X Android 26.06.3
+  added `/myroomnick` to change your name in one room
+  (https://newreleases.io/project/github/element-hq/element-x-android/release/v26.06.3).
+  Check what the composer already understands before proposing any; only
+  meaningful in unbridged Matrix rooms.
+- **Tap a member's avatar in a group to see it full size.** Same Element X
+  release opens the avatar preview from the moderation sheet; Sennit's
+  viewer (#48) exists but there is no member sheet to open it from yet.
