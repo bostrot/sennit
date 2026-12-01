@@ -22,6 +22,7 @@ enum ChatNetwork {
   // The classifieds site's own dark green, kept clear of WhatsApp's and
   // Matrix's brighter greens.
   kleinanzeigen('kleinanzeigen', 'Kleinanzeigen', 0xFF1D4B00),
+  line('line', 'LINE', 0xFF06C755),
   // SMS has no brand to borrow a colour from, so this one is chosen rather
   // than copied. It used to be the same grey as [unknown], which made a chat
   // whose network could not be resolved and a chat that is genuinely SMS the
@@ -72,6 +73,8 @@ enum ChatNetwork {
     'mm': ChatNetwork.mattermost,
     'mattermostgo': ChatNetwork.mattermost,
     'ebaykleinanzeigen': ChatNetwork.kleinanzeigen,
+    // The LINE bridge's own repository, `matrix-line-messenger`.
+    'linemessenger': ChatNetwork.line,
   };
 
   /// Resolves a bridge protocol identifier to a network.
