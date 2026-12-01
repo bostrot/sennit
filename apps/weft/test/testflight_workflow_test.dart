@@ -30,11 +30,23 @@ void main() {
   });
 
   test('both stores number a commit the same way', () {
-    const scheme = r'--build-number="$(git rev-list --count HEAD)"';
+    const scheme = r'--build-number="$(../../tooling/scripts/build_number.sh)"';
     expect(workflow, contains(scheme));
     expect(play, contains(scheme));
     // A shallow clone counts one commit, every time.
     expect(workflow, contains('fetch-depth: 0'));
+  });
+
+  test('only main uploads, on both stores', () {
+    for (final file in [workflow, play]) {
+      expect(file, contains('- name: Only main uploads'));
+      expect(
+        file,
+        contains(
+          "if: \${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}",
+        ),
+      );
+    }
   });
 
   test('a missing secret fails the run instead of skipping the upload', () {
