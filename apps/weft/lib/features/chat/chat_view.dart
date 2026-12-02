@@ -2971,10 +2971,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                         onTap: () =>
                                             _jumpToDate(message.timestamp),
                                       ),
+                                    // The network narrating the chat, not
+                                    // anybody in it: a line, not a bubble.
+                                    if (message.isNetworkNotice)
+                                      _NetworkNotice(body: message.body)
                                     // Someone blocked, in a group the user is
                                     // still in: what they said before the
                                     // block, folded until asked for.
-                                    if (!message.isOwn &&
+                                    else if (!message.isOwn &&
                                         blockedSenders.contains(
                                           message.senderId,
                                         ) &&
@@ -4414,7 +4418,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final fromTitle = firstNameOf(chat.title);
     if (fromTitle != null) return fromTitle;
     for (final m in _view.messages) {
-      if (!m.isOwn && !m.isBridgeNotice) {
+      if (!m.isOwn && !m.isBridgeNotice && !m.isNetworkNotice) {
         final name = firstNameOf(m.senderName);
         if (name != null) return name;
       }
@@ -4460,7 +4464,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
     final newest = _view.messages
-        .where((m) => !m.isBridgeNotice && messageWords(m) != null)
+        .where(
+          (m) =>
+              !m.isBridgeNotice &&
+              !m.isNetworkNotice &&
+              messageWords(m) != null,
+        )
         .firstOrNull;
     final id = newest == null || newest.isOwn ? null : newest.eventId;
     if (id == _aiChipsFor) return;
@@ -5200,6 +5209,38 @@ class _BlockedMessage extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Something the chat network said in the conversation — "Your security code
+/// with Ana changed", "Ana joined via invite link" — as a small centred line
+/// between the messages, the way the network's own app draws it.
+///
+/// The words are the bridge's, as sent. Nobody can reply to or react to the
+/// network, so there is no bubble to swipe or long-press; the text stays
+/// selectable with the rest of the conversation.
+class _NetworkNotice extends StatelessWidget {
+  const _NetworkNotice({required this.body});
+
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: WeftSpace.xl,
+        vertical: WeftSpace.sm,
+      ),
+      child: Center(
+        child: Text(
+          body,
+          textAlign: TextAlign.center,
+          style: context.text.labelSmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
           ),
         ),
       ),

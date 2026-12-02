@@ -136,6 +136,9 @@ List<String> transcriptLinesFor(Iterable<WeftMessage> messages) => [
 ];
 
 String? _promptText(WeftMessage message) {
+  // The network narrating the chat, not anybody in it: "Ana" did not say her
+  // security code changed.
+  if (message.isNetworkNotice) return null;
   final words = message.searchableText.replaceAll(RegExp(r'\s+'), ' ').trim();
   if (message.kind == MessageKind.text && !message.isReaction) {
     return words.isEmpty ? null : words;
