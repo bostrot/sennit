@@ -121,9 +121,7 @@ void main() {
     expect(nodes[2].hasFocus, isTrue);
   }, variant: keyboards);
 
-  testWidgets('a tab already seen as a key is dropped, not acted on twice', (
-    tester,
-  ) async {
+  testWidgets('a tab seen as a key is not acted on twice', (tester) async {
     await pumpFields(tester);
     await focusField(tester, 0);
 
