@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft_store/weft_store.dart';
+import '../../app/app_icon.dart';
 import '../../app/emoji_only.dart';
 import '../../app/hidden_messages.dart';
 import '../../app/localisation.dart';
@@ -128,6 +130,11 @@ class _AppearanceSheet extends ConsumerWidget {
               ),
               const SizedBox(height: WeftSpace.xl),
 
+              if (appIconSupported) ...[
+                const AppIconPicker(),
+                const SizedBox(height: WeftSpace.xl),
+              ],
+
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(context.l10n.appearanceRailMultiSelectTitle),
@@ -186,6 +193,123 @@ class _AppearanceSheet extends ConsumerWidget {
               const SizedBox(height: WeftSpace.lg),
               const _TextSizeSection(),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The app icon: one tile per [AppIconVariant], drawn from the same
+/// pictures the platforms show.
+///
+/// Public for the tests, which pump it on its own with a fake platform.
+class AppIconPicker extends ConsumerWidget {
+  const AppIconPicker({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final current = ref.watch(appIconProvider).value;
+    final hint = switch (defaultTargetPlatform) {
+      TargetPlatform.android => l10n.appearanceAppIconHintAndroid,
+      TargetPlatform.macOS => l10n.appearanceAppIconHintMacos,
+      _ => null,
+    };
+
+    Future<void> select(AppIconVariant variant) async {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final failed = l10n.appearanceAppIconFailed;
+      final ok = await ref.read(appIconProvider.notifier).select(variant);
+      if (!ok) messenger?.showSnackBar(SnackBar(content: Text(failed)));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SheetHeading(l10n.appearanceAppIcon),
+        const SizedBox(height: WeftSpace.md),
+        Wrap(
+          spacing: WeftSpace.md,
+          runSpacing: WeftSpace.md,
+          children: [
+            for (final variant in AppIconVariant.values)
+              _AppIconTile(
+                variant: variant,
+                name: appIconName(l10n, variant),
+                selected: variant == current,
+                onTap: () => select(variant),
+              ),
+          ],
+        ),
+        if (hint != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          Text(
+            hint,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// [variant]'s name, as the picker reads it out.
+String appIconName(AppL10n l10n, AppIconVariant variant) => switch (variant) {
+  AppIconVariant.standard => l10n.appIconDefault,
+  AppIconVariant.dark => l10n.appIconDark,
+  AppIconVariant.light => l10n.appIconLight,
+  AppIconVariant.mono => l10n.appIconMono,
+  AppIconVariant.sunset => l10n.appIconSunset,
+  AppIconVariant.forest => l10n.appIconForest,
+  AppIconVariant.grape => l10n.appIconGrape,
+};
+
+class _AppIconTile extends StatelessWidget {
+  const _AppIconTile({
+    required this.variant,
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AppIconVariant variant;
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = context.isDesktop ? 44.0 : 56.0;
+    return Tooltip(
+      message: name,
+      child: WeftFocusable(
+        selected: selected,
+        label: name,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: AnimatedContainer(
+          duration: context.motion.fast,
+          curve: context.motion.spring,
+          width: size,
+          height: size,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(size * 0.25),
+            border: Border.all(
+              color: selected ? context.colors.primary : Colors.transparent,
+              width: 2.5,
+            ),
+          ),
+          child: Image.asset(
+            variant.asset,
+            key: ValueKey('app-icon-${variant.wireName}'),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.medium,
+            // The picture's own rounded square, at the size it is drawn.
+            cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
           ),
         ),
       ),

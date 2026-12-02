@@ -11,6 +11,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
+import '../../app/app_icon.dart';
 import '../../app/localisation.dart';
 import '../../services/ai/on_device/on_device_models.dart'
     show onDeviceLlmSupported;
@@ -221,6 +222,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.appearanceRailMultiSelectSubtitle,
         ),
         (l10n.appearanceEmojiBubbleTitle, l10n.appearanceEmojiBubbleSubtitle),
+        if (appIconSupported) (l10n.appearanceAppIcon, null),
       ],
     ),
     if (showSms)

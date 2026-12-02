@@ -51,6 +51,7 @@ class MainActivity : FlutterFragmentActivity() {
         BrowserAuth.register(this, flutterEngine)
         PrivacyChannel.register(this, flutterEngine)
         UpdateChannel.register(this, flutterEngine)
+        AppIcon.register(this, flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {

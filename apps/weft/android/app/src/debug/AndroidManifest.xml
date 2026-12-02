@@ -24,5 +24,18 @@
          builds and installs the debug variant, so the whole suite is covered;
          a release Weft still refuses cleartext, which for a messenger is the
          correct default and is not something a test harness should relax. -->
-    <application android:usesCleartextTraffic="true"/>
+    <!-- `flutter run` looks for its launch activity among `<activity>`
+         elements only and never follows an `activity-alias`, so with the
+         launcher entry on the aliases (see the main manifest) it reports
+         "Default activity not found". Development builds give MainActivity a
+         launcher filter of its own, at the cost of a second "Sennit" in the
+         app drawer; a release build has only the alias. -->
+    <application android:usesCleartextTraffic="true">
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
 </manifest>
