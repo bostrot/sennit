@@ -373,14 +373,14 @@ List<WeftKeyBinding> weftKeyBindings(
       intent: const GoBackIntent(),
     ),
     // The composer's. Documented here, bound there — see the library comment
-    // above for why they are not in the app-wide map.
+    // above for why they are not in the app-wide map. The chord sends under
+    // either setting, so it is listed under either: someone who learned it
+    // with Return breaking the line should not think it stopped working.
     WeftKeyBinding(
       description: l10n.shortcutSend,
       activators: [
-        if (sendOnEnter)
-          const SingleActivator(LogicalKeyboardKey.enter)
-        else
-          primary(LogicalKeyboardKey.enter),
+        if (sendOnEnter) const SingleActivator(LogicalKeyboardKey.enter),
+        primary(LogicalKeyboardKey.enter),
       ],
     ),
     WeftKeyBinding(
@@ -666,6 +666,19 @@ Map<ShortcutActivator, Intent> browserComposerShortcutsFor({
     sendOnEnter: sendOnEnter,
   ).entries)
     if (value is! PasteIntoComposerIntent) key: value,
+};
+
+/// [composerShortcutsFor] for a caption field: the same Return and
+/// ⌘/Ctrl+Return, without the composer's ↑ and paste, which belong to the
+/// conversation's composer and mean nothing in a caption.
+Map<ShortcutActivator, Intent> captionShortcutsFor({
+  required bool sendOnEnter,
+}) => {
+  for (final MapEntry(:key, :value) in composerShortcutsFor(
+    sendOnEnter: sendOnEnter,
+  ).entries)
+    if (value is SendComposerIntent || value is InsertComposerNewlineIntent)
+      key: value,
 };
 
 /// Replaces the selection in [controller] with a line break.

@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
+import '../../app/shortcuts.dart';
 import 'send_network_chip.dart';
 
 /// Largest file the preview will decode to show a thumbnail.
@@ -190,23 +192,52 @@ class _AttachmentPreviewSheetState
                   // the last thing decided before Send, and a field at the top
                   // of a scrolling sheet scrolls away exactly when the soft
                   // keyboard opens over it.
-                  TextField(
-                    controller: _caption,
-                    focusNode: _captionFocus,
-                    inputFormatters: const [TabMovesFocusFormatter()],
-                    autofocus: context.isDesktop,
-                    minLines: 1,
-                    maxLines: 4,
-                    // Newline rather than a send action. The Send button is two
-                    // centimetres below and unambiguous; an Enter that fired the
-                    // send would make a two-line caption impossible to write.
-                    textInputAction: TextInputAction.newline,
-                    keyboardType: TextInputType.multiline,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      labelText: context.l10n.attachmentPreviewCaption,
-                      hintText: context.l10n.attachmentPreviewCaptionHint(
-                        _kept.length,
+                  // A hardware keyboard gets the composer's keys, so Return
+                  // does here what the setting makes it do there and
+                  // ⌘/Ctrl+Return sends either way. Shift+Return still breaks
+                  // the line when Return sends, so a two-line caption stays
+                  // possible.
+                  Shortcuts(
+                    shortcuts: captionShortcutsFor(
+                      sendOnEnter: ref.watch(sendOnEnterProvider),
+                    ),
+                    child: Actions(
+                      actions: <Type, Action<Intent>>{
+                        SendComposerIntent: CallbackAction<SendComposerIntent>(
+                          onInvoke: (_) {
+                            _send();
+                            return null;
+                          },
+                        ),
+                        InsertComposerNewlineIntent:
+                            CallbackAction<InsertComposerNewlineIntent>(
+                              onInvoke: (_) {
+                                insertComposerNewline(_caption);
+                                return null;
+                              },
+                            ),
+                      },
+                      child: TextField(
+                        controller: _caption,
+                        focusNode: _captionFocus,
+                        inputFormatters: const [TabMovesFocusFormatter()],
+                        autofocus: context.isDesktop,
+                        minLines: 1,
+                        maxLines: 4,
+                        // Newline rather than a send action for the soft
+                        // keyboard, which sends no key events. The Send button
+                        // is two centimetres below and unambiguous; a return
+                        // key that fired the send would make a two-line
+                        // caption impossible to write on a phone.
+                        textInputAction: TextInputAction.newline,
+                        keyboardType: TextInputType.multiline,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: context.l10n.attachmentPreviewCaption,
+                          hintText: context.l10n.attachmentPreviewCaptionHint(
+                            _kept.length,
+                          ),
+                        ),
                       ),
                     ),
                   ),

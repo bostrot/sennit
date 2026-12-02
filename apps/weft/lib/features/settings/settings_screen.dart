@@ -65,12 +65,17 @@ import 'updates_screen.dart';
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
-  static bool get _hasKeyboard => switch (defaultTargetPlatform) {
-    TargetPlatform.macOS ||
-    TargetPlatform.windows ||
-    TargetPlatform.linux => true,
-    _ => false,
-  };
+  /// Desktops, and tablets: an iPad or Android tablet is often typed on with a
+  /// keyboard case, and the composer's Return and ⌘/Ctrl+Return work there
+  /// exactly as on a desktop. A phone is left out — its sheet would list keys
+  /// almost nobody has.
+  static bool _hasKeyboard(BuildContext context) =>
+      switch (defaultTargetPlatform) {
+        TargetPlatform.macOS ||
+        TargetPlatform.windows ||
+        TargetPlatform.linux => true,
+        _ => MediaQuery.sizeOf(context).shortestSide >= 600,
+      };
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -236,7 +241,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.settingsNotificationsSubtitle,
               onTap: () => push(const NotificationsScreen()),
             ),
-          if (SettingsScreen._hasKeyboard)
+          if (SettingsScreen._hasKeyboard(context))
             tile(
               icon: Icons.keyboard_outlined,
               title: l10n.settingsShortcutsTitle,
