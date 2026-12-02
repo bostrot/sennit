@@ -54,16 +54,14 @@ void main() {
   /// What the platform sends when it types [typed] over the selection.
   void typeAsText(WidgetTester tester, int index, String typed) {
     final value = controllers[index].value;
-    final selection = value.selection.isValid
+    final range = value.selection.isValid
         ? value.selection
         : TextSelection.collapsed(offset: value.text.length);
-    final text = value.text.replaceRange(selection.start, selection.end, typed);
+    final text = value.text.replaceRange(range.start, range.end, typed);
     tester.testTextInput.updateEditingValue(
       TextEditingValue(
         text: text,
-        selection: TextSelection.collapsed(
-          offset: selection.start + typed.length,
-        ),
+        selection: TextSelection.collapsed(offset: range.start + typed.length),
       ),
     );
   }
@@ -123,7 +121,7 @@ void main() {
     expect(nodes[2].hasFocus, isTrue);
   }, variant: keyboards);
 
-  testWidgets('a tab whose key event was seen is dropped, not acted on twice', (
+  testWidgets('a tab already seen as a key is dropped, not acted on twice', (
     tester,
   ) async {
     await pumpFields(tester);
