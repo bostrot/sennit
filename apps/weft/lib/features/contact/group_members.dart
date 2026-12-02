@@ -152,6 +152,7 @@ class _GroupMembersScreenState extends ConsumerState<GroupMembersScreen> {
               child: TextField(
                 key: const ValueKey('group-members-search'),
                 controller: _search,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 onChanged: (_) => setState(() {}),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(

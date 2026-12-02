@@ -432,6 +432,7 @@ class SettingsSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      inputFormatters: const [TabMovesFocusFormatter()],
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(

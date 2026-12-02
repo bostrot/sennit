@@ -284,6 +284,7 @@ class _RelayState extends ConsumerState<_Relay> {
         const SizedBox(height: WeftSpace.sm),
         TextField(
           controller: _url,
+          inputFormatters: const [TabMovesFocusFormatter()],
           enabled: !on,
           keyboardType: TextInputType.url,
           autocorrect: false,

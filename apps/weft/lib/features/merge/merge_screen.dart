@@ -542,6 +542,7 @@ class _HandlePickerSheetState extends State<_HandlePickerSheet> {
                   label: context.l10n.mergeSearchLabel,
                   child: TextField(
                     controller: _query,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     autofocus: true,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(

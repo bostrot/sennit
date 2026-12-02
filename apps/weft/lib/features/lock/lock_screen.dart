@@ -372,7 +372,10 @@ class AppLockPinField extends StatelessWidget {
       keyboardType: TextInputType.number,
       textAlign: TextAlign.center,
       maxLength: kAppLockPinMaxLength,
-      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      inputFormatters: [
+        const TabMovesFocusFormatter(),
+        FilteringTextInputFormatter.digitsOnly,
+      ],
       style: context.text.headlineSmall?.copyWith(letterSpacing: 8),
       decoration: InputDecoration(
         labelText: label,

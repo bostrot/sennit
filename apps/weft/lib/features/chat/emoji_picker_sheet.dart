@@ -214,6 +214,7 @@ class _EmojiPickerState extends ConsumerState<EmojiPicker> {
                     Expanded(
                       child: TextField(
                         controller: _search,
+                        inputFormatters: const [TabMovesFocusFormatter()],
                         // A keyboard that rises over the grid the moment the
                         // picker opens hides what most readers came for; a
                         // desktop has nowhere for it to rise.

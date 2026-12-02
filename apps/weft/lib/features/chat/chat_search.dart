@@ -141,6 +141,7 @@ class ChatSearchBar extends StatelessWidget implements PreferredSizeWidget {
         child: TextField(
           controller: controller,
           focusNode: focusNode,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           onChanged: onChanged,
           textInputAction: TextInputAction.search,

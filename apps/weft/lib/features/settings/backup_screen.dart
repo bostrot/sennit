@@ -524,6 +524,8 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
             const SizedBox(height: WeftSpace.md),
             TextField(
               controller: _first,
+              inputFormatters: const [TabMovesFocusFormatter()],
+              textInputAction: TextInputAction.next,
               autofocus: true,
               obscureText: true,
               decoration: _dialogFieldDecoration(
@@ -537,6 +539,7 @@ class _PassphraseDialogState extends State<_PassphraseDialog> {
             const SizedBox(height: WeftSpace.md),
             TextField(
               controller: _second,
+              inputFormatters: const [TabMovesFocusFormatter()],
               obscureText: true,
               decoration: _dialogFieldDecoration(
                 context,
@@ -592,6 +595,7 @@ class _RestorePassphraseDialogState extends State<_RestorePassphraseDialog> {
           const SizedBox(height: WeftSpace.md),
           TextField(
             controller: _controller,
+            inputFormatters: const [TabMovesFocusFormatter()],
             autofocus: true,
             obscureText: true,
             decoration: _dialogFieldDecoration(

@@ -243,6 +243,7 @@ class _EditTextDialogState extends State<_EditTextDialog> {
     title: Text(context.l10n.scheduledEditText),
     content: TextField(
       controller: _controller,
+      inputFormatters: const [TabMovesFocusFormatter()],
       autofocus: true,
       minLines: 1,
       maxLines: 6,

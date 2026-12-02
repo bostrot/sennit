@@ -699,6 +699,7 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                 label: context.l10n.shareSearchChats,
                 child: TextField(
                   controller: _search,
+                  inputFormatters: const [TabMovesFocusFormatter()],
                   onChanged: (value) =>
                       setState(() => _query = value.trim().toLowerCase()),
                   textInputAction: TextInputAction.search,
@@ -1213,6 +1214,7 @@ class _ConfirmStep extends StatelessWidget {
             children: [
               TextField(
                 controller: caption,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 enabled: enabled,
                 // A message to several chats is written here, so start here.
                 autofocus: !canSend,

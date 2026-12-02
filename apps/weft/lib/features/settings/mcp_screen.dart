@@ -81,6 +81,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
             children: [
               TextField(
                 controller: label,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 autofocus: true,
                 decoration: InputDecoration(
                   labelText: context.l10n.mcpKeyLabelField,

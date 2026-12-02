@@ -832,6 +832,7 @@ class _InputStep extends StatelessWidget {
               controller: controllerFor(field),
               error: showErrors ? errors[field.id] : null,
               autofocus: field == step.fields.first,
+              last: field == step.fields.last,
               onChanged: onChanged,
               onSubmit: onSubmit,
             ),
@@ -913,6 +914,7 @@ class _LoginField extends StatefulWidget {
     required this.onSubmit,
     this.error,
     this.autofocus = false,
+    this.last = true,
   });
 
   final LoginInputField field;
@@ -921,6 +923,9 @@ class _LoginField extends StatefulWidget {
   final VoidCallback onSubmit;
   final String? error;
   final bool autofocus;
+
+  /// Whether Enter submits the step, or moves on to the field after this one.
+  final bool last;
 
   @override
   State<_LoginField> createState() => _LoginFieldState();
@@ -941,8 +946,10 @@ class _LoginFieldState extends State<_LoginField> {
       enableSuggestions: false,
       obscureText: field.isSecret && !isCode && !_revealed,
       onChanged: (_) => widget.onChanged(),
-      onSubmitted: (_) => widget.onSubmit(),
-      textInputAction: TextInputAction.done,
+      onSubmitted: widget.last ? (_) => widget.onSubmit() : null,
+      textInputAction: widget.last
+          ? TextInputAction.done
+          : TextInputAction.next,
       autofillHints: switch (field.type) {
         'phone_number' => const [AutofillHints.telephoneNumber],
         'email' => const [AutofillHints.email],
@@ -967,6 +974,8 @@ class _LoginFieldState extends State<_LoginField> {
         _ => null,
       },
       inputFormatters: [
+        // First: digitsOnly would otherwise eat the tab before it is seen.
+        const TabMovesFocusFormatter(),
         if (field.keyboardHint == 'number')
           FilteringTextInputFormatter.digitsOnly,
       ],

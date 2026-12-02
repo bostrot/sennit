@@ -258,6 +258,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           label: l10n.deleteAccountConfirmField(localpart),
           child: TextField(
             controller: _confirmation,
+            inputFormatters: const [TabMovesFocusFormatter()],
             enabled: !busy,
             autocorrect: false,
             enableSuggestions: false,

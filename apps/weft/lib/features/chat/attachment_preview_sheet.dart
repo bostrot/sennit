@@ -193,6 +193,7 @@ class _AttachmentPreviewSheetState
                   TextField(
                     controller: _caption,
                     focusNode: _captionFocus,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     autofocus: context.isDesktop,
                     minLines: 1,
                     maxLines: 4,

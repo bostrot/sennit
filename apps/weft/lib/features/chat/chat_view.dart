@@ -4176,6 +4176,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         title: Text(context.l10n.chatProposeCalendarTitle),
         content: TextField(
           controller: title,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
@@ -6962,6 +6963,9 @@ class _Composer extends StatelessWidget {
                                     builder: (context, value, _) => TextField(
                                       controller: controller,
                                       focusNode: focusNode,
+                                      inputFormatters: const [
+                                        TabMovesFocusFormatter(),
+                                      ],
                                       minLines: 1,
                                       maxLines: 5,
                                       textDirection: textDirectionOf(

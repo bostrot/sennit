@@ -173,6 +173,8 @@ class _BroadcastListEditorState extends ConsumerState<BroadcastListEditor> {
                 Expanded(
                   child: TextField(
                     controller: _name,
+                    inputFormatters: const [TabMovesFocusFormatter()],
+                    textInputAction: TextInputAction.next,
                     autofocus: widget.list == null,
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: (_) => setState(() {}),
@@ -187,6 +189,7 @@ class _BroadcastListEditorState extends ConsumerState<BroadcastListEditor> {
                   width: 72,
                   child: TextField(
                     controller: _emoji,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     onChanged: (_) => setState(() {}),
                     textAlign: TextAlign.center,
                     decoration: InputDecoration(
@@ -432,6 +435,7 @@ class _PeoplePickerState extends ConsumerState<_PeoplePicker> {
             Padding(
               padding: const EdgeInsets.all(WeftSpace.lg),
               child: TextField(
+                inputFormatters: const [TabMovesFocusFormatter()],
                 onChanged: (value) =>
                     setState(() => _query = value.trim().toLowerCase()),
                 decoration: InputDecoration(

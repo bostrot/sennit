@@ -449,6 +449,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         const SizedBox(height: WeftSpace.lg),
         TextField(
           controller: _entry,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           maxLines: 2,
           minLines: 1,
@@ -490,6 +491,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         const SizedBox(height: WeftSpace.lg),
         TextField(
           controller: _entry,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           maxLines: 2,
           minLines: 1,
