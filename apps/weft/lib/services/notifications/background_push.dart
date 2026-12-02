@@ -33,6 +33,7 @@ import '../billing/entitlements.dart';
 import '../models/model_installer.dart';
 import '../status/status_feed.dart' show isStatusBroadcastChat;
 import 'background_actions.dart';
+import 'headless_keep_alive.dart';
 import 'notification_actions.dart';
 import 'notification_channels.dart' show WeftNotificationActions;
 import 'notification_service.dart';
@@ -186,6 +187,22 @@ Future<void> runBackgroundNotificationAction(
   final activation = LocalNotificationSink.activationFor(response);
   if (activation == null || activation.isTap) return;
 
+  final l10n = weftPlatformL10n();
+  final title = switch (activation.actionId) {
+    WeftNotificationActions.reply => l10n.notificationSendingReply,
+    WeftNotificationActions.markRead => l10n.notificationMarkingRead,
+    _ => null,
+  };
+  // Reply and Mark read are what the car and a watch send, with nothing of
+  // Sennit on screen; they hold the process up until they are done.
+  if (title != null) {
+    await keepAliveWhile(() => _performAction(activation), title: title);
+  } else {
+    await _performAction(activation);
+  }
+}
+
+Future<void> _performAction(NotificationActivation activation) async {
   if (await forwardNotificationAction(activation) != null) return;
 
   // Stopping a reply reminder needs no session: the ledger and the queue are
@@ -260,9 +277,9 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       sink: LocalNotificationSink(),
       pipeline: pipeline,
       chatForRoom: chatForRoom,
-      // Faces, as the app posts them: on a store build most notifications are
-      // posted by this boot, and without a loader every one of them showed the
-      // placeholder.
+      // Faces, as the app posts them: most notifications on a store build are
+      // posted by this boot, and the car shows the picture as the
+      // conversation's.
       avatarLoader: await _avatarLoader(session),
       senderAvatarUrl: (roomId, senderId) =>
           repository.avatarUrlFor(senderId, roomId: roomId),
@@ -312,6 +329,9 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         ).muteChat(chatId, until: until).toJson(),
       ),
       dismiss: service.dismissChat,
+      showReply: defaultTargetPlatform == TargetPlatform.android
+          ? service.showOwnReply
+          : null,
       // The reminder list is the UI isolate's too; noted in the store, it is
       // there when the app next opens.
       remindLater: (chatId, {required roomId, required at}) async {

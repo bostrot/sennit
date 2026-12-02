@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:weft/services/notifications/notification_presentation.dart';
 import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -53,12 +54,46 @@ class RecordingNotificationSink implements NotificationSink {
   Future<bool> requestPermission() async => true;
 
   @override
-  Future<void> show(NotificationPresentation presentation) async =>
-      shown.add(presentation);
+  Future<void> show(NotificationPresentation presentation) async {
+    shown.add(presentation);
+    _showing[presentation.id] = presentation;
+  }
 
   @override
-  Future<void> cancel({required int id, String? tag}) async =>
-      cancelled.add((id: id, tag: tag));
+  Future<void> cancel({required int id, String? tag}) async {
+    cancelled.add((id: id, tag: tag));
+    _showing.remove(id);
+  }
+
+  final Map<int, NotificationPresentation> _showing = {};
+
+  /// The user swiping [id] away, which the app does not hear about.
+  void swipe(int id) => _showing.remove(id);
+
+  /// What the shade holds, by id: the last presentation shown under it and
+  /// not cancelled since, read back the way Android reads a MessagingStyle.
+  @override
+  Future<ShownConversation?> shownConversation({
+    required int id,
+    required String tag,
+  }) async {
+    final last = _showing[id];
+    if (last == null) return null;
+    final style = last.details.android?.styleInformation;
+    if (style is! MessagingStyleInformation) return null;
+    return ShownConversation(
+      title: style.conversationTitle ?? last.title,
+      isGroup: style.groupConversation ?? false,
+      lines: [
+        for (final message in style.messages ?? const <Message>[])
+          ShownLine(
+            text: message.text,
+            timestamp: message.timestamp,
+            senderName: message.person?.name,
+          ),
+      ],
+    );
+  }
 
   @override
   Future<void> publishConversationShortcut({

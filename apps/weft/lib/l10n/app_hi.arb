@@ -1424,6 +1424,8 @@
   "contactSeeAllLinks": "{count, plural, =1{1 लिंक देखें} other{सभी {count} लिंक देखें}}",
   "notificationActionReply": "जवाब दें",
   "notificationActionMarkRead": "पढ़ा हुआ करें",
+  "notificationSendingReply": "जवाब भेजा जा रहा है…",
+  "notificationMarkingRead": "पढ़ा हुआ किया जा रहा है…",
   "notificationActionMuteHour": "1 घंटे म्यूट करें",
   "notificationActionLater": "बाद में",
   "notificationRemindInAnHour": "1 घंटे में याद दिलाएं",

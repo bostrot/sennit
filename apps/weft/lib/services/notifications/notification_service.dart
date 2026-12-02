@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -83,6 +84,39 @@ class NotificationActivation {
       'NotificationActivation(${actionId ?? 'tap'} on ${payload.eventId})';
 }
 
+/// A conversation notification as the platform shows it; see
+/// [NotificationSink.shownConversation].
+@immutable
+class ShownConversation {
+  const ShownConversation({
+    required this.title,
+    required this.isGroup,
+    required this.lines,
+  });
+
+  final String title;
+  final bool isGroup;
+
+  /// Oldest first.
+  final List<ShownLine> lines;
+}
+
+/// One line of a [ShownConversation]. A null [senderName] is the user's own.
+@immutable
+class ShownLine {
+  const ShownLine({
+    required this.text,
+    required this.timestamp,
+    this.senderName,
+  });
+
+  final String text;
+  final DateTime timestamp;
+  final String? senderName;
+
+  bool get isOwn => senderName == null;
+}
+
 /// Where a rendered notification is actually posted.
 ///
 /// The one seam between Sennit's notification logic and a plugin that needs a
@@ -121,6 +155,18 @@ abstract interface class NotificationSink {
   /// Removes one posted notification. [tag] is Android's, and must match the
   /// one it was posted with or the cancel silently does nothing.
   Future<void> cancel({required int id, String? tag});
+
+  /// The conversation notification showing under [id] and [tag], read back
+  /// from the platform; null when none is showing, and on every platform but
+  /// Android.
+  ///
+  /// For redrawing a conversation from a process that did not post it: a
+  /// reply sent from the car often runs in a process born for that one
+  /// action, with nothing of the thread in memory but what the shade holds.
+  Future<ShownConversation?> shownConversation({
+    required int id,
+    required String tag,
+  });
 
   /// The notification that launched the app, if it was launched by one.
   ///
@@ -295,6 +341,48 @@ class LocalNotificationSink implements NotificationSink {
       return;
     }
     await _plugin.cancel(id: id);
+  }
+
+  @override
+  Future<ShownConversation?> shownConversation({
+    required int id,
+    required String tag,
+  }) async {
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return null;
+    try {
+      final active = (await android.getActiveNotifications()).where(
+        (n) => n.id == id && n.tag == tag,
+      );
+      if (active.isEmpty) return null;
+      final style = await android.getActiveNotificationMessagingStyle(
+        id: id,
+        tag: tag,
+      );
+      if (style == null) return null;
+      return ShownConversation(
+        title: style.conversationTitle ?? active.first.title ?? '',
+        isGroup: style.groupConversation ?? false,
+        lines: [
+          for (final message in style.messages ?? const <Message>[])
+            ShownLine(
+              text: message.text,
+              timestamp: message.timestamp,
+              senderName:
+                  message.person == null ||
+                      message.person!.key == kSelfPersonKey
+                  ? null
+                  : message.person!.name ?? '',
+            ),
+        ],
+      );
+    } on PlatformException catch (error) {
+      debugPrint('weft: could not read a shown conversation: $error');
+      return null;
+    }
   }
 
   @override
@@ -515,8 +603,18 @@ class WeftNotificationService {
   /// Avatar file paths by event id, for as long as their notification is up.
   final Map<String, String> _avatars = {};
 
-  /// A group's own picture by chat id, for as long as its notification is up.
+  /// A group's own picture by chat id: the conversation image in the car.
   final Map<String, String> _groupAvatars = {};
+
+  /// Lines of [_posted] the user wrote: replies sent from a notification.
+  final Set<String> _ownLines = {};
+
+  /// Conversations whose notification ends with the user's reply.
+  ///
+  /// Kept up when the conversation becomes read — answering marks it read,
+  /// and the receipt that comes back must not take away the line that shows
+  /// the answer went. The next message, or opening the chat, ends it.
+  final Set<String> _answered = {};
 
   /// Serialises [_post]; see [_enqueue].
   Future<void> _queue = Future<void>.value();
@@ -735,10 +833,12 @@ class WeftNotificationService {
   /// has no record of. The ids are stable precisely so it can be cancelled
   /// anyway, and cancelling one that was never posted costs nothing.
   Future<void> dismissChat(String groupKey) async {
+    _answered.remove(groupKey);
     _groupAvatars.remove(groupKey);
     final contents = _posted.remove(groupKey) ?? const <NotificationContent>[];
     for (final content in contents) {
       _avatars.remove(content.eventId);
+      _ownLines.remove(content.eventId);
       // The conversation's one row — and, for notifications posted by builds
       // that keyed per event, each of those too. Cancelling an id that was
       // never posted is a no-op, so the sweep is cheap and the transition
@@ -759,7 +859,16 @@ class WeftNotificationService {
     }
   }
 
-  /// Clears the notifications belonging to one *source* room.
+  /// Clears [groupKey] because it became read — on another device, or by the
+  /// receipt a reply from the notification sent — unless its notification
+  /// now ends with that reply; see [_answered].
+  Future<void> dismissRead(String groupKey) async {
+    if (_answered.contains(groupKey)) return;
+    await dismissChat(groupKey);
+  }
+
+  /// Clears the notifications belonging to one *source* room, which became
+  /// read.
   ///
   /// Only a room id is known at the point a clearing push arrives, and a room
   /// is a leg of a chat. Resolving it through [ChatForRoom] — rather than
@@ -767,16 +876,110 @@ class WeftNotificationService {
   Future<void> dismissRoom(String roomId) async {
     final chat = _chatForRoom?.call(roomId);
     if (chat != null) {
-      await dismissChat(chat.id);
+      await dismissRead(chat.id);
       return;
     }
     // No chat: fall back to the group keys that hold a notification from this
     // room. Correct for a single-source chat, where the two ids are the same.
     for (final entry in _posted.entries.toList()) {
       if (entry.value.any((c) => c.roomId == roomId)) {
-        await dismissChat(entry.key);
+        await dismissRead(entry.key);
       }
     }
+  }
+
+  /// Redraws [chatId]'s notification with the user's [reply] as its newest
+  /// line, quietly, after a reply from the notification itself went out.
+  ///
+  /// What Android asks of an app that takes a reply in the shade: the row
+  /// shows the answer instead of a spinner, and a watch or the car sees the
+  /// conversation continue rather than vanish. The thread comes from this
+  /// service when it posted the row, and from the shade itself when a
+  /// process born for the action did not. With no row showing there is
+  /// nothing to update and nothing is posted: a reply must never bring back a
+  /// notification the user had already put away.
+  Future<void> showOwnReply(NotificationPayload payload, String reply) {
+    final done = Completer<void>();
+    _enqueueTask(() async {
+      try {
+        await _showOwnReply(payload, reply);
+      } finally {
+        done.complete();
+      }
+    });
+    return done.future;
+  }
+
+  Future<void> _showOwnReply(NotificationPayload payload, String reply) async {
+    final group = payload.chatId;
+    if (group.isEmpty) return;
+    // Asked even when this service posted the row: the user may have swiped
+    // it away since, which nothing here hears about.
+    final shown = await _sink.shownConversation(
+      id: stableNotificationId(group),
+      tag: group,
+    );
+    if (shown == null || shown.lines.isEmpty) return;
+    final now = clock.now();
+    var thread = _posted[group];
+    var title = thread?.last.title ?? shown.title;
+    final isGroup =
+        _chatForRoom?.call(payload.roomId)?.isGroup ?? shown.isGroup;
+    if (thread == null || thread.isEmpty) {
+      title = shown.title;
+      thread = _posted[group] = [
+        for (final (index, line) in shown.lines.indexed)
+          _line(
+            payload,
+            eventId: 'shown:$group:$index',
+            title: shown.title,
+            body: line.text,
+            senderName: line.senderName ?? weftPlatformL10n().commonYou,
+            at: line.timestamp,
+            own: line.isOwn,
+          ),
+      ];
+    }
+    final content = _line(
+      payload,
+      eventId: 'reply:$group:${now.microsecondsSinceEpoch}',
+      title: title,
+      body: reply,
+      senderName: weftPlatformL10n().commonYou,
+      at: now,
+      own: true,
+    );
+    thread.add(content);
+    if (thread.length > kMaxTrackedNotificationsPerChat) {
+      thread.removeRange(0, thread.length - kMaxTrackedNotificationsPerChat);
+    }
+    _answered.add(group);
+    await _sink.show(
+      _presentationFor(content, silent: true, update: true, isGroup: isGroup),
+    );
+  }
+
+  NotificationContent _line(
+    NotificationPayload payload, {
+    required String eventId,
+    required String title,
+    required String body,
+    required String senderName,
+    required DateTime at,
+    required bool own,
+  }) {
+    if (own) _ownLines.add(eventId);
+    return NotificationContent(
+      eventId: eventId,
+      roomId: payload.roomId,
+      groupKey: payload.chatId,
+      title: title,
+      body: body,
+      senderName: senderName,
+      timestamp: at,
+      network: payload.network,
+      deepLink: payload.link,
+    );
   }
 
   Future<void> dispose() async {
@@ -871,6 +1074,9 @@ class WeftNotificationService {
     final message = notification.message;
 
     if (message.isReaction && await _postReaction(notification)) return;
+
+    // Someone wrote again: the conversation is news, not an answered thread.
+    _answered.remove(group);
 
     final avatarUrl =
         content.senderAvatarUrl ??
@@ -1054,6 +1260,7 @@ class WeftNotificationService {
     required bool silent,
     List<String> aiReplies = const [],
     bool update = false,
+    bool? isGroup,
   }) {
     final thread = _posted[content.groupKey] ?? [content];
     // One notification per conversation, re-posted under the same id with
@@ -1061,15 +1268,28 @@ class WeftNotificationService {
     // is what keeps one chat one row however many messages arrive.
     final windowStart = thread.length - kMaxNotificationsPerChat;
     final visible = thread.sublist(windowStart < 0 ? 0 : windowStart);
-    final isGroup = _chatForRoom?.call(content.roomId)?.isGroup ?? false;
+    final group =
+        isGroup ?? _chatForRoom?.call(content.roomId)?.isGroup ?? false;
+    // A DM's picture is the other person's, from their newest line: the
+    // newest line of all may be the user's own reply, which has no face.
+    final fromOther = thread.reversed
+        .where((c) => !_ownLines.contains(c.eventId))
+        .map((c) => _avatars[c.eventId])
+        .firstWhere((path) => path != null, orElse: () => null);
     return NotificationPresentation.forMessage(
       content: content,
       silent: silent,
       update: update,
-      isGroup: isGroup,
+      isGroup: group,
       conversation: visible,
       aiReplies: aiReplies,
-      conversationAvatarPath: isGroup ? _groupAvatars[content.groupKey] : null,
+      conversationAvatarPath: group
+          ? _groupAvatars[content.groupKey]
+          : fromOther,
+      ownEventIds: {
+        for (final line in visible)
+          if (_ownLines.contains(line.eventId)) line.eventId,
+      },
       avatarPaths: {
         for (final entry in _avatars.entries)
           if (visible.any((c) => c.eventId == entry.key))

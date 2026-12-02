@@ -1751,6 +1751,206 @@ void main() {
       );
     });
 
+    group('a reply from the car or the shade, on Android', () {
+      late RecordingNotificationSink sink;
+      late FakeNotificationSession session;
+      late MatrixNotificationPipeline pipeline;
+      late _ActionRepository repository;
+
+      setUp(() {
+        sink = RecordingNotificationSink();
+        session = FakeNotificationSession();
+        repository = _ActionRepository();
+        pipeline = MatrixNotificationPipeline(
+          session: session,
+          chatForRoom: _chatForRoom,
+          policy: NotificationPolicy.new,
+          now: () => _now,
+        );
+      });
+
+      tearDown(() async {
+        await pipeline.dispose();
+        await session.close();
+      });
+
+      WeftNotificationService serviceOver(RecordingNotificationSink sink) {
+        final service = WeftNotificationService(
+          sink: sink,
+          pipeline: pipeline,
+          chatForRoom: _chatForRoom,
+        );
+        addTearDown(service.dispose);
+        return service;
+      }
+
+      NotificationActionHandler handlerFor(WeftNotificationService service) =>
+          NotificationActionHandler(
+            repository: repository,
+            muteChat: (chatId, {DateTime? until}) {},
+            dismiss: service.dismissChat,
+            showReply: service.showOwnReply,
+          );
+
+      MessagingStyleInformation styleOf(NotificationPresentation p) =>
+          p.details.android!.styleInformation! as MessagingStyleInformation;
+
+      test('redraws the conversation with the answer, quietly', () async {
+        final service = serviceOver(sink);
+        await service.start();
+        await pipeline.handleMessage(_message(eventId: r'$e1'));
+        await pumpEventQueue();
+
+        final result = await handlerFor(service).handle(
+          NotificationActivation(
+            payload: sink.shown.single.payload,
+            actionId: WeftNotificationActions.reply,
+            input: 'five minutes',
+          ),
+        );
+
+        expect(result, NotificationActionResult.replied);
+        expect(repository.sent.single.body, 'five minutes');
+        expect(repository.markedRead, ['merged:contact_1']);
+        expect(sink.shown, hasLength(2));
+        final redrawn = sink.shown.last;
+        expect(redrawn.id, sink.shown.first.id, reason: 'the same row');
+        expect(redrawn.details.android!.silent, isTrue);
+        expect(redrawn.details.android!.onlyAlertOnce, isTrue);
+        final lines = styleOf(redrawn).messages!;
+        expect(lines.map((m) => m.text), ['hello', 'five minutes']);
+        expect(lines.first.person!.name, isNotEmpty);
+        expect(lines.last.person, isNull, reason: "the user's own line");
+        // The actions stay, so the car can answer again.
+        expect(
+          redrawn.details.android!.actions!.map((a) => a.semanticAction),
+          containsAll([SemanticAction.reply, SemanticAction.markAsRead]),
+        );
+      });
+
+      test('the receipt coming back does not take the answer away', () async {
+        final service = serviceOver(sink);
+        await service.start();
+        await pipeline.handleMessage(_message(eventId: r'$e1'));
+        await pumpEventQueue();
+        await handlerFor(service).handle(
+          NotificationActivation(
+            payload: sink.shown.single.payload,
+            actionId: WeftNotificationActions.reply,
+            input: 'ok',
+          ),
+        );
+
+        // The gateway's clearing push for the receipt just sent.
+        await service.handlePush({
+          'notification': {
+            'room_id': '!wa:example.org',
+            'counts': {'unread': 0},
+          },
+        });
+        await service.dismissRead('merged:contact_1');
+        expect(sink.cancelled, isEmpty);
+
+        // Opening the chat does.
+        await service.dismissChat('merged:contact_1');
+        expect(
+          sink.cancelled.map((c) => c.id),
+          contains(stableNotificationId('merged:contact_1')),
+        );
+      });
+
+      test('the next message makes it news again', () async {
+        final service = serviceOver(sink);
+        await service.start();
+        await pipeline.handleMessage(_message(eventId: r'$e1'));
+        await pumpEventQueue();
+        await handlerFor(service).handle(
+          NotificationActivation(
+            payload: sink.shown.single.payload,
+            actionId: WeftNotificationActions.reply,
+            input: 'ok',
+          ),
+        );
+        await pipeline.handleMessage(_message(eventId: r'$e2', body: 'great'));
+        await pumpEventQueue();
+
+        expect(styleOf(sink.shown.last).messages!.map((m) => m.text), [
+          'hello',
+          'ok',
+          'great',
+        ]);
+        await service.dismissRead('merged:contact_1');
+        expect(sink.cancelled, isNotEmpty);
+      });
+
+      test(
+        'a process that did not post the row redraws it from the shade',
+        () async {
+          // The row was posted by a push-woken process that has since exited;
+          // the action is handled by a fresh one with nothing in memory.
+          final poster = serviceOver(sink);
+          await poster.start();
+          await pipeline.handleMessage(_message(eventId: r'$e1'));
+          await pumpEventQueue();
+          final posted = sink.shown.single;
+
+          final fresh = WeftNotificationService(
+            sink: sink,
+            pipeline: MatrixNotificationPipeline(
+              session: session,
+              chatForRoom: _chatForRoom,
+              policy: NotificationPolicy.new,
+            ),
+            chatForRoom: _chatForRoom,
+          );
+          addTearDown(fresh.dispose);
+          expect(fresh.postedFor('merged:contact_1'), isEmpty);
+
+          await handlerFor(fresh).handle(
+            NotificationActivation(
+              payload: posted.payload,
+              actionId: WeftNotificationActions.reply,
+              input: 'on it',
+            ),
+          );
+
+          final redrawn = sink.shown.last;
+          expect(redrawn.id, posted.id);
+          expect(redrawn.title, posted.title);
+          expect(
+            redrawn.details.android!.channelId,
+            posted.details.android!.channelId,
+          );
+          expect(styleOf(redrawn).messages!.map((m) => m.text), [
+            'hello',
+            'on it',
+          ]);
+          expect(styleOf(redrawn).messages!.last.person, isNull);
+        },
+      );
+
+      test('a row the user swiped away is not brought back', () async {
+        final service = serviceOver(sink);
+        await service.start();
+        await pipeline.handleMessage(_message(eventId: r'$e1'));
+        await pumpEventQueue();
+        final posted = sink.shown.single;
+        sink.swipe(posted.id);
+
+        final result = await handlerFor(service).handle(
+          NotificationActivation(
+            payload: posted.payload,
+            actionId: WeftNotificationActions.reply,
+            input: 'ok',
+          ),
+        );
+
+        expect(result, NotificationActionResult.replied);
+        expect(repository.sent, hasLength(1));
+        expect(sink.shown, hasLength(1));
+      });
+    });
+
     test('a row this isolate never posted is still cleared', () async {
       // What a notification tap almost always looks like: the poke arrived
       // while Sennit was not running, the background isolate posted the row and

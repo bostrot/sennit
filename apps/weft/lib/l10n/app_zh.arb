@@ -1425,6 +1425,8 @@
   "contactSeeAllLinks": "{count, plural, other{查看全部 {count} 个链接}}",
   "notificationActionReply": "回复",
   "notificationActionMarkRead": "标记已读",
+  "notificationSendingReply": "正在发送回复…",
+  "notificationMarkingRead": "正在标记为已读…",
   "notificationActionMuteHour": "静音 1 小时",
   "notificationActionLater": "稍后",
   "notificationRemindInAnHour": "1 小时后提醒",

@@ -623,15 +623,22 @@
             android:name="com.google.firebase.messaging.auto_init_enabled"
             android:value="false" />
 
-        <!-- No Android Auto declaration (the gms car.application meta-data):
-             Play reviews every app that declares it against the Android for
-             Cars quality guidelines and rejected Sennit on it (2026-12-02). The
-             MessagingStyle notifications and headless actions below stay;
-             docs/car-integrations.md says how to bring the car back. -->
+        <!-- Android Auto. Declares Sennit a messaging app, which in the car
+             means notifications and nothing else: the head unit reads the
+             MessagingStyle notifications the phone posts, speaks them, and
+             answers through the Reply and Mark-as-read actions. Those two run
+             headless — the receiver below delivers them with Sennit closed,
+             and a short foreground service holds the process while the reply
+             goes out — because a driver cannot be handed the phone's UI.
+             Play reviews this declaration against the Android for Cars
+             quality guidelines; see docs/car-integrations.md. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc"/>
         <!-- flutter_local_notifications' receiver for actions that do not open
              the app (`showsUserInterface: false`): Reply and Mark read. The
              plugin does not declare it itself; without it the broadcast goes
-             nowhere and the reply typed in the shade or on a watch
+             nowhere and the reply typed in the shade, on a watch or in the car
              is lost without a trace. Not exported — the only sender is this
              app's own PendingIntent. -->
         <receiver

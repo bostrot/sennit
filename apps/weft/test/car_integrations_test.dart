@@ -19,8 +19,9 @@ import 'package:weft_notify/weft_notify.dart';
 ///
 /// Android Auto reads notifications and answers through two headless actions;
 /// CarPlay reads through Siri. What is pinned here is everything on Sennit's
-/// side of those two seams — that the manifest does not declare Android Auto,
-/// the relay that gets a headless action to a live Matrix client, the action
+/// side of those two seams — the manifest entries the head unit looks for, the
+/// notification the car reads and the two actions it answers through, the
+/// relay that gets a headless action to a live Matrix client, the action
 /// handler that sends the reply and the receipt, and what Siri is given to
 /// read and asked to send.
 void main() {
@@ -35,21 +36,17 @@ void main() {
       ).readAsStringSync();
     });
 
-    test('does not declare Android Auto', () {
-      // Play reviews an app that declares Android Auto against the Android
-      // for Cars quality guidelines and rejected Sennit on it. The
-      // notifications stay car-ready; the declaration comes back only with
-      // that review passed (docs/car-integrations.md).
-      expect(
-        manifest,
-        isNot(contains('com.google.android.gms.car.application')),
-      );
-      expect(
-        File(
-          'android/app/src/main/res/xml/automotive_app_desc.xml',
-        ).existsSync(),
-        isFalse,
-      );
+    test('declares Sennit a notification app for the car', () {
+      expect(manifest, contains('com.google.android.gms.car.application'));
+      expect(manifest, contains('@xml/automotive_app_desc'));
+      final descriptor = File(
+        'android/app/src/main/res/xml/automotive_app_desc.xml',
+      ).readAsStringSync();
+      expect(descriptor, contains('<uses name="notification"/>'));
+      // Only notifications: a messaging app has no car UI of its own, and
+      // `sms` would claim the default-SMS role's notifications too.
+      expect(descriptor, isNot(contains('template')));
+      expect(descriptor, isNot(contains('name="sms"')));
     });
 
     test('has the receiver headless actions are delivered to', () {
@@ -61,6 +58,94 @@ void main() {
           'com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver',
         ),
       );
+    });
+  });
+
+  group('the notification the car reads', () {
+    AndroidNotificationDetails android({bool isGroup = false}) =>
+        NotificationPresentation.forMessage(
+          content: _content(),
+          isGroup: isGroup,
+          conversation: [_content()],
+          avatarPaths: {r'$event_1': '/cache/grace.img'},
+        ).details.android!;
+
+    test('is a MessagingStyle conversation with a keyed sender', () {
+      final details = android();
+      final style = details.styleInformation! as MessagingStyleInformation;
+      expect(details.category, AndroidNotificationCategory.message);
+      expect(style.person.key, kSelfPersonKey);
+      expect(style.groupConversation, isFalse);
+      final sender = style.messages!.single.person!;
+      expect(sender.name, 'Grace (WhatsApp)');
+      expect(sender.key, isNotNull);
+      expect(sender.icon, isNotNull);
+      // The large icon is the conversation image in the car.
+      expect(details.largeIcon, isNotNull);
+    });
+
+    test('a group says so and is titled', () {
+      final style =
+          android(isGroup: true).styleInformation! as MessagingStyleInformation;
+      expect(style.groupConversation, isTrue);
+      expect(style.conversationTitle, 'Grace');
+    });
+
+    test('Reply: semantic reply, one RemoteInput, no UI', () {
+      final reply = android().actions!.singleWhere(
+        (a) => a.semanticAction == SemanticAction.reply,
+      );
+      expect(reply.id, WeftNotificationActions.reply);
+      expect(reply.showsUserInterface, isFalse);
+      expect(reply.inputs, hasLength(1));
+      expect(reply.inputs.single.allowFreeFormInput, isTrue);
+    });
+
+    test('Mark as read: semantic mark-as-read, no input, no UI', () {
+      final markRead = android().actions!.singleWhere(
+        (a) => a.semanticAction == SemanticAction.markAsRead,
+      );
+      expect(markRead.id, WeftNotificationActions.markRead);
+      expect(markRead.showsUserInterface, isFalse);
+      expect(markRead.inputs, isEmpty);
+    });
+
+    test('no other action claims a car semantic or opens the phone', () {
+      final others = android().actions!.where(
+        (a) =>
+            a.semanticAction != SemanticAction.reply &&
+            a.semanticAction != SemanticAction.markAsRead,
+      );
+      for (final action in others) {
+        expect(action.semanticAction, SemanticAction.none, reason: action.id);
+        expect(action.showsUserInterface, isFalse, reason: action.id);
+      }
+    });
+
+    test("the user's own reply is a line without a sender", () {
+      final reply = NotificationContent(
+        eventId: 'reply:1',
+        roomId: '!wa:example.org',
+        groupKey: 'merged:contact_1',
+        title: 'Grace',
+        body: 'on my way',
+        senderName: 'You',
+        timestamp: DateTime.utc(2026, 1, 15, 21, 1),
+        network: ChatNetwork.whatsapp,
+        deepLink: notificationLinkFor('merged:contact_1'),
+      );
+      final details = NotificationPresentation.forMessage(
+        content: reply,
+        conversation: [_content(), reply],
+        ownEventIds: {'reply:1'},
+        silent: true,
+        update: true,
+      ).details.android!;
+      final style = details.styleInformation! as MessagingStyleInformation;
+      expect(style.messages!.first.person!.name, 'Grace (WhatsApp)');
+      expect(style.messages!.last.person, isNull);
+      expect(details.silent, isTrue);
+      expect(details.onlyAlertOnce, isTrue);
     });
   });
 
@@ -209,6 +294,49 @@ void main() {
       expect(repository.sent, [('merged:contact_1', 'on my way')]);
       expect(repository.markedRead, ['merged:contact_1']);
       expect(dismissed, ['merged:contact_1']);
+    });
+
+    test('on Android a reply redraws the row before the receipt', () async {
+      final order = <String>[];
+      final redrawn = <(String, String)>[];
+      final android = NotificationActionHandler(
+        repository: _Repository(onMarkRead: () => order.add('receipt')),
+        muteChat: (_, {DateTime? until}) {},
+        dismiss: (chatId) async => dismissed.add(chatId),
+        showReply: (payload, reply) async {
+          order.add('redraw');
+          redrawn.add((payload.chatId, reply));
+        },
+      );
+
+      final result = await android.handle(
+        _activation(WeftNotificationActions.reply, input: 'on my way'),
+      );
+
+      expect(result, NotificationActionResult.replied);
+      // The receipt makes the chat read, which takes a row down unless it
+      // already shows the answer.
+      expect(order, ['redraw', 'receipt']);
+      expect(redrawn, [('merged:contact_1', 'on my way')]);
+      expect(dismissed, isEmpty);
+    });
+
+    test('a reply that fails leaves the row as it was', () async {
+      final redrawn = <String>[];
+      final android = NotificationActionHandler(
+        repository: _Repository(failSend: true),
+        muteChat: (_, {DateTime? until}) {},
+        dismiss: (chatId) async => dismissed.add(chatId),
+        showReply: (_, reply) async => redrawn.add(reply),
+      );
+
+      final result = await android.handle(
+        _activation(WeftNotificationActions.reply, input: 'on my way'),
+      );
+
+      expect(result, NotificationActionResult.failed);
+      expect(redrawn, isEmpty);
+      expect(dismissed, isEmpty);
     });
 
     test('mark read sends the receipt and clears the row', () async {
@@ -429,15 +557,24 @@ Chat _chat(
 );
 
 class _Repository implements ChatRepository {
+  _Repository({this.onMarkRead, this.failSend = false});
+
+  final void Function()? onMarkRead;
+  final bool failSend;
   final List<(String, String)> sent = [];
   final List<String> markedRead = [];
 
   @override
-  Future<void> send(String chatId, String body, {ChatNetwork? via}) async =>
-      sent.add((chatId, body));
+  Future<void> send(String chatId, String body, {ChatNetwork? via}) async {
+    if (failSend) throw StateError('offline');
+    sent.add((chatId, body));
+  }
 
   @override
-  Future<void> markRead(String chatId) async => markedRead.add(chatId);
+  Future<void> markRead(String chatId) async {
+    onMarkRead?.call();
+    markedRead.add(chatId);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

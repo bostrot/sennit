@@ -1424,6 +1424,8 @@
   "contactSeeAllLinks": "{count, plural, =1{Den 1 Link anzeigen} other{Alle {count} Links anzeigen}}",
   "notificationActionReply": "Antworten",
   "notificationActionMarkRead": "Als gelesen",
+  "notificationSendingReply": "Antwort wird gesendet…",
+  "notificationMarkingRead": "Wird als gelesen markiert…",
   "notificationActionMuteHour": "1 Stunde stumm",
   "notificationActionLater": "Später",
   "notificationRemindInAnHour": "In 1 Std. erinnern",

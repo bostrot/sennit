@@ -237,8 +237,16 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// tick, and a rebuilt instance would have an empty set and clear nothing on
   /// the tick after — which is exactly the tick a laptop's receipt lands on.
   late final ReadElsewhereWatcher _readElsewhere = ReadElsewhereWatcher(
-    ref.read(conversationClearerProvider),
+    ConversationClearer(
+      // `dismissRead` rather than the shared dismisser: a chat answered from
+      // its notification becomes read too, and its row is showing the answer.
+      dismissChat: (chatId) async => _dismissRead?.call(chatId),
+      republish: ref.read(conversationClearerProvider).republish,
+    ),
   );
+
+  /// `WeftNotificationService.dismissRead`, once the service is up.
+  NotificationDismisser? _dismissRead;
 
   /// Follows the inbox for as long as there is one.
   ///
@@ -545,6 +553,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       repository: ref.read(chatRepositoryProvider),
       muteChat: ref.read(notificationPolicyProvider.notifier).muteChat,
       dismiss: service.dismissChat,
+      // Android redraws the conversation with the answer; see the handler.
+      showReply: NotificationPlatform.isAndroid ? service.showOwnReply : null,
       stopReplyReminder: ref.read(replyReminderServiceProvider).dismiss,
       remindLater: (chatId, {required roomId, required at}) {
         final chats = ref.read(chatsProvider).value ?? const <Chat>[];
@@ -598,6 +608,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // whole notification stack. Handing it the one function it needs keeps
     // that dependency one-way.
     ref.read(notificationDismisserProvider.notifier).use(service.dismissChat);
+    _dismissRead = service.dismissRead;
 
     await service.start();
 

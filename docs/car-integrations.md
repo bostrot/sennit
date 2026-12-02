@@ -6,36 +6,76 @@ had: notifications, the notification actions, and `ChatRepository.send` /
 `markRead`. Nothing here adds a network call; a reply and a read receipt go
 to the user's own homeserver exactly as from the composer.
 
-## Android Auto: not declared
+## Android Auto: declared again
 
-Play rejected Sennit on 2026-12-02 because an app that declares Android Auto
-is reviewed against the Android for Cars quality guidelines, and the app no
-longer declares it (see [Play Console](#play-console)). Everything else below
-is still in place, so the car comes back with the two files in the first row.
+Play rejected Sennit on 2026-12-02 (the Android for Cars quality review, and
+missing review logins), and 1.0.29 shipped without the declaration. It is
+back, with the gaps that review could find closed: replies that die with the
+process, notifications posted by a push-woken process without faces, and a
+group shown in the car under the face of whoever wrote last. It ships in its
+own release, so the car review does not hold up anything else (see
+[Play Console](#play-console)).
 
-A messaging app is a notification app in the car. The head unit shows and
-speaks a notification that has:
+A messaging app is a notification app in the car
+([notification-based messaging](https://developer.android.com/training/cars/communication/notification-messaging)).
+The head unit shows and speaks a notification that has:
 
 | Requirement | Where |
 |---|---|
-| `com.google.android.gms.car.application` → `@xml/automotive_app_desc` (`<uses name="notification"/>`) | **removed**: `AndroidManifest.xml`, `res/xml/automotive_app_desc.xml` |
-| `MessagingStyle` with a keyed self `Person` and a keyed `Person` per sender, conversation title and `isGroupConversation` for groups | `NotificationPresentation.forMessage` |
-| `category: message` | same |
-| Reply action: `RemoteInput`, `SEMANTIC_ACTION_REPLY`, `setShowsUserInterface(false)` | `weftAndroidMessageActions` |
+| `com.google.android.gms.car.application` → `@xml/automotive_app_desc` (`<uses name="notification"/>`) | `AndroidManifest.xml`, `res/xml/automotive_app_desc.xml` |
+| `MessagingStyle` with a keyed self `Person` and a keyed `Person` (name, avatar) per sender, conversation title and `isGroupConversation` for groups | `NotificationPresentation.forMessage` |
+| The conversation image (large icon): the group's picture, a DM partner's face | same, `conversationAvatarPath` |
+| `category: message`, one notification per conversation (id and tag from the chat id, so a merged contact is one) | same |
+| Reply action: one `RemoteInput`, `SEMANTIC_ACTION_REPLY`, `setShowsUserInterface(false)`, a mutable `PendingIntent` with a request code per conversation | `weftAndroidMessageActions`, the plugin |
 | Mark-as-read action: `SEMANTIC_ACTION_MARK_AS_READ`, `setShowsUserInterface(false)` | same |
-| A receiver for those broadcasts | `ActionBroadcastReceiver` in the manifest |
+| A receiver for those broadcasts, and the process kept up while they run | `ActionBroadcastReceiver` in the manifest, `keepAliveWhile` |
+
+The quality guidelines that apply to a notification messaging app are
+MF-1 to MF-5 (receives messages, grouped and in order, can reply, short-form,
+peer to peer), IN-1 (notifies only about messages), NA-1/AD-1 (no ads) and
+the car-ready PC-1/EP-1
+([car app quality](https://developer.android.com/docs/quality-guidelines/car-app-quality)).
+Sennit's other notifications stay out of the car: reply reminders, reactions,
+calls and background progress carry no `MessagingStyle` and no car actions.
 
 **How a headless action is done.** `flutter_local_notifications` delivers a
 `showsUserInterface: false` action to a fresh engine, in
-`runBackgroundNotificationAction` (`background_push.dart`). That isolate has
-no Matrix client, and must not open a second one next to a live one, so it
-first offers the action over `IsolateNameServer` (`background_actions.dart`)
-to whichever isolate in the process has a client — the UI isolate or the
-sync daemon. Only when nobody accepts within two seconds does it boot the
-same headless stack background push uses, and run the same
-`NotificationActionHandler`: the reply is sent, the read receipt is sent, and
-the conversation's notification is cancelled. A reply that cannot be sent
-leaves the notification up.
+`runBackgroundNotificationAction` (`background_push.dart`). The receiver
+returns at once, and a process with nothing on screen is cached, frozen and
+killed at will, so Reply and Mark read first start the plugin's foreground
+service (`headless_keep_alive.dart`, at most three minutes). A notification
+action may start one from the background whoever sends it, Android Auto
+included, and its notification ("Sending reply…") is deferred ten seconds, so
+an ordinary reply shows nothing. That isolate has no Matrix client, and must
+not open a second one next to a live one, so it first offers the action over
+`IsolateNameServer` (`background_actions.dart`) to whichever isolate in the
+process has a client — the UI isolate or the sync daemon. Only when nobody
+accepts within two seconds does it boot the same headless stack background
+push uses (Matrix client from its own database, keys included, so encrypted
+rooms work), and run the same `NotificationActionHandler`.
+
+**After a reply** the conversation's notification is redrawn, quietly, with
+the reply as the user's own line (a message without a sender) — on the phone
+the spinner stops, and a watch or the car sees the conversation go on. The
+receipt is sent after that, and the row stays although the chat is now read:
+the clearing push and the read-elsewhere watcher leave a row that ends with
+the user's answer (`dismissRead`); the next message or opening the chat ends
+it. A process that did not post the row redraws it from what the shade
+holds; a row the user had swiped away is not brought back. A reply that
+cannot be sent leaves the notification as it was. **Mark as read** (what a
+tap in the car sends) sends the receipt and takes the row down.
+
+**Which room a reply goes to.** `ChatRepository.send` without `via`: the
+chat's send network, which is the user's choice in the composer or else the
+network of the last message that came in. A merged contact answered from the
+car is answered where they last wrote. Bridged chats (WhatsApp, Signal,
+Telegram …) are rooms like any other here.
+
+**What reaches the car at all** is what `evaluateNotification` lets through:
+muted chats, mentions-only groups, quiet hours without "deliver silently",
+and status broadcasts post nothing, so the car says nothing about them
+either. Push-woken notifications (FCM, UnifiedPush) are built by the same
+code as foreground ones, faces included.
 
 **Privacy.** The car reads what the notification says. With message previews
 off, that is the sender and "New message" — the body is replaced before the
@@ -55,7 +95,8 @@ own beside Mute.
 
 ### Testing it with the Desktop Head Unit
 
-1. Install the DHU: `sdkmanager "extras;google;auto"`.
+1. Install the DHU: `sdkmanager "extras;google;auto"` (with `JAVA_HOME`
+   pointing at Android Studio's `jbr` if no Java is installed).
 2. On the phone or emulator, open Android Auto's settings, tap the version
    ten times to unlock developer settings, and choose **Start head unit
    server** from the overflow menu.
@@ -69,15 +110,21 @@ own beside Mute.
 ### Play Console
 
 Google reviews apps that declare Android Auto support against the Android
-for Cars App Quality guidelines, and rejected Sennit's review on that (with
-the missing review logins) on 2026-12-02. The declaration is therefore out
-of the manifest. To bring it back: restore the meta-data and
-`automotive_app_desc.xml`, flip the test in `car_integrations_test.dart`,
-opt in to the Android Auto form factor in the Play Console (*Test and
-release → Advanced settings → Form factors*), accept the terms and pass that
-review before the build reaches any track. Until then the car shows Sennit
-only in a debug build with *Unknown sources* enabled in Android Auto's
-developer settings, and even there only with the declaration restored.
+for Cars App Quality guidelines
+([distribute](https://developer.android.com/training/cars/distribute)), and
+rejected Sennit's first review on 2026-12-02. With the declaration back:
+
+1. Ship it in a release of its own, after any release already waiting in
+   review, so that one is not held up by the car review.
+2. *Test and release → Advanced settings → Form factors → Add form factor →
+   Android Auto*, accept the Android for Cars terms.
+3. *Policy → App content → App access*: review logins that reach a chat
+   (Google rejected the first review partly for missing ones).
+4. Upload to the internal track (no car review there), then promote; open
+   testing and production block on the review, closed testing does not.
+
+Until Google accepts it, the car shows a Play build only with *Unknown
+sources* enabled in Android Auto's developer settings.
 
 ## Gemini and Google Assistant on Android
 
@@ -171,9 +218,8 @@ and the compat library forwards the removal to Google's surfaces too.
 
 No new permission, declaration or Data safety change. Nothing is collected,
 and no data leaves the device beyond what the user's assistant already reads
-from shortcuts. The car needs the Android Auto declaration and opt-in under
-**Play Console** above, which are off for now. The App Action needs no Play
-Console step.
+from shortcuts. The car needs the Android Auto opt-in under **Play Console**
+above. The App Action needs no Play Console step.
 
 ### Testing it by hand
 
