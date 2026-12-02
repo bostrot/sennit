@@ -13472,5 +13472,33 @@
   "calendarNextMonth": "Next month",
   "@calendarNextMonth": {
     "description": "Tooltip of the button showing the next month in the month strip."
+  },
+  "groupCalendarTitle": "Group calendar",
+  "@groupCalendarTitle": {
+    "description": "Row in a group chat's info screen that links the group to one of the phone's calendars (e.g. a shared 'Family' calendar). Keep under ~26 chars.",
+    "maxLength": 26
+  },
+  "groupCalendarNone": "Not linked",
+  "@groupCalendarNone": {
+    "description": "Subtitle of the group calendar row, and the first choice in its picker, when no calendar is linked. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "groupCalendarExplain": "The next event from this calendar shows at the top of the chat, and invitations you accept here are saved to it.",
+  "@groupCalendarExplain": {
+    "description": "Explanation at the top of the picker for a group's calendar."
+  },
+  "groupCalendarNext": "Next: {title} · {when}",
+  "@groupCalendarNext": {
+    "description": "Bar at the top of a group chat linked to a calendar: the calendar's next event. {title} is the event's own title, {when} its day and time.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Grillen bei Tom"
+      },
+      "when": {
+        "type": "String",
+        "example": "Sat, 12 Dec, 18:00"
+      }
+    }
   }
 }

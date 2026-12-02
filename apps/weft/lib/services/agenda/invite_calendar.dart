@@ -118,9 +118,16 @@ class InviteCalendar {
     return null;
   }
 
-  /// Saves [invite] — new, or over the event saved for it before.
-  Future<InviteSaveResult> save(CalendarInvite invite) =>
-      saveEvent(invite.uid, draftFor(invite), around: invite.start);
+  /// Saves [invite] — new, or over the event saved for it before — into
+  /// [calendarId] when it names a writable calendar (a group's linked one),
+  /// else the chosen calendar.
+  Future<InviteSaveResult> save(CalendarInvite invite, {String? calendarId}) =>
+      saveEvent(
+        invite.uid,
+        draftFor(invite),
+        calendarId: calendarId,
+        around: invite.start,
+      );
 
   /// Saves [draft] under [uid] — new, or over the event saved under it
   /// before — into [calendarId], or the chosen calendar when null.

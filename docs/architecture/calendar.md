@@ -112,6 +112,18 @@ phones:
 Read-only by design: a tap opens the event in the system calendar, which
 edits it. Only the calendars chosen on the device calendar screen show.
 
+## Group calendars
+
+A group chat can be linked to one device calendar — the family group to the
+"Familie" calendar DAVx5 syncs from Stalwart, say — from the group's info
+screen (`GroupCalendarTile`). The link lives in `calendar.chat_pins`.
+
+- The chat shows that calendar's next event, within two weeks, in a slim bar
+  under the header (`GroupNextEventBar`); a tap opens the calendar screen on
+  that day.
+- Invitations accepted in the group, and events made from its messages, go
+  into that calendar rather than the default one.
+
 ## Privacy
 
 The AI is told *when* the user is busy, never *what*: `BusyBlock` has no

@@ -2341,5 +2341,9 @@
   "calendarFromChat": "来自聊天",
   "calendarDaySemantics": "{date}，{count, plural, other{{count} 个日程}}",
   "calendarPreviousMonth": "上个月",
-  "calendarNextMonth": "下个月"
+  "calendarNextMonth": "下个月",
+  "groupCalendarTitle": "群组日历",
+  "groupCalendarNone": "未关联",
+  "groupCalendarExplain": "此日历中的下一个日程会显示在聊天顶部，你在这里接受的邀请也会保存到其中。",
+  "groupCalendarNext": "下一项：{title} · {when}"
 }

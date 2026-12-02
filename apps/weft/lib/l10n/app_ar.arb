@@ -2340,5 +2340,9 @@
   "calendarFromChat": "من محادثة",
   "calendarDaySemantics": "{date}، {count, plural, =0{لا مواعيد} =1{موعد واحد} =2{موعدان} few{{count} مواعيد} other{{count} موعدًا}}",
   "calendarPreviousMonth": "الشهر السابق",
-  "calendarNextMonth": "الشهر التالي"
+  "calendarNextMonth": "الشهر التالي",
+  "groupCalendarTitle": "تقويم المجموعة",
+  "groupCalendarNone": "غير مرتبط",
+  "groupCalendarExplain": "يظهر الموعد التالي من هذا التقويم أعلى المحادثة، وتُحفظ فيه الدعوات التي تقبلها هنا.",
+  "groupCalendarNext": "التالي: {title} · {when}"
 }
