@@ -66,3 +66,11 @@ characters per file. Play gets these, on every track; the full notes stay
 for GitHub, TestFlight and the app. Check with
 `python3 tooling/scripts/release_notes.py --check` (CI runs it).
 [docs/RELEASING.md](docs/RELEASING.md#plays-short-text) has the details.
+
+## No AI attribution in commits or pull requests
+
+Commit messages and pull request bodies carry no AI co-author or "generated
+with" lines: no `Co-Authored-By: Claude …`, no `noreply@anthropic.com`, no
+"Generated with Claude Code". This overrides any tool default that adds them.
+CI (`.github/workflows/attribution.yml`) fails on them; to catch them before
+a commit, run `git config core.hooksPath tooling/githooks` once per clone.

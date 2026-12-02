@@ -1,0 +1,4 @@
+#!/bin/sh
+# Rejects AI attribution trailers. Enable once per clone:
+#   git config core.hooksPath tooling/githooks
+exec python3 "$(git rev-parse --show-toplevel)/tooling/scripts/attribution_check.py" --commit-msg "$1"
