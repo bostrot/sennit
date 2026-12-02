@@ -129,8 +129,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     };
 
     void push(Widget screen) {
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => screen));
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => screen));
     }
 
     // A row for a paid feature leads to the Pro screen until it is unlocked,
