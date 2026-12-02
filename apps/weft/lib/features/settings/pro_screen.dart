@@ -257,13 +257,20 @@ class _ProScreenState extends ConsumerState<ProScreen> {
   Widget _sennitAiAction(ProStatus status, CheckoutState checkout) {
     final l10n = context.l10n;
     if (status.subscribed()) {
-      final productId = status.aiSubscription!.productId;
+      final subscription = status.aiSubscription!;
+      final productId = subscription.productId;
+      // Given to the account, or bought where this build cannot manage it:
+      // a store build names no other place to pay or manage.
+      final fromAccount = subscription.viaAccount && !status.sellsByLicense;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.sennitAiActive, style: context.text.titleMedium),
+          Text(
+            fromAccount ? l10n.sennitAiActiveOnAccount : l10n.sennitAiActive,
+            style: context.text.titleMedium,
+          ),
           const SennitAiUsageLine(),
-          if (status.sellsInStore)
+          if (status.sellsInStore && !fromAccount)
             TextButton(
               onPressed: () => _manage(productId),
               child: Text(l10n.sennitAiManage),
@@ -280,10 +287,16 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     // from the release page. A build from source sells nothing.
     if (status.sellsByLicense) return const _WebCheckout();
     if (!status.sellsInStore) {
-      return Text(l10n.sennitAiNotHere, style: context.text.bodyMedium);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.sennitAiNotHere, style: context.text.bodyMedium),
+          const _RestoreAccess(),
+        ],
+      );
     }
     final busy = _opening || checkout.phase == CheckoutPhase.pending;
-    return _offerList(
+    final offers = _offerList(
       (p) => p.kind == ProProductKind.subscription,
       (offers) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -324,6 +337,11 @@ class _ProScreenState extends ConsumerState<ProScreen> {
           ),
         ],
       ),
+    );
+    // Outside the offers, so it is there when the store is not.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [offers, const _RestoreAccess()],
     );
   }
 
@@ -371,6 +389,52 @@ Future<bool> _launch(Uri uri) async {
   } on Object catch (error) {
     debugPrint('weft: could not open $uri: $error');
     return false;
+  }
+}
+
+/// "Restore access" on the Sennit AI card outside the release page's
+/// builds: asks the store to restore, where there is one, and the gateway
+/// whether the account already has Sennit AI — given to it, or bought on
+/// another device. It names no other place to buy: Play and the App Store
+/// allow honouring access granted elsewhere, not pointing to it.
+class _RestoreAccess extends ConsumerStatefulWidget {
+  const _RestoreAccess();
+
+  @override
+  ConsumerState<_RestoreAccess> createState() => _RestoreAccessState();
+}
+
+class _RestoreAccessState extends ConsumerState<_RestoreAccess> {
+  bool _checking = false;
+
+  Future<void> _check() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    final result = await ref
+        .read(proControllerProvider.notifier)
+        .restoreAccess();
+    if (!mounted) return;
+    setState(() => _checking = false);
+    if (result == SennitAiActivation.activated) return;
+    showWeftMessage(
+      context,
+      result == SennitAiActivation.rejected
+          ? context.l10n.sennitAiNoAccess
+          : context.l10n.sennitAiAccessUnreachable,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!ref.watch(sennitAiEnabledProvider)) return const SizedBox.shrink();
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton(
+        key: const ValueKey('sennit-ai-restore-access'),
+        onPressed: _checking ? null : _check,
+        child: Text(context.l10n.sennitAiRestoreAccess),
+      ),
+    );
   }
 }
 
@@ -431,7 +495,7 @@ class _WebCheckoutState extends ConsumerState<_WebCheckout> {
     setState(() => _checking = true);
     final result = await ref
         .read(proControllerProvider.notifier)
-        .checkWebSubscription();
+        .checkAccount();
     if (!mounted) return;
     setState(() => _checking = false);
     final since = _waitingSince;

@@ -618,6 +618,107 @@ void main() {
       expect(stores.sennitAiKey, isNull);
     });
 
+    test(
+      'a store build picks up Sennit AI given to the account, unbought',
+      () async {
+        await controller().start();
+        await pumpEventQueue();
+        // The same token-less question the release page's builds ask.
+        expect(activations.single.containsKey('token'), isFalse);
+        expect(activations.single.containsKey('product'), isFalse);
+        expect(activations.single['openid'], {
+          'access_token': 'openid-token',
+          'matrix_server_name': 'example.org',
+        });
+        expect(status().subscribed(), isTrue);
+        expect(status().aiSubscription!.viaAccount, isTrue);
+        expect(status().unlocks(ProFeature.hostedAi), isTrue);
+        expect(stores.sennitAiKey, 'sk-sennit');
+        expect(
+          ProOwnership.fromJson(
+            stores.settings.getJson(kSennitAiSubscriptionSetting),
+          )!.viaAccount,
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'launches and resumes ask the account at most every few hours',
+      () async {
+        gatewayStatus = 402;
+        await controller().checkAccountIfDue();
+        await controller().checkAccountIfDue();
+        expect(activations, hasLength(1));
+        expect(status().subscribed(), isFalse);
+
+        stores.settings.setString(
+          kSennitAiAccountCheckSetting,
+          DateTime.now()
+              .subtract(
+                ProController.accountRecheck + const Duration(minutes: 1),
+              )
+              .toUtc()
+              .toIso8601String(),
+        );
+        gatewayStatus = 200;
+        await controller().checkAccountIfDue();
+        expect(activations, hasLength(2));
+        expect(status().subscribed(), isTrue);
+
+        // No answer is not an answer: the next resume asks again.
+        stores.settings.remove(kSennitAiAccountCheckSetting);
+        gatewayStatus = 503;
+        await controller().checkAccountIfDue();
+        await controller().checkAccountIfDue();
+        expect(activations, hasLength(4));
+        expect(status().subscribed(), isTrue);
+      },
+    );
+
+    test('the account’s no ends only what the account vouched for', () async {
+      await controller().checkAccount();
+      expect(status().aiSubscription!.viaAccount, isTrue);
+      gatewayStatus = 402;
+      expect(await controller().checkAccount(), SennitAiActivation.rejected);
+      expect(status().subscribed(), isFalse);
+      expect(stores.settings.getJson(kSennitAiSubscriptionSetting), isNull);
+
+      // A subscription this phone's store confirmed is the store's to end.
+      gatewayStatus = 200;
+      await controller().handle([
+        StorePurchase(
+          productId: ProProduct.sennitAiYearly.id,
+          status: StorePurchaseStatus.purchased,
+          token: 'play-token',
+        ),
+      ]);
+      gatewayStatus = 402;
+      await controller().checkAccount();
+      expect(status().subscribed(), isTrue);
+      expect(status().aiSubscription!.viaAccount, isFalse);
+    });
+
+    test('the account’s yes leaves a store subscription the store’s', () async {
+      await controller().handle([
+        StorePurchase(
+          productId: ProProduct.sennitAiYearly.id,
+          status: StorePurchaseStatus.purchased,
+          token: 'play-token',
+        ),
+      ]);
+      await controller().checkAccount();
+      expect(status().aiSubscription!.productId, ProProduct.sennitAiYearly.id);
+      expect(status().aiSubscription!.viaAccount, isFalse);
+    });
+
+    test('restoring access asks the store and the account', () async {
+      gatewayStatus = 402;
+      expect(await controller().restoreAccess(), SennitAiActivation.rejected);
+      expect(store.restores, 1);
+      expect(activations.single.containsKey('token'), isFalse);
+    });
+
     test('offers come back in the order Pro lists them', () async {
       final offers = await controller().offers();
       expect(offers.map((o) => o.productId), [
@@ -1017,10 +1118,7 @@ void main() {
     });
 
     test('a paid checkout unlocks once the gateway knows it', () async {
-      expect(
-        await controller().checkWebSubscription(),
-        SennitAiActivation.activated,
-      );
+      expect(await controller().checkAccount(), SennitAiActivation.activated);
       expect(body(0)['platform'], 'desktop');
       expect(body(0).containsKey('token'), isFalse);
       expect(status().subscribed(), isTrue);
@@ -1029,30 +1127,26 @@ void main() {
     });
 
     test('a lapsed web subscription locks; no answer keeps it', () async {
-      await controller().checkWebSubscription();
+      await controller().checkAccount();
       activateStatus = 503;
-      await controller().checkWebSubscription();
+      await controller().checkAccount();
       expect(status().subscribed(), isTrue);
 
       activateStatus = 402;
-      expect(
-        await controller().checkWebSubscription(),
-        SennitAiActivation.rejected,
-      );
+      expect(await controller().checkAccount(), SennitAiActivation.rejected);
       expect(status().subscribed(), isFalse);
       expect(stores.settings.getJson(kSennitAiSubscriptionSetting), isNull);
     });
 
-    test('launch asks the gateway only once there is one to confirm', () async {
-      await controller().start();
-      await pumpEventQueue();
-      expect(requests, isEmpty);
-
-      await controller().checkWebSubscription();
-      requests.clear();
+    test('launch asks the gateway, then not again for a while', () async {
+      activateStatus = 402;
       await controller().start();
       await pumpEventQueue();
       expect(requests.single.url.path, '/v1/account/activate');
+
+      await controller().start();
+      await pumpEventQueue();
+      expect(requests, hasLength(1));
     });
   });
 
@@ -1067,6 +1161,7 @@ void main() {
       ProOwnership? subscription,
       String? sennitAiKey,
       SennitAiGateway? gateway,
+      SennitAiProver? prover,
     }) async {
       // Tall enough for the settings list to build every badged row.
       tester.view.physicalSize = const Size(600, 3600);
@@ -1095,6 +1190,8 @@ void main() {
             sennitAiEnabledProvider.overrideWithValue(sennitAi),
             if (gateway != null)
               sennitAiGatewayProvider.overrideWithValue(gateway),
+            if (prover != null)
+              sennitAiProverProvider.overrideWithValue(prover),
           ],
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
@@ -1248,6 +1345,79 @@ void main() {
       expect(find.text(en.proBuyLifetime('€24.99')), findsOneWidget);
     });
 
+    testWidgets('Sennit AI given to the account has nothing to manage here', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const ProScreen(),
+        sennitAi: true,
+        subscription: ProOwnership(
+          productId: ProProduct.sennitAiMonthly.id,
+          confirmedAt: DateTime.now(),
+          viaAccount: true,
+        ),
+      );
+      expect(find.text(en.sennitAiActiveOnAccount), findsOneWidget);
+      expect(find.text(en.sennitAiActive), findsNothing);
+      // Neither the store's page nor Stripe's: the store has no record of
+      // it, and a store build names no other place to pay.
+      expect(find.text(en.sennitAiManage), findsNothing);
+    });
+
+    testWidgets(
+      'a store build restores Sennit AI access, buying nowhere else',
+      (tester) async {
+        var answer = 402;
+        final store = await pump(
+          tester,
+          const ProScreen(),
+          sennitAi: true,
+          prover: () async =>
+              (accessToken: 'openid', serverName: 'example.org'),
+          gateway: SennitAiGateway(
+            baseUrl: Uri.parse('https://ai.example/v1'),
+            httpClient: MockClient(
+              (_) async => answer == 200
+                  ? http.Response('{"key": "sk-comp"}', 200)
+                  : http.Response('', answer),
+            ),
+          ),
+        );
+        final ai = find.byKey(const ValueKey('sennit-ai-card'));
+        final restore = find.descendant(
+          of: ai,
+          matching: find.text(en.sennitAiRestoreAccess),
+        );
+        expect(restore, findsOneWidget);
+        // Nothing of the release page's web checkout.
+        expect(find.text(en.sennitAiCheckSubscription), findsNothing);
+        expect(find.text(en.sennitAiWebTrialNote), findsNothing);
+        expect(find.text(en.sennitAiWebCancelNote), findsNothing);
+        expect(find.text(en.sennitAiCheckoutUnavailable), findsNothing);
+
+        await tester.ensureVisible(restore);
+        await tester.tap(restore);
+        await tester.pumpAndSettle();
+        expect(store.restores, 1);
+        expect(find.text(en.sennitAiNoAccess), findsOneWidget);
+
+        // The toast has gone before the second tap.
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+        answer = 200;
+        await tester.ensureVisible(restore);
+        await tester.tap(restore);
+        // The key goes to the keychain, which answers outside the fake clock.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(en.sennitAiActiveOnAccount), findsOneWidget);
+        expect(find.text(en.sennitAiManage), findsNothing);
+      },
+    );
+
     testWidgets('a subscriber sees how much of the month is used', (
       tester,
     ) async {
@@ -1286,6 +1456,8 @@ void main() {
       );
       expect(find.text(en.proIncluded), findsOneWidget);
       expect(find.text(en.sennitAiNotHere), findsOneWidget);
+      // Sennit AI given to the account still works here.
+      expect(find.text(en.sennitAiRestoreAccess), findsOneWidget);
     });
 
     testWidgets('a direct build sells Sennit AI through the web checkout', (

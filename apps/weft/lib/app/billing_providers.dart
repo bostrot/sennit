@@ -21,6 +21,11 @@ const kProOwnershipSetting = 'billing.pro_ownership';
 /// The last confirmed Sennit AI subscription, apart from the Pro purchase.
 const kSennitAiSubscriptionSetting = 'billing.sennit_ai';
 
+/// When the gateway last answered whether the Matrix account has Sennit AI
+/// without a store purchase, so launches and resumes ask at most every
+/// [ProController.accountRecheck].
+const kSennitAiAccountCheckSetting = 'billing.sennit_ai_account_checked';
+
 /// The licence key a direct build was unlocked with, and when the licence
 /// service last confirmed it.
 const kProLicenseSetting = 'billing.pro_license';
@@ -238,7 +243,7 @@ class ProController extends Notifier<ProStatus> {
       _expiry = null;
       try {
         await _store?.restore();
-        if (_sellsSennitAiOnWeb && ref.mounted) await checkWebSubscription();
+        if (ref.mounted) await checkAccount();
       } on Object catch (error) {
         debugPrint('weft: billing: restore failed: $error');
       }
@@ -257,12 +262,7 @@ class ProController extends Notifier<ProStatus> {
   /// else, and Play refunds it if it is never acknowledged.
   Future<void> start() async {
     unawaited(_recheckLicense(minAge: licenseLaunchRecheck));
-    // A web subscription has no store to restore from; the gateway is asked
-    // instead, but only once there is one to re-confirm: asking on every
-    // launch would tell the gateway about accounts that never subscribed.
-    if (_sellsSennitAiOnWeb && state.aiSubscription != null) {
-      unawaited(checkWebSubscription());
-    }
+    unawaited(checkAccountIfDue());
     final store = _store;
     if (store == null || _purchases != null) return;
     _purchases = store.purchases.listen(
@@ -317,9 +317,13 @@ class ProController extends Notifier<ProStatus> {
 
   /// Saves a confirmed purchase: Pro and the Sennit AI subscription each in
   /// their own record, so neither replaces the other.
-  void _record(String productId) {
+  void _record(String productId, {bool viaAccount = false}) {
     if (!ref.mounted) return;
-    var next = ProOwnership(productId: productId, confirmedAt: DateTime.now());
+    var next = ProOwnership(
+      productId: productId,
+      confirmedAt: DateTime.now(),
+      viaAccount: viaAccount,
+    );
     final subscription = next.product?.kind == ProProductKind.subscription;
     final current = subscription ? state.aiSubscription : state.ownership;
     if (current != null) next = next.strongest(current);
@@ -388,15 +392,33 @@ class ProController extends Notifier<ProStatus> {
     if (ref.mounted) ref.read(settingsRevisionProvider.notifier).bump();
   }
 
-  /// Whether Sennit AI is sold on the web here: a build downloaded from the
-  /// release page, which no store sells to, with the gateway built in.
-  bool get _sellsSennitAiOnWeb =>
-      state.sellsByLicense && ref.read(sennitAiEnabledProvider);
+  /// How often a launch or a resume asks the gateway about the account.
+  static const accountRecheck = Duration(hours: 6);
 
-  /// Asks the gateway whether this account has a live subscription bought
-  /// through Stripe — the web's restore, and how a finished checkout reaches
-  /// the app. A definite "no" ends a recorded one; no answer changes nothing.
-  Future<SennitAiActivation> checkWebSubscription() async {
+  /// [checkAccount], unless the gateway answered within [accountRecheck].
+  /// Runs on every launch and resume, in every edition: Sennit AI given to
+  /// an account reaches it this way, with nothing bought.
+  Future<void> checkAccountIfDue() async {
+    if (ref.read(sennitAiGatewayProvider) == null) return;
+    final last = DateTime.tryParse(
+      '${storesOrNull(ref)?.settings.getString(kSennitAiAccountCheckSetting)}',
+    );
+    if (last != null && DateTime.now().difference(last) < accountRecheck) {
+      return;
+    }
+    await checkAccount();
+  }
+
+  /// Asks the gateway, without a store purchase, whether the signed-in
+  /// account has Sennit AI: a subscription bought through Stripe, Sennit AI
+  /// given to the account, or a store subscription bought on another
+  /// device. The web's restore, and how a finished checkout reaches the app.
+  ///
+  /// A definite "no" ends a recorded subscription the gateway vouched for;
+  /// one this device's store confirmed is the store's to end, except in a
+  /// build from the release page, where no store sells. No answer changes
+  /// nothing.
+  Future<SennitAiActivation> checkAccount() async {
     final gateway = ref.read(sennitAiGatewayProvider);
     final stores = storesOrNull(ref);
     if (gateway == null || stores == null) {
@@ -404,22 +426,54 @@ class ProController extends Notifier<ProStatus> {
     }
     final proof = await ref.read(sennitAiProverProvider)();
     if (proof == null || !ref.mounted) return SennitAiActivation.unreachable;
+    // No store to name: without a token the gateway asks none.
     final answer = await gateway.activate(platform: 'desktop', proof: proof);
     if (!ref.mounted) return answer.result;
     switch (answer.result) {
       case SennitAiActivation.activated:
         await _keepKey(stores, answer.key);
-        // The gateway does not say which plan; both unlock the same.
-        _record(ProProduct.sennitAiMonthly.id);
+        if (!ref.mounted) return answer.result;
+        // A live subscription from this device's store stays the store's,
+        // so it can still be managed there; the gateway's yes only renews
+        // it. Otherwise the gateway does not say which plan; both unlock
+        // the same.
+        final current = state.aiSubscription;
+        final fromStore =
+            current != null &&
+            !current.viaAccount &&
+            current.isActive(DateTime.now());
+        _record(
+          fromStore ? current.productId : ProProduct.sennitAiMonthly.id,
+          viaAccount: !fromStore,
+        );
       case SennitAiActivation.rejected:
-        if (state.aiSubscription != null) {
+        final current = state.aiSubscription;
+        if (current != null && (current.viaAccount || state.sellsByLicense)) {
           stores.settings.remove(kSennitAiSubscriptionSetting);
           state = state.withAiSubscription(null);
         }
       case SennitAiActivation.unreachable:
-        break;
+        return answer.result;
     }
+    stores.settings.setString(
+      kSennitAiAccountCheckSetting,
+      DateTime.now().toUtc().toIso8601String(),
+    );
     return answer.result;
+  }
+
+  /// The Sennit AI card's "Restore access": the store's restore where a
+  /// store sells, and the gateway's answer for the account everywhere.
+  Future<SennitAiActivation> restoreAccess() async {
+    final store = _store;
+    if (store != null) {
+      try {
+        if (await store.isAvailable()) await store.restore();
+      } on Object catch (error) {
+        debugPrint('weft: billing: restore failed: $error');
+      }
+    }
+    return checkAccount();
   }
 
   /// Stripe's checkout page for [plan] (`monthly` or `yearly`), made out to
