@@ -7653,6 +7653,81 @@
       }
     }
   },
+  "mergeHandleLabel": "{name} on {network}",
+  "@mergeHandleLabel": {
+    "description": "A person and the messenger they are that person on, used on the merged-chats screen in picker rows, toasts and screen-reader labels. It says where the person is, not which way a message travelled. No full stop.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person's display name or network id.",
+        "example": "Anna"
+      },
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "mergePickFirstTitle": "Merge which conversation?",
+  "@mergePickFirstTitle": {
+    "description": "Title of the sheet that asks which conversation to merge first, in the manual merge flow. Keep under ~40 chars.",
+    "maxLength": 60
+  },
+  "mergePickSecondTitle": "Merge {name} with…",
+  "@mergePickSecondTitle": {
+    "description": "Title of the second picker in the manual merge flow, asking what to merge the first choice with.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "A person and the network they are on, from mergeHandleLabel.",
+        "example": "Anna on WhatsApp"
+      }
+    }
+  },
+  "mergeDone": "Merged {a} with {b}. They are now one conversation.",
+  "@mergeDone": {
+    "description": "Toast after two conversations were merged into one.",
+    "placeholders": {
+      "a": {
+        "type": "String",
+        "description": "A person and the network they are on, from mergeHandleLabel.",
+        "example": "Anna on WhatsApp"
+      },
+      "b": {
+        "type": "String",
+        "description": "A person and the network they are on, from mergeHandleLabel.",
+        "example": "Anna on WhatsApp"
+      }
+    }
+  },
+  "mergeKeptSeparate": "{a} and {b} kept separate. This suggestion will not come back.",
+  "@mergeKeptSeparate": {
+    "description": "Toast after the user said a merge suggestion is not the same person; the suggestion is gone for good.",
+    "placeholders": {
+      "a": {
+        "type": "String",
+        "description": "A person and the network they are on, from mergeHandleLabel.",
+        "example": "Anna on WhatsApp"
+      },
+      "b": {
+        "type": "String",
+        "description": "A person and the network they are on, from mergeHandleLabel.",
+        "example": "Anna on WhatsApp"
+      }
+    }
+  },
+  "mergeUnmerged": "{name} is a separate conversation again.",
+  "@mergeUnmerged": {
+    "description": "Toast after one network was split out of a merged contact.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "A person and the network they are on, from mergeHandleLabel.",
+        "example": "Anna on WhatsApp"
+      }
+    }
+  },
   "contactGone": "This conversation is gone.",
   "@contactGone": {
     "description": "Shown in place of a contact profile whose conversation has since disappeared. Keep under ~34 chars."

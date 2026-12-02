@@ -46,6 +46,7 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
 
   /// Two pickers and a confirmation: the user names both sides themselves.
   Future<void> _manualMerge(ChatRepository repository) async {
+    final l10n = context.l10n;
     final handles =
         repository.identityGraph
             .contacts()
@@ -53,30 +54,33 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
             .toList()
           ..sort(
             (a, b) => handleLabel(
+              l10n,
               a,
-            ).toLowerCase().compareTo(handleLabel(b).toLowerCase()),
+            ).toLowerCase().compareTo(handleLabel(l10n, b).toLowerCase()),
           );
     if (handles.length < 2) {
-      showWeftMessage(context, context.l10n.mergeNothingToMerge);
+      showWeftMessage(context, l10n.mergeNothingToMerge);
       return;
     }
 
-    final first = await _pickHandle('Merge which conversation?', handles);
+    final first = await _pickHandle(l10n.mergePickFirstTitle, handles);
     if (first == null || !mounted) return;
 
     final firstContact = repository.identityGraph.contactIdOf(first.id);
-    final second = await _pickHandle('Merge ${handleLabel(first)} with…', [
-      // Everything not already the same person.
-      for (final handle in handles)
-        if (repository.identityGraph.contactIdOf(handle.id) != firstContact)
-          handle,
-    ]);
+    final second = await _pickHandle(
+      l10n.mergePickSecondTitle(handleLabel(l10n, first)),
+      [
+        // Everything not already the same person.
+        for (final handle in handles)
+          if (repository.identityGraph.contactIdOf(handle.id) != firstContact)
+            handle,
+      ],
+    );
     if (second == null || !mounted) return;
 
     await _decide(
       () => repository.mergeHandles(first.id, second.id),
-      'Merged ${handleLabel(first)} with ${handleLabel(second)}. '
-      'They are now one conversation.',
+      l10n.mergeDone(handleLabel(l10n, first), handleLabel(l10n, second)),
     );
   }
 
@@ -94,6 +98,7 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final repository = ref.watch(chatRepositoryProvider);
     // Watching chats keeps this screen current as merges rebuild the inbox.
     ref.watch(chatsProvider);
@@ -163,16 +168,20 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
                   onMerge: () => _decide(
                     () =>
                         repository.mergeHandles(candidate.a.id, candidate.b.id),
-                    'Merged ${handleLabel(candidate.a)} with '
-                    '${handleLabel(candidate.b)}. They are now one conversation.',
+                    l10n.mergeDone(
+                      handleLabel(l10n, candidate.a),
+                      handleLabel(l10n, candidate.b),
+                    ),
                   ),
                   onReject: () => _decide(
                     () => repository.rejectSuggestion(
                       candidate.a.id,
                       candidate.b.id,
                     ),
-                    '${handleLabel(candidate.a)} and ${handleLabel(candidate.b)} '
-                    'kept separate. This suggestion will not come back.',
+                    l10n.mergeKeptSeparate(
+                      handleLabel(l10n, candidate.a),
+                      handleLabel(l10n, candidate.b),
+                    ),
                   ),
                 ),
             const SizedBox(height: WeftSpace.xl),
@@ -191,7 +200,7 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
                   contact: contact,
                   onUnmerge: (handle) => _decide(
                     () => repository.unmergeHandle(handle.id),
-                    '${handleLabel(handle)} is a separate conversation again.',
+                    l10n.mergeUnmerged(handleLabel(l10n, handle)),
                   ),
                 ),
           ],
@@ -304,8 +313,8 @@ class _SuggestionCard extends StatelessWidget {
                   // are four ways to merge the wrong two people.
                   NamedButton(
                     label: context.l10n.mergeRejectSemantics(
-                      handleLabel(candidate.a),
-                      handleLabel(candidate.b),
+                      handleLabel(context.l10n, candidate.a),
+                      handleLabel(context.l10n, candidate.b),
                     ),
                     onPressed: onReject,
                     child: TextButton(
@@ -315,8 +324,8 @@ class _SuggestionCard extends StatelessWidget {
                   ),
                   NamedButton(
                     label: context.l10n.mergeAcceptSemantics(
-                      handleLabel(candidate.a),
-                      handleLabel(candidate.b),
+                      handleLabel(context.l10n, candidate.a),
+                      handleLabel(context.l10n, candidate.b),
                     ),
                     onPressed: onMerge,
                     child: FilledButton.icon(
@@ -388,7 +397,7 @@ class _MergedCard extends StatelessWidget {
                   // legs has three buttons reading "Unmerge".
                   NamedButton(
                     label: context.l10n.mergeUnmergeSemantics(
-                      handleLabel(handle),
+                      handleLabel(context.l10n, handle),
                       contact.displayName,
                     ),
                     onPressed: () => onUnmerge(handle),
@@ -412,15 +421,17 @@ class _MergedCard extends StatelessWidget {
 /// apart: "Anna" appears twice in a suggestion, and it is the network that says
 /// which Anna is which.
 @visibleForTesting
-String handleLabel(NetworkHandle handle) =>
-    '${handle.displayName ?? handle.remoteId} on ${handle.network.label}';
+String handleLabel(AppL10n l10n, NetworkHandle handle) => l10n.mergeHandleLabel(
+  handle.displayName ?? handle.remoteId,
+  handle.network.label,
+);
 
 /// The suggestion as one sentence: who, how sure, and on what evidence.
 String _proposalLabel(AppL10n l10n, MergeCandidate candidate) =>
     semanticsSentence([
       l10n.mergeSuggestionSemantics(
-        handleLabel(candidate.a),
-        handleLabel(candidate.b),
+        handleLabel(l10n, candidate.a),
+        handleLabel(l10n, candidate.b),
       ),
       l10n.mergeSuggestionConfidence((candidate.score * 100).round()),
       if (candidate.signals.isNotEmpty)
@@ -503,7 +514,10 @@ class _HandlePickerSheetState extends State<_HandlePickerSheet> {
         ? widget.handles
         : [
             for (final handle in widget.handles)
-              if (handleLabel(handle).toLowerCase().contains(query) ||
+              if (handleLabel(
+                    context.l10n,
+                    handle,
+                  ).toLowerCase().contains(query) ||
                   handle.remoteId.toLowerCase().contains(query))
                 handle,
           ];
@@ -553,7 +567,7 @@ class _HandlePickerSheetState extends State<_HandlePickerSheet> {
                     size: 28,
                     semanticsLabel: '',
                   ),
-                  title: Text(handleLabel(handle)),
+                  title: Text(handleLabel(context.l10n, handle)),
                   subtitle: Text(
                     context.l10n.handleOnNetwork(
                       handle.network.label,

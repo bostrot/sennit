@@ -8,12 +8,14 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft/app/localisation.dart';
 
 void main() {
-  Future<DemoChatRepository> pump(WidgetTester tester) async {
+  Future<DemoChatRepository> pump(WidgetTester tester, {Locale? locale}) async {
     final repository = DemoChatRepository();
     await tester.pumpWidget(
       ProviderScope(
         overrides: [chatRepositoryProvider.overrideWithValue(repository)],
         child: MaterialApp(
+          locale: locale,
+          supportedLocales: AppL10n.supportedLocales,
           localizationsDelegates: weftLocalizationsDelegates,
           theme: WeftTheme.build(),
           home: const MergeScreen(),
@@ -99,5 +101,82 @@ void main() {
       before,
       reason: 'Anna keeps two legs, so she is still merged',
     );
+  });
+
+  group('in German', () {
+    const german = Locale('de');
+
+    testWidgets('the manual merge pickers ask in German', (tester) async {
+      await pump(tester, locale: german);
+
+      await tester.tap(find.text('Zwei Chats zusammenführen'));
+      await tester.pumpAndSettle();
+      expect(find.text('Welche Unterhaltung zusammenführen?'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Michael');
+      await tester.pump();
+      expect(find.text('Michael Johnson auf WhatsApp'), findsOneWidget);
+      expect(find.textContaining(' on '), findsNothing);
+
+      await tester.tap(find.text('Michael Johnson auf WhatsApp'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Michael Johnson auf WhatsApp zusammenführen mit…'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'Michael');
+      await tester.pump();
+
+      await tester.tap(find.text('Michael Johnson auf Discord'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Michael Johnson auf WhatsApp und Michael Johnson auf Discord '
+          'zusammengeführt. Das ist jetzt eine Unterhaltung.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('rejecting a suggestion says so in German', (tester) async {
+      await pump(tester, locale: german);
+
+      await tester.tap(find.text('Nicht dieselbe Person'));
+      await tester.pump();
+
+      expect(
+        find.textContaining(
+          'bleiben getrennt. Dieser Vorschlag kommt nicht wieder.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('kept separate'), findsNothing);
+    });
+
+    testWidgets('unmerging says so in German', (tester) async {
+      await pump(tester, locale: german);
+
+      await tester.tap(find.text('Trennen').first);
+      await tester.pump();
+
+      expect(
+        find.textContaining(' ist wieder eine eigene Unterhaltung.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a screen reader hears who is on which network in German', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pump(tester, locale: german);
+
+      expect(
+        find.bySemanticsLabel(
+          RegExp(r'^Michael Johnson auf \w+ und Michael Johnson auf \w+ sind'),
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
   });
 }
