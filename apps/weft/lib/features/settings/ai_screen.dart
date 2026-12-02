@@ -1,40 +1,79 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_store/weft_store.dart';
 
+import '../../app/ai_sources.dart';
+import '../../app/billing_providers.dart';
+import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
-import 'auto_reply_screen.dart';
+import '../../app/stores.dart';
+import '../../services/ai/on_device/on_device_models.dart';
+import 'ai_advanced_screen.dart';
+import 'ai_features_screen.dart';
+import 'ai_privacy_screen.dart';
 import 'endpoints_screen.dart';
 import 'models_screen.dart';
-import 'person_memory_settings_screen.dart';
-import 'quick_messages_screen.dart';
+import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
 
-/// Every AI setting behind one door.
+/// Every AI setting behind one door, starting with the one question most
+/// people have: where does it run?
 ///
-/// Endpoints, local models and auto-reply used to be three rows on the main
-/// settings list, and which of them held "where does the model run" was a
-/// guess. They are still three screens — each is long enough to deserve its
-/// own — but there is now exactly one place to start looking.
-class AiSettingsScreen extends StatelessWidget {
+/// Three cards answer it — Sennit AI, this device, the user's own server —
+/// and the answer applies to every AI feature. What used to sit beside it
+/// is a step further in: single features set apart under Advanced, the
+/// features themselves, and what is sent where. Downloading a model is not
+/// part of the choice: the device card leads to the models, and so does
+/// Advanced, because a search model can stay on the device whatever answers
+/// the chats.
+class AiSettingsScreen extends ConsumerWidget {
   const AiSettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    ref.watch(settingsRevisionProvider);
+    final stores = ref.watch(storesProvider);
+    final settings = stores.settings;
+    final sennitAiEnabled = ref.watch(sennitAiEnabledProvider);
+    final main = aiMainSourceOf(settings, sennitAiEnabled: sennitAiEnabled);
+
+    void push(Widget screen) => Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+    void choose(AiSource source) {
+      if (source != main || !aiMainSourceChosen(settings)) {
+        changeAiSources(
+          stores,
+          (s) => setAiMainSource(s, source),
+          sennitAiEnabled: sennitAiEnabled,
+        );
+        ref.read(settingsRevisionProvider.notifier).bump();
+      }
+      // Picked but not usable yet: straight to where it is set up.
+      if (source == AiSource.onDevice && onDeviceLlmModelOf(settings) == null) {
+        push(const ModelsScreen());
+      } else if (source == AiSource.server &&
+          (settings.getString(WeftSettings.llmBaseUrl) ?? '').trim().isEmpty) {
+        push(const EndpointsScreen());
+      }
+    }
 
     Widget tile({
+      required Key key,
       required IconData icon,
       required String title,
       required String subtitle,
       required Widget screen,
     }) {
       return ListTile(
+        key: key,
         leading: Icon(icon),
         title: Text(title),
         subtitle: Text(subtitle),
         trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () => Navigator.of(
-          context,
-        ).push(MaterialPageRoute<void>(builder: (_) => screen)),
+        onTap: () => push(screen),
       );
     }
 
@@ -44,39 +83,291 @@ class AiSettingsScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                WeftSpace.lg,
+                WeftSpace.lg,
+                WeftSpace.lg,
+                WeftSpace.xs,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(l10n.aiWhereTitle, style: context.text.titleMedium),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                WeftSpace.lg,
+                0,
+                WeftSpace.lg,
+                WeftSpace.md,
+              ),
+              child: Text(
+                l10n.aiWhereSubtitle,
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+            if (sennitAiEnabled)
+              AiSourceCard(
+                key: const ValueKey('ai-source-sennit_ai'),
+                icon: Icons.cloud_outlined,
+                title: l10n.endpointsLlmProviderSennitAi,
+                body: l10n.aiSourceSennitAiBody,
+                selected: main == AiSource.sennitAi,
+                onSelect: () => choose(AiSource.sennitAi),
+                status: const _SennitAiStatus(),
+              ),
+            if (onDeviceLlmSupported)
+              AiSourceCard(
+                key: const ValueKey('ai-source-on_device'),
+                icon: Icons.smartphone_rounded,
+                title: l10n.endpointsLlmProviderOnDevice,
+                body: l10n.aiSourceOnDeviceBody,
+                selected: main == AiSource.onDevice,
+                onSelect: () => choose(AiSource.onDevice),
+                status: _StatusLine(_onDeviceStatus(context, settings)),
+                action: TextButton(
+                  key: const ValueKey('ai-manage-models'),
+                  onPressed: () => push(const ModelsScreen()),
+                  child: Text(l10n.aiManageModels),
+                ),
+              ),
+            AiSourceCard(
+              key: const ValueKey('ai-source-server'),
+              icon: Icons.dns_outlined,
+              title: l10n.aiSourceServerTitle,
+              body: l10n.aiSourceServerBody,
+              selected: main == AiSource.server,
+              onSelect: () => choose(AiSource.server),
+              status: _StatusLine(_serverStatus(context, settings)),
+              action: TextButton(
+                key: const ValueKey('ai-set-up-server'),
+                onPressed: () => push(const EndpointsScreen()),
+                child: Text(l10n.aiSetUpServer),
+              ),
+            ),
+            const SizedBox(height: WeftSpace.md),
+            const Divider(height: 1),
             tile(
-              icon: Icons.manage_search_rounded,
-              title: l10n.settingsEndpointsTitle,
-              subtitle: l10n.settingsEndpointsSubtitle,
-              screen: const EndpointsScreen(),
+              key: const ValueKey('ai-advanced'),
+              icon: Icons.tune_rounded,
+              title: l10n.aiAdvancedTitle,
+              subtitle: l10n.aiAdvancedSubtitle,
+              screen: const AiAdvancedScreen(),
             ),
             tile(
-              icon: Icons.download_for_offline_outlined,
-              title: l10n.settingsModelsTitle,
-              subtitle: l10n.settingsModelsSubtitle,
-              screen: const ModelsScreen(),
+              key: const ValueKey('ai-features'),
+              icon: Icons.auto_awesome_outlined,
+              title: l10n.aiFeaturesTitle,
+              subtitle: l10n.aiFeaturesSubtitle,
+              screen: const AiFeaturesScreen(),
             ),
             tile(
-              icon: Icons.smart_toy_outlined,
-              title: l10n.settingsAutoReplyTitle,
-              subtitle: l10n.settingsAutoReplySubtitle,
-              screen: const AutoReplyScreen(),
-            ),
-            tile(
-              icon: Icons.bolt_rounded,
-              title: l10n.quickMessageSheetTitle,
-              subtitle: l10n.quickMessagesSettingsSubtitle,
-              screen: const QuickMessagesScreen(),
-            ),
-            tile(
-              icon: Icons.sticky_note_2_outlined,
-              title: l10n.personMemorySettingsTitle,
-              subtitle: l10n.personMemorySettingsSubtitle,
-              screen: const PersonMemorySettingsScreen(),
+              key: const ValueKey('ai-privacy'),
+              icon: Icons.shield_outlined,
+              title: l10n.aiPrivacyTitle,
+              subtitle: l10n.aiPrivacySubtitle,
+              screen: const AiPrivacyScreen(),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  static String _onDeviceStatus(BuildContext context, SettingsStore settings) {
+    final model = onDeviceLlmModelOf(settings);
+    if (model == null) return context.l10n.aiSourceNoModel;
+    return context.l10n.aiSourceModelStatus(
+      model.model.displayName,
+      modelSizeLabel(model.model.totalBytes),
+    );
+  }
+
+  static String _serverStatus(BuildContext context, SettingsStore settings) {
+    final url = (settings.getString(WeftSettings.llmBaseUrl) ?? '').trim();
+    final host = Uri.tryParse(url)?.host ?? '';
+    return host.isEmpty
+        ? context.l10n.aiSourceServerNotSet
+        : context.l10n.aiSourceServerStatus(host);
+  }
+}
+
+/// One answer to "where should Sennit's AI run?": a card read and picked as
+/// a radio button, with its status, and a way to set it up beside it.
+class AiSourceCard extends StatelessWidget {
+  const AiSourceCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.selected,
+    required this.onSelect,
+    required this.status,
+    this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final bool selected;
+  final VoidCallback onSelect;
+  final Widget status;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        WeftSpace.lg,
+        0,
+        WeftSpace.lg,
+        WeftSpace.md,
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: selected ? colors.primary : colors.outlineVariant,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The card is the radio button: one tap target, read as "Sennit
+            // AI, selected, 1 of 3" rather than as an icon, a title and a
+            // paragraph.
+            Semantics(
+              inMutuallyExclusiveGroup: true,
+              checked: selected,
+              button: true,
+              child: InkWell(
+                onTap: onSelect,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.fromSTEB(
+                    WeftSpace.lg,
+                    WeftSpace.lg,
+                    WeftSpace.lg,
+                    action == null ? WeftSpace.lg : 0,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 28,
+                        color: selected ? colors.primary : null,
+                      ),
+                      const SizedBox(width: WeftSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: context.text.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: WeftSpace.xs),
+                            Text(body, style: context.text.bodySmall),
+                            const SizedBox(height: WeftSpace.sm),
+                            status,
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: WeftSpace.sm),
+                      ExcludeSemantics(
+                        child: Icon(
+                          selected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (action != null)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: WeftSpace.lg + 28 + WeftSpace.md - WeftSpace.md,
+                  bottom: WeftSpace.xs,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: action,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusLine extends StatelessWidget {
+  const _StatusLine(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: context.text.labelMedium?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    ),
+  );
+}
+
+/// Sennit AI's status: subscribed, with this month's use, or the way to
+/// subscribe.
+class _SennitAiStatus extends ConsumerWidget {
+  const _SennitAiStatus();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    if (ref.watch(proControllerProvider).subscribed()) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.check_circle_rounded,
+                size: 16,
+                color: context.palette.online,
+              ),
+              const SizedBox(width: WeftSpace.xs),
+              Text(l10n.aiSourceActive, style: context.text.labelMedium),
+            ],
+          ),
+          const SennitAiUsageLine(),
+        ],
+      );
+    }
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: WeftSpace.sm,
+      children: [
+        _StatusLine(l10n.aiSourceNotSubscribed),
+        TextButton(
+          key: const ValueKey('ai-subscribe'),
+          onPressed: () => pushProScreen(context),
+          child: Text(l10n.sennitAiSubscribe),
+        ),
+      ],
     );
   }
 }

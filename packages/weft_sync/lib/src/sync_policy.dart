@@ -55,6 +55,8 @@ abstract final class SyncPolicy {
   static const Set<String> _localPrefixes = {
     // Widgets and watch faces are surfaces of one device.
     'privacy.snapshot_',
+    // Where the AI runs: Sennit AI and downloaded models are this device's.
+    'ai.source',
   };
 
   static const Set<String> _localKeys = {

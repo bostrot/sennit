@@ -574,7 +574,7 @@ final List<RouteStep> routeSteps = [
     open: (w) async {
       await w.openSettings();
       await w.tapText(_l10n.settingsAiTitle);
-      await w.tapText(_l10n.settingsEndpointsTitle);
+      await w.tapText(_l10n.aiSetUpServer);
     },
     arrival: () => find.byType(EndpointsScreen),
   ),
@@ -583,7 +583,9 @@ final List<RouteStep> routeSteps = [
     open: (w) async {
       await w.openSettings();
       await w.tapText(_l10n.settingsAiTitle);
-      await w.tapText(_l10n.settingsModelsTitle);
+      await w.tapText(_l10n.aiAdvancedTitle);
+      // Search's and voice's rows both lead there; either will do.
+      await w.tapText(_l10n.modelsTitle);
     },
     arrival: () => find.byType(ModelsScreen),
     settles: false,
@@ -593,6 +595,7 @@ final List<RouteStep> routeSteps = [
     open: (w) async {
       await w.openSettings();
       await w.tapText(_l10n.settingsAiTitle);
+      await w.tapText(_l10n.aiFeaturesTitle);
       await w.tapText(_l10n.settingsAutoReplyTitle);
     },
     arrival: () => find.byType(AutoReplyScreen),
@@ -602,6 +605,7 @@ final List<RouteStep> routeSteps = [
     open: (w) async {
       await w.openSettings();
       await w.tapText(_l10n.settingsAiTitle);
+      await w.tapText(_l10n.aiFeaturesTitle);
       await w.tapText(_l10n.settingsAutoReplyTitle);
       // No rules on a fresh demo profile, so the door into the editor is the
       // FAB rather than a pencil beside a row that does not exist.

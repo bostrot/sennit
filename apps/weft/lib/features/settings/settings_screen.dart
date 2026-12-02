@@ -570,6 +570,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             showSms:
                 !kDemoMode && defaultTargetPlatform == TargetPlatform.android,
             showSennitWeb: !kDemoMode && !kIsWeb,
+            showSennitAi: ref.watch(sennitAiEnabledProvider),
             push: (context, screen) => push(screen),
             locked: (feature) => !pro.unlocks(feature),
             openPro: pushProScreen,

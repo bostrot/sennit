@@ -207,17 +207,9 @@
   "@settingsEndpointsTitle": {
     "description": "Title of a settings row that opens the remote-endpoints screen, where the server addresses for semantic search and voice transcription are configured. Keep under ~28 chars."
   },
-  "settingsEndpointsSubtitle": "Semantic search and voice transcription endpoints",
-  "@settingsEndpointsSubtitle": {
-    "description": "One-line subtitle under 'Search & transcription'. 'Endpoint' = a server address the app may send text or audio to. Keep under ~60 chars."
-  },
   "settingsModelsTitle": "Local models",
   "@settingsModelsTitle": {
     "description": "Title of a settings row that opens the local-models screen, where AI models are downloaded to run on the device instead of a server. Keep under ~24 chars."
-  },
-  "settingsModelsSubtitle": "Run AI, search and transcription on this device",
-  "@settingsModelsSubtitle": {
-    "description": "One-line subtitle under 'Local models'. The contrast being drawn is device versus remote server. Keep under ~60 chars."
   },
   "settingsLinkPreviewsTitle": "Link previews",
   "@settingsLinkPreviewsTitle": {
@@ -4497,18 +4489,9 @@
   "@settingsKeepCurrentTokenHint": {
     "description": "Placeholder in an access-token field that already has a value stored. Lower case. Keep under ~42 chars."
   },
-  "endpointsTitle": "Endpoints",
-  "@endpointsTitle": {
-    "description": "App bar title of the endpoints screen, where the search, transcription and LLM servers are configured. Keep under ~20 chars.",
-    "maxLength": 40
-  },
   "endpointsNotice": "These endpoints receive decrypted message text or audio. For a remote endpoint, that undoes end-to-end encryption for whatever is sent to it. Point them at software you run yourself to keep everything local.",
   "@endpointsNotice": {
     "description": "The privacy notice at the top of the endpoints screen. The point: sending plaintext to a remote endpoint undoes end-to-end encryption for whatever is sent."
-  },
-  "endpointsLocalModelsSubtitle": "Download, pick and delete the models that run on this device. If you use them, the settings below can stay off.",
-  "@endpointsLocalModelsSubtitle": {
-    "description": "Subtitle of the card at the top of the endpoints screen that leads to the local models screen. Says why the rest of the screen may be unnecessary."
   },
   "endpointsKeychainRefused": "Saved — but the system keychain refused the {keys} API key. Everything else is stored.",
   "@endpointsKeychainRefused": {
@@ -4598,11 +4581,11 @@
   },
   "settingsAiTitle": "AI",
   "@settingsAiTitle": {
-    "description": "Title of the settings row, and of the screen it opens, that gathers every AI setting: endpoints, local models and auto-reply. Use the abbreviation readers of this language know. Keep under ~20 chars."
+    "description": "Title of the settings row, and of the screen it opens, that gathers every AI setting: where the AI runs, its features and privacy. Use the abbreviation readers of this language know. Keep under ~20 chars."
   },
-  "settingsAiSubtitle": "Endpoints, local models and auto-reply",
+  "settingsAiSubtitle": "Where AI runs, features and privacy",
   "@settingsAiSubtitle": {
-    "description": "One-line subtitle under 'AI', listing what the screen holds. Keep under ~60 chars."
+    "description": "One-line subtitle under 'AI' in Settings: the screen holds where the AI runs, the AI features and what is sent where. Keep under ~60 chars."
   },
   "integrationsTitle": "Integrations",
   "@integrationsTitle": {
@@ -9932,18 +9915,6 @@
   "@sennitAiWebCancelNote": {
     "description": "Small print under the Sennit AI buttons in builds downloaded from the release page: the web subscription can be cancelled at any time with the \"Manage subscription\" button (sennitAiManage) in the app, or on the web."
   },
-  "sennitAiProviderBody": "Your AI features use an open model, processed on servers in the EU. Your prompts and the AI’s replies are not stored or logged, neither by us nor by our AI hosting provider, and never used for training. We only keep usage counts (time and number of tokens) for your monthly limit.",
-  "@sennitAiProviderBody": {
-    "description": "AI settings, under the 'Sennit AI' provider choice: where the model runs (servers in the EU), that prompts and replies are not stored or logged by Sennit or its AI hosting provider, and that only usage counts (time, tokens) are kept for the monthly limit."
-  },
-  "sennitAiProviderActive": "Subscribed. Sennit AI is ready.",
-  "@sennitAiProviderActive": {
-    "description": "AI settings, Sennit AI chosen and the subscription is active."
-  },
-  "sennitAiProviderInactive": "This needs a Sennit AI subscription. Until then, the AI features stay off.",
-  "@sennitAiProviderInactive": {
-    "description": "AI settings, Sennit AI chosen but there is no active subscription: the AI features stay off until there is one."
-  },
   "sennitAiSubscribe": "Subscribe to Sennit AI",
   "@sennitAiSubscribe": {
     "description": "Button in AI settings: opens the purchase screen to subscribe to Sennit AI."
@@ -12332,10 +12303,6 @@
   "@endpointsLlmProviderSennitAi": {
     "description": "Third choice in the AI provider picker, beside 'Server' and 'On this device': the model Sennit hosts. Product name; keep as is."
   },
-  "endpointsLlmProviderServer": "Server",
-  "@endpointsLlmProviderServer": {
-    "description": "Segment label: the AI features use a server (an OpenAI-compatible endpoint). One short word; the segmented button is narrow. Keep under ~12 chars."
-  },
   "endpointsLlmProvider": "Where the AI runs",
   "@endpointsLlmProvider": {
     "description": "Accessibility label of the switch between running the AI on a server or on this device. About 30 chars."
@@ -12453,26 +12420,6 @@
       "size": {
         "type": "String",
         "example": "2.1 GB"
-      }
-    }
-  },
-  "endpointsOnDeviceInUse": "{model} writes the answers on this device. The server below is not used while it is on.",
-  "@endpointsOnDeviceInUse": {
-    "description": "In the AI assistant section of the endpoints screen, when a model on this device writes the answers. {model} is the model's name, such as 'Bonsai 8B'. Tapping it opens the local models screen. About 100 chars.",
-    "placeholders": {
-      "model": {
-        "type": "String",
-        "example": "Bonsai 8B"
-      }
-    }
-  },
-  "endpointsOnDeviceOff": "To write the answers on this device instead, pick a model in {screen}.",
-  "@endpointsOnDeviceOff": {
-    "description": "In the AI assistant section of the endpoints screen, when no model on this device is in use. {screen} is the name of the local models screen ('Local models'). Tapping it opens that screen. About 90 chars.",
-    "placeholders": {
-      "screen": {
-        "type": "String",
-        "example": "Local models"
       }
     }
   },
@@ -13610,5 +13557,201 @@
   "replyRemindersAskAiSubtitle": "Before a reminder, your AI model reads the last few messages and skips ones like “ok 👍”, “thanks” or a goodbye. If it can’t tell, you’re reminded anyway. Encrypted chats are only sent if “Learn from encrypted chats” is on.",
   "@replyRemindersAskAiSubtitle": {
     "description": "Subtitle of that switch: before a reminder the user's AI model reads the last few messages and skips ones that need no answer (acknowledgements, thanks, goodbyes); when it cannot tell, the reminder comes anyway. Translate the example messages naturally. The last sentence names the personal-memory switch and must match `personMemoryEncryptedTitle`."
+  },
+  "aiWhereTitle": "Where should Sennit’s AI run?",
+  "@aiWhereTitle": {
+    "description": "Heading at the top of Settings → AI, above three cards (Sennit AI, On this device, My own server). The one question the screen answers. Keep under ~40 chars."
+  },
+  "aiWhereSubtitle": "Applies to every AI feature. Under Advanced, single features can run elsewhere.",
+  "@aiWhereSubtitle": {
+    "description": "One line under aiWhereTitle: the choice applies to every AI feature; 'Advanced' (aiAdvancedTitle) lets single features use another source. Keep under ~100 chars."
+  },
+  "aiSourceSennitAiBody": "Hosted in the EU. A subscription, no setup.",
+  "@aiSourceSennitAiBody": {
+    "description": "One-line explanation on the 'Sennit AI' card: Sennit's hosted model, in the EU, paid by subscription, nothing to configure. Keep under ~50 chars."
+  },
+  "aiSourceOnDeviceBody": "Private and offline. Downloads a model once.",
+  "@aiSourceOnDeviceBody": {
+    "description": "One-line explanation on the 'On this device' card: private, works offline, a model is downloaded once. Keep under ~50 chars."
+  },
+  "aiSourceServerTitle": "My own server",
+  "@aiSourceServerTitle": {
+    "description": "Name of the third place the AI can run: the user's own OpenAI-compatible server (Ollama, LM Studio…). Card title, screen title and option label. Keep under ~24 chars."
+  },
+  "aiSourceServerBody": "Any OpenAI-compatible server, like Ollama, LM Studio or LiteLLM. For advanced users.",
+  "@aiSourceServerBody": {
+    "description": "One-line explanation on the 'My own server' card. Product names stay as they are. Keep under ~100 chars."
+  },
+  "aiSourceActive": "Active",
+  "@aiSourceActive": {
+    "description": "Status on the Sennit AI card when the user has a subscription. Keep under ~16 chars."
+  },
+  "aiSourceNotSubscribed": "Not subscribed",
+  "@aiSourceNotSubscribed": {
+    "description": "Status on the Sennit AI card without a subscription, beside a 'Subscribe' button. Keep under ~20 chars."
+  },
+  "aiSourceNoModel": "No model chosen yet",
+  "@aiSourceNoModel": {
+    "description": "Status on the 'On this device' card when no chat model has been chosen yet. Keep under ~28 chars."
+  },
+  "aiSourceModelStatus": "Model: {model} ({size})",
+  "@aiSourceModelStatus": {
+    "description": "Status on the 'On this device' card: the chosen model and its download size, e.g. 'Model: Qwen3 4B (2.5 GB)'. Keep under ~40 chars.",
+    "placeholders": {
+      "model": {
+        "type": "String",
+        "example": "Qwen3 4B"
+      },
+      "size": {
+        "type": "String",
+        "example": "2.5 GB"
+      }
+    }
+  },
+  "aiSourceServerNotSet": "Not set up yet",
+  "@aiSourceServerNotSet": {
+    "description": "Status on the 'My own server' card when no server address is entered. Keep under ~24 chars."
+  },
+  "aiSourceServerStatus": "Server: {host}",
+  "@aiSourceServerStatus": {
+    "description": "Status on the 'My own server' card: the server's host name, e.g. 'Server: ollama.local'. Keep under ~40 chars.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "ollama.local"
+      }
+    }
+  },
+  "aiManageModels": "Manage models",
+  "@aiManageModels": {
+    "description": "Button on the 'On this device' card and under Advanced: opens the local models screen (download, delete, sizes). Keep under ~20 chars."
+  },
+  "aiSetUpServer": "Set up server",
+  "@aiSetUpServer": {
+    "description": "Button on the 'My own server' card and under Advanced: opens the server's address and key fields. Keep under ~20 chars."
+  },
+  "aiAdvancedTitle": "Advanced",
+  "@aiAdvancedTitle": {
+    "description": "Row and screen title in Settings → AI where single features (replies, search, voice messages) can use another source than the main choice. Keep under ~20 chars."
+  },
+  "aiAdvancedSubtitle": "Run replies, search or voice messages elsewhere",
+  "@aiAdvancedSubtitle": {
+    "description": "Subtitle of the 'Advanced' row in Settings → AI. Keep under ~60 chars."
+  },
+  "aiAdvancedIntro": "Each feature uses your main choice unless you change it here. Mixing helps when one source suits a feature better: for example Sennit AI for replies while search stays private on this device.",
+  "@aiAdvancedIntro": {
+    "description": "Intro at the top of AI → Advanced: why someone would mix sources. 'Sennit AI' is a product name."
+  },
+  "aiCapabilityChat": "Replies and writing",
+  "@aiCapabilityChat": {
+    "description": "Section title under AI → Advanced and row label in AI → Privacy: the features that write text (reply suggestions, drafts, auto-replies, memory). Keep under ~28 chars."
+  },
+  "aiCapabilityChatSubtitle": "Reply suggestions, drafts, auto-replies and memory",
+  "@aiCapabilityChatSubtitle": {
+    "description": "Subtitle under aiCapabilityChat listing what it covers. Keep under ~60 chars."
+  },
+  "aiCapabilitySearch": "Search",
+  "@aiCapabilitySearch": {
+    "description": "Section title under AI → Advanced and row label in AI → Privacy: semantic message search. Keep under ~20 chars."
+  },
+  "aiCapabilitySearchSubtitle": "Finds messages by meaning, not only by words",
+  "@aiCapabilitySearchSubtitle": {
+    "description": "Subtitle under aiCapabilitySearch. Keep under ~60 chars."
+  },
+  "aiCapabilityVoice": "Voice messages",
+  "@aiCapabilityVoice": {
+    "description": "Section title under AI → Advanced and row label in AI → Privacy: transcribing voice messages. Keep under ~24 chars."
+  },
+  "aiCapabilityVoiceSubtitle": "Turns voice messages into text",
+  "@aiCapabilityVoiceSubtitle": {
+    "description": "Subtitle under aiCapabilityVoice. Keep under ~60 chars."
+  },
+  "aiFollowMain": "Same as main choice ({source})",
+  "@aiFollowMain": {
+    "description": "First option under 'Replies and writing' in AI → Advanced: follow the main choice. {source} is where that is now, e.g. 'Sennit AI' or 'On this device'. Keep under ~44 chars.",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "example": "Sennit AI"
+      }
+    }
+  },
+  "aiAutomatic": "Automatic (now: {source})",
+  "@aiAutomatic": {
+    "description": "First option under Search and Voice messages in AI → Advanced: pick automatically (a downloaded model, else the user's server). {source} is what that is now, e.g. 'On this device' or 'Off'. Keep under ~40 chars.",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "example": "On this device"
+      }
+    }
+  },
+  "aiSourceOff": "Off",
+  "@aiSourceOff": {
+    "description": "Option under Search and Voice messages in AI → Advanced: do not use AI for it. Also shown as the source in AI → Privacy. Keep under ~16 chars."
+  },
+  "aiNeedsModel": "Download and choose a model for this first.",
+  "@aiNeedsModel": {
+    "description": "Hint under AI → Advanced when 'On this device' is picked for search or voice messages but no model is downloaded and chosen for it. Keep under ~60 chars."
+  },
+  "aiNeedsServer": "Switch this on under My own server first.",
+  "@aiNeedsServer": {
+    "description": "Hint under AI → Advanced when 'My own server' is picked for search or voice messages but that server endpoint is switched off. Keep under ~60 chars."
+  },
+  "aiModelsIndependent": "Downloads are separate from where the AI runs",
+  "@aiModelsIndependent": {
+    "description": "Subtitle of the 'Local models' row under AI → Advanced: downloading a model is separate from choosing where the AI runs. Keep under ~60 chars."
+  },
+  "aiFeaturesTitle": "AI features",
+  "@aiFeaturesTitle": {
+    "description": "Row and screen title in Settings → AI gathering what the AI does (reply suggestions, drafts, memory, auto-reply), separate from where it runs. Keep under ~24 chars."
+  },
+  "aiFeaturesSubtitle": "Reply suggestions, drafts, memory and auto-reply",
+  "@aiFeaturesSubtitle": {
+    "description": "Subtitle of the 'AI features' row. Keep under ~60 chars."
+  },
+  "aiFeaturesIntro": "What the AI does for you. Where it runs is set on the AI screen.",
+  "@aiFeaturesIntro": {
+    "description": "Intro at the top of the AI features screen."
+  },
+  "aiPrivacyTitle": "Privacy",
+  "@aiPrivacyTitle": {
+    "description": "Row and screen title in Settings → AI: what the AI sends where. Keep under ~20 chars."
+  },
+  "aiPrivacySubtitle": "What is sent where",
+  "@aiPrivacySubtitle": {
+    "description": "Subtitle of the AI 'Privacy' row. Keep under ~40 chars."
+  },
+  "aiPrivacyInUse": "In use now",
+  "@aiPrivacyInUse": {
+    "description": "Heading in AI → Privacy above a list: each feature and the source it uses right now. Keep under ~28 chars."
+  },
+  "aiPrivacyWhereTitle": "Where your text goes",
+  "@aiPrivacyWhereTitle": {
+    "description": "Heading in AI → Privacy above what each source (Sennit AI, this device, own server) does with what it is sent. Keep under ~32 chars."
+  },
+  "aiPrivacySennitAi": "Sent to Sennit’s gateway and processed on servers in the EU. Not stored or logged, never used for training. Only usage counts are kept for your monthly limit.",
+  "@aiPrivacySennitAi": {
+    "description": "In AI → Privacy, under 'Sennit AI': what happens to text sent to it. Must stay accurate: EU servers, not stored or logged, never used for training, only usage counts kept."
+  },
+  "aiPrivacyOnDevice": "Nothing leaves this device.",
+  "@aiPrivacyOnDevice": {
+    "description": "In AI → Privacy, under 'On this device'. Keep under ~60 chars."
+  },
+  "aiPrivacyServer": "Sent only to the server you entered. What it keeps is up to that server.",
+  "@aiPrivacyServer": {
+    "description": "In AI → Privacy, under 'My own server'."
+  },
+  "aiPrivacyEncryptedTitle": "Encrypted chats",
+  "@aiPrivacyEncryptedTitle": {
+    "description": "Heading in AI → Privacy above the rule for end-to-end encrypted chats. Keep under ~28 chars."
+  },
+  "aiPrivacyEncrypted": "Sennit decrypts messages on this device. When an AI feature sends an end-to-end encrypted chat to Sennit AI or your server, that text leaves end-to-end encryption for the request. A model on this device keeps it here. Automatic memory learning skips encrypted chats unless you allow it.",
+  "@aiPrivacyEncrypted": {
+    "description": "In AI → Privacy, the rule for end-to-end encrypted chats. 'Sennit AI' is a product name."
+  },
+  "aiServerIntro": "Used where you pick My own server: for all features, or for one under Advanced.",
+  "@aiServerIntro": {
+    "description": "Intro at the top of the 'My own server' screen: when these settings are used."
   }
 }

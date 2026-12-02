@@ -10,6 +10,9 @@ import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/merge/merge_screen.dart';
 import 'package:weft/features/search/search_screen.dart';
+import 'package:weft/features/settings/ai_advanced_screen.dart';
+import 'package:weft/features/settings/ai_features_screen.dart';
+import 'package:weft/features/settings/ai_privacy_screen.dart';
 import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/endpoints_screen.dart';
 import 'package:weft/features/settings/integrations_screen.dart';
@@ -90,6 +93,9 @@ void main() {
     'notifications': NotificationsScreen.new,
     'integrations': IntegrationsScreen.new,
     'ai': AiSettingsScreen.new,
+    'ai advanced': AiAdvancedScreen.new,
+    'ai features': AiFeaturesScreen.new,
+    'ai privacy': AiPrivacyScreen.new,
     'endpoints': EndpointsScreen.new,
     'mcp': McpScreen.new,
     'models': ModelsScreen.new,

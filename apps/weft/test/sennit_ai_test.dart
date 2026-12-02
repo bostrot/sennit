@@ -18,12 +18,13 @@ import 'package:http/testing.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'package:weft/app/ai_sources.dart';
 import 'package:weft/app/auto_reply_providers.dart';
 import 'package:weft/app/billing_providers.dart';
 import 'package:weft/app/llm_settings.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/features/settings/endpoints_screen.dart';
+import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/features/settings/sennit_ai_limit_notice.dart';
 import 'package:weft/services/ai/describe_image.dart';
@@ -389,7 +390,7 @@ void main() {
             localizationsDelegates: weftLocalizationsDelegates,
             supportedLocales: weftSupportedLocales,
             theme: WeftTheme.build(),
-            home: const EndpointsScreen(),
+            home: const AiSettingsScreen(),
           ),
         ),
       );
@@ -397,40 +398,34 @@ void main() {
       return stores;
     }
 
-    testWidgets('Sennit AI is a third provider, saved when picked', (
-      tester,
-    ) async {
+    testWidgets('Sennit AI is a third card, saved when picked', (tester) async {
       final stores = await pump(tester);
       expect(find.text(en.endpointsLlmProviderSennitAi), findsOneWidget);
       await tester.tap(find.text(en.endpointsLlmProviderSennitAi));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('sennit-ai-panel')), findsOneWidget);
-      expect(find.text(en.sennitAiProviderInactive), findsOneWidget);
-      // The own server's fields are not shown for a model Sennit runs.
-      expect(find.text(en.settingsBaseUrlField), findsNothing);
-
-      await tester.tap(find.text(en.commonSave));
-      await tester.pumpAndSettle();
-      expect(stores.settings.getBool(WeftSettings.sennitAi), isTrue);
+      expect(find.text(en.aiSourceNotSubscribed), findsOneWidget);
+      // Nothing to set up for a model Sennit runs: no detour.
+      expect(find.byType(AiSettingsScreen), findsOneWidget);
+      expect(
+        stores.settings.getString(WeftSettings.aiSource),
+        AiSource.sennitAi.id,
+      );
+      expect(sennitAiSelected(stores.settings, enabled: true), isTrue);
     });
 
     testWidgets('without a subscription it leads to the purchase screen', (
       tester,
     ) async {
       await pump(tester);
-      await tester.tap(find.text(en.endpointsLlmProviderSennitAi));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(en.sennitAiSubscribe));
+      await tester.tap(find.byKey(const ValueKey('ai-subscribe')));
       await tester.pumpAndSettle();
       expect(find.byType(ProScreen), findsOneWidget);
     });
 
     testWidgets('with one it says it is ready', (tester) async {
       await pump(tester, subscribed: true);
-      await tester.tap(find.text(en.endpointsLlmProviderSennitAi));
-      await tester.pumpAndSettle();
-      expect(find.text(en.sennitAiProviderActive), findsOneWidget);
+      expect(find.text(en.aiSourceActive), findsOneWidget);
       expect(find.text(en.sennitAiSubscribe), findsNothing);
     });
   });

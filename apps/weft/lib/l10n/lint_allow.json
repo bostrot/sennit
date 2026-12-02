@@ -18,6 +18,7 @@
     "See docs/TRANSLATING.md."
   ],
   "de": {
+    "aiSourceServerStatus": "'Server' is the German word; only the host varies.",
     "autoReplyAudienceLabel": "Same word as contactLabels: Sennit's German keeps 'Label'.",
     "autoReplyNameLabel": "'Name' is German.",
     "autoReplyPromptLabel": "German AI tooling says 'Prompt'; 'Eingabeaufforderung' is a Windows shell.",
@@ -32,7 +33,6 @@
     "contactLabels": "Sennit's German keeps 'Label'; 'Etikett' reads as a sticker on a jar.",
     "contactLinks": "'Links' is the German plural of 'Link'; 'Verknüpfungen' are shortcuts.",
     "devicesNameField": "'Name' is German.",
-    "endpointsLlmProviderServer": "'Server' is the German word.",
     "inboxLabelTooltip": "Same word as contactLabels, singular.",
     "linkPreviewSemanticsRole": "'Link' is the ordinary German word for it.",
     "loginServerHeading": "'Server' is German.",
@@ -60,7 +60,6 @@
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
     "composerPickerStickers": "Same word as messageKindSticker: Spanish messengers say 'Stickers'.",
-    "endpointsTitle": "Spanish technical writing keeps 'endpoint'; the rest of this screen does too.",
     "messageKindAudio": "'Audio' is Spanish.",
     "messageKindSticker": "WhatsApp and Telegram in Spanish both say 'Sticker'.",
     "richSpoiler": "Spanish messengers say 'Spoiler'.",
@@ -120,7 +119,6 @@
     "chatSubtitleOnline": "'online' is the ordinary Brazilian Portuguese word for it.",
     "chatTileOnline": "'online' is the ordinary Brazilian Portuguese word for it.",
     "contactLinks": "Brazilian messengers say 'Links'; 'Ligações' are phone calls.",
-    "endpointsTitle": "Brazilian technical writing keeps 'endpoint'; the rest of this screen does too.",
     "linkPreviewSemanticsRole": "Brazilian Portuguese says 'link'; 'ligação' is a phone call.",
     "richSpoiler": "Brazilian messengers say 'Spoiler'.",
     "blockReportReasonSpam": "'Spam' is the Portuguese word used by every mail and chat app.",

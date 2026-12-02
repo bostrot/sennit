@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/features/settings/endpoints_screen.dart';
+import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/on_device_model_panel.dart';
 import 'package:weft/services/ai/on_device/on_device_models.dart';
 import 'package:weft_store/weft_store.dart';
@@ -83,7 +83,7 @@ void main() {
 
         await pumpWeft(
           tester,
-          const EndpointsScreen(),
+          const AiSettingsScreen(),
           size: phone,
           variant: WeftGoldenVariant(
             name: tag,
@@ -94,7 +94,7 @@ void main() {
           modelInstaller: FakeModelInstaller(),
         );
         await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('llm-on-device')),
+          find.byKey(const ValueKey('ai-source-on_device')),
           400,
           scrollable: find.byType(Scrollable).first,
         );
@@ -121,7 +121,7 @@ void main() {
 
         await pumpWeft(
           tester,
-          const EndpointsScreen(),
+          const AiSettingsScreen(),
           sennitAi: true,
           size: phone,
           variant: WeftGoldenVariant(
@@ -133,7 +133,7 @@ void main() {
           modelInstaller: FakeModelInstaller(),
         );
         await tester.scrollUntilVisible(
-          find.byKey(const ValueKey('llm-provider')),
+          find.byKey(const ValueKey('ai-source-sennit_ai')),
           400,
           scrollable: find.byType(Scrollable).first,
         );

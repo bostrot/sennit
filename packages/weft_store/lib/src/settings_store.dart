@@ -432,6 +432,19 @@ abstract final class WeftSettings {
   /// the subscription that pays for it.
   static const String sennitAi = 'ai.sennit_ai';
 
+  /// Where the AI features run unless one is set apart below: `sennit_ai`,
+  /// `on_device` or `server`. Absent until the user picks one on the AI
+  /// screen; until then it is read from [sennitAi] and [onDeviceLlmModel], as
+  /// before there was a choice. Per device, like both of those.
+  static const String aiSource = 'ai.source';
+
+  /// Where chat replies, search and voice messages run when the user set them
+  /// apart from [aiSource] under Advanced. Absent follows [aiSource]. Per
+  /// device.
+  static const String aiSourceChat = 'ai.source.chat';
+  static const String aiSourceSearch = 'ai.source.search';
+  static const String aiSourceVoice = 'ai.source.voice';
+
   /// Every auto-reply rule, as one JSON blob under a `rules` key.
   ///
   /// One key rather than a row per rule, for the reasons [notifyPolicy] gives:
