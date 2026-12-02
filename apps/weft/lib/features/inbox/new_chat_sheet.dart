@@ -108,6 +108,7 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
               ),
               child: TextField(
                 controller: _search,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search_rounded),
@@ -273,6 +274,7 @@ Future<void> _newDirectChat(BuildContext context, WidgetRef ref) async {
             children: [
               TextField(
                 controller: input,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 autofocus: true,
                 autocorrect: false,
                 onChanged: (_) => setState(() {}),
@@ -375,6 +377,7 @@ Future<void> _newGroup(BuildContext context, WidgetRef ref) async {
               children: [
                 TextField(
                   controller: name,
+                  inputFormatters: const [TabMovesFocusFormatter()],
                   autofocus: true,
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
@@ -408,6 +411,7 @@ Future<void> _newGroup(BuildContext context, WidgetRef ref) async {
                 ],
                 TextField(
                   controller: manual,
+                  inputFormatters: const [TabMovesFocusFormatter()],
                   autocorrect: false,
                   decoration: InputDecoration(
                     labelText: dialog.l10n.newGroupMoreIdsLabel,

@@ -112,6 +112,7 @@ class _PaperlessPickerState extends State<_PaperlessPicker> {
                   label: context.l10n.paperlessSearchLabel,
                   child: TextField(
                     controller: _query,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     autofocus: true,
                     onChanged: (_) {
                       _debounce?.cancel();

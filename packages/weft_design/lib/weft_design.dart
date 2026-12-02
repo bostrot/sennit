@@ -25,6 +25,7 @@ export 'src/selection.dart';
 export 'src/semantics.dart';
 export 'src/strings.dart';
 export 'src/surface.dart';
+export 'src/tab_moves_focus.dart';
 export 'src/tap_target.dart';
 export 'src/theme.dart';
 export 'src/tokens.dart';

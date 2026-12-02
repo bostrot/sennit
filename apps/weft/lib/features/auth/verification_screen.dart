@@ -531,6 +531,7 @@ class _UnlockPromptState extends State<_UnlockPrompt> {
         const SizedBox(height: WeftSpace.md),
         TextField(
           controller: _controller,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           enabled: !_busy,
           decoration: InputDecoration(
@@ -655,6 +656,7 @@ class _RecoveryKeyVerificationState
       children: [
         TextField(
           controller: _controller,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           enabled: !_busy,
           autocorrect: false,

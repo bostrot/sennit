@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../surface.dart';
+import '../tab_moves_focus.dart';
 import '../tap_target.dart';
 import '../theme.dart';
 import '../tokens.dart';
@@ -299,6 +300,7 @@ class _MacSearchFieldState extends State<MacSearchField> {
     return TextField(
       controller: widget.controller,
       focusNode: _focus,
+      inputFormatters: const [TabMovesFocusFormatter()],
       autofocus: widget.autofocus,
       onChanged: widget.onChanged,
       onSubmitted: widget.onSubmitted,

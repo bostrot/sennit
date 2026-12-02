@@ -229,6 +229,7 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
           TextField(
             key: const ValueKey('on-device-context'),
             controller: _context,
+            inputFormatters: const [TabMovesFocusFormatter()],
             keyboardType: TextInputType.number,
             onChanged: (_) => _storeContext(inUse),
             decoration: InputDecoration(

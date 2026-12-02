@@ -444,6 +444,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
             TextField(
               key: const ValueKey('memory-note'),
               controller: _note,
+              inputFormatters: const [TabMovesFocusFormatter()],
               minLines: _isChat ? 8 : 5,
               maxLines: null,
               keyboardType: TextInputType.multiline,
@@ -730,6 +731,7 @@ class _EditFactDialogState extends State<_EditFactDialog> {
       content: TextField(
         key: const ValueKey('memory-fact-edit'),
         controller: _text,
+        inputFormatters: const [TabMovesFocusFormatter()],
         autofocus: true,
         maxLines: null,
         maxLength: style ? kStyleMaxChars : kPersonFactMaxChars,

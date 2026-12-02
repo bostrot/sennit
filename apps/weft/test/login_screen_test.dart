@@ -471,6 +471,99 @@ void main() {
     });
   });
 
+  // The iPhone build on a Mac, an iPad with a keyboard and the desktop builds
+  // all reach these fields from a hardware keyboard.
+  group('Tab and Enter on a hardware keyboard', () {
+    Finder usernameField() => find.widgetWithText(TextField, 'Username');
+    Finder passwordField() => find.widgetWithText(TextField, 'Password');
+
+    bool focused(WidgetTester tester, Finder field) => tester
+        .state<EditableTextState>(
+          find.descendant(of: field, matching: find.byType(EditableText)),
+        )
+        .widget
+        .focusNode
+        .hasFocus;
+
+    String text(WidgetTester tester, Finder field) =>
+        tester.widget<TextField>(field).controller!.text;
+
+    final keyboards = TargetPlatformVariant(const {
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    });
+
+    testWidgets('Tab moves from the username to the password and back', (
+      tester,
+    ) async {
+      await pumpResolved(tester);
+      await tester.enterText(usernameField(), 'joanne');
+      expect(focused(tester, usernameField()), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(focused(tester, passwordField()), isTrue);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(focused(tester, usernameField()), isTrue);
+      expect(text(tester, usernameField()), 'joanne');
+    }, variant: keyboards);
+
+    testWidgets('a Tab that arrives as text moves on and is not typed', (
+      tester,
+    ) async {
+      // What the iPhone build on a Mac gets: UIKit hands the key to the
+      // field as a character rather than as a key event.
+      await pumpResolved(tester);
+      await tester.enterText(usernameField(), 'joanne');
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'joanne\t',
+          selection: TextSelection.collapsed(offset: 7),
+        ),
+      );
+      await tester.pump();
+
+      expect(text(tester, usernameField()), 'joanne');
+      expect(focused(tester, passwordField()), isTrue);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '\t',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+
+      expect(text(tester, passwordField()), isEmpty);
+      expect(focused(tester, usernameField()), isTrue);
+    }, variant: keyboards);
+
+    testWidgets('Enter moves from the username on, and signs in from the '
+        'password', (tester) async {
+      final session = await pumpResolved(tester);
+      await tester.enterText(usernameField(), 'joanne');
+      expect(
+        tester.widget<TextField>(usernameField()).textInputAction,
+        TextInputAction.next,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.next);
+      await tester.pump();
+      expect(focused(tester, passwordField()), isTrue);
+
+      await tester.enterText(passwordField(), 'secret pass');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(session.logins, [(username: 'joanne', password: 'secret pass')]);
+    }, variant: keyboards);
+  });
+
   group('Signing in', () {
     Finder usernameField() => find.widgetWithText(TextField, 'Username');
     Finder passwordField() => find.widgetWithText(TextField, 'Password');

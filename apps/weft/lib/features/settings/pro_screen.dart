@@ -731,6 +731,7 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
         ],
         TextField(
           controller: _key,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autocorrect: false,
           enableSuggestions: false,
           textCapitalization: TextCapitalization.characters,

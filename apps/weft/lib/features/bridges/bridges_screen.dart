@@ -412,6 +412,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
               label: context.l10n.bridgesProvisioningUrlField,
               child: TextField(
                 controller: url,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 autofocus: true,
                 autocorrect: false,
                 keyboardType: TextInputType.url,

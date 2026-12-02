@@ -443,6 +443,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 padding: const EdgeInsets.symmetric(vertical: WeftSpace.md),
                 child: TextField(
                   controller: _gateway,
+                  inputFormatters: const [TabMovesFocusFormatter()],
                   autocorrect: false,
                   keyboardType: TextInputType.url,
                   decoration: InputDecoration(

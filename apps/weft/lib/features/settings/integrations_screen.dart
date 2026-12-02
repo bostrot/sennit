@@ -348,6 +348,7 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
       padding: const EdgeInsets.only(bottom: WeftSpace.md),
       child: TextField(
         controller: controller,
+        inputFormatters: const [TabMovesFocusFormatter()],
         obscureText: secret,
         autocorrect: false,
         keyboardType: TextInputType.url,

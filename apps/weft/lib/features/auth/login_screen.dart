@@ -516,9 +516,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   label: context.l10n.loginServerField,
                   child: TextField(
                     controller: _homeserver,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     enabled: !_busy && !_serverResolved,
                     autocorrect: false,
                     keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.go,
                     onSubmitted: (_) => _resolveServer(),
                     // Rebuilds the community-server note as the address
                     // changes.
@@ -576,11 +578,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: context.l10n.loginUsernameField,
                           child: TextField(
                             controller: _username,
+                            inputFormatters: const [TabMovesFocusFormatter()],
                             enabled: !_busy,
                             autocorrect: false,
                             autofocus: true,
                             autofillHints: const [AutofillHints.username],
                             keyboardType: TextInputType.name,
+                            textInputAction: TextInputAction.next,
                             decoration: InputDecoration(
                               hintText: context.l10n.loginUsernameField,
                               prefixIcon: const Icon(
@@ -595,9 +599,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: context.l10n.loginPasswordField,
                           child: TextField(
                             controller: _password,
+                            inputFormatters: const [TabMovesFocusFormatter()],
                             enabled: !_busy,
                             obscureText: true,
                             autofillHints: const [AutofillHints.password],
+                            textInputAction: TextInputAction.done,
                             onSubmitted: (_) => _busy ? null : _signIn(),
                             decoration: InputDecoration(
                               hintText: context.l10n.loginPasswordField,
@@ -681,11 +687,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: context.l10n.loginUsernameField,
                           child: TextField(
                             controller: _username,
+                            inputFormatters: const [TabMovesFocusFormatter()],
                             enabled: !_busy,
                             autocorrect: false,
                             autofocus: true,
                             autofillHints: const [AutofillHints.newUsername],
                             keyboardType: TextInputType.name,
+                            textInputAction: TextInputAction.next,
                             onChanged: (_) => setState(() {}),
                             decoration: InputDecoration(
                               hintText: context.l10n.loginUsernameField,
@@ -715,9 +723,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: context.l10n.loginPasswordField,
                           child: TextField(
                             controller: _password,
+                            inputFormatters: const [TabMovesFocusFormatter()],
                             enabled: !_busy,
                             obscureText: true,
                             autofillHints: const [AutofillHints.newPassword],
+                            textInputAction: TextInputAction.next,
                             decoration: InputDecoration(
                               hintText: context.l10n.loginPasswordField,
                               prefixIcon: const Icon(
@@ -732,10 +742,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: context.l10n.loginConfirmPasswordField,
                           child: TextField(
                             controller: _confirm,
+                            inputFormatters: const [TabMovesFocusFormatter()],
                             enabled: !_busy,
                             obscureText: true,
                             autofillHints: const [AutofillHints.newPassword],
-                            onSubmitted: (_) => _createAccount(),
+                            textInputAction:
+                                _offer == RegistrationOffer.needsToken
+                                ? TextInputAction.next
+                                : TextInputAction.done,
+                            onSubmitted: _offer == RegistrationOffer.needsToken
+                                ? null
+                                : (_) => _createAccount(),
                             decoration: InputDecoration(
                               hintText: context.l10n.loginConfirmPasswordField,
                               prefixIcon: const Icon(
@@ -754,9 +771,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       label: context.l10n.loginInviteCodeField,
                       child: TextField(
                         controller: _inviteCode,
+                        inputFormatters: const [TabMovesFocusFormatter()],
                         enabled: !_busy,
                         autocorrect: false,
                         enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _createAccount(),
                         decoration: InputDecoration(
                           hintText: context.l10n.loginInviteCodeField,

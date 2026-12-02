@@ -160,6 +160,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   },
                   child: TextField(
                     controller: _controller,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     autofocus: true,
                     onChanged: _onChanged,
                     decoration: InputDecoration(

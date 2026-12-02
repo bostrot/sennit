@@ -90,6 +90,7 @@ class _SavedMessagesScreenState extends ConsumerState<SavedMessagesScreen> {
                   label: l10n.savedMessagesSearch,
                   child: TextField(
                     controller: _query,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search_rounded),

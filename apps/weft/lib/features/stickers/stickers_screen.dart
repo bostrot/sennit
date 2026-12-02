@@ -255,6 +255,7 @@ class _RenameDialogState extends State<_RenameDialog> {
       title: Text(l10n.stickersRenameTitle),
       content: TextField(
         controller: _name,
+        inputFormatters: const [TabMovesFocusFormatter()],
         autofocus: true,
         decoration: InputDecoration(labelText: l10n.stickersPackName),
         onSubmitted: (value) => Navigator.of(context).pop(value),
@@ -320,6 +321,7 @@ class _AddFromLinkDialogState extends State<_AddFromLinkDialog> {
           const SizedBox(height: WeftSpace.md),
           TextField(
             controller: _link,
+            inputFormatters: const [TabMovesFocusFormatter()],
             autofocus: true,
             keyboardType: TextInputType.url,
             autocorrect: false,
