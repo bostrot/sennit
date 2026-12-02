@@ -6,14 +6,19 @@ had: notifications, the notification actions, and `ChatRepository.send` /
 `markRead`. Nothing here adds a network call; a reply and a read receipt go
 to the user's own homeserver exactly as from the composer.
 
-## Android Auto: working
+## Android Auto: not declared
+
+Play rejected Sennit on 2026-12-02 because an app that declares Android Auto
+is reviewed against the Android for Cars quality guidelines, and the app no
+longer declares it (see [Play Console](#play-console)). Everything else below
+is still in place, so the car comes back with the two files in the first row.
 
 A messaging app is a notification app in the car. The head unit shows and
 speaks a notification that has:
 
 | Requirement | Where |
 |---|---|
-| `com.google.android.gms.car.application` → `@xml/automotive_app_desc` (`<uses name="notification"/>`) | `AndroidManifest.xml`, `res/xml/automotive_app_desc.xml` |
+| `com.google.android.gms.car.application` → `@xml/automotive_app_desc` (`<uses name="notification"/>`) | **removed**: `AndroidManifest.xml`, `res/xml/automotive_app_desc.xml` |
 | `MessagingStyle` with a keyed self `Person` and a keyed `Person` per sender, conversation title and `isGroupConversation` for groups | `NotificationPresentation.forMessage` |
 | `category: message` | same |
 | Reply action: `RemoteInput`, `SEMANTIC_ACTION_REPLY`, `setShowsUserInterface(false)` | `weftAndroidMessageActions` |
@@ -63,12 +68,16 @@ own beside Mute.
 
 ### Play Console
 
-Google reviews apps that declare Android Auto support. Before the next
-production release, opt in to the Android Auto form factor in the Play
-Console (*Advanced settings → Form factors*) and accept the Android for Cars
-App Quality terms; the review is against the messaging notification
-guidelines above. Until Google accepts it, the car shows a Play build only
-with *Unknown sources* enabled in Android Auto's developer settings.
+Google reviews apps that declare Android Auto support against the Android
+for Cars App Quality guidelines, and rejected Sennit's review on that (with
+the missing review logins) on 2026-12-02. The declaration is therefore out
+of the manifest. To bring it back: restore the meta-data and
+`automotive_app_desc.xml`, flip the test in `car_integrations_test.dart`,
+opt in to the Android Auto form factor in the Play Console (*Test and
+release → Advanced settings → Form factors*), accept the terms and pass that
+review before the build reaches any track. Until then the car shows Sennit
+only in a debug build with *Unknown sources* enabled in Android Auto's
+developer settings, and even there only with the declaration restored.
 
 ## Gemini and Google Assistant on Android
 
@@ -162,8 +171,9 @@ and the compat library forwards the removal to Google's surfaces too.
 
 No new permission, declaration or Data safety change. Nothing is collected,
 and no data leaves the device beyond what the user's assistant already reads
-from shortcuts. The Android Auto opt-in under **Play Console** above is still
-what the car needs. The App Action needs no Play Console step.
+from shortcuts. The car needs the Android Auto declaration and opt-in under
+**Play Console** above, which are off for now. The App Action needs no Play
+Console step.
 
 ### Testing it by hand
 
