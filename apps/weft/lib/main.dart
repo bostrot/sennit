@@ -452,14 +452,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // while this one is in the background.
     servePushes(service.handlePush);
     if (NotificationPlatform.isAndroid) {
+      WeftMatrixSession session() => ref.read(matrixSessionProvider);
       final gate = _backgroundSync = BackgroundSyncGate(
         setSyncing: ({required enabled}) =>
-            ref.read(matrixSessionProvider).client.backgroundSync = enabled,
+            session().client.backgroundSync = enabled,
         // A zero timeout: answer now, not after the 30-second long-poll.
-        catchUp: () => ref
-            .read(matrixSessionProvider)
-            .client
-            .oneShotSync(timeout: Duration.zero),
+        catchUp: () => session().client.oneShotSync(timeout: Duration.zero),
         pushCovers: _pushCoversBackground,
       );
       service.beforePush = gate.beforePush;
@@ -717,8 +715,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           (false, true) => l10n.composeRecipientUnclear(link.recipient),
           (false, false) => l10n.composeRecipientUnclearCopied(link.recipient),
         };
-        ScaffoldMessenger.maybeOf(navigator.context)
-            ?.showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.maybeOf(
+          navigator.context,
+        )?.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
