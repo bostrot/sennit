@@ -29,6 +29,8 @@ and what was noticed but not done.
 
 - 2026-12-01 · Accessibility · A profile picture's spoken label ("on Signal", "merged across 2 networks: …", "online") follows the app's language on profiles, call screens, search and pickers · https://github.com/bostrot/sennit/pull/128
 
+- 2026-12-02 · Localization · The merged-chats screen's picker titles, its four confirmation toasts and every "{name} on {network}" (rows, toasts and screen-reader labels) follow the app's language · https://github.com/bostrot/sennit/pull/147
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -105,6 +107,12 @@ and what was noticed but not done.
   `WeftDesignStrings` already existed for package widgets; the avatar just
   had not been moved onto it.
 
+- 2026-12-02 · #128 merged with no review comments; nothing closed
+  unmerged, no issues open. A sheet's `ListView.builder` only builds what
+  fits, so a widget test looking for a row further down finds nothing:
+  type into the sheet's search field first, the way a user would, rather
+  than scrolling or enlarging the view.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -163,7 +171,12 @@ and what was noticed but not done.
   windows on Mac and iPad in 26.04.1
   (https://newreleases.io/project/github/element-hq/element-x-ios/release/release%2F26.04.1).
   Far more than a run; worth a design note first.
-- **The merged-chats screen is still half English.** The picker titles
+- ~~**The merged-chats screen is still half English.**~~ Done 2026-12-02
+  (`mergeHandleLabel`, `mergePickFirstTitle`, `mergePickSecondTitle`,
+  `mergeDone`, `mergeKeptSeparate`, `mergeUnmerged`). The signal
+  explanations had already moved to `mergeSignal`. Left out: the evidence
+  list in the spoken proposal is still joined with ", " (see the Chinese
+  `、` entry). Was: The merged-chats screen is still half English. The picker titles
   ("Merge which conversation?"), every snack bar ("Merged … with …. They are
   now one conversation.") and `handleLabel`'s "{name} on {network}" in
   `features/merge/merge_screen.dart` are literals the audit cannot see, because
