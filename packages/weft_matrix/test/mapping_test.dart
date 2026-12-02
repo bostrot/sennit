@@ -518,7 +518,7 @@ void main() {
         final message = map({
           'msgtype': 'm.notice',
           'body': 'Missed voice call',
-          kBeeperActionMessageKey: {'type': 'call', 'call_type': 'voice'},
+          bridgeActionMessageKey: {'type': 'call', 'call_type': 'voice'},
         }, senderId: ghost)!;
 
         expect(message.isNetworkNotice, isTrue);

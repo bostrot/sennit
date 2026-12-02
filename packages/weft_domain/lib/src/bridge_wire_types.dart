@@ -39,3 +39,8 @@ const String bridgeReactionShortcodeKey = '$_ns.reaction.shortcode';
 
 /// The provisioning API's key for the bridge's network type in `whoami`.
 const String bridgeProvisioningTypeKey = '${_vendor}_bridge_type';
+
+/// The content key on a message that stands for something the network did
+/// rather than something a person said — a call started or missed, a chat
+/// action.
+const String bridgeActionMessageKey = '$_ns.action_message';

@@ -122,7 +122,7 @@ void main() {
       event(sdk.EventTypes.Message, {
         'msgtype': 'm.notice',
         'body': 'Missed call',
-        kBeeperActionMessageKey: {'type': 'call'},
+        bridgeActionMessageKey: {'type': 'call'},
       }),
       event(sdk.EventTypes.Message, {
         'msgtype': 'm.server_notice',

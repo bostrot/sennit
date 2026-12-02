@@ -98,11 +98,6 @@ String _botLocalpart(String userId) {
   return localpart.replaceFirst(RegExp(r'[-_]?bot$'), '');
 }
 
-/// The key mautrix bridges put on a message that stands for something the
-/// network did rather than something a person said — a call started or
-/// missed, a chat action.
-const String kBeeperActionMessageKey = 'com.beeper.action_message';
-
 /// The system lines bridges relay from a ghost as `m.notice`, matched against
 /// the whole body.
 ///
@@ -131,7 +126,7 @@ final List<RegExp> _networkSystemLines = [
 ///
 /// Never the user's own events, and never the bridge bot's — those are
 /// [WeftMessage.isBridgeNotice]. From anyone else, a bridge's
-/// [kBeeperActionMessageKey] marker settles it; without one, only an
+/// [bridgeActionMessageKey] marker settles it; without one, only an
 /// `m.notice` whose single-line body is one of [_networkSystemLines]. A bare
 /// `m.notice` is not enough: Discord and Telegram bots speak in notices, and
 /// some bridges relay a person's words as one.
@@ -147,7 +142,7 @@ bool isNetworkSystemNotice(
   if (msgtype != sdk.MessageTypes.Notice && msgtype != sdk.MessageTypes.Text) {
     return false;
   }
-  if (content[kBeeperActionMessageKey] is Map) return true;
+  if (content[bridgeActionMessageKey] is Map) return true;
   if (msgtype != sdk.MessageTypes.Notice) return false;
   final body = content['body'];
   if (body is! String) return false;
