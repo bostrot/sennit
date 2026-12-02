@@ -437,10 +437,19 @@ String _foldDigits(String text) {
   return out.toString();
 }
 
-bool _isHan(String term) => RegExp(r'[㐀-鿿]').hasMatch(term);
-bool _isArabic(String term) => RegExp(r'[؀-ۿ]').hasMatch(term);
+// Every pattern here is built once, at first use, and kept. Built inline,
+// one per weekday, month and keyword per message, they came to more than the
+// Dart VM's cache of recently compiled patterns holds (256), so each message
+// compiled all of them afresh — 10ms a text bubble, on the UI thread, as the
+// chat scrolled. `test/agenda_detector_budget_test.dart` holds it to a budget.
+final _han = RegExp(r'[㐀-鿿]');
+final _arabic = RegExp(r'[؀-ۿ]');
+final _devanagari = RegExp(r'[ऀ-ॿ]');
 
-/// [term] as a pattern that matches it as a whole word.
+bool _isHan(String term) => _han.hasMatch(term);
+bool _isArabic(String term) => _arabic.hasMatch(term);
+
+/// Any of [terms], as a pattern that matches each as a whole word.
 ///
 /// Chinese writes no spaces, so its words match anywhere. Arabic glues "و"
 /// (and), "ب" (at), "ل" (for) and the article "ال" onto the front of a word,
@@ -448,16 +457,24 @@ bool _isArabic(String term) => RegExp(r'[؀-ۿ]').hasMatch(term);
 /// both sides — `\b` is ASCII-only, so it sees no boundary in front of
 /// "übermorgen", one in the middle of "März", and one between a Devanagari
 /// consonant and its vowel sign.
-String _word(String term) {
-  final escaped = RegExp.escape(term).replaceAll(' ', r'\s+');
-  if (_isHan(term)) return escaped;
-  if (_isArabic(term)) {
-    return '$_edgeBefore(?:[وفبل]?(?:ال)?)$escaped$_edgeAfter';
-  }
-  return '$_edgeBefore$escaped$_edgeAfter';
+///
+/// The edges go round each script's words together rather than round every
+/// word: a letter-aware edge is a large character class, and one per word made
+/// a month's pattern take 9ms to compile.
+String _anyWord(Iterable<String> terms) {
+  String alternatives(Iterable<String> words) =>
+      words.map((w) => RegExp.escape(w).replaceAll(' ', r'\s+')).join('|');
+  final han = terms.where(_isHan);
+  final arabic = terms.where((t) => !_isHan(t) && _isArabic(t));
+  final other = terms.where((t) => !_isHan(t) && !_isArabic(t));
+  final branches = [
+    if (han.isNotEmpty) alternatives(han),
+    if (arabic.isNotEmpty)
+      '$_edgeBefore(?:[وفبل]?(?:ال)?)(?:${alternatives(arabic)})$_edgeAfter',
+    if (other.isNotEmpty) '$_edgeBefore(?:${alternatives(other)})$_edgeAfter',
+  ];
+  return '(?:${branches.join('|')})';
 }
-
-String _anyWord(Iterable<String> terms) => '(?:${terms.map(_word).join('|')})';
 
 /// Relative day words and how many days ahead they are. Longer phrases first:
 /// "pasado mañana" contains "mañana", "après-demain" contains "demain".
@@ -551,7 +568,180 @@ final _inSpanZh = RegExp(
 /// "下周三", "这个星期五", "周日".
 final _weekdayZh = RegExp('(下个?|这个?|本)?(?:周|星期|礼拜)([一二三四五六日天])', unicode: true);
 
-bool _isDevanagari(String s) => RegExp(r'[ऀ-ॿ]').hasMatch(s);
+bool _isDevanagari(String s) => _devanagari.hasMatch(s);
+
+/// A weekday name in any language, one pattern per day, Monday first; group 1
+/// is the "this" that keeps today's weekday from meaning next week's.
+final List<RegExp> _weekdayPatterns = [
+  for (var day = 0; day < 7; day++)
+    RegExp(
+      '$_edgeBefore(?:(this|diesen|dieser|diese|este|esta|ce|cette|nesta|'
+      'neste|इस)\\s+)?(?:${_weekdayNames(day)})$_edgeAfter',
+      unicode: true,
+    ),
+];
+
+/// The names of weekday [day] as alternatives, each with what may lead into
+/// or follow it.
+String _weekdayNames(int day) => [
+  for (final name in _weekdays[day]) _weekdayName(name, short: false),
+  for (final name in _ptShortWeekdays[day]) _weekdayName(name, short: true),
+].join('|');
+
+String _weekdayName(String name, {required bool short}) {
+  final spaced = !_isArabic(name) && !_isDevanagari(name);
+  return '${short ? '(?<=(?:na|nesta|próxima|proxima|até)\\s+)' : ''}'
+      '${_isArabic(name) ? '(?:[وفبل]?)' : ''}'
+      '${RegExp.escape(name)}'
+      '${spaced ? _weekdaySuffix : ''}';
+}
+
+/// Every month name, to its month counted from 1.
+final Map<String, int> _monthOf = {
+  for (var m = 0; m < _months.length; m++)
+    for (final name in _months[m]) name: m + 1,
+};
+
+/// A month name with its day on either side: "12 May", "12. Mai", "12 de
+/// mayo", "May 12th". The day is group 1 or 4, the name group 2 or 3. One
+/// pattern for all twelve: a pattern per month took 2ms each to compile.
+final _monthDate = RegExp(
+  '(?<![\\p{L}\\p{N}])(\\d{1,2})(?:st|nd|rd|th|er|º|ª)?\\.?\\s+'
+  '(?:of\\s+|de\\s+)?(${_anyWord(_monthOf.keys)})|'
+  '(${_anyWord(_monthOf.keys)})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![\\p{L}\\p{N}])',
+  unicode: true,
+);
+
+/// The month [written] names, as [_monthDate] matched it: maybe with an
+/// Arabic clitic or article in front, see [_anyWord].
+int? _monthNamed(String written) {
+  final name = written.replaceAll(_spaces, ' ');
+  final bare = name.replaceFirst(_arabicClitics, '');
+  for (final candidate in [name, bare]) {
+    final month =
+        _monthOf[candidate] ??
+        (candidate.startsWith('ال') ? _monthOf[candidate.substring(2)] : null);
+    if (month != null) return month;
+  }
+  return null;
+}
+
+/// A run of letters, marks and digits: what [_edgeBefore] and [_edgeAfter]
+/// call a word.
+final _wordRun = RegExp(r'[\p{L}\p{M}\p{N}]+', unicode: true);
+
+/// The [_keywords] that are one word, looked up among a message's words — one
+/// set lookup a word, where a pattern of all of them tried every keyword at
+/// every position of every message.
+final Set<String> _keywordWords = {
+  for (final k in _keywords)
+    if (!_isHan(k) && _wordRun.stringMatch(k) == k) k,
+};
+
+/// The Arabic ones among [_keywordWords], which may come with a clitic in
+/// front — and only they: "الdentist" is no English word.
+final Set<String> _keywordWordsArabic = _keywordWords.where(_isArabic).toSet();
+
+/// The Chinese [_keywords], which match anywhere: Chinese has no spaces.
+final List<String> _keywordsHan = [
+  for (final k in _keywords)
+    if (_isHan(k)) k,
+];
+
+/// The [_keywords] of more than one word: "pick up", "rendez-vous".
+final RegExp _keywordPhrases = RegExp(
+  _anyWord([
+    for (final k in _keywords)
+      if (!_isHan(k) && !_keywordWords.contains(k)) k,
+  ]),
+  unicode: true,
+);
+
+/// What Arabic glues to the front of a word, see [_anyWord].
+final _arabicClitics = RegExp('^[وفبل]');
+
+/// Whether [lower] holds any of the [_keywords], as [_anyWord] matches them.
+bool _hasKeyword(String lower) {
+  for (final match in _wordRun.allMatches(lower)) {
+    final word = match[0]!;
+    if (_keywordWords.contains(word)) return true;
+    if (!_isArabic(word)) continue;
+    final bare = word.replaceFirst(_arabicClitics, '');
+    for (final w in [bare, if (bare.startsWith('ال')) bare.substring(2)]) {
+      if (_keywordWordsArabic.contains(w)) return true;
+    }
+    if (word.startsWith('ال') &&
+        _keywordWordsArabic.contains(word.substring(2))) {
+      return true;
+    }
+  }
+  return _keywordsHan.any(lower.contains) || _keywordPhrases.hasMatch(lower);
+}
+
+/// Whether [text] has an ASCII digit — every pattern below that wants a
+/// number needs one, and most messages have none.
+bool _hasDigit(String text) {
+  for (final unit in text.codeUnits) {
+    if (unit >= 0x30 && unit <= 0x39) return true;
+  }
+  return false;
+}
+
+final _isoDate = RegExp(r'\b(\d{4})-(\d{1,2})-(\d{1,2})\b');
+final _hanDate = RegExp('(?:(\\d{4})年)?($_hanNumeral)月($_hanNumeral)[日号號]');
+
+/// 12.5., 12.05.2026. The year is optional and so is a boundary after the
+/// second dot — "am 30.06." ends the sentence with that dot, and demanding
+/// \b there (between a dot and the end) matches nothing.
+final _dottedDate = RegExp(r'\b(\d{1,2})\.(\d{1,2})\.(?:(\d{2,4})\b)?');
+
+/// 12/05, 12/05/2026, 12-05-2026: day first.
+final _slashDate = RegExp(
+  r'(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])|'
+  r'\b(\d{1,2})-(\d{1,2})-(\d{4})\b',
+);
+
+final _clockTime = RegExp(r'\b(\d{1,2}):(\d{2})\b');
+
+/// 19h, 19h30, 19 h — French, Spanish and Portuguese.
+final _hTime = RegExp(
+  r'(?<![\p{L}\p{N}])(\d{1,2})\s?h(\d{2})?(?![\p{L}\p{N}])',
+  unicode: true,
+);
+final _amPmTime = RegExp(r'\b(\d{1,2})\s?(am|pm)\b');
+final _uhrTime = RegExp(r'\b(?:um\s+)?(\d{1,2})\s?uhr\b');
+
+/// "a las 9", "a la 1", "às 7", "as 7".
+final _lasTime = RegExp(
+  r'(?<![\p{L}\p{N}])(?:a\s+las?|às)\s+(\d{1,2})(?![\p{L}\p{N}:])',
+  unicode: true,
+);
+
+/// "शाम 7 बजे", "साढ़े 7 बजे".
+final _bajeTime = RegExp(
+  r'(?:(सुबह|दोपहर|शाम|रात)\s+)?(साढ़े\s+)?(\d{1,2})\s*बजे',
+  unicode: true,
+);
+
+/// "الساعة 7", "الساعة 7 مساءً", "7 مساءً".
+final _arabicTime = RegExp(
+  r'(?:(?:الساعة|الساعه|ساعة)\s*(\d{1,2})|(\d{1,2})(?=\s*(?:مساء|صباح)))'
+  r'(?:\s*(مساءً|مساءا|مساء|صباحاً|صباحا|صباح|م|ص)(?![\p{L}\p{M}]))?',
+  unicode: true,
+);
+
+/// "下午3点", "晚上七点半", "3点20分".
+final _hanTime = RegExp(
+  '(上午|早上|早晨|凌晨|中午|下午|傍晚|晚上|夜里|今晚|明晚)?($_hanNumeral)[点點时時]'
+  '(钟|鐘|半|\\d{1,2}分?|$_hanNumeral分)?',
+  unicode: true,
+);
+
+/// A part of the day written after an hour: "de la tarde", "da noite".
+final _periodAfter = RegExp(
+  r'(?:de\s+la|da|du|del)\s+(tarde|noche|noite|soir|mañana|manhã|matin)',
+  unicode: true,
+);
 
 /// Scans [text] for a date/time worth putting in a calendar.
 ///
@@ -645,27 +835,14 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
     }
   }
   if (date == null) {
-    for (var day = 0; day < 7 && date == null; day++) {
-      for (final name in [..._weekdays[day], ..._ptShortWeekdays[day]]) {
-        final short = _ptShortWeekdays[day].contains(name);
-        final spaced = !_isArabic(name) && !_isDevanagari(name);
-        final match = RegExp(
-          '$_edgeBefore(?:(this|diesen|dieser|diese|este|esta|ce|cette|nesta|'
-          'neste|इस)\\s+)?'
-          '${short ? '(?<=(?:na|nesta|próxima|proxima|até)\\s+)' : ''}'
-          '${_isArabic(name) ? '(?:[وفبل]?)' : ''}'
-          '${RegExp.escape(name)}'
-          '${spaced ? _weekdaySuffix : ''}'
-          '$_edgeAfter',
-          unicode: true,
-        ).firstMatch(lower);
-        if (match == null) continue;
-        // Every list is Monday-first; DateTime.weekday is Monday=1.
-        var ahead = (day + 1 - now.weekday) % 7;
-        if (ahead == 0 && match.group(1) == null) ahead = 7;
-        date = daysAhead(ahead);
-        break;
-      }
+    for (var day = 0; day < 7; day++) {
+      final match = _weekdayPatterns[day].firstMatch(lower);
+      if (match == null) continue;
+      // Every list is Monday-first; DateTime.weekday is Monday=1.
+      var ahead = (day + 1 - now.weekday) % 7;
+      if (ahead == 0 && match.group(1) == null) ahead = 7;
+      date = daysAhead(ahead);
+      break;
     }
   }
 
@@ -682,10 +859,11 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
     return d;
   }
 
+  final digits = _hasDigit(text);
   var slashWithoutYear = false;
-  if (date == null) {
+  if (date == null && digits) {
     // ISO first: 2026-05-12 would otherwise read as nothing at all.
-    final iso = RegExp(r'\b(\d{4})-(\d{1,2})-(\d{1,2})\b').firstMatch(text);
+    final iso = _isoDate.firstMatch(text);
     if (iso != null) {
       date = dayMonth(
         int.parse(iso.group(3)!),
@@ -696,9 +874,7 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
     }
   }
   if (date == null) {
-    final zh = RegExp(
-      '(?:(\\d{4})年)?($_hanNumeral)月($_hanNumeral)[日号號]',
-    ).firstMatch(text);
+    final zh = _hanDate.firstMatch(text);
     if (zh != null) {
       final month = _hanNumber(zh.group(2)!);
       final day = _hanNumber(zh.group(3)!);
@@ -712,13 +888,8 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
       }
     }
   }
-  if (date == null) {
-    // 12.5., 12.05.2026. The year is optional and so is a boundary after the
-    // second dot — "am 30.06." ends the sentence with that dot, and demanding
-    // \b there (between a dot and the end) matches nothing.
-    final de = RegExp(
-      r'\b(\d{1,2})\.(\d{1,2})\.(?:(\d{2,4})\b)?',
-    ).firstMatch(text);
+  if (date == null && digits) {
+    final de = _dottedDate.firstMatch(text);
     if (de != null) {
       date = dayMonth(
         int.parse(de.group(1)!),
@@ -728,12 +899,8 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
       explicitDate = date != null;
     }
   }
-  if (date == null) {
-    // 12/05, 12/05/2026, 12-05-2026: day first.
-    final slash = RegExp(
-      r'(?<![\d/])(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?(?![\d/])|'
-      r'\b(\d{1,2})-(\d{1,2})-(\d{4})\b',
-    ).firstMatch(text);
+  if (date == null && digits) {
+    final slash = _slashDate.firstMatch(text);
     if (slash != null) {
       final dashed = slash.group(4) != null;
       final year = dashed ? slash.group(6) : slash.group(3);
@@ -748,26 +915,22 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
   }
 
   // --- month names: "May 12", "12 May", "12. Mai", "12 de mayo" -----------
-  if (date == null) {
-    outer:
-    for (var m = 0; m < _months.length; m++) {
-      for (final name in _months[m]) {
-        final n = _word(name);
-        final match = RegExp(
-          '(?<![\\p{L}\\p{N}])(\\d{1,2})(?:st|nd|rd|th|er|º|ª)?\\.?\\s+'
-          '(?:of\\s+|de\\s+)?$n|'
-          '$n\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![\\p{L}\\p{N}])',
-          unicode: true,
-        ).firstMatch(lower);
-        if (match == null) continue;
-        final day = int.parse(match.group(1) ?? match.group(2)!);
-        date = dayMonth(day, m + 1, null);
-        if (date != null) {
-          explicitDate = true;
-          break outer;
-        }
-      }
+  if (date == null && digits) {
+    // The earliest month of the year wins, wherever it is in the message.
+    int? found;
+    for (final match in _monthDate.allMatches(lower)) {
+      final month = _monthNamed(match.group(2) ?? match.group(3)!);
+      if (month == null || (found != null && month >= found)) continue;
+      final day = dayMonth(
+        int.parse(match.group(1) ?? match.group(4)!),
+        month,
+        null,
+      );
+      if (day == null) continue;
+      found = month;
+      date = day;
     }
+    explicitDate = date != null;
   }
 
   // --- time of day ---------------------------------------------------------
@@ -777,25 +940,21 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
 
   int? clockHour(int h, int m) => h <= 23 && m <= 59 ? h : null;
 
-  final clock = RegExp(r'\b(\d{1,2}):(\d{2})\b').firstMatch(lower);
+  final clock = digits ? _clockTime.firstMatch(lower) : null;
   if (clock != null) {
     hour = clockHour(int.parse(clock.group(1)!), int.parse(clock.group(2)!));
     if (hour != null) minute = int.parse(clock.group(2)!);
   }
-  if (hour == null) {
-    // 19h, 19h30, 19 h — French, Spanish and Portuguese.
-    final h = RegExp(
-      r'(?<![\p{L}\p{N}])(\d{1,2})\s?h(\d{2})?(?![\p{L}\p{N}])',
-      unicode: true,
-    ).firstMatch(lower);
+  if (hour == null && digits) {
+    final h = _hTime.firstMatch(lower);
     if (h != null) {
       final m = int.tryParse(h.group(2) ?? '') ?? 0;
       hour = clockHour(int.parse(h.group(1)!), m);
       if (hour != null) minute = m;
     }
   }
-  if (hour == null) {
-    final ampm = RegExp(r'\b(\d{1,2})\s?(am|pm)\b').firstMatch(lower);
+  if (hour == null && digits) {
+    final ampm = _amPmTime.firstMatch(lower);
     if (ampm != null) {
       final h = int.parse(ampm.group(1)!);
       if (h >= 1 && h <= 12) {
@@ -804,37 +963,24 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
       }
     }
   }
-  if (hour == null) {
-    final uhr = RegExp(r'\b(?:um\s+)?(\d{1,2})\s?uhr\b').firstMatch(lower);
+  if (hour == null && digits) {
+    final uhr = _uhrTime.firstMatch(lower);
     if (uhr != null) hour = clockHour(int.parse(uhr.group(1)!), 0);
   }
-  if (hour == null) {
-    // "a las 9", "a la 1", "às 7", "as 7".
-    final las = RegExp(
-      r'(?<![\p{L}\p{N}])(?:a\s+las?|às)\s+(\d{1,2})(?![\p{L}\p{N}:])',
-      unicode: true,
-    ).firstMatch(lower);
+  if (hour == null && digits) {
+    final las = _lasTime.firstMatch(lower);
     if (las != null) hour = clockHour(int.parse(las.group(1)!), 0);
   }
-  if (hour == null) {
-    // "शाम 7 बजे", "साढ़े 7 बजे".
-    final baje = RegExp(
-      r'(?:(सुबह|दोपहर|शाम|रात)\s+)?(साढ़े\s+)?(\d{1,2})\s*बजे',
-      unicode: true,
-    ).firstMatch(lower);
+  if (hour == null && digits) {
+    final baje = _bajeTime.firstMatch(lower);
     if (baje != null) {
       hour = clockHour(int.parse(baje.group(3)!), 0);
       if (baje.group(2) != null) minute = 30;
       period = baje.group(1);
     }
   }
-  if (hour == null) {
-    // "الساعة 7", "الساعة 7 مساءً", "7 مساءً".
-    final ar = RegExp(
-      r'(?:(?:الساعة|الساعه|ساعة)\s*(\d{1,2})|(\d{1,2})(?=\s*(?:مساء|صباح)))'
-      r'(?:\s*(مساءً|مساءا|مساء|صباحاً|صباحا|صباح|م|ص)(?![\p{L}\p{M}]))?',
-      unicode: true,
-    ).firstMatch(lower);
+  if (hour == null && digits) {
+    final ar = _arabicTime.firstMatch(lower);
     if (ar != null) {
       hour = clockHour(int.parse(ar.group(1) ?? ar.group(2)!), 0);
       period = ar.group(3);
@@ -843,11 +989,7 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
   if (hour == null) {
     // "下午3点", "晚上七点半", "3点20分". A bare Chinese numeral before 点 is
     // as often "一点" (a little), so it needs a part of the day or a 钟/半/分.
-    final zh = RegExp(
-      '(上午|早上|早晨|凌晨|中午|下午|傍晚|晚上|夜里|今晚|明晚)?($_hanNumeral)[点點时時]'
-      '(钟|鐘|半|\\d{1,2}分?|$_hanNumeral分)?',
-      unicode: true,
-    ).firstMatch(text);
+    final zh = _hanTime.firstMatch(text);
     if (zh != null) {
       final digits = int.tryParse(zh.group(2)!) != null;
       if (digits || zh.group(1) != null || zh.group(3) != null) {
@@ -867,10 +1009,7 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
   // A part of the day written next to an hour: "a las 8 de la tarde",
   // "às 7 da noite", "8h du soir".
   if (hour != null && period == null) {
-    final after = RegExp(
-      r'(?:de\s+la|da|du|del)\s+(tarde|noche|noite|soir|mañana|manhã|matin)',
-      unicode: true,
-    ).firstMatch(lower);
+    final after = _periodAfter.firstMatch(lower);
     if (after != null) period = after.group(1);
   }
   if (hour != null && period != null) {
@@ -878,9 +1017,7 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
     if (_amWords.contains(period) && hour == 12) hour = 0;
   }
 
-  final keyword = _keywords.any(
-    (k) => RegExp(_word(k), unicode: true).hasMatch(lower),
-  );
+  final keyword = _hasKeyword(lower);
 
   // A bare time with intent still means something — "meeting at 15:00" is
   // today's meeting.
@@ -925,6 +1062,11 @@ const _leadIns =
 /// "शुक्रवार को", "الخميس القادم".
 const _leadOuts = '(?:\\s+(?:को|से|तक|القادم|القادمة|الجاي))?';
 
+/// Every month name in every language, as alternatives for one pattern.
+final _monthNames = [
+  for (final m in _months) ...m,
+].map(RegExp.escape).join('|');
+
 /// Patterns that cut the "when" out of a message for its title.
 final _whenPatterns = [
   for (final when in [
@@ -937,12 +1079,9 @@ final _whenPatterns = [
     '\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?',
     '\\d{4}-\\d{1,2}-\\d{1,2}',
     // 12 May, 12. Mai 2026, May 12th, 12 de mayo
-    for (final month in _months)
-      for (final name in month) ...[
-        '\\d{1,2}(?:st|nd|rd|th|er|º|ª)?\\.?\\s+(?:of\\s+|de\\s+)?'
-            '${RegExp.escape(name)}(?:,?\\s+(?:de\\s+)?\\d{4})?',
-        '${RegExp.escape(name)}\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?',
-      ],
+    '\\d{1,2}(?:st|nd|rd|th|er|º|ª)?\\.?\\s+(?:of\\s+|de\\s+)?'
+        '(?:$_monthNames)(?:,?\\s+(?:de\\s+)?\\d{4})?',
+    '(?:$_monthNames)\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?',
     // tomorrow, heute Abend, next friday morning, demain soir
     '(?:day after tomorrow|übermorgen|pasado mañana|après-demain|'
         'depois de amanhã|tomorrow|$_tomorrowDe|$_tomorrowEs|demain|amanhã|'
@@ -996,6 +1135,11 @@ final _danglingEnd = RegExp(
   unicode: true,
 );
 
+final _spaces = RegExp(r'\s+');
+final _spaceBeforePunctuation = RegExp(r'\s+(?=[,.;:!?،؟।])');
+final _edgePunctuation = RegExp(r'^[\s,.;:!?–—\-،؟।]+|[\s,.;:!?–—\-،؟।]+$');
+final _letter = RegExp(r'\p{L}', unicode: true);
+
 /// A calendar title for the message [text]: what it says with the "when"
 /// taken out, since the event's own date already carries that.
 ///
@@ -1004,19 +1148,18 @@ final _danglingEnd = RegExp(
 /// message that is nothing *but* a date keeps its own words, because any
 /// title beats an empty one.
 String agendaTitleFor(String text) {
-  final whole = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final whole = text.trim().replaceAll(_spaces, ' ');
 
   var title = _foldDigits(whole);
   for (final when in _whenPatterns) {
     title = title.replaceAll(when, ' ');
   }
   title = title
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .replaceAll(RegExp(r'\s+(?=[,.;:!?،؟।])'), '');
-  final edges = RegExp(r'^[\s,.;:!?–—\-،؟।]+|[\s,.;:!?–—\-،؟।]+$');
+      .replaceAll(_spaces, ' ')
+      .replaceAll(_spaceBeforePunctuation, '');
   while (true) {
     final trimmed = title
-        .replaceAll(edges, '')
+        .replaceAll(_edgePunctuation, '')
         .replaceFirst(_danglingStart, '')
         .replaceFirst(_danglingEnd, '');
     if (trimmed == title) break;
@@ -1025,8 +1168,8 @@ String agendaTitleFor(String text) {
 
   // Too little survived to name anything — "Morgen um 9?" is all date. Two
   // Chinese characters are a word ("开会"); two Latin letters are not.
-  final letters = RegExp(r'\p{L}', unicode: true).allMatches(title).length;
-  final han = RegExp(r'[㐀-鿿]').allMatches(title).length;
+  final letters = _letter.allMatches(title).length;
+  final han = _han.allMatches(title).length;
   if (letters < 3 && han < 2) {
     title = whole;
   } else {
