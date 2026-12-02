@@ -138,3 +138,29 @@ final inviteCalendarFollowerProvider = Provider<InviteCalendarFollower?>((ref) {
   ref.onDispose(follower.dispose);
   return follower;
 });
+
+/// A span of days the calendar screen shows: from midnight to midnight.
+typedef DayRange = ({DateTime from, DateTime to});
+
+/// The device events in [DayRange], from the calendars the user chose, in
+/// order — cancelled ones left out. Empty without read access.
+final deviceEventsProvider = FutureProvider.autoDispose
+    .family<List<DeviceEvent>, DayRange>((ref, range) async {
+      final access = await ref.watch(nativeCalendarAccessProvider.future);
+      if (!access.canRead) return const [];
+      final calendar = ref.watch(nativeCalendarProvider);
+      final ids = ref.watch(nativeCalendarChoiceProvider).readIds;
+      final events = await calendar.events(
+        range.from,
+        range.to,
+        calendarIds: ids,
+      );
+      return [
+        for (final event in events)
+          if (!event.cancelled) event,
+      ]..sort((a, b) {
+        // All-day first on a day, then by start.
+        if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+        return a.start.compareTo(b.start);
+      });
+    });

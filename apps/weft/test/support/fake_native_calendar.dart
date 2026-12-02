@@ -110,6 +110,12 @@ class FakeNativeCalendar implements NativeCalendar {
   Future<void> delete(String id) async =>
       stored.removeWhere((event) => event.id == id);
 
+  /// Events shown in the system calendar, by id.
+  final List<String> opened = [];
+
+  @override
+  Future<void> open(String id) async => opened.add(id);
+
   static DeviceEvent _from(String id, String calendarId, DeviceEventDraft d) =>
       DeviceEvent(
         id: id,

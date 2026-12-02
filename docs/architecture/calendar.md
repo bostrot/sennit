@@ -97,6 +97,21 @@ The detector (`event_detector.dart`) finds dates in every shipped language;
 What reaches the model is the conversation, as before — never anything from
 the user's calendar.
 
+## Calendar screen
+
+`features/calendar/calendar_screen.dart`, opened from the inbox menu on
+phones:
+
+- a **month strip** (the month as a compact grid, a dot under days with
+  events, day labels for screen readers);
+- the **agenda** from the chosen day, 30 days ahead, grouped by day, with the
+  calendar's colour, the place, and a chat mark on events from invitations;
+- the **day view**, hour by hour, through `kalender` (MIT) with every
+  interaction switched off.
+
+Read-only by design: a tap opens the event in the system calendar, which
+edits it. Only the calendars chosen on the device calendar screen show.
+
 ## Privacy
 
 The AI is told *when* the user is busy, never *what*: `BusyBlock` has no
@@ -109,9 +124,11 @@ leave the phone.
 ## Desktop and web
 
 There is no calendar store on Windows, Linux or the web, and the plugin does
-not cover macOS yet. There the device calendar row is hidden from settings,
-the screen (if reached) says so, and Sennit keeps to shared ICS calendars for
-busy times and `.ics` files for adding events.
+not cover macOS yet. There the device calendar row in settings and the
+Calendar entry in the menu are hidden, the settings screen (if reached) says
+so, and Sennit keeps to shared ICS calendars for busy times and `.ics` files
+for adding events — the chip's sheet still works, and Save hands the event to
+the share sheet.
 
 ## Bridged invitations
 
