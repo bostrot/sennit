@@ -224,7 +224,10 @@ class MemoryLearner {
     final chat = _chatForRoom(message.roomId);
     if (chat == null || chat.isPendingRequest) return;
     if (_isServiceChat(chat.id) || _isBroadcast(chat)) return;
-    if (message.redacted || message.isBridgeNotice || message.isAutoReply) {
+    if (message.redacted ||
+        message.isBridgeNotice ||
+        message.isNetworkNotice ||
+        message.isAutoReply) {
       return;
     }
     final before = _states[chat.id] ?? const MemoryLearnState();

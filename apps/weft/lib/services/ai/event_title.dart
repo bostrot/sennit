@@ -217,7 +217,9 @@ int _chronological(WeftMessage a, WeftMessage b) {
 /// What [m] says in words, or null when it is nothing a person said — a
 /// redaction, a bridge notice, an auto-reply, a photo without a caption.
 String? messageWords(WeftMessage m) {
-  if (m.redacted || m.isBridgeNotice || m.isAutoReply) return null;
+  if (m.redacted || m.isBridgeNotice || m.isNetworkNotice || m.isAutoReply) {
+    return null;
+  }
   final String raw;
   switch (m.kind) {
     case MessageKind.text:

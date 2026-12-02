@@ -19,7 +19,9 @@ const String kOwnSpeaker = 'You';
 /// prompt is the model's, not the user's, and the language the reply is
 /// written in is pinned separately.
 String? messagePlaceholder(WeftMessage m) {
-  if (m.redacted || m.isBridgeNotice || m.isAutoReply) return null;
+  if (m.redacted || m.isBridgeNotice || m.isNetworkNotice || m.isAutoReply) {
+    return null;
+  }
   if (m.isReaction) return '[reacted ${m.reactionKey}]';
   // A body beside a separate file name is a caption.
   final caption = m.attachmentName != null && m.body.trim().isNotEmpty

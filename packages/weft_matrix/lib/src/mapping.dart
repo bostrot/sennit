@@ -98,6 +98,59 @@ String _botLocalpart(String userId) {
   return localpart.replaceFirst(RegExp(r'[-_]?bot$'), '');
 }
 
+/// The system lines bridges relay from a ghost as `m.notice`, matched against
+/// the whole body.
+///
+/// The wording is the bridges' own, which is English whatever the user's
+/// language, and every pattern is anchored at both ends: a person who writes
+/// "my security code changed, is that bad?" is not matched, and neither is a
+/// bot's long notice that happens to mention one of these.
+final List<RegExp> _networkSystemLines = [
+  // WhatsApp, a contact reinstalling or changing phones.
+  RegExp(r'^your security code with .{1,100} (has )?changed\b.{0,120}$'),
+  // Signal, the same event under its own name.
+  RegExp(r'^your safety number with .{1,100} (has )?changed\b.{0,120}$'),
+  RegExp(r'^(the )?(message|chat) history (was|has been) synced\.?$'),
+  RegExp(
+    r"^.{1,100} joined (the group )?(via|using|from) "
+    r"(an? |this group's |the )?(group )?(invite )?link\.?$",
+  ),
+  RegExp(r'^messages and calls are end-to-end encrypted\b.{0,200}$'),
+  // WhatsApp, a message whose keys have not arrived yet. The bridge edits the
+  // real message in when they do, which turns the line back into a bubble.
+  RegExp(r'^decrypting message from whatsapp failed\b.{0,300}$'),
+];
+
+/// Whether [content], sent by [senderId], is the chat network narrating the
+/// conversation rather than somebody in it; see [WeftMessage.isNetworkNotice].
+///
+/// Never the user's own events, and never the bridge bot's — those are
+/// [WeftMessage.isBridgeNotice]. From anyone else, a bridge's
+/// [bridgeActionMessageKey] marker settles it; without one, only an
+/// `m.notice` whose single-line body is one of [_networkSystemLines]. A bare
+/// `m.notice` is not enough: Discord and Telegram bots speak in notices, and
+/// some bridges relay a person's words as one.
+bool isNetworkSystemNotice(
+  Map<String, Object?> content, {
+  required String senderId,
+  String? ownUserId,
+}) {
+  if (senderId == ownUserId || bridgeBotNetworkOf(senderId) != null) {
+    return false;
+  }
+  final msgtype = content['msgtype'];
+  if (msgtype != sdk.MessageTypes.Notice && msgtype != sdk.MessageTypes.Text) {
+    return false;
+  }
+  if (content[bridgeActionMessageKey] is Map) return true;
+  if (msgtype != sdk.MessageTypes.Notice) return false;
+  final body = content['body'];
+  if (body is! String) return false;
+  final line = body.trim().toLowerCase();
+  if (line.isEmpty || line.contains('\n')) return false;
+  return _networkSystemLines.any((pattern) => pattern.hasMatch(line));
+}
+
 /// The network [userId] bridges, if that account is a bridge bot at all.
 ///
 /// A bridge bot's localpart names its network and ends in `bot`. Both halves
@@ -423,6 +476,13 @@ WeftMessage? mapEvent(
     isBridgeNotice:
         msgtype == sdk.MessageTypes.Notice &&
         bridgeBotNetworkOf(event.senderId) != null,
+    isNetworkNotice:
+        !event.redacted &&
+        isNetworkSystemNotice(
+          content,
+          senderId: event.senderId,
+          ownUserId: ownUserId,
+        ),
     // The event as sent. Edits are applied below, from the replacement chain,
     // rather than trusted from here: the body is the *original* text until
     // someone asks the timeline for the display event.
@@ -725,8 +785,9 @@ enum RoomActivityKind {
 /// - an edit (`m.replace`) — correcting an old message is not a new one, and
 ///   moving the row would put a three-day-old conversation on top for a typo;
 /// - a poll vote or any other `m.reference`, receipts, typing, call plumbing;
-/// - a bridge narrating its connection ([WeftMessage.isBridgeNotice]) and a
-///   server notice;
+/// - a bridge narrating its connection ([WeftMessage.isBridgeNotice]), the
+///   network narrating the chat ([WeftMessage.isNetworkNotice]) and a server
+///   notice;
 /// - a withdrawn reaction — redaction strips its key.
 ///
 /// A redacted *message* stays a message, at its own time: the row says
@@ -753,6 +814,10 @@ RoomActivityKind? roomActivityOf(sdk.Event event) {
       if (msgtype == 'm.server_notice') return null;
       if (msgtype == sdk.MessageTypes.Notice &&
           bridgeBotNetworkOf(event.senderId) != null) {
+        return null;
+      }
+      if (relType != sdk.RelationshipTypes.edit &&
+          isNetworkSystemNotice(content, senderId: event.senderId)) {
         return null;
       }
       return RoomActivityKind.message;

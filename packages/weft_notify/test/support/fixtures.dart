@@ -23,6 +23,7 @@ WeftMessage msg({
   String? transcript,
   bool redacted = false,
   bool isBridgeNotice = false,
+  bool isNetworkNotice = false,
   String? reactionKey,
   String? replyToEventId,
 }) {
@@ -40,6 +41,7 @@ WeftMessage msg({
     transcript: transcript,
     redacted: redacted,
     isBridgeNotice: isBridgeNotice,
+    isNetworkNotice: isNetworkNotice,
     reactionKey: reactionKey,
     replyToEventId: replyToEventId,
   );

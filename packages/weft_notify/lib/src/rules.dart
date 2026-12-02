@@ -885,7 +885,9 @@ NotificationDecision evaluateNotification({
       NotificationSuppression.redacted,
     );
   }
-  if (message.kind == MessageKind.event) {
+  // The network narrating the chat ("security code changed") is drawn as a
+  // line between messages, not as one, and is no more news than a call ending.
+  if (message.kind == MessageKind.event || message.isNetworkNotice) {
     return const NotificationDecision.suppress(
       NotificationSuppression.nonMessageEvent,
     );
