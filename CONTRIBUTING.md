@@ -48,6 +48,9 @@ a `ProFeature` gate in its provider. See `docs/decisions/adr-004-sennit-pro.md`.
 4. **Small, focused pull requests** with a description of the user-visible
    behaviour they change. Commit messages are sentences that explain the
    change, not labels.
+   No AI co-author or "generated with" lines in commits or pull request
+   bodies; CI rejects them, and `git config core.hooksPath tooling/githooks`
+   catches them before the commit.
 
 ## What's welcome
 
