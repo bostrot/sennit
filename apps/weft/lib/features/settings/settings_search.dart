@@ -220,6 +220,10 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.appearanceRailMultiSelectTitle,
           l10n.appearanceRailMultiSelectSubtitle,
         ),
+        (
+          l10n.appearanceEmojiBubbleTitle,
+          l10n.appearanceEmojiBubbleSubtitle,
+        ),
       ],
     ),
     if (showSms)

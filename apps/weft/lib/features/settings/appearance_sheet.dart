@@ -5,6 +5,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft_store/weft_store.dart';
+import '../../app/emoji_only.dart';
 import '../../app/hidden_messages.dart';
 import '../../app/localisation.dart';
 
@@ -150,6 +151,19 @@ class _AppearanceSheet extends ConsumerWidget {
                       .read(storesProvider)
                       .settings
                       .setBool(WeftSettings.hideDeletedMessages, value: value);
+                  ref.read(settingsRevisionProvider.notifier).bump();
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.l10n.appearanceEmojiBubbleTitle),
+                subtitle: Text(context.l10n.appearanceEmojiBubbleSubtitle),
+                value: ref.watch(emojiOnlyBubbleProvider),
+                onChanged: (value) {
+                  ref
+                      .read(storesProvider)
+                      .settings
+                      .setBool(WeftSettings.emojiOnlyBubble, value: value);
                   ref.read(settingsRevisionProvider.notifier).bump();
                 },
               ),

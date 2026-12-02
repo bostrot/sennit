@@ -583,6 +583,8 @@
   "appearanceRailMultiSelectSubtitle": "Aus: In der Leiste ist immer nur ein Netzwerk aktiv.",
   "appearanceHideDeletedTitle": "Gelöschte Nachrichten ausblenden",
   "appearanceHideDeletedSubtitle": "Keine „Nachricht gelöscht“-Zeilen in Chats.",
+  "appearanceEmojiBubbleTitle": "Blase hinter großen Emojis",
+  "appearanceEmojiBubbleSubtitle": "Aus: Reine Emoji-Nachrichten ohne Blase.",
   "appearanceTextSize": "Textgröße",
   "appearanceMessageTextSize": "Nachrichtentext",
   "appearanceTextSizePercent": "{percent} %",

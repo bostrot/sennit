@@ -584,6 +584,8 @@
   "appearanceRailMultiSelectSubtitle": "Desativado: a barra mostra uma rede por vez.",
   "appearanceHideDeletedTitle": "Ocultar mensagens excluídas",
   "appearanceHideDeletedSubtitle": "Sem linhas “Mensagem excluída” nos chats.",
+  "appearanceEmojiBubbleTitle": "Balão atrás de emojis grandes",
+  "appearanceEmojiBubbleSubtitle": "Não: mensagens só com emojis sem balão.",
   "appearanceTextSize": "Tamanho do texto",
   "appearanceMessageTextSize": "Texto das mensagens",
   "appearanceTextSizePercent": "{percent}%",

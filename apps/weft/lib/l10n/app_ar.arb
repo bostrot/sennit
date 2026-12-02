@@ -583,6 +583,8 @@
   "appearanceRailMultiSelectSubtitle": "عند الإيقاف: الشريط يعرض شبكة واحدة في كل مرة.",
   "appearanceHideDeletedTitle": "إخفاء الرسائل المحذوفة",
   "appearanceHideDeletedSubtitle": "بلا صفوف «حُذفت الرسالة» في المحادثات.",
+  "appearanceEmojiBubbleTitle": "فقاعة خلف الرموز التعبيرية الكبيرة",
+  "appearanceEmojiBubbleSubtitle": "إيقاف: رسائل الرموز التعبيرية فقط بلا فقاعة.",
   "appearanceTextSize": "حجم النص",
   "appearanceMessageTextSize": "نص الرسائل",
   "appearanceTextSizePercent": "{percent}٪",

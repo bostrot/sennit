@@ -3516,6 +3516,15 @@
   "@appearanceHideDeletedSubtitle": {
     "description": "One-line subtitle under the hide-deleted-messages toggle. The quoted text is the placeholder shown where a deleted message was; use the same words as chatMessageDeleted. Keep under ~46 chars."
   },
+  "appearanceEmojiBubbleTitle": "Bubble behind big emoji",
+  "@appearanceEmojiBubbleTitle": {
+    "description": "Toggle in the appearance sheet: whether messages made of only a few emoji, which are drawn enlarged, keep the chat bubble behind them. Keep under ~40 chars.",
+    "maxLength": 64
+  },
+  "appearanceEmojiBubbleSubtitle": "Off: a message of only emoji has no bubble.",
+  "@appearanceEmojiBubbleSubtitle": {
+    "description": "One-line subtitle under the big-emoji bubble toggle, saying what 'off' means. Keep under ~46 chars."
+  },
   "appearanceTextSize": "Text size",
   "@appearanceTextSize": {
     "description": "Heading of the slider in the appearance sheet that makes all text in the app bigger or smaller, on top of the phone's own text size. Keep under ~20 chars.",

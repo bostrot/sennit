@@ -584,6 +584,8 @@
   "appearanceRailMultiSelectSubtitle": "关闭时：侧栏一次只显示一个网络。",
   "appearanceHideDeletedTitle": "隐藏已删除的消息",
   "appearanceHideDeletedSubtitle": "聊天中不显示“消息已删除”。",
+  "appearanceEmojiBubbleTitle": "大表情显示气泡",
+  "appearanceEmojiBubbleSubtitle": "关闭：仅含表情的消息不显示气泡。",
   "appearanceTextSize": "文字大小",
   "appearanceMessageTextSize": "消息文字",
   "appearanceTextSizePercent": "{percent}%",
