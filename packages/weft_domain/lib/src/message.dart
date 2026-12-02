@@ -163,6 +163,7 @@ class WeftMessage {
     required this.isOwn,
     this.isAutoReply = false,
     this.isBridgeNotice = false,
+    this.isNetworkNotice = false,
     this.reactionKey,
     this.body = '',
     this.formattedBody,
@@ -246,6 +247,24 @@ class WeftMessage {
   /// management room is a control channel the user opens on purpose, and a
   /// bridge that reconnects nightly otherwise buzzes twice at 02:00 forever.
   final bool isBridgeNotice;
+
+  /// Whether this is the chat network itself saying something in the
+  /// conversation rather than anybody in it.
+  ///
+  /// Networks narrate into a chat — "Your security code with Ana changed",
+  /// "Ana joined via invite link", "Message history was synced" — and a bridge
+  /// relays those as an `m.notice` from the contact's ghost, the same account
+  /// that relays the contact's words. The timeline draws one as a quiet
+  /// centred line rather than a bubble, and it is not news: no notification,
+  /// no inbox preview, nothing for the AI to read as somebody's words.
+  ///
+  /// Conservative on purpose: only a notice carrying a bridge's own
+  /// action-message marker, or one whose whole body is one of the system
+  /// lines bridges are known to write. A bot that sends its replies as
+  /// notices stays a bubble, and so does a line that was later edited. The
+  /// words are kept either way — this changes how the line is drawn, never
+  /// whether it is.
+  final bool isNetworkNotice;
 
   /// Set when this stands for somebody reacting to one of the user's own
   /// messages rather than for a message of its own.
@@ -515,6 +534,10 @@ class WeftMessage {
       isOwn: isOwn,
       isAutoReply: isAutoReply,
       isBridgeNotice: isBridgeNotice,
+      // An edit is the network putting real content where its placeholder
+      // was ("waiting for this message" becoming the message), so an edited
+      // line is somebody's words again and goes back to being a bubble.
+      isNetworkNotice: isNetworkNotice && (editedAt ?? this.editedAt) == null,
       reactionKey: reactionKey,
       body: body ?? this.body,
       formattedBody: identical(formattedBody, _unchanged)

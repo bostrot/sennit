@@ -114,6 +114,16 @@ void main() {
         'msgtype': 'm.notice',
         'body': 'Connected to WhatsApp',
       }, sender: '@whatsappbot:example.org'),
+      // The network narrating the chat, relayed from the contact's ghost.
+      event(sdk.EventTypes.Message, {
+        'msgtype': 'm.notice',
+        'body': 'Your security code with Ana changed.',
+      }),
+      event(sdk.EventTypes.Message, {
+        'msgtype': 'm.notice',
+        'body': 'Missed call',
+        bridgeActionMessageKey: {'type': 'call'},
+      }),
       event(sdk.EventTypes.Message, {
         'msgtype': 'm.server_notice',
         'body': 'Server maintenance',

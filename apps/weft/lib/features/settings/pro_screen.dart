@@ -647,6 +647,11 @@ class _PlanCard extends StatelessWidget {
 
 /// How a direct build sells Pro: a button to the checkout page, and a field
 /// for the licence key that arrives by email afterwards.
+/// The terms' section on licence keys: five devices, how they are freed.
+final Uri _proTerms = Uri.parse(
+  'https://erictrenkel.com/apps/sennit/terms.html#pro',
+);
+
 class _LicenseForm extends ConsumerStatefulWidget {
   const _LicenseForm();
 
@@ -713,10 +718,20 @@ class _LicenseFormState extends ConsumerState<_LicenseForm> {
           ),
           const SizedBox(height: WeftSpace.sm),
           Text(l10n.proLicenseNote, style: context.text.bodySmall),
+          // The device rules belong in front of the buyer before paying, not
+          // only in the email afterwards.
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => _launch(_proTerms),
+              child: Text(l10n.sennitAiTermsLink),
+            ),
+          ),
           const SizedBox(height: WeftSpace.lg),
         ],
         TextField(
           controller: _key,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autocorrect: false,
           enableSuggestions: false,
           textCapitalization: TextCapitalization.characters,

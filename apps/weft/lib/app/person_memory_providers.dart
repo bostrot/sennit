@@ -288,7 +288,12 @@ List<MemoryPerson> memoryPeopleFor(
   final newestFirst = recent.toList()
     ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
   for (final m in newestFirst) {
-    if (m.isOwn || m.isBridgeNotice || !seen.add(m.senderId)) continue;
+    if (m.isOwn ||
+        m.isBridgeNotice ||
+        m.isNetworkNotice ||
+        !seen.add(m.senderId)) {
+      continue;
+    }
     people.add((
       name: m.senderName,
       keys: personKeysForSender(m.senderId, handlesOf),
@@ -591,6 +596,7 @@ StyleLearning styleLearningFor(
       (m) =>
           !m.isOwn &&
           !m.isBridgeNotice &&
+          !m.isNetworkNotice &&
           (!chat.isGroup || m.senderName == person.name),
     );
     if (habits.isNotEmpty) theirHabits[person.name] = habits;

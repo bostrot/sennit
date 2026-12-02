@@ -82,6 +82,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
               child: TextField(
                 controller: _field,
                 focusNode: _focus,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 textInputAction: TextInputAction.done,
                 textCapitalization: TextCapitalization.sentences,
                 onSubmitted: (_) => _add(),
@@ -280,6 +281,7 @@ class _EditDialogState extends State<_EditDialog> {
         children: [
           TextField(
             controller: _title,
+            inputFormatters: const [TabMovesFocusFormatter()],
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(labelText: l10n.todoTitleField),

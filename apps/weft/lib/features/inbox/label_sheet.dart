@@ -95,6 +95,7 @@ class _LabelSheetState extends ConsumerState<_LabelSheet> {
                   label: l10n.inboxLabelNewField,
                   child: TextField(
                     controller: _newLabel,
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     autofocus: widget.existing.isEmpty,
                     textCapitalization: TextCapitalization.sentences,
                     onSubmitted: (value) => Navigator.of(context).pop(value),

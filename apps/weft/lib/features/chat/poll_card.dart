@@ -429,6 +429,8 @@ class _PollComposerDialogState extends State<PollComposerDialog> {
             children: [
               TextField(
                 controller: _question,
+                inputFormatters: const [TabMovesFocusFormatter()],
+                textInputAction: TextInputAction.next,
                 autofocus: true,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(labelText: l10n.chatPollQuestion),
@@ -440,6 +442,7 @@ class _PollComposerDialogState extends State<PollComposerDialog> {
                   child: TextField(
                     key: ValueKey(_options[i]),
                     controller: _options[i],
+                    inputFormatters: const [TabMovesFocusFormatter()],
                     maxLength: maxLength,
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: (_) {

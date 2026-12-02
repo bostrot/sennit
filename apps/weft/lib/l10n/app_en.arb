@@ -3516,6 +3516,15 @@
   "@appearanceHideDeletedSubtitle": {
     "description": "One-line subtitle under the hide-deleted-messages toggle. The quoted text is the placeholder shown where a deleted message was; use the same words as chatMessageDeleted. Keep under ~46 chars."
   },
+  "appearanceEmojiBubbleTitle": "Bubble behind big emoji",
+  "@appearanceEmojiBubbleTitle": {
+    "description": "Toggle in the appearance sheet: whether messages made of only a few emoji, which are drawn enlarged, keep the chat bubble behind them. Keep under ~40 chars.",
+    "maxLength": 64
+  },
+  "appearanceEmojiBubbleSubtitle": "Off: a message of only emoji has no bubble.",
+  "@appearanceEmojiBubbleSubtitle": {
+    "description": "One-line subtitle under the big-emoji bubble toggle, saying what 'off' means. Keep under ~46 chars."
+  },
   "appearanceTextSize": "Text size",
   "@appearanceTextSize": {
     "description": "Heading of the slider in the appearance sheet that makes all text in the app bigger or smaller, on top of the phone's own text size. Keep under ~20 chars.",
@@ -9711,9 +9720,9 @@
   "@proBuyDirect": {
     "description": "Button in a build downloaded from the release page: opens the checkout web page in the browser. Keep under ~28 chars."
   },
-  "proLicenseNote": "One payment, no subscription. Your licence key arrives by email and works on up to five of your devices.",
+  "proLicenseNote": "One payment, no subscription. Your licence key arrives by email and works on up to five of your devices at a time. A device unused for 180 days frees its place on its own.",
   "@proLicenseNote": {
-    "description": "Small print under the buy button: what happens after paying on the web. A key covers up to five devices."
+    "description": "Small print under the buy button: what happens after paying on the web. A key covers up to five devices at a time; one unseen for 180 days is freed automatically."
   },
   "proLicenseLabel": "Licence key",
   "@proLicenseLabel": {

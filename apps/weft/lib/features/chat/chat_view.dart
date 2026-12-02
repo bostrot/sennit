@@ -34,6 +34,7 @@ import '../../app/billing_providers.dart';
 import '../../app/quick_message_providers.dart';
 import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
+import '../../app/emoji_only.dart';
 import '../../app/intents.dart';
 import '../../app/hidden_messages.dart';
 import '../../app/l10n_labels.dart';
@@ -2971,10 +2972,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                         onTap: () =>
                                             _jumpToDate(message.timestamp),
                                       ),
+                                    // The network narrating the chat, not
+                                    // anybody in it: a line, not a bubble.
+                                    if (message.isNetworkNotice)
+                                      _NetworkNotice(body: message.body)
                                     // Someone blocked, in a group the user is
                                     // still in: what they said before the
                                     // block, folded until asked for.
-                                    if (!message.isOwn &&
+                                    else if (!message.isOwn &&
                                         blockedSenders.contains(
                                           message.senderId,
                                         ) &&
@@ -4176,6 +4181,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         title: Text(context.l10n.chatProposeCalendarTitle),
         content: TextField(
           controller: title,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
@@ -4414,7 +4420,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final fromTitle = firstNameOf(chat.title);
     if (fromTitle != null) return fromTitle;
     for (final m in _view.messages) {
-      if (!m.isOwn && !m.isBridgeNotice) {
+      if (!m.isOwn && !m.isBridgeNotice && !m.isNetworkNotice) {
         final name = firstNameOf(m.senderName);
         if (name != null) return name;
       }
@@ -4460,7 +4466,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
     final newest = _view.messages
-        .where((m) => !m.isBridgeNotice && messageWords(m) != null)
+        .where(
+          (m) =>
+              !m.isBridgeNotice &&
+              !m.isNetworkNotice &&
+              messageWords(m) != null,
+        )
         .firstOrNull;
     final id = newest == null || newest.isOwn ? null : newest.eventId;
     if (id == _aiChipsFor) return;
@@ -5207,6 +5218,38 @@ class _BlockedMessage extends StatelessWidget {
   }
 }
 
+/// Something the chat network said in the conversation — "Your security code
+/// with Ana changed", "Ana joined via invite link" — as a small centred line
+/// between the messages, the way the network's own app draws it.
+///
+/// The words are the bridge's, as sent. Nobody can reply to or react to the
+/// network, so there is no bubble to swipe or long-press; the text stays
+/// selectable with the rest of the conversation.
+class _NetworkNotice extends StatelessWidget {
+  const _NetworkNotice({required this.body});
+
+  final String body;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: WeftSpace.xl,
+        vertical: WeftSpace.sm,
+      ),
+      child: Center(
+        child: Text(
+          body,
+          textAlign: TextAlign.center,
+          style: context.text.labelSmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _DayDivider extends StatelessWidget {
   const _DayDivider({required this.date, this.onTap});
 
@@ -5490,7 +5533,7 @@ Color _senderColor(BuildContext context, String senderId) {
   ).toColor();
 }
 
-class _MessageBubble extends StatelessWidget {
+class _MessageBubble extends ConsumerWidget {
   const _MessageBubble({
     required this.message,
     this.delivery,
@@ -5702,7 +5745,7 @@ class _MessageBubble extends StatelessWidget {
   ]);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     final own = message.isOwn;
     final accent = palette.networkColor(message.network);
@@ -5718,6 +5761,24 @@ class _MessageBubble extends StatelessWidget {
         message.calendarInvite == null &&
         !(message.kind == MessageKind.poll && message.poll != null) &&
         message.kind != MessageKind.voice;
+
+    // A few emoji and nothing else are drawn large, the way every messenger
+    // draws them: a single 👍 at body size is a speck in its bubble.
+    final emojiCount = inlineMeta && message.kind == MessageKind.text
+        ? emojiOnlyCount(messageDocument(message).plainText)
+        : 0;
+    // And, if the reader asked, without the bubble behind them — though not
+    // on a reply, whose quote needs the bubble to belong to anything.
+    final bare =
+        emojiCount > 0 &&
+        replyPreview == null &&
+        !ref.watch(emojiOnlyBubbleProvider);
+    // The clock and the ticks are coloured for the fill they sit on, which
+    // without a bubble is the page.
+    final metaGround = bare ? context.colors.surface : palette.ownBubble;
+    final metaMuted = bare
+        ? context.colors.onSurfaceVariant
+        : palette.mutedOnBubble(own);
 
     final meta = Row(
       mainAxisSize: MainAxisSize.min,
@@ -5761,7 +5822,7 @@ class _MessageBubble extends StatelessWidget {
                   DateFormat.Hm().format(message.timestamp),
                   style: context.text.labelSmall?.copyWith(
                     fontSize: 10,
-                    color: palette.mutedOnBubble(own),
+                    color: metaMuted,
                   ),
                 ),
                 if (own) ...[
@@ -5825,7 +5886,7 @@ class _MessageBubble extends StatelessWidget {
                                 false) =>
                           WeftContrast.ensure(
                             context.colors.error,
-                            palette.ownBubble,
+                            metaGround,
                             minRatio: WeftContrast.uiComponent,
                           ),
                         // Against the bubble, not the
@@ -5836,10 +5897,11 @@ class _MessageBubble extends StatelessWidget {
                         // 1.3:1 — the most important of the
                         // five marks, and the hardest to
                         // see.
-                        DeliveryState.read => palette.readReceiptOn(
-                          palette.ownBubble,
-                        ),
-                        _ => palette.mutedOnBubble(true, alpha: 0.7),
+                        DeliveryState.read => palette.readReceiptOn(metaGround),
+                        _ =>
+                          bare
+                              ? metaMuted
+                              : palette.mutedOnBubble(true, alpha: 0.7),
                       },
                     ),
                   ),
@@ -5977,12 +6039,16 @@ class _MessageBubble extends StatelessWidget {
                           maxWidth: 520,
                           minHeight: context.hasPointer ? 0 : kWeftMinTapTarget,
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: WeftSpace.md,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: bare ? WeftSpace.xs : WeftSpace.md,
                           vertical: WeftSpace.sm,
                         ),
                         decoration: BoxDecoration(
-                          color: own ? palette.ownBubble : palette.peerBubble,
+                          color: bare
+                              ? Colors.transparent
+                              : own
+                              ? palette.ownBubble
+                              : palette.peerBubble,
                           // The tail is on the corner nearest the side of the thread
                           // the bubble sits on, and both are resolved from the
                           // reader's direction rather than from physical space: the
@@ -6176,6 +6242,12 @@ class _MessageBubble extends StatelessWidget {
                                       message: message,
                                       baseStyle:
                                           context.text.bodyMedium?.copyWith(
+                                            fontSize: emojiCount > 0
+                                                ? _emojiOnlySize(
+                                                    context,
+                                                    emojiCount,
+                                                  )
+                                                : null,
                                             color: own
                                                 ? palette.ownBubbleText
                                                 : palette.peerBubbleText,
@@ -6286,6 +6358,18 @@ class _MessageBubble extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The size of an emoji-only message's glyphs: largest alone, a little smaller
+/// for each one beside it, so three still sit on one line in a narrow bubble.
+double _emojiOnlySize(BuildContext context, int count) {
+  final body = context.text.bodyMedium?.fontSize ?? 14;
+  return body *
+      switch (count) {
+        1 => 3.0,
+        2 => 2.5,
+        _ => 2.0,
+      };
 }
 
 /// The "sent automatically" marker.
@@ -6962,6 +7046,9 @@ class _Composer extends StatelessWidget {
                                     builder: (context, value, _) => TextField(
                                       controller: controller,
                                       focusNode: focusNode,
+                                      inputFormatters: const [
+                                        TabMovesFocusFormatter(),
+                                      ],
                                       minLines: 1,
                                       maxLines: 5,
                                       textDirection: textDirectionOf(

@@ -236,6 +236,7 @@ class _QuickMessageEditorState extends ConsumerState<QuickMessageEditor> {
               label: l10n.quickMessageFieldTitle,
               child: TextField(
                 controller: _title,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: l10n.quickMessageFieldTitle,
@@ -248,6 +249,7 @@ class _QuickMessageEditorState extends ConsumerState<QuickMessageEditor> {
               label: l10n.quickMessageFieldEmoji,
               child: TextField(
                 controller: _emoji,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 textInputAction: TextInputAction.next,
                 maxLength: 8,
                 decoration: InputDecoration(
@@ -261,6 +263,7 @@ class _QuickMessageEditorState extends ConsumerState<QuickMessageEditor> {
               label: l10n.quickMessageFieldPrompt,
               child: TextField(
                 controller: _prompt,
+                inputFormatters: const [TabMovesFocusFormatter()],
                 minLines: 3,
                 maxLines: 8,
                 keyboardType: TextInputType.multiline,

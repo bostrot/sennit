@@ -271,6 +271,7 @@ class _TextPromptDialogState extends State<TextPromptDialog> {
           const SizedBox(height: WeftSpace.md),
           TextField(
             controller: _controller,
+            inputFormatters: const [TabMovesFocusFormatter()],
             autofocus: true,
             obscureText: widget.obscure,
             decoration: InputDecoration(

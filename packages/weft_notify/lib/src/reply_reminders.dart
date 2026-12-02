@@ -295,7 +295,10 @@ ReplyReminderSkip? _unansweredSkip(Chat chat, {required bool reactionsCount}) {
   final last = chat.lastMessage;
   if (last == null) return ReplyReminderSkip.empty;
   if (last.isOwn) return ReplyReminderSkip.answered;
-  if (last.kind == MessageKind.event || last.redacted || last.isBridgeNotice) {
+  if (last.kind == MessageKind.event ||
+      last.redacted ||
+      last.isBridgeNotice ||
+      last.isNetworkNotice) {
     return ReplyReminderSkip.notAMessage;
   }
   if (reactionsCount && answeredByReaction(chat)) {

@@ -489,6 +489,97 @@ void main() {
       expect(message.isBridgeNotice, isFalse);
     });
 
+    group('network system lines', () {
+      const ghost = '@whatsapp_4915112345678:example.org';
+
+      test('known system lines from a ghost are flagged', () {
+        for (final body in [
+          'Your security code with Ana changed. Tap to learn more.',
+          'Your safety number with Ana has changed.',
+          'Message history was synced',
+          'Ana joined via invite link',
+          "Ana joined using this group's invite link",
+          'Messages and calls are end-to-end encrypted.',
+          'Decrypting message from WhatsApp failed, waiting for sender to '
+              're-send...',
+        ]) {
+          final message = map({
+            'msgtype': 'm.notice',
+            'body': body,
+          }, senderId: ghost)!;
+          expect(message.isNetworkNotice, isTrue, reason: body);
+          // Drawn differently, never dropped: the words stay.
+          expect(message.body, body);
+          expect(message.isBridgeNotice, isFalse);
+        }
+      });
+
+      test("a bridge's action-message marker is a system line", () {
+        final message = map({
+          'msgtype': 'm.notice',
+          'body': 'Missed voice call',
+          bridgeActionMessageKey: {'type': 'call', 'call_type': 'voice'},
+        }, senderId: ghost)!;
+
+        expect(message.isNetworkNotice, isTrue);
+      });
+
+      test('a person relayed as a notice stays a message', () {
+        for (final body in [
+          'are you around?',
+          // Talking about a system event is not the event.
+          'my security code changed, is that bad?',
+          'Your security code with Ana changed.\nShould I verify it?',
+          'Did you see that Ana joined via invite link? Who shared it?',
+        ]) {
+          final message = map({
+            'msgtype': 'm.notice',
+            'body': body,
+          }, senderId: ghost)!;
+          expect(message.isNetworkNotice, isFalse, reason: body);
+        }
+      });
+
+      test('the same words as plain text are a person speaking', () {
+        final message = map({
+          'msgtype': 'm.text',
+          'body': 'Ana joined via invite link',
+        }, senderId: ghost)!;
+
+        expect(message.isNetworkNotice, isFalse);
+      });
+
+      test("the user's own events and the bridge bot's are not", () {
+        final own = map({
+          'msgtype': 'm.notice',
+          'body': 'Message history was synced',
+        }, senderId: '@me:example.org')!;
+        final bot = map({
+          'msgtype': 'm.notice',
+          'body': 'Message history was synced',
+        }, senderId: '@whatsappbot:example.org')!;
+
+        expect(own.isNetworkNotice, isFalse);
+        expect(bot.isNetworkNotice, isFalse);
+        expect(bot.isBridgeNotice, isTrue);
+      });
+
+      test('an edited system line is somebody speaking again', () {
+        final message = map({
+          'msgtype': 'm.notice',
+          'body': 'Decrypting message from WhatsApp failed',
+        }, senderId: ghost)!;
+
+        final edited = message.copyWith(
+          body: 'see you at six',
+          editedAt: DateTime(2026, 8, 17, 9, 31),
+        );
+        expect(edited.isNetworkNotice, isFalse);
+        // A copy for anything else keeps the flag.
+        expect(message.copyWith(reactions: const []).isNetworkNotice, isTrue);
+      });
+    });
+
     test('a native calendar invitation maps to an interactive card', () {
       final message = map({
         'msgtype': 'm.text',

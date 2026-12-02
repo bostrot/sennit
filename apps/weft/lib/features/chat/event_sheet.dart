@@ -329,6 +329,8 @@ class _EventSheetState extends ConsumerState<EventSheet> {
             TextField(
               key: const ValueKey('event-title'),
               controller: _title,
+              inputFormatters: const [TabMovesFocusFormatter()],
+              textInputAction: TextInputAction.next,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(labelText: l10n.eventSheetName),
             ),
@@ -336,6 +338,7 @@ class _EventSheetState extends ConsumerState<EventSheet> {
             TextField(
               key: const ValueKey('event-place'),
               controller: _place,
+              inputFormatters: const [TabMovesFocusFormatter()],
               decoration: InputDecoration(
                 labelText: l10n.eventSheetPlace,
                 prefixIcon: const Icon(Icons.place_outlined),

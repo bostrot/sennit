@@ -139,6 +139,7 @@ class _NicknameDialogState extends ConsumerState<_NicknameDialog> {
             const SizedBox(height: WeftSpace.sm),
             TextField(
               controller: _name,
+              inputFormatters: const [TabMovesFocusFormatter()],
               autofocus: true,
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(

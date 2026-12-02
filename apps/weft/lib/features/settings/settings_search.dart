@@ -220,6 +220,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.appearanceRailMultiSelectTitle,
           l10n.appearanceRailMultiSelectSubtitle,
         ),
+        (l10n.appearanceEmojiBubbleTitle, l10n.appearanceEmojiBubbleSubtitle),
       ],
     ),
     if (showSms)
@@ -432,6 +433,7 @@ class SettingsSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      inputFormatters: const [TabMovesFocusFormatter()],
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(

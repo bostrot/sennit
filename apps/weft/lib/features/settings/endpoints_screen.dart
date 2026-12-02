@@ -770,6 +770,8 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         child: TextField(
           key: const ValueKey('llm-context'),
           controller: _llmContext,
+          inputFormatters: const [TabMovesFocusFormatter()],
+          textInputAction: TextInputAction.next,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             labelText: l10n.endpointsContextField,
@@ -789,6 +791,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         child: TextField(
           key: const ValueKey('llm-answer'),
           controller: _llmAnswer,
+          inputFormatters: const [TabMovesFocusFormatter()],
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
             labelText: l10n.endpointsAnswerField,
@@ -811,6 +814,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         child: TextField(
           key: const ValueKey('llm-suggestion-model'),
           controller: _llmSuggestionModel,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autocorrect: false,
           keyboardType: TextInputType.url,
           decoration: InputDecoration(
@@ -903,6 +907,8 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       padding: const EdgeInsets.only(bottom: WeftSpace.md),
       child: TextField(
         controller: controller,
+        inputFormatters: const [TabMovesFocusFormatter()],
+        textInputAction: TextInputAction.next,
         obscureText: secret,
         autocorrect: false,
         keyboardType: number ? TextInputType.number : TextInputType.url,

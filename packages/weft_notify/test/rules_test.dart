@@ -89,6 +89,22 @@ void main() {
       );
     });
 
+    test('the network narrating the chat does not notify', () {
+      // "Your security code with Grace changed" comes from Grace's ghost, but
+      // Grace did not say it, and it is drawn as a line, not a message.
+      expect(
+        reasonFor(
+          decide(
+            message: msg(
+              isNetworkNotice: true,
+              body: 'Your security code with Grace changed.',
+            ),
+          ),
+        ),
+        NotificationSuppression.nonMessageEvent,
+      );
+    });
+
     test('the global switch stops everything', () {
       expect(
         reasonFor(decide(policy: NotificationPolicy(enabled: false))),

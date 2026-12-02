@@ -75,6 +75,7 @@ class _LicenseDevicesSheetState extends ConsumerState<LicenseDevicesSheet> {
         title: Text(l10n.proLicenseRenameDevice),
         content: TextField(
           controller: field,
+          inputFormatters: const [TabMovesFocusFormatter()],
           autofocus: true,
           maxLength: 40,
           decoration: InputDecoration(

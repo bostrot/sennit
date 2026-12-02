@@ -146,6 +146,10 @@ abstract final class WeftSettings {
   /// Leaves the "Message deleted" placeholders out of conversations.
   static const String hideDeletedMessages = 'appearance.hide_deleted';
 
+  /// Whether a message of only a few emoji keeps its bubble behind the
+  /// enlarged glyphs. On (true) by default; off draws them on the page.
+  static const String emojiOnlyBubble = 'appearance.emoji_only_bubble';
+
   /// One row per message the user hid for themselves, keyed by this prefix
   /// and the event id; the value is the room it is in. Rows rather than one
   /// list, so two devices hiding different messages at once both keep theirs.
