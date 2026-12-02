@@ -58,6 +58,7 @@ a `ProFeature` gate in its provider. See `docs/decisions/adr-004-sennit-pro.md`.
 - Bridge compatibility work (new mautrix bridges, provisioning quirks).
 - Translations and accessibility improvements.
 - Performance work backed by measurements.
+- AI-assisted changes, as long as you have reviewed and tested them yourself.
 
 ## Translating
 
