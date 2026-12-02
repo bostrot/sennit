@@ -370,7 +370,8 @@ internal tester group until a promotion submits them. Optional variables:
 `PLAY_PRODUCTION_ROLLOUT` (default `0.2`; `1` releases production to
 everyone at once), `PLAY_PROMOTION_TRACKS` (default `beta,production`;
 `beta` takes production out of the nightly run),
-`PLAY_CHANGES_NOT_SENT_FOR_REVIEW=true` when Play asks for it.
+`PLAY_CHANGES_NOT_SENT_FOR_REVIEW=true` when Play asks for it (it holds the
+internal upload's changes back from review too).
 
 Play, like Apple, gets one release in review at a time. A commit while
 earlier changes are still in Google's review withdraws them and restarts

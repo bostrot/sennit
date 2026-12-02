@@ -19,7 +19,7 @@ import 'package:weft_notify/weft_notify.dart';
 ///
 /// Android Auto reads notifications and answers through two headless actions;
 /// CarPlay reads through Siri. What is pinned here is everything on Sennit's
-/// side of those two seams — the manifest entries the head unit looks for,
+/// side of those two seams — that the manifest does not declare Android Auto,
 /// the relay that gets a headless action to a live Matrix client, the action
 /// handler that sends the reply and the receipt, and what Siri is given to
 /// read and asked to send.
@@ -35,13 +35,21 @@ void main() {
       ).readAsStringSync();
     });
 
-    test('declares Sennit a notification app for the car', () {
-      expect(manifest, contains('com.google.android.gms.car.application'));
-      expect(manifest, contains('@xml/automotive_app_desc'));
-      final descriptor = File(
-        'android/app/src/main/res/xml/automotive_app_desc.xml',
-      ).readAsStringSync();
-      expect(descriptor, contains('<uses name="notification"/>'));
+    test('does not declare Android Auto', () {
+      // Play reviews an app that declares Android Auto against the Android
+      // for Cars quality guidelines and rejected Sennit on it. The
+      // notifications stay car-ready; the declaration comes back only with
+      // that review passed (docs/car-integrations.md).
+      expect(
+        manifest,
+        isNot(contains('com.google.android.gms.car.application')),
+      );
+      expect(
+        File(
+          'android/app/src/main/res/xml/automotive_app_desc.xml',
+        ).existsSync(),
+        isFalse,
+      );
     });
 
     test('has the receiver headless actions are delivered to', () {

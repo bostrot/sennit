@@ -265,6 +265,11 @@ jobs:
           # variable set to `draft` and a single promotion in the Console.
           # Delete the variable afterwards.
           status: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+          # While Play holds changes (a rejection, a declaration) it refuses
+          # an edit that would send them for review with this one. The
+          # repository variable `PLAY_CHANGES_NOT_SENT_FOR_REVIEW=true` commits
+          # the upload without that; send it from the Publishing overview.
+          changesNotSentForReview: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW == 'true' }}
 
       - name: Remove the keystore from the runner
         # A hosted runner is discarded anyway; a reused machine is not.
