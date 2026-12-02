@@ -2356,5 +2356,7 @@
   "groupCalendarTitle": "Calendario del grupo",
   "groupCalendarNone": "Sin vincular",
   "groupCalendarExplain": "El próximo evento de este calendario aparece arriba del chat, y las invitaciones que aceptes aquí se guardan en él.",
-  "groupCalendarNext": "Próximo: {title} · {when}"
+  "groupCalendarNext": "Próximo: {title} · {when}",
+  "replyRemindersAskAiTitle": "Recordar solo si la IA cree que hace falta responder",
+  "replyRemindersAskAiSubtitle": "Antes de cada recordatorio, tu modelo de IA lee los últimos mensajes y omite cosas como «ok 👍», «gracias» o una despedida. Si no lo tiene claro, te lo recuerda igualmente. Los chats cifrados solo se envían si «Aprender de chats cifrados» está activado."
 }

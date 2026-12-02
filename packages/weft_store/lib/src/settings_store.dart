@@ -623,6 +623,11 @@ abstract final class WeftSettings {
   static const String notifyReplyRemindersQueued =
       'notify.reply_reminders_queued';
 
+  /// What the AI said about each message a reply reminder waited on — whether
+  /// it needs an answer, and why — keyed by event id, so no message is asked
+  /// about twice. Pruned to the messages still waiting.
+  static const String notifyReplyReminderAi = 'notify.reply_reminder_ai';
+
   /// The push gateway's `/_matrix/push/v1/notify` endpoint.
   ///
   /// The user's own gateway, used when [notifyPushMode] is `custom`. Empty

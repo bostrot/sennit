@@ -73,6 +73,9 @@ abstract final class SyncPolicy {
     // Bookkeeping for reminders this device scheduled with its OS.
     'notify.reply_reminder_ledger',
     'notify.reply_reminders_queued',
+    // What the model said about messages this device was waiting on — words
+    // drawn from the chats, kept where they were asked.
+    'notify.reply_reminder_ai',
     // What this device saw of the user's own reactions; the reactions
     // themselves sync through Matrix.
     'notify.own_reactions',

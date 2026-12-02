@@ -1,13 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/ai/conversation_context.dart' show transcriptLinesFor;
+import '../services/ai/reply_needed.dart';
 import '../services/notifications/reply_reminders.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
+import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'localisation.dart';
 import 'notification_providers.dart';
+import 'person_memory_providers.dart' show PersonMemorySettings;
 import 'providers.dart';
 import 'stores.dart';
 
@@ -51,6 +57,60 @@ final replyReminderPosterProvider = Provider<ReplyReminderPoster>(
   (ref) => LocalReplyReminderPoster(),
 );
 
+/// The HTTP client the reply check asks through; null for a fresh one per
+/// request. A seam for tests, which answer for the model.
+final replyReminderAiClientProvider = Provider<http.Client?>((ref) => null);
+
+/// Whether [chat] must never be sent to the model for a reply check. It is
+/// then reminded about as if there were no model.
+///
+/// An end-to-end encrypted chat, unless the user let encrypted chats be sent
+/// to learn from — the rule background memory learning goes by, so the two
+/// background AI features agree about what may leave the device. The seam for
+/// a chat hidden from AI by hand, too, once there is such a switch.
+final replyReminderAiHiddenProvider = Provider<bool Function(Chat chat)>((ref) {
+  return (chat) =>
+      chat.lastMessage?.encrypted == true && !_encryptedChatsAllowed(ref);
+});
+
+bool _encryptedChatsAllowed(Ref ref) {
+  try {
+    return PersonMemorySettings.fromStore(
+      ref.read(storesProvider).settings,
+    ).encryptedChats;
+  } on Object {
+    return false;
+  }
+}
+
+/// Asks the configured model whether [chat]'s waiting message needs an
+/// answer: its last [kReplyCheckMessages] messages, the user's own among
+/// them, through [checkReplyNeeded]. Null when it cannot tell.
+Future<ReplyVerdict?> askReplyNeeded(Ref ref, Chat chat) async {
+  final endpoint = ref.read(autoReplyEndpointProvider);
+  if (endpoint == null) return null;
+  final timeline = await ref.read(chatRepositoryProvider).timelineFor(chat.id);
+  final messages = timeline.view().messages;
+  final recent = messages.length > kReplyCheckMessages * 2
+      ? messages.sublist(messages.length - kReplyCheckMessages * 2)
+      : messages;
+  // The last message may not be what is encrypted; nothing of such a chat
+  // goes, as with learning.
+  if (recent.any((m) => m.encrypted) && !_encryptedChatsAllowed(ref)) {
+    return null;
+  }
+  return checkReplyNeeded(
+    baseUrl: endpoint.baseUrl,
+    model: endpoint.model,
+    apiKey: endpoint.apiKey,
+    transcript: transcriptLinesFor(recent),
+    language: weftPlatformL10n().localeName.split('_').first,
+    group: chat.isGroup,
+    thinking: endpoint.budget.thinking,
+    client: ref.read(replyReminderAiClientProvider),
+  );
+}
+
 /// Keeps the queued reminders in line with the inbox. `main` feeds it every
 /// chat list; the settings above poke it when they change.
 final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
@@ -67,6 +127,11 @@ final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
         body: l10n.replyReminderBody,
       );
     },
+    ai: (
+      available: () => ref.read(autoReplyEndpointProvider) != null,
+      ask: (chat) => askReplyNeeded(ref, chat),
+      hidden: (chat) => ref.read(replyReminderAiHiddenProvider)(chat),
+    ),
     isServiceChat: (chat) {
       if (isStatusBroadcastChat(chat)) return true;
       try {

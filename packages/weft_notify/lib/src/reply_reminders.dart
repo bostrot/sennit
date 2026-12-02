@@ -66,6 +66,7 @@ class ReplyReminderSettings {
     this.includeMuted = false,
     this.respectQuietHours = true,
     this.reactionsCountAsReply = true,
+    this.askAi = true,
     Set<String> excludedChats = const {},
   }) : excludedChats = Set.unmodifiable(excludedChats);
 
@@ -94,6 +95,12 @@ class ReplyReminderSettings {
   /// by, so the two never disagree about whether a chat is answered.
   final bool reactionsCountAsReply;
 
+  /// With an AI model set up, a reminder comes only when the model reads the
+  /// waiting message as one that needs an answer — not for "ok 👍", "thanks"
+  /// or a closing word. On by default; it means nothing without a model, and
+  /// the app falls back to reminding whenever the model cannot say.
+  final bool askAi;
+
   /// Chats the user switched reminders off for, keyed by [Chat.id].
   final Set<String> excludedChats;
 
@@ -116,6 +123,7 @@ class ReplyReminderSettings {
     bool? includeMuted,
     bool? respectQuietHours,
     bool? reactionsCountAsReply,
+    bool? askAi,
     Set<String>? excludedChats,
   }) {
     return ReplyReminderSettings(
@@ -126,6 +134,7 @@ class ReplyReminderSettings {
       respectQuietHours: respectQuietHours ?? this.respectQuietHours,
       reactionsCountAsReply:
           reactionsCountAsReply ?? this.reactionsCountAsReply,
+      askAi: askAi ?? this.askAi,
       excludedChats: excludedChats ?? this.excludedChats,
     );
   }
@@ -137,6 +146,7 @@ class ReplyReminderSettings {
     'includeMuted': includeMuted,
     'respectQuietHours': respectQuietHours,
     'reactionsCountAsReply': reactionsCountAsReply,
+    'askAi': askAi,
     // Sorted so two equal settings serialise byte-identically.
     'excludedChats': excludedChats.toList()..sort(),
   };
@@ -161,6 +171,7 @@ class ReplyReminderSettings {
       respectQuietHours: json['respectQuietHours'] != false,
       // Missing in a blob from before the setting existed; the default holds.
       reactionsCountAsReply: json['reactionsCountAsReply'] != false,
+      askAi: json['askAi'] != false,
       excludedChats: excluded is List
           ? excluded.whereType<String>().toSet()
           : const {},
@@ -178,6 +189,7 @@ class ReplyReminderSettings {
       other.includeMuted == includeMuted &&
       other.respectQuietHours == respectQuietHours &&
       other.reactionsCountAsReply == reactionsCountAsReply &&
+      other.askAi == askAi &&
       _setEquality.equals(other.excludedChats, excludedChats);
 
   @override
@@ -188,6 +200,7 @@ class ReplyReminderSettings {
     includeMuted,
     respectQuietHours,
     reactionsCountAsReply,
+    askAi,
     _setEquality.hash(excludedChats),
   );
 

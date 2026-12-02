@@ -7,6 +7,7 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/reply_reminder_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/reply_reminders_screen.dart';
+import 'package:weft/services/ai/reply_needed.dart';
 import 'package:weft/services/notifications/notification_actions.dart';
 import 'package:weft/services/notifications/notification_channels.dart';
 import 'package:weft/services/notifications/notification_presentation.dart';
@@ -30,6 +31,7 @@ void main() {
     String eventId = r'$1',
     String? contactId,
     Duration age = const Duration(minutes: 5),
+    bool encrypted = false,
   }) => Chat(
     id: id,
     title: title,
@@ -45,6 +47,7 @@ void main() {
       kind: MessageKind.text,
       isOwn: isOwn,
       body: 'are you coming?',
+      encrypted: encrypted,
     ),
   );
 
@@ -301,6 +304,194 @@ void main() {
         stores.settings.getJson(WeftSettings.notifyReplyReminderLedger),
         isNull,
       );
+    });
+  });
+
+  group('ReplyReminderService asking the AI', () {
+    late WeftStores stores;
+    late _FakePoster poster;
+    late ReplyReminderSettings settings;
+    late NotificationPolicy policy;
+    late List<String> asked;
+    late Future<ReplyVerdict?> Function(Chat chat) answer;
+    late bool available;
+    late Set<String> hidden;
+    final settled = now.add(kReplyReminderAiSettle);
+
+    ReplyReminderService service() => ReplyReminderService(
+      poster: poster,
+      store: stores.settings,
+      settings: () => settings,
+      policy: () => policy,
+      words: () => (
+        title: (chat) => 'You haven’t replied to $chat',
+        hiddenTitle: 'A chat is waiting for your reply',
+        body: 'Tap to open the chat.',
+      ),
+      ai: (
+        available: () => available,
+        ask: (chat) {
+          asked.add(chat.lastMessage!.eventId);
+          return answer(chat);
+        },
+        hidden: (chat) => hidden.contains(chat.id),
+      ),
+    );
+
+    /// Reads the message at [now], then plans again once it has waited long
+    /// enough to ask, and lets the answer in.
+    Future<ReplyReminderService> readThenSettle([
+      ReplyReminderService? existing,
+    ]) async {
+      final reminders = existing ?? service();
+      await withClock(Clock.fixed(now), () => reminders.onChats([dm()]));
+      await withClock(Clock.fixed(settled), () async {
+        await reminders.onChats([dm()]);
+        await pumpEventQueue();
+        await reminders.replan();
+      });
+      return reminders;
+    }
+
+    setUp(() {
+      stores = WeftStores.inMemory();
+      poster = _FakePoster();
+      settings = ReplyReminderSettings(enabled: true);
+      policy = NotificationPolicy();
+      asked = [];
+      answer = (_) async =>
+          const ReplyVerdict(needsReply: true, reason: 'asked about Saturday');
+      available = true;
+      hidden = {};
+    });
+    tearDown(() => stores.dispose());
+
+    test('is not asked before the message has waited a while', () async {
+      await withClock(Clock.fixed(now), () => service().onChats([dm()]));
+      expect(asked, isEmpty);
+      // Reminded as without a model until the answer is in.
+      expect(poster.queued, hasLength(1));
+    });
+
+    test('yes keeps the reminder, with the reason as its text', () async {
+      await readThenSettle();
+      expect(asked, [r'$1']);
+      expect(poster.queued, hasLength(1));
+      expect(poster.queued.values.single.body, 'asked about Saturday');
+      expect(
+        poster.queued.values.single.at,
+        now.add(kDefaultReplyReminderInterval),
+      );
+    });
+
+    test('the reason is left out while previews are off', () async {
+      policy = NotificationPolicy(showPreviews: false);
+      await readThenSettle();
+      expect(poster.queued.values.single.body, 'Tap to open the chat.');
+    });
+
+    test('no takes the reminder back', () async {
+      answer = (_) async => const ReplyVerdict(needsReply: false);
+      await readThenSettle();
+      expect(asked, [r'$1']);
+      expect(poster.queued, isEmpty);
+    });
+
+    test('an error or no answer reminds as before', () async {
+      answer = (_) async => throw StateError('offline');
+      final reminders = await readThenSettle();
+      expect(poster.queued, hasLength(1));
+      expect(poster.queued.values.single.body, 'Tap to open the chat.');
+
+      answer = (_) async => null;
+      await withClock(
+        Clock.fixed(settled.add(const Duration(minutes: 5))),
+        () => reminders.onChats([dm()]),
+      );
+      // Not asked again in the same run.
+      expect(asked, [r'$1']);
+      expect(poster.queued, hasLength(1));
+    });
+
+    test('an answer is kept: never asked twice about a message', () async {
+      answer = (_) async => const ReplyVerdict(needsReply: false);
+      final reminders = await readThenSettle();
+      await withClock(
+        Clock.fixed(settled.add(const Duration(hours: 5))),
+        () => reminders.onChats([dm()]),
+      );
+      // Nor after a restart.
+      await withClock(
+        Clock.fixed(settled.add(const Duration(hours: 6))),
+        () => service().onChats([dm()]),
+      );
+      expect(asked, [r'$1']);
+      expect(poster.queued, isEmpty);
+
+      // A new message is a new question.
+      final next = dm(eventId: r'$2');
+      await withClock(
+        Clock.fixed(settled.add(const Duration(hours: 7))),
+        () => reminders.onChats([next]),
+      );
+      expect(poster.queued, hasLength(1));
+    });
+
+    test('a chat hidden from AI is never sent and still reminded', () async {
+      hidden = {'!grace:example.org'};
+      await readThenSettle();
+      expect(asked, isEmpty);
+      expect(poster.queued, hasLength(1));
+    });
+
+    test('with the setting off it reminds as before', () async {
+      settings = ReplyReminderSettings(enabled: true, askAi: false);
+      answer = (_) async => const ReplyVerdict(needsReply: false);
+      await readThenSettle();
+      expect(asked, isEmpty);
+      expect(poster.queued, hasLength(1));
+      expect(poster.queued.values.single.body, 'Tap to open the chat.');
+    });
+
+    test('without a model it reminds as before', () async {
+      available = false;
+      await readThenSettle();
+      expect(asked, isEmpty);
+      expect(poster.queued, hasLength(1));
+    });
+
+    test('an answered chat is not asked about', () async {
+      final reminders = service();
+      await withClock(Clock.fixed(now), () => reminders.onChats([dm()]));
+      await withClock(
+        Clock.fixed(settled),
+        () => reminders.onChats([dm(isOwn: true, eventId: r'$2')]),
+      );
+      await pumpEventQueue();
+      expect(asked, isEmpty);
+    });
+  });
+
+  group('replyReminderAiHiddenProvider', () {
+    test('holds back encrypted chats as memory learning does', () {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      final container = ProviderContainer(
+        overrides: [storesProvider.overrideWithValue(stores)],
+      );
+      addTearDown(container.dispose);
+      final plain = dm();
+      final encrypted = dm(encrypted: true);
+
+      final hidden = container.read(replyReminderAiHiddenProvider);
+      expect(hidden(plain), isFalse);
+      expect(hidden(encrypted), isTrue);
+
+      stores.settings.setBool(
+        WeftSettings.personMemoryEncryptedChats,
+        value: true,
+      );
+      expect(hidden(encrypted), isFalse);
     });
   });
 

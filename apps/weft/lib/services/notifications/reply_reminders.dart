@@ -10,6 +10,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/localisation.dart';
+import '../ai/reply_needed.dart' show ReplyVerdict;
 import 'notification_actions.dart';
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
@@ -156,6 +157,24 @@ typedef ReplyReminderWords = ({
   String body,
 });
 
+/// How long a message has to wait unanswered after it is read before the
+/// model is asked whether it needs an answer — or, for a reminder due sooner,
+/// how long before it. Most messages are answered within this, and those
+/// never cost a request.
+const Duration kReplyReminderAiSettle = Duration(minutes: 10);
+
+/// The model reply reminders ask, when there is one.
+///
+/// [available] is whether a model is set up and may be used — the endpoint,
+/// and with it the Pro gate. [ask] reads [Chat]'s last few messages and asks;
+/// null is "could not tell". [hidden] is a chat that must never reach the
+/// model: it is reminded about as if there were none.
+typedef ReplyReminderAi = ({
+  bool Function() available,
+  Future<ReplyVerdict?> Function(Chat chat) ask,
+  bool Function(Chat chat) hidden,
+});
+
 /// Keeps the reminders queued with the OS in line with the inbox.
 ///
 /// [onChats] is called on every inbox tick. Each call plans the whole inbox
@@ -171,6 +190,14 @@ typedef ReplyReminderWords = ({
 /// Everything stays on the device: the plan is built from the chat list
 /// already in memory, and a reminder names the chat — or, with previews off,
 /// not even that — and never what was said.
+///
+/// With a model set up ([ai]) and [ReplyReminderSettings.askAi] on, the one
+/// exception: a message that has waited [kReplyReminderAiSettle] is sent,
+/// with the few before it, to ask whether it needs an answer at all. One
+/// request per message, ever — the answer is kept by event id — and only for
+/// a chat that would be reminded about. "No" takes its reminder back; "yes"
+/// keeps it, with the model's reason as its text while previews are on.
+/// Until the answer is in, and whenever none comes, the reminder stays.
 class ReplyReminderService {
   ReplyReminderService({
     required ReplyReminderPoster poster,
@@ -179,12 +206,14 @@ class ReplyReminderService {
     required NotificationPolicy Function() policy,
     required ReplyReminderWords Function() words,
     bool Function(Chat chat)? isServiceChat,
+    ReplyReminderAi? ai,
   }) : _poster = poster,
        _store = store,
        _settings = settings,
        _policy = policy,
        _words = words,
-       _isServiceChat = isServiceChat ?? ((_) => false);
+       _isServiceChat = isServiceChat ?? ((_) => false),
+       _ai = ai;
 
   final ReplyReminderPoster _poster;
   final SettingsStore? _store;
@@ -194,6 +223,19 @@ class ReplyReminderService {
 
   /// A bridge's management room or a status feed — nobody waiting there.
   final bool Function(Chat chat) _isServiceChat;
+
+  final ReplyReminderAi? _ai;
+
+  /// The model's answers, by event id, read once like the ledger.
+  Map<String, ReplyVerdict>? _verdicts;
+
+  /// Messages whose question is out, and those it failed for in this run.
+  /// A failure is not kept: the next launch may ask once more.
+  final Set<String> _asking = {};
+  final Set<String> _failed = {};
+
+  /// Wakes the service when the next message has waited long enough to ask.
+  Timer? _wake;
 
   List<Chat>? _chats;
 
@@ -280,12 +322,17 @@ class ReplyReminderService {
   /// Cancels every queued reminder and forgets every clock. For sign-out.
   Future<void> clear() async {
     _chats = null;
+    _wake?.cancel();
+    _wake = null;
     for (final queued in _loadQueued()) {
       await _poster.cancel(queued.id);
     }
     _store?.remove(WeftSettings.notifyReplyRemindersQueued);
     _store?.remove(WeftSettings.notifyReplyReminderLedger);
+    _store?.remove(WeftSettings.notifyReplyReminderAi);
     _ledger = ReplyReminderLedger.empty;
+    _verdicts = const {};
+    _failed.clear();
     _queued = const [];
   }
 
@@ -294,10 +341,11 @@ class ReplyReminderService {
     if (chats == null) return;
     final now = clock.now();
     final policy = _policy();
+    final settings = _settings();
     final previousLedger = _loadLedger();
     final plan = planReplyReminders(
       chats: chats,
-      settings: _settings(),
+      settings: settings,
       ledger: previousLedger,
       now: now,
       policy: policy,
@@ -307,18 +355,23 @@ class ReplyReminderService {
       },
     );
     if (plan.ledger != previousLedger) _saveLedger(plan.ledger);
+    final (:reminders, :reasons) = _askAi(plan, chats, settings, now);
 
     final words = _words();
     final wanted = <String, _Queued>{};
     final notices = <String, ReplyReminderNotice>{};
-    for (final reminder in plan.reminders) {
+    for (final reminder in reminders) {
       final title = policy.showPreviews
           ? words.title(reminder.title)
           : words.hiddenTitle;
+      // What the model said they want, which is about what was said: only
+      // where the chat may be named at all.
+      final body =
+          (policy.showPreviews ? reasons[reminder.chatId] : null) ?? words.body;
       final queued = _Queued(
         // The text is part of the key, so a renamed chat or a flipped preview
         // setting requeues under the same id rather than going stale.
-        key: '${reminder.key}|$title',
+        key: '${reminder.key}|$title|$body',
         // One id per chat for the repeating one: moving it later is then a
         // reschedule that replaces it, and never a cancel that would also
         // take one it already posted out of the shade.
@@ -335,7 +388,7 @@ class ReplyReminderService {
       notices[queued.key] = ReplyReminderNotice(
         id: queued.id,
         title: title,
-        body: words.body,
+        body: body,
         at: reminder.at,
         payload: NotificationPayload(
           link: chatDeepLink(reminder.chatId),
@@ -390,6 +443,109 @@ class ReplyReminderService {
         'queued': [for (final q in kept) q.toJson()],
       });
     }
+  }
+
+  /// [plan]'s reminders as the model would have them: those it said need no
+  /// answer left out, and the reasons of those it said do, by chat.
+  ///
+  /// Asks about every message that has waited long enough and was never
+  /// asked about — in the background, so the pass queues its reminder as it
+  /// is meanwhile and plans again once the answer is in. Without a model, with
+  /// the setting off, or for a chat hidden from it, the plan is returned as it
+  /// is.
+  ({List<PlannedReplyReminder> reminders, Map<String, String> reasons}) _askAi(
+    ReplyReminderPlan plan,
+    List<Chat> chats,
+    ReplyReminderSettings settings,
+    DateTime now,
+  ) {
+    final ai = _ai;
+    final verdicts = _loadVerdicts();
+    if (ai == null || !settings.askAi || !ai.available()) {
+      _wake?.cancel();
+      return (reminders: plan.reminders, reasons: const {});
+    }
+    final byId = {for (final chat in chats) chat.id: chat};
+    final waiting = <String>{};
+    final reminders = <PlannedReplyReminder>[];
+    final reasons = <String, String>{};
+    DateTime? wakeAt;
+    for (final reminder in plan.reminders) {
+      final entry = plan.ledger[reminder.chatId];
+      final chat = byId[reminder.chatId];
+      if (entry == null || chat == null || ai.hidden(chat)) {
+        reminders.add(reminder);
+        continue;
+      }
+      waiting.add(entry.eventId);
+      final verdict = verdicts[entry.eventId];
+      if (verdict != null && !verdict.needsReply) continue;
+      reminders.add(reminder);
+      if (verdict != null) {
+        if (verdict.reason case final reason?) reasons[chat.id] = reason;
+        continue;
+      }
+      if (_asking.contains(entry.eventId) || _failed.contains(entry.eventId)) {
+        continue;
+      }
+      final settled = entry.readAt.add(kReplyReminderAiSettle);
+      final early = reminder.at.subtract(kReplyReminderAiSettle);
+      final askAt = early.isBefore(settled) ? early : settled;
+      if (askAt.isAfter(now)) {
+        if (wakeAt == null || askAt.isBefore(wakeAt)) wakeAt = askAt;
+        continue;
+      }
+      _asking.add(entry.eventId);
+      unawaited(_ask(ai, chat, entry.eventId));
+    }
+
+    // Answers about messages no longer waiting are of no further use.
+    if (verdicts.keys.any((id) => !waiting.contains(id))) {
+      _saveVerdicts({
+        for (final MapEntry(:key, :value) in verdicts.entries)
+          if (waiting.contains(key)) key: value,
+      });
+    }
+    _wake?.cancel();
+    _wake = wakeAt == null
+        ? null
+        : Timer(wakeAt.difference(now), () => unawaited(replan()));
+    return (reminders: reminders, reasons: reasons);
+  }
+
+  Future<void> _ask(ReplyReminderAi ai, Chat chat, String eventId) async {
+    ReplyVerdict? verdict;
+    try {
+      verdict = await ai.ask(chat);
+    } on Object catch (error) {
+      debugPrint('weft: reply check for ${chat.id} failed: $error');
+    }
+    _asking.remove(eventId);
+    if (verdict == null) {
+      // Reminded as without a model: the reminder is already queued.
+      _failed.add(eventId);
+      return;
+    }
+    _saveVerdicts({..._loadVerdicts(), eventId: verdict});
+    await replan();
+  }
+
+  Map<String, ReplyVerdict> _loadVerdicts() {
+    if (_verdicts case final verdicts?) return verdicts;
+    final raw = _store?.getJson(WeftSettings.notifyReplyReminderAi);
+    return _verdicts = {
+      if (raw != null)
+        for (final MapEntry(:key, :value) in raw.entries)
+          key: ?ReplyVerdict.fromJson(value),
+    };
+  }
+
+  void _saveVerdicts(Map<String, ReplyVerdict> verdicts) {
+    _verdicts = Map.unmodifiable(verdicts);
+    _store?.setJson(WeftSettings.notifyReplyReminderAi, {
+      for (final MapEntry(:key, :value) in verdicts.entries)
+        key: value.toJson(),
+    });
   }
 
   ReplyReminderLedger _loadLedger() => _ledger ??= ReplyReminderLedger.fromJson(

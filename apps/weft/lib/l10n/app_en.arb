@@ -13601,5 +13601,14 @@
         "example": "Sat, 12 Dec, 18:00"
       }
     }
+  },
+  "replyRemindersAskAiTitle": "Only remind when AI thinks a reply is needed",
+  "@replyRemindersAskAiTitle": {
+    "description": "Switch on the reply reminders screen, shown only when an AI model is set up: a reminder comes only when the model reads the waiting message as needing an answer. 'AI' as the app says it elsewhere. Keep under ~56 chars.",
+    "maxLength": 64
+  },
+  "replyRemindersAskAiSubtitle": "Before a reminder, your AI model reads the last few messages and skips ones like “ok 👍”, “thanks” or a goodbye. If it can’t tell, you’re reminded anyway. Encrypted chats are only sent if “Learn from encrypted chats” is on.",
+  "@replyRemindersAskAiSubtitle": {
+    "description": "Subtitle of that switch: before a reminder the user's AI model reads the last few messages and skips ones that need no answer (acknowledgements, thanks, goodbyes); when it cannot tell, the reminder comes anyway. Translate the example messages naturally. The last sentence names the personal-memory switch and must match `personMemoryEncryptedTitle`."
   }
 }

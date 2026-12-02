@@ -204,6 +204,16 @@ void main() {
     });
   });
 
+  group('asking the AI', () {
+    test('is on by default, also for settings saved before it existed', () {
+      expect(ReplyReminderSettings().askAi, isTrue);
+      expect(ReplyReminderSettings.fromJson({'enabled': true}).askAi, isTrue);
+      final off = ReplyReminderSettings(askAi: false);
+      expect(ReplyReminderSettings.fromJson(off.toJson()), off);
+      expect(off, isNot(ReplyReminderSettings()));
+    });
+  });
+
   group('exclusions', () {
     test('off means off', () {
       expect(
