@@ -2340,5 +2340,9 @@
   "calendarFromChat": "Aus einem Chat",
   "calendarDaySemantics": "{date}, {count, plural, =0{keine Termine} =1{1 Termin} other{{count} Termine}}",
   "calendarPreviousMonth": "Voriger Monat",
-  "calendarNextMonth": "Nächster Monat"
+  "calendarNextMonth": "Nächster Monat",
+  "groupCalendarTitle": "Gruppenkalender",
+  "groupCalendarNone": "Nicht verknüpft",
+  "groupCalendarExplain": "Der nächste Termin aus diesem Kalender erscheint oben im Chat, und Einladungen, die du hier annimmst, werden darin gespeichert.",
+  "groupCalendarNext": "Als Nächstes: {title} · {when}"
 }

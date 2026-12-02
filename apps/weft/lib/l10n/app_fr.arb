@@ -2340,5 +2340,9 @@
   "calendarFromChat": "Issu d’une discussion",
   "calendarDaySemantics": "{date}, {count, plural, =0{aucun événement} =1{1 événement} other{{count} événements}}",
   "calendarPreviousMonth": "Mois précédent",
-  "calendarNextMonth": "Mois suivant"
+  "calendarNextMonth": "Mois suivant",
+  "groupCalendarTitle": "Calendrier du groupe",
+  "groupCalendarNone": "Non associé",
+  "groupCalendarExplain": "Le prochain événement de ce calendrier s’affiche en haut de la discussion, et les invitations acceptées ici y sont enregistrées.",
+  "groupCalendarNext": "Prochain : {title} · {when}"
 }

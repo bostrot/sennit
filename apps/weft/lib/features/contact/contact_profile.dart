@@ -11,6 +11,8 @@ import '../../app/reply_reminder_providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/saved_messages.dart';
 import '../../data/chat_repository.dart';
+import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
+import '../calendar/group_calendar.dart';
 import '../call/chat_call_action.dart';
 import '../chat/saved_messages_screen.dart';
 import '../chat/retention_sheet.dart';
@@ -161,6 +163,9 @@ class ContactProfileScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => showLabelSheet(context, ref, {chat.id}),
                 ),
+                // Phones only: a calendar to link exists nowhere else.
+                if (chat.isGroup && nativeCalendarPlatform)
+                  GroupCalendarTile(chat: chat),
                 ListTile(
                   leading: const Icon(Icons.timer_outlined),
                   title: Text(l10n.retentionTitle),

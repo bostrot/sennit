@@ -93,6 +93,7 @@ import '../stickers/sticker_providers.dart';
 import '../stickers/stickers_screen.dart' show showRoomStickerPacksSheet;
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/invite_calendar.dart';
+import '../calendar/group_calendar.dart';
 import 'agenda_chip.dart';
 import 'ai_reply_button.dart';
 import 'attachment_bubble.dart';
@@ -2382,7 +2383,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
   Future<void> _saveInvite(CalendarInvite invite) async {
     final l10n = context.l10n;
     try {
-      final result = await ref.read(inviteCalendarProvider)?.save(invite);
+      // A group linked to a calendar keeps its invitations there.
+      final result = await ref
+          .read(inviteCalendarProvider)
+          ?.save(invite, calendarId: ref.read(calendarPinsProvider)[_chatId]);
       switch (result?.outcome) {
         case InviteSaveOutcome.created || InviteSaveOutcome.updated:
           final name = result!.calendarName;
@@ -2805,6 +2809,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
               SmsContactsBanner(
                 visible: chat.networks.contains(ChatNetwork.sms),
               ),
+              GroupNextEventBar(chat: chat),
               Expanded(
                 child: FocusTraversalOrder(
                   order: const NumericFocusOrder(1),

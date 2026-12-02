@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/native_calendar_providers.dart';
+import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../services/agenda/agenda_service.dart';
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_detector.dart';
@@ -116,6 +117,19 @@ class _EventSheetState extends ConsumerState<EventSheet> {
       }
       _suggested = changed || details.place != null || details.minutes != null;
     });
+  }
+
+  /// The chat [EventSheet.message] belongs to, or null when there is no
+  /// repository to ask — a widget test, or a session still starting.
+  String? _chatId() {
+    try {
+      return ref
+          .read(chatRepositoryProvider)
+          .chatForRoom(widget.message.roomId)
+          ?.id;
+    } on Object {
+      return null;
+    }
   }
 
   @override
@@ -249,10 +263,12 @@ class _EventSheetState extends ConsumerState<EventSheet> {
       for (final calendar in calendars ?? const <DeviceCalendarInfo>[])
         if (!calendar.readOnly) calendar,
     ];
-    _calendarId ??= ref
-        .read(nativeCalendarChoiceProvider)
-        .targetIn(writable)
-        ?.id;
+    // A group linked to a calendar puts its events there; else the chosen
+    // calendar.
+    final pinned = ref.read(calendarPinsProvider)[_chatId()];
+    _calendarId ??= writable.any((c) => c.id == pinned)
+        ? pinned
+        : ref.read(nativeCalendarChoiceProvider).targetIn(writable)?.id;
 
     final format = _allDay ? DateFormat.yMMMEd() : DateFormat.yMMMEd().add_Hm();
     final status = switch (_suggested) {
