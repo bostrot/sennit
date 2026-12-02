@@ -123,12 +123,21 @@ class ProProduct {
 /// cancelled one stops counting at most that long after it lapses.
 @immutable
 class ProOwnership {
-  const ProOwnership({required this.productId, required this.confirmedAt});
+  const ProOwnership({
+    required this.productId,
+    required this.confirmedAt,
+    this.viaAccount = false,
+  });
 
   static const subscriptionGrace = Duration(days: 7);
 
   final String productId;
   final DateTime confirmedAt;
+
+  /// Confirmed by the gateway for the Matrix account rather than by this
+  /// device's store: a web subscription, or Sennit AI given to the account.
+  /// The store has no record of it, so it has nothing to manage or restore.
+  final bool viaAccount;
 
   ProProduct? get product => ProProduct.byId(productId);
 
@@ -151,6 +160,7 @@ class ProOwnership {
   Map<String, Object?> toJson() => {
     'product': productId,
     'confirmed': confirmedAt.toUtc().toIso8601String(),
+    if (viaAccount) 'via': 'account',
   };
 
   /// Null for anything that is not a record this code wrote.
@@ -161,17 +171,22 @@ class ProOwnership {
     if (id is! String || confirmed is! String) return null;
     final at = DateTime.tryParse(confirmed);
     if (at == null || ProProduct.byId(id) == null) return null;
-    return ProOwnership(productId: id, confirmedAt: at);
+    return ProOwnership(
+      productId: id,
+      confirmedAt: at,
+      viaAccount: json['via'] == 'account',
+    );
   }
 
   @override
   bool operator ==(Object other) =>
       other is ProOwnership &&
       other.productId == productId &&
-      other.confirmedAt == confirmedAt;
+      other.confirmedAt == confirmedAt &&
+      other.viaAccount == viaAccount;
 
   @override
-  int get hashCode => Object.hash(productId, confirmedAt);
+  int get hashCode => Object.hash(productId, confirmedAt, viaAccount);
 }
 
 /// Why a licence key that unlocked Pro on this device has stopped doing so

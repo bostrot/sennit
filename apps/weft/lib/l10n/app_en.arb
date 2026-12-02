@@ -9898,6 +9898,23 @@
   "@sennitAiCheckoutUnavailable": {
     "description": "Toast when the web checkout or the page to manage the web subscription could not be opened (server unreachable, or not signed in)."
   },
+  "sennitAiRestoreAccess": "Restore access",
+  "@sennitAiRestoreAccess": {
+    "description": "Button on the Sennit AI card in store builds: restores store purchases and asks the server whether this Matrix account already has Sennit AI (given to it, or bought on another device). Must not suggest buying anywhere else. Keep under ~30 chars.",
+    "maxLength": 34
+  },
+  "sennitAiActiveOnAccount": "Sennit AI is active on your account.",
+  "@sennitAiActiveOnAccount": {
+    "description": "Shown on the Sennit AI card when Sennit AI was confirmed for the Matrix account by the server rather than bought in this store (for example given to the account)."
+  },
+  "sennitAiNoAccess": "No Sennit AI access was found for this account.",
+  "@sennitAiNoAccess": {
+    "description": "Toast after \"Restore access\" when the server says this Matrix account has no Sennit AI."
+  },
+  "sennitAiAccessUnreachable": "Sennit AI can’t be reached right now. Try again later.",
+  "@sennitAiAccessUnreachable": {
+    "description": "Toast after \"Restore access\" when the Sennit AI server could not be reached (offline, or not signed in)."
+  },
   "sennitAiWebTrialNote": "Starts with a free 7-day trial. You pay on Stripe’s checkout page in your browser.",
   "@sennitAiWebTrialNote": {
     "description": "Small print under the Sennit AI buttons in builds downloaded from the release page: 7 free days first, payment happens on Stripe's checkout page in the browser."

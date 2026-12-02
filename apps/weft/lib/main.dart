@@ -190,6 +190,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // backgrounded, so the share is already staged by the time the user comes
     // back to it — often by tapping Weft immediately afterwards.
     unawaited(_drainStagedShares());
+    // Sennit AI given to the account, or bought elsewhere, shows up without
+    // a relaunch. Throttled inside.
+    unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
   }
 
   /// The inbox subscription that keeps every out-of-app surface current.
