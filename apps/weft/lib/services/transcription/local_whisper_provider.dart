@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
@@ -41,6 +43,13 @@ class LocalWhisperProvider implements TranscriptionProvider {
   /// a fifty-second clip".
   late final Whisper _whisper = Whisper(model: sizeHint);
 
+  /// How long the model stays parked after the last voice note. Long enough
+  /// for a run of them, short enough that 60–190 MB of native memory is not
+  /// held for the rest of the day — the same rule the on-device LLM follows.
+  static const Duration idleRelease = Duration(minutes: 2);
+
+  Timer? _idle;
+
   @override
   String get id => 'local-whisper';
 
@@ -77,6 +86,7 @@ class LocalWhisperProvider implements TranscriptionProvider {
       ),
     );
 
+    _idle?.cancel();
     try {
       await audioFile.writeAsBytes(request.audio);
 
@@ -110,6 +120,7 @@ class LocalWhisperProvider implements TranscriptionProvider {
     } on Exception catch (e) {
       throw TranscriptionException('On-device transcription failed: $e');
     } finally {
+      _idle = Timer(idleRelease, _release);
       // The audio is a copy of a private message; it does not linger in temp.
       // whisper_ggml writes its converted 16 kHz WAV beside the input, so both
       // files are swept.
@@ -125,6 +136,20 @@ class LocalWhisperProvider implements TranscriptionProvider {
     }
   }
 
+  void _release() {
+    _idle = null;
+    unawaited(
+      _whisper.releaseModel().catchError(
+        (Object error) => debugPrint('weft: whisper release failed: $error'),
+      ),
+    );
+  }
+
   @override
-  void dispose() {}
+  void dispose() {
+    final idle = _idle;
+    if (idle == null) return;
+    idle.cancel();
+    _release();
+  }
 }
