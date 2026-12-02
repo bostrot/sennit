@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/ai_sources.dart';
+import '../../app/billing_providers.dart' show sennitAiEnabledProvider;
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/on_device_llm_providers.dart';
@@ -59,8 +61,16 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
     super.dispose();
   }
 
-  /// The model writing the answers, or null when the server does.
+  /// The model picked on this device, or null.
   OnDeviceLlmSpec? get _inUse => onDeviceLlmModelOf(_settings);
+
+  /// Whether replies run on [_inUse].
+  bool get _onDevice =>
+      chatSourceOf(
+        _settings,
+        sennitAiEnabled: ref.read(sennitAiEnabledProvider),
+      ) ==
+      AiSource.onDevice;
 
   bool get _mobileData => _settings.getBool(WeftSettings.onDeviceLlmMobileData);
 
@@ -101,11 +111,18 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
     );
   }
 
-  /// At most one model writes the answers; none means the server does. The
+  /// At most one model writes the answers. Picking one also makes this
+  /// device where replies run — the switch says "use for AI features" —
+  /// and none leaves the choice as it is, with no model to run on. The
   /// server's own settings are left as they are, so switching back finds them
   /// where they were.
   void _use(OnDeviceLlmSpec? spec) {
-    _settings.setString(WeftSettings.onDeviceLlmModel, spec?.id ?? '');
+    changeAiSources(ref.read(storesProvider), (settings) {
+      settings.setString(WeftSettings.onDeviceLlmModel, spec?.id ?? '');
+      if (spec == null) return;
+      setAiMainSource(settings, AiSource.onDevice);
+      setAiOverride(settings, AiCapability.chat, null);
+    }, sennitAiEnabled: ref.read(sennitAiEnabledProvider));
     _context.text = _contextFor(spec);
     if (spec != null) _storeContext(spec);
     ref.read(settingsRevisionProvider.notifier).bump();
@@ -209,7 +226,7 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
                 dense: true,
                 title: Text(l10n.modelsUseForAiTitle),
                 subtitle: Text(l10n.modelsUseForAiSubtitle),
-                value: inUse?.id == spec.id,
+                value: _onDevice && inUse?.id == spec.id,
                 onChanged: (on) => _use(on ? spec : null),
               ),
             ],

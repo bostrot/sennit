@@ -13,6 +13,7 @@ import '../services/billing/entitlements.dart';
 import '../services/models/model_catalog.dart';
 import '../services/search/local_embedding_provider.dart';
 import '../services/transcription/local_whisper.dart';
+import 'ai_sources.dart';
 import 'billing_providers.dart';
 import 'l10n_labels.dart';
 import 'localisation.dart';
@@ -28,26 +29,47 @@ final embeddingProviderProvider = Provider<EmbeddingProvider?>((ref) {
   final stores = ref.watch(storesProvider);
   final settings = stores.settings;
 
-  // On-device wins when the user switched a downloaded model on: it is both
-  // the private option and the one that needs no endpoint at all. Constructed
-  // synchronously and loaded lazily — whether the files are really on disk is
-  // answered at first use, where the error can actually be shown.
-  final localId = settings.getString(WeftSettings.embeddingLocalModel);
-  if (localId != null && localId.isNotEmpty) {
-    final spec = ModelCatalog.byId(localId);
-    if (spec != null && spec.capability == ModelCapability.embedding) {
-      final installer = ref.watch(modelInstallerProvider);
-      final local = LocalEmbeddingProvider(
-        modelId: spec.id,
-        dimensions: ModelCatalog.miniLmDimensions,
-        modelFile: () => installer.fileFor(spec, spec.files.first.name),
-        vocabFile: () => installer.fileFor(spec, spec.files.last.name),
-      );
-      ref.onDispose(local.dispose);
-      return local;
+  // The device and the server in the order [aiSourcesOf] puts them: the
+  // device's model first unless the user made their own server the main
+  // source, or one alone when search was set apart under Advanced.
+  // Constructed synchronously and loaded lazily — whether the files are
+  // really on disk is answered at first use, where the error can actually be
+  // shown.
+  for (final source in aiSourcesOf(settings, AiCapability.search)) {
+    if (source == AiSource.onDevice) {
+      final local = _localEmbeddings(ref, settings);
+      if (local != null) return local;
+    } else if (source == AiSource.server) {
+      final remote = _serverEmbeddings(ref, stores);
+      if (remote != null) return remote;
     }
   }
+  return null;
+});
 
+LocalEmbeddingProvider? _localEmbeddings(Ref ref, SettingsStore settings) {
+  final localId = settings.getString(WeftSettings.embeddingLocalModel);
+  if (localId == null || localId.isEmpty) return null;
+  final spec = ModelCatalog.byId(localId);
+  if (spec == null || spec.capability != ModelCapability.embedding) {
+    return null;
+  }
+  final installer = ref.watch(modelInstallerProvider);
+  final local = LocalEmbeddingProvider(
+    modelId: spec.id,
+    dimensions: ModelCatalog.miniLmDimensions,
+    modelFile: () => installer.fileFor(spec, spec.files.first.name),
+    vocabFile: () => installer.fileFor(spec, spec.files.last.name),
+  );
+  ref.onDispose(local.dispose);
+  return local;
+}
+
+OpenAiCompatibleEmbeddingProvider? _serverEmbeddings(
+  Ref ref,
+  WeftStores stores,
+) {
+  final settings = stores.settings;
   if (!settings.getBool(WeftSettings.embeddingEnabled)) return null;
 
   final baseUrl = settings.getString(WeftSettings.embeddingBaseUrl);
@@ -66,7 +88,7 @@ final embeddingProviderProvider = Provider<EmbeddingProvider?>((ref) {
   );
   ref.onDispose(provider.dispose);
   return provider;
-});
+}
 
 final searchEngineProvider = Provider<SearchEngine>((ref) {
   return SearchEngine(
@@ -114,35 +136,42 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
   final stores = ref.watch(storesProvider);
   final settings = stores.settings;
 
-  // On-device wins when a model is installed: it is both the private option
-  // and the one that works with no endpoint configured at all.
-  final localPath = await ref.watch(localWhisperPathProvider.future);
-  if (localPath != null) {
-    final local = LocalWhisperProvider(
-      modelPath: localPath,
-      languageHint: settings.getString(WeftSettings.transcriptionLanguage),
-    );
-    ref.onDispose(local.dispose);
-    return local;
+  // The device and the server in the order [aiSourcesOf] puts them, as for
+  // search. A model picked but not installed falls through to the next.
+  for (final source in aiSourcesOf(settings, AiCapability.voice)) {
+    if (source == AiSource.onDevice) {
+      final localPath = await ref.watch(localWhisperPathProvider.future);
+      if (localPath != null) {
+        final local = LocalWhisperProvider(
+          modelPath: localPath,
+          languageHint: settings.getString(WeftSettings.transcriptionLanguage),
+        );
+        ref.onDispose(local.dispose);
+        return local;
+      }
+    } else if (source == AiSource.server) {
+      final config = TranscriptionSettings(
+        enabled: settings.getBool(WeftSettings.transcriptionEnabled),
+        backend: TranscriptionBackend.fromId(
+          settings.getString(WeftSettings.transcriptionProvider),
+        ),
+        baseUrl: settings.getString(WeftSettings.transcriptionBaseUrl),
+        model:
+            settings.getString(WeftSettings.transcriptionModel) ?? 'whisper-1',
+        languageHint: settings.getString(WeftSettings.transcriptionLanguage),
+        autoTranscribe: settings.getBool(WeftSettings.transcriptionAutoRun),
+      );
+      final provider = buildTranscriptionProvider(
+        config,
+        apiKey: stores.transcriptionApiKey,
+      );
+      if (provider != null) {
+        ref.onDispose(provider.dispose);
+        return provider;
+      }
+    }
   }
-
-  final config = TranscriptionSettings(
-    enabled: settings.getBool(WeftSettings.transcriptionEnabled),
-    backend: TranscriptionBackend.fromId(
-      settings.getString(WeftSettings.transcriptionProvider),
-    ),
-    baseUrl: settings.getString(WeftSettings.transcriptionBaseUrl),
-    model: settings.getString(WeftSettings.transcriptionModel) ?? 'whisper-1',
-    languageHint: settings.getString(WeftSettings.transcriptionLanguage),
-    autoTranscribe: settings.getBool(WeftSettings.transcriptionAutoRun),
-  );
-
-  final provider = buildTranscriptionProvider(
-    config,
-    apiKey: stores.transcriptionApiKey,
-  );
-  if (provider != null) ref.onDispose(provider.dispose);
-  return provider;
+  return null;
 });
 
 /// Drains the embedding queue on its own.

@@ -9,6 +9,7 @@ import '../services/ai/llm_limits.dart';
 import '../services/ai/on_device/on_device_models.dart';
 import '../services/ai/sennit_ai.dart';
 import '../services/billing/entitlements.dart';
+import 'ai_sources.dart';
 import 'billing_providers.dart'
     show
         kSennitAiSubscriptionSetting,
@@ -16,39 +17,43 @@ import 'billing_providers.dart'
         sennitAiEnabledProvider;
 import 'stores.dart';
 
-/// The endpoint every AI feature asks: Sennit AI when the user picked it, the
-/// model on the phone when they picked one and this build can run it,
-/// otherwise the configured server.
+/// The endpoint every AI feature asks: wherever chat replies run (see
+/// [chatSourceOf]) — Sennit AI, the model on this device, or the configured
+/// server.
 ///
 /// Either may be empty — nothing configured — which every feature reads as
 /// "stay dormant". Sennit AI picked without a live subscription is empty
 /// too, never the user's own server: what was agreed to leave the device for
-/// one provider does not quietly go to another.
+/// one provider does not quietly go to another. The device picked with no
+/// model on it is empty for the same reason.
 ({String baseUrl, String model}) llmEndpointOf(
   SettingsStore settings, {
   bool sennitAiEnabled = SennitAi.enabled,
   String sennitAiBaseUrl = SennitAi.baseUrl,
 }) {
-  if (sennitAiSelected(settings, enabled: sennitAiEnabled)) {
-    return sennitAiSubscribed(settings)
-        ? (baseUrl: sennitAiBaseUrl, model: SennitAi.chatModel)
-        : (baseUrl: '', model: '');
+  switch (chatSourceOf(settings, sennitAiEnabled: sennitAiEnabled)) {
+    case AiSource.sennitAi:
+      return sennitAiSubscribed(settings)
+          ? (baseUrl: sennitAiBaseUrl, model: SennitAi.chatModel)
+          : (baseUrl: '', model: '');
+    case AiSource.onDevice:
+      final onDevice = onDeviceLlmModelOf(settings);
+      return onDevice == null
+          ? (baseUrl: '', model: '')
+          : (baseUrl: kOnDeviceLlmBaseUrl, model: onDevice.id);
+    case AiSource.server || AiSource.off:
+      return (
+        baseUrl: (settings.getString(WeftSettings.llmBaseUrl) ?? '').trim(),
+        model: (settings.getString(WeftSettings.llmModel) ?? '').trim(),
+      );
   }
-  final onDevice = onDeviceLlmModelOf(settings);
-  if (onDevice != null) {
-    return (baseUrl: kOnDeviceLlmBaseUrl, model: onDevice.id);
-  }
-  return (
-    baseUrl: (settings.getString(WeftSettings.llmBaseUrl) ?? '').trim(),
-    model: (settings.getString(WeftSettings.llmModel) ?? '').trim(),
-  );
 }
 
-/// Whether the user picked Sennit AI, in a build that offers it.
+/// Whether chat replies run on Sennit AI, in a build that offers it.
 bool sennitAiSelected(
   SettingsStore settings, {
   bool enabled = SennitAi.enabled,
-}) => enabled && settings.getBool(WeftSettings.sennitAi);
+}) => chatSourceOf(settings, sennitAiEnabled: enabled) == AiSource.sennitAi;
 
 /// Whether the store last confirmed a Sennit AI subscription recently enough
 /// for it to count — the same record and grace the gates go by.
@@ -96,8 +101,9 @@ final visionEndpointProvider = Provider<({String baseUrl, String model})?>((
   );
 });
 
-/// The on-device model the AI features use, or null when they use the
-/// server — none picked, or not one this build can run.
+/// The chat model picked on this device, or null — none picked, or not one
+/// this build can run. Whether the AI features use it is [chatSourceOf]'s
+/// to say.
 OnDeviceLlmSpec? onDeviceLlmModelOf(SettingsStore settings) {
   if (!onDeviceLlmSupported) return null;
   return OnDeviceLlmSpec.byId(

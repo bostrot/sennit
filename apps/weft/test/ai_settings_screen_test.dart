@@ -1,8 +1,9 @@
-/// The AI settings hub, and the "copy from" action on the endpoints screen.
+/// The AI settings hub, and the "copy from" action on the own-server screen.
 ///
 /// Two claims. The first is that every AI setting is reachable from one row on
-/// the settings list, and from nowhere else on it — three rows that each held a
-/// third of the answer is what this replaced. The second is about what "copy"
+/// the settings list, and from nowhere else on it, and that the screen it
+/// opens leads with where the AI runs and then to everything else. The second
+/// is about what "copy"
 /// copies: the address and the key, the *stored* key when nothing has been
 /// typed, and never the model, which is the one field that differs between an
 /// embedding, a speech and a chat endpoint on the same server.
@@ -10,9 +11,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/ai_sources.dart';
 import 'package:weft/app/llm_settings.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/features/settings/ai_advanced_screen.dart';
+import 'package:weft/features/settings/ai_features_screen.dart';
+import 'package:weft/features/settings/ai_privacy_screen.dart';
 import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/auto_reply_screen.dart';
 import 'package:weft/features/settings/endpoints_screen.dart';
@@ -41,7 +46,7 @@ void main() {
       .elementAt(index);
 
   group('AI settings hub', () {
-    testWidgets('settings has one AI row, which leads to all three screens', (
+    testWidgets('settings has one AI row, which leads to every AI screen', (
       tester,
     ) async {
       await pumpWeft(
@@ -49,6 +54,7 @@ void main() {
         const SettingsScreen(),
         size: tall,
         stores: WeftStores.inMemory(),
+        modelInstaller: FakeModelInstaller(),
       );
 
       expect(find.text(en.settingsAiTitle), findsOneWidget);
@@ -59,24 +65,139 @@ void main() {
       await tester.tap(find.text(en.settingsAiTitle));
       await tester.pumpAndSettle();
       expect(find.byType(AiSettingsScreen), findsOneWidget);
+      expect(find.text(en.aiWhereTitle), findsOneWidget);
 
-      final doors = <String, Type>{
-        en.settingsEndpointsTitle: EndpointsScreen,
-        en.settingsAutoReplyTitle: AutoReplyScreen,
+      final doors = <Key, Type>{
+        const ValueKey('ai-set-up-server'): EndpointsScreen,
+        const ValueKey('ai-advanced'): AiAdvancedScreen,
+        const ValueKey('ai-features'): AiFeaturesScreen,
+        const ValueKey('ai-privacy'): AiPrivacyScreen,
       };
       for (final door in doors.entries) {
-        await tester.tap(find.text(door.key));
+        await tester.tap(find.byKey(door.key));
         await tester.pumpAndSettle();
-        expect(find.byType(door.value), findsOneWidget, reason: door.key);
+        expect(find.byType(door.value), findsOneWidget, reason: '${door.key}');
         await tester.pageBack();
         await tester.pumpAndSettle();
       }
 
+      // AI features leads on to the screens that used to sit on the hub.
+      await tester.tap(find.byKey(const ValueKey('ai-features')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(en.settingsAutoReplyTitle));
+      await tester.pumpAndSettle();
+      expect(find.byType(AutoReplyScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       // The models screen polls its installer, so it never settles.
-      await tester.tap(find.text(en.settingsModelsTitle));
+      await tester.tap(find.byKey(const ValueKey('ai-manage-models')));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(ModelsScreen), findsOneWidget);
+    });
+
+    testWidgets('picking a card makes it the main choice', (tester) async {
+      final stores = WeftStores.inMemory();
+      stores.settings
+        ..setString(WeftSettings.llmBaseUrl, 'http://nas.local:11434/v1')
+        ..setString(WeftSettings.llmModel, 'llama3.2')
+        ..setString(WeftSettings.onDeviceLlmModel, 'bonsai-8b-q1');
+      await pumpWeft(
+        tester,
+        const AiSettingsScreen(),
+        size: tall,
+        stores: stores,
+        sennitAi: true,
+        modelInstaller: FakeModelInstaller(),
+      );
+
+      // Read from the settings from before: the device's model was in use.
+      expect(aiMainSourceChosen(stores.settings), isFalse);
+      expect(
+        find.text(
+          en.aiSourceModelStatus(
+            'Bonsai 8B',
+            modelSizeLabel(
+              OnDeviceLlmSpec.byId('bonsai-8b-q1')!.model.totalBytes,
+            ),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(en.aiSourceServerStatus('nas.local')), findsOneWidget);
+
+      await tester.tap(find.text(en.aiSourceServerTitle));
+      await tester.pumpAndSettle();
+      expect(stores.settings.getString(WeftSettings.aiSource), 'server');
+      // Set up already: no detour to the server's fields.
+      expect(find.byType(EndpointsScreen), findsNothing);
+      expect(
+        llmEndpointOf(stores.settings).baseUrl,
+        'http://nas.local:11434/v1',
+      );
+
+      await tester.tap(find.text(en.endpointsLlmProviderSennitAi));
+      await tester.pumpAndSettle();
+      expect(stores.settings.getString(WeftSettings.aiSource), 'sennit_ai');
+      expect(find.text(en.aiSourceNotSubscribed), findsOneWidget);
+    });
+
+    testWidgets('a card with nothing set up opens where it is set up', (
+      tester,
+    ) async {
+      final stores = WeftStores.inMemory();
+      await pumpWeft(
+        tester,
+        const AiSettingsScreen(),
+        size: tall,
+        stores: stores,
+        modelInstaller: FakeModelInstaller(),
+      );
+      expect(find.text(en.aiSourceServerNotSet), findsOneWidget);
+
+      await tester.tap(find.text(en.endpointsLlmProviderOnDevice));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ModelsScreen), findsOneWidget);
+      expect(stores.settings.getString(WeftSettings.aiSource), 'on_device');
+    });
+
+    testWidgets('Advanced sets one feature apart, and back', (tester) async {
+      final stores = WeftStores.inMemory();
+      stores.settings
+        ..setString(WeftSettings.embeddingLocalModel, 'minilm-l6-v2')
+        ..setBool(WeftSettings.embeddingEnabled, value: true);
+      await pumpWeft(
+        tester,
+        const AiAdvancedScreen(),
+        size: tall,
+        stores: stores,
+        modelInstaller: FakeModelInstaller(),
+      );
+      expect(
+        find.text(en.aiAutomatic(en.endpointsLlmProviderOnDevice)),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('ai-search-server')));
+      await tester.pump();
+      expect(stores.settings.getString(WeftSettings.aiSourceSearch), 'server');
+      expect(
+        aiEffectiveSourceOf(stores.settings, AiCapability.search),
+        AiSource.server,
+      );
+
+      // Voice on a server that is switched off says how to fix it.
+      await tester.tap(find.byKey(const ValueKey('ai-voice-server')));
+      await tester.pump();
+      expect(find.text(en.aiNeedsServer), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('ai-search-default')));
+      await tester.pump();
+      expect(stores.settings.getString(WeftSettings.aiSourceSearch), isNull);
     });
   });
 
@@ -118,22 +239,22 @@ void main() {
 
       await copyInto(tester, 'embeddings', en.endpointsLlmTitle);
 
-      // Section order on screen: embeddings, transcription, LLM.
+      // Section order on screen: LLM, embeddings, transcription.
       expect(
-        field(tester, en.settingsBaseUrlField).controller!.text,
+        field(tester, en.settingsBaseUrlField, index: 1).controller!.text,
         'http://nas.local:11434/v1',
       );
       expect(
-        field(tester, en.settingsApiKeyField).controller!.text,
+        field(tester, en.settingsApiKeyField, index: 1).controller!.text,
         'sk-stored',
       );
       expect(
-        field(tester, en.settingsModelField).controller!.text,
+        field(tester, en.settingsModelField, index: 1).controller!.text,
         'nomic-embed-text',
       );
       // Transcription was not the target and is untouched.
       expect(
-        field(tester, en.settingsBaseUrlField, index: 1).controller!.text,
+        field(tester, en.settingsBaseUrlField, index: 2).controller!.text,
         isEmpty,
       );
     });
@@ -143,13 +264,13 @@ void main() {
       stores.llmApiKey = 'sk-stored';
 
       await tester.enterText(
-        find.byWidget(field(tester, en.settingsApiKeyField, index: 2)),
+        find.byWidget(field(tester, en.settingsApiKeyField)),
         'sk-typed',
       );
       await copyInto(tester, 'transcription', en.endpointsLlmTitle);
 
       expect(
-        field(tester, en.settingsApiKeyField, index: 1).controller!.text,
+        field(tester, en.settingsApiKeyField, index: 2).controller!.text,
         'sk-typed',
       );
     });
@@ -160,16 +281,19 @@ void main() {
       await pumpEndpoints(tester);
 
       await tester.enterText(
-        find.byWidget(field(tester, en.settingsApiKeyField)),
+        find.byWidget(field(tester, en.settingsApiKeyField, index: 1)),
         'sk-mine',
       );
       await copyInto(tester, 'embeddings', en.endpointsLlmTitle);
 
       expect(
-        field(tester, en.settingsBaseUrlField).controller!.text,
+        field(tester, en.settingsBaseUrlField, index: 1).controller!.text,
         'http://nas.local:11434/v1',
       );
-      expect(field(tester, en.settingsApiKeyField).controller!.text, 'sk-mine');
+      expect(
+        field(tester, en.settingsApiKeyField, index: 1).controller!.text,
+        'sk-mine',
+      );
     });
 
     testWidgets('an endpoint is never offered as its own source', (
@@ -235,41 +359,25 @@ void main() {
       return stores;
     }
 
-    testWidgets('the endpoints screen keeps the server and points to models', (
-      tester,
-    ) async {
-      await pumpEndpointsWith(tester, (_) {});
-      // No model list and no server-or-device switch here any more.
-      expect(find.byType(OnDeviceModelPanel), findsNothing);
-      expect(find.text('Bonsai 8B'), findsNothing);
-      expect(find.text('http://nas.local:11434/v1'), findsOneWidget);
-      expect(
-        find.text(en.endpointsOnDeviceOff(en.modelsTitle)),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.byKey(const ValueKey('llm-on-device')));
-      await tester.pumpAndSettle();
-      expect(find.byType(ModelsScreen), findsOneWidget);
-      expect(find.byType(OnDeviceModelPanel), findsOneWidget);
-    });
-
-    testWidgets('the endpoints screen says which device model is in use, '
-        'and Save leaves it', (tester) async {
+    testWidgets('the own-server screen is only the server', (tester) async {
       final stores = await pumpEndpointsWith(
         tester,
         (s) => s.setString(WeftSettings.onDeviceLlmModel, 'bonsai-8b-q1'),
       );
-      expect(find.text(en.endpointsOnDeviceInUse('Bonsai 8B')), findsOneWidget);
-      // The server's address is still there to edit, not forgotten.
+      // No model list and no server-or-device switch here any more.
+      expect(find.byType(OnDeviceModelPanel), findsNothing);
+      expect(find.text('Bonsai 8B'), findsNothing);
+      expect(find.text(en.aiSourceServerTitle), findsOneWidget);
       expect(find.text('http://nas.local:11434/v1'), findsOneWidget);
 
+      // Save leaves the device's model, and the choice, as they were.
       await tester.tap(find.text(en.commonSave));
       await tester.pump();
       expect(
         stores.settings.getString(WeftSettings.onDeviceLlmModel),
         'bonsai-8b-q1',
       );
+      expect(aiMainSourceChosen(stores.settings), isFalse);
       expect(llmEndpointOf(stores.settings).baseUrl, kOnDeviceLlmBaseUrl);
     });
 

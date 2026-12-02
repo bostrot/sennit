@@ -17,6 +17,9 @@ import '../../services/ai/on_device/on_device_models.dart'
     show onDeviceLlmSupported;
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/billing/entitlements.dart';
+import 'ai_advanced_screen.dart';
+import 'ai_features_screen.dart';
+import 'ai_privacy_screen.dart';
 import 'ai_screen.dart';
 import 'appearance_sheet.dart';
 import 'auto_reply_screen.dart';
@@ -30,7 +33,6 @@ import 'mcp_screen.dart';
 import 'models_screen.dart';
 import 'notifications_screen.dart';
 import 'person_memory_settings_screen.dart';
-import 'quick_messages_screen.dart';
 import 'reply_reminders_screen.dart';
 import 'security_screen.dart';
 import 'sennit_web_screen.dart';
@@ -108,6 +110,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
   required bool android,
   required bool showSms,
   required bool showSennitWeb,
+  bool showSennitAi = false,
   required void Function(BuildContext context, Widget screen) push,
   required bool Function(ProFeature feature) locked,
   required void Function(BuildContext context) openPro,
@@ -237,27 +240,45 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       Icons.auto_awesome_outlined,
       to(const AiSettingsScreen(), gate: ProFeature.aiReplies),
       [
-        (l10n.settingsEndpointsTitle, l10n.settingsEndpointsSubtitle),
-        (l10n.settingsModelsTitle, l10n.settingsModelsSubtitle),
-        (l10n.settingsAutoReplyTitle, l10n.settingsAutoReplySubtitle),
-        (l10n.quickMessageSheetTitle, l10n.quickMessagesSettingsSubtitle),
-        (l10n.personMemorySettingsTitle, l10n.personMemorySettingsSubtitle),
+        (l10n.aiWhereTitle, l10n.aiWhereSubtitle),
+        if (showSennitAi)
+          (l10n.endpointsLlmProviderSennitAi, l10n.aiSourceSennitAiBody),
+        if (onDeviceLlmSupported)
+          (l10n.endpointsLlmProviderOnDevice, l10n.aiSourceOnDeviceBody),
+        (l10n.aiSourceServerTitle, l10n.aiSourceServerBody),
+        (l10n.aiAdvancedTitle, l10n.aiAdvancedSubtitle),
+        (l10n.aiFeaturesTitle, l10n.aiFeaturesSubtitle),
+        (l10n.aiPrivacyTitle, l10n.aiPrivacySubtitle),
       ],
     ),
     ...under(
-      [...ai, l10n.settingsEndpointsTitle],
+      [...ai, l10n.aiAdvancedTitle],
+      Icons.tune_rounded,
+      to(const AiAdvancedScreen(), gate: ProFeature.aiReplies),
+      [
+        (l10n.aiCapabilityChat, l10n.aiCapabilityChatSubtitle),
+        (l10n.aiCapabilitySearch, l10n.aiCapabilitySearchSubtitle),
+        (l10n.aiCapabilityVoice, l10n.aiCapabilityVoiceSubtitle),
+        (
+          l10n.endpointsTranscriptionLanguageField,
+          l10n.endpointsTranscriptionLanguageHelper,
+        ),
+      ],
+    ),
+    ...under(
+      [...ai, l10n.aiSourceServerTitle],
       Icons.dns_outlined,
       to(const EndpointsScreen(), gate: ProFeature.aiReplies),
       [
+        (l10n.endpointsLlmTitle, l10n.endpointsLlmSubtitle),
+        (l10n.endpointsThinkingTitle, l10n.endpointsThinkingSubtitle),
+        (l10n.endpointsLimitsTitle, l10n.endpointsLimitsSubtitle),
+        (l10n.endpointsEmbeddingsTitle, l10n.endpointsEmbeddingsSubtitle),
         (l10n.endpointsTranscriptionTitle, l10n.endpointsTranscriptionSubtitle),
         (
           l10n.endpointsAutoTranscribeTitle,
           l10n.endpointsAutoTranscribeSubtitle,
         ),
-        (l10n.endpointsEmbeddingsTitle, l10n.endpointsEmbeddingsSubtitle),
-        (l10n.endpointsLlmTitle, l10n.endpointsLlmSubtitle),
-        (l10n.endpointsThinkingTitle, l10n.endpointsThinkingSubtitle),
-        (l10n.endpointsLimitsTitle, l10n.endpointsLimitsSubtitle),
       ],
     ),
     ...under(
@@ -265,6 +286,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       Icons.memory_rounded,
       to(const ModelsScreen(), gate: ProFeature.aiReplies),
       [
+        (l10n.settingsModelsTitle, l10n.aiModelsIndependent),
         if (onDeviceLlmSupported)
           (l10n.modelsUseForAiTitle, l10n.modelsUseForAiSubtitle),
         (l10n.modelsUseForSearchTitle, l10n.modelsUseForSearchSubtitle),
@@ -272,24 +294,41 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       ],
     ),
     ...under(
-      [...ai, l10n.settingsAutoReplyTitle],
+      [...ai, l10n.aiFeaturesTitle],
+      Icons.auto_awesome_outlined,
+      to(const AiFeaturesScreen(), gate: ProFeature.aiReplies),
+      [
+        (
+          l10n.notificationsSmartRepliesTitle,
+          l10n.notificationsSmartRepliesSubtitle,
+        ),
+        (l10n.settingsAutoReplyTitle, l10n.settingsAutoReplySubtitle),
+        (l10n.quickMessageSheetTitle, l10n.quickMessagesSettingsSubtitle),
+        (l10n.personMemorySettingsTitle, l10n.personMemorySettingsSubtitle),
+      ],
+    ),
+    ...under(
+      [...ai, l10n.aiFeaturesTitle, l10n.settingsAutoReplyTitle],
       Icons.reply_all_rounded,
       to(const AutoReplyScreen(), gate: ProFeature.aiReplies),
       [(l10n.autoReplyRulesTitle, l10n.autoReplyRulesSubtitle)],
     ),
     ...under(
-      [...ai, l10n.quickMessageSheetTitle],
-      Icons.bolt_rounded,
-      to(const QuickMessagesScreen(), gate: ProFeature.aiReplies),
-      const [],
-    ),
-    ...under(
-      [...ai, l10n.personMemorySettingsTitle],
+      [...ai, l10n.aiFeaturesTitle, l10n.personMemorySettingsTitle],
       Icons.person_search_outlined,
       to(const PersonMemorySettingsScreen(), gate: ProFeature.aiReplies),
       [
         (l10n.personMemoryAutoTitle, l10n.personMemoryAutoSubtitle),
         (l10n.personMemoryEncryptedTitle, l10n.personMemoryEncryptedSubtitle),
+      ],
+    ),
+    ...under(
+      [...ai, l10n.aiPrivacyTitle],
+      Icons.shield_outlined,
+      to(const AiPrivacyScreen(), gate: ProFeature.aiReplies),
+      [
+        (l10n.aiPrivacyWhereTitle, l10n.aiPrivacySubtitle),
+        (l10n.aiPrivacyEncryptedTitle, null),
       ],
     ),
     ...under(

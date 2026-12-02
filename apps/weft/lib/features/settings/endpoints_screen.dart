@@ -9,18 +9,13 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
 
 import '../../app/a11y.dart';
-import '../../app/billing_providers.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../services/ai/llm_budget.dart';
 import '../../services/ai/llm_limits.dart';
 import '../../services/ai/llm_request.dart' show isHostedLlm;
-import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/ai/smart_replies.dart' show probeLlm;
-import '../../services/transcription/transcription_languages.dart';
-import 'models_screen.dart';
-import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
 import 'settings_section.dart';
 
 /// The three endpoints this screen configures, as "copy from" names them.
@@ -35,12 +30,15 @@ enum _Endpoint {
   final String testKey;
 }
 
-/// Configuration for the user's own transcription and embedding endpoints.
+/// "My own server": the user's OpenAI-compatible server for chat replies,
+/// search and voice messages.
 ///
-/// Both are off by default and gated behind an explicit warning: enabling them
-/// sends decrypted message content to whatever endpoint is configured, which
-/// undoes E2EE for that content. The warning states this plainly rather than
-/// hiding it in a tooltip.
+/// Used where the AI screen's main choice, or a feature set apart under
+/// Advanced, says so; which one runs where is not decided here. Search and
+/// transcription are off by default and gated behind an explicit warning:
+/// enabling them sends decrypted message content to whatever endpoint is
+/// configured, which undoes E2EE for that content. The warning states this
+/// plainly rather than hiding it in a tooltip.
 class EndpointsScreen extends ConsumerStatefulWidget {
   const EndpointsScreen({super.key});
 
@@ -75,17 +73,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     text: _settings.getString(WeftSettings.transcriptionModel) ?? 'whisper-1',
   );
   final _sttKey = TextEditingController();
-
-  /// Empty for "detect it": the dropdown needs a non-null value to select.
-  late String _sttLanguage =
-      _settings.getString(WeftSettings.transcriptionLanguage) ?? '';
-
-  /// Whether Sennit AI writes the answers instead of the server below (or a
-  /// model on this device, which the local models screen picks).
-  late bool _sennitAi = sennitAiSelected(
-    _settings,
-    enabled: ref.read(sennitAiEnabledProvider),
-  );
 
   late final _llmUrl = TextEditingController(
     text: _settings.getString(WeftSettings.llmBaseUrl) ?? '',
@@ -456,11 +443,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     _settings.setBool(WeftSettings.transcriptionAutoRun, value: _sttAuto);
     _settings.setString(WeftSettings.transcriptionBaseUrl, _sttUrl.text.trim());
     _settings.setString(WeftSettings.transcriptionModel, _sttModel.text.trim());
-    if (_sttLanguage.isEmpty) {
-      _settings.remove(WeftSettings.transcriptionLanguage);
-    } else {
-      _settings.setString(WeftSettings.transcriptionLanguage, _sttLanguage);
-    }
     _settings.setString(WeftSettings.llmBaseUrl, _llmUrl.text.trim());
     _settings.setString(WeftSettings.llmModel, _llmModel.text.trim());
     _settings.setString(
@@ -472,13 +454,8 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       return n != null && n > 0 ? n : null;
     }
 
-    // The server's settings stay as they are while Sennit AI or the
-    // device's model is in use, so switching back finds them where they
-    // were. The model on the device, if any, is picked on the local models
-    // screen and saved there.
-    if (ref.read(sennitAiEnabledProvider)) {
-      _settings.setBool(WeftSettings.sennitAi, value: _sennitAi);
-    }
+    // The server's settings are kept whatever the AI screen says runs where,
+    // so switching back to the server finds them where they were.
     if (_llmUrl.text.trim().isNotEmpty && _llmModel.text.trim().isNotEmpty) {
       storeLlmModelSettings(
         _settings,
@@ -533,18 +510,11 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     Navigator.of(context).pop();
   }
 
-  void _openModels() => Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const ModelsScreen()));
-
   @override
   Widget build(BuildContext context) {
-    // The local models screen saves as it goes: coming back from it, the
-    // model in use may have changed under this one.
-    ref.watch(settingsRevisionProvider);
     return Scaffold(
       appBar: WeftAppBar(
-        title: Text(context.l10n.endpointsTitle),
+        title: Text(context.l10n.aiSourceServerTitle),
         actions: [
           TextButton(onPressed: _save, child: Text(context.l10n.commonSave)),
           const SizedBox(width: WeftSpace.sm),
@@ -554,18 +524,39 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
-            PrivacyNotice(message: context.l10n.endpointsNotice),
-            const SizedBox(height: WeftSpace.lg),
-            Card(
-              margin: EdgeInsets.zero,
-              child: ListTile(
-                leading: const Icon(Icons.download_for_offline_outlined),
-                title: Text(context.l10n.modelsTitle),
-                subtitle: Text(context.l10n.endpointsLocalModelsSubtitle),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: _openModels,
+            Text(
+              context.l10n.aiServerIntro,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: WeftSpace.md),
+            PrivacyNotice(message: context.l10n.endpointsNotice),
+            const SizedBox(height: WeftSpace.xl),
+
+            SettingsSectionHeader(
+              title: context.l10n.endpointsLlmTitle,
+              subtitle: context.l10n.endpointsLlmSubtitle,
+            ),
+            _field(
+              _llmUrl,
+              context.l10n.settingsBaseUrlField,
+              hint: 'http://localhost:11434/v1',
+            ),
+            _field(
+              _llmModel,
+              context.l10n.settingsModelField,
+              hint: 'llama3.2',
+            ),
+            _field(
+              _llmKey,
+              context.l10n.settingsApiKeyField,
+              secret: true,
+              hint: context.l10n.settingsKeepCurrentKeyHint,
+            ),
+            _copyRow(_Endpoint.llm),
+            _testRow(_Endpoint.llm.testKey, _probeLlmEndpoint),
+            ..._limitsSection(),
             const SizedBox(height: WeftSpace.xl),
 
             SettingsSectionHeader(
@@ -649,98 +640,8 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
                 contentPadding: EdgeInsets.zero,
               ),
             ],
-            // Outside the switch: an on-device model reads the same setting,
-            // and it is the only transcription a user without an endpoint has.
-            _languageField(),
-            const SizedBox(height: WeftSpace.xl),
-
-            SettingsSectionHeader(
-              title: context.l10n.endpointsLlmTitle,
-              subtitle: context.l10n.endpointsLlmSubtitle,
-            ),
-            if (ref.watch(sennitAiEnabledProvider)) ...[
-              _providerPicker(),
-              const SizedBox(height: WeftSpace.md),
-            ],
-            if (_sennitAi)
-              const _SennitAiPanel()
-            else ...[
-              if (onDeviceLlmSupported) ...[
-                _onDeviceTile(),
-                const SizedBox(height: WeftSpace.md),
-              ],
-              _field(
-                _llmUrl,
-                context.l10n.settingsBaseUrlField,
-                hint: 'http://localhost:11434/v1',
-              ),
-              _field(
-                _llmModel,
-                context.l10n.settingsModelField,
-                hint: 'llama3.2',
-              ),
-              _field(
-                _llmKey,
-                context.l10n.settingsApiKeyField,
-                secret: true,
-                hint: context.l10n.settingsKeepCurrentKeyHint,
-              ),
-              _copyRow(_Endpoint.llm),
-              _testRow(_Endpoint.llm.testKey, _probeLlmEndpoint),
-              ..._limitsSection(),
-            ],
           ],
         ),
-      ),
-    );
-  }
-
-  /// Your own server, or Sennit AI: where every AI feature's answers are
-  /// written. Shown only while this build offers Sennit AI.
-  Widget _providerPicker() {
-    final l10n = context.l10n;
-    return Semantics(
-      label: l10n.endpointsLlmProvider,
-      container: true,
-      child: SegmentedButton<bool>(
-        key: const ValueKey('llm-provider'),
-        segments: [
-          ButtonSegment(
-            value: false,
-            icon: const Icon(Icons.dns_outlined),
-            label: Text(l10n.endpointsLlmProviderServer),
-          ),
-          ButtonSegment(
-            value: true,
-            icon: const Icon(Icons.cloud_outlined),
-            label: Text(l10n.endpointsLlmProviderSennitAi),
-          ),
-        ],
-        selected: {_sennitAi},
-        onSelectionChanged: (choice) =>
-            setState(() => _sennitAi = choice.first),
-      ),
-    );
-  }
-
-  /// Whether a model on this device writes the answers instead of the server
-  /// below, and the way to the local models screen, where it is picked.
-  Widget _onDeviceTile() {
-    final l10n = context.l10n;
-    final inUse = onDeviceLlmModelOf(_settings);
-    return Card(
-      key: const ValueKey('llm-on-device'),
-      margin: EdgeInsets.zero,
-      child: ListTile(
-        leading: const Icon(Icons.smartphone_rounded),
-        title: Text(l10n.endpointsLlmProviderOnDevice),
-        subtitle: Text(
-          inUse == null
-              ? l10n.endpointsOnDeviceOff(l10n.modelsTitle)
-              : l10n.endpointsOnDeviceInUse(inUse.model.displayName),
-        ),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: _openModels,
       ),
     );
   }
@@ -860,42 +761,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     ];
   }
 
-  /// The spoken language sent with every voice message.
-  ///
-  /// Whisper detects it, so "detect" is the default; Cohere Transcribe cannot,
-  /// and an endpoint serving it reads no language as English — German speech
-  /// then comes back as an English rendering of what was said.
-  Widget _languageField() {
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.only(top: WeftSpace.md),
-      child: DropdownButtonFormField<String>(
-        key: const ValueKey('transcription-language'),
-        initialValue: _sttLanguage,
-        isExpanded: true,
-        decoration: InputDecoration(
-          labelText: l10n.endpointsTranscriptionLanguageField,
-          helperText: l10n.endpointsTranscriptionLanguageHelper,
-          helperMaxLines: 4,
-        ),
-        items: [
-          DropdownMenuItem(
-            value: '',
-            child: Text(l10n.endpointsTranscriptionLanguageDetect),
-          ),
-          // A stored code from before this list grew, or typed into the
-          // settings database by hand, stays selectable rather than throwing.
-          if (_sttLanguage.isNotEmpty &&
-              !kTranscriptionLanguages.containsKey(_sttLanguage))
-            DropdownMenuItem(value: _sttLanguage, child: Text(_sttLanguage)),
-          for (final entry in kTranscriptionLanguages.entries)
-            DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-        ],
-        onChanged: (value) => setState(() => _sttLanguage = value ?? ''),
-      ),
-    );
-  }
-
   Widget _field(
     TextEditingController controller,
     String label, {
@@ -914,36 +779,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         keyboardType: number ? TextInputType.number : TextInputType.url,
         decoration: InputDecoration(labelText: label, hintText: hint),
       ),
-    );
-  }
-}
-
-/// Sennit AI as a provider: where it runs, and whether it is paid for.
-class _SennitAiPanel extends ConsumerWidget {
-  const _SennitAiPanel();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final subscribed = ref.watch(proControllerProvider).subscribed();
-    return Column(
-      key: const ValueKey('sennit-ai-panel'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(l10n.sennitAiProviderBody, style: context.text.bodyMedium),
-        const SizedBox(height: WeftSpace.md),
-        if (subscribed) ...[
-          Text(l10n.sennitAiProviderActive, style: context.text.titleSmall),
-          const SennitAiUsageLine(),
-        ] else ...[
-          Text(l10n.sennitAiProviderInactive, style: context.text.bodySmall),
-          const SizedBox(height: WeftSpace.sm),
-          FilledButton(
-            onPressed: () => pushProScreen(context),
-            child: Text(l10n.sennitAiSubscribe),
-          ),
-        ],
-      ],
     );
   }
 }
