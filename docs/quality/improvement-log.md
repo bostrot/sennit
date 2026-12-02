@@ -29,7 +29,7 @@ and what was noticed but not done.
 
 - 2026-12-01 · Accessibility · A profile picture's spoken label ("on Signal", "merged across 2 networks: …", "online") follows the app's language on profiles, call screens, search and pickers · https://github.com/bostrot/sennit/pull/128
 
-- 2026-12-02 · Localization · The merged-chats screen's picker titles, its four confirmation toasts and every "{name} on {network}" (rows, toasts and screen-reader labels) follow the app's language · PR_LINK
+- 2026-12-02 · Localization · The merged-chats screen's picker titles, its four confirmation toasts and every "{name} on {network}" (rows, toasts and screen-reader labels) follow the app's language · https://github.com/bostrot/sennit/pull/147
 
 ## Lessons from reviews
 
