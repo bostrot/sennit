@@ -9711,9 +9711,9 @@
   "@proBuyDirect": {
     "description": "Button in a build downloaded from the release page: opens the checkout web page in the browser. Keep under ~28 chars."
   },
-  "proLicenseNote": "One payment, no subscription. Your licence key arrives by email and works on up to five of your devices.",
+  "proLicenseNote": "One payment, no subscription. Your licence key arrives by email and works on up to five of your devices at a time. A device unused for 180 days frees its place on its own.",
   "@proLicenseNote": {
-    "description": "Small print under the buy button: what happens after paying on the web. A key covers up to five devices."
+    "description": "Small print under the buy button: what happens after paying on the web. A key covers up to five devices at a time; one unseen for 180 days is freed automatically."
   },
   "proLicenseLabel": "Licence key",
   "@proLicenseLabel": {

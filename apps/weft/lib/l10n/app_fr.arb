@@ -1637,7 +1637,7 @@
   "proPending": "En attente de la confirmation de ton achat par la boutique…",
   "proFailed": "L’achat n’a pas abouti : {error}",
   "proBuyDirect": "Acheter Sennit Pro",
-  "proLicenseNote": "Un seul paiement, sans abonnement. Ta clé de licence arrive par e-mail et fonctionne sur jusqu’à cinq de tes appareils.",
+  "proLicenseNote": "Un seul paiement, sans abonnement. Ta clé de licence arrive par e-mail et fonctionne sur jusqu’à cinq de tes appareils à la fois. Un appareil inutilisé pendant 180 jours libère sa place tout seul.",
   "proLicenseLabel": "Clé de licence",
   "proLicenseActivate": "Activer",
   "proLicenseInvalid": "Cette clé n’est pas une licence Sennit Pro valide. Compare-la avec l’e-mail.",

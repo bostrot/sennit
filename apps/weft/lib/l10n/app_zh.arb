@@ -1638,7 +1638,7 @@
   "proPending": "正在等待应用商店确认你的购买…",
   "proFailed": "购买未完成：{error}",
   "proBuyDirect": "购买 Sennit Pro",
-  "proLicenseNote": "一次付款，无需订阅。许可证密钥会通过电子邮件发送，最多可在你的五台设备上使用。",
+  "proLicenseNote": "一次付款，无需订阅。许可证密钥会通过电子邮件发送，最多可同时在你的五台设备上使用。180 天未使用的设备会自动释放名额。",
   "proLicenseLabel": "许可证密钥",
   "proLicenseActivate": "激活",
   "proLicenseInvalid": "该密钥不是有效的 Sennit Pro 许可证。请对照邮件检查。",
