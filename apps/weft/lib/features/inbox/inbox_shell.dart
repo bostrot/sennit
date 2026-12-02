@@ -9,12 +9,14 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/draft_providers.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
+import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/device_contacts.dart';
 import '../../services/schedule/scheduled_actions.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/shortcuts.dart';
 import '../bridges/bridges_screen.dart';
+import '../calendar/calendar_screen.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
 import '../contact/block_flow.dart';
@@ -925,6 +927,12 @@ class _InboxHeader extends ConsumerWidget {
                           builder: (_) => const TodoScreen(),
                         ),
                       );
+                    case 'calendar':
+                      navigator.push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const CalendarScreen(),
+                        ),
+                      );
                     case 'merge':
                       navigator.push(
                         MaterialPageRoute<void>(
@@ -979,6 +987,13 @@ class _InboxHeader extends ConsumerWidget {
                     value: 'todo',
                     child: Text(context.l10n.todoTitle),
                   ),
+                  // Phones only: desktop and the web have no device calendar
+                  // to show (docs/architecture/calendar.md).
+                  if (nativeCalendarPlatform)
+                    PopupMenuItem(
+                      value: 'calendar',
+                      child: Text(context.l10n.calendarTitle),
+                    ),
                   PopupMenuItem(
                     value: 'merge',
                     child: Text(context.l10n.commonMergedChats),
