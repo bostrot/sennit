@@ -262,9 +262,10 @@ yourself, that is what the licence is for.
 ## How Sennit is built
 
 I use AI coding tools heavily: a lot of Sennit's code is written by agents.
-But it isn't "prompt and ship". I decide the architecture, review every
-change and test it on real devices, and nothing gets merged unless CI is
-green. What ships is my decision, and so are the bugs: if something breaks,
+But it isn't "prompt and ship". I decide the architecture and what gets
+built, agents review each other's changes, CI has to be green, and I test
+releases on real devices before they go out. What ships is my decision,
+and so are the bugs: if something breaks,
 [open an issue](https://github.com/bostrot/sennit/issues) and it's on me to
 fix it.
 
