@@ -259,6 +259,15 @@ included while it is active. It is not on sale yet.
 Buying Pro is what pays for the project. If you would rather build it
 yourself, that is what the licence is for.
 
+## How Sennit is built
+
+I use AI coding tools heavily: a lot of Sennit's code is written by agents.
+But it isn't "prompt and ship". I decide the architecture, review every
+change and test it on real devices, and nothing gets merged unless CI is
+green. What ships is my decision, and so are the bugs: if something breaks,
+[open an issue](https://github.com/bostrot/sennit/issues) and it's on me to
+fix it.
+
 ## Contributing
 
 Issues and pull requests are welcome — see
