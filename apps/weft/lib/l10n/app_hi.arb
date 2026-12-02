@@ -583,6 +583,8 @@
   "appearanceRailMultiSelectSubtitle": "बंद: पट्टी में एक बार में एक नेटवर्क।",
   "appearanceHideDeletedTitle": "हटाए गए मैसेज छिपाएँ",
   "appearanceHideDeletedSubtitle": "चैट में “मैसेज हटाया गया” नहीं दिखेगा।",
+  "appearanceEmojiBubbleTitle": "बड़े इमोजी के पीछे बबल",
+  "appearanceEmojiBubbleSubtitle": "बंद: सिर्फ़ इमोजी वाले मैसेज बिना बबल के।",
   "appearanceTextSize": "टेक्स्ट का आकार",
   "appearanceMessageTextSize": "संदेश का टेक्स्ट",
   "appearanceTextSizePercent": "{percent}%",

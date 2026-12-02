@@ -583,6 +583,8 @@
   "appearanceRailMultiSelectSubtitle": "Désactivé : la barre n’affiche qu’un réseau à la fois.",
   "appearanceHideDeletedTitle": "Masquer les messages supprimés",
   "appearanceHideDeletedSubtitle": "Plus de lignes « Message supprimé ».",
+  "appearanceEmojiBubbleTitle": "Bulle derrière les gros emojis",
+  "appearanceEmojiBubbleSubtitle": "Non : messages d’emojis seuls sans bulle.",
   "appearanceTextSize": "Taille du texte",
   "appearanceMessageTextSize": "Texte des messages",
   "appearanceTextSizePercent": "{percent} %",

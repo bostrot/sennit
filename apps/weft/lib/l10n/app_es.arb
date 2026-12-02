@@ -583,6 +583,8 @@
   "appearanceRailMultiSelectSubtitle": "Desactivado: la barra muestra una red cada vez.",
   "appearanceHideDeletedTitle": "Ocultar mensajes eliminados",
   "appearanceHideDeletedSubtitle": "Sin filas de «Mensaje eliminado» en chats.",
+  "appearanceEmojiBubbleTitle": "Burbuja tras emojis grandes",
+  "appearanceEmojiBubbleSubtitle": "No: los mensajes solo con emojis sin burbuja.",
   "appearanceTextSize": "Tamaño del texto",
   "appearanceMessageTextSize": "Texto de mensajes",
   "appearanceTextSizePercent": "{percent} %",
