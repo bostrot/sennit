@@ -528,6 +528,10 @@ class WeftNotificationService {
   /// delivery path.
   void Function(NotificationActivation activation)? onAction;
 
+  /// Awaited before a push is decided on; the background sync gate's catch-up
+  /// sync, so a paused sync loop still brings the event's room key first.
+  Future<void> Function()? beforePush;
+
   /// Asks for AI answer suggestions for a message just posted, given the
   /// conversation's recent messages (oldest first, the new message last).
   /// Unset, or returning an empty list, means the notification stays as it is.
@@ -645,6 +649,7 @@ class WeftNotificationService {
       if (roomId != null) await dismissRoom(roomId);
       return;
     }
+    await beforePush?.call();
     await _pipeline.handlePush(data);
   }
 
