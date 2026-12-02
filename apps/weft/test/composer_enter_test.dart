@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:weft/app/localisation.dart';
 import 'package:weft/app/shortcuts.dart';
 
 /// What the Return key does.
@@ -83,6 +84,67 @@ void main() {
         intentFor(keys, key: LogicalKeyboardKey.enter, meta: true),
         isA<SendComposerIntent>(),
       );
+    });
+  });
+
+  group('a caption field', () {
+    test('follows the setting, and the chord sends either way', () {
+      for (final on in [true, false]) {
+        final keys = captionShortcutsFor(sendOnEnter: on);
+        expect(
+          intentFor(keys, key: LogicalKeyboardKey.enter),
+          on ? isA<SendComposerIntent>() : isA<InsertComposerNewlineIntent>(),
+        );
+        expect(
+          intentFor(keys, key: LogicalKeyboardKey.enter, shift: true),
+          isA<InsertComposerNewlineIntent>(),
+        );
+        expect(
+          intentFor(keys, key: LogicalKeyboardKey.enter, control: true),
+          isA<SendComposerIntent>(),
+        );
+        expect(
+          intentFor(keys, key: LogicalKeyboardKey.enter, meta: true),
+          isA<SendComposerIntent>(),
+        );
+      }
+    });
+
+    test('leaves ↑ and paste to the field', () {
+      final keys = captionShortcutsFor(sendOnEnter: true);
+      expect(intentFor(keys, key: LogicalKeyboardKey.arrowUp), isNull);
+      expect(
+        intentFor(keys, key: LogicalKeyboardKey.keyV, control: true),
+        isNull,
+      );
+    });
+  });
+
+  group('the shortcuts sheet', () {
+    final l10n = lookupAppL10n(const Locale('en'));
+    List<(LogicalKeyboardKey, bool, bool)> send({
+      required bool on,
+      required bool meta,
+    }) => [
+      for (final a
+          in weftKeyBindings(l10n, sendOnEnter: on, useMetaKey: meta)
+              .firstWhere((b) => b.description == l10n.shortcutSend)
+              .activators
+              .cast<SingleActivator>())
+        (a.trigger, a.control, a.meta),
+    ];
+    const enter = LogicalKeyboardKey.enter;
+
+    test('lists the chord when Return breaks the line', () {
+      expect(send(on: false, meta: false), [(enter, true, false)]);
+      expect(send(on: false, meta: true), [(enter, false, true)]);
+    });
+
+    test('lists Return and the chord when Return sends', () {
+      expect(send(on: true, meta: false), [
+        (enter, false, false),
+        (enter, true, false),
+      ]);
     });
   });
 

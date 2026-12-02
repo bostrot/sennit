@@ -69,6 +69,24 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    // A tablet is often typed on with a keyboard case, and the composer's
+    // Return and Ctrl/⌘+Return work there, so the sheet saying so is offered;
+    // a phone's would list keys almost nobody has.
+    testWidgets('offers the shortcuts on a tablet and not on a phone', (
+      tester,
+    ) async {
+      await pump(tester);
+      expect(find.text(en.settingsShortcutsTitle), findsNothing);
+
+      await pumpWeft(
+        tester,
+        const SettingsScreen(),
+        size: const Size(900, 2400),
+        stores: WeftStores.inMemory(),
+      );
+      expect(find.text(en.settingsShortcutsTitle), findsOneWidget);
+    });
+
     testWidgets('finds a row on a deeper screen and opens it', (tester) async {
       await pump(tester);
       expect(find.text(en.notificationsQuietHoursTitle), findsNothing);

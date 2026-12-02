@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -949,6 +950,65 @@ void main() {
       );
       expect(repository.lastCallTo('send')?.body, 'first');
     });
+
+    // A tablet with a keyboard case sends the same key events a desktop does,
+    // so the setting has to mean the same there: Ctrl+Return on Android, ⌘ on
+    // an iPad.
+    testWidgets(
+      'a tablet keyboard breaks the line and sends with the chord',
+      (tester) async {
+        stores.settings.setBool(WeftSettings.sendOnEnter, value: false);
+        await pumpChat(tester);
+        await focusComposer(tester);
+        await tester.enterText(find.byType(TextField), 'first');
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(composer(tester).text, 'first\n');
+        expect(repository.lastCallTo('send'), isNull);
+
+        final apple = defaultTargetPlatform == TargetPlatform.iOS;
+        await pressActivator(
+          tester,
+          SingleActivator(
+            LogicalKeyboardKey.enter,
+            meta: apple,
+            control: !apple,
+          ),
+        );
+        expect(repository.lastCallTo('send')?.body, 'first');
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+
+    testWidgets(
+      'a tablet keyboard sends on Return and breaks on Shift+Return',
+      (tester) async {
+        await pumpChat(tester);
+        await focusComposer(tester);
+        await tester.enterText(find.byType(TextField), 'first');
+        await tester.pump();
+
+        await pressActivator(
+          tester,
+          const SingleActivator(LogicalKeyboardKey.enter, shift: true),
+        );
+        expect(composer(tester).text, 'first\n');
+        expect(repository.lastCallTo('send'), isNull);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(repository.lastCallTo('send')?.body, 'first');
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
 
     test('networks that cannot edit say so', () {
       expect(ChatNetwork.sms.supportsEdits, isFalse);

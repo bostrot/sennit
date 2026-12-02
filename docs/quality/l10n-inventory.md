@@ -23,7 +23,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | --- | ---: | --- | --- |
 | `apps/weft/android/app/src/main/AndroidManifest.xml` | 122 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/app/menus.dart` | 122 | `'Sennit'` | macOS replaces this with the app's own name. |
-| `apps/weft/lib/app/shortcuts.dart` | 683 | `'${value.text}\n'` | the user's own draft with a line break added. |
+| `apps/weft/lib/app/shortcuts.dart` | 696 | `'${value.text}\n'` | the user's own draft with a line break added. |
 | `apps/weft/lib/data/demo_repository.dart` | 1049 | `'Anna Maven'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/data/demo_repository.dart` | 1078 | `'Konrad Majewski'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/data/demo_repository.dart` | 1097 | `'Sofia Martinez'` | demo fixture, never shipped to a real inbox. |
