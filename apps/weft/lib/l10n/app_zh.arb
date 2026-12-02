@@ -2355,5 +2355,7 @@
   "groupCalendarTitle": "群组日历",
   "groupCalendarNone": "未关联",
   "groupCalendarExplain": "此日历中的下一个日程会显示在聊天顶部，你在这里接受的邀请也会保存到其中。",
-  "groupCalendarNext": "下一项：{title} · {when}"
+  "groupCalendarNext": "下一项：{title} · {when}",
+  "replyRemindersAskAiTitle": "仅在 AI 认为需要回复时提醒",
+  "replyRemindersAskAiSubtitle": "提醒前，你的 AI 模型会读取最近几条消息，跳过“好的 👍”“谢谢”或道别之类的话。无法判断时，仍会照常提醒。只有开启“从加密聊天中学习”时，才会发送加密聊天。"
 }

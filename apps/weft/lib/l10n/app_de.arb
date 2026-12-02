@@ -2354,5 +2354,7 @@
   "groupCalendarTitle": "Gruppenkalender",
   "groupCalendarNone": "Nicht verknüpft",
   "groupCalendarExplain": "Der nächste Termin aus diesem Kalender erscheint oben im Chat, und Einladungen, die du hier annimmst, werden darin gespeichert.",
-  "groupCalendarNext": "Als Nächstes: {title} · {when}"
+  "groupCalendarNext": "Als Nächstes: {title} · {when}",
+  "replyRemindersAskAiTitle": "Nur erinnern, wenn die KI eine Antwort für nötig hält",
+  "replyRemindersAskAiSubtitle": "Vor einer Erinnerung liest dein KI-Modell die letzten Nachrichten und lässt „ok 👍“, „danke“ oder ein Tschüss aus. Ist es sich nicht sicher, wirst du trotzdem erinnert. Verschlüsselte Chats werden nur gesendet, wenn „Aus verschlüsselten Chats lernen“ an ist."
 }

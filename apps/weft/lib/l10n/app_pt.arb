@@ -2355,5 +2355,7 @@
   "groupCalendarTitle": "Agenda do grupo",
   "groupCalendarNone": "Não vinculado",
   "groupCalendarExplain": "O próximo evento desta agenda aparece no topo da conversa, e os convites que você aceita aqui são salvos nela.",
-  "groupCalendarNext": "Próximo: {title} · {when}"
+  "groupCalendarNext": "Próximo: {title} · {when}",
+  "replyRemindersAskAiTitle": "Lembrar só quando a IA achar que precisa de resposta",
+  "replyRemindersAskAiSubtitle": "Antes de um lembrete, o seu modelo de IA lê as últimas mensagens e ignora coisas como “ok 👍”, “obrigado” ou uma despedida. Se não tiver certeza, você é lembrado mesmo assim. Chats criptografados só são enviados se “Aprender com chats criptografados” estiver ativado."
 }

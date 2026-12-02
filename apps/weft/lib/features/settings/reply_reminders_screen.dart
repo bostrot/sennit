@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 
+import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
@@ -28,6 +29,7 @@ class ReplyRemindersScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(replyReminderSettingsProvider);
     final notifier = ref.read(replyReminderSettingsProvider.notifier);
+    final aiAvailable = ref.watch(autoReplyEndpointProvider) != null;
     void update(ReplyReminderSettings Function(ReplyReminderSettings) change) =>
         notifier.edit(change);
 
@@ -60,6 +62,16 @@ class ReplyRemindersScreen extends ConsumerWidget {
               contentPadding: EdgeInsets.zero,
             ),
             if (settings.enabled) ...[
+              // Only with a model to ask: without one the switch would do
+              // nothing, and every reminder comes as before.
+              if (aiAvailable)
+                SwitchListTile(
+                  title: Text(context.l10n.replyRemindersAskAiTitle),
+                  subtitle: Text(context.l10n.replyRemindersAskAiSubtitle),
+                  value: settings.askAi,
+                  onChanged: (v) => update((s) => s.copyWith(askAi: v)),
+                  contentPadding: EdgeInsets.zero,
+                ),
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
                 title: context.l10n.replyRemindersIntervalTitle,

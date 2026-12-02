@@ -36,6 +36,11 @@ enum LlmTask {
 
   /// The endpoints screen's test button.
   probe,
+
+  /// Whether a message waiting for an answer needs one, asked in the
+  /// background before a reply reminder — which comes anyway when this does
+  /// not answer in time.
+  replyCheck,
 }
 
 /// Hosts of the hosted model APIs people point Sennit at.
@@ -106,6 +111,9 @@ Duration llmResponseTimeout(String baseUrl, LlmTask task) {
     // ten minutes of it.
     LlmTask.eventTitle =>
       hosted ? const Duration(seconds: 8) : const Duration(minutes: 2),
+    // Nobody waits on it, but a reminder does: past this it is sent unasked.
+    LlmTask.replyCheck =>
+      hosted ? const Duration(seconds: 15) : const Duration(minutes: 2),
     // The first request after a model is chosen is also the one that loads it.
     LlmTask.probe =>
       hosted ? const Duration(seconds: 12) : const Duration(minutes: 3),

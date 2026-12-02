@@ -2354,5 +2354,7 @@
   "groupCalendarTitle": "Calendrier du groupe",
   "groupCalendarNone": "Non associé",
   "groupCalendarExplain": "Le prochain événement de ce calendrier s’affiche en haut de la discussion, et les invitations acceptées ici y sont enregistrées.",
-  "groupCalendarNext": "Prochain : {title} · {when}"
+  "groupCalendarNext": "Prochain : {title} · {when}",
+  "replyRemindersAskAiTitle": "Rappeler seulement si l’IA juge qu’une réponse est attendue",
+  "replyRemindersAskAiSubtitle": "Avant un rappel, votre modèle d’IA lit les derniers messages et ignore les « ok 👍 », « merci » ou au revoir. S’il ne peut pas trancher, le rappel arrive quand même. Les discussions chiffrées ne sont envoyées que si « Apprendre des discussions chiffrées » est activé."
 }
