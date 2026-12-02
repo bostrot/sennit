@@ -3516,6 +3516,58 @@
   "@appearanceHideDeletedSubtitle": {
     "description": "One-line subtitle under the hide-deleted-messages toggle. The quoted text is the placeholder shown where a deleted message was; use the same words as chatMessageDeleted. Keep under ~46 chars."
   },
+  "appearanceAppIcon": "App icon",
+  "@appearanceAppIcon": {
+    "description": "Heading of the app icon picker in the appearance sheet: choose which icon Sennit shows on the home screen or in the Dock. Keep under ~24 chars.",
+    "maxLength": 32
+  },
+  "appIconDefault": "Default",
+  "@appIconDefault": {
+    "description": "Name of the standard app icon in the app icon picker (tooltip and screen reader). Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "appIconDark": "Dark",
+  "@appIconDark": {
+    "description": "Name of the app icon variant on a near-black background (tooltip and screen reader). Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "appIconLight": "Light",
+  "@appIconLight": {
+    "description": "Name of the app icon variant on a white background with coloured strands (tooltip and screen reader). Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "appIconMono": "Monochrome",
+  "@appIconMono": {
+    "description": "Name of the black-and-white app icon variant (tooltip and screen reader). Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "appIconSunset": "Sunset",
+  "@appIconSunset": {
+    "description": "Name of the coral-to-orange app icon variant, after the colours of a sunset (tooltip and screen reader). Keep under ~20 chars.",
+    "maxLength": 24
+  },
+  "appIconForest": "Forest",
+  "@appIconForest": {
+    "description": "Name of the green app icon variant, after the colours of a forest (tooltip and screen reader). Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "appIconGrape": "Grape",
+  "@appIconGrape": {
+    "description": "Name of the purple-to-pink app icon variant, after the colour of grapes (tooltip and screen reader). Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "appearanceAppIconHintAndroid": "Your launcher may take a moment to show the new icon.",
+  "@appearanceAppIconHintAndroid": {
+    "description": "Hint under the app icon picker on Android: home-screen launchers apply a changed app icon with a short delay. Keep under ~70 chars."
+  },
+  "appearanceAppIconHintMacos": "Changes the Dock icon while Sennit is open.",
+  "@appearanceAppIconHintMacos": {
+    "description": "Hint under the app icon picker on macOS: only the Dock icon changes, and only while the app is running. 'Dock' is the macOS Dock; keep it as Apple names it in the language. Keep under ~60 chars."
+  },
+  "appearanceAppIconFailed": "Couldn’t change the app icon.",
+  "@appearanceAppIconFailed": {
+    "description": "Snackbar when the system refused to change the app icon. Keep under ~50 chars."
+  },
   "appearanceEmojiBubbleTitle": "Bubble behind big emoji",
   "@appearanceEmojiBubbleTitle": {
     "description": "Toggle in the appearance sheet: whether messages made of only a few emoji, which are drawn enlarged, keep the chat bubble behind them. Keep under ~40 chars.",

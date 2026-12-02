@@ -54,6 +54,10 @@ class MainFlutterWindow: NSWindow {
     registerPrivacyChannel(
       with: flutterViewController.registrar(forPlugin: "WeftPrivacy"))
 
+    // The app icon picker: the Dock icon, put back on every launch.
+    registerAppIconChannel(
+      with: flutterViewController.registrar(forPlugin: "WeftAppIcon"))
+
     configureWindowChrome(around: flutterViewController)
 
     super.awakeFromNib()
@@ -94,6 +98,54 @@ class MainFlutterWindow: NSWindow {
   }
 
   private var shieldObserver: NSObjectProtocol?
+
+  /// `com.bostrot.weft/app_icon`: the macOS end of the app icon picker.
+  ///
+  /// A Mac app can change only its Dock icon, and only while it runs:
+  /// Finder, Launchpad and the Dock of a closed Sennit keep the bundle's icon.
+  /// So the choice is kept here and applied again on every launch, from the
+  /// same picture the picker shows (`assets/brand/app_icons`).
+  private func registerAppIconChannel(with registrar: FlutterPluginRegistrar) {
+    let key = "weft.appIcon"
+    let defaults = UserDefaults.standard
+    let apply = { (name: String) in
+      NSApp.applicationIconImage = name == "default" ? nil : MainFlutterWindow.appIconImage(name)
+    }
+    apply(defaults.string(forKey: key) ?? "default")
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/app_icon", binaryMessenger: registrar.messenger)
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "current":
+        result(defaults.string(forKey: key) ?? "default")
+      case "set":
+        guard let name = (call.arguments as? [String: Any])?["name"] as? String,
+          name == "default" || MainFlutterWindow.appIconImage(name) != nil
+        else {
+          result(false)
+          return
+        }
+        defaults.set(name, forKey: key)
+        apply(name)
+        result(true)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// The picker's picture of icon [name], out of the Flutter assets in
+  /// App.framework.
+  private static func appIconImage(_ name: String) -> NSImage? {
+    guard
+      let frameworks = Bundle.main.privateFrameworksURL,
+      let app = Bundle(url: frameworks.appendingPathComponent("App.framework")),
+      let resources = app.resourceURL
+    else { return nil }
+    let file = resources.appendingPathComponent(
+      "flutter_assets/assets/brand/app_icons/\(name).png")
+    return NSImage(contentsOf: file)
+  }
 
   private func shieldWindows(_ on: Bool) {
     for window in NSApp.windows {

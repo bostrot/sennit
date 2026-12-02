@@ -140,10 +140,8 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
+            <!-- No MAIN/LAUNCHER filter here: the launcher entry is one of the
+                 `activity-alias`es below, so the app icon can be switched. -->
             <!-- Custom scheme: weft://chat/<id> etc. Works with no domain
                  verification, so it is the always-available fallback. -->
             <intent-filter>
@@ -219,22 +217,124 @@
                 <data android:mimeType="video/*"/>
                 <data android:mimeType="*/*"/>
             </intent-filter>
-            <!-- Direct Share. The filters above put *Weft* in the share sheet;
-                 this puts the user's actual conversations there, as faces above
-                 the app row. The XML declares which types can be shared to a
-                 conversation and under which category; the conversations
-                 themselves are dynamic shortcuts published at runtime by
-                 `ShareShortcuts.kt`.
+        </activity>
+        <!-- The launcher entries, one per app icon (AppIcon.kt). Exactly one is
+             enabled; the picker in Appearance enables another and disables
+             this one. All of them open MainActivity, which every notification,
+             widget and share target still names directly.
 
-                 Note this is meta-data on the activity, not a category on the
-                 filters. `android.shortcut.conversation` is not an intent
-                 category — no sharing app calls `addCategory` with it — so it
-                 lives on the shortcut and on the `<share-target>` in
-                 res/xml/shortcuts.xml, which is what the system reads. -->
+             Direct Share. The filters above put *Weft* in the share sheet;
+             `android.app.shortcuts` puts the user's actual conversations there,
+             as faces above the app row. The XML declares which types can be
+             shared to a conversation and under which category; the
+             conversations themselves are dynamic shortcuts published at runtime
+             by `ShareShortcuts.kt`. It is meta-data rather than a category on
+             the filters — `android.shortcut.conversation` is not an intent
+             category, no sharing app calls `addCategory` with it — and it rides
+             on each alias because the system reads it, and the App Actions
+             capability beside it, only from an activity the launcher shows.
+
+             The aliases' names are stored in Android's package state, so they
+             never change: renaming one would leave a phone with no launcher
+             entry at all. Icons: tooling/scripts/gen_app_icons.py. -->
+        <activity-alias
+            android:name=".LauncherDefault"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts"/>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherDark"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_dark"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"/>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherLight"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_light"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"/>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherMono"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_mono"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"/>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherSunset"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_sunset"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"/>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherForest"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_forest"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"/>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherGrape"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_grape"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts"/>
+        </activity-alias>
         <!-- Sign-in in the person's own browser (BrowserAuth.kt). The
              invisible activity that opens the page and waits for it.
              `singleTask` with MainActivity's (empty) affinity: the redirect

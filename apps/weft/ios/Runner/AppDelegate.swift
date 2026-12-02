@@ -107,6 +107,59 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftPrivacy") {
       WeftPrivacy.register(with: registrar)
     }
+    // The app icon picker. Costs nothing until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftAppIcon") {
+      WeftAppIcon.register(with: registrar)
+    }
+  }
+}
+
+/// `com.bostrot.weft/app_icon`: the iOS end of the app icon picker.
+///
+/// Each alternate is an `AppIcon-<Name>` set in Assets.xcassets, listed in
+/// `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`; nil is the primary icon.
+/// iOS remembers the choice itself, so `current` asks it rather than a
+/// setting of Sennit's own. iOS shows its own "You have changed the icon"
+/// alert after a change; an app cannot suppress it.
+enum WeftAppIcon {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/app_icon", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "current":
+        result(wireName(UIApplication.shared.alternateIconName))
+      case "set":
+        guard UIApplication.shared.supportsAlternateIcons,
+          let name = (call.arguments as? [String: Any])?["name"] as? String
+        else {
+          result(false)
+          return
+        }
+        let icon = name == "default" ? nil : "AppIcon-\(name.prefix(1).uppercased())\(name.dropFirst())"
+        guard icon != UIApplication.shared.alternateIconName else {
+          result(true)
+          return
+        }
+        UIApplication.shared.setAlternateIconName(icon) { error in
+          DispatchQueue.main.async {
+            if let error {
+              result(FlutterError(code: "failed", message: error.localizedDescription, details: nil))
+            } else {
+              result(true)
+            }
+          }
+        }
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  /// "AppIcon-Dark" to "dark"; the primary icon is "default".
+  private static func wireName(_ icon: String?) -> String {
+    guard let icon, icon.hasPrefix("AppIcon-") else { return "default" }
+    return icon.dropFirst("AppIcon-".count).lowercased()
   }
 }
 
