@@ -576,13 +576,19 @@ void main() {
     });
 
     test('room aliases, room ids and event permalinks resolve to the room', () {
+      // An event permalink names its room too; the event rides along so a tap
+      // can land on the message.
       expect(
         mentionTargetFromUrl('https://matrix.to/#/#weft:example.org'),
         const MentionTarget('#weft:example.org', MentionKind.roomAlias),
       );
       expect(
         mentionTargetFromUrl(r'https://matrix.to/#/!abc:example.org/$evt'),
-        const MentionTarget('!abc:example.org', MentionKind.roomId),
+        const MentionTarget(
+          '!abc:example.org',
+          MentionKind.roomId,
+          eventId: r'$evt',
+        ),
       );
     });
 
@@ -597,7 +603,11 @@ void main() {
       );
       expect(
         mentionTargetFromUrl('matrix:roomid/abc:example.org/e/xyz'),
-        const MentionTarget('!abc:example.org', MentionKind.roomId),
+        const MentionTarget(
+          '!abc:example.org',
+          MentionKind.roomId,
+          eventId: r'$xyz',
+        ),
       );
     });
 

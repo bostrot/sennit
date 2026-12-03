@@ -397,6 +397,7 @@ List<RichSpan> _anchor(dom.Element element, RichStyle style) {
         targetId: target.id,
         display: display.isEmpty ? target.id : display,
         kind: target.kind,
+        eventId: target.eventId,
         style: style,
       ),
     ];

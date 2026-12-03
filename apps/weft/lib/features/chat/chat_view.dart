@@ -2638,8 +2638,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
           openRoomLink(
             context,
             repository: ref.read(chatRepositoryProvider),
-            link: OpenRoomLink(mention.targetId),
-            open: (chatId) => unawaited(pushChat(navigator, chatId)),
+            link: OpenRoomLink(mention.targetId, eventId: mention.eventId),
+            open: (chatId) =>
+                _openLinkedChat(navigator, chatId, mention.eventId),
           ),
         );
       case MentionKind.user:
@@ -2648,6 +2649,36 @@ class _ChatViewState extends ConsumerState<ChatView> {
         // same thing `OpenUserLink` is waiting on in the router. Naming the
         // person is the honest interim answer.
         _showMessage(mention.targetId);
+    }
+  }
+
+  /// Opens the conversation a room link resolved to — at the linked message,
+  /// when the link was to one.
+  ///
+  /// A link to a message in this very conversation scrolls to it here rather
+  /// than stacking a second copy of the screen: "see above" links usually
+  /// point a few screens up the same chat.
+  void _openLinkedChat(
+    NavigatorState navigator,
+    String chatId,
+    String? eventId,
+  ) {
+    if (eventId == null) {
+      unawaited(pushChat(navigator, chatId));
+    } else if (chatId == _chatId) {
+      unawaited(_jumpToLinked(eventId));
+    } else {
+      unawaited(navigator.push(chatRoute(chatId, eventId: eventId)));
+    }
+  }
+
+  /// [_jumpTo], saying so when the message is out of reach — a link that is
+  /// tapped and then does nothing reads as a broken one.
+  Future<void> _jumpToLinked(String eventId) async {
+    if (await _loadUntil(eventId)) {
+      _showEvent(eventId);
+    } else if (mounted) {
+      _showMessage(context.l10n.chatSearchNotLoaded);
     }
   }
 
