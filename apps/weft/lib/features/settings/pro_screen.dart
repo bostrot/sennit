@@ -218,7 +218,12 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     final l10n = context.l10n;
     if (status.owned()) {
       if (!status.sellsByLicense) {
-        return Text(l10n.proOwnedLifetime, style: context.text.titleMedium);
+        // Given to the Matrix account, not bought: nothing to thank for.
+        final fromAccount = status.ownership!.viaAccount;
+        return Text(
+          fromAccount ? l10n.proActiveOnAccount : l10n.proOwnedLifetime,
+          style: context.text.titleMedium,
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,

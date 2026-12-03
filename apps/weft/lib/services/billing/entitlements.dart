@@ -131,29 +131,41 @@ class ProOwnership {
 
   static const subscriptionGrace = Duration(days: 7);
 
+  /// How long Pro given to the account (not bought) counts after the
+  /// gateway last confirmed it. Launches and resumes ask every few hours;
+  /// a revoked or ended grant stops at the next answer, and at the latest
+  /// this long after the last one.
+  static const accountGrantGrace = Duration(days: 14);
+
   final String productId;
   final DateTime confirmedAt;
 
   /// Confirmed by the gateway for the Matrix account rather than by this
-  /// device's store: a web subscription, or Sennit AI given to the account.
-  /// The store has no record of it, so it has nothing to manage or restore.
+  /// device's store: a web subscription, or Sennit AI or Sennit Pro given to
+  /// the account. The store has no record of it, so it has nothing to manage
+  /// or restore.
   final bool viaAccount;
 
   ProProduct? get product => ProProduct.byId(productId);
 
   bool isActive(DateTime now) => switch (product?.kind) {
-    ProProductKind.lifetime => true,
+    ProProductKind.lifetime =>
+      !viaAccount || now.difference(confirmedAt) <= accountGrantGrace,
     ProProductKind.subscription =>
       now.difference(confirmedAt) <= subscriptionGrace,
     null => false,
   };
 
   /// The stronger of two records: a lifetime purchase beats a subscription,
+  /// Pro bought beats Pro given to the account (which can be taken back),
   /// and otherwise the more recent confirmation wins.
   ProOwnership strongest(ProOwnership other) {
     final mine = product?.kind == ProProductKind.lifetime;
     final theirs = other.product?.kind == ProProductKind.lifetime;
     if (mine != theirs) return mine ? this : other;
+    if (mine && viaAccount != other.viaAccount) {
+      return viaAccount ? other : this;
+    }
     return confirmedAt.isAfter(other.confirmedAt) ? this : other;
   }
 

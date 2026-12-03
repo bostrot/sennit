@@ -1687,6 +1687,7 @@
   "sennitAiCheckoutUnavailable": "अभी Sennit AI का भुगतान पेज नहीं खुल पा रहा है। बाद में फिर कोशिश करें।",
   "sennitAiRestoreAccess": "एक्सेस वापस लाएँ",
   "sennitAiActiveOnAccount": "आपके खाते पर Sennit AI चालू है।",
+  "proActiveOnAccount": "आपके खाते पर Sennit Pro चालू है।",
   "sennitAiNoAccess": "इस खाते के लिए Sennit AI का एक्सेस नहीं मिला।",
   "sennitAiAccessUnreachable": "अभी Sennit AI से कनेक्ट नहीं हो पा रहा है। बाद में फिर कोशिश करें।",
   "sennitAiWebTrialNote": "7 दिन के मुफ़्त ट्रायल से शुरू होता है। आप ब्राउज़र में Stripe के भुगतान पेज पर भुगतान करते हैं।",

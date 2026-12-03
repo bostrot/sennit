@@ -426,6 +426,8 @@ class ProController extends Notifier<ProStatus> {
     }
     final proof = await ref.read(sennitAiProverProvider)();
     if (proof == null || !ref.mounted) return SennitAiActivation.unreachable;
+    await _checkProGrant(gateway, stores, proof);
+    if (!ref.mounted) return SennitAiActivation.unreachable;
     // No store to name: without a token the gateway asks none.
     final answer = await gateway.activate(platform: 'desktop', proof: proof);
     if (!ref.mounted) return answer.result;
@@ -460,6 +462,28 @@ class ProController extends Notifier<ProStatus> {
       DateTime.now().toUtc().toIso8601String(),
     );
     return answer.result;
+  }
+
+  /// Asks whether Sennit Pro is given to the account: what store builds,
+  /// which take no licence key, get instead of one. A yes records Pro as
+  /// the account's (a purchase of the user's own stays as it is); a no ends
+  /// only Pro the account vouched for; no answer changes nothing. Builds
+  /// from the release page unlock Pro with a key, and do not ask.
+  Future<void> _checkProGrant(
+    SennitAiGateway gateway,
+    WeftStores stores,
+    SennitAiProof proof,
+  ) async {
+    if (state.edition != SennitEdition.store) return;
+    final granted = await gateway.proGranted(proof);
+    if (!ref.mounted || granted == null) return;
+    final current = state.ownership;
+    if (granted) {
+      _record(ProProduct.lifetime.id, viaAccount: true);
+    } else if (current != null && current.viaAccount) {
+      stores.settings.remove(kProOwnershipSetting);
+      state = state.withOwnership(null);
+    }
   }
 
   /// The Sennit AI card's "Restore access": the store's restore where a
@@ -694,8 +718,13 @@ class ProController extends Notifier<ProStatus> {
     final store = _store;
     if (store == null) return;
     // The first start restores on its own.
-    if (_purchases == null) return start();
-    await store.restore();
+    if (_purchases == null) {
+      await start();
+    } else {
+      await store.restore();
+    }
+    // Pro given to the account has no store purchase to restore.
+    if (ref.mounted) await checkAccount();
   }
 }
 
