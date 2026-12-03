@@ -10,10 +10,11 @@ test suite runs without any device.
 git clone https://github.com/bostrot/sennit.git
 cd sennit
 flutter pub get
-flutter test
+tool/install-hooks.sh   # the commit-msg and pre-push hooks
 ```
 
-You need a recent Flutter stable (3.44+ / Dart 3.12+). Platform folders for
+CI builds with the Flutter in `.flutter-version`; `tool/ci_local.sh` fetches
+and uses that one whatever is on your PATH. Platform folders for
 Android, iOS, macOS, Linux and Windows live under `apps/weft/`.
 
 For manual testing you need a Matrix homeserver; a Docker Compose stack with
@@ -35,15 +36,15 @@ a `ProFeature` gate in its provider. See `docs/decisions/adr-004-sennit-pro.md`.
    Pure-Dart packages must not import Flutter.
 2. **Write the test with the change.** Merge scoring, timeline ordering and
    notification policy are all pinned by unit tests; screens are pinned by
-   golden tests (`apps/weft/test/goldens/`). If a golden legitimately
-   changes, regenerate with `flutter test --update-goldens` and include the
-   new image.
-3. **Keep the suite green.**
-
-   ```bash
-   flutter analyze
-   flutter test
-   ```
+   golden tests (`apps/weft/test/goldens/`). The goldens are rendered in
+   CI's Linux container, never on a Mac: if one legitimately changes,
+   regenerate it with `tool/ci_local.sh --update-goldens` (Docker or OrbStack
+   running) and include the new image. A branch that touches goldens and
+   predates that container re-renders them the same way after rebasing.
+3. **Run `tool/ci_local.sh` before you push.** It runs what CI runs on a pull
+   request, read out of `.github/workflows`, with CI's Flutter, and the widget
+   and golden jobs in CI's container. The pre-push hook runs it too and
+   refuses the push when it fails. Never push to find out whether CI passes.
 
 4. **Small, focused pull requests** with a description of the user-visible
    behaviour they change. Commit messages are sentences that explain the

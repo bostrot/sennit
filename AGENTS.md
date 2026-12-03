@@ -46,6 +46,20 @@ cd apps/weft && flutter test test/l10n_test.dart test/l10n_overflow_test.dart
 and [docs/architecture/l10n-pipeline.md](docs/architecture/l10n-pipeline.md)
 how the catalogues are built.
 
+## Run tool/ci_local.sh before every push
+
+`tool/ci_local.sh` runs what CI runs on a pull request, read out of
+`.github/workflows`: the same steps in the same order, with CI's Flutter
+(`.flutter-version`), and the widget and golden jobs in CI's Linux container
+through Docker. Its result is CI's result, so a local failure is never
+"local drift". Run it before pushing, push only when it passes, and never
+push to find out whether CI passes. The pre-push hook (`tool/install-hooks.sh`,
+run by `orca.yaml` in every new worktree) runs it and refuses a failing push.
+
+Goldens are rendered in that container, not on the Mac: after a change that
+moves pixels, or after rebasing a branch whose goldens predate the container,
+run `tool/ci_local.sh --update-goldens` and commit the images.
+
 ## Release notes are short topic lines
 
 `docs/release-notes/<version>.md` is the GitHub release body and the app's

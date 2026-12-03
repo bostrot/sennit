@@ -17,12 +17,13 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
 
 /// The stock comparator with a hair of tolerance.
 ///
-/// The golden files are rendered on this project's development Mac, and every
-/// macOS release rasterizes anti-aliased edges a hair differently: the hosted
-/// runners drift by 0.01–0.02% of pixels against the checked-in images, spread
-/// one pixel wide along glyph and curve boundaries. A real regression moves
+/// The golden files are rendered in CI's Linux arm64 container, and
+/// `tool/ci_local.sh` renders them in the same image, so a run should match
+/// to the pixel. The hair of tolerance is for the one difference left, the
+/// CPU under the container (a GitHub runner's or a Mac's), whose anti-aliased
+/// edges could move a pixel along a glyph boundary. A real regression moves
 /// whole widgets — orders of magnitude past the threshold — so 0.1% keeps the
-/// suite meaningful everywhere without chaining the goldens to one OS build.
+/// suite meaningful.
 class _TolerantGoldenComparator extends LocalFileComparator {
   _TolerantGoldenComparator(super.testFile);
 

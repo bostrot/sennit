@@ -1,0 +1,4 @@
+# Orca runs this in every new worktree of the repository.
+scripts:
+  setup: |
+    tool/install-hooks.sh
