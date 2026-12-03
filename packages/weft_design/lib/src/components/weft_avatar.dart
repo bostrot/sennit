@@ -271,7 +271,13 @@ class WeftAvatar extends StatelessWidget {
   }
 
   String get _initials {
-    final words = label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final all = label.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    // A name that ends in an emoji — "liphis 💕" — took the emoji as its
+    // second initial, which looked like a sticker Sennit had put on the
+    // picture. Words without a letter or digit only count when nothing else
+    // is there.
+    final lettered = all.where(_hasLetter);
+    final words = lettered.isEmpty ? all : lettered;
     if (words.isEmpty) return '?';
     if (words.length == 1) {
       return words.first.characters.first.toUpperCase();
@@ -279,6 +285,9 @@ class WeftAvatar extends StatelessWidget {
     return (words.first.characters.first + words.last.characters.first)
         .toUpperCase();
   }
+
+  static final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+  static bool _hasLetter(String word) => _letter.hasMatch(word);
 }
 
 /// Wraps a badge in a ring of the surface colour so it reads cleanly against
