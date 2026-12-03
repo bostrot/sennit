@@ -19,12 +19,16 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/billing_providers.dart'
     show kProOwnershipSetting, kSennitAiSubscriptionSetting;
 import '../../app/llm_settings.dart' show llmApiKeyOf;
+import '../../app/on_device_llm_providers.dart' show phoneLlm;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 
 import '../../app/stores.dart';
 import '../../data/matrix_chat_repository.dart';
+import '../ai/on_device/on_device_llm.dart' show OnDeviceLlm;
+import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
 import '../billing/entitlements.dart';
+import '../models/model_installer.dart';
 import '../status/status_feed.dart' show isStatusBroadcastChat;
 import 'background_actions.dart';
 import 'notification_actions.dart';
@@ -260,6 +264,16 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     // Google services this boot is what posts nearly every notification, and
     // it used to post them all without chips. No calendar and no notes: both
     // live in the UI engine's providers.
+    // The chips' model on the phone, answered here when no UI isolate is
+    // alive to: loaded by the first message and kept for the idle time after
+    // the last, so a burst — or the next poke while this process lives —
+    // reuses it instead of reading a gigabyte from flash again.
+    if (onDeviceLlmSupported && OnDeviceLlm.instance == null) {
+      OnDeviceLlm.instance = phoneLlm(
+        installer: ModelInstaller(),
+        settings: () => stores.settings,
+      );
+    }
     service.suggestReplies = notificationReplySuggester(
       settings: () => stores.settings,
       apiKey: () => llmApiKeyOf(stores),

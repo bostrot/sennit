@@ -671,4 +671,14 @@ abstract final class WeftSettings {
   /// returns the previous answer without showing anything. This is what lets
   /// the rationale sheet be shown *before* that one chance is spent.
   static const String notifyPermissionAsked = 'notify.permission_asked';
+
+  /// Whether the built-in connection has had its one look against a working
+  /// pusher. Turned off then if it was on; after that it is the user's alone.
+  static const String notifyConnectionMigrated = 'notify.connection_migrated';
+
+  /// Set while push is what delivers in place of the built-in connection —
+  /// the setup skipped it, or the migration turned it off — so a pusher that
+  /// stops working is answered by offering the connection again, once.
+  static const String notifyConnectionReliesOnPush =
+      'notify.connection_relies_on_push';
 }

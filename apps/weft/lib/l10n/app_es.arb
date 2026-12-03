@@ -2401,5 +2401,8 @@
   "aiPrivacyServer": "Se envía solo al servidor que indicaste. Lo que guarde depende de ese servidor.",
   "aiPrivacyEncryptedTitle": "Chats cifrados",
   "aiPrivacyEncrypted": "Sennit descifra los mensajes en este equipo. Cuando una función de IA envía un chat cifrado de extremo a extremo a Sennit AI o a tu servidor, ese texto sale del cifrado de extremo a extremo para esa petición. Un modelo en este equipo lo mantiene aquí. El aprendizaje automático de la memoria omite los chats cifrados, salvo que lo permitas.",
-  "aiServerIntro": "Se usa donde eliges «Mi propio servidor»: para todas las funciones o para una en «Avanzado»."
+  "aiServerIntro": "Se usa donde eliges «Mi propio servidor»: para todas las funciones o para una en «Avanzado».",
+  "connectionOfferTitle": "Puede que no lleguen mensajes",
+  "connectionOfferBody": "Las notificaciones push no funcionan ahora mismo en este teléfono. ¿Activar la conexión en segundo plano para que los mensajes lleguen con Sennit cerrado? Muestra una pequeña notificación permanente y gasta más batería.",
+  "connectionOfferAction": "Mantener conexión"
 }

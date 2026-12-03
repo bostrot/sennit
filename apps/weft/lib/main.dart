@@ -61,6 +61,7 @@ import 'services/attachments/media_windows.dart' show mediaWindowArgument;
 import 'services/notifications/background_actions.dart';
 import 'services/notifications/background_push.dart';
 import 'services/notifications/background_sync.dart';
+import 'services/notifications/connection_policy.dart';
 import 'services/notifications/conversation_clearer.dart';
 import 'services/notifications/notification_actions.dart';
 import 'services/notifications/push_registration.dart';
@@ -390,6 +391,65 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     return status?['enabled'] != true;
   }
 
+  /// Turns the built-in connection off where a pusher now delivers, and
+  /// offers it back where push has stopped; see [settleConnection].
+  Future<void> _settleConnection(PushRegistrationStatus status) async {
+    bool? connectionOn;
+    try {
+      final state = await _syncControl.invokeMethod<Map<Object?, Object?>>(
+        'status',
+      );
+      connectionOn = state?['enabled'] == true;
+    } on Object {
+      return;
+    }
+    final step = settleConnection(
+      settings: ref.read(storesProvider).settings,
+      status: status,
+      connectionOn: connectionOn,
+    );
+    switch (step) {
+      case ConnectionStep.none:
+        return;
+      case ConnectionStep.turnOff:
+        await _syncControl
+            .invokeMethod<void>('setEnabled', {'enabled': false})
+            .catchError((Object e) {});
+      case ConnectionStep.offer:
+        await _offerConnection();
+    }
+  }
+
+  /// Push stopped working where it had replaced the built-in connection.
+  Future<void> _offerConnection() async {
+    final context = _navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    final wanted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.connectionOfferTitle),
+        content: Text(context.l10n.connectionOfferBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.commonNotNow),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.connectionOfferAction),
+          ),
+        ],
+      ),
+    );
+    if (wanted != true) return;
+    try {
+      await _syncControl.invokeMethod<void>('setEnabled', {'enabled': true});
+      await _syncControl.invokeMethod<void>('requestBatteryExemption');
+    } on Object catch (error) {
+      debugPrint('weft: could not turn the connection on: $error');
+    }
+  }
+
   /// Starts notifications once, after sign-in.
   ///
   /// After sign-in and not at launch, because everything below it needs a
@@ -508,7 +568,16 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     await _explainPushOnce();
     // Last of the first-start questions, and the least important.
     unawaited(_askUsageStatsOnce());
-    await ref.read(pushRegistrationProvider.future);
+    final registration = await ref.read(pushRegistrationProvider.future);
+    if (NotificationPlatform.isAndroid) {
+      await _settleConnection(registration.status);
+      // A retry from the settings screen, or a token that arrives late, is a
+      // new answer to the same question.
+      ref.listenManual(pushRegistrationProvider, (_, next) {
+        final status = next.value?.status;
+        if (status != null) unawaited(_settleConnection(status));
+      });
+    }
     await reconcilePushRules(
       session: ref.read(matrixSessionProvider),
       policy: ref.read(notificationPolicyProvider),

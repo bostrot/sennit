@@ -2401,5 +2401,8 @@
   "aiPrivacyServer": "Geht nur an den Server, den du eingetragen hast. Was er speichert, bestimmt dieser Server.",
   "aiPrivacyEncryptedTitle": "Verschlüsselte Chats",
   "aiPrivacyEncrypted": "Sennit entschlüsselt Nachrichten auf diesem Gerät. Schickt eine KI-Funktion einen Ende-zu-Ende-verschlüsselten Chat an Sennit AI oder deinen Server, verlässt dieser Text für die Anfrage die Ende-zu-Ende-Verschlüsselung. Ein Modell auf diesem Gerät behält ihn hier. Das automatische Lernen fürs Gedächtnis überspringt verschlüsselte Chats, außer du erlaubst es.",
-  "aiServerIntro": "Wird genutzt, wo du „Eigener Server“ wählst: für alle Funktionen oder für eine unter „Erweitert“."
+  "aiServerIntro": "Wird genutzt, wo du „Eigener Server“ wählst: für alle Funktionen oder für eine unter „Erweitert“.",
+  "connectionOfferTitle": "Nachrichten kommen evtl. nicht an",
+  "connectionOfferBody": "Push funktioniert auf diesem Telefon gerade nicht. Die Hintergrundverbindung einschalten, damit Nachrichten auch bei geschlossenem Sennit ankommen? Sie zeigt eine kleine dauerhafte Benachrichtigung und braucht mehr Akku.",
+  "connectionOfferAction": "Verbunden bleiben"
 }

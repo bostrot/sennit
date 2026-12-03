@@ -831,7 +831,7 @@ void main() {
         // the conversation buffer, which is what lets a suppressed message be
         // in the buffer and not in the shade.
         conversations: session.incomingMessages,
-      );
+      )..chipsQuiet = Duration.zero;
       asked = [];
       service.suggestReplies = (content, thread) async {
         asked.add(thread);

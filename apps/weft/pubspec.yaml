@@ -184,6 +184,9 @@ dependencies:
   cryptography: ^2.9.0
   in_app_review: ^2.0.12
   local_auth: ^3.0.2
+  # Battery Saver, level and charging: the AI reply chips wait for a better
+  # moment on a nearly empty phone.
+  battery_plus: ^7.1.2
 dev_dependencies:
   # For zipping fake Sennit Web releases in tests. Already in the lock through
   # the matrix SDK.

@@ -57,14 +57,18 @@ void main() {
 
   /// Configured the way `background_push.dart` configures it: settings and
   /// key from the stores, no calendar, no notes.
-  ReplySuggester headless({bool pro = true, Set<String> service = const {}}) =>
-      notificationReplySuggester(
-        settings: () => settings,
-        apiKey: () => 'sk-test',
-        proUnlocked: () => pro,
-        serviceChatIds: () => service,
-        client: server(),
-      );
+  ReplySuggester headless({
+    bool pro = true,
+    Set<String> service = const {},
+    bool lowBattery = false,
+  }) => notificationReplySuggester(
+    settings: () => settings,
+    apiKey: () => 'sk-test',
+    proUnlocked: () => pro,
+    serviceChatIds: () => service,
+    lowBattery: () async => lowBattery,
+    client: server(),
+  );
 
   NotificationContent content() => NotificationContent.forMessage(
     message: _message(),
@@ -109,6 +113,14 @@ void main() {
       },
     );
 
+    test('asks nothing on Battery Saver or a nearly empty battery', () async {
+      expect(
+        await headless(lowBattery: true)(content(), [_message()]),
+        isEmpty,
+      );
+      expect(asked, isEmpty);
+    });
+
     test('asks nothing without an endpoint', () async {
       settings.setString(WeftSettings.llmBaseUrl, '');
 
@@ -132,11 +144,14 @@ void main() {
         policy: NotificationPolicy.new,
         now: () => _now,
       );
-      service = WeftNotificationService(
-        sink: sink,
-        pipeline: pipeline,
-        chatForRoom: (r) => _chat.roomIds.contains(r) ? _chat : null,
-      )..suggestReplies = headless();
+      service =
+          WeftNotificationService(
+              sink: sink,
+              pipeline: pipeline,
+              chatForRoom: (r) => _chat.roomIds.contains(r) ? _chat : null,
+            )
+            ..chipsQuiet = Duration.zero
+            ..suggestReplies = headless();
     });
 
     tearDown(() async {
