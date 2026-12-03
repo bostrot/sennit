@@ -259,6 +259,7 @@ class _Run {
     File('${_state.path}/env').writeAsStringSync('');
     final steps = <(_Step, Map<String, String>?)>[];
     walk((step, env) => steps.add((step, env)));
+    final lock = _image == null ? null : await _lockContainers();
     try {
       if (_image != null) await _start();
       for (final (step, env) in steps) {
@@ -279,6 +280,7 @@ class _Run {
     } finally {
       if (_container != null) await _stop();
       _state.deleteSync(recursive: true);
+      lock?.closeSync();
     }
   }
 
@@ -538,7 +540,15 @@ class _Run {
         if (_git(args) == null) throw StateError('git ${args.join(' ')}');
       }
       await _pipe(
-        ['tar', '-C', repo, '-cf', '-', '.git'],
+        [
+          'tar',
+          if (Platform.isMacOS) ...['--no-xattrs', '--no-mac-metadata'],
+          '-C',
+          repo,
+          '-cf',
+          '-',
+          '.git',
+        ],
         ['docker', 'exec', '-i', name, 'tar', '-xf', '-', '-C', '/w'],
       );
     }
@@ -666,6 +676,30 @@ Future<void> _docker(List<String> args) async {
   if (result.exitCode != 0) {
     throw StateError('docker ${args.join(' ')}: ${result.stderr}');
   }
+}
+
+/// One container job at a time on this machine, across every worktree.
+///
+/// The containers share the Flutter clone in [_volumes], and every `flutter`
+/// call rewrites `bin/cache/engine.stamp` through a file named after its
+/// pid. Processes in two containers get the same pids, so two runs at once
+/// moved each other's file away and failed in setup-flutter. Closing the
+/// returned file releases the lock; so does the process ending.
+Future<RandomAccessFile> _lockContainers() async {
+  final path = '${Platform.environment['HOME']}/.cache/sennit-ci-local.lock';
+  final file = await (File(
+    path,
+  )..createSync(recursive: true)).open(mode: FileMode.append);
+  try {
+    await file.lock(FileLock.exclusive);
+  } on FileSystemException {
+    stdout.writeln(
+      'ci_local: another tool/ci_local.sh is running a container job; '
+      'waiting for it to finish.',
+    );
+    await file.lock(FileLock.blockingExclusive);
+  }
+  return file;
 }
 
 /// `from | to`, both checked. No AppleDouble `._` files from macOS tar.
