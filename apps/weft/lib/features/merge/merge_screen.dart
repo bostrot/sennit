@@ -62,8 +62,19 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
       showWeftMessage(context, l10n.mergeNothingToMerge);
       return;
     }
+    // What the inbox calls each handle's chat — a nickname, a contact's name
+    // — so a chat is found by the name the user sees on it, not only by what
+    // its network calls the person.
+    final chatTitles = <String, String>{
+      for (final chat in ref.read(chatsProvider).value ?? const <Chat>[])
+        for (final source in chat.sources) source.roomId: chat.title,
+    };
 
-    final first = await _pickHandle(l10n.mergePickFirstTitle, handles);
+    final first = await _pickHandle(
+      l10n.mergePickFirstTitle,
+      handles,
+      chatTitles,
+    );
     if (first == null || !mounted) return;
 
     final firstContact = repository.identityGraph.contactIdOf(first.id);
@@ -75,6 +86,7 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
           if (repository.identityGraph.contactIdOf(handle.id) != firstContact)
             handle,
       ],
+      chatTitles,
     );
     if (second == null || !mounted) return;
 
@@ -87,12 +99,17 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
   Future<NetworkHandle?> _pickHandle(
     String title,
     List<NetworkHandle> handles,
+    Map<String, String> chatTitles,
   ) {
     return showWeftPanel<NetworkHandle>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => _HandlePickerSheet(title: title, handles: handles),
+      builder: (context) => _HandlePickerSheet(
+        title: title,
+        handles: handles,
+        chatTitles: chatTitles,
+      ),
     );
   }
 
@@ -489,10 +506,17 @@ class _HandleChip extends StatelessWidget {
 
 /// Searchable list of every known handle, one tap to choose.
 class _HandlePickerSheet extends StatefulWidget {
-  const _HandlePickerSheet({required this.title, required this.handles});
+  const _HandlePickerSheet({
+    required this.title,
+    required this.handles,
+    required this.chatTitles,
+  });
 
   final String title;
   final List<NetworkHandle> handles;
+
+  /// The inbox's name for each chat, by room id.
+  final Map<String, String> chatTitles;
 
   @override
   State<_HandlePickerSheet> createState() => _HandlePickerSheetState();
@@ -518,7 +542,11 @@ class _HandlePickerSheetState extends State<_HandlePickerSheet> {
                     context.l10n,
                     handle,
                   ).toLowerCase().contains(query) ||
-                  handle.remoteId.toLowerCase().contains(query))
+                  handle.remoteId.toLowerCase().contains(query) ||
+                  (widget.chatTitles[handle.roomId]?.toLowerCase().contains(
+                        query,
+                      ) ??
+                      false))
                 handle,
           ];
 
