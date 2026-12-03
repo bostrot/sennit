@@ -32,15 +32,12 @@ import 'sms_chat_repository.dart';
 /// reason: everything else about an attachment is decided from an
 /// [AttachmentSource]'s header slice, so a test that supplies bytes here can
 /// drive the entire pipeline without one.
-typedef AttachmentBytesLoader = Future<Uint8List> Function(
-  AttachmentSource source,
-);
+typedef AttachmentBytesLoader =
+    Future<Uint8List> Function(AttachmentSource source);
 
 /// Scales a photo down for sending — `shrinkImage`, or a stand-in in tests.
-typedef ImageShrinker = Future<ShrunkImage?> Function(
-  Uint8List bytes,
-  ShrinkPlan plan,
-);
+typedef ImageShrinker =
+    Future<ShrunkImage?> Function(Uint8List bytes, ShrinkPlan plan);
 
 /// Reads the file [AttachmentSource.filename] names.
 ///

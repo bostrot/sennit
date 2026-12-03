@@ -2865,8 +2865,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 // on a timer, and "asking again" is not a reason to rebuild
                 // the conversation under the banner.
                 trust: ref.watch(
-                  chatTrustProvider(_chatId)
-                      .select((trust) => trust.value ?? RoomTrust.none),
+                  chatTrustProvider(
+                    _chatId,
+                  ).select((trust) => trust.value ?? RoomTrust.none),
                 ),
                 onVerify: _verifyOwnDevice,
               ),
@@ -6190,22 +6191,21 @@ class _MessageBubble extends ConsumerWidget {
                                       const SizedBox(width: WeftSpace.xs),
                                       Text(
                                         message.network.label,
-                                        style: context.text.labelSmall
-                                            ?.copyWith(
-                                              // The label is text and owes 4.5:1; the
-                                              // hairline beside it is a graphic and owes
-                                              // 3:1, which is why they are two tokens.
-                                              color: own
-                                                  ? palette.mutedOnBubble(
-                                                      true,
-                                                      alpha: 0.8,
-                                                    )
-                                                  : palette.networkTextColor(
-                                                      message.network,
-                                                    ),
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 10,
-                                            ),
+                                        style: context.text.labelSmall?.copyWith(
+                                          // The label is text and owes 4.5:1; the
+                                          // hairline beside it is a graphic and owes
+                                          // 3:1, which is why they are two tokens.
+                                          color: own
+                                              ? palette.mutedOnBubble(
+                                                  true,
+                                                  alpha: 0.8,
+                                                )
+                                              : palette.networkTextColor(
+                                                  message.network,
+                                                ),
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 10,
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -7364,27 +7364,25 @@ class _ComposerContextBar extends StatelessWidget {
     // what it does.
     final staysOn = editing ? null : quoteStaysOn;
     final row = Row(
-          children: [
-            ExcludeSemantics(
-              child: Icon(
-                editing ? Icons.edit_outlined : Icons.reply_rounded,
-                size: 16,
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: WeftSpace.sm),
-            Expanded(
-              child: ReplyChip(preview: preview, own: false, compact: true),
-            ),
-            IconButton(
-              tooltip: editing
-                  ? context.l10n.chatCancelEdit
-                  : context.l10n.chatCancelReply,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              onPressed: onCancel,
-            ),
-          ],
-        );
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            editing ? Icons.edit_outlined : Icons.reply_rounded,
+            size: 16,
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: WeftSpace.sm),
+        Expanded(child: ReplyChip(preview: preview, own: false, compact: true)),
+        IconButton(
+          tooltip: editing
+              ? context.l10n.chatCancelEdit
+              : context.l10n.chatCancelReply,
+          icon: const Icon(Icons.close_rounded, size: 18),
+          onPressed: onCancel,
+        ),
+      ],
+    );
 
     return Semantics(
       liveRegion: true,
@@ -7678,8 +7676,9 @@ class _LocationContent extends StatelessWidget {
   (double, double)? get _coordinates {
     final raw = message.geoUri;
     if (raw == null) return null;
-    final match = RegExp(r'^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)')
-        .firstMatch(raw.trim());
+    final match = RegExp(
+      r'^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)',
+    ).firstMatch(raw.trim());
     if (match == null) return null;
     return (double.parse(match.group(1)!), double.parse(match.group(2)!));
   }
