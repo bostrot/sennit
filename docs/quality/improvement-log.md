@@ -31,7 +31,7 @@ and what was noticed but not done.
 
 - 2026-12-02 · Localization · The merged-chats screen's picker titles, its four confirmation toasts and every "{name} on {network}" (rows, toasts and screen-reader labels) follow the app's language · https://github.com/bostrot/sennit/pull/147
 
-- 2026-12-03 · Feature · Tapping a matrix.to or `matrix:` link to a message scrolls to that message (in this chat or another), instead of landing at the bottom of its room · PR_LINK
+- 2026-12-03 · Feature · Tapping a matrix.to or `matrix:` link to a message scrolls to that message (in this chat or another), instead of landing at the bottom of its room · https://github.com/bostrot/sennit/pull/163
 
 ## Lessons from reviews
 
