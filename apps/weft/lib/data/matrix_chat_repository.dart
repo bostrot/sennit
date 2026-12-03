@@ -18,6 +18,7 @@ import '../services/attachments/video_poster.dart';
 import 'auto_reply_transport.dart';
 import 'room_joiner.dart';
 import 'chat_repository.dart';
+import 'direct_peer.dart';
 import 'own_reactions.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
@@ -110,7 +111,10 @@ class MatrixChatRepository
     );
     _resolveMediaSupport();
     _rebuild();
-    _syncSub = _session.client.onSync.stream.listen((_) => _scheduleRebuild());
+    _syncSub = _session.client.onSync.stream.listen((update) {
+      _forgetStalePeers(update);
+      _scheduleRebuild();
+    });
     _ownReactionSub = _session.client.onTimelineEvent.stream.listen(
       (event) => unawaited(_noteOwnReaction(event)),
     );
@@ -914,6 +918,8 @@ class MatrixChatRepository
   @override
   Future<String?> createDirectChat(String matrixUserId) async {
     final roomId = await _client.startDirectChat(matrixUserId.trim());
+    // The room reached the inbox before `m.direct` named it.
+    _peerCache.remove(roomId);
     _rebuild();
     return chatForRoom(roomId)?.id ?? roomId;
   }
@@ -3285,6 +3291,26 @@ class MatrixChatRepository
     return _peerCache[room.id] = _computePeerOf(room);
   }
 
+  /// Drops the cached answers a sync may have changed.
+  ///
+  /// The peer of a DM never changes, but whether a room *is* one can: a chat
+  /// the user just started reaches the inbox before `m.direct` names it, and
+  /// a cached "no peer" from that first look kept it a group — with a member
+  /// list instead of a person, and no handle the merge picker could find —
+  /// until the app restarted.
+  void _forgetStalePeers(sdk.SyncUpdate update) {
+    final stale = roomsWithStalePeers(update);
+    if (stale == null) {
+      _peerCache.clear();
+      _botCache.clear();
+      return;
+    }
+    for (final id in stale) {
+      _peerCache.remove(id);
+      _botCache.remove(id);
+    }
+  }
+
   String? _computePeerOf(sdk.Room room) {
     final direct = room.directChatMatrixID;
     if (direct != null) return direct;
@@ -3298,7 +3324,22 @@ class MatrixChatRepository
     for (final hero in room.summary.mHeroes ?? const <String>[]) {
       if (hero != ownId && hero != bot) return hero;
     }
-    return null;
+    // Some servers send no heroes at all. The member events the room holds
+    // still say who the other person is — joined, or invited and not yet
+    // there, as in a chat the user has only just started. Only when the
+    // server has counted the members: lazy loading holds just a few of a big
+    // group's, and one of them must not pass for the whole room.
+    if (room.summary.mJoinedMemberCount == null) return null;
+    return peerFromMembers(
+      room.states[sdk.EventTypes.RoomMember]?.values.map(
+        (event) => (
+          userId: event.stateKey ?? '',
+          membership: event.content['membership'],
+        ),
+      ),
+      ownId: ownId,
+      bot: bot,
+    );
   }
 
   /// What the inbox calls this room.

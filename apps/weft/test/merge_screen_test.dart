@@ -5,6 +5,7 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/merge/merge_screen.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft/app/localisation.dart';
 
 void main() {
@@ -101,6 +102,49 @@ void main() {
       before,
       reason: 'Anna keeps two legs, so she is still merged',
     );
+  });
+
+  testWidgets('the picker finds a chat by the name the inbox shows', (
+    tester,
+  ) async {
+    // The user calls Konrad "Kollege K." — a nickname, which the network's
+    // own name for him knows nothing about.
+    final repository = DemoChatRepository();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          chatRepositoryProvider.overrideWithValue(repository),
+          chatsProvider.overrideWith(
+            (ref) => Stream.value([
+              const Chat(
+                id: '!konrad_wa_room:example.org',
+                title: 'Kollege K.',
+                sources: [
+                  ChatSource(
+                    roomId: '!konrad_wa_room:example.org',
+                    network: ChatNetwork.whatsapp,
+                  ),
+                ],
+              ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          supportedLocales: AppL10n.supportedLocales,
+          localizationsDelegates: weftLocalizationsDelegates,
+          theme: WeftTheme.build(),
+          home: const MergeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Merge two chats'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'kollege');
+    await tester.pump();
+    expect(find.text('Konrad Majewski on WhatsApp'), findsOneWidget);
+    expect(find.text('Michael Johnson on WhatsApp'), findsNothing);
   });
 
   group('in German', () {
