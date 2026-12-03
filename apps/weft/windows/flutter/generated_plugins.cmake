@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  battery_plus
   desktop_multi_window
   emoji_picker_flutter
   fc_native_video_thumbnail

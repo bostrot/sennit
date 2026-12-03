@@ -5,6 +5,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/llm_settings.dart';
+import '../ai/battery_budget.dart';
 import '../ai/conversation_context.dart';
 import '../ai/llm_budget.dart';
 import '../ai/on_device/on_device_models.dart' show isOnDeviceLlm;
@@ -43,7 +44,8 @@ String smartReplyModel(SettingsStore settings) {
 /// needs no restart; every failure path is an empty list, because a
 /// notification is not the place for an error. [calendar] and [memory] are
 /// what the UI engine adds from its providers; a headless engine has neither
-/// and leaves them out.
+/// and leaves them out. [lowBattery] says when to skip them; by default
+/// [batteryTooLowForExtras].
 ReplySuggester notificationReplySuggester({
   required SettingsStore? Function() settings,
   required String? Function() apiKey,
@@ -52,8 +54,10 @@ ReplySuggester notificationReplySuggester({
   Future<String?> Function(List<String> transcript)? calendar,
   AiMemory? Function(NotificationContent content, List<WeftMessage> thread)?
   memory,
+  Future<bool> Function()? lowBattery,
   @visibleForTesting http.Client? client,
 }) {
+  final batteryLow = lowBattery ?? batteryTooLowForExtras;
   return (content, thread) async {
     // A bridge bot's login prompts are not a conversation to be witty in.
     if (serviceChatIds().contains(content.groupKey)) return const [];
@@ -73,6 +77,12 @@ ReplySuggester notificationReplySuggester({
     // them as choices, and no other platform's notification has a place for
     // them. Anywhere else the completion would be spent on nothing.
     if (defaultTargetPlatform != TargetPlatform.android) return const [];
+    // Battery Saver, or nearly empty and not charging: the notification is
+    // what matters, and a model run is the most expensive thing it could add.
+    if (await batteryLow()) {
+      debugPrint('weft: smart replies: skipped, the battery is low');
+      return const [];
+    }
     final baseUrl = llmEndpointOf(store).baseUrl;
     final model = smartReplyModel(store);
     if (baseUrl.trim().isEmpty || model.isEmpty) {
