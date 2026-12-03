@@ -193,17 +193,25 @@ class NotificationPresentation {
   /// Keyed by event rather than by sender because that is the key the caller
   /// already has one of per rendered message, and in a group each line is a
   /// different face.
+  ///
+  /// [conversationAvatarPath] is the conversation's picture, drawn as the
+  /// large icon: a group's own picture, where the sender of the newest line
+  /// would otherwise stand for the whole group. A DM falls back to the
+  /// sender's face, which is the chat's.
   factory NotificationPresentation.forMessage({
     required NotificationContent content,
     bool silent = false,
     bool isGroup = false,
     List<NotificationContent> conversation = const [],
     Map<String, String> avatarPaths = const {},
+    String? conversationAvatarPath,
     List<String> aiReplies = const [],
     bool update = false,
   }) {
     final thread = conversation.isEmpty ? [content] : conversation;
     final avatarPath = avatarPaths[content.eventId];
+    final largeIconPath =
+        conversationAvatarPath ?? (isGroup ? null : avatarPath);
 
     return NotificationPresentation(
       // Keyed by *conversation*, not by event: a new message replaces the
@@ -244,9 +252,9 @@ class NotificationPresentation {
                 ),
             ],
           ),
-          largeIcon: avatarPath == null
+          largeIcon: largeIconPath == null
               ? null
-              : FilePathAndroidBitmap(avatarPath),
+              : FilePathAndroidBitmap(largeIconPath),
           // `category: message` is what tells Do Not Disturb's "allow
           // messages" exception that this is one, and what puts the
           // notification where it belongs in Android Auto.

@@ -327,6 +327,10 @@ class LocalNotificationSink implements NotificationSink {
 /// bridge ghost whose profile has not backfilled.
 typedef NotificationAvatarLoader = Future<String?> Function(String url);
 
+/// The avatar URL of [senderId] in [roomId], already resolved to HTTP, or
+/// null; `ChatRepository.avatarUrlFor`, as a function.
+typedef SenderAvatarLookup = String? Function(String roomId, String senderId);
+
 /// Downloads notification avatars into the cache directory.
 ///
 /// The URL arriving here has already been through `mxcToThumbnailUrl` — the
@@ -426,6 +430,7 @@ class WeftNotificationService {
     required MatrixNotificationPipeline pipeline,
     ChatForRoom? chatForRoom,
     NotificationAvatarLoader? avatarLoader,
+    SenderAvatarLookup? senderAvatarUrl,
     PushTransport? push,
     Stream<WeftMessage>? conversations,
     Stream<String>? redactions,
@@ -433,6 +438,7 @@ class WeftNotificationService {
        _pipeline = pipeline,
        _chatForRoom = chatForRoom,
        _avatarLoader = avatarLoader,
+       _senderAvatarUrl = senderAvatarUrl,
        _push = push,
        _conversations = conversations,
        _redactions = redactions;
@@ -441,6 +447,10 @@ class WeftNotificationService {
   final MatrixNotificationPipeline _pipeline;
   final ChatForRoom? _chatForRoom;
   final NotificationAvatarLoader? _avatarLoader;
+
+  /// A group member's face, which the content does not carry: only a DM's
+  /// sender is the chat, and so has the chat's picture.
+  final SenderAvatarLookup? _senderAvatarUrl;
   final PushTransport? _push;
 
   /// Every message the session sees, notified or not.
@@ -504,6 +514,9 @@ class WeftNotificationService {
 
   /// Avatar file paths by event id, for as long as their notification is up.
   final Map<String, String> _avatars = {};
+
+  /// A group's own picture by chat id, for as long as its notification is up.
+  final Map<String, String> _groupAvatars = {};
 
   /// Serialises [_post]; see [_enqueue].
   Future<void> _queue = Future<void>.value();
@@ -722,6 +735,7 @@ class WeftNotificationService {
   /// has no record of. The ids are stable precisely so it can be cancelled
   /// anyway, and cancelling one that was never posted costs nothing.
   Future<void> dismissChat(String groupKey) async {
+    _groupAvatars.remove(groupKey);
     final contents = _posted.remove(groupKey) ?? const <NotificationContent>[];
     for (final content in contents) {
       _avatars.remove(content.eventId);
@@ -858,10 +872,18 @@ class WeftNotificationService {
 
     if (message.isReaction && await _postReaction(notification)) return;
 
-    final avatarUrl = content.senderAvatarUrl;
+    final avatarUrl =
+        content.senderAvatarUrl ??
+        _senderAvatarUrl?.call(message.roomId, message.senderId);
     if (avatarUrl != null && avatarUrl.isNotEmpty) {
       final path = await _avatarLoader?.call(avatarUrl);
       if (path != null) _avatars[content.eventId] = path;
+    }
+    final chat = _chatForRoom?.call(content.roomId);
+    final groupAvatarUrl = chat != null && chat.isGroup ? chat.avatarUrl : null;
+    if (groupAvatarUrl != null && groupAvatarUrl.isNotEmpty) {
+      final path = await _avatarLoader?.call(groupAvatarUrl);
+      if (path != null) _groupAvatars[group] = path;
     }
 
     final thread = _posted.putIfAbsent(group, () => []);
@@ -1039,13 +1061,15 @@ class WeftNotificationService {
     // is what keeps one chat one row however many messages arrive.
     final windowStart = thread.length - kMaxNotificationsPerChat;
     final visible = thread.sublist(windowStart < 0 ? 0 : windowStart);
+    final isGroup = _chatForRoom?.call(content.roomId)?.isGroup ?? false;
     return NotificationPresentation.forMessage(
       content: content,
       silent: silent,
       update: update,
-      isGroup: _chatForRoom?.call(content.roomId)?.isGroup ?? false,
+      isGroup: isGroup,
       conversation: visible,
       aiReplies: aiReplies,
+      conversationAvatarPath: isGroup ? _groupAvatars[content.groupKey] : null,
       avatarPaths: {
         for (final entry in _avatars.entries)
           if (visible.any((c) => c.eventId == entry.key))

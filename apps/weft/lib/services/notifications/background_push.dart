@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Directory;
 import 'dart:isolate';
 
 import 'dart:ui' show DartPluginRegistrant, IsolateNameServer;
@@ -10,6 +11,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show NotificationResponse;
+import 'package:path_provider/path_provider.dart';
 import 'package:unifiedpush/unifiedpush.dart';
 import 'package:weft_domain/weft_domain.dart' show Chat;
 import 'package:weft_matrix/weft_matrix.dart';
@@ -258,6 +260,12 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       sink: LocalNotificationSink(),
       pipeline: pipeline,
       chatForRoom: chatForRoom,
+      // Faces, as the app posts them: on a store build most notifications are
+      // posted by this boot, and without a loader every one of them showed the
+      // placeholder.
+      avatarLoader: await _avatarLoader(session),
+      senderAvatarUrl: (roomId, senderId) =>
+          repository.avatarUrlFor(senderId, roomId: roomId),
     );
     // The same chips the UI engine adds, posted the same way — now, then
     // updated — under the same settings and budgets. On a phone without
@@ -331,6 +339,25 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     return null;
   }
 }();
+
+/// The app's avatar cache, read with this session's token; null without a
+/// cache directory, which costs faces and nothing else.
+Future<NotificationAvatarLoader?> _avatarLoader(
+  WeftMatrixSession session,
+) async {
+  try {
+    final avatars = MatrixNotificationAvatars(
+      cacheDirectory: Directory(
+        '${(await getApplicationCacheDirectory()).path}/notification-avatars',
+      ),
+      headers: () => mediaAuthHeaders(session.client),
+    );
+    return avatars.load;
+  } on Object catch (error) {
+    debugPrint('weft: no notification avatars in the background: $error');
+    return null;
+  }
+}
 
 Future<void> _onMessage(PushMessage message, String _) async {
   Map<String, Object?>? data;
