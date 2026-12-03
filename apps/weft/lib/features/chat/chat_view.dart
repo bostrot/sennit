@@ -116,6 +116,7 @@ import 'mention_autocomplete.dart';
 import 'message_actions_sheet.dart';
 import 'reaction_bar.dart';
 import 'reply_chip.dart';
+import 'reply_network.dart';
 import 'rich_text_view.dart';
 import 'send_network_chip.dart';
 import 'thread_indicator.dart';
@@ -357,6 +358,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// What the composer is answering or rewriting, or null for a plain message.
   ComposerContext? _composerContext;
+
+  /// The leg the open reply sends on, while one is open: the quoted message's
+  /// own, or the one the user picked on the chip since. Never persisted, so
+  /// cancelling the reply puts the chat's own choice back. See
+  /// [composerChat].
+  ChatNetwork? _replyNetwork;
 
   /// Events with a transcription in flight. On-device whisper takes seconds,
   /// and without this the button looked like it did nothing at all.
@@ -728,6 +735,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _draftChatId = null;
     _composer.clear();
     _composerContext = null;
+    _replyNetwork = null;
     _open();
     _restoreDraft();
   }
@@ -2160,9 +2168,32 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// bubble — so flipping the flag to true did nothing at all. Reply and edit
   /// are both "now type", and a mode you have to click into before you can
   /// type or press Escape is a mode with one way in and one way out.
+  ///
+  /// A reply also moves the chip to the quoted message's network: answering
+  /// an earlier WhatsApp message in a chat whose last word came in on
+  /// Mattermost belongs on WhatsApp. Inside a thread the root's room decides
+  /// anyway, so nothing is held there.
   void _enterComposerContext(ComposerContext context) {
-    setState(() => _composerContext = context);
+    final chat = _currentChat();
+    setState(() {
+      _composerContext = context;
+      _replyNetwork =
+          context.mode == ComposerMode.reply &&
+              widget.threadRootId == null &&
+              chat != null
+          ? replyNetworkFor(chat, context.message)
+          : null;
+    });
     _composerFocus.requestFocus();
+  }
+
+  Chat? _currentChat() {
+    final chatId = _chatId;
+    return ref
+        .read(chatsProvider)
+        .value
+        ?.where((c) => c.id == chatId)
+        .firstOrNull;
   }
 
   /// The plain-text projection, never the markup.
@@ -2737,6 +2768,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
         body: const Center(child: CircularProgressIndicator()),
       );
     }
+    // What the composer sends on: the chat's own leg, or the open reply's.
+    final sending = composerChat(chat, _replyNetwork);
 
     _maybeSuggestReplies(chat);
 
@@ -3343,23 +3376,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       ? VoiceRecordingBar(
                           onCancel: () => setState(() => _recording = false),
                           onSend: (recording) =>
-                              _sendVoiceNote(chat, recording),
+                              _sendVoiceNote(sending, recording),
                         )
                       : _Composer(
-                          chat: chat,
+                          chat: sending,
                           controller: _composer,
                           focusNode: _composerFocus,
                           composing: _composerContext,
                           onCancelContext: _cancelComposerContext,
                           onSend: _send,
                           onAttach: (anchor, emojiAndStickers) => _attach(
-                            chat,
+                            sending,
                             anchor: anchor,
                             emojiAndStickers: emojiAndStickers,
                           ),
                           onOpenPicker: (anchor) =>
-                              _openComposerPicker(chat, anchor),
-                          onPaste: () => unawaited(_paste(chat)),
+                              _openComposerPicker(sending, anchor),
+                          onPaste: () => unawaited(_paste(sending)),
                           sendOnEnter: ref.watch(sendOnEnterProvider),
                           onPickNetwork: _pickNetwork,
                           onRecordVoice: () =>
@@ -3687,8 +3720,15 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final text = _composer.text.trim();
     if (text.isEmpty) return;
     final composing = _composerContext;
+    final chat = _currentChat();
+    final via = chat == null
+        ? null
+        : composerChat(chat, _replyNetwork).sendNetwork;
     _composer.clear();
-    setState(() => _composerContext = null);
+    setState(() {
+      _composerContext = null;
+      _replyNetwork = null;
+    });
 
     final repository = ref.read(chatRepositoryProvider);
     final rootId = widget.threadRootId;
@@ -3718,12 +3758,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
             threadLatestEventId: _newestInThread(rootId),
           ),
         );
+      // On the leg the chip showed. When that is not the quoted message's own
+      // (the user picked another while replying), the repository sends it
+      // there without the quote: see `replyQuotesOn`.
       case ComposerMode.reply:
         sent = await _run(
           () => repository.sendReply(
             _chatId,
             text,
             replyToEventId: composing!.message.eventId,
+            via: via,
           ),
         );
       case null when rootId != null:
@@ -3812,7 +3856,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // already in the thread. Cancelling a reply keeps the text, which the user
     // did type and may still want to send.
     if (_composerContext?.mode == ComposerMode.edit) _composer.clear();
-    setState(() => _composerContext = null);
+    setState(() {
+      _composerContext = null;
+      _replyNetwork = null;
+    });
   }
 
   /// Tells the share-target ranker this conversation was written to.
@@ -3860,7 +3907,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
   }
 
+  /// A pick on the chip is the user's, and wins. While a reply is open it
+  /// also replaces the reply's hold, so the chip shows it at once and the
+  /// reply goes out there; it is persisted as always, so it is still the
+  /// choice after the reply is sent or cancelled.
   void _pickNetwork(ChatNetwork network) {
+    if (_composerContext?.mode == ComposerMode.reply) {
+      setState(() => _replyNetwork = network);
+    }
     unawaited(
       ref.read(chatRepositoryProvider).setSendNetwork(_chatId, network),
     );
@@ -6872,6 +6926,16 @@ class _Composer extends StatelessWidget {
               : l10n.chatComposerMessageVia(sendNetwork.label),
       };
 
+  /// The quoted message's network, when the open reply goes out on another
+  /// leg and so without its quote; null when the quote rides along.
+  ChatNetwork? _quoteStaysOn(ChatNetwork? sendNetwork) {
+    final context = composing;
+    if (context == null || context.mode != ComposerMode.reply) return null;
+    if (inThread || !chat.isMerged || sendNetwork == null) return null;
+    final quoted = context.message.network;
+    return quoted == sendNetwork ? null : quoted;
+  }
+
   /// [_fieldLabel] without the network: the chip beside the field already
   /// shows it, and "Message via …" wrapped to two lines on a narrow phone.
   String _fieldHint(AppL10n l10n) => _fieldLabel(l10n, null);
@@ -6919,6 +6983,7 @@ class _Composer extends StatelessWidget {
                 _ComposerContextBar(
                   composing: composing!,
                   onCancel: onCancelContext,
+                  quoteStaysOn: _quoteStaysOn(sendNetwork),
                 ),
               // Rebuilt per keystroke rather than with the whole view: the
               // segment count is a live number, and the encryption warning has to
@@ -7262,10 +7327,19 @@ class _Composer extends StatelessWidget {
 /// only differed by a small glyph would let a reply be sent as a replacement of
 /// something the user last touched ten minutes ago.
 class _ComposerContextBar extends StatelessWidget {
-  const _ComposerContextBar({required this.composing, this.onCancel});
+  const _ComposerContextBar({
+    required this.composing,
+    this.onCancel,
+    this.quoteStaysOn,
+  });
 
   final ComposerContext composing;
   final VoidCallback? onCancel;
+
+  /// Set when the reply goes out on another network than the message it
+  /// answers. The quote cannot cross networks, so it is left behind, and the
+  /// bar says so before Send rather than the other person finding out.
+  final ChatNetwork? quoteStaysOn;
 
   @override
   Widget build(BuildContext context) {
@@ -7288,6 +7362,28 @@ class _ComposerContextBar extends StatelessWidget {
     // there by a long-press three bubbles up the thread, and a reader who was
     // reading the timeline gets no other sign that the composer has changed
     // what it does.
+    final staysOn = editing ? null : quoteStaysOn;
+    final row = Row(
+      children: [
+        ExcludeSemantics(
+          child: Icon(
+            editing ? Icons.edit_outlined : Icons.reply_rounded,
+            size: 16,
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(width: WeftSpace.sm),
+        Expanded(child: ReplyChip(preview: preview, own: false, compact: true)),
+        IconButton(
+          tooltip: editing
+              ? context.l10n.chatCancelEdit
+              : context.l10n.chatCancelReply,
+          icon: const Icon(Icons.close_rounded, size: 18),
+          onPressed: onCancel,
+        ),
+      ],
+    );
+
     return Semantics(
       liveRegion: true,
       container: true,
@@ -7296,28 +7392,21 @@ class _ComposerContextBar extends StatelessWidget {
           : context.l10n.chatReplyingTo(message.senderName),
       child: Padding(
         padding: const EdgeInsets.only(bottom: WeftSpace.xs),
-        child: Row(
-          children: [
-            ExcludeSemantics(
-              child: Icon(
-                editing ? Icons.edit_outlined : Icons.reply_rounded,
-                size: 16,
-                color: context.colors.onSurfaceVariant,
+        child: staysOn == null
+            ? row
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  row,
+                  Text(
+                    context.l10n.chatReplyQuoteStaysOn(staysOn.label),
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(width: WeftSpace.sm),
-            Expanded(
-              child: ReplyChip(preview: preview, own: false, compact: true),
-            ),
-            IconButton(
-              tooltip: editing
-                  ? context.l10n.chatCancelEdit
-                  : context.l10n.chatCancelReply,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              onPressed: onCancel,
-            ),
-          ],
-        ),
       ),
     );
   }

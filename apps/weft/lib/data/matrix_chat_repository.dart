@@ -1340,6 +1340,13 @@ class MatrixChatRepository
       await send(chatId, body, via: via);
       return;
     }
+    if (!replyQuotesOn(target.room.id, _sendSource(chatId, via: via), via)) {
+      // The user picked another leg while replying. Their pick wins, and a
+      // quote of an event that room has never seen is a dangling reference,
+      // so what they typed goes out there plain.
+      await send(chatId, body, via: via);
+      return;
+    }
     // `inReplyTo` is what puts the `m.in_reply_to` block *and* the quoted
     // fallback into the event, so every client that does not render rich
     // replies still shows what this answers.
@@ -1985,21 +1992,36 @@ class MatrixChatRepository
   ///
   /// Returns null rather than throwing when nothing holds the event, so each
   /// caller decides: a reply degrades to a plain message, the rest refuse.
+  ///
+  /// Not `Room.getEventById`, which files whatever the server answers under the
+  /// room it asked about. Some homeservers serve any event the account may see
+  /// from any room's `/event` endpoint, so asking the newest leg first found a
+  /// WhatsApp message "in" the Mattermost room, and the reply quoting it went
+  /// out on Mattermost. [findEventInLegs] has the rule.
   Future<({sdk.Room room, sdk.Event event})?> _findEvent(
     String chatId,
     String eventId,
   ) async {
-    for (final room in _roomsOf(chatId)) {
-      try {
-        final event = await room.getEventById(eventId);
-        if (event != null) return (room: room, event: event);
-      } on Exception {
-        // A room the account has left, or one whose history the server will not
-        // serve. Neither says anything about the other legs.
-        continue;
-      }
-    }
-    return null;
+    final rooms = {for (final room in _roomsOf(chatId)) room.id: room};
+    final found = await findEventInLegs<sdk.Event>(
+      rooms.keys.toList(growable: false),
+      stored: (roomId) =>
+          _client.database.getEventById(eventId, rooms[roomId]!),
+      fetched: (roomId) async {
+        final served = await _client.getOneRoomEvent(roomId, eventId);
+        final event = sdk.Event.fromMatrixEvent(served, rooms[roomId]!);
+        final encryption = _client.encryption;
+        final decrypted =
+            event.type == sdk.EventTypes.Encrypted &&
+                _client.encryptionEnabled &&
+                encryption != null
+            ? await encryption.decryptRoomEvent(event)
+            : event;
+        return (roomId: served.roomId, event: decrypted);
+      },
+    );
+    if (found == null) return null;
+    return (room: rooms[found.roomId]!, event: found.event);
   }
 
   /// The room an outgoing message or attachment for [chatId] goes to.

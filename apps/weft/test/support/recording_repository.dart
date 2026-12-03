@@ -12,16 +12,26 @@ import 'package:weft_merge/weft_merge.dart';
 /// down, and a spy that only counted calls could not tell a reaction sent to
 /// the right message from one sent to whatever was last on screen.
 class RecordedCall {
-  const RecordedCall(this.method, {this.eventId, this.body, this.key});
+  const RecordedCall(
+    this.method, {
+    this.eventId,
+    this.body,
+    this.key,
+    this.via,
+  });
 
   final String method;
   final String? eventId;
   final String? body;
   final String? key;
 
+  /// The network the composer asked for, on the calls that take one.
+  final ChatNetwork? via;
+
   @override
   String toString() =>
-      'RecordedCall($method, eventId: $eventId, body: $body, key: $key)';
+      'RecordedCall($method, eventId: $eventId, body: $body, key: $key, '
+      'via: $via)';
 }
 
 /// A [ChatRepository] that forwards everything and remembers the relations.
@@ -229,7 +239,7 @@ class RecordingChatRepository implements ChatRepository {
 
   @override
   Future<void> send(String chatId, String body, {ChatNetwork? via}) {
-    calls.add(RecordedCall('send', body: body));
+    calls.add(RecordedCall('send', body: body, via: via));
     return inner.send(chatId, body, via: via);
   }
 
@@ -240,7 +250,9 @@ class RecordingChatRepository implements ChatRepository {
     required String replyToEventId,
     ChatNetwork? via,
   }) {
-    calls.add(RecordedCall('sendReply', eventId: replyToEventId, body: body));
+    calls.add(
+      RecordedCall('sendReply', eventId: replyToEventId, body: body, via: via),
+    );
     return inner.sendReply(
       chatId,
       body,

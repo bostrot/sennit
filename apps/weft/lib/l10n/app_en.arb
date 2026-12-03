@@ -3175,6 +3175,18 @@
     "description": "Tooltip on the close button of the bar above the composer while replying: drops the quote. Keep under ~18 chars.",
     "maxLength": 36
   },
+  "chatReplyQuoteStaysOn": "Sent without the quote: it is on {network}",
+  "@chatReplyQuoteStaysOn": {
+    "description": "Under the reply bar in a merged chat when the reply goes out on a different network than the message it answers (the user picked another network on the chip). A quote cannot cross networks, so the reply is sent there as a plain message. One short line.",
+    "maxLength": 60,
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "The quoted message's network. Never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
   "chatScheduledPreview": "{time} — {body}",
   "@chatScheduledPreview": {
     "description": "One line in the strip above the composer for each message waiting in the outbox: when it goes, and what it says.",
