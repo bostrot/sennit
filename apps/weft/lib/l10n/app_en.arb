@@ -9951,6 +9951,10 @@
   "@sennitAiActiveOnAccount": {
     "description": "Shown on the Sennit AI card when Sennit AI was confirmed for the Matrix account by the server rather than bought in this store (for example given to the account)."
   },
+  "proActiveOnAccount": "Sennit Pro is active on your account.",
+  "@proActiveOnAccount": {
+    "description": "Shown on the Sennit Pro screen when Pro was given to the Matrix account (by the developer, e.g. to a tester or a store reviewer) rather than bought."
+  },
   "sennitAiNoAccess": "No Sennit AI access was found for this account.",
   "@sennitAiNoAccess": {
     "description": "Toast after \"Restore access\" when the server says this Matrix account has no Sennit AI."

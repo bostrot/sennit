@@ -1687,6 +1687,7 @@
   "sennitAiCheckoutUnavailable": "La page de paiement de Sennit AI est injoignable pour le moment. Réessaie plus tard.",
   "sennitAiRestoreAccess": "Restaurer l’accès",
   "sennitAiActiveOnAccount": "Sennit AI est actif sur ton compte.",
+  "proActiveOnAccount": "Sennit Pro est actif sur ton compte.",
   "sennitAiNoAccess": "Aucun accès à Sennit AI n’a été trouvé pour ce compte.",
   "sennitAiAccessUnreachable": "Sennit AI est injoignable pour le moment. Réessaie plus tard.",
   "sennitAiWebTrialNote": "Commence par 7 jours d’essai gratuit. Tu paies sur la page de paiement de Stripe, dans ton navigateur.",

@@ -192,6 +192,33 @@ class SennitAiGateway {
     }
   }
 
+  /// Whether Sennit Pro is given to the account [proof] names (the licence
+  /// admin's grants by Matrix id). Store builds take no licence key, so this
+  /// is how a tester or a review account gets Pro there. Null when the
+  /// gateway does not say: offline, an error, or a gateway from before
+  /// grants.
+  Future<bool?> proGranted(SennitAiProof proof) async {
+    try {
+      final response = await _http
+          .post(
+            _at('grants'),
+            headers: {
+              'content-type': 'application/json',
+              'accept': 'application/json',
+            },
+            body: jsonEncode({'openid': _openId(proof)}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return null;
+      final body = jsonDecode(response.body);
+      final pro = body is Map<String, Object?> ? body['pro'] : null;
+      final granted = pro is Map<String, Object?> ? pro['pro'] : null;
+      return granted is bool ? granted : null;
+    } on Object {
+      return null;
+    }
+  }
+
   /// Stripe's checkout page for [plan] (`monthly` or `yearly`), for a build
   /// downloaded from the release page, which no store sells to. The
   /// subscription it starts belongs to the account [proof] names, so

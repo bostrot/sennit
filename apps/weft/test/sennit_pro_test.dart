@@ -349,6 +349,37 @@ void main() {
       expect(lifetime.strongest(later), lifetime);
     });
 
+    test('Pro given to the account counts only while it is confirmed', () {
+      final given = ProOwnership(
+        productId: ProProduct.lifetime.id,
+        confirmedAt: t0,
+        viaAccount: true,
+      );
+      final edge = t0.add(ProOwnership.accountGrantGrace);
+      expect(given.isActive(edge), isTrue);
+      expect(given.isActive(edge.add(const Duration(minutes: 1))), isFalse);
+      // Bought, it never lapses.
+      final bought = ProOwnership(
+        productId: ProProduct.lifetime.id,
+        confirmedAt: t0,
+      );
+      expect(bought.isActive(edge.add(const Duration(days: 999))), isTrue);
+    });
+
+    test('Pro bought beats Pro given, whichever was confirmed later', () {
+      final bought = ProOwnership(
+        productId: ProProduct.lifetime.id,
+        confirmedAt: t0,
+      );
+      final given = ProOwnership(
+        productId: ProProduct.lifetime.id,
+        confirmedAt: t0.add(const Duration(days: 1)),
+        viaAccount: true,
+      );
+      expect(given.strongest(bought), bought);
+      expect(bought.strongest(given), bought);
+    });
+
     test('the saved record round-trips, and junk reads as nothing', () {
       final record = ProOwnership(
         productId: ProProduct.sennitAiMonthly.id,
@@ -377,11 +408,17 @@ void main() {
     var verified = true;
     var gatewayStatus = 200;
     final activations = <Map<Object?, Object?>>[];
+    // What the gateway says to `/account/grants`: Pro given or not, or no
+    // answer (null).
+    bool? proGranted = false;
+    final grantAsks = <Map<Object?, Object?>>[];
 
     setUp(() {
       verified = true;
       gatewayStatus = 200;
       activations.clear();
+      proGranted = false;
+      grantAsks.clear();
       stores = WeftStores.inMemory();
       store = _FakeStore();
       container = ProviderContainer(
@@ -400,6 +437,18 @@ void main() {
             SennitAiGateway(
               baseUrl: Uri.parse('https://ai.example/v1'),
               httpClient: MockClient((request) async {
+                if (request.url.path.endsWith('/account/grants')) {
+                  grantAsks.add(jsonDecode(request.body) as Map);
+                  final granted = proGranted;
+                  return granted == null
+                      ? http.Response('', 503)
+                      : http.Response(
+                          jsonEncode({
+                            'pro': {'pro': granted, 'expires_at': null},
+                          }),
+                          200,
+                        );
+                }
                 activations.add(jsonDecode(request.body) as Map);
                 return gatewayStatus == 200
                     ? http.Response('{"key": "sk-sennit"}', 200)
@@ -718,6 +767,67 @@ void main() {
       expect(store.restores, 1);
       expect(activations.single.containsKey('token'), isFalse);
     });
+
+    test('Pro given to the account unlocks a store build', () async {
+      gatewayStatus = 402;
+      expect(status().unlocks(ProFeature.aiReplies), isFalse);
+      proGranted = true;
+      await controller().checkAccount();
+      expect(grantAsks.single['openid'], {
+        'access_token': 'openid-token',
+        'matrix_server_name': 'example.org',
+      });
+      expect(status().owned(), isTrue);
+      expect(status().ownership!.viaAccount, isTrue);
+      expect(status().unlocks(ProFeature.aiReplies), isTrue);
+      // Pro brings no Sennit AI.
+      expect(status().unlocks(ProFeature.hostedAi), isFalse);
+      expect(
+        ProOwnership.fromJson(
+          stores.settings.getJson(kProOwnershipSetting),
+        )!.viaAccount,
+        isTrue,
+      );
+
+      // No answer changes nothing; a no takes it back.
+      proGranted = null;
+      await controller().checkAccount();
+      expect(status().owned(), isTrue);
+      proGranted = false;
+      await controller().checkAccount();
+      expect(status().owned(), isFalse);
+      expect(stores.settings.getJson(kProOwnershipSetting), isNull);
+    });
+
+    test('the account’s no leaves Pro bought in the store alone', () async {
+      await controller().handle([
+        StorePurchase(
+          productId: ProProduct.lifetime.id,
+          status: StorePurchaseStatus.purchased,
+        ),
+      ]);
+      proGranted = true;
+      await controller().checkAccount();
+      expect(status().ownership!.viaAccount, isFalse, reason: 'bought wins');
+      proGranted = false;
+      await controller().checkAccount();
+      expect(status().owned(), isTrue);
+    });
+
+    test(
+      'restoring purchases also asks the account, however recently',
+      () async {
+        // Asked a moment ago, before Pro was given.
+        await controller().checkAccount();
+        expect(grantAsks, hasLength(1));
+        expect(status().owned(), isFalse);
+        proGranted = true;
+        await controller().restore();
+        expect(store.restores, 1);
+        expect(grantAsks, hasLength(2));
+        expect(status().owned(), isTrue);
+      },
+    );
 
     test('offers come back in the order Pro lists them', () async {
       final offers = await controller().offers();
