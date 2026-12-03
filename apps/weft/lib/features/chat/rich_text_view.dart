@@ -27,6 +27,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
+import '../../app/hot_path.dart';
 import '../../app/localisation.dart';
 import 'link_actions_sheet.dart';
 
@@ -77,9 +78,12 @@ MessageContent messageContent(WeftMessage message) {
     return hit.content;
   }
 
-  final content = parseMessageContent(
-    body: message.body,
-    formattedBody: message.formattedBody,
+  final content = HotPath.measure(
+    'richtext.parse',
+    () => parseMessageContent(
+      body: message.body,
+      formattedBody: message.formattedBody,
+    ),
   );
   if (_documentCache.length >= _documentCacheLimit) {
     _documentCache.remove(_documentCache.keys.first);
