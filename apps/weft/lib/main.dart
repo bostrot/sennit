@@ -60,6 +60,7 @@ import 'services/attachments/local_media_storage.dart';
 import 'services/attachments/media_windows.dart' show mediaWindowArgument;
 import 'services/notifications/background_actions.dart';
 import 'services/notifications/background_push.dart';
+import 'services/notifications/background_sync.dart';
 import 'services/notifications/conversation_clearer.dart';
 import 'services/notifications/notification_actions.dart';
 import 'services/notifications/push_registration.dart';
@@ -177,6 +178,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _backgroundSync?.dispose();
     _inboxSurfaces?.close();
     _embeddingBackfill?.close();
     super.dispose();
@@ -184,6 +186,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _backgroundSync?.appInFront(
+      inFront:
+          state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive,
+    );
     if (state != AppLifecycleState.resumed) return;
     _refreshInboxSurfaces();
     // The resume that matters most: the Share Extension runs while Weft is
@@ -365,6 +372,24 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// a second subscription on the pipeline — two notifications per message.
   bool _notificationsStarted = false;
 
+  /// Pauses this engine's sync loop in the background while a push gateway
+  /// covers delivery; Android only, where the process outlives the screen.
+  BackgroundSyncGate? _backgroundSync;
+
+  static const _syncControl = MethodChannel('com.bostrot.weft/sync_control');
+
+  /// Whether a registered gateway, and not this engine, is what delivers
+  /// while Sennit is in the background.
+  Future<bool> _pushCoversBackground() async {
+    final registration = await ref.read(pushRegistrationProvider.future);
+    if (!registration.isRegistered) return false;
+    // The built-in connection is this engine until the task is swiped away.
+    final status = await _syncControl.invokeMethod<Map<Object?, Object?>>(
+      'status',
+    );
+    return status?['enabled'] != true;
+  }
+
   /// Starts notifications once, after sign-in.
   ///
   /// After sign-in and not at launch, because everything below it needs a
@@ -426,6 +451,17 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // And pokes from Sennit's gateway that FCM delivers to its own isolate
     // while this one is in the background.
     servePushes(service.handlePush);
+    if (NotificationPlatform.isAndroid) {
+      WeftMatrixSession session() => ref.read(matrixSessionProvider);
+      final gate = _backgroundSync = BackgroundSyncGate(
+        setSyncing: ({required enabled}) =>
+            session().client.backgroundSync = enabled,
+        // A zero timeout: answer now, not after the 30-second long-poll.
+        catchUp: () => session().client.oneShotSync(timeout: Duration.zero),
+        pushCovers: _pushCoversBackground,
+      );
+      service.beforePush = gate.beforePush;
+    }
     // Siri and CarPlay: "Read my messages", dictated replies, "mark as read".
     // iOS delivers these intents only once the user has allowed Siri for
     // Sennit, which is asked for below, after the notification prompt.
