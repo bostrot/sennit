@@ -812,7 +812,11 @@ void main() {
           bridge,
           ChatNetwork.mattermost,
           flows: mmFlows,
-          browserSignIn: browserSignIn,
+          // Never the platform's own: that exists on a Mac or a phone only,
+          // and these tests are about the browser outside Sennit.
+          browserSignIn:
+              browserSignIn ??
+              (_, _, _) async => fail('the in-app page opened'),
           externalSignIn: external,
         );
         await tester.tap(find.text('Sign in on the Mattermost website'));

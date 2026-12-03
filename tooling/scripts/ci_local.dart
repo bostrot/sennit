@@ -510,6 +510,38 @@ class _Run {
       ],
       ['docker', 'exec', '-i', name, 'tar', '-xf', '-', '-C', '/w'],
     );
+    // The runner's checkout is a repository one commit deep, and tests read
+    // it (build_info.sh asks git for the commit). The same, made here.
+    final head = _git(['rev-parse', 'HEAD']);
+    if (head != null) {
+      final repo = '${_state.path}/repo';
+      final common = Directory(
+        _git(['rev-parse', '--git-common-dir'])!,
+      ).absolute.path;
+      for (final args in [
+        ['init', '-q', repo],
+        [
+          '-C',
+          repo,
+          'fetch',
+          '-q',
+          '--depth',
+          '1',
+          '--upload-pack',
+          'git -c uploadpack.allowAnySHA1InWant=true upload-pack',
+          common,
+          head,
+        ],
+        ['-C', repo, 'update-ref', '--no-deref', 'HEAD', head],
+        ['-C', repo, 'read-tree', 'HEAD'],
+      ]) {
+        if (_git(args) == null) throw StateError('git ${args.join(' ')}');
+      }
+      await _pipe(
+        ['tar', '-C', repo, '-cf', '-', '.git'],
+        ['docker', 'exec', '-i', name, 'tar', '-xf', '-', '-C', '/w'],
+      );
+    }
     // Marks the copy's time: a png newer than this was written by a test.
     await _docker(['exec', name, 'touch', '/tmp/ci/stamp']);
   }
@@ -532,7 +564,7 @@ class _Run {
           '-c',
           'cd /w && { '
               'find . -path ./.dart_tool -prune -o -type d -name failures -print; '
-              'find . -path ./.dart_tool -prune -o -name "*.png" '
+              'find . -path ./.dart_tool -prune -o -path "*/goldens/*.png" '
               '-newer /tmp/ci/stamp -print; } | tar -cf - -T -',
         ],
         ['tar', '-xf', '-', '-C', _root],
