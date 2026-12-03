@@ -39,7 +39,7 @@ void main() {
       sink: sink,
       pipeline: pipeline,
       chatForRoom: _chatForRoom,
-    );
+    )..chipsQuiet = Duration.zero;
   });
 
   tearDown(() async {
@@ -202,6 +202,96 @@ void main() {
     expect(calls, 1, reason: 'the model is not asked twice for one message');
     expect(sink.shown.length, shownBefore + 1);
     expect(chipsOf(sink.shown.last), ['On my way']);
+  });
+
+  group('a burst', () {
+    test('is answered once, for its last message', () async {
+      final asked = <String>[];
+      service
+        ..chipsQuiet = const Duration(milliseconds: 40)
+        ..suggestReplies = (content, thread) async {
+          asked.add(content.eventId);
+          return const ['Sure'];
+        };
+      await service.start();
+
+      await deliver(_message(eventId: r'$e1', body: 'dinner?'));
+      await deliver(_message(eventId: r'$e2', body: 'at eight?'));
+      await deliver(_message(eventId: r'$e3', body: 'at the usual place'));
+      expect(asked, isEmpty, reason: 'still typing');
+
+      await service.chipsSettled();
+      expect(asked, [r'$e3']);
+      expect(chipsOf(sink.shown.last), ['Sure']);
+    });
+
+    test('in two chats is answered once per chat', () async {
+      final asked = <String>[];
+      final other = Chat(
+        id: '!other:example.org',
+        title: 'Ada',
+        sources: const [
+          ChatSource(roomId: '!other:example.org', network: ChatNetwork.matrix),
+        ],
+      );
+      Chat? chatFor(String roomId) =>
+          roomId == '!other:example.org' ? other : _chatForRoom(roomId);
+      final both = MatrixNotificationPipeline(
+        session: session,
+        chatForRoom: chatFor,
+        policy: NotificationPolicy.new,
+        now: () => _now,
+      );
+      final twoChats =
+          WeftNotificationService(
+              sink: sink,
+              pipeline: both,
+              chatForRoom: chatFor,
+            )
+            ..chipsQuiet = const Duration(milliseconds: 20)
+            ..suggestReplies = (content, thread) async {
+              asked.add(content.eventId);
+              return const ['Sure'];
+            };
+      await twoChats.start();
+
+      await both.handleMessage(_message(eventId: r'$e1'));
+      await both.handleMessage(
+        WeftMessage(
+          eventId: r'$o1',
+          roomId: '!other:example.org',
+          network: ChatNetwork.matrix,
+          senderId: '@ada:example.org',
+          senderName: 'Ada',
+          timestamp: _now,
+          kind: MessageKind.text,
+          isOwn: false,
+          body: 'hi',
+        ),
+      );
+      await pumpEventQueue();
+      await twoChats.chipsSettled();
+      expect(asked, unorderedEquals([r'$e1', r'$o1']));
+
+      await twoChats.dispose();
+      await both.dispose();
+    });
+
+    test('waiting out the quiet period is cancelled by dispose', () async {
+      var asked = 0;
+      service
+        ..chipsQuiet = const Duration(seconds: 30)
+        ..suggestReplies = (content, thread) async {
+          asked++;
+          return const ['Sure'];
+        };
+      await service.start();
+      await deliver(_message());
+
+      await service.dispose();
+      await service.chipsSettled();
+      expect(asked, 0);
+    });
   });
 }
 

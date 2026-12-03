@@ -567,6 +567,18 @@ class WeftNotificationService {
   /// first request runs leaves the update to that one.
   final Map<String, Future<List<String>?>> _chipsPending = {};
 
+  /// How long a chat has to be quiet before its chips are written.
+  ///
+  /// A burst — four lines typed in a row — is one thing to answer, and the
+  /// model runs once for its last message rather than once per line. On a
+  /// model on the phone that is the difference between one run and four, each
+  /// of them seconds of every big core.
+  Duration chipsQuiet = const Duration(seconds: 15);
+
+  /// The chip request waiting out [chipsQuiet], by chat; completed when it is
+  /// answered or overtaken by a newer message.
+  final Map<String, ({Timer timer, Completer<void> done})> _chipWaits = {};
+
   /// How the chips have fared since this service started, for the log.
   final SmartReplyStats smartReplyStats = SmartReplyStats();
 
@@ -765,6 +777,11 @@ class WeftNotificationService {
     _reactions.clear();
     _reactionSources.clear();
     _reactionLines.clear();
+    for (final wait in _chipWaits.values) {
+      wait.timer.cancel();
+      wait.done.complete();
+    }
+    _chipWaits.clear();
     // Survives a read, not a disposed service: this is where a sign-out or a
     // reconfigured session comes through, and nothing it had seen should
     // outlive it.
@@ -779,8 +796,11 @@ class WeftNotificationService {
   /// would post the notification without them every time.
   Future<void> chipsSettled() async {
     await _queue;
-    while (_chipsPending.isNotEmpty) {
-      await Future.wait(_chipsPending.values);
+    while (_chipsPending.isNotEmpty || _chipWaits.isNotEmpty) {
+      await Future.wait([
+        ..._chipsPending.values,
+        for (final wait in _chipWaits.values) wait.done.future,
+      ]);
       // The update joins the queue once its request is answered.
       await _queue;
     }
@@ -914,7 +934,7 @@ class WeftNotificationService {
     if (suggest != null && !notification.isSilent && cached == null) {
       // Not awaited: the queue moves on to the next message while the model
       // writes, and the update joins the queue when it is ready.
-      unawaited(_addChips(notification, () => suggest(content, aiThread)));
+      _scheduleChips(notification, () => suggest(content, aiThread));
     }
 
     // No per-chat summary any more: the conversation *is* one notification
@@ -1032,6 +1052,30 @@ class WeftNotificationService {
             entry.key: entry.value,
       },
     );
+  }
+
+  /// Asks for [notification]'s chips once its chat has been quiet for
+  /// [chipsQuiet]; a newer message in the chat before then takes its place.
+  void _scheduleChips(
+    MatrixNotification notification,
+    Future<List<String>> Function() suggest,
+  ) {
+    final group = notification.content.groupKey;
+    final overtaken = _chipWaits.remove(group);
+    if (overtaken != null) {
+      overtaken.timer.cancel();
+      overtaken.done.complete();
+    }
+    if (chipsQuiet <= Duration.zero) {
+      unawaited(_addChips(notification, suggest));
+      return;
+    }
+    final done = Completer<void>();
+    final timer = Timer(chipsQuiet, () {
+      if (identical(_chipWaits[group]?.done, done)) _chipWaits.remove(group);
+      unawaited(_addChips(notification, suggest).whenComplete(done.complete));
+    });
+    _chipWaits[group] = (timer: timer, done: done);
   }
 
   /// Asks for [notification]'s chips and, when they come while its
