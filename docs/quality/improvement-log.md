@@ -31,6 +31,8 @@ and what was noticed but not done.
 
 - 2026-12-02 · Localization · The merged-chats screen's picker titles, its four confirmation toasts and every "{name} on {network}" (rows, toasts and screen-reader labels) follow the app's language · https://github.com/bostrot/sennit/pull/147
 
+- 2026-12-03 · Feature · Tapping a matrix.to or `matrix:` link to a message scrolls to that message (in this chat or another), instead of landing at the bottom of its room · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -112,6 +114,14 @@ and what was noticed but not done.
   fits, so a widget test looking for a row further down finds nothing:
   type into the sheet's search field first, the way a user would, rather
   than scrolling or enlarging the view.
+
+- 2026-12-03 · #147 merged with no review comments; nothing closed
+  unmerged, no issues open. `ugrep` (what `grep` is here) treats
+  `packages/weft_richtext/test/parse_test.dart` as binary and skips it
+  silently, so a search for the tests covering a parser says "none": use
+  `grep -a`, or let the failing run name them. Two existing tests there
+  pinned the old "an event permalink is just its room" behaviour on purpose
+  and had to be updated with the change.
 
 ## Ideas backlog
 
@@ -204,12 +214,14 @@ and what was noticed but not done.
 - ~~**Tap an avatar to see it full size.**~~ Done 2026-11-25 for the
   contact profile. Left out: a member's avatar in a group (there is no member
   sheet yet) and the avatar in a chat's app bar, which opens the profile.
-- **Copy a link to a message — needs the other half first.** A copied
-  `matrix.to/#/!room/$event` link opens only the room in Sennit:
-  `links.dart` turns an event permalink into a room `RichMention` and drops
-  the event id, so `_openMention` cannot jump to the message. Making inbound
-  event links scroll to the message is the first run; the copy action is the
-  second.
+- **Copy a link to a message — the other half is done.** ~~Inbound event
+  links scroll to the message~~ since 2026-12-03 (`RichMention.eventId`,
+  `OpenRoomLink.eventId`). What is left is the copy action itself in the
+  message sheet, hidden on bridged legs, building
+  `https://matrix.to/#/<room>/<event>?via=<server>`. Also left: a bare
+  matrix.to url in a plain body still shows the whole url as its pill text
+  (linkify makes it a `RichLink` before `parseMentions` sees it); a message
+  link could read "message in <room name>" instead.
 - ~~**Loading older history can call `setState` during layout.**~~ Done
   2026-11-20 (`_loadOlderSoon`). Left as it is: `keyboard_test.dart`'s
   `scrollIntoHistory` still stops short of the top; it no longer has to.

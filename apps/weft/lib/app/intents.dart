@@ -126,7 +126,7 @@ class OpenUserLink extends WeftLink {
 /// other into public rooms, so the router opens the room when it is already in
 /// the inbox and offers to join it otherwise.
 class OpenRoomLink extends WeftLink {
-  const OpenRoomLink(this.roomIdOrAlias, {this.via = const []});
+  const OpenRoomLink(this.roomIdOrAlias, {this.via = const [], this.eventId});
 
   /// `#room:example.org` or `!abc:example.org`.
   final String roomIdOrAlias;
@@ -135,6 +135,10 @@ class OpenRoomLink extends WeftLink {
   /// says nothing about where the room lives, and without these a server that
   /// has never seen the room cannot find it.
   final List<String> via;
+
+  /// The message the link points at, when it is a link to one message rather
+  /// than to the whole room.
+  final String? eventId;
 
   /// The room [url] names, or null when it names a user, an event in no room,
   /// or nothing Matrix at all.
@@ -162,6 +166,7 @@ class OpenRoomLink extends WeftLink {
     return OpenRoomLink(
       target.id,
       via: via.where((server) => server.isNotEmpty).toList(),
+      eventId: target.eventId,
     );
   }
 
@@ -169,13 +174,15 @@ class OpenRoomLink extends WeftLink {
   bool operator ==(Object other) =>
       other is OpenRoomLink &&
       other.roomIdOrAlias == roomIdOrAlias &&
-      listEquals(other.via, via);
+      listEquals(other.via, via) &&
+      other.eventId == eventId;
 
   @override
-  int get hashCode => Object.hash(roomIdOrAlias, Object.hashAll(via));
+  int get hashCode => Object.hash(roomIdOrAlias, Object.hashAll(via), eventId);
 
   @override
-  String toString() => 'OpenRoomLink($roomIdOrAlias, via: $via)';
+  String toString() =>
+      'OpenRoomLink($roomIdOrAlias, via: $via, event: $eventId)';
 }
 
 class OpenSearchLink extends WeftLink {

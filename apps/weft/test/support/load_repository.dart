@@ -31,6 +31,7 @@ class LoadChatRepository extends DemoChatRepository {
     this.preloaded = 0,
     this.cachesTimelines = false,
     this.openDelays = const {},
+    this.newestGroupBody,
   }) {
     _chats = [_groupChat(), for (var i = 1; i < chatCount; i++) _directChat(i)];
   }
@@ -51,6 +52,10 @@ class LoadChatRepository extends DemoChatRepository {
   /// How long opening a conversation's rooms takes, by chat id — a cold room
   /// read from disk. Absent means at once.
   final Map<String, Duration> openDelays;
+
+  /// What the group's newest message says instead of its usual line — a link
+  /// for a test to tap, say.
+  final String? newestGroupBody;
 
   final Map<String, MergedTimeline> _timelines = {};
   final Map<String, List<TimelineSource>> _openSources = {};
@@ -229,7 +234,9 @@ class LoadChatRepository extends DemoChatRepository {
           timestamp: _now.subtract(Duration(minutes: i * 3)),
           kind: MessageKind.text,
           isOwn: own,
-          body: _lines[i % _lines.length],
+          body: i == 0 && newestGroupBody != null
+              ? newestGroupBody!
+              : _lines[i % _lines.length],
           // Every other reply answers something far enough back that it is
           // not loaded when the bubble is first drawn — the unresolved case.
           replyToEventId: reply ? '\$g_${i % 18 == 4 ? i + 6 : i + 900}' : null,

@@ -27,12 +27,16 @@ void main() {
           via: ['example.org', 'other.net'],
         ),
       );
-      // An event permalink still lands in its room.
+      // An event permalink lands in its room, at that message.
       expect(
         WeftLink.parse(
           'https://matrix.to/#/!abc:example.org/\$event?via=hs.io',
         ),
-        const OpenRoomLink('!abc:example.org', via: ['hs.io']),
+        const OpenRoomLink(
+          '!abc:example.org',
+          via: ['hs.io'],
+          eventId: r'$event',
+        ),
       );
     });
 
@@ -44,6 +48,14 @@ void main() {
       expect(
         WeftLink.parse('matrix:roomid/abc:example.org?via=example.org'),
         const OpenRoomLink('!abc:example.org', via: ['example.org']),
+      );
+      expect(
+        WeftLink.parse('matrix:roomid/abc:example.org/e/ev1?via=example.org'),
+        const OpenRoomLink(
+          '!abc:example.org',
+          via: ['example.org'],
+          eventId: r'$ev1',
+        ),
       );
     });
 

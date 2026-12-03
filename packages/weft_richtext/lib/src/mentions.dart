@@ -1,4 +1,3 @@
-import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import 'span.dart';
@@ -6,7 +5,7 @@ import 'span.dart';
 /// What a permalink points at, once it has been unpicked.
 @immutable
 class MentionTarget {
-  const MentionTarget(this.id, this.kind);
+  const MentionTarget(this.id, this.kind, {this.eventId});
 
   /// `@alice:example.org`, `#room:example.org`, `!abc:example.org`, or the
   /// literal `@room`.
@@ -14,15 +13,23 @@ class MentionTarget {
 
   final MentionKind kind;
 
+  /// `$event` when the link names one message in the room
+  /// (`matrix.to/#/!abc:example.org/$event`), null when it names the room.
+  final String? eventId;
+
   @override
   bool operator ==(Object other) =>
-      other is MentionTarget && other.id == id && other.kind == kind;
+      other is MentionTarget &&
+      other.id == id &&
+      other.kind == kind &&
+      other.eventId == eventId;
 
   @override
-  int get hashCode => Object.hash(id, kind);
+  int get hashCode => Object.hash(id, kind, eventId);
 
   @override
-  String toString() => 'MentionTarget($id, $kind)';
+  String toString() =>
+      'MentionTarget($id, $kind${eventId == null ? '' : ', $eventId'})';
 }
 
 /// Matches the two shapes a mention takes inside plain text.
@@ -60,15 +67,30 @@ MentionTarget? mentionTargetFromUrl(String url) {
 
   // Ids are percent-encoded by well-behaved clients (`%40alice%3Aexample.org`)
   // and written raw by everyone else, so decode and accept both.
-  final fragment = uri.fragment;
-  final first = fragment
+  final parts = uri.fragment
+      .split('?')
+      .first
       .split('/')
       .where((part) => part.isNotEmpty)
-      .firstOrNull;
-  if (first == null) return null;
+      .toList();
+  if (parts.isEmpty) return null;
 
-  final decoded = _decode(first).split('?').first;
-  return _fromId(decoded);
+  final target = _fromId(_decode(parts.first));
+  if (target == null || parts.length < 2) return target;
+  return _withEvent(target, _decode(parts[1]));
+}
+
+/// [target] narrowed to [eventId], when that is a room and an event id.
+///
+/// A user link has nothing after the id worth keeping, and a second part that
+/// is not `$…` is not an event; both leave the link naming what it named.
+MentionTarget _withEvent(MentionTarget target, String eventId) {
+  if (target.kind != MentionKind.roomAlias &&
+      target.kind != MentionKind.roomId) {
+    return target;
+  }
+  if (eventId.length < 2 || !eventId.startsWith(r'$')) return target;
+  return MentionTarget(target.id, target.kind, eventId: eventId);
 }
 
 /// Rewrites [document] so every permalink and every `@room` is a mention span.
@@ -96,6 +118,7 @@ List<RichSpan> _resolveSpans(List<RichSpan> spans) {
               targetId: target.id,
               display: display.isEmpty ? target.id : display,
               kind: target.kind,
+              eventId: target.eventId,
             ),
           );
         } else {
@@ -163,6 +186,7 @@ List<RichSpan> _resolveTextRun(RichTextRun run) {
         targetId: target.id,
         display: target.kind == MentionKind.roomWide ? '@room' : target.id,
         kind: target.kind,
+        eventId: target.eventId,
         style: run.style,
       ),
     );
@@ -181,12 +205,16 @@ MentionTarget? _fromMatrixUri(Uri uri) {
   if (parts.length < 2) return null;
   final id = _decode(parts[1]);
   if (id.isEmpty) return null;
-  return switch (parts[0]) {
+  final target = switch (parts[0]) {
     'u' => MentionTarget('@$id', MentionKind.user),
     'r' => MentionTarget('#$id', MentionKind.roomAlias),
     'roomid' => MentionTarget('!$id', MentionKind.roomId),
     _ => null,
   };
+  // `matrix:roomid/abc:example.org/e/event` — MSC2312 writes the event
+  // without its sigil.
+  if (target == null || parts.length < 4 || parts[2] != 'e') return target;
+  return _withEvent(target, '\$${_decode(parts[3])}');
 }
 
 MentionTarget? _fromId(String id) {

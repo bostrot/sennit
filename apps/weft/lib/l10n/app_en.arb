@@ -2917,7 +2917,7 @@
   },
   "chatSearchNotLoaded": "That message could not be loaded. It may be too far back in the history.",
   "@chatSearchNotLoaded": {
-    "description": "Snackbar when a search match is known to exist but the conversation's history could not be paged back far enough to show it."
+    "description": "Snackbar when a search match, or a message a tapped link points to, is known to exist but the conversation's history could not be paged back far enough to show it."
   },
   "chatMessagesFromDate": "Messages from {date}",
   "@chatMessagesFromDate": {

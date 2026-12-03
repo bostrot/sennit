@@ -667,7 +667,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         navigator.context,
         repository: repository,
         link: link,
-        open: (chatId) => _openChat(navigator, chatId),
+        open: (chatId) => _openChat(navigator, chatId, eventId: link.eventId),
       ),
     );
   }

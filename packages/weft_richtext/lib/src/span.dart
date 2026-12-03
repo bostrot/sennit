@@ -230,6 +230,7 @@ final class RichMention extends RichSpan {
     required this.targetId,
     required this.display,
     required this.kind,
+    this.eventId,
     this.style = RichStyle.plain,
   });
 
@@ -242,6 +243,11 @@ final class RichMention extends RichSpan {
   final String display;
 
   final MentionKind kind;
+
+  /// The message a room link points at (`matrix.to/#/!abc:example.org/$event`),
+  /// so a tap can land on it rather than at the bottom of the room.
+  final String? eventId;
+
   final RichStyle style;
 
   @override
@@ -253,10 +259,11 @@ final class RichMention extends RichSpan {
       other.targetId == targetId &&
       other.display == display &&
       other.kind == kind &&
+      other.eventId == eventId &&
       other.style == style;
 
   @override
-  int get hashCode => Object.hash(targetId, display, kind, style);
+  int get hashCode => Object.hash(targetId, display, kind, eventId, style);
 
   @override
   String toString() => 'RichMention($targetId, ${_quote(display)}, $kind)';
