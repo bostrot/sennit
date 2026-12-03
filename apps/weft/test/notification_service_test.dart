@@ -761,6 +761,64 @@ void main() {
       expect(sink.shortcuts.last.id, chatShortcutId('merged:contact_1'));
     });
 
+    test('a group shows its own picture, and each member their face', () async {
+      final group = Chat(
+        id: '!family:example.org',
+        title: 'Family',
+        isGroup: true,
+        avatarUrl: 'https://example.org/thumb/family',
+        sources: const [
+          ChatSource(
+            roomId: '!family:example.org',
+            network: ChatNetwork.matrix,
+          ),
+        ],
+      );
+      Chat? groupFor(String roomId) =>
+          roomId == group.id ? group : _chatForRoom(roomId);
+      final groupPipeline = MatrixNotificationPipeline(
+        session: session,
+        chatForRoom: groupFor,
+        policy: () => policy,
+        now: () => _now,
+      );
+      addTearDown(groupPipeline.dispose);
+      final lookups = <(String, String)>[];
+      final withAvatars = WeftNotificationService(
+        sink: sink,
+        pipeline: groupPipeline,
+        chatForRoom: groupFor,
+        avatarLoader: (url) async => '/tmp/${url.split('/').last}.png',
+        senderAvatarUrl: (roomId, senderId) {
+          lookups.add((roomId, senderId));
+          return 'https://example.org/thumb/member';
+        },
+      );
+      addTearDown(withAvatars.dispose);
+      await withAvatars.start();
+      await groupPipeline.handleMessage(
+        _message(roomId: '!family:example.org', network: ChatNetwork.matrix),
+      );
+      await pumpEventQueue();
+
+      final android = sink.shown.single.details.android!;
+      // The conversation picture is the group's, not the last writer's.
+      expect(
+        (android.largeIcon! as FilePathAndroidBitmap).data,
+        '/tmp/family.png',
+      );
+      expect(lookups, [('!family:example.org', '@whatsapp_grace:example.org')]);
+      final sender = (android.styleInformation! as MessagingStyleInformation)
+          .messages!
+          .single
+          .person!;
+      expect(sender.icon, isA<BitmapFilePathAndroidIcon>());
+      expect(
+        (sender.icon! as BitmapFilePathAndroidIcon).data,
+        '/tmp/member.png',
+      );
+    });
+
     test(
       'an avatar that will not load costs a face, not a notification',
       () async {

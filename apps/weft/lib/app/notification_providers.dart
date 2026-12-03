@@ -293,6 +293,9 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     pipeline: pipeline,
     chatForRoom: chatForRoom,
     avatarLoader: await ref.watch(avatarFileLoaderProvider.future),
+    // A group member's face; a DM's sender already has the chat's.
+    senderAvatarUrl: (roomId, senderId) =>
+        repository.avatarUrlFor(senderId, roomId: roomId),
     push: await ref.watch(pushTransportProvider.future),
     // The conversation the reply chips are suggested from. The same stream the
     // pipeline decides on and the auto-reply service writes from, and it is
