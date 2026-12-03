@@ -9,7 +9,12 @@
 # passed a full tool/ci_local.sh run on a clean tree is not run again.
 set -euo pipefail
 
+# Git exports these to hooks; a second worktree and Flutter's own checkout
+# must not inherit them.
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
+top=$(git rev-parse --show-toplevel)
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
+cd "$top"
 zero=0000000000000000000000000000000000000000
 status=0
 
@@ -22,7 +27,7 @@ while read -r _ local_sha remote_ref _; do
     continue
   fi
 
-  dir=$(git rev-parse --show-toplevel)
+  dir=$top
   scratch=
   if [ "$local_sha" != "$(git rev-parse HEAD)" ] || [ -n "$(git status --porcelain)" ]; then
     scratch=$(mktemp -d)

@@ -14,6 +14,11 @@
 # Docker or OrbStack has to be running.
 set -euo pipefail
 
+# Inside a git hook these point at the repository being pushed from, and
+# Flutter reads its own version from its own git checkout.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES
+
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
