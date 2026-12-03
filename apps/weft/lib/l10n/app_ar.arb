@@ -534,6 +534,7 @@
   "chatReplyingTo": "الرد على {sender}",
   "chatCancelEdit": "إلغاء التعديل",
   "chatCancelReply": "إلغاء الرد",
+  "chatReplyQuoteStaysOn": "سيُرسَل دون الاقتباس: فهو على {network}",
   "chatScheduledPreview": "{time} — {body}",
   "chatCancelScheduled": "إلغاء الرسالة المجدولة",
   "chatSharedLocation": "موقع مُشارك",

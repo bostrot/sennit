@@ -535,6 +535,7 @@
   "chatReplyingTo": "正在回复 {sender}",
   "chatCancelEdit": "取消编辑",
   "chatCancelReply": "取消回复",
+  "chatReplyQuoteStaysOn": "将不带引用发送：原消息在 {network} 上",
   "chatScheduledPreview": "{time} — {body}",
   "chatCancelScheduled": "取消已定时的消息",
   "chatSharedLocation": "共享的位置",

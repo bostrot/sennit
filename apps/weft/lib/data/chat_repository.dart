@@ -261,9 +261,13 @@ abstract class ChatRepository {
   /// The reply rides the leg its *target* lives on, not the chat's send
   /// network: `m.in_reply_to` names an event id, and an event id that is not in
   /// the room the reply lands in is a quote every client in that room — Weft
-  /// included — renders as a dangling reference to nothing. [via] therefore
-  /// chooses the room only when the target cannot be located at all, which is
-  /// the case a fallback exists for rather than the normal path.
+  /// included — renders as a dangling reference to nothing.
+  ///
+  /// [via] is the leg the composer's chip showed. Null, or the target's own
+  /// leg, sends the quoted reply. Another leg is the user's own pick and wins:
+  /// [body] goes out there as a plain message, never as a cross-network quote
+  /// (see [replyQuotesOn]). [via] also chooses the room when the target cannot
+  /// be located at all.
   Future<void> sendReply(
     String chatId,
     String body, {
@@ -566,6 +570,57 @@ ChatSource sendSourceFor(Chat chat, {ChatNetwork? via}) {
   final network = via ?? chat.sendNetwork;
   if (network == null) return chat.sources.first;
   return chat.sourceFor(network) ?? chat.sources.first;
+}
+
+/// Whether a reply to an event in [targetRoomId] keeps its quote when the
+/// composer sends on [via], which resolved to [sendSource].
+///
+/// No [via] means nobody picked a leg, and the reply follows its target. A
+/// [via] that lands in another room is a pick the user made, so the reply goes
+/// there without the quote: the person reads it in the messenger the chip
+/// named, with nothing pointing at a message that room never had.
+bool replyQuotesOn(
+  String targetRoomId,
+  ChatSource sendSource,
+  ChatNetwork? via,
+) => via == null || sendSource.roomId == targetRoomId;
+
+/// Which of a chat's rooms holds an event, and the event as that room has it.
+///
+/// Two passes, and the order is the point. [stored] reads the local store,
+/// which is keyed by room *and* event, so a hit there is in that room. Only
+/// when no leg has it stored is the server asked, through [fetched], and its
+/// answer counts only when the event it serves says it is in the room that
+/// was asked about. Some homeservers serve any event the account can see from
+/// any room's endpoint, and a merged chat asks its newest leg first: trusting
+/// that answer put replies, reactions and edits in the wrong messenger.
+///
+/// A leg that throws (left, or history the server will not serve) says
+/// nothing about the others and is skipped.
+Future<({String roomId, T event})?> findEventInLegs<T>(
+  List<String> roomIds, {
+  required Future<T?> Function(String roomId) stored,
+  required Future<({String? roomId, T event})?> Function(String roomId) fetched,
+}) async {
+  for (final roomId in roomIds) {
+    try {
+      final event = await stored(roomId);
+      if (event != null) return (roomId: roomId, event: event);
+    } on Exception {
+      continue;
+    }
+  }
+  for (final roomId in roomIds) {
+    try {
+      final served = await fetched(roomId);
+      if (served == null) continue;
+      if (served.roomId != null && served.roomId != roomId) continue;
+      return (roomId: roomId, event: served.event);
+    } on Exception {
+      continue;
+    }
+  }
+  return null;
 }
 
 /// The uploads in [tasks] whose events may be sent now, in enqueue order.

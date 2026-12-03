@@ -534,6 +534,7 @@
   "chatReplyingTo": "{sender} को जवाब",
   "chatCancelEdit": "बदलाव रद्द करें",
   "chatCancelReply": "जवाब रद्द करें",
+  "chatReplyQuoteStaysOn": "उद्धरण के बिना भेजा जाएगा: वह {network} पर है",
   "chatScheduledPreview": "{time} — {body}",
   "chatCancelScheduled": "शेड्यूल किया मैसेज रद्द करें",
   "chatSharedLocation": "शेयर की गई लोकेशन",

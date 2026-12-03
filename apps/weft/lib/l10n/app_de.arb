@@ -534,6 +534,7 @@
   "chatReplyingTo": "Antwort an {sender}",
   "chatCancelEdit": "Bearbeitung abbrechen",
   "chatCancelReply": "Antwort abbrechen",
+  "chatReplyQuoteStaysOn": "Wird ohne Zitat gesendet: Es ist auf {network}",
   "chatScheduledPreview": "{time} — {body}",
   "chatCancelScheduled": "Geplante Nachricht abbrechen",
   "chatSharedLocation": "Geteilter Standort",

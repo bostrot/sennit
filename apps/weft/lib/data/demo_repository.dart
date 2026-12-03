@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -495,6 +496,10 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
     // The leg the target lives on, exactly as the Matrix repository resolves
     // it: a reply is an answer to one event, and the event is in one room.
     final target = _messageIn(chatId, replyToEventId);
+    if (target != null &&
+        !replyQuotesOn(target.roomId, sendSourceFor(chat, via: via), via)) {
+      return send(chatId, body, via: via);
+    }
     final roomId = target?.roomId ?? sendSourceFor(chat, via: via).roomId;
     final network = chat.sources
         .firstWhere(
