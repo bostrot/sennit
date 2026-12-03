@@ -1,0 +1,98 @@
+name: Frame budgets
+
+# Profile-mode frame timings for scrolling a long chat and the chat list,
+# held to generous budgets: `apps/weft/integration_test/perf/scroll_budget_test.dart`.
+#
+# Not a pull-request gate. The counted half of the performance tests —
+# builds, layouts, paints and expensive calls per scrolled item — lives in
+# `apps/weft/test/perf/` and runs in the ordinary widget job of every CI run;
+# frame *times* depend on the runner, so they run nightly, on demand, and on
+# a pull request that changes the perf tests themselves, and a red run here
+# is read, not merged around. See `docs/testing/performance.md`.
+on:
+  schedule:
+    # 03:17 UTC, outside the hours anyone pushes.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/weft/integration_test/perf/**
+      - apps/weft/test/perf/**
+      - apps/weft/test_driver/perf_driver.dart
+      - .github/workflows/perf.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.44.0"
+
+jobs:
+  frame-budgets:
+    name: Frame budgets (Linux, profile)
+    # Never a fork's pull request, like the integration jobs in ci.yaml.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-flutter
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+      # vodozemac is Rust, built from source for the Linux desktop target.
+      - name: Restore the Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install Linux desktop toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
+            libsqlite3-dev libjpeg-dev xvfb gnome-keyring dbus-x11 pulseaudio libpulse-dev \
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+      - run: flutter config --enable-linux-desktop
+      - run: flutter pub get
+      - name: Generate localisations
+        run: cd apps/weft && flutter gen-l10n
+      # The same session services the route walk needs: without a Secret
+      # Service and an audio server the desktop app dies before the driver
+      # connects.
+      - name: Scroll the long chat and the chat list
+        working-directory: apps/weft
+        env:
+          PERF_CPU_TOP: "30"
+        run: |
+          set -o pipefail
+          export "$(dbus-launch)"
+          echo -n "" | gnome-keyring-daemon --unlock --replace --components=secrets || true
+          pulseaudio --start --exit-idle-time=-1 || true
+          xvfb-run -a -s "-screen 0 1280x1024x24" flutter drive --profile -d linux \
+            --driver test_driver/perf_driver.dart \
+            --target integration_test/perf/scroll_budget_test.dart \
+            --dart-define=WEFT_DEMO=true | tee "$RUNNER_TEMP/perf.log"
+      - name: Frame summary
+        if: always()
+        run: |
+          {
+            echo '### Frame budgets'
+            echo
+            echo '```'
+            grep -h '^PERF ' "$RUNNER_TEMP/perf.log" || echo 'no PERF lines'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the timings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frame-budgets
+          path: apps/weft/build/perf_response_data.json
+          if-no-files-found: ignore

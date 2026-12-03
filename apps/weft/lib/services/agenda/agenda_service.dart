@@ -6,6 +6,7 @@ import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/auto_reply_providers.dart';
+import '../../app/hot_path.dart';
 import '../../app/person_memory_providers.dart' show aiMemoryForPromptProvider;
 import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/search_providers.dart';
@@ -174,7 +175,10 @@ class AgendaService {
 
     // "am Donnerstag" is counted from the day it was said, not the day the
     // chat is opened.
-    final candidate = detectAgendaEvent(message.body, now: message.timestamp);
+    final candidate = HotPath.measure(
+      'agenda.detect',
+      () => detectAgendaEvent(message.body, now: message.timestamp),
+    );
     if (candidate == null) return null;
 
     final now = DateTime.now();
