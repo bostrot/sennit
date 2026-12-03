@@ -13805,5 +13805,17 @@
   "aiServerIntro": "Used where you pick My own server: for all features, or for one under Advanced.",
   "@aiServerIntro": {
     "description": "Intro at the top of the 'My own server' screen: when these settings are used."
+  },
+  "connectionOfferTitle": "Messages may not arrive",
+  "@connectionOfferTitle": {
+    "description": "Title of the dialog offering Sennit's own background connection again after push stopped working. Android only. Keep under ~36 chars."
+  },
+  "connectionOfferBody": "Push isn''t working on this phone right now. Turn on the background connection so messages still arrive while Sennit is closed? It shows a small permanent notification and uses more battery.",
+  "@connectionOfferBody": {
+    "description": "Body of that dialog: push is not working, the background connection would deliver instead, at the cost of a permanent notification and battery. 'Sennit' is the app's name."
+  },
+  "connectionOfferAction": "Stay connected",
+  "@connectionOfferAction": {
+    "description": "Button that turns the background connection on. Keep under ~20 chars."
   }
 }

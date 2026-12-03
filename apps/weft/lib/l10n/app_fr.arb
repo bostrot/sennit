@@ -2401,5 +2401,8 @@
   "aiPrivacyServer": "Envoyé uniquement au serveur que tu as saisi. Ce qu’il conserve dépend de ce serveur.",
   "aiPrivacyEncryptedTitle": "Discussions chiffrées",
   "aiPrivacyEncrypted": "Sennit déchiffre les messages sur cet appareil. Quand une fonction d’IA envoie une discussion chiffrée de bout en bout à Sennit AI ou à ton serveur, ce texte sort du chiffrement de bout en bout pour cette requête. Un modèle sur cet appareil le garde ici. L’apprentissage automatique de la mémoire ignore les discussions chiffrées, sauf si tu l’autorises.",
-  "aiServerIntro": "Utilisé là où tu choisis « Mon propre serveur » : pour toutes les fonctions, ou pour une seule dans « Avancé »."
+  "aiServerIntro": "Utilisé là où tu choisis « Mon propre serveur » : pour toutes les fonctions, ou pour une seule dans « Avancé ».",
+  "connectionOfferTitle": "Les messages risquent de ne pas arriver",
+  "connectionOfferBody": "Le push ne fonctionne pas sur ce téléphone pour le moment. Activer la connexion en arrière-plan pour que les messages arrivent même Sennit fermé ? Elle affiche une petite notification permanente et consomme plus de batterie.",
+  "connectionOfferAction": "Rester connecté"
 }

@@ -36,6 +36,31 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
   int _step = 0;
   bool _busy = false;
 
+  /// Whether Sennit's push will deliver in the background, which makes the
+  /// built-in connection a second sync loop held all day for nothing. Only
+  /// settled while the first step is up, so the steps never shift under the
+  /// user; a pusher that later fails gets the connection offered back.
+  bool _pushCovers = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isAndroid) unawaited(_resolvePush());
+  }
+
+  Future<void> _resolvePush() async {
+    if (!ref.read(offerSennitPushProvider)) return;
+    final PushTransport? transport;
+    try {
+      transport = await ref.read(pushTransportProvider.future);
+    } on Object {
+      return;
+    }
+    if (transport == null || !mounted || _step != 0) return;
+    _settings?.setBool(WeftSettings.notifyConnectionReliesOnPush, value: true);
+    setState(() => _pushCovers = true);
+  }
+
   bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -53,7 +78,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           action: l10n.setupNotificationsAction,
           run: _enableNotifications,
         ),
-      if (_isAndroid)
+      if (_isAndroid && !_pushCovers)
         _SetupStep(
           icon: Icons.sync_rounded,
           title: l10n.setupConnectionTitle,
