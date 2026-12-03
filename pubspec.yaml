@@ -44,6 +44,8 @@ dev_dependencies:
   # Both already in the lock through the matrix SDK.
   archive: ^4.0.9
   cryptography: ^2.9.0
+  # For `ci_local.dart`, which reads the workflows. Already in the lock.
+  yaml: ^3.1.3
 
 # Native libraries llamadart's build hook bundles, read from the workspace
 # root as every hook's user-defines are. Only llama.cpp (GGUF), never

@@ -11,9 +11,10 @@ concurrency:
   cancel-in-progress: true
 
 # Every job runs on a GitHub-hosted runner, which is free for a public
-# repository and thrown away afterwards. The Linux jobs use ubuntu-latest
-# (x64); the widget and accessibility jobs use macos-15 (Apple silicon), the
-# platform the golden files are rendered on. Flutter comes from
+# repository and thrown away afterwards. Most jobs use ubuntu-latest (x64);
+# the widget and accessibility jobs run in a pinned Ubuntu container on
+# ubuntu-24.04-arm, where the golden files are rendered, so that
+# `tool/ci_local.sh` can run them in the same image. Flutter comes from
 # .github/actions/setup-flutter on all of them, so one pinned SDK and one
 # cache scheme serve every job.
 
@@ -104,6 +105,11 @@ jobs:
       # bridge_wire_types.dart; prose and fixtures say "the bridge".
       - name: Bridge vendor prefix only in its constants
         run: dart run tooling/scripts/wire_name_lint.dart
+      # `tool/ci_local.sh` runs the pull request jobs out of this file. This
+      # fails when a job, a step it cannot reproduce or a Flutter version
+      # other than `.flutter-version` appears here without it.
+      - name: Local CI matches the workflows
+        run: dart run tooling/scripts/ci_local.dart --check
 
   web:
     name: Build for the web
@@ -171,20 +177,31 @@ jobs:
 
   widget:
     name: Widget & golden tests (${{ matrix.shard }}/3)
-    # macOS on Apple silicon, not ubuntu: the golden files are rendered there
-    # and font rasterization differs per platform — Linux fails every golden
-    # on pixels.
+    # Linux on arm64, in a container pinned by digest: the golden files are
+    # rendered here, and glyph edges come out differently on every macOS
+    # release, so a Mac could never reproduce what a macOS runner drew.
+    # `tool/ci_local.sh` runs this job in the same image on any machine
+    # (Docker on a Mac is linux/arm64 too), which is what makes a local
+    # golden result the CI result.
     #
-    # In three shards: the hosted Mac has three cores, and the app's suite
-    # alone took a quarter of an hour on one of them.
+    # In three shards, to keep the wall time near the other jobs'.
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
-    runs-on: macos-15
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
+      # The container is a bare Ubuntu: the checkout wants git (without it
+      # there is no .git, only a tarball) and Flutter wants the rest.
+      - name: Install the checkout and Flutter prerequisites
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git curl ca-certificates unzip xz-utils zip libglu1-mesa
+          git config --global --add safe.directory '*'
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
         with:
@@ -223,12 +240,21 @@ jobs:
 
   a11y:
     name: Accessibility & RTL
-    # Same macOS constraint as the widget job: the contrast sweep samples
-    # rendered pixels, and Linux text rasterization shifts them.
+    # Same container as the widget job: the contrast sweep samples rendered
+    # pixels, and the goldens below are the ones that job renders.
     # Never a fork's pull request: see the note above `jobs:`.
     if: github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork
-    runs-on: macos-15
+    runs-on: ubuntu-24.04-arm
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
     steps:
+      # The container is a bare Ubuntu: the checkout wants git (without it
+      # there is no .git, only a tarball) and Flutter wants the rest.
+      - name: Install the checkout and Flutter prerequisites
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git curl ca-certificates unzip xz-utils zip libglu1-mesa
+          git config --global --add safe.directory '*'
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-flutter
         with:
