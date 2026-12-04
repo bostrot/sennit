@@ -29,6 +29,7 @@ export 'src/polls.dart';
 export 'src/media.dart';
 export 'src/matrix_timeline_source.dart';
 export 'src/push_delivery.dart';
+export 'src/push_room_keys.dart';
 export 'src/push_rules.dart';
 export 'src/pusher.dart';
 export 'src/registration.dart';

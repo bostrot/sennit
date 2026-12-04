@@ -1,0 +1,221 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/services/notifications/notification_share.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_notify/weft_notify.dart';
+
+class _FakeGateway implements NotificationShareGateway {
+  final calls = <String>[];
+  String? directory;
+  String? keys;
+  bool accept = true;
+
+  @override
+  Future<bool> setSession({
+    required String homeserver,
+    required String userId,
+    required String accessToken,
+  }) async {
+    calls.add('session $userId $accessToken');
+    return accept;
+  }
+
+  @override
+  Future<bool> setDirectory(String json) async {
+    calls.add('directory');
+    directory = json;
+    return accept;
+  }
+
+  @override
+  Future<bool> setKeys(String json) async {
+    calls.add('keys');
+    keys = json;
+    return accept;
+  }
+
+  @override
+  Future<void> clear() async => calls.add('clear');
+}
+
+const _anna = Chat(
+  id: 'merged:anna',
+  title: 'Anna',
+  avatarUrl: 'https://hs.example/_matrix/client/v1/media/thumbnail/x/anna',
+  sources: [
+    ChatSource(roomId: '!wa:hs', network: ChatNetwork.whatsapp),
+    ChatSource(roomId: '!sig:hs', network: ChatNetwork.signal),
+  ],
+);
+
+const _climbing = Chat(
+  id: '!climb:hs',
+  title: 'Climbing',
+  isGroup: true,
+  sources: [ChatSource(roomId: '!climb:hs', network: ChatNetwork.matrix)],
+);
+
+void main() {
+  group('notificationShareDirectory', () {
+    test('lists every leg under its chat, as the extension decodes it', () {
+      final directory = notificationShareDirectory(
+        chats: [_anna, _climbing],
+        showPreviews: false,
+        words: WeftNotifyStrings.english,
+      );
+      // The field names are `WeftNotificationShare.Directory`'s, in
+      // ios/NotificationService/Core/NotificationShare.swift.
+      expect(directory['showPreviews'], false);
+      final rooms = directory['rooms']! as Map;
+      expect(rooms['!wa:hs'], {
+        'chat': 'merged:anna',
+        'title': 'Anna',
+        'avatar': _anna.avatarUrl,
+        'group': false,
+      });
+      expect(rooms['!sig:hs'], rooms['!wa:hs']);
+      expect(rooms['!climb:hs'], {
+        'chat': '!climb:hs',
+        'title': 'Climbing',
+        'group': true,
+      });
+      final labels = directory['labels']! as Map;
+      expect(labels.keys, {
+        'hiddenPreview',
+        'image',
+        'video',
+        'audio',
+        'voice',
+        'file',
+        'location',
+        'sticker',
+        'poll',
+      });
+      expect(labels['hiddenPreview'], WeftNotifyStrings.english.hiddenPreview);
+      expect(
+        labels['image'],
+        WeftNotifyStrings.english.messageKind(MessageKind.image),
+      );
+    });
+  });
+
+  group('NotificationShareWriter', () {
+    late _FakeGateway gateway;
+    late List<Set<String>> exports;
+    late NotificationShareWriter writer;
+
+    setUp(() {
+      gateway = _FakeGateway();
+      exports = [];
+      writer = NotificationShareWriter(
+        gateway: gateway,
+        keyInterval: Duration.zero,
+        exportKeys: (rooms, previous) async {
+          exports.add(rooms);
+          return {'s1': const PushRoomKey(roomId: '!wa:hs', export: 'AQ')};
+        },
+      );
+    });
+
+    Future<void> refresh({bool showPreviews = true}) => writer.refresh(
+      chats: const [_anna, _climbing],
+      showPreviews: showPreviews,
+      words: WeftNotifyStrings.english,
+    );
+
+    test('writes nothing before there is a session', () async {
+      await refresh();
+      expect(gateway.calls, isEmpty);
+    });
+
+    test(
+      'writes the directory and the keys once, and again on change',
+      () async {
+        await writer.setSession(
+          homeserver: 'https://hs',
+          userId: '@me:hs',
+          accessToken: 't1',
+        );
+        await refresh();
+        await pumpEventQueue();
+        await refresh();
+        await pumpEventQueue();
+        expect(gateway.calls, ['session @me:hs t1', 'directory', 'keys']);
+        expect(exports.last, {'!wa:hs', '!sig:hs', '!climb:hs'});
+        expect(jsonDecode(gateway.keys!), {
+          'keys': {
+            's1': {'room': '!wa:hs', 'key': 'AQ'},
+          },
+        });
+
+        await refresh(showPreviews: false);
+        expect(gateway.calls.last, 'directory');
+        expect(jsonDecode(gateway.directory!)['showPreviews'], false);
+      },
+    );
+
+    test('a new token is written; a new account rewrites the files', () async {
+      await writer.setSession(
+        homeserver: 'https://hs',
+        userId: '@me:hs',
+        accessToken: 't1',
+      );
+      await refresh();
+      await pumpEventQueue();
+      gateway.calls.clear();
+
+      await writer.setSession(
+        homeserver: 'https://hs',
+        userId: '@me:hs',
+        accessToken: 't2',
+      );
+      await refresh();
+      await pumpEventQueue();
+      expect(gateway.calls, ['session @me:hs t2']);
+
+      await writer.setSession(
+        homeserver: 'https://hs',
+        userId: '@other:hs',
+        accessToken: 't3',
+      );
+      await refresh();
+      await pumpEventQueue();
+      expect(gateway.calls, [
+        'session @me:hs t2',
+        'session @other:hs t3',
+        'directory',
+        'keys',
+      ]);
+    });
+
+    test('a refused session writes nothing after it', () async {
+      gateway.accept = false;
+      await writer.setSession(
+        homeserver: 'https://hs',
+        userId: '@me:hs',
+        accessToken: 't1',
+      );
+      await refresh();
+      await pumpEventQueue();
+      expect(gateway.calls, ['session @me:hs t1']);
+    });
+
+    test('clear empties the extension and forgets what it held', () async {
+      await writer.setSession(
+        homeserver: 'https://hs',
+        userId: '@me:hs',
+        accessToken: 't1',
+      );
+      await refresh();
+      await pumpEventQueue();
+      await writer.clear();
+      expect(gateway.calls.last, 'clear');
+
+      gateway.calls.clear();
+      await refresh();
+      expect(gateway.calls, isEmpty, reason: 'no session after sign-out');
+    });
+  });
+}

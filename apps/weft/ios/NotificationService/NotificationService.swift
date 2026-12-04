@@ -1,115 +1,180 @@
+import Intents
 import UserNotifications
 
 /// The iOS notification service extension: the only place an `event_id_only`
-/// push can be turned into readable text while Weft is not running.
+/// push can be turned into a real notification while Sennit is not running.
 ///
-/// **This target is registered and built, and does not decrypt.** Phase 04
-/// added it to `Runner.xcodeproj` alongside the Share Extension; what is still
-/// outstanding is a provisioning profile for
-/// `com.bostrot.weft.NotificationService`, which no repository can hold. See
-/// the README beside this file, and
-/// `docs/decisions/adr-002-ios-signing-handoff.md`. Until the decryption work
-/// below is done, iOS shows the placeholder alert from `kIosDefaultPayload`
-/// with the shape improvements made here, and the real notification is posted
-/// when the app next runs.
+/// Sennit registers its pusher with `format: event_id_only`, so the homeserver
+/// tells the gateway only *that* something happened — a room id and an event
+/// id — and no message text ever reaches the gateway or Apple. This extension
+/// fills in the rest on the device, within iOS's budget of about 30 seconds and
+/// 24 MB:
 ///
-/// ## Why an extension is required at all
+/// 1. The account comes from the keychain item the app shares with this target
+///    alone, and the room directory, settings and room keys from the files the
+///    app seals for it in the App Group (`WeftNotificationShare`).
+/// 2. `PushResolver` fetches the event, decrypts it with a room key the app
+///    exported (`Megolm`: read-only, never Olm, so nothing the app depends on
+///    moves), and looks up the sender and the room.
+/// 3. The result is applied as a Communication Notification: an
+///    `INSendMessageIntent` with the sender as an `INPerson` with their picture
+///    and, for a group, the group's name and picture.
 ///
-/// Weft registers its pusher with `format: event_id_only`, so the homeserver
-/// tells the gateway only *that* something happened: a room id, an event id, a
-/// count. That is the entire point — the alternative hands every message body to
-/// the push gateway and to Apple. The cost lands here: the payload has no text,
-/// so something on the device has to fetch the event and decrypt it before there
-/// is anything to display, and on iOS the app is not running to do it.
-///
-/// `mutable-content: 1` in the pusher's `default_payload` is what gives this
-/// extension its chance. iOS then allows roughly 30 seconds and a modest memory
-/// budget; overrun and [serviceExtensionTimeWillExpire] fires and the
-/// placeholder is shown instead.
-///
-/// ## What finishing it requires, in the order the problems appear
-///
-/// 1. **An App Group.** The extension is a separate process with its own
-///    container. It cannot read the Runner's Matrix store unless both are in the
-///    same group and the database has been moved there.
-/// 2. **A second vodozemac initialisation.** `WeftMatrixSession._ensureVodozemac`
-///    caches init process-wide because flutter_rust_bridge throws on a second
-///    call *in one process*. This is a different process, so it needs its own
-///    init — and its own database handle, opened read/write against a store the
-///    app may have open at the same moment. That concurrency, not the crypto, is
-///    the hard part.
-/// 3. **A decision about Olm sessions.** Decrypting here consumes ratchet state.
-///    If the extension advances a session the app does not know about, the app
-///    can be left unable to decrypt the same event later. Sharing the store is
-///    what makes this safe, which is why (1) comes first.
-///
-/// A build that has not solved (2) should leave this extension doing exactly
-/// what it does below: improve the *shape* of the notification from the payload
-/// alone, and let the app post the real one when it next runs. A wrong
-/// notification is worse than a vague one.
+/// **It never drops a notification.** Whatever fails — no shared session yet,
+/// no network, an expired token, a room key that arrived while the app was
+/// closed — the notification is shown with what is known, down to the generic
+/// "New message" in the chat's thread. The app re-posts the real one when it
+/// next runs, as before.
 class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
   private var bestAttempt: UNMutableNotificationContent?
+  private let lock = NSLock()
+  private var task: Task<Void, Never>?
+
+  /// How long the extension works before it shows what it has. Well inside
+  /// iOS's 30 seconds, so the delivery is ours and not the expiry's.
+  static let deadline: UInt64 = 20 * NSEC_PER_SEC
 
   override func didReceive(
     _ request: UNNotificationRequest,
     withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
   ) {
-    self.contentHandler = contentHandler
-    let content = request.content.mutableCopy() as? UNMutableNotificationContent
-    bestAttempt = content
-
-    guard let content else {
+    guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
       contentHandler(request.content)
       return
     }
+    self.contentHandler = contentHandler
+    bestAttempt = content
 
     let info = request.content.userInfo
+    let roomId = info["room_id"] as? String
+    let eventId = info["event_id"] as? String
 
-    // The thread identifier is the one thing that can be set correctly without
-    // decrypting anything, and it is the one that matters most: it must equal
-    // `notificationGroupKey(chat)` — `Chat.id` — or a merged contact's two legs
-    // stack as two conversations on iOS while stacking as one on Android.
-    //
-    // Only the room id is in the payload, and a room is a *leg*. Grouping by it
-    // is therefore wrong for a merged contact and right for everyone else,
-    // which is the best an extension with no access to the merge fold can do —
-    // and the reason the app re-posts with the real key when it runs.
-    if let roomId = info["room_id"] as? String {
-      content.threadIdentifier = roomId
-    }
+    // The thread is the room until the directory says which chat it belongs
+    // to: a merged contact's legs are one chat, `notificationGroupKey(chat)`.
+    if let roomId { content.threadIdentifier = roomId }
     content.categoryIdentifier = "weft.message"
-
     // The event id travels through to the app so a tap can be resolved and so
     // the dedupe ledger recognises the message it has already decided on.
-    if let eventId = info["event_id"] as? String {
-      content.userInfo["weft_event_id"] = eventId
+    if let eventId { content.userInfo["weft_event_id"] = eventId }
+    // Not "1 new message": the payload's count is the homeserver's unread total
+    // at push time, stale the moment the user reads on another device.
+    let fallbackBody = Self.newMessageText ?? content.body
+    content.body = fallbackBody
+
+    guard let roomId, let eventId,
+      let group = WeftNotificationShare.keychainGroup(),
+      let session = WeftNotificationShare.readSession(group: group)
+    else {
+      deliver(content)
+      return
     }
 
-    // Deliberately *not* "1 new message": the count in the payload is the
-    // homeserver's unread total at push time, which is stale the moment the
-    // user reads on another device. The payload's own body is the gateway's
-    // English placeholder; this is the same words in the user's language.
-    content.body = Self.newMessageText ?? content.body
+    task = Task { [weak self] in
+      let resolver = PushResolver(session: session)
+      let resolved = await Self.withDeadline(Self.deadline) {
+        await resolver.resolve(roomId: roomId, eventId: eventId, fallbackBody: fallbackBody)
+      }
+      guard let self else { return }
+      guard let resolved else {
+        self.deliver(content)
+        return
+      }
+      self.deliver(
+        await Self.apply(resolved, to: content, selfUserId: session.userId))
+    }
+  }
 
-    contentHandler(content)
+  override func serviceExtensionTimeWillExpire() {
+    // Out of time: show what there is rather than nothing.
+    task?.cancel()
+    if let bestAttempt { deliver(bestAttempt) }
+  }
+
+  /// Hands [content] to iOS exactly once, whichever of the work and the
+  /// expiry gets there first.
+  private func deliver(_ content: UNNotificationContent) {
+    lock.lock()
+    let handler = contentHandler
+    contentHandler = nil
+    lock.unlock()
+    handler?(content)
+  }
+
+  /// The resolved notification on top of a copy of [original]: the plain title, subtitle
+  /// and body first — what is shown if iOS refuses the intent — then the
+  /// Communication Notification over them.
+  static func apply(
+    _ resolved: PushResolver.Resolved,
+    to original: UNMutableNotificationContent,
+    selfUserId: String
+  ) async -> UNNotificationContent {
+    // A copy: the original is the best attempt the expiry may still deliver.
+    let content = original.mutableCopy() as? UNMutableNotificationContent ?? original
+    let p = resolved.presentation
+    content.threadIdentifier = p.threadId
+    content.title = p.title
+    content.subtitle = p.isGroup ? p.senderName : ""
+    content.body = p.body
+
+    let sender = INPerson(
+      personHandle: INPersonHandle(value: p.senderId, type: .unknown),
+      nameComponents: nil,
+      displayName: p.senderName,
+      image: resolved.senderImage.map { INImage(imageData: $0) },
+      contactIdentifier: nil,
+      customIdentifier: p.senderId)
+    let me = INPerson(
+      personHandle: INPersonHandle(value: selfUserId, type: .unknown),
+      nameComponents: nil, displayName: nil, image: nil,
+      contactIdentifier: nil, customIdentifier: selfUserId, isMe: true)
+    let intent = INSendMessageIntent(
+      // A group is drawn as one when there is more than one recipient.
+      recipients: p.isGroup ? [me, sender] : [me],
+      outgoingMessageType: .outgoingMessageText,
+      content: p.body,
+      speakableGroupName: p.isGroup ? INSpeakableString(spokenPhrase: p.title) : nil,
+      conversationIdentifier: p.threadId,
+      serviceName: nil,
+      sender: sender,
+      attachments: nil)
+    if p.isGroup, let image = resolved.groupImage {
+      intent.setImage(INImage(imageData: image), forParameterNamed: \.speakableGroupName)
+    }
+
+    let interaction = INInteraction(intent: intent, response: nil)
+    interaction.direction = .incoming
+    try? await interaction.donate()
+
+    do {
+      return try content.updating(from: intent)
+    } catch {
+      return content
+    }
+  }
+
+  /// [work]'s result, or nil if it is not done within [nanoseconds].
+  static func withDeadline<T>(
+    _ nanoseconds: UInt64, _ work: @escaping @Sendable () async -> T?
+  ) async -> T? {
+    await withTaskGroup(of: T?.self) { group in
+      group.addTask { await work() }
+      group.addTask {
+        try? await Task.sleep(nanoseconds: nanoseconds)
+        return nil
+      }
+      let first = await group.next() ?? nil
+      group.cancelAll()
+      return first
+    }
   }
 
   /// "New message" in the user's language, from the app's InfoPlist.strings
-  /// (`SennitPushNewMessage`). The extension lives at
-  /// `Sennit.app/PlugIns/NotificationService.appex`, two levels below the
-  /// app bundle that holds the translations.
+  /// (`SennitPushNewMessage`), for when the app has not shared its own words
+  /// yet. The extension lives at `Sennit.app/PlugIns/NotificationService.appex`,
+  /// two levels below the app bundle that holds the translations.
   private static let newMessageText: String? = {
     let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
     return Bundle(url: app)?.object(forInfoDictionaryKey: "SennitPushNewMessage") as? String
   }()
-
-  override func serviceExtensionTimeWillExpire() {
-    // Out of time. Show what there is rather than nothing — iOS will otherwise
-    // deliver the original payload, which is the same placeholder without the
-    // thread identifier.
-    if let contentHandler, let bestAttempt {
-      contentHandler(bestAttempt)
-    }
-  }
 }

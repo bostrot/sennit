@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The App Group, for the room directory and room keys the app seals for
+	     this extension, and the avatar cache. Must stay identical to
+	     Runner/Runner.entitlements. -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.bostrot.weft</string>
+	</array>
+	<!-- The keychain item with the account and the files' key. Its own group,
+	     shared with Runner and nothing else: the widget, the watch and the
+	     Share Extension are in the App Group but not in this. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.bostrot.weft.notifications</string>
+	</array>
+	<!-- Communication Notifications: the sender's name and picture, and a
+	     group's, through INSendMessageIntent. -->
+	<key>com.apple.developer.usernotifications.communication</key>
+	<true/>
+</dict>
+</plist>

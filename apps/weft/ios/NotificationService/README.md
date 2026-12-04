@@ -1,72 +1,74 @@
-# Weft notification service extension
+# Sennit notification service extension
 
-`NotificationService.swift` and `Info.plist` here are a registered target in
-`Runner.xcodeproj`. `flutter build ios` builds them and embeds the resulting
-`NotificationService.appex` in `Runner.app`.
+`NotificationService.swift`, `Core/` and `Info.plist` here are a registered
+target in `Runner.xcodeproj`. `flutter build ios` builds them and embeds the
+resulting `NotificationService.appex` in `Runner.app`.
 
-## This changed in Phase 04
+## What it does
 
-Phase 03 authored these files and deliberately left them unregistered, on the
-grounds that "an App Extension target cannot be added from a text editor in any
-way that survives". Phase 04 needed a second extension — the Share Extension —
-and tested that claim rather than inheriting it. It does not hold:
+Sennit's pusher uses `format: event_id_only`: the push carries a room id and an
+event id and no message text, so neither the push gateway nor Apple ever sees
+what was said. The extension turns that into the notification Android shows for
+the same message:
 
-- `project.pbxproj` is an OpenStep property list with stable, author-chosen
-  24-character object ids. Xcode reads hand-written ids and does not renumber
-  them; nothing about the format is generated in a sense that resists editing.
-  `plutil -lint` validates the result and `xcodebuild -list` reports the new
-  targets.
-- **Registration and signing are separable, and only the second was really
-  missing.** Runner has been a registered, unsigned target in this repository
-  since it was created — `DEVELOPMENT_TEAM` is unset and no profile is checked
-  in. The extensions are registered on exactly the same terms.
-- Leaving it unregistered had a cost Phase 03 could not see from where it stood:
-  Phase 04 is asked to record whether the extension target *builds*, and a
-  directory no target references answers that question with "not applicable"
-  forever. Both extensions now build under `CODE_SIGNING_ALLOWED=NO`, which is a
-  fact rather than a hope.
+1. Reads the account from the keychain item the app shares with it alone
+   (`<team>.com.bostrot.weft.notifications`), and the room directory and room
+   keys from two files the app seals for it in the App Group
+   (`Core/NotificationShare.swift`).
+2. Fetches the event, decrypts it with a room key the app exported
+   (`Core/Megolm.swift`), and looks up the sender's member state and, for a room
+   the app had not listed, the room's name and picture
+   (`Core/PushResolver.swift`).
+3. Words it as Android does (`Core/PushPresentation.swift`, after
+   `NotificationContent.forMessage` in `weft_notify`), and applies it as a
+   Communication Notification: an `INSendMessageIntent` with the sender as an
+   `INPerson` with their picture and, for a group, the group's name and picture.
 
-Both were registered together so the repository does not hold one wired and one
-unwired extension — the condition Phase 04's read pass attached to overturning
-this.
+Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
+a day, at most 200).
 
-## What still needs Xcode, and what does not
+## What it deliberately does not do
 
-Nothing needs Xcode. What needs *you* is signing material, which no repository
-can hold:
+- **Touch Olm.** Decrypting a room message needs only the Megolm room key, a
+  hash ratchet that is read forwards from a copy and never written back. Olm,
+  whose ratchets advance on every to-device message, stays the app's alone. The
+  price: a room key that arrives while the app is closed is not here yet, and
+  that message shows the generic text (with the sender and their picture).
+- **Refresh a token.** A refresh token is single-use; spending it here would
+  sign the app out. An expired token shows the generic text until the app runs.
+- **Drop a notification.** Anything that fails — no session shared yet, no
+  network, no key, a 20-second deadline — shows what is known, down to "New
+  message" in the room's thread.
 
-1. A team selected on the Runner, ShareExtension and NotificationService targets.
-2. Provisioning profiles for `com.bostrot.weft`,
-   `com.bostrot.weft.ShareExtension` and `com.bostrot.weft.NotificationService`.
-3. The App Group `group.com.bostrot.weft` created on the developer portal and
-   enabled on Runner and ShareExtension.
+With previews off in Sennit, the text is "New message" and the names and
+pictures stay — Android's behaviour. iOS's own "Show Previews" applies on top.
 
-This target deliberately has **no entitlements file**. It does not read the
-Matrix store, so it does not need the group, and an unused entitlement is one
-more App ID capability to keep in sync for no behaviour. Add one when — and only
-when — the decryption work below starts.
+## The app's side
 
-`docs/decisions/adr-002-ios-signing-handoff.md` is the checklist.
+`lib/services/notifications/notification_share.dart` writes the share through
+`com.bostrot.weft/notification_share` (`Runner/NotificationShareChannel.swift`)
+on iOS only: the account on every new token, the directory on every inbox change
+that changes it, and the newest room keys of each listed room
+(`exportPushRoomKeys` in `weft_matrix`) at most every 30 seconds. Signing out
+clears all of it, keychain item included.
+
+## Tests
+
+`Package.swift` makes `Core/` a Swift package so its tests run with
+`swift test` on a Mac, no simulator or signing needed. `MegolmTests` decrypts
+keys and messages vodozemac made (`make_megolm_vectors.py`).
+`ResolverIntegrationTests` runs against a throwaway Synapse when
+`SENNIT_NSE_HOMESERVER` is set (`http://localhost:8008` from `tooling/docker`).
 
 ## Pods
 
-Still none, and still absent from the `Podfile` for that reason. When this
-extension does need the Matrix SDK it wants its own
-`target 'NotificationService' do … end` block, not Runner's pods — linking the
-Flutter engine into an extension is how an extension gets killed for memory
-before it has done anything. The Share Extension's block next to it is the shape
-to copy, and `NotificationService.xcconfig` would then grow the same optional
-CocoaPods include the Share Extension's two xcconfigs carry.
+None, and absent from the `Podfile` for that reason: linking the Flutter engine
+into an extension is how it gets killed for memory before it has done anything.
+Everything here imports Foundation, CryptoKit, CommonCrypto, Security,
+UserNotifications and Intents.
 
-## What it will and will not do
+## Signing
 
-As written it improves the *shape* of the notification — thread identifier,
-category, the event id carried through for the tap — and leaves the placeholder
-text from `kIosDefaultPayload` in place. It does **not** decrypt.
-
-Decryption from an extension is a real piece of work and the reasons are set out
-in the file's own doc comment: a second vodozemac initialisation in a second
-process, a database handle shared with a running app, and Olm ratchet state that
-must not be advanced where the app cannot see it. Until that is solved, the
-honest behaviour is the one implemented here — the app posts the real
-notification when it next runs, and a vague notification beats a wrong one.
+`NotificationService.entitlements`: the App Group, the shared keychain group and
+Communication Notifications. The portal side is in
+`docs/decisions/adr-002-ios-signing-handoff.md`, *Communication notifications*.

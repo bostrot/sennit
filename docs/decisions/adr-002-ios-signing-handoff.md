@@ -75,7 +75,7 @@ profiles. This document is the exact list.
 |---|---|---|---|---|
 | `Runner` | `com.bostrot.weft` | Application | **Yes** | `ios/Runner/Runner.entitlements` |
 | `ShareExtension` | `com.bostrot.weft.ShareExtension` | Share extension (`com.apple.share-services`) | **Yes** | `ios/ShareExtension/ShareExtension.entitlements` |
-| `NotificationService` | `com.bostrot.weft.NotificationService` | Notification service extension (`com.apple.usernotifications.service`) | **No** | none, deliberately |
+| `NotificationService` | `com.bostrot.weft.NotificationService` | Notification service extension (`com.apple.usernotifications.service`) | **Yes**, since 2026-12-04 | `ios/NotificationService/NotificationService.entitlements` |
 | `RunnerTests` | `com.bostrot.weft.RunnerTests` | Unit test bundle | No | none |
 | `RunnerUITests` | `com.bostrot.weft.RunnerUITests` | UI test bundle (XCUITest), added Phase 09 | No | none |
 | `WeftWidget` (iOS) | `com.bostrot.weft.WeftWidget` | WidgetKit extension (`com.apple.widgetkit-extension`), added Phase 10 | **Yes** | `ios/WeftWidget/WeftWidget.entitlements` |
@@ -127,7 +127,7 @@ Do this first. The next two steps cannot reference a group that does not exist.
 |---|---|
 | `com.bostrot.weft` | **App Groups** → `group.com.bostrot.weft`; **Push Notifications** (see the note below) |
 | `com.bostrot.weft.ShareExtension` | **App Groups** → `group.com.bostrot.weft` |
-| `com.bostrot.weft.NotificationService` | nothing |
+| `com.bostrot.weft.NotificationService` | nothing (until 2026-12-04; see *Communication notifications* below) |
 
 Register them in this order. An extension's App ID must be a prefixed child of
 the app's, and the portal is happier when the parent already exists.
@@ -683,3 +683,27 @@ same.
 revokes, the Apple Development certificates the automatic-signing runs left
 behind (named "Created via API"); a person's own development certificate is
 named after them and is left alone.
+
+## Communication notifications (2026-12-04)
+
+The notification service extension now fetches and decrypts the pushed event
+and shows it as a Communication Notification, with the sender's name and picture
+(`ios/NotificationService/README.md`). That changed its signing:
+
+| App ID | Capabilities added |
+|---|---|
+| `com.bostrot.weft` | **Communication Notifications** |
+| `com.bostrot.weft.NotificationService` | **App Groups** → `group.com.bostrot.weft`; **Communication Notifications** |
+
+Both are set on the portal. The App Store Connect API cannot do either: it has
+no capability type for Communication Notifications and no way to assign an App
+Group to an App ID, so this is a portal step (the API did enable the bare App
+Groups capability). The profiles were regenerated afterwards with
+`ios_signing.yml`, `action: profiles`, and carry both entitlements.
+
+The account the extension fetches with is in a keychain access group of its own,
+`$(AppIdentifierPrefix)com.bostrot.weft.notifications`, listed in Runner's and
+the extension's entitlements and nobody else's. No portal step: every App Store
+profile already allows `<team>.*`. Runner lists its own
+`$(AppIdentifierPrefix)com.bostrot.weft` first, so the keychain items the app
+already had stay in the group they were written to.

@@ -93,6 +93,13 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSiriChannel") {
       WeftSiriChannel.register(with: registrar)
     }
+    // What the notification service extension reads: the account, the room
+    // directory and the room keys.
+    if let registrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "WeftNotificationShareChannel")
+    {
+      WeftNotificationShareChannel.register(with: registrar)
+    }
     // The APNs token for Sennit's push gateway. On the launch path so a
     // token iOS reissues is passed on even before Dart asks for it.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftApns") {
