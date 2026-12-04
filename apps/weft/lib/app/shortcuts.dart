@@ -681,6 +681,95 @@ Map<ShortcutActivator, Intent> captionShortcutsFor({
       key: value,
 };
 
+/// Whether the composer is typed into on an on-screen keyboard first — a phone
+/// or tablet app, not a browser and not a desktop.
+///
+/// There the soft keyboard's Return follows its own setting ("Send with
+/// Return"), because it sends no key events and so the hardware rules above
+/// never see it.
+bool get composerHasSoftKeyboard =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
+/// What the on-screen keyboard's Return key is, given the setting.
+///
+/// On, the key shows a send glyph and fires the field's `onSubmitted`. Off, it
+/// is a plain Return and the field is multi-line, so the key breaks the line
+/// and the Send button sends. Where there is no soft keyboard to speak of the
+/// composer keeps the send action it always had: a desktop sends no
+/// `performAction` for Return, its key events go through [Shortcuts] first.
+///
+/// The field is multi-line either way (a five-line field's default keyboard),
+/// so only the action changes.
+TextInputAction composerSoftReturn({
+  required bool sendWithReturn,
+  bool? softKeyboard,
+}) => (softKeyboard ?? composerHasSoftKeyboard) && !sendWithReturn
+    ? TextInputAction.newline
+    : TextInputAction.send;
+
+/// The `sendOnEnter` the composer's [Shortcuts] get.
+///
+/// The hardware setting, except on Android while the on-screen keyboard is up:
+/// some keyboards there (Samsung's, older Gboards) deliver their Return as a
+/// key event rather than as text, and Flutter hands that event to the
+/// framework before the field. Bound by the hardware setting it would send
+/// where the soft keyboard is set to break the line, or the other way round —
+/// so while that keyboard is on screen, Return follows its setting. A hardware
+/// keyboard hides it, and then the hardware rules apply as ever.
+bool composerReturnSends({
+  required bool sendOnEnter,
+  required bool sendWithReturn,
+  required bool softKeyboardShown,
+  TargetPlatform? platform,
+}) =>
+    !kIsWeb &&
+        (platform ?? defaultTargetPlatform) == TargetPlatform.android &&
+        softKeyboardShown
+    ? sendWithReturn
+    : sendOnEnter;
+
+/// Builds [builder] with whether the on-screen keyboard is on screen.
+///
+/// Read from the view, not from [MediaQuery]: a [Scaffold] takes the
+/// keyboard's inset out of the `MediaQuery` its body sees, so inside a chat it
+/// is always zero. Rebuilt when the view's metrics change, which is when the
+/// keyboard opens or closes.
+class SoftKeyboardShownBuilder extends StatefulWidget {
+  const SoftKeyboardShownBuilder({required this.builder, super.key});
+
+  final Widget Function(BuildContext context, bool shown) builder;
+
+  @override
+  State<SoftKeyboardShownBuilder> createState() =>
+      _SoftKeyboardShownBuilderState();
+}
+
+class _SoftKeyboardShownBuilderState extends State<SoftKeyboardShownBuilder>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      widget.builder(context, View.of(context).viewInsets.bottom > 0);
+}
+
 /// Replaces the selection in [controller] with a line break.
 ///
 /// The composing region is cleared rather than carried over: on a platform with

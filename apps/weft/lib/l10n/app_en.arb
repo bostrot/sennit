@@ -327,6 +327,22 @@
   "@settingsSendOnEnterSubtitleOff": {
     "description": "Subtitle under the 'Return sends the message' switch when it is OFF. Cmd is the macOS modifier key, Ctrl the Windows and Linux one; keep both. Two short sentences."
   },
+  "settingsSendWithReturnTitle": "Send with Return",
+  "@settingsSendWithReturnTitle": {
+    "description": "Title of a switch row on phones and tablets: whether the on-screen keyboard's Return/Enter key sends the message. Use the name the language's keyboards print on that key. Keep under ~34 chars."
+  },
+  "settingsSendWithReturnSubtitleOn": "Return on the keyboard sends the message.",
+  "@settingsSendWithReturnSubtitleOn": {
+    "description": "Subtitle under the 'Send with Return' switch when it is ON. One short sentence."
+  },
+  "settingsSendWithReturnSubtitleOff": "Return starts a new line. Tap Send to send.",
+  "@settingsSendWithReturnSubtitleOff": {
+    "description": "Subtitle under the 'Send with Return' switch when it is OFF: Return breaks the line and the Send button sends. 'Send' is the composer's send button. Two short sentences."
+  },
+  "settingsSendOnEnterHardwareTitle": "Return sends on a hardware keyboard",
+  "@settingsSendOnEnterHardwareTitle": {
+    "description": "Title of the switch row on phones and tablets about what Return does on an attached hardware (physical) keyboard. Keep under ~36 chars."
+  },
   "settingsMediaQualityTitle": "Photo quality",
   "@settingsMediaQualityTitle": {
     "description": "Settings row that opens the choice of how large sent photos are. Keep under ~24 chars.",

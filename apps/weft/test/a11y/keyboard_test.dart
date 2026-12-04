@@ -1010,6 +1010,71 @@ void main() {
       }),
     );
 
+    // The on-screen keyboard sends no key events, so the hardware setting
+    // cannot reach it: what its Return does is the field's input action, and
+    // "Send with Return" picks it. Off by default, so a phone can write a
+    // second line.
+    testWidgets(
+      'a soft keyboard breaks the line unless Send with Return is on',
+      (tester) async {
+        TextField field() => tester.widget<TextField>(find.byType(TextField));
+
+        await pumpChat(tester);
+        expect(field().textInputAction, TextInputAction.newline);
+        expect(field().maxLines, greaterThan(1));
+
+        stores.settings.setBool(WeftSettings.sendWithReturn, value: true);
+        await pumpChat(tester);
+        await focusComposer(tester);
+        expect(field().textInputAction, TextInputAction.send);
+        await tester.enterText(find.byType(TextField), 'sent from Return');
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+        await tester.pumpAndSettle();
+        expect(repository.lastCallTo('send')?.body, 'sent from Return');
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+      }),
+    );
+
+    // Some Android keyboards deliver their Return as a key event, which the
+    // composer's shortcuts see before the field does. With the keyboard on
+    // screen it has to follow the soft setting, not the hardware one.
+    testWidgets(
+      "an Android keyboard's Return key event follows the soft setting",
+      (tester) async {
+        addTearDown(tester.view.resetViewInsets);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 250);
+        await pumpChat(tester);
+        await focusComposer(tester);
+        await tester.enterText(find.byType(TextField), 'first');
+        await tester.pump();
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        expect(composer(tester).text, 'first\n');
+        expect(repository.lastCallTo('send'), isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+
+    testWidgets(
+      'a desktop keeps its send action',
+      (tester) async {
+        await pumpChat(tester);
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).textInputAction,
+          TextInputAction.send,
+        );
+      },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+        TargetPlatform.linux,
+      }),
+    );
+
     test('networks that cannot edit say so', () {
       expect(ChatNetwork.sms.supportsEdits, isFalse);
       expect(ChatNetwork.email.supportsEdits, isFalse);

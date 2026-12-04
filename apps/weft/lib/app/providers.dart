@@ -389,6 +389,24 @@ final sendOnEnterProvider = Provider<bool>((ref) {
   }
 });
 
+/// Whether the on-screen keyboard's Return key sends ("Send with Return").
+///
+/// Off by default: on a phone Return breaks the line and the Send button
+/// sends. Only the soft keyboard reads it; a hardware keyboard follows
+/// [sendOnEnterProvider].
+final sendWithReturnProvider = Provider<bool>((ref) {
+  ref.watch(settingsRevisionProvider);
+  try {
+    return ref
+        .read(storesProvider)
+        .settings
+        .getBool(WeftSettings.sendWithReturn, fallback: false);
+  } on Object {
+    // `Object` for the reason given in [sendOnEnterProvider].
+    return false;
+  }
+});
+
 /// What time it is.
 ///
 /// A provider because two things need to disagree about it: the app, which
