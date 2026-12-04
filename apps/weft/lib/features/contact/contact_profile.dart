@@ -13,6 +13,7 @@ import '../../app/retention_providers.dart';
 import '../../app/saved_messages.dart';
 import '../../data/chat_repository.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
+import '../../services/contacts/save_to_phone.dart';
 import '../calendar/group_calendar.dart';
 import '../call/chat_call_action.dart';
 import '../chat/saved_messages_screen.dart';
@@ -120,6 +121,8 @@ class ContactProfileScreen extends ConsumerWidget {
             else ...[
               _SectionHeader(l10n.contactOnTheseNetworks),
               for (final handle in handles) _HandleTile(handle: handle),
+              if (phoneContactSaveSupported)
+                _SaveToPhoneTile(chat: chat, handles: handles),
             ],
             ListTile(
               leading: const Icon(Icons.merge_rounded),
@@ -612,6 +615,67 @@ class _HandleTile extends StatelessWidget {
               onPressed: open,
             ),
     );
+  }
+}
+
+/// Puts the person's name, numbers and accounts into the phone's address
+/// book, as a new contact or onto one already there.
+///
+/// Both go through the system's own contact screens, so Sennit needs no
+/// permission to write contacts and the person sees every field before it is
+/// saved.
+class _SaveToPhoneTile extends ConsumerWidget {
+  const _SaveToPhoneTile({required this.chat, required this.handles});
+
+  final Chat chat;
+  final List<NetworkHandle> handles;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return ListTile(
+      key: const ValueKey('contact-save-to-phone'),
+      leading: const Icon(Icons.person_add_alt_outlined),
+      title: Text(l10n.contactSaveToPhone),
+      subtitle: Text(l10n.contactSaveToPhoneSubtitle),
+      onTap: () => _save(context, ref),
+    );
+  }
+
+  Future<void> _save(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final existing = await showWeftPanel<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.person_add_alt_1_outlined),
+              title: Text(l10n.contactSaveNew),
+              onTap: () => Navigator.of(context).pop(false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.manage_accounts_outlined),
+              title: Text(l10n.contactSaveExisting),
+              onTap: () => Navigator.of(context).pop(true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (existing == null) return;
+    final draft = PhoneContactDraft.fromHandles(chat.title, handles);
+    final saver = ref.read(phoneContactSaverProvider);
+    final opened = existing
+        ? await saver.addToExisting(draft)
+        : await saver.createNew(draft);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.contactSaveFailed)));
+    }
   }
 }
 

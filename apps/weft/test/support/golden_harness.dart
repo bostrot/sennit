@@ -30,6 +30,7 @@ import 'package:weft/data/matrix_chat_repository.dart'
 import 'package:weft/services/account/account_deletion.dart';
 import 'package:weft/services/agenda/native_calendar.dart';
 import 'package:weft/services/backup/backup_service.dart';
+import 'package:weft/services/contacts/save_to_phone.dart';
 import 'package:weft/services/links/link_preview_service.dart';
 import 'package:weft/services/models/model_installer.dart';
 import 'package:weft/features/settings/models_screen.dart'
@@ -308,6 +309,10 @@ Future<void> pumpWeft(
   /// none in a test host (it is not Android or iOS).
   NativeCalendar? nativeCalendar,
 
+  /// The system contact editor. Null leaves the real channel, which a test
+  /// host has no end of.
+  PhoneContactSaver? phoneContactSaver,
+
   /// Whether the scene is still waiting on its first sync of the run.
   ///
   /// Overridden even when false: the real provider waits on the session
@@ -376,6 +381,8 @@ Future<void> pumpWeft(
           modelInstallerProvider.overrideWithValue(modelInstaller),
         if (nativeCalendar != null)
           nativeCalendarProvider.overrideWithValue(nativeCalendar),
+        if (phoneContactSaver != null)
+          phoneContactSaverProvider.overrideWithValue(phoneContactSaver),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,

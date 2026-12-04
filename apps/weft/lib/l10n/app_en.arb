@@ -8134,6 +8134,26 @@
   "@contactOnTheseNetworks": {
     "description": "Section heading in the contact profile, above one row per messenger this person is reachable on. Keep under ~28 chars."
   },
+  "contactSaveToPhone": "Save to address book",
+  "@contactSaveToPhone": {
+    "description": "Row in a person's contact profile that saves their name, numbers and network accounts to the phone's address book (the system contacts app). Keep under ~30 chars."
+  },
+  "contactSaveToPhoneSubtitle": "Name, numbers and accounts",
+  "@contactSaveToPhoneSubtitle": {
+    "description": "Subtitle under 'Save to address book': what gets saved. Keep under ~36 chars."
+  },
+  "contactSaveNew": "Create new contact",
+  "@contactSaveNew": {
+    "description": "Option in the 'Save to address book' sheet: opens the phone's editor for a new contact, filled in. Keep under ~30 chars."
+  },
+  "contactSaveExisting": "Add to existing contact",
+  "@contactSaveExisting": {
+    "description": "Option in the 'Save to address book' sheet: pick a contact already in the phone's address book and add these details to it. Keep under ~32 chars."
+  },
+  "contactSaveFailed": "Could not open your contacts app",
+  "@contactSaveFailed": {
+    "description": "Snackbar when the phone's contacts app could not be opened (for example none is installed). One short sentence."
+  },
   "contactConversationsIn": "Conversations in this chat",
   "@contactConversationsIn": {
     "description": "Section heading in the contact profile, above the individual rooms a merged conversation is stitched from. Keep under ~34 chars."

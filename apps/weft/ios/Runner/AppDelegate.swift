@@ -1,4 +1,5 @@
 import AuthenticationServices
+import ContactsUI
 import Flutter
 import Intents
 import UIKit
@@ -118,6 +119,10 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftAppIcon") {
       WeftAppIcon.register(with: registrar)
     }
+    // Saving a person to the address book. Costs nothing until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSaveContact") {
+      WeftSaveContact.register(with: registrar)
+    }
   }
 }
 
@@ -167,6 +172,102 @@ enum WeftAppIcon {
   private static func wireName(_ icon: String?) -> String {
     guard let icon, icon.hasPrefix("AppIcon-") else { return "default" }
     return icon.dropFirst("AppIcon-".count).lowercased()
+  }
+}
+
+/// `com.bostrot.weft/save_contact`: a person's details into the address book.
+///
+/// Both ways are the system contact card, which writes to the address book
+/// itself, so Sennit asks for no contacts access: `createNew` opens the card
+/// for a new contact, filled in; `addToExisting` opens the card iOS shows for
+/// an unknown sender, whose "Add to Existing Contact" lets the person pick the
+/// contact to add the details to. Nothing is saved until they confirm there.
+enum WeftSaveContact {
+  /// Dismisses the card when it is done; held here because the controller
+  /// keeps only a weak reference to it.
+  private static let delegate = Delegate()
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/save_contact", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      let draft = call.arguments as? [String: Any] ?? [:]
+      let controller: CNContactViewController
+      switch call.method {
+      case "createNew":
+        controller = CNContactViewController(forNewContact: contact(from: draft))
+      case "addToExisting":
+        controller = CNContactViewController(forUnknownContact: contact(from: draft))
+        controller.contactStore = CNContactStore()
+        controller.allowsActions = false
+        controller.navigationItem.leftBarButtonItem = UIBarButtonItem(
+          barButtonSystemItem: .cancel, target: delegate, action: #selector(Delegate.close))
+      default:
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let presenter = topViewController() else {
+        result(false)
+        return
+      }
+      controller.delegate = delegate
+      let navigation = UINavigationController(rootViewController: controller)
+      delegate.navigation = navigation
+      presenter.present(navigation, animated: true)
+      result(true)
+    }
+  }
+
+  private static func contact(from draft: [String: Any]) -> CNMutableContact {
+    let contact = CNMutableContact()
+    let name = (draft["name"] as? String ?? "").trimmingCharacters(in: .whitespaces)
+    if let parts = PersonNameComponentsFormatter().personNameComponents(from: name),
+      parts.givenName != nil || parts.familyName != nil
+    {
+      contact.givenName = parts.givenName ?? ""
+      contact.middleName = parts.middleName ?? ""
+      contact.familyName = parts.familyName ?? ""
+    } else {
+      contact.givenName = name
+    }
+    contact.phoneNumbers = (draft["phones"] as? [String] ?? []).map {
+      CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: $0))
+    }
+    contact.emailAddresses = (draft["emails"] as? [String] ?? []).map {
+      CNLabeledValue(label: CNLabelOther, value: $0 as NSString)
+    }
+    contact.socialProfiles = (draft["profiles"] as? [[String: Any]] ?? []).compactMap {
+      guard let username = $0["username"] as? String else { return nil }
+      let profile = CNSocialProfile(
+        urlString: nil, username: username, userIdentifier: nil,
+        service: $0["service"] as? String)
+      return CNLabeledValue(label: nil, value: profile)
+    }
+    return contact
+  }
+
+  private static func topViewController() -> UIViewController? {
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    var top = window?.rootViewController
+    while let presented = top?.presentedViewController { top = presented }
+    return top
+  }
+
+  private final class Delegate: NSObject, CNContactViewControllerDelegate {
+    weak var navigation: UINavigationController?
+
+    func contactViewController(
+      _ viewController: CNContactViewController, didCompleteWith contact: CNContact?
+    ) {
+      close()
+    }
+
+    @objc func close() {
+      navigation?.dismiss(animated: true)
+    }
   }
 }
 
