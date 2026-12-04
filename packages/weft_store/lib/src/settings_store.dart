@@ -181,6 +181,13 @@ abstract final class WeftSettings {
   /// line and the platform's send chord — Cmd+Return, Ctrl+Return — sends.
   static const String sendOnEnter = 'composer.send_on_enter';
 
+  /// Whether the on-screen keyboard's Return key sends, on a phone or tablet.
+  ///
+  /// False by default: Return breaks the line and the Send button sends. On,
+  /// the keyboard shows a send key instead. A hardware keyboard follows
+  /// [sendOnEnter], whatever this says.
+  static const String sendWithReturn = 'composer.send_with_return';
+
   /// How large a photo goes out — a `MediaQuality` id. Unset is the original.
   static const String mediaQuality = 'composer.media_quality';
   static const String seedColor = 'appearance.seed_color';

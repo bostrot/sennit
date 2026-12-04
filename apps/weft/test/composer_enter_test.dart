@@ -157,4 +157,69 @@ void main() {
       );
     }
   });
+  group("the on-screen keyboard's Return", () {
+    test('breaks the line by default where there is one', () {
+      expect(
+        composerSoftReturn(sendWithReturn: false, softKeyboard: true),
+        TextInputAction.newline,
+      );
+      expect(
+        composerSoftReturn(sendWithReturn: true, softKeyboard: true),
+        TextInputAction.send,
+      );
+    });
+
+    test('leaves a desktop with the send action it always had', () {
+      for (final on in [true, false]) {
+        expect(
+          composerSoftReturn(sendWithReturn: on, softKeyboard: false),
+          TextInputAction.send,
+        );
+      }
+    });
+  });
+
+  group('the Return key event', () {
+    test('follows the hardware setting without a soft keyboard on screen', () {
+      for (final platform in TargetPlatform.values) {
+        for (final on in [true, false]) {
+          expect(
+            composerReturnSends(
+              sendOnEnter: on,
+              sendWithReturn: !on,
+              softKeyboardShown: false,
+              platform: platform,
+            ),
+            on,
+          );
+        }
+      }
+    });
+
+    test("follows the soft setting while Android's keyboard is up", () {
+      for (final on in [true, false]) {
+        expect(
+          composerReturnSends(
+            sendOnEnter: !on,
+            sendWithReturn: on,
+            softKeyboardShown: true,
+            platform: TargetPlatform.android,
+          ),
+          on,
+        );
+      }
+    });
+
+    test('is left alone on an iPad, whose keyboard sends no key events', () {
+      expect(
+        composerReturnSends(
+          sendOnEnter: true,
+          sendWithReturn: false,
+          softKeyboardShown: true,
+          platform: TargetPlatform.iOS,
+        ),
+        isTrue,
+      );
+    });
+  });
 }

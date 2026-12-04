@@ -3394,6 +3394,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                               _openComposerPicker(sending, anchor),
                           onPaste: () => unawaited(_paste(sending)),
                           sendOnEnter: ref.watch(sendOnEnterProvider),
+                          sendWithReturn: ref.watch(sendWithReturnProvider),
                           onPickNetwork: _pickNetwork,
                           onRecordVoice: () =>
                               setState(() => _recording = true),
@@ -6843,6 +6844,7 @@ class _Composer extends StatelessWidget {
     required this.onPaste,
     required this.onPickNetwork,
     required this.sendOnEnter,
+    this.sendWithReturn = false,
     this.onOpenPicker,
     this.composing,
     this.onCancelContext,
@@ -6906,6 +6908,10 @@ class _Composer extends StatelessWidget {
   /// Whether Return sends. Off, it breaks the line and ⌘/Ctrl+Return sends.
   final bool sendOnEnter;
 
+  /// Whether the on-screen keyboard's Return sends. Off, it breaks the line
+  /// and the Send button sends. See [composerSoftReturn].
+  final bool sendWithReturn;
+
   final ValueChanged<ChatNetwork> onPickNetwork;
 
   /// What the next send will do, in one phrase.
@@ -6945,6 +6951,7 @@ class _Composer extends StatelessWidget {
     final sendNetwork = chat.sendNetwork;
     final editing = composing?.mode == ComposerMode.edit;
     final mac = context.isMac;
+    final softReturn = composerSoftReturn(sendWithReturn: sendWithReturn);
 
     return Container(
       padding: mac
@@ -7071,177 +7078,194 @@ class _Composer extends StatelessWidget {
                           // `TextInputAction.send` alone the embedder called
                           // `performAction` for both, so a five-line composer had no
                           // reachable line two.
-                          child: Shortcuts(
-                            shortcuts: kIsWeb
-                                ? browserComposerShortcutsFor(
-                                    sendOnEnter: sendOnEnter,
-                                  )
-                                : composerShortcutsFor(
-                                    sendOnEnter: sendOnEnter,
-                                  ),
-                            child: Actions(
-                              actions: <Type, Action<Intent>>{
-                                // Disabled — so ↑ moves the caret as ever —
-                                // unless the field is empty and the composer is
-                                // not already replying or editing.
-                                EditLastMessageIntent:
-                                    WeftGuardedAction<EditLastMessageIntent>(
-                                      onInvoke: () => onEditLast?.call(),
-                                      enabled: () =>
-                                          onEditLast != null &&
-                                          composing == null &&
-                                          controller.text.isEmpty,
-                                    ),
-                                SendComposerIntent:
-                                    CallbackAction<SendComposerIntent>(
-                                      onInvoke: (_) {
-                                        onSend();
-                                        return null;
-                                      },
-                                    ),
-                                InsertComposerNewlineIntent:
-                                    CallbackAction<InsertComposerNewlineIntent>(
-                                      onInvoke: (_) {
-                                        insertComposerNewline(controller);
-                                        return null;
-                                      },
-                                    ),
-                                PasteIntoComposerIntent:
-                                    CallbackAction<PasteIntoComposerIntent>(
-                                      onInvoke: (_) {
-                                        onPaste();
-                                        return null;
-                                      },
-                                    ),
-                              },
-                              // Rebuilt per keystroke for one reason: the field's
-                              // base direction follows what is being typed, the same
-                              // way a sent message's follows what was typed. Someone
-                              // answering a Hebrew message in an English UI gets a
-                              // caret that starts on the right and punctuation that
-                              // lands where they meant it, without having to change
-                              // the app's language to write one sentence. The SMS bar
-                              // above listens to the same controller for the same
-                              // reason.
-                              child: EmojiShortcodeAutocomplete(
-                                controller: controller,
-                                focusNode: focusNode,
-                                // A hardware keyboard's feature: on a phone the
-                                // soft keyboard has emoji of its own, and the list
-                                // would sit on top of it.
-                                enabled: context.hasPointer,
-                                child: MentionAutocomplete(
-                                  controller: controller,
-                                  focusNode: focusNode,
-                                  // An `@room` only pings anyone where the
-                                  // room's power levels let the user send one.
-                                  enabled:
-                                      chat.isGroup && chat.canMentionEveryone,
-                                  child: ValueListenableBuilder<TextEditingValue>(
-                                    valueListenable: controller,
-                                    builder: (context, value, _) => TextField(
+                          child: SoftKeyboardShownBuilder(
+                            builder: (context, softKeyboardShown) {
+                              final returnSends = composerReturnSends(
+                                sendOnEnter: sendOnEnter,
+                                sendWithReturn: sendWithReturn,
+                                softKeyboardShown: softKeyboardShown,
+                              );
+                              return Shortcuts(
+                                shortcuts: kIsWeb
+                                    ? browserComposerShortcutsFor(
+                                        sendOnEnter: returnSends,
+                                      )
+                                    : composerShortcutsFor(
+                                        sendOnEnter: returnSends,
+                                      ),
+                                child: Actions(
+                                  actions: <Type, Action<Intent>>{
+                                    // Disabled — so ↑ moves the caret as ever —
+                                    // unless the field is empty and the composer is
+                                    // not already replying or editing.
+                                    EditLastMessageIntent:
+                                        WeftGuardedAction<
+                                          EditLastMessageIntent
+                                        >(
+                                          onInvoke: () => onEditLast?.call(),
+                                          enabled: () =>
+                                              onEditLast != null &&
+                                              composing == null &&
+                                              controller.text.isEmpty,
+                                        ),
+                                    SendComposerIntent:
+                                        CallbackAction<SendComposerIntent>(
+                                          onInvoke: (_) {
+                                            onSend();
+                                            return null;
+                                          },
+                                        ),
+                                    InsertComposerNewlineIntent:
+                                        CallbackAction<
+                                          InsertComposerNewlineIntent
+                                        >(
+                                          onInvoke: (_) {
+                                            insertComposerNewline(controller);
+                                            return null;
+                                          },
+                                        ),
+                                    PasteIntoComposerIntent:
+                                        CallbackAction<PasteIntoComposerIntent>(
+                                          onInvoke: (_) {
+                                            onPaste();
+                                            return null;
+                                          },
+                                        ),
+                                  },
+                                  // Rebuilt per keystroke for one reason: the field's
+                                  // base direction follows what is being typed, the same
+                                  // way a sent message's follows what was typed. Someone
+                                  // answering a Hebrew message in an English UI gets a
+                                  // caret that starts on the right and punctuation that
+                                  // lands where they meant it, without having to change
+                                  // the app's language to write one sentence. The SMS bar
+                                  // above listens to the same controller for the same
+                                  // reason.
+                                  child: EmojiShortcodeAutocomplete(
+                                    controller: controller,
+                                    focusNode: focusNode,
+                                    // A hardware keyboard's feature: on a phone the
+                                    // soft keyboard has emoji of its own, and the list
+                                    // would sit on top of it.
+                                    enabled: context.hasPointer,
+                                    child: MentionAutocomplete(
                                       controller: controller,
                                       focusNode: focusNode,
-                                      inputFormatters: const [
-                                        TabMovesFocusFormatter(),
-                                      ],
-                                      minLines: 1,
-                                      maxLines: 5,
-                                      textDirection: textDirectionOf(
-                                        value.text,
-                                      ),
-                                      // Centred in the taller Mac line rather than
-                                      // stuck to its top, where a multi-line field
-                                      // puts the caret by default.
-                                      textAlignVertical: mac
-                                          ? TextAlignVertical.center
-                                          : null,
-                                      // Kept for a soft keyboard, which sends no key
-                                      // events at all: on a phone this is still what puts
-                                      // a send glyph on the return key and what fires
-                                      // `onSend`.
-                                      textInputAction: TextInputAction.send,
-                                      onSubmitted: (_) => onSend(),
-                                      decoration: InputDecoration(
-                                        hintText: _fieldHint(context.l10n),
-                                        // One line, whatever the text size: a
-                                        // hint that wraps pushes the field up.
-                                        hintMaxLines: 1,
-                                        isDense: true,
-                                        prefixIcon:
-                                            compact &&
-                                                chat.isMerged &&
-                                                sendNetwork != null
-                                            ? SendNetworkChip(
-                                                chat: chat,
-                                                current: sendNetwork,
-                                                onPick: onPickNetwork,
-                                                compact: true,
-                                              )
-                                            : null,
-                                        // Inside the field, where every messenger
-                                        // keeps it: the row beside it is full.
-                                        suffixIcon: aiInField
-                                            ? aiButton
-                                            : onOpenPicker == null
-                                            ? null
-                                            : Builder(
-                                                builder: (button) => IconButton(
-                                                  icon: const Icon(
-                                                    Icons
-                                                        .emoji_emotions_outlined,
+                                      // An `@room` only pings anyone where the
+                                      // room's power levels let the user send one.
+                                      enabled:
+                                          chat.isGroup &&
+                                          chat.canMentionEveryone,
+                                      child: ValueListenableBuilder<TextEditingValue>(
+                                        valueListenable: controller,
+                                        builder: (context, value, _) => TextField(
+                                          controller: controller,
+                                          focusNode: focusNode,
+                                          inputFormatters: const [
+                                            TabMovesFocusFormatter(),
+                                          ],
+                                          minLines: 1,
+                                          maxLines: 5,
+                                          textDirection: textDirectionOf(
+                                            value.text,
+                                          ),
+                                          // Centred in the taller Mac line rather than
+                                          // stuck to its top, where a multi-line field
+                                          // puts the caret by default.
+                                          textAlignVertical: mac
+                                              ? TextAlignVertical.center
+                                              : null,
+                                          // For a soft keyboard, which sends no key
+                                          // events at all: on a phone this is what
+                                          // puts a send glyph on the return key and
+                                          // fires `onSend` — or, with "Send with
+                                          // Return" off, a plain Return that breaks
+                                          // the line.
+                                          textInputAction: softReturn,
+                                          onSubmitted: (_) => onSend(),
+                                          decoration: InputDecoration(
+                                            hintText: _fieldHint(context.l10n),
+                                            // One line, whatever the text size: a
+                                            // hint that wraps pushes the field up.
+                                            hintMaxLines: 1,
+                                            isDense: true,
+                                            prefixIcon:
+                                                compact &&
+                                                    chat.isMerged &&
+                                                    sendNetwork != null
+                                                ? SendNetworkChip(
+                                                    chat: chat,
+                                                    current: sendNetwork,
+                                                    onPick: onPickNetwork,
+                                                    compact: true,
+                                                  )
+                                                : null,
+                                            // Inside the field, where every messenger
+                                            // keeps it: the row beside it is full.
+                                            suffixIcon: aiInField
+                                                ? aiButton
+                                                : onOpenPicker == null
+                                                ? null
+                                                : Builder(
+                                                    builder: (button) => IconButton(
+                                                      icon: const Icon(
+                                                        Icons
+                                                            .emoji_emotions_outlined,
+                                                      ),
+                                                      iconSize: mac ? 17 : null,
+                                                      visualDensity: mac
+                                                          ? VisualDensity
+                                                                .compact
+                                                          : null,
+                                                      // As small as the attach button
+                                                      // on a Mac, so the field stays
+                                                      // one line tall.
+                                                      constraints: mac
+                                                          ? const BoxConstraints.tightFor(
+                                                              width: 28,
+                                                              height: 28,
+                                                            )
+                                                          : null,
+                                                      padding: mac
+                                                          ? EdgeInsets.zero
+                                                          : null,
+                                                      tooltip: context
+                                                          .l10n
+                                                          .composerPickerTooltip,
+                                                      onPressed: () =>
+                                                          onOpenPicker!(button),
+                                                    ),
                                                   ),
-                                                  iconSize: mac ? 17 : null,
-                                                  visualDensity: mac
-                                                      ? VisualDensity.compact
-                                                      : null,
-                                                  // As small as the attach button
-                                                  // on a Mac, so the field stays
-                                                  // one line tall.
-                                                  constraints: mac
-                                                      ? const BoxConstraints.tightFor(
-                                                          width: 28,
-                                                          height: 28,
-                                                        )
-                                                      : null,
-                                                  padding: mac
-                                                      ? EdgeInsets.zero
-                                                      : null,
-                                                  tooltip: context
-                                                      .l10n
-                                                      .composerPickerTooltip,
-                                                  onPressed: () =>
-                                                      onOpenPicker!(button),
-                                                ),
-                                              ),
-                                        suffixIconConstraints: mac
-                                            ? const BoxConstraints.tightFor(
-                                                width: 32,
-                                                height: 28,
-                                              )
-                                            : null,
-                                        // The Mac theme's 6-point padding is a form
-                                        // field's, and left the one place a message
-                                        // is written 23 points tall — a search box,
-                                        // not a composer. One line is
-                                        // [_macComposerLine] tall, like Messages.
-                                        contentPadding: mac
-                                            ? const EdgeInsets.symmetric(
-                                                horizontal: WeftSpace.md,
-                                                vertical: WeftSpace.sm,
-                                              )
-                                            : null,
-                                        constraints: mac
-                                            ? const BoxConstraints(
-                                                minHeight: _macComposerLine,
-                                              )
-                                            : null,
+                                            suffixIconConstraints: mac
+                                                ? const BoxConstraints.tightFor(
+                                                    width: 32,
+                                                    height: 28,
+                                                  )
+                                                : null,
+                                            // The Mac theme's 6-point padding is a form
+                                            // field's, and left the one place a message
+                                            // is written 23 points tall — a search box,
+                                            // not a composer. One line is
+                                            // [_macComposerLine] tall, like Messages.
+                                            contentPadding: mac
+                                                ? const EdgeInsets.symmetric(
+                                                    horizontal: WeftSpace.md,
+                                                    vertical: WeftSpace.sm,
+                                                  )
+                                                : null,
+                                            constraints: mac
+                                                ? const BoxConstraints(
+                                                    minHeight: _macComposerLine,
+                                                  )
+                                                : null,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
                         ),
                       ),

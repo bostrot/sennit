@@ -15,6 +15,7 @@ import '../../app/localisation.dart';
 import '../auth/walkthrough_screen.dart';
 import '../contact/block_flow.dart';
 import '../../app/providers.dart';
+import '../../app/shortcuts.dart' show composerHasSoftKeyboard;
 import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
 import '../../app/session_providers.dart';
 import '../../services/web/phone_connection.dart';
@@ -311,9 +312,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               l10n.settingsAgendaTitle,
               l10n.settingsAgendaSubtitle,
             ),
+            // A phone has two Returns: the on-screen keyboard's, which gets
+            // its own plain switch, and a hardware keyboard's, which keeps
+            // the desktop rules and says so.
+            if (composerHasSoftKeyboard)
+              row(
+                const _SendWithReturnToggle(),
+                l10n.settingsSendWithReturnTitle,
+                l10n.settingsSendWithReturnSubtitleOff,
+              ),
             row(
               const _SendOnEnterToggle(),
-              l10n.settingsSendOnEnterTitle,
+              composerHasSoftKeyboard
+                  ? l10n.settingsSendOnEnterHardwareTitle
+                  : l10n.settingsSendOnEnterTitle,
               l10n.settingsSendOnEnterSubtitleOff,
             ),
             row(
@@ -838,8 +850,16 @@ class _SendOnEnterToggle extends ConsumerWidget {
 
     final on = ref.watch(sendOnEnterProvider);
     return SwitchListTile(
-      secondary: const Icon(Icons.keyboard_return_rounded),
-      title: Text(context.l10n.settingsSendOnEnterTitle),
+      secondary: Icon(
+        composerHasSoftKeyboard
+            ? Icons.keyboard_alt_outlined
+            : Icons.keyboard_return_rounded,
+      ),
+      title: Text(
+        composerHasSoftKeyboard
+            ? context.l10n.settingsSendOnEnterHardwareTitle
+            : context.l10n.settingsSendOnEnterTitle,
+      ),
       subtitle: Text(
         on
             ? context.l10n.settingsSendOnEnterSubtitleOn
@@ -848,6 +868,42 @@ class _SendOnEnterToggle extends ConsumerWidget {
       value: on,
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.sendOnEnter, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// What the on-screen keyboard's Return key does, on a phone or tablet.
+///
+/// Off by default: Return breaks the line and the Send button sends. On, the
+/// keyboard shows a send key. A hardware keyboard follows
+/// [_SendOnEnterToggle] instead.
+class _SendWithReturnToggle extends ConsumerWidget {
+  const _SendWithReturnToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    final WeftStores stores;
+    try {
+      stores = ref.watch(storesProvider);
+    } on StateError {
+      return const SizedBox.shrink();
+    }
+
+    final on = ref.watch(sendWithReturnProvider);
+    return SwitchListTile(
+      secondary: const Icon(Icons.keyboard_return_rounded),
+      title: Text(context.l10n.settingsSendWithReturnTitle),
+      subtitle: Text(
+        on
+            ? context.l10n.settingsSendWithReturnSubtitleOn
+            : context.l10n.settingsSendWithReturnSubtitleOff,
+      ),
+      value: on,
+      onChanged: (value) {
+        stores.settings.setBool(WeftSettings.sendWithReturn, value: value);
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );
