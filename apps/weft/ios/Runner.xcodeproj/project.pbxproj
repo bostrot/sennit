@@ -68,6 +68,12 @@
 		FA04F18D1F5ABAB6BCB7933F /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 017597C2A4952B94EC1FFF99 /* Pods_RunnerTests.framework */; };
 		A11710000000000000000002 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = A11710000000000000000001 /* InfoPlist.strings */; };
 		A11810000000000000000002 /* AppIntentVocabulary.plist in Resources */ = {isa = PBXBuildFile; fileRef = A11810000000000000000001 /* AppIntentVocabulary.plist */; };
+		5F80000000000000000000B2 /* Megolm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A2 /* Megolm.swift */; };
+		5F80000000000000000000B3 /* NotificationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A3 /* NotificationShare.swift */; };
+		5F80000000000000000000B4 /* PushPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A4 /* PushPresentation.swift */; };
+		5F80000000000000000000B5 /* PushResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A5 /* PushResolver.swift */; };
+		5F80000000000000000000B6 /* NotificationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A3 /* NotificationShare.swift */; };
+		5F80000000000000000000B7 /* NotificationShareChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A7 /* NotificationShareChannel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -278,6 +284,12 @@
 		A11810000000000000000016 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "zh-Hans"; path = "zh-Hans.lproj/AppIntentVocabulary.plist"; sourceTree = "<group>"; };
 		A11810000000000000000017 /* hi */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "hi"; path = "hi.lproj/AppIntentVocabulary.plist"; sourceTree = "<group>"; };
 		A11810000000000000000018 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "ar"; path = "ar.lproj/AppIntentVocabulary.plist"; sourceTree = "<group>"; };
+		5F80000000000000000000A2 /* Megolm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Megolm.swift; sourceTree = "<group>"; };
+		5F80000000000000000000A3 /* NotificationShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShare.swift; sourceTree = "<group>"; };
+		5F80000000000000000000A4 /* PushPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPresentation.swift; sourceTree = "<group>"; };
+		5F80000000000000000000A5 /* PushResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushResolver.swift; sourceTree = "<group>"; };
+		5F80000000000000000000A6 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
+		5F80000000000000000000A7 /* NotificationShareChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShareChannel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -376,11 +388,24 @@
 			path = ShareExtension;
 			sourceTree = "<group>";
 		};
+		5F80000000000000000000A1 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				5F80000000000000000000A2 /* Megolm.swift */,
+				5F80000000000000000000A3 /* NotificationShare.swift */,
+				5F80000000000000000000A4 /* PushPresentation.swift */,
+				5F80000000000000000000A5 /* PushResolver.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
 		5F20000000000000000000E5 /* NotificationService */ = {
 			isa = PBXGroup;
 			children = (
 				5F20000000000000000000E1 /* NotificationService.swift */,
+				5F80000000000000000000A1 /* Core */,
 				5F20000000000000000000E2 /* Info.plist */,
+				5F80000000000000000000A6 /* NotificationService.entitlements */,
 				5F20000000000000000000F2 /* NotificationService.xcconfig */,
 				5F20000000000000000000F4 /* README.md */,
 			);
@@ -523,6 +548,7 @@
 				5F40000000000000000000E4 /* WatchChannel.swift */,
 				5F40000000000000000000E2 /* SnapshotChannel.swift */,
 				5F40000000000000000000E9 /* SiriIntents.swift */,
+				5F80000000000000000000A7 /* NotificationShareChannel.swift */,
 				5F30000000000000000000F2 /* CallManager.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				5F30000000000000000000E5 /* Runner.entitlements */,
@@ -1092,6 +1118,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				5F20000000000000000000EE /* NotificationService.swift in Sources */,
+				5F80000000000000000000B5 /* PushResolver.swift in Sources */,
+				5F80000000000000000000B2 /* Megolm.swift in Sources */,
+				5F80000000000000000000B3 /* NotificationShare.swift in Sources */,
+				5F80000000000000000000B4 /* PushPresentation.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1157,6 +1187,8 @@
 				5F40000000000000000000F3 /* WatchProtocol.swift in Sources */,
 				5F30000000000000000000F3 /* CallManager.swift in Sources */,
 				5F40000000000000000000F9 /* SiriIntents.swift in Sources */,
+				5F80000000000000000000B7 /* NotificationShareChannel.swift in Sources */,
+				5F80000000000000000000B6 /* NotificationShare.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1466,6 +1498,7 @@
 			baseConfigurationReference = 5F20000000000000000000F2 /* NotificationService.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
@@ -1492,6 +1525,7 @@
 			baseConfigurationReference = 5F20000000000000000000F2 /* NotificationService.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;
@@ -1516,6 +1550,7 @@
 			baseConfigurationReference = 5F20000000000000000000F2 /* NotificationService.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				ENABLE_BITCODE = NO;

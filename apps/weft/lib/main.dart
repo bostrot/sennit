@@ -221,6 +221,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// Keeps the search backfill running for as long as there is a session.
   ProviderSubscription<EmbeddingBackfill?>? _embeddingBackfill;
 
+  /// Hands each new access token to the iOS notification service extension,
+  /// for as long as there is a session. See [_startNotificationShare].
+  StreamSubscription<String?>? _notificationShareTokens;
+
   /// Keeps device sync running — and rebuilt when it is switched on or off —
   /// for as long as a session is ready. Held for the same reason as
   /// [_embeddingBackfill].
@@ -261,11 +265,15 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           .applySettings(ref.read(snapshotSettingsProvider)),
     );
     ref.read(watchReplyHandlerProvider).start();
+    _startNotificationShare();
     _inboxSurfaces ??= ref.listenManual(chatsProvider, (_, next) {
       final chats = next.value;
       if (chats == null) return;
       unawaited(ref.read(shareShortcutServiceProvider).refresh(chats));
       unawaited(ref.read(snapshotWriterProvider).refresh(chats));
+      // And for the iOS notification service extension: the room directory
+      // it titles notifications from, and the room keys it decrypts with.
+      _refreshNotificationShare(chats);
       // The same list, read a third way: the writer decides what a watch may
       // see, and this decides whether a reply from one names a conversation
       // that still exists. Cheap on every tick — with an empty queue it assigns
@@ -323,10 +331,61 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   void _stopInboxSurfaces() {
     _inboxSurfaces?.close();
     _inboxSurfaces = null;
+    unawaited(_notificationShareTokens?.cancel());
+    _notificationShareTokens = null;
+    final share = ref.read(notificationShareWriterProvider);
+    if (share != null) unawaited(share.clear());
     unawaited(ref.read(shareShortcutServiceProvider).clear());
     unawaited(ref.read(snapshotWriterProvider).clear());
     unawaited(ref.read(watchReplyHandlerProvider).clear());
     unawaited(ref.read(replyReminderServiceProvider).clear());
+  }
+
+  /// Gives the iOS notification service extension the account, now and on
+  /// every new token, so a push that arrives while Sennit is closed can be
+  /// fetched, decrypted and shown with the sender and their picture.
+  ///
+  /// Only once the session is ready, like the other surfaces: before that
+  /// there is no token, and after sign-out [_stopInboxSurfaces] takes it back.
+  void _startNotificationShare() {
+    final share = ref.read(notificationShareWriterProvider);
+    if (share == null) return;
+    final session = ref.read(matrixSessionProvider);
+    Future<void> write() async {
+      if (!session.isInitialized) return;
+      final client = session.client;
+      final homeserver = client.homeserver;
+      final userId = client.userID;
+      final token = client.accessToken;
+      if (homeserver == null || userId == null || token == null) return;
+      await share.setSession(
+        homeserver: homeserver.toString(),
+        userId: userId,
+        accessToken: token,
+      );
+      _refreshNotificationShare();
+    }
+
+    unawaited(write());
+    _notificationShareTokens ??= session.accessTokens.listen(
+      (_) => unawaited(write()),
+    );
+  }
+
+  /// The inbox, the preview setting and the words, to the extension. The
+  /// writer skips what has not changed.
+  void _refreshNotificationShare([List<Chat>? chats]) {
+    if (_inboxSurfaces == null && chats == null) return;
+    final share = ref.read(notificationShareWriterProvider);
+    final list = chats ?? ref.read(chatsProvider).value;
+    if (share == null || list == null) return;
+    unawaited(
+      share.refresh(
+        chats: list,
+        showPreviews: ref.read(notificationPolicyProvider).showPreviews,
+        words: weftNotifyStringsFrom(weftPlatformL10n()),
+      ),
+    );
   }
 
   /// Re-ranks the share targets and rewrites the snapshot.
@@ -929,6 +988,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     ref.listen(snapshotSettingsProvider, (_, next) {
       unawaited(ref.read(snapshotWriterProvider).applySettings(next));
     });
+    // The same for the extension's preview setting: hiding previews in Sennit
+    // hides them in a push that arrives while it is closed, at once.
+    ref.listen(
+      notificationPolicyProvider,
+      (_, _) => _refreshNotificationShare(),
+    );
 
     return MaterialApp(
       // l10n-ignore: the app's own name, never translated.

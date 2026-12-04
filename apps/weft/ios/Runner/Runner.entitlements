@@ -32,6 +32,18 @@
 	<true/>
 	<key>com.apple.developer.carplay-communication</key>
 	<true/>
+	<!-- Communication Notifications: the notification service extension
+	     shows the sender's name and picture through INSendMessageIntent. -->
+	<key>com.apple.developer.usernotifications.communication</key>
+	<true/>
+	<!-- The app's own group first, so everything the app keeps in the keychain
+	     stays where it always was; the second is shared with the notification
+	     service extension alone, for the account it fetches events with. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.bostrot.weft</string>
+		<string>$(AppIdentifierPrefix)com.bostrot.weft.notifications</string>
+	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
 		<string>group.com.bostrot.weft</string>

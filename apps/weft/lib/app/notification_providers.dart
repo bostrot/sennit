@@ -17,6 +17,7 @@ import '../services/notifications/notification_actions.dart'
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/notifications/conversation_clearer.dart';
 import '../services/notifications/notification_service.dart';
+import '../services/notifications/notification_share.dart';
 import '../services/notifications/open_chats.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
@@ -172,6 +173,27 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
 /// and a screen that reached for the service would build the whole
 /// notification stack to say it had opened.
 final openChatsProvider = Provider<OpenChats>((ref) => OpenChats());
+
+/// What the iOS notification service extension is given, so a push that
+/// arrives while Sennit is closed shows the sender, their picture and the
+/// message; null everywhere else, where the app posts its own notifications.
+///
+/// One writer, because it remembers what the extension already holds and two
+/// would each rewrite the files on every tick. Not in demo mode: the demo
+/// account has no homeserver to fetch from.
+final notificationShareWriterProvider = Provider<NotificationShareWriter?>((
+  ref,
+) {
+  if (!NotificationPlatform.isIOS || kDemoMode) return null;
+  return NotificationShareWriter(
+    gateway: WeftNotificationShareChannel(),
+    exportKeys: (rooms, previous) => exportPushRoomKeys(
+      ref.read(matrixSessionProvider).client,
+      rooms: rooms,
+      previous: previous,
+    ),
+  );
+});
 
 /// Whether this build offers Sennit's own gateway by default: the store
 /// builds, whose FCM and APNs credentials it holds.

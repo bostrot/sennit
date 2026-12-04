@@ -67,8 +67,8 @@
 	     intents list is what tells iOS which intents to route here, once the
 	     user has allowed Siri (Runner.entitlements carries the Siri and
 	     CarPlay entitlements; see docs/car-integrations.md).
-	     INSendMessageIntent in NSUserActivityTypes is what a communication
-	     notification will need. -->
+	     INSendMessageIntent in NSUserActivityTypes is also what lets the
+	     notification service extension post communication notifications. -->
 	<key>NSSiriUsageDescription</key>
 	<string>Siri can read your new messages aloud and send the replies you dictate, on your phone and in CarPlay. With message previews turned off, Siri reads only who wrote.</string>
 	<!-- Not read by iOS: the text the notification service extension shows
@@ -76,6 +76,10 @@
 	     so InfoPlist.strings localizes it with the prompts. -->
 	<key>SennitPushNewMessage</key>
 	<string>New message</string>
+	<!-- The keychain group the app shares with the notification service
+	     extension alone; see WeftNotificationShare.keychainGroup. -->
+	<key>WeftNotificationKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.bostrot.weft.notifications</string>
 	<key>INIntentsSupported</key>
 	<array>
 		<string>INSendMessageIntent</string>

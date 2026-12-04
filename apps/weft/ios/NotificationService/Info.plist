@@ -20,6 +20,14 @@
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- Where the app leaves the account for this extension; see
+	     WeftNotificationShare.keychainGroup. -->
+	<key>WeftNotificationKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.bostrot.weft.notifications</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>
