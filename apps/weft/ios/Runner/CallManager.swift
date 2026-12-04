@@ -110,6 +110,7 @@ final class WeftCallManager: NSObject {
 
   @objc static func register(with registrar: FlutterPluginRegistrar) {
     shared.attach(messenger: registrar.messenger())
+    WeftVoiceEarpiece.shared.attach(messenger: registrar.messenger())
   }
 
   private func attach(messenger: FlutterBinaryMessenger) {
@@ -532,5 +533,100 @@ extension WeftCallManager: PKPushRegistryDelegate {
     })
 
     completion()
+  }
+}
+
+// MARK: - Raise-to-listen
+
+/// `com.bostrot.weft/voice_earpiece`: a playing voice message moves to the
+/// receiver when the phone is raised to an ear.
+///
+/// The call's own tools, reused: proximity monitoring, which blanks the screen
+/// against the ear by itself, and `.playAndRecord` without the speaker option,
+/// which is what puts audio on the receiver. The category in force before is
+/// put back afterwards, so a voice note on the speaker sounds as it always did.
+/// The policy lives in `voice_earpiece.dart`.
+final class WeftVoiceEarpiece: NSObject {
+  static let channelName = "com.bostrot.weft/voice_earpiece"
+  static let shared = WeftVoiceEarpiece()
+
+  private var channel: FlutterMethodChannel?
+  private var observer: NSObjectProtocol?
+  private var saved: (category: AVAudioSession.Category, mode: AVAudioSession.Mode,
+    options: AVAudioSession.CategoryOptions)?
+
+  func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: Self.channelName, binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+    self.channel = channel
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "startMonitoring":
+      result(start())
+    case "stopMonitoring":
+      stop()
+      result(nil)
+    case "hasHeadset":
+      result(hasHeadset())
+    case "route":
+      let arguments = call.arguments as? [String: Any] ?? [:]
+      route(earpiece: arguments["earpiece"] as? Bool ?? false)
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func start() -> Bool {
+    let device = UIDevice.current
+    device.isProximityMonitoringEnabled = true
+    // Stays false on a device without the sensor — an iPad.
+    guard device.isProximityMonitoringEnabled else { return false }
+    if observer == nil {
+      observer = NotificationCenter.default.addObserver(
+        forName: UIDevice.proximityStateDidChangeNotification, object: device, queue: .main
+      ) { [weak self] _ in
+        self?.channel?.invokeMethod("onProximity", arguments: ["near": device.proximityState])
+      }
+    }
+    return true
+  }
+
+  private func stop() {
+    if let observer {
+      NotificationCenter.default.removeObserver(observer)
+      self.observer = nil
+    }
+    UIDevice.current.isProximityMonitoringEnabled = false
+    route(earpiece: false)
+  }
+
+  private func hasHeadset() -> Bool {
+    AVAudioSession.sharedInstance().currentRoute.outputs.contains { output in
+      output.portType != .builtInSpeaker && output.portType != .builtInReceiver
+    }
+  }
+
+  private func route(earpiece: Bool) {
+    let session = AVAudioSession.sharedInstance()
+    do {
+      if earpiece {
+        if saved == nil {
+          saved = (session.category, session.mode, session.categoryOptions)
+        }
+        try session.setCategory(.playAndRecord, mode: .default, options: [])
+        try session.overrideOutputAudioPort(.none)
+        try session.setActive(true)
+      } else if let previous = saved {
+        saved = nil
+        try session.setCategory(previous.category, mode: previous.mode, options: previous.options)
+      }
+    } catch {
+      NSLog("weft: could not route the voice message: \(error.localizedDescription)")
+    }
   }
 }
