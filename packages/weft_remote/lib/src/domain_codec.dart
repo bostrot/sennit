@@ -203,6 +203,7 @@ abstract final class DomainCodec {
     'net': ?r.network?.id,
     if (r.body.isNotEmpty) 'body': r.body,
     if (r.redacted) 'redacted': true,
+    if (r.isOwn) 'own': true,
   };
 
   static ReplyPreview _replyFrom(Map<String, Object?> j) => ReplyPreview(
@@ -214,6 +215,7 @@ abstract final class DomainCodec {
     network: _network(j['net']),
     body: (j['body'] as String?) ?? '',
     redacted: j['redacted'] == true,
+    isOwn: j['own'] == true,
   );
 
   static Map<String, Object?> _reaction(ReactionTally r) => {

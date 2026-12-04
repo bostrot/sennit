@@ -94,6 +94,8 @@
   "settingsStatusesSubtitleRings": "Mostrados como anéis acima da caixa de entrada. O grupo de transmissão fica oculto.",
   "settingsStatusesSubtitleGroup": "Mostrados como o grupo “Status Broadcast”, como qualquer outro.",
   "settingsStatusesSubtitleOff": "Não aparecem em lugar nenhum.",
+  "statusChatReadOnly": "Não é possível responder a status daqui.",
+  "replyChipToYou": "Respondendo a você",
   "settingsStatusModeRings": "Anéis",
   "settingsStatusModeGroup": "Grupo",
   "settingsStatusModeOff": "Nenhum",

@@ -81,6 +81,40 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('a quote of the user\'s own message is theirs, by name', (
+      tester,
+    ) async {
+      // The account's name is what the homeserver made up at registration —
+      // "joannetrenkel 💕" — and is not what anyone calls themselves.
+      final semantics = tester.ensureSemantics();
+      await _pump(
+        tester,
+        const ReplyChip(
+          preview: ReplyPreview(
+            eventId: r'$own',
+            roomId: '!r:example.org',
+            senderId: '@joannetrenkel:example.org',
+            senderName: 'joannetrenkel 💕',
+            kind: MessageKind.text,
+            network: ChatNetwork.whatsapp,
+            body: 'Bei mir ist gerade alles wie immer :)',
+            isOwn: true,
+          ),
+          own: false,
+        ),
+      );
+
+      expect(find.text('Du'), findsOneWidget);
+      expect(find.textContaining('joannetrenkel'), findsNothing);
+      expect(
+        find.bySemanticsLabel(
+          'Antwort an dich, auf WhatsApp, Bei mir ist gerade alles wie immer :)',
+        ),
+        findsOneWidget,
+      );
+      semantics.dispose();
+    });
+
     testWidgets('a quote not loaded yet is drawn and read in Chinese', (
       tester,
     ) async {
@@ -150,6 +184,28 @@ void main() {
         findsOneWidget,
       );
       semantics.dispose();
+    });
+
+    testWidgets('offers no Reply where replies are refused', (tester) async {
+      await _pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showMessageActionsSheet(
+              context,
+              message: _message(),
+              canReply: false,
+            ),
+            child: const Text('open'),
+          ),
+        ),
+        size: const Size(1280, 900),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Antworten'), findsNothing);
+      expect(find.text('Text kopieren'), findsOneWidget);
     });
 
     testWidgets('an own, deleted message', (tester) async {

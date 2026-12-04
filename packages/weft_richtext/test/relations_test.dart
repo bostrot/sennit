@@ -696,6 +696,23 @@ void main() {
       expect(preview.body, 'are we still on for six?');
     });
 
+    test('a target the user sent says so', () {
+      final own = _message(
+        eventId: r'$own',
+        sender: '@me:example.org',
+        senderName: 'me 💕',
+        isOwn: true,
+      );
+      expect(
+        resolveReplyTarget(replyToEventId: r'$own', loaded: [own])!.isOwn,
+        isTrue,
+      );
+      expect(
+        resolveReplyTarget(replyToEventId: r'$msg1', loaded: [anna])!.isOwn,
+        isFalse,
+      );
+    });
+
     test('the target is found in another source room of the merged chat', () {
       // A reply sent on the Signal leg, answering the WhatsApp leg. Scoping the
       // search to the reply own room would stub a message that is on screen.

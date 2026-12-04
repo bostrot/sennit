@@ -138,6 +138,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool canOpenInWindow = false,
   bool stickers = false,
   bool stickerPacksOffered = false,
+  bool canReply = true,
 }) {
   return showWeftPanel<MessageActionChoice>(
     context: context,
@@ -160,6 +161,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       canOpenInWindow: canOpenInWindow,
       stickers: stickers,
       stickerPacksOffered: stickerPacksOffered,
+      canReply: canReply,
     ),
   );
 }
@@ -177,6 +179,7 @@ class _MessageActionsSheet extends StatelessWidget {
     this.canOpenInWindow = false,
     this.stickers = false,
     this.stickerPacksOffered = false,
+    this.canReply = true,
   });
 
   final WeftMessage message;
@@ -206,6 +209,10 @@ class _MessageActionsSheet extends StatelessWidget {
 
   /// Whether the message's chat shares sticker packs the user has not added.
   final bool stickerPacksOffered;
+
+  /// False where the bridge refuses whatever is sent, as in a status
+  /// broadcast: a reply offered there is a message that fails.
+  final bool canReply;
 
   @override
   Widget build(BuildContext context) {
@@ -326,11 +333,12 @@ class _MessageActionsSheet extends StatelessWidget {
                     onTap: () => choose(MessageAction.discardSend),
                   ),
                 ],
-                ListTile(
-                  leading: const Icon(Icons.reply_rounded),
-                  title: Text(context.l10n.messageActionReply),
-                  onTap: () => choose(MessageAction.reply),
-                ),
+                if (canReply)
+                  ListTile(
+                    leading: const Icon(Icons.reply_rounded),
+                    title: Text(context.l10n.messageActionReply),
+                    onTap: () => choose(MessageAction.reply),
+                  ),
                 if (message.isOwn && message.kind == MessageKind.text)
                   ListTile(
                     leading: const Icon(Icons.edit_outlined),
@@ -476,6 +484,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   bool canOpenInWindow = false,
   bool stickers = false,
   bool stickerPacksOffered = false,
+  bool canReply = true,
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final l10n = context.l10n;
@@ -539,7 +548,12 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
         ),
       ],
       if (live) ...[
-        item(MessageAction.reply, Icons.reply_rounded, l10n.messageActionReply),
+        if (canReply)
+          item(
+            MessageAction.reply,
+            Icons.reply_rounded,
+            l10n.messageActionReply,
+          ),
         if (message.isOwn && message.kind == MessageKind.text)
           item(MessageAction.edit, Icons.edit_outlined, l10n.messageActionEdit),
         if (message.isOwn && message.calendarInvite != null)

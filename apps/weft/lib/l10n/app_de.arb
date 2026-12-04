@@ -93,6 +93,8 @@
   "settingsStatusesSubtitleRings": "Als Story-Ringe über dem Posteingang. Die Broadcast-Gruppe bleibt ausgeblendet.",
   "settingsStatusesSubtitleGroup": "Als Gruppenchat „Status Broadcast“, wie jeder andere.",
   "settingsStatusesSubtitleOff": "Nirgends sichtbar.",
+  "statusChatReadOnly": "Auf Status kannst du hier nicht antworten.",
+  "replyChipToYou": "Antwort an dich",
   "settingsStatusModeRings": "Ringe",
   "settingsStatusModeGroup": "Gruppe",
   "settingsStatusModeOff": "Aus",

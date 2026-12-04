@@ -30,6 +30,7 @@ void main() {
       senderName: 'Ben',
       kind: MessageKind.text,
       body: 'Hi',
+      isOwn: true,
     ),
     threadRootId: r'$root',
     reactions: [

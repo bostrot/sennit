@@ -3334,6 +3334,7 @@ class MatrixChatRepository
   }
 
   String? _computePeerOf(sdk.Room room) {
+    if (isStatusBroadcastRoom(room)) return null;
     final direct = room.directChatMatrixID;
     if (direct != null) return direct;
 
@@ -3971,6 +3972,11 @@ class MatrixChatRepository
     });
   }
 
+  bool _isStatusRoom(String roomId) {
+    final room = _client.getRoomById(roomId);
+    return room != null && isStatusBroadcastRoom(room);
+  }
+
   /// Folds each merged contact's DM rooms into a single [Chat].
   List<Chat> _applyMerges(Map<String, Chat> byRoom) {
     final out = <Chat>[];
@@ -3979,7 +3985,10 @@ class MatrixChatRepository
     for (final contact in _graph.contacts()) {
       if (!contact.isMerged) continue;
 
+      // Not the status broadcast, even when a stored handle still names it:
+      // one written while the room passed for a DM outlives the mistake.
       final legs = contact.roomIds
+          .where((id) => !_isStatusRoom(id))
           .map((id) => byRoom[id])
           .whereType<Chat>()
           .toList();
