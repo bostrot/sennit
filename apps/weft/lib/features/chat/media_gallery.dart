@@ -138,6 +138,7 @@ class MediaGallery extends StatelessWidget {
     required this.items,
     this.onOpen,
     this.onActions,
+    this.onActionsAt,
   });
 
   /// Oldest first, as [GalleryRun.items] gives them.
@@ -148,6 +149,11 @@ class MediaGallery extends StatelessWidget {
   /// Long-press on a tile: the actions for that one photo, so a single picture
   /// can still be deleted, forwarded or replied to.
   final ValueChanged<WeftMessage>? onActions;
+
+  /// Right-click on a tile, at the pointer: the same actions as a menu. Without
+  /// it the click falls through to the bubble, whose menu is the newest
+  /// photo's, whichever tile was under the pointer.
+  final void Function(WeftMessage message, Offset globalPosition)? onActionsAt;
 
   /// Square tiles, wider together than a lone photo's 220 so the grid does not
   /// shrink each picture to a thumbnail.
@@ -178,6 +184,9 @@ class MediaGallery extends StatelessWidget {
                 onActions: onActions == null
                     ? null
                     : () => onActions!(shown[i]),
+                onActionsAt: onActionsAt == null
+                    ? null
+                    : (position) => onActionsAt!(shown[i], position),
               ),
           ],
         ),
@@ -200,6 +209,7 @@ class MediaTile extends ConsumerStatefulWidget {
     this.more = 0,
     this.onOpen,
     this.onActions,
+    this.onActionsAt,
   });
 
   final WeftMessage message;
@@ -216,6 +226,9 @@ class MediaTile extends ConsumerStatefulWidget {
 
   final VoidCallback? onOpen;
   final VoidCallback? onActions;
+
+  /// Right-click, with where it landed so the menu opens there.
+  final ValueChanged<Offset>? onActionsAt;
 
   @override
   ConsumerState<MediaTile> createState() => _MediaTileState();
@@ -263,7 +276,7 @@ class _MediaTileState extends ConsumerState<MediaTile> {
     // A video with no poster still plays: the poster is the sender's client's
     // courtesy, not the video. A photo with no bytes has nothing to open.
     final openable = _bytes != null || (isVideo && _failed);
-    return WeftFocusable(
+    final tile = WeftFocusable(
       image: true,
       button: openable && widget.onOpen != null,
       onTap: openable ? widget.onOpen : null,
@@ -330,6 +343,16 @@ class _MediaTileState extends ConsumerState<MediaTile> {
           ),
         ),
       ),
+    );
+    final onActionsAt = widget.onActionsAt;
+    if (onActionsAt == null) return tile;
+    // Silent to a screen reader, as the bubble's own right-click is: the
+    // long-press above already names these actions, and only a pointer can
+    // raise the menu.
+    return GestureDetector(
+      excludeFromSemantics: true,
+      onSecondaryTapUp: (details) => onActionsAt(details.globalPosition),
+      child: tile,
     );
   }
 

@@ -114,6 +114,30 @@ Future<void> openMediaWindow(
   }
 }
 
+/// What the conversation lets the viewer do with the item on screen.
+///
+/// The verbs a reader reaches for while looking at a photo — answer it, pass
+/// it on, react to it — without closing the viewer to find its bubble first,
+/// which in an album means finding the one tile among thirteen. Each is the
+/// conversation's own, so a reply here is the reply the bubble would start.
+/// Absent where there is no conversation to act in, such as the shared media
+/// of a contact.
+class MediaViewerActions {
+  const MediaViewerActions({this.onReply, this.onForward, this.onReact});
+
+  /// Called after the viewer has closed: the reply is written in the
+  /// composer, which the viewer covers.
+  final ValueChanged<WeftMessage>? onReply;
+
+  /// Called over the viewer, which stays open behind the share sheet.
+  final ValueChanged<WeftMessage>? onForward;
+
+  /// Called over the viewer, which stays open behind the emoji picker.
+  final ValueChanged<WeftMessage>? onReact;
+
+  bool get isEmpty => onReply == null && onForward == null && onReact == null;
+}
+
 /// Opens [items] full screen, starting at [initialIndex].
 ///
 /// A [PageRouteBuilder] with an opaque black background rather than a
@@ -124,6 +148,7 @@ Future<void> openMediaViewer(
   required List<WeftMessage> items,
   required int initialIndex,
   Object? windowOwner,
+  MediaViewerActions? actions,
 }) {
   if (items.isEmpty) return Future<void>.value();
   return Navigator.of(context).push(
@@ -136,6 +161,7 @@ Future<void> openMediaViewer(
         items: items,
         initialIndex: initialIndex,
         windowOwner: windowOwner,
+        actions: actions,
       ),
       transitionsBuilder: (_, animation, _, child) =>
           FadeTransition(opacity: animation, child: child),
@@ -150,6 +176,7 @@ class MediaViewer extends ConsumerStatefulWidget {
     required this.items,
     required this.initialIndex,
     this.windowOwner,
+    this.actions,
   });
 
   final List<WeftMessage> items;
@@ -157,6 +184,9 @@ class MediaViewer extends ConsumerStatefulWidget {
 
   /// What closes a window opened from here; see [MediaWindows.open].
   final Object? windowOwner;
+
+  /// Reply, forward and react for the item on screen; none when null.
+  final MediaViewerActions? actions;
 
   @override
   ConsumerState<MediaViewer> createState() => _MediaViewerState();
@@ -367,6 +397,11 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     final exporter = ref.watch(mediaExporterProvider);
     final windows = ref.watch(mediaWindowsProvider);
     final busy = _fetching.containsKey(message.eventId);
+    // A message that is gone has nothing left to answer or pass on.
+    final actions =
+        widget.actions == null || widget.actions!.isEmpty || message.redacted
+        ? null
+        : widget.actions;
     final canAskAi =
         message.kind == MessageKind.image &&
         ref.watch(visionEndpointProvider) != null &&
@@ -477,15 +512,17 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               );
             },
           ),
-          if (caption != null)
+          if (caption != null || actions != null)
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
-              // Excluded rather than labelled: the caption is already the tail
-              // of the picture's own label, and a second node over the photo
-              // saying the same words is the duplicate this replaces.
-              child: ExcludeSemantics(child: _CaptionBar(caption: caption)),
+              child: _CaptionBar(
+                caption: caption,
+                actions: actions == null
+                    ? null
+                    : _ActionRow(message: message, actions: actions),
+              ),
             ),
         ],
       ),
@@ -551,9 +588,12 @@ class _ViewerTitle extends StatelessWidget {
 /// whatever the sender photographed — over a snow scene, unscrimmed text is
 /// simply gone.
 class _CaptionBar extends StatelessWidget {
-  const _CaptionBar({required this.caption});
+  const _CaptionBar({this.caption, this.actions});
 
-  final String caption;
+  final String? caption;
+
+  /// Below the caption, on the same scrim: the row of verbs for this item.
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -568,11 +608,76 @@ class _CaptionBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Text(
-          caption,
-          style: context.text.bodyMedium?.copyWith(color: Colors.white),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (caption case final caption?)
+              // Excluded rather than labelled: the caption is already the
+              // tail of the picture's own label, and a second node over the
+              // photo saying the same words is the duplicate this replaces.
+              ExcludeSemantics(
+                child: Text(
+                  caption,
+                  style: context.text.bodyMedium?.copyWith(color: Colors.white),
+                ),
+              ),
+            if (caption != null && actions != null)
+              const SizedBox(height: WeftSpace.sm),
+            ?actions,
+          ],
         ),
       ),
+    );
+  }
+}
+
+/// Reply, react and forward for the item on screen, in the order the bubble's
+/// own menu puts them.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.message, required this.actions});
+
+  final WeftMessage message;
+  final MediaViewerActions actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final onReply = actions.onReply;
+    final onReact = actions.onReact;
+    final onForward = actions.onForward;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        if (onReply != null)
+          IconButton(
+            key: const ValueKey('media-reply'),
+            tooltip: l10n.messageActionReply,
+            color: Colors.white,
+            icon: const Icon(Icons.reply_rounded),
+            onPressed: () {
+              // Closed first: the reply is typed in the composer underneath.
+              Navigator.of(context).pop();
+              onReply(message);
+            },
+          ),
+        if (onReact != null)
+          IconButton(
+            key: const ValueKey('media-react'),
+            tooltip: l10n.reactionAdd,
+            color: Colors.white,
+            icon: const Icon(Icons.add_reaction_outlined),
+            onPressed: () => onReact(message),
+          ),
+        if (onForward != null)
+          IconButton(
+            key: const ValueKey('media-forward'),
+            tooltip: l10n.messageActionForward,
+            color: Colors.white,
+            icon: const Icon(Icons.forward_rounded),
+            onPressed: () => onForward(message),
+          ),
+      ],
     );
   }
 }

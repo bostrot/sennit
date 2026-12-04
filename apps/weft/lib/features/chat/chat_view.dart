@@ -1796,14 +1796,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       case MessageAction.editInvite:
         await _editInvite(message);
       case MessageAction.forward:
-        // The share sheet the rest of the app already uses: forwarding is
-        // choosing a conversation and sending, which is exactly what it does.
-        if (mounted) {
-          await showShareTargetSheet(
-            context,
-            SharedPayload(text: messageDocument(message).plainText),
-          );
-        }
+        await _forward(message);
       case MessageAction.toggleSaved:
         _toggleSaved(message);
       case MessageAction.delete:
@@ -2536,6 +2529,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
   }
 
+  /// The share sheet the rest of the app already uses: forwarding is choosing
+  /// a conversation and sending, which is exactly what it does.
+  Future<void> _forward(WeftMessage message) async {
+    if (!mounted) return;
+    await showShareTargetSheet(
+      context,
+      SharedPayload(text: messageDocument(message).plainText),
+    );
+  }
+
   Future<void> _pickReaction(
     WeftMessage message, {
     BuildContext? anchor,
@@ -3095,6 +3098,15 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                                       : (photo) => unawaited(
                                                           _openActions(photo),
                                                         ),
+                                                  onActionsAt: widget.preview
+                                                      ? null
+                                                      : (photo, position) =>
+                                                            unawaited(
+                                                              _openActions(
+                                                                photo,
+                                                                at: position,
+                                                              ),
+                                                            ),
                                                 ),
                                           // Any photo of an album: a jump to one
                                           // lands on the album that draws it.
@@ -3903,6 +3915,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
         items: index < 0 ? [message] : gallery,
         initialIndex: index < 0 ? 0 : index,
         windowOwner: this,
+        actions: MediaViewerActions(
+          onReply: (item) => _enterComposerContext(ComposerContext.reply(item)),
+          onForward: (item) => unawaited(_forward(item)),
+          onReact: (item) => unawaited(_pickReaction(item)),
+        ),
       ),
     );
   }

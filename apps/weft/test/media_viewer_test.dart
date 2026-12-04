@@ -481,6 +481,7 @@ void main() {
       ChatRepository? repository,
       MediaWindows? windows,
       ({String baseUrl, String model})? vision,
+      MediaViewerActions? actions,
     }) async {
       // A fresh tree each time, so a test that pumps twice gets one viewer.
       await tester.pumpWidget(const SizedBox());
@@ -520,6 +521,7 @@ void main() {
                   items: items,
                   initialIndex: initialIndex,
                   windowOwner: 'chat',
+                  actions: actions,
                 ),
                 child: const Text('chat'),
               ),
@@ -581,6 +583,57 @@ void main() {
         vision: (baseUrl: 'https://ai.example/v1', model: 'sennit-vision'),
       );
       expect(find.byKey(const ValueKey('media-ask-ai')), findsNothing);
+    });
+
+    testWidgets('the item on screen can be replied to, reacted to and '
+        'forwarded', (tester) async {
+      final items = [
+        media(kind: MessageKind.image),
+        media(kind: MessageKind.video, eventId: r'$two'),
+      ];
+      final replied = <String>[];
+      final reacted = <String>[];
+      final forwarded = <String>[];
+      await pumpViewer(
+        tester,
+        items: items,
+        initialIndex: 1,
+        actions: MediaViewerActions(
+          onReply: (m) => replied.add(m.eventId),
+          onForward: (m) => forwarded.add(m.eventId),
+          onReact: (m) => reacted.add(m.eventId),
+        ),
+      );
+      final en = lookupAppL10n(const Locale('en'));
+
+      await tester.tap(find.byTooltip(en.reactionAdd));
+      await tester.tap(find.byTooltip(en.messageActionForward));
+      await tester.pump();
+      // Both open over the viewer, which stays where it was.
+      expect(reacted, [r'$two']);
+      expect(forwarded, [r'$two']);
+      expect(find.byType(MediaViewer), findsOneWidget);
+
+      // A reply is typed in the composer, so the viewer gets out of the way.
+      await tester.tap(find.byTooltip(en.messageActionReply));
+      await tester.pumpAndSettle();
+      expect(replied, [r'$two']);
+      expect(find.byType(MediaViewer), findsNothing);
+    });
+
+    testWidgets('with nothing to act in, nor on, the verbs are not offered', (
+      tester,
+    ) async {
+      final en = lookupAppL10n(const Locale('en'));
+      await pumpViewer(tester, items: [media(kind: MessageKind.image)]);
+      expect(find.byTooltip(en.messageActionReply), findsNothing);
+
+      await pumpViewer(
+        tester,
+        items: [media(kind: MessageKind.image).copyWith(redacted: true)],
+        actions: MediaViewerActions(onReply: (_) {}),
+      );
+      expect(find.byTooltip(en.messageActionReply), findsNothing);
     });
 
     testWidgets('a phone is not offered a window', (tester) async {
