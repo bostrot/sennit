@@ -96,10 +96,13 @@ jobs:
           # unless this says otherwise (`beta` takes production out). The
           # fraction production's staged rollout starts at, 0.2 unless set
           # (1 releases to everyone at once). `true` for the last skips
-          # Play's "send for review".
+          # Play's "send for review". `true` for PLAY_AUTO_OPTIN_DONE once
+          # the Android Auto form factor is opted in: until then a build
+          # that declares Auto stays on the internal track.
           PLAY_PROMOTION_TRACKS: ${{ vars.PLAY_PROMOTION_TRACKS }}
           PLAY_PRODUCTION_ROLLOUT: ${{ vars.PLAY_PRODUCTION_ROLLOUT }}
           PLAY_CHANGES_NOT_SENT_FOR_REVIEW: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW }}
+          PLAY_AUTO_OPTIN_DONE: ${{ vars.PLAY_AUTO_OPTIN_DONE }}
           STORE: ${{ inputs.store || 'all' }}
           SCHEDULE: ${{ github.event.schedule }}
           MAX_AGE_HOURS: ${{ inputs.max_age_hours || '26' }}

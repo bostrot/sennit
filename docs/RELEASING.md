@@ -373,6 +373,15 @@ everyone at once), `PLAY_PROMOTION_TRACKS` (default `beta,production`;
 `PLAY_CHANGES_NOT_SENT_FOR_REVIEW=true` when Play asks for it (it holds the
 internal upload's changes back from review too).
 
+A Play build whose manifest declares Android Auto is promoted to neither
+open testing nor production until `PLAY_AUTO_OPTIN_DONE=true`: Google
+rejects it unless the Android Auto form factor is opted in under Setup →
+Advanced settings → Form factors, and the Console offers that only once a
+bundle declaring Auto is in the app library, so the first such build stays
+on the internal track. Opt in, accept the Android for Cars terms, then set
+the variable; the nightly log says why it held a build back. The App Store
+is unaffected.
+
 Play, like Apple, gets one release in review at a time. A commit while
 earlier changes are still in Google's review withdraws them and restarts
 the review with the new ones, so a release a night meant none ever got
