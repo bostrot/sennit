@@ -1,0 +1,73 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_domain/weft_domain.dart';
+
+import 'notification_providers.dart';
+import 'providers.dart';
+
+/// Whether Sennit's own policy has [chatId] muted right now.
+///
+/// A mute lives in one of two places. `Chat.muted` is the homeserver's push
+/// rule, written by the inbox menu and the profile; the policy holds the ones
+/// Matrix cannot express — "Mute for 1 hour" from a notification, which has an
+/// end. The inbox only read the first, so a chat muted from a notification
+/// kept looking unmuted, and its menu offered "Mute" on a chat that was.
+///
+/// Rebuilds itself at the moment a timed mute lapses: nothing is written to the
+/// policy then, so without the timer the row would stay marked muted until
+/// something else happened to change.
+final policyMutedProvider = Provider.autoDispose.family<bool, String>((
+  ref,
+  chatId,
+) {
+  final override = ref.watch(
+    notificationPolicyProvider.select((p) => p.overrideFor(chatId)),
+  );
+  final now = clock.now();
+  if (!override.isMutedAt(now)) return false;
+  final until = override.mutedUntil;
+  if (!override.muted && until != null) {
+    final lapse = Timer(until.difference(now), ref.invalidateSelf);
+    ref.onDispose(lapse.cancel);
+  }
+  return true;
+});
+
+/// Whether [chat] is muted in either place, for a menu deciding which verb to
+/// offer. A row that has to *stay* right watches [policyMutedProvider] instead.
+bool isChatMuted(WidgetRef ref, Chat chat) =>
+    chat.muted ||
+    ref
+        .read(notificationPolicyProvider)
+        .overrideFor(chat.id)
+        .isMutedAt(clock.now());
+
+/// Lifts the mute on [chatId] wherever it is, not wherever it was easiest to
+/// find.
+///
+/// A chat muted both ways — silenced from the menu and then again for an hour
+/// from a notification action — has to lose both, or "Unmute" is a button that
+/// visibly does nothing.
+Future<void> unmuteChatEverywhere(
+  WidgetRef ref,
+  String chatId, {
+  required bool onServer,
+}) async {
+  final policy = ref.read(notificationPolicyProvider.notifier);
+  if (ref
+      .read(notificationPolicyProvider)
+      .overrideFor(chatId)
+      .isMutedAt(clock.now())) {
+    policy.unmuteChat(chatId);
+  }
+  if (onServer) {
+    try {
+      await ref.read(chatRepositoryProvider).setMuted(chatId, muted: false);
+    } on Object catch (error) {
+      debugPrint('weft: could not unmute $chatId on the server: $error');
+    }
+  }
+}
