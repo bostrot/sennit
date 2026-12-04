@@ -1,12 +1,19 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
+import 'package:weft/data/chat_repository.dart';
 import 'package:weft/features/chat/attachment_bubble.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/media_gallery.dart';
+import 'package:weft/features/chat/media_viewer.dart';
+import 'package:weft/features/chat/reply_chip.dart';
+import 'package:weft/services/attachments/media_store.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -228,6 +235,30 @@ void main() {
       await tester.longPress(find.byType(Image).at(3));
       expect(acted?.eventId, '\$photo4');
     });
+
+    testWidgets('a right-click acts on the photo under the pointer', (
+      tester,
+    ) async {
+      final items = [for (var i = 1; i <= 6; i++) photo(i)];
+      WeftMessage? acted;
+      Offset? at;
+      await pump(
+        tester,
+        MediaGallery(
+          items: items,
+          onActionsAt: (m, position) {
+            acted = m;
+            at = position;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final tile = find.byType(Image).at(2);
+      await tester.tap(tile, buttons: kSecondaryButton);
+      expect(acted?.eventId, '\$photo3');
+      expect(at, tester.getCenter(tile));
+    });
   });
 
   testWidgets('a chat draws a batch of photos as one album', (tester) async {
@@ -258,4 +289,70 @@ void main() {
     expect(find.text('Here are the pictures'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a photo opened from an album can be replied to from the viewer',
+    (tester) async {
+      final repository = StubChatRepository(
+        bytes: kPixel,
+        history: [for (var i = 1; i <= 6; i++) photo(i)],
+      );
+      addTearDown(repository.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            chatRepositoryProvider.overrideWithValue(repository),
+            // Real staging awaits real I/O, which never finishes inside a
+            // widget test; the reply needs the viewer, not the file.
+            mediaFileStoreProvider.overrideWithValue(_UnavailableStore()),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: weftLocalizationsDelegates,
+            theme: WeftTheme.build(),
+            home: const ChatView(chatId: roomId),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(ReplyChip), findsNothing);
+
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(MediaGallery),
+              matching: find.byType(Image),
+            )
+            .at(1),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MediaViewer), findsOneWidget);
+
+      final en = lookupAppL10n(const Locale('en'));
+      await tester.tap(find.byTooltip(en.messageActionReply));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MediaViewer), findsNothing);
+      final chip = tester.widget<ReplyChip>(find.byType(ReplyChip));
+      expect(chip.preview.eventId, '\$photo2');
+    },
+  );
+}
+
+/// A store with nothing in it, which answers at once.
+class _UnavailableStore implements MediaFileStore {
+  @override
+  Future<File> stage(
+    WeftMessage message, {
+    required ChatRepository repository,
+    void Function(int received)? onBytes,
+    Future<bool> Function()? shouldContinue,
+    bool viaRepository = false,
+  }) async => throw const MediaUnavailableException('offline');
+
+  @override
+  Future<void> purge(String eventId) async {}
+
+  @override
+  void dispose() {}
 }
