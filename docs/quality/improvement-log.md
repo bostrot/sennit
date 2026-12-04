@@ -33,7 +33,7 @@ and what was noticed but not done.
 
 - 2026-12-03 · Feature · Tapping a matrix.to or `matrix:` link to a message scrolls to that message (in this chat or another), instead of landing at the bottom of its room · https://github.com/bostrot/sennit/pull/163
 
-- 2026-12-04 · Bug fix · A chat muted for an hour from a notification shows as muted in the inbox, its menu, the selection bar and the profile, their Unmute lifts it, and the mark goes when the hour is up · PR_LINK
+- 2026-12-04 · Bug fix · A chat muted for an hour from a notification shows as muted in the inbox, its menu, the selection bar and the profile, their Unmute lifts it, and the mark goes when the hour is up · https://github.com/bostrot/sennit/pull/174
 
 ## Lessons from reviews
 
