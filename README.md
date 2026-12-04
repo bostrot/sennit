@@ -84,7 +84,9 @@ are optional.
   (foreground service holding your own sync), or
   [UnifiedPush](https://unifiedpush.org)/ntfy if you prefer one distributor
   for all your apps. Messages decrypt on-device into full notifications
-  with inline reply.
+  with inline reply. The App Store and Google Play builds can also wake
+  your phone through Firebase / Apple push, relayed by our push gateway;
+  the connection service and UnifiedPush don't need it.
 - 📅 Calendar invites negotiated inside chats (accept / decline / propose a
   new time), location sharing, polls, voice messages, PDF preview,
   scheduled sending, reminders, and Home&nbsp;Assistant / paperless-ngx
@@ -153,9 +155,9 @@ Start menu shortcut — no admin rights needed. To do it by hand, download
 </details>
 
 <details>
-<summary><b>Linux</b> (arm64)</summary>
+<summary><b>Linux</b> (x64)</summary>
 
-Releases currently ship an arm64 build only; on x64,
+Releases ship an x64 build; on arm64,
 [build from source](#building) for now.
 
 Install the runtime libraries first:
@@ -173,7 +175,7 @@ curl -fsSL https://raw.githubusercontent.com/bostrot/sennit/main/tooling/install
 
 Installs into `~/.local/share`, links the binary into `~/.local/bin` and adds
 a desktop entry to your app launcher. To do it by hand, download
-`*-linux-<arch>.tar.gz`, extract it and run `./weft`.
+`*-linux-x64.tar.gz`, extract it and run `./weft`.
 
 </details>
 
@@ -191,8 +193,9 @@ Sennit is the *client*. You bring:
 3. Sennit, signed into your account. It discovers your bridges, walks you
    through their login flows (QR codes included), and starts weaving.
 
-A Docker Compose reference for the server side lives in
-[`tooling/docker/`](tooling/docker/).
+[`tooling/docker/`](tooling/docker/) holds a throwaway Synapse for Sennit's
+own integration and end-to-end tests — open registration, no TLS — not a
+template for running your server.
 
 > **A note on third-party networks:** bridges automate your own accounts on
 > networks whose terms of service may not allow it. That is your call to
@@ -251,10 +254,11 @@ is yours for good:
 
 Pro is the app's features, not an AI model: the AI features run on a model you
 bring — any OpenAI-compatible server you host, or one downloaded to the
-device. A separate, optional monthly subscription, **Sennit AI**, is being
-prepared for people who would rather not run a model themselves: an open
-model, processed on servers in the EU behind our own gateway, with Pro's features
-included while it is active. It is not on sale yet.
+device. For people who would rather not run a model themselves there is
+**Sennit AI**, a separate, optional subscription: an open model, processed on
+servers in the EU behind our own gateway, with Pro's features included while
+it is active. Your prompts and the AI's replies are not stored. See
+[PRIVACY.md](PRIVACY.md#sennit-ai).
 
 Buying Pro is what pays for the project. If you would rather build it
 yourself, that is what the licence is for.
