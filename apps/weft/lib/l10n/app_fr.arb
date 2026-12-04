@@ -2422,5 +2422,8 @@
   "aiServerIntro": "Utilisé là où tu choisis « Mon propre serveur » : pour toutes les fonctions, ou pour une seule dans « Avancé ».",
   "connectionOfferTitle": "Les messages risquent de ne pas arriver",
   "connectionOfferBody": "Le push ne fonctionne pas sur ce téléphone pour le moment. Activer la connexion en arrière-plan pour que les messages arrivent même Sennit fermé ? Elle affiche une petite notification permanente et consomme plus de batterie.",
-  "connectionOfferAction": "Rester connecté"
+  "connectionOfferAction": "Rester connecté",
+  "chatNetworkDisconnected": "{network} est déconnecté",
+  "chatNetworkReconnect": "Reconnecter {network}",
+  "chatNetworkDisconnectedSend": "Non distribué : {network} est déconnecté. Reconnectez-vous pour envoyer."
 }

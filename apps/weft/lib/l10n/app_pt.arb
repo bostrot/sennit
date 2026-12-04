@@ -2423,5 +2423,8 @@
   "aiServerIntro": "Usado onde você escolhe “Meu próprio servidor”: para todos os recursos ou para um em “Avançado”.",
   "connectionOfferTitle": "As mensagens podem não chegar",
   "connectionOfferBody": "O push não está funcionando neste telefone agora. Ativar a conexão em segundo plano para que as mensagens cheguem com o Sennit fechado? Ela mostra uma pequena notificação permanente e gasta mais bateria.",
-  "connectionOfferAction": "Manter conectado"
+  "connectionOfferAction": "Manter conectado",
+  "chatNetworkDisconnected": "{network} está desconectado",
+  "chatNetworkReconnect": "Reconectar {network}",
+  "chatNetworkDisconnectedSend": "Não entregue: {network} está desconectado. Reconecte para enviar."
 }

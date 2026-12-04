@@ -2422,5 +2422,8 @@
   "aiServerIntro": "Wird genutzt, wo du „Eigener Server“ wählst: für alle Funktionen oder für eine unter „Erweitert“.",
   "connectionOfferTitle": "Nachrichten kommen evtl. nicht an",
   "connectionOfferBody": "Push funktioniert auf diesem Telefon gerade nicht. Die Hintergrundverbindung einschalten, damit Nachrichten auch bei geschlossenem Sennit ankommen? Sie zeigt eine kleine dauerhafte Benachrichtigung und braucht mehr Akku.",
-  "connectionOfferAction": "Verbunden bleiben"
+  "connectionOfferAction": "Verbunden bleiben",
+  "chatNetworkDisconnected": "{network} ist getrennt",
+  "chatNetworkReconnect": "{network} neu verbinden",
+  "chatNetworkDisconnectedSend": "Nicht zugestellt: {network} ist getrennt. Verbinde neu, um zu senden."
 }

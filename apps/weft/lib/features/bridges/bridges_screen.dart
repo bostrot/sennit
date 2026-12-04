@@ -18,6 +18,7 @@ import '../../app/usage_stats_providers.dart';
 import '../chat/chat_view.dart';
 import 'bridge_login_flow.dart';
 import 'matrix_bot_channel.dart';
+import 'network_connection.dart';
 
 /// One configured bridge, as stored in settings.
 typedef _StoredBridge = ({String id, String url, String networkId});
@@ -266,6 +267,12 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
     if (!mounted) return;
     setState(() => _status[found.key] = result);
+    // The chats on this network read the same answer for their banner.
+    if (result.whoami case final whoami? when found.bridge == null) {
+      ref
+          .read(signedOutNetworksProvider.notifier)
+          .record(found.network, whoami);
+    }
     // A check finishing is a spinner giving way to a sentence, in a row that
     // may be well off screen — and this screen exists to answer "is it
     // working?", so the answer is said out loud.

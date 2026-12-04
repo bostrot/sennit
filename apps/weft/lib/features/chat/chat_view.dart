@@ -83,6 +83,7 @@ import 'paperless_picker_sheet.dart';
 import 'poll_card.dart';
 import 'quick_message_sheet.dart';
 import '../auth/verification_screen.dart';
+import '../bridges/network_connection.dart';
 import '../call/call_labels.dart' show formatCallDuration;
 import '../call/chat_call_action.dart';
 import '../contact/block_flow.dart';
@@ -125,6 +126,7 @@ import 'translation_sheet.dart';
 import 'unread_from.dart';
 import 'voice_recording_bar.dart';
 import 'sms_composer_bar.dart';
+import 'network_disconnected_banner.dart';
 import 'unverified_devices_banner.dart';
 
 /// The name a conversation's route goes by, so the navigator can be asked
@@ -365,6 +367,18 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// [composerChat].
   ChatNetwork? _replyNetwork;
 
+  /// Whether this chat's networks have been asked about their sign-in since
+  /// it opened.
+  bool _connectionAsked = false;
+
+  /// When the "disconnected" hint was last shown, so a send and the bridge's
+  /// refusal of it do not say the same thing twice.
+  DateTime? _disconnectedHintAt;
+
+  /// When a refusal last made this chat ask its bridge, so a burst of bounced
+  /// messages asks once.
+  DateTime? _refusalCheckAt;
+
   /// Events with a transcription in flight. On-device whisper takes seconds,
   /// and without this the button looked like it did nothing at all.
   final Set<String> _transcribing = {};
@@ -491,6 +505,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // command, most visibly — appeared only after reopening the chat or
     // touching it in a way that happened to call [_refresh].
     ref.listenManual(chatsProvider, (_, _) => _syncRefresh());
+    ref.listenManual(bridgeRefusalsProvider, (_, next) {
+      if (next.value case final refusal?) unawaited(_onBridgeRefusal(refusal));
+    });
     _composer.addListener(_onComposerChanged);
     _scroll.addListener(_onScrolled);
     _open();
@@ -2716,6 +2733,71 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
   }
 
+  /// Asks this chat's bridges, once per open, whether their accounts are
+  /// still signed in. Only through their APIs: typing into a bot's chat every
+  /// time a conversation opens would fill it with commands.
+  void _askConnections(Chat chat) {
+    if (_connectionAsked || widget.preview) return;
+    _connectionAsked = true;
+    final connections = ref.read(signedOutNetworksProvider.notifier);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final network in chat.networks) {
+        unawaited(connections.check(network));
+      }
+    });
+  }
+
+  /// A bridge refused something sent here. When that is because its account
+  /// is signed out, say so, rather than leave a delivered-looking message
+  /// that went nowhere.
+  Future<void> _onBridgeRefusal(BridgeRefusal refusal) async {
+    // Refusals that are about the message, not the account: a reaction the
+    // network does not offer, a chat the account may not post in.
+    if (refusal.reason case 'm_unsupported' || 'm_no_permission') return;
+    final network = _currentChat()?.sources
+        .where((source) => source.roomId == refusal.roomId)
+        .firstOrNull
+        ?.network;
+    if (network == null) return;
+    final connections = ref.read(signedOutNetworksProvider.notifier);
+    if (!ref.read(signedOutNetworksProvider).containsKey(network)) {
+      final last = _refusalCheckAt;
+      if (last != null &&
+          DateTime.now().difference(last) < const Duration(seconds: 30)) {
+        return;
+      }
+      _refusalCheckAt = DateTime.now();
+      // A bounce is reason enough to ask through the bot's chat too.
+      await connections.check(network, askBot: true, force: true);
+    }
+    if (!mounted) return;
+    if (ref.read(signedOutNetworksProvider).containsKey(network)) {
+      _showDisconnectedHint(network);
+    }
+  }
+
+  /// Says that [network] is signed out, with the way back in.
+  void _showDisconnectedHint(ChatNetwork network) {
+    final last = _disconnectedHintAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 10)) {
+      return;
+    }
+    _disconnectedHintAt = DateTime.now();
+    final l10n = context.l10n;
+    showWeftMessage(
+      context,
+      l10n.chatNetworkDisconnectedSend(network.label),
+      action: SnackBarAction(
+        label: l10n.bridgesReconnect,
+        onPressed: () => unawaited(_reconnect(network)),
+      ),
+    );
+  }
+
+  Future<void> _reconnect(ChatNetwork network) =>
+      reconnectNetwork(context, ref, network);
+
   /// Opens the existing verification flow from the banner.
   ///
   /// No device id: the banner fires when *this* account has an unverified
@@ -2773,6 +2855,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
     // What the composer sends on: the chat's own leg, or the open reply's.
     final sending = composerChat(chat, _replyNetwork);
+    _askConnections(chat);
+    final sendNetwork = sending.sendNetwork;
+    final signedOut =
+        sendNetwork != null &&
+        ref.watch(
+          signedOutNetworksProvider.select((s) => s.containsKey(sendNetwork)),
+        );
 
     _maybeSuggestReplies(chat);
 
@@ -3382,6 +3471,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
                         ),
                 ),
               if (!widget.preview)
+                NetworkDisconnectedBanner(
+                  network: signedOut ? sendNetwork.label : null,
+                  onReconnect: () => unawaited(_reconnect(sendNetwork!)),
+                ),
+              if (!widget.preview)
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(2),
                   child: _recording
@@ -3737,6 +3831,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final via = chat == null
         ? null
         : composerChat(chat, _replyNetwork).sendNetwork;
+    // Sent all the same — the bridge may know better than the last answer —
+    // but not without saying where it is likely to end.
+    if (via != null && ref.read(signedOutNetworksProvider).containsKey(via)) {
+      _showDisconnectedHint(via);
+    }
     _composer.clear();
     setState(() {
       _composerContext = null;

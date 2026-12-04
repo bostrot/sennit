@@ -2422,5 +2422,8 @@
   "aiServerIntro": "जहाँ आप “मेरा अपना सर्वर” चुनते हैं, वहाँ इस्तेमाल होता है: सभी सुविधाओं के लिए या “एडवांस्ड” में किसी एक के लिए।",
   "connectionOfferTitle": "मैसेज शायद न आएँ",
   "connectionOfferBody": "इस फ़ोन पर अभी पुश काम नहीं कर रहा। बैकग्राउंड कनेक्शन चालू करें, ताकि Sennit बंद रहने पर भी मैसेज आएँ? यह एक छोटी स्थायी सूचना दिखाता है और ज़्यादा बैटरी लेता है।",
-  "connectionOfferAction": "जुड़े रहें"
+  "connectionOfferAction": "जुड़े रहें",
+  "chatNetworkDisconnected": "{network} डिस्कनेक्ट है",
+  "chatNetworkReconnect": "{network} फिर से जोड़ें",
+  "chatNetworkDisconnectedSend": "नहीं पहुँचा: {network} डिस्कनेक्ट है। भेजने के लिए फिर से जोड़ें।"
 }
