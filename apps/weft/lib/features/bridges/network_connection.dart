@@ -1,0 +1,169 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_bridges/weft_bridges.dart';
+import 'package:weft_domain/weft_domain.dart';
+
+import '../../app/session_providers.dart';
+import 'bridge_login_flow.dart';
+import 'bridges_screen.dart';
+
+/// The networks whose bridge has said the account is signed out, with the
+/// login to sign back in to.
+///
+/// One answer for the whole app. The Bridges screen asks every network when it
+/// opens; a conversation asks its own when it opens and again when the bridge
+/// refuses something sent in it. Whoever asked last, the inbox, the chat and
+/// the settings screen agree.
+final signedOutNetworksProvider =
+    NotifierProvider<SignedOutNetworks, Map<ChatNetwork, BridgeLogin>>(
+      SignedOutNetworks.new,
+    );
+
+class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
+  final Map<ChatNetwork, DateTime> _checkedAt = {};
+
+  /// How long one answer holds before a conversation opening asks again.
+  static const _fresh = Duration(minutes: 2);
+
+  @override
+  Map<ChatNetwork, BridgeLogin> build() => const {};
+
+  /// Takes in what [network]'s bridge answered.
+  ///
+  /// Signed out means every account on it needs a new sign-in. With one of
+  /// two accounts still connected the chat may well be on that one, and a
+  /// banner saying it is cut off would be a banner that lies.
+  void record(ChatNetwork network, BridgeWhoami whoami) {
+    if (network == ChatNetwork.unknown) return;
+    _checkedAt[network] = DateTime.now();
+    final lost = whoami.hasActiveLogin
+        ? null
+        : whoami.logins
+              .where((login) => login.state == BridgeLoginState.badCredentials)
+              .firstOrNull;
+    if (lost == null) {
+      if (!state.containsKey(network)) return;
+      state = {...state}..remove(network);
+    } else if (state[network]?.id != lost.id) {
+      state = {...state, network: lost};
+    }
+  }
+
+  /// Asks [network]'s bridge how its sign-in is doing.
+  ///
+  /// Only through the bridge's API unless [askBot]: asking through the bot's
+  /// chat types a command into it, which is fine once something sent has
+  /// bounced, and not every time a conversation opens. Failures are quiet — a
+  /// bridge that cannot be asked has told nothing about the account.
+  Future<void> check(
+    ChatNetwork network, {
+    bool askBot = false,
+    bool force = false,
+  }) async {
+    if (network == ChatNetwork.unknown) return;
+    final last = _checkedAt[network];
+    if (!force && last != null && DateTime.now().difference(last) < _fresh) {
+      return;
+    }
+    final backend = await backendFor(network, askBot: askBot);
+    if (backend == null) return;
+    _checkedAt[network] = DateTime.now();
+    try {
+      record(network, await backend.whoami());
+    } on Object catch (e) {
+      debugPrint('weft: could not ask the ${network.id} bridge: $e');
+    } finally {
+      backend.dispose();
+    }
+  }
+
+  /// The way in to [network]'s bridge: its published API, or with [askBot]
+  /// its bot's chat. Null when there is neither.
+  Future<BridgeLoginBackend?> backendFor(
+    ChatNetwork network, {
+    bool askBot = true,
+  }) async {
+    try {
+      final endpoints = await ref.read(bridgeEndpointsProvider.future);
+      final url = endpoints.entries
+          .where((e) => ChatNetwork.fromBridgeProtocol(e.key) == network)
+          .firstOrNull
+          ?.value;
+      final botUserId = askBot
+          ? ref
+                .read(detectedBridgesProvider)
+                .where((b) => b.network == network && b.bridge == null)
+                .firstOrNull
+                ?.botUserId
+          : null;
+      if (url == null && botUserId == null) return null;
+      return ref.read(bridgeBackendFactoryProvider)(
+        network,
+        botUserId: botUserId,
+        provisioningUrl: url,
+      );
+    } on Object {
+      return null;
+    }
+  }
+}
+
+/// Signs [network] back in, from wherever the person noticed it was out.
+///
+/// The same flow the Bridges screen opens, signing in again to the login the
+/// bridge lost so the chats and their history stay where they are.
+Future<void> reconnectNetwork(
+  BuildContext context,
+  WidgetRef ref,
+  ChatNetwork network,
+) async {
+  final connections = ref.read(signedOutNetworksProvider.notifier);
+  final backend = await connections.backendFor(network);
+  if (backend == null || !context.mounted) {
+    backend?.dispose();
+    return;
+  }
+  await Navigator.of(context).push(
+    MaterialPageRoute<bool>(
+      builder: (_) => BridgeLoginFlowScreen(
+        client: backend,
+        network: network,
+        reloginId: ref.read(signedOutNetworksProvider)[network]?.id,
+      ),
+    ),
+  );
+  backend.dispose();
+  await connections.check(network, askBot: true, force: true);
+}
+
+/// A bridge refusing something sent in one of its rooms.
+typedef BridgeRefusal = ({String roomId, String? reason});
+
+/// Every refusal a bridge reports, as it arrives.
+///
+/// A bridge whose account is signed out still lets the message onto the
+/// homeserver; the only sign it went nowhere is the bridge's status event
+/// about it. Empty without a session.
+final bridgeRefusalsProvider = StreamProvider<BridgeRefusal>((ref) {
+  try {
+    final session = ref.watch(matrixSessionProvider);
+    if (!session.isInitialized) return const Stream.empty();
+    return session.client.onTimelineEvent.stream
+        .where(
+          (e) =>
+              e.type == bridgeSendStatusType &&
+              (e.content['status'] == 'FAIL' ||
+                  e.content['status'] == 'RETRIABLE'),
+        )
+        .map(
+          (e) => (
+            roomId: e.roomId ?? '',
+            reason: (e.content['reason'] ?? e.content['message'])?.toString(),
+          ),
+        );
+  } on Object {
+    return const Stream.empty();
+  }
+});

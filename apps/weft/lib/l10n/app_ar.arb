@@ -2422,5 +2422,8 @@
   "aiServerIntro": "يُستخدم حيث تختار «خادمي الخاص»: لكل الميزات، أو لميزة واحدة ضمن «متقدم».",
   "connectionOfferTitle": "قد لا تصل الرسائل",
   "connectionOfferBody": "الإشعارات الفورية لا تعمل على هذا الهاتف الآن. هل تريد تشغيل الاتصال في الخلفية لتصل الرسائل وSennit مغلق؟ يعرض إشعارًا دائمًا صغيرًا ويستهلك بطارية أكثر.",
-  "connectionOfferAction": "البقاء متصلًا"
+  "connectionOfferAction": "البقاء متصلًا",
+  "chatNetworkDisconnected": "{network} غير متصل",
+  "chatNetworkReconnect": "إعادة ربط {network}",
+  "chatNetworkDisconnectedSend": "لم تُسلَّم: {network} غير متصل. أعد الربط لتتمكن من الإرسال."
 }

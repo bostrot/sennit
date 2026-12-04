@@ -13941,5 +13941,38 @@
   "connectionOfferAction": "Stay connected",
   "@connectionOfferAction": {
     "description": "Button that turns the background connection on. Keep under ~20 chars."
+  },
+  "chatNetworkDisconnected": "{network} is disconnected",
+  "@chatNetworkDisconnected": {
+    "description": "Banner above the composer in a chat whose bridged network account is signed out (the bridge reports bad credentials or logged out). Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp",
+        "description": "Name of the chat network."
+      }
+    }
+  },
+  "chatNetworkReconnect": "Reconnect {network}",
+  "@chatNetworkReconnect": {
+    "description": "Screen-reader label for the Reconnect button in that banner; opens the network's sign-in again.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp",
+        "description": "Name of the chat network."
+      }
+    }
+  },
+  "chatNetworkDisconnectedSend": "Not delivered: {network} is disconnected. Reconnect to send.",
+  "@chatNetworkDisconnectedSend": {
+    "description": "Toast shown when the user sends in a chat whose network is signed out, or the bridge refused a sent message because of it. Has a Reconnect action.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp",
+        "description": "Name of the chat network."
+      }
+    }
   }
 }

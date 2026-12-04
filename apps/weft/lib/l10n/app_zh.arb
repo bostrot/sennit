@@ -2423,5 +2423,8 @@
   "aiServerIntro": "在你选择“我自己的服务器”的地方使用：用于所有功能，或在“高级”中用于某一项。",
   "connectionOfferTitle": "消息可能收不到",
   "connectionOfferBody": "此手机上的推送目前无法使用。要开启后台连接，让 Sennit 关闭时也能收到消息吗？它会显示一条常驻的小通知，并且更耗电。",
-  "connectionOfferAction": "保持连接"
+  "connectionOfferAction": "保持连接",
+  "chatNetworkDisconnected": "{network} 已断开连接",
+  "chatNetworkReconnect": "重新连接 {network}",
+  "chatNetworkDisconnectedSend": "未送达：{network} 已断开连接。重新连接后即可发送。"
 }
