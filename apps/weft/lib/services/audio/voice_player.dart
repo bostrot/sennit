@@ -1,13 +1,17 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/call_providers.dart';
 import '../../app/providers.dart';
+import 'voice_earpiece.dart';
 
 /// What is playing right now, if anything.
 ///
@@ -87,6 +91,10 @@ class VoicePlayer extends Notifier<VoicePlayback> {
   AudioPlayer? _player;
   StreamSubscription<Duration>? _positions;
   StreamSubscription<PlayerState>? _states;
+
+  /// Raise-to-listen for whichever note is playing. Built on the first play,
+  /// so a player that never plays never reads the call layer.
+  VoiceEarpiece? _earpiece;
 
   /// Guards against a slow download finishing after the user tapped another
   /// message: only the newest request may install its player.
@@ -173,6 +181,12 @@ class VoicePlayer extends Notifier<VoicePlayback> {
     }
 
     _player = player;
+    _earpiece ??= VoiceEarpiece(
+      bridge: ref.read(voiceEarpieceBridgeProvider),
+      inCall: () => ref.read(callServiceProvider)?.state.hasCall ?? false,
+      pause: () async => _player?.pause(),
+      routePlayer: _routePlayer,
+    );
     await player.setSpeed(state.speed);
     state = VoicePlayback(
       eventId: message.eventId,
@@ -200,12 +214,34 @@ class VoicePlayer extends Notifier<VoicePlayback> {
         loading: false,
         position: done ? Duration.zero : null,
       );
+      unawaited(_earpiece?.setPlaying(playerState.playing && !done));
     });
 
     unawaited(player.play());
   }
 
+  /// On Android the receiver only takes voice-call audio, so the player's
+  /// stream changes kind with the route. iOS routes the whole session natively.
+  Future<void> _routePlayer({required bool earpiece}) async {
+    final player = _player;
+    if (player == null || defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    await player.setAndroidAudioAttributes(
+      earpiece
+          ? const AndroidAudioAttributes(
+              contentType: AndroidAudioContentType.speech,
+              usage: AndroidAudioUsage.voiceCommunication,
+            )
+          : const AndroidAudioAttributes(
+              contentType: AndroidAudioContentType.speech,
+              usage: AndroidAudioUsage.media,
+            ),
+    );
+  }
+
   Future<void> _teardown() async {
+    await _earpiece?.setPlaying(false);
     await _positions?.cancel();
     await _states?.cancel();
     _positions = null;
@@ -217,6 +253,11 @@ class VoicePlayer extends Notifier<VoicePlayback> {
     }
   }
 }
+
+/// The device side of raise-to-listen. Overridden in tests.
+final voiceEarpieceBridgeProvider = Provider<VoiceEarpieceBridge>(
+  (ref) => PlatformVoiceEarpieceBridge(),
+);
 
 final voicePlayerProvider = NotifierProvider<VoicePlayer, VoicePlayback>(
   VoicePlayer.new,

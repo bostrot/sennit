@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
 import com.bostrot.weft.call.CallBridge
+import com.bostrot.weft.call.VoiceEarpiece
 import com.bostrot.weft.sms.SmsBridge
 import com.bostrot.weft.sync.SyncControlChannel
 import com.bostrot.weft.sync.SyncEngineHolder
@@ -160,6 +161,8 @@ class MainActivity : FlutterFragmentActivity() {
         // `CallBridge` holds that answer until an engine exists, which is why it
         // is a singleton rather than a `when` arm here.
         CallBridge.attach(this, flutterEngine)
+        // Raise-to-listen for voice messages, on the call code's proximity lock.
+        VoiceEarpiece.register(this, flutterEngine)
         // The companion-surface snapshot, on a channel of its own for the
         // reason `WeftSnapshotChannel` documents: the same channel name has to
         // exist on iOS and macOS, where `/intents` does not exist at all, and
@@ -180,6 +183,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         SmsBridge.detach()
         CallBridge.detach()
+        VoiceEarpiece.detach(this)
         // This engine — and its Matrix client — dies with the activity. When
         // the built-in connection is on, the daemon takes the session back.
         SyncEngineHolder.onUiGone(applicationContext)
