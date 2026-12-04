@@ -6,6 +6,7 @@ import 'package:intl/intl.dart' show DateFormat, Intl;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/chat_mute.dart';
 import '../../app/draft_providers.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
@@ -48,6 +49,7 @@ Future<void> showChatContextMenu(
   // The menu's words, in the reader's language: these seven were English
   // literals, in an app that is otherwise translated into six.
   final l10n = context.l10n;
+  final muted = isChatMuted(ref, chat);
 
   PopupMenuItem<String> item(
     String value,
@@ -81,7 +83,7 @@ Future<void> showChatContextMenu(
         item('read', Icons.mark_email_read_outlined, l10n.inboxMarkRead)
       else
         item('unread', Icons.mark_email_unread_outlined, l10n.inboxMarkUnread),
-      if (chat.muted)
+      if (muted)
         item('unmute', Icons.notifications_active_outlined, l10n.commonUnmute)
       else
         item('mute', Icons.notifications_off_outlined, l10n.commonMute),
@@ -122,7 +124,7 @@ Future<void> showChatContextMenu(
     case 'mute':
       await repository.setMuted(chat.id, muted: true);
     case 'unmute':
-      await repository.setMuted(chat.id, muted: false);
+      await unmuteChatEverywhere(ref, chat.id, onServer: chat.muted);
     case 'archive':
       await repository.setArchived(chat.id, archived: true);
     case 'unarchive':
@@ -307,8 +309,11 @@ class LiveChatTile extends ConsumerWidget {
       }),
     );
     final draft = ref.watch(draftsProvider.select((d) => d[chat.id]));
+    // Marked muted for a mute the server does not know about too — "Mute for
+    // 1 hour" from a notification — and unmarked again when its hour is up.
+    final policyMuted = ref.watch(policyMutedProvider(chat.id));
     return ChatTile(
-      chat: chat,
+      chat: policyMuted && !chat.muted ? chat.copyWith(muted: true) : chat,
       avatarHeaders: avatarHeaders,
       typing: typing,
       draft: draft,
@@ -758,7 +763,8 @@ class InboxSelectionBar extends ConsumerWidget {
                             .where((c) => selected.contains(c.id))
                             .toList();
                         final allMuted =
-                            chosen.isNotEmpty && chosen.every((c) => c.muted);
+                            chosen.isNotEmpty &&
+                            chosen.every((c) => isChatMuted(ref, c));
                         return IconButton(
                           tooltip: allMuted
                               ? l10n.commonUnmute
@@ -768,10 +774,19 @@ class InboxSelectionBar extends ConsumerWidget {
                                 ? Icons.notifications_active_outlined
                                 : Icons.notifications_off_outlined,
                           ),
-                          onPressed: () => _apply(
-                            ref,
-                            (id) => repository.setMuted(id, muted: !allMuted),
-                          ),
+                          onPressed: () => _apply(ref, (id) {
+                            if (!allMuted) {
+                              return repository.setMuted(id, muted: true);
+                            }
+                            final onServer = chosen.any(
+                              (c) => c.id == id && c.muted,
+                            );
+                            return unmuteChatEverywhere(
+                              ref,
+                              id,
+                              onServer: onServer,
+                            );
+                          }),
                         );
                       },
                     ),

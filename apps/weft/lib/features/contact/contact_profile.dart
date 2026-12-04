@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/chat_mute.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
 import '../../app/nickname_providers.dart';
@@ -385,6 +386,9 @@ class _QuickActions extends ConsumerWidget {
     final l10n = context.l10n;
     final call = chatCallAction(context, ref, chat);
     final onSearch = this.onSearch;
+    // Either kind of mute: the homeserver's push rule, or Sennit's own timed
+    // one from a notification, which the button used to offer to mute again.
+    final muted = chat.muted || ref.watch(policyMutedProvider(chat.id));
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
       // A wrap rather than a row: at the largest text sizes four labels do
@@ -406,13 +410,15 @@ class _QuickActions extends ConsumerWidget {
               onPressed: call.onPressed,
             ),
           _QuickAction(
-            icon: chat.muted
+            icon: muted
                 ? Icons.notifications_active_outlined
                 : Icons.notifications_off_outlined,
-            label: chat.muted ? l10n.commonUnmute : l10n.commonMute,
-            onPressed: () => ref
-                .read(chatRepositoryProvider)
-                .setMuted(chat.id, muted: !chat.muted),
+            label: muted ? l10n.commonUnmute : l10n.commonMute,
+            onPressed: () => muted
+                ? unmuteChatEverywhere(ref, chat.id, onServer: chat.muted)
+                : ref
+                      .read(chatRepositoryProvider)
+                      .setMuted(chat.id, muted: true),
           ),
           if (onSearch != null)
             _QuickAction(

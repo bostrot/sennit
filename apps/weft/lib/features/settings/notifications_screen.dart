@@ -12,6 +12,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
+import '../../app/chat_mute.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
@@ -702,35 +703,17 @@ class _MutedChats extends ConsumerWidget {
             ),
             trailing: TextButton(
               onPressed: () => unawaited(
-                _unmute(ref, id, onServer: serverMuted.contains(id)),
+                unmuteChatEverywhere(
+                  ref,
+                  id,
+                  onServer: serverMuted.contains(id),
+                ),
               ),
               child: Text(context.l10n.commonUnmute),
             ),
           ),
       ],
     );
-  }
-
-  /// Lifts the mute wherever it is, not wherever it was easiest to find.
-  ///
-  /// A chat muted both ways — silenced from the chat screen and then again for
-  /// an hour from a notification action — has to lose both, or the button is a
-  /// button that visibly does nothing.
-  Future<void> _unmute(
-    WidgetRef ref,
-    String chatId, {
-    required bool onServer,
-  }) async {
-    if (policy.overrideFor(chatId).isMutedAt(clock.now())) {
-      ref.read(notificationPolicyProvider.notifier).unmuteChat(chatId);
-    }
-    if (onServer) {
-      try {
-        await ref.read(chatRepositoryProvider).setMuted(chatId, muted: false);
-      } on Object catch (error) {
-        debugPrint('weft: could not unmute $chatId on the server: $error');
-      }
-    }
   }
 }
 

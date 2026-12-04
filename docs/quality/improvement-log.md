@@ -33,6 +33,8 @@ and what was noticed but not done.
 
 - 2026-12-03 · Feature · Tapping a matrix.to or `matrix:` link to a message scrolls to that message (in this chat or another), instead of landing at the bottom of its room · https://github.com/bostrot/sennit/pull/163
 
+- 2026-12-04 · Bug fix · A chat muted for an hour from a notification shows as muted in the inbox, its menu, the selection bar and the profile, their Unmute lifts it, and the mark goes when the hour is up · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -123,6 +125,14 @@ and what was noticed but not done.
   pinned the old "an event permalink is just its room" behaviour on purpose
   and had to be updated with the change.
 
+- 2026-12-04 · #163 merged with no review comments; nothing closed
+  unmerged, no issues open. Inside `testWidgets`, `package:clock`'s
+  `clock.now()` is the fake-async clock, so a timed state ("muted for an
+  hour") is testable end to end: write it with `clock.now()` in the test
+  body, then `tester.pump(const Duration(hours: 1))` and watch it lapse.
+  The UI audit's UI-04c/d ("Attach" 20 × 20, "Record voice message"
+  16 × 16) are stale: both are 24–28pt on `main` now.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -158,6 +168,11 @@ and what was noticed but not done.
   would leave the row looking unmuted and the menu offering "Mute" again.
   Both need to read `notificationPolicyProvider` too — why it is more than a
   menu entry.
+  Half done 2026-12-04: the row, the menu, the selection bar and the profile
+  now read both (`policyMutedProvider`, `isChatMuted`,
+  `unmuteChatEverywhere` in `app/chat_mute.dart`), so what is left really is
+  the menu entry — a "Mute for… 1 hour / 8 hours / until I turn it back on"
+  choice writing `muteChat(until:)` for the timed ones.
 - **An unread divider.** Opening a chat with unread messages lands at the
   bottom with no mark of where the new ones begin. Needs the read marker at
   open time, before `_open` marks the chat read. Probably more than one run.
