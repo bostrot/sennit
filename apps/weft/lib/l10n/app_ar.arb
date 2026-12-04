@@ -93,6 +93,8 @@
   "settingsStatusesSubtitleRings": "تظهر كحلقات قصص فوق صندوق الوارد. تبقى مجموعة البث مخفية.",
   "settingsStatusesSubtitleGroup": "تظهر كمحادثة جماعية \"Status Broadcast\" مثل أي محادثة أخرى.",
   "settingsStatusesSubtitleOff": "لا تظهر في أي مكان.",
+  "statusChatReadOnly": "لا يمكن الرد على تحديثات الحالة من هنا.",
+  "replyChipToYou": "الرد عليك",
   "settingsStatusModeRings": "حلقات",
   "settingsStatusModeGroup": "محادثة جماعية",
   "settingsStatusModeOff": "إيقاف",

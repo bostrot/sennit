@@ -93,6 +93,8 @@
   "settingsStatusesSubtitleRings": "Affichés en anneaux au-dessus de la boîte de réception. Le groupe de diffusion reste masqué.",
   "settingsStatusesSubtitleGroup": "Affichés comme le groupe « Status Broadcast », comme n’importe quel autre.",
   "settingsStatusesSubtitleOff": "Affichés nulle part.",
+  "statusChatReadOnly": "Impossible de répondre aux statuts depuis ici.",
+  "replyChipToYou": "Réponse à toi",
   "settingsStatusModeRings": "Anneaux",
   "settingsStatusModeGroup": "Groupe",
   "settingsStatusModeOff": "Aucun",

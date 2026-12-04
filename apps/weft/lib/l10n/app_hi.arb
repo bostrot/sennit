@@ -93,6 +93,8 @@
   "settingsStatusesSubtitleRings": "इनबॉक्स के ऊपर स्टोरी रिंग के रूप में। ब्रॉडकास्ट ग्रुप छिपा रहता है।",
   "settingsStatusesSubtitleGroup": "\"Status Broadcast\" ग्रुप चैट के रूप में, बाकी चैट की तरह।",
   "settingsStatusesSubtitleOff": "कहीं नहीं दिखते।",
+  "statusChatReadOnly": "स्टेटस अपडेट का जवाब यहाँ से नहीं दिया जा सकता।",
+  "replyChipToYou": "आपको जवाब",
   "settingsStatusModeRings": "रिंग",
   "settingsStatusModeGroup": "ग्रुप चैट",
   "settingsStatusModeOff": "बंद",

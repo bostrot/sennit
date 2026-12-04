@@ -74,6 +74,7 @@ import '../../services/attachments/clipboard_images.dart';
 import '../../services/notifications/open_chats.dart';
 import '../../services/review/review_prompt.dart' show ReviewPrompter;
 import '../../services/schedule/scheduled_actions.dart';
+import '../../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../settings/contacts_access.dart' show SmsContactsBanner;
 import '../settings/endpoints_screen.dart';
 import '../settings/integrations_screen.dart';
@@ -1716,12 +1717,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// per-user lookup on the repository. The loaded timeline is the cheapest
   /// honest source: anybody whose reaction is visible has almost always spoken
   /// in the conversation too. An id nobody has spoken under is shown as itself
-  /// rather than as an invented name.
+  /// rather than as an invented name. The user is "You", as in a reply quote.
   String _nameFor(String senderId) {
     for (final message in _view.messages) {
-      if (message.senderId == senderId && message.senderName.isNotEmpty) {
-        return message.senderName;
-      }
+      if (message.senderId != senderId) continue;
+      if (message.isOwn) return context.l10n.commonYou;
+      if (message.senderName.isNotEmpty) return message.senderName;
     }
     return senderId;
   }
@@ -1738,6 +1739,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final packsOffered =
         message.kind == MessageKind.sticker &&
         (stickers?.offeredBy(message.roomId).any((p) => !p.enabled) ?? false);
+    final chat = _currentChat();
+    final canReply = chat == null || !isStatusBroadcastChat(chat);
     final choice = context.hasPointer && at != null
         ? await showDesktopMessageMenu(
             context,
@@ -1756,6 +1759,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             canOpenInWindow: canOpenInWindow,
             stickers: stickers != null,
             stickerPacksOffered: packsOffered,
+            canReply: canReply,
           )
         : await showMessageActionsSheet(
             context,
@@ -1776,6 +1780,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             canOpenInWindow: canOpenInWindow,
             stickers: stickers != null,
             stickerPacksOffered: packsOffered,
+            canReply: canReply,
           );
     if (choice == null || !mounted) return;
 
@@ -2855,6 +2860,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
     // What the composer sends on: the chat's own leg, or the open reply's.
     final sending = composerChat(chat, _replyNetwork);
+    // A status broadcast is read, not answered: the bridge refuses anything
+    // sent into it, so there is no composer and no Reply to lead there.
+    final answerable = !isStatusBroadcastChat(chat);
     _askConnections(chat);
     final sendNetwork = sending.sendNetwork;
     final signedOut =
@@ -3153,6 +3161,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                       _SwipeToReply(
                                         enabled:
                                             !widget.preview &&
+                                            answerable &&
                                             !message.redacted,
                                         onReply: () => _enterComposerContext(
                                           ComposerContext.reply(message),
@@ -3475,7 +3484,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                   network: signedOut ? sendNetwork.label : null,
                   onReconnect: () => unawaited(_reconnect(sendNetwork!)),
                 ),
-              if (!widget.preview)
+              if (!widget.preview && !answerable) const _StatusReadOnlyBar(),
+              if (!widget.preview && answerable)
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(2),
                   child: _recording
@@ -4016,7 +4026,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
         initialIndex: index < 0 ? 0 : index,
         windowOwner: this,
         actions: MediaViewerActions(
-          onReply: (item) => _enterComposerContext(ComposerContext.reply(item)),
+          onReply: switch (_currentChat()) {
+            final chat? when isStatusBroadcastChat(chat) => null,
+            _ => (item) => _enterComposerContext(ComposerContext.reply(item)),
+          },
           onForward: (item) => unawaited(_forward(item)),
           onReact: (item) => unawaited(_pickReaction(item)),
         ),
@@ -5511,6 +5524,26 @@ class _DayDivider extends StatelessWidget {
 /// springs back with nothing sent. Purely an accelerator: Reply stays on the
 /// long-press sheet, which is also where switch access and screen readers
 /// already find it.
+/// Where the composer would be in a status broadcast, saying why it is not.
+class _StatusReadOnlyBar extends StatelessWidget {
+  const _StatusReadOnlyBar();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.all(WeftSpace.md),
+      child: Text(
+        context.l10n.statusChatReadOnly,
+        textAlign: TextAlign.center,
+        style: context.text.bodySmall?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
+}
+
 class _SwipeToReply extends StatefulWidget {
   const _SwipeToReply({
     required this.enabled,
@@ -7496,6 +7529,7 @@ class _ComposerContextBar extends StatelessWidget {
       network: message.network,
       body: replyPreviewText(message),
       redacted: message.redacted,
+      isOwn: !editing && message.isOwn,
     );
 
     // A live region, because this bar *appearing* is the whole event: it is put
@@ -7529,6 +7563,8 @@ class _ComposerContextBar extends StatelessWidget {
       container: true,
       label: editing
           ? context.l10n.chatEditingYourMessage
+          : message.isOwn
+          ? context.l10n.replyChipToYou
           : context.l10n.chatReplyingTo(message.senderName),
       child: Padding(
         padding: const EdgeInsets.only(bottom: WeftSpace.xs),

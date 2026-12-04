@@ -93,6 +93,8 @@
   "settingsStatusesSubtitleRings": "Se muestran como anillos sobre la bandeja. El grupo de difusión queda oculto.",
   "settingsStatusesSubtitleGroup": "Se muestran como el grupo «Status Broadcast», igual que cualquier otro chat.",
   "settingsStatusesSubtitleOff": "No se muestran en ningún sitio.",
+  "statusChatReadOnly": "Desde aquí no se puede responder a los estados.",
+  "replyChipToYou": "Respondiendo a ti",
   "settingsStatusModeRings": "Anillos",
   "settingsStatusModeGroup": "Grupo",
   "settingsStatusModeOff": "Ninguno",

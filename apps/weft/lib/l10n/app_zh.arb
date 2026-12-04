@@ -94,6 +94,8 @@
   "settingsStatusesSubtitleRings": "以动态圆环显示在收件箱上方，广播群组保持隐藏。",
   "settingsStatusesSubtitleGroup": "以“Status Broadcast”群聊显示，和其他聊天一样。",
   "settingsStatusesSubtitleOff": "不在任何地方显示。",
+  "statusChatReadOnly": "无法在此回复状态。",
+  "replyChipToYou": "正在回复你",
   "settingsStatusModeRings": "圆环",
   "settingsStatusModeGroup": "群聊",
   "settingsStatusModeOff": "关闭",

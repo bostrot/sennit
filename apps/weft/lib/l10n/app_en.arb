@@ -435,6 +435,14 @@
   "@settingsStatusesSubtitleOff": {
     "description": "Subtitle of the 'Statuses' row when statuses are switched off. One short sentence."
   },
+  "statusChatReadOnly": "Status updates can’t be answered from here.",
+  "@statusChatReadOnly": {
+    "description": "Shown in place of the message box in the WhatsApp status broadcast chat, whose bridge refuses replies. One short sentence."
+  },
+  "replyChipToYou": "Replying to you",
+  "@replyChipToYou": {
+    "description": "What a screen reader says for a quote of the user's own message, in place of \"Replying to Anna\"."
+  },
   "settingsStatusModeRings": "Rings",
   "@settingsStatusModeRings": {
     "description": "Label of a small selectable chip choosing how statuses appear: as circular avatar rings above the inbox. Very tight — keep under ~14 chars.",

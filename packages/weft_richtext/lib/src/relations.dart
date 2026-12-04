@@ -391,6 +391,7 @@ ReplyPreview? resolveReplyTarget({
       network: candidate.network,
       body: replyPreviewText(candidate, maxLength: previewLength),
       redacted: candidate.redacted,
+      isOwn: candidate.isOwn,
     );
   }
   return ReplyPreview.stub(targetId);

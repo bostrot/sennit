@@ -1,4 +1,5 @@
 import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft_matrix/weft_matrix.dart' show bridgeStateEventTypes;
 
 /// The other person in a room, read from its member events: the one member
 /// besides the user (and the bridge bot) who has joined or been invited.
@@ -21,6 +22,29 @@ String? peerFromMembers(
     peer = member.userId;
   }
   return peer;
+}
+
+/// Whether [room] is a bridge's status broadcast: mautrix-whatsapp's
+/// `status@broadcast` portal, where every contact's status posts land.
+///
+/// It is never a conversation with anyone, however few people are in it. The
+/// bridge creates it with its bot, the user and the first contact who posts,
+/// and a room of exactly those three is what a bridged DM looks like — so for
+/// as long as only one contact had posted, it passed for a chat with them,
+/// was titled and merged as them, and a reply sent there was refused by the
+/// bridge.
+bool isStatusBroadcastRoom(sdk.Room room) {
+  for (final type in bridgeStateEventTypes) {
+    for (final event
+        in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
+      final channel = event.content['channel'];
+      if (channel is Map && channel['id'] == 'status@broadcast') return true;
+    }
+  }
+  // The name, as `isStatusBroadcastChat` matches it, for a bridge that writes
+  // no `m.bridge` state.
+  final name = room.getState(sdk.EventTypes.RoomName)?.content['name'];
+  return name is String && name.toLowerCase().contains('status broadcast');
 }
 
 /// The rooms whose peer [update] may have changed, or null for all of them.

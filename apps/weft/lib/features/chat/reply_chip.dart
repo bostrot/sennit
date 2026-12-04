@@ -75,7 +75,11 @@ class ReplyChip extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       label: semanticsSentence([
-        preview.isStub ? title : l10n.chatReplyingTo(title),
+        preview.isStub
+            ? title
+            : preview.isOwn
+            ? l10n.replyChipToYou
+            : l10n.chatReplyingTo(title),
         if (preview.network != null && !preview.isStub)
           l10n.replyChipOnNetwork(preview.network!.label),
         body,
@@ -158,6 +162,7 @@ class ReplyChip extends StatelessWidget {
 
   String _title(AppL10n l10n) {
     if (preview.isStub) return l10n.replyChipStubTitle;
+    if (preview.isOwn) return l10n.commonYou;
     return preview.senderName?.trim().isNotEmpty ?? false
         ? preview.senderName!
         : preview.senderId ?? l10n.replyChipUnknownSender;

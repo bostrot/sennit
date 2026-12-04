@@ -157,6 +157,7 @@ class ReplyPreview {
     this.network,
     this.body = '',
     this.redacted = false,
+    this.isOwn = false,
   });
 
   /// The target is known by id and by nothing else — not loaded, or loaded in a
@@ -168,7 +169,8 @@ class ReplyPreview {
       kind = null,
       network = null,
       body = '',
-      redacted = false;
+      redacted = false,
+      isOwn = false;
 
   /// The replied-to event. Always present: it is what `m.in_reply_to` named,
   /// and what a tap scrolls to.
@@ -189,6 +191,12 @@ class ReplyPreview {
 
   final bool redacted;
 
+  /// Whether the user sent the target. A quote of their own message is
+  /// labelled as theirs ("You"), never with the name their account goes by:
+  /// that name is what *other people* call them, and on a fresh account it is
+  /// whatever the homeserver made up at registration.
+  final bool isOwn;
+
   bool get isStub => roomId == null;
 
   @override
@@ -201,7 +209,8 @@ class ReplyPreview {
       other.kind == kind &&
       other.network == network &&
       other.body == body &&
-      other.redacted == redacted;
+      other.redacted == redacted &&
+      other.isOwn == isOwn;
 
   @override
   int get hashCode => Object.hash(
@@ -213,6 +222,7 @@ class ReplyPreview {
     network,
     body,
     redacted,
+    isOwn,
   );
 
   @override
