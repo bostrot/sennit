@@ -1735,6 +1735,78 @@
       }
     }
   },
+  "requestsSelect": "Select",
+  "@requestsSelect": {
+    "description": "Button in the message requests screen's top bar: starts picking several requests to accept or delete at once. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "requestsDeleteTitle": "{count, plural, =1{Delete 1 request?} other{Delete {count} requests?}}",
+  "@requestsDeleteTitle": {
+    "description": "Title of the dialog confirming deletion of several selected message requests at once.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many requests are selected.",
+        "example": "3"
+      }
+    }
+  },
+  "requestsDeleteBody": "They are declined and removed from this device. Nobody is blocked; they can write again.",
+  "@requestsDeleteBody": {
+    "description": "Body of the dialog confirming bulk deletion of message requests: each is declined (the room is left) and forgotten on this device. The senders are not blocked. Two short sentences."
+  },
+  "requestsBulkProgress": "{done} of {total}",
+  "@requestsBulkProgress": {
+    "description": "Progress while several selected message requests are being answered, read out by screen readers next to the progress bar, e.g. '2 of 5'.",
+    "placeholders": {
+      "done": {
+        "type": "int",
+        "description": "Requests answered so far.",
+        "example": "2"
+      },
+      "total": {
+        "type": "int",
+        "description": "Requests being answered.",
+        "example": "5"
+      }
+    }
+  },
+  "requestsBulkAccepted": "{count, plural, =1{1 accepted} other{{count} accepted}}",
+  "@requestsBulkAccepted": {
+    "description": "Part of the short summary after accepting several message requests at once. Very short; may be followed by the failed count, e.g. '3 accepted · 1 failed'.",
+    "maxLength": 30,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Requests accepted.",
+        "example": "3"
+      }
+    }
+  },
+  "requestsBulkDeleted": "{count, plural, =1{1 deleted} other{{count} deleted}}",
+  "@requestsBulkDeleted": {
+    "description": "Part of the short summary after deleting several message requests at once. Very short; may be followed by the failed count.",
+    "maxLength": 30,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Requests deleted.",
+        "example": "3"
+      }
+    }
+  },
+  "requestsBulkFailed": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@requestsBulkFailed": {
+    "description": "Part of the short summary after answering several message requests at once: how many could not be answered and are still waiting. Very short.",
+    "maxLength": 30,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Requests that failed.",
+        "example": "3"
+      }
+    }
+  },
   "threadReplyCount": "{count, plural, =1{1 reply} other{{count} replies}}",
   "@threadReplyCount": {
     "description": "How many replies a thread holds, shown on the one-line indicator under the message the thread hangs off. Very tight — it shares the line with the thread's name. Does not count the message the thread hangs off.",
