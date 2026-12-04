@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/requests_screen.dart';
@@ -195,6 +197,143 @@ void main() {
       expect(repository.calls.where((c) => c.method == 'markRead'), isEmpty);
     });
   });
+
+  group('selecting several requests', () {
+    List<Chat> many() => [
+      ...inbox(),
+      chat(
+        id: '!third:example.org',
+        title: 'Crypto Deals',
+        request: ChatRequestState.pending,
+        body: 'GUARANTEED RETURNS',
+      ),
+    ];
+
+    Future<_RequestInbox> open(
+      WidgetTester tester, {
+      Set<String> failing = const {},
+    }) async {
+      final repository = _RequestInbox(many(), failing: failing);
+      addTearDown(repository.dispose);
+
+      await pumpWeft(tester, const InboxShell(), repository: repository);
+      await tester.tap(find.text('Message requests'));
+      await tester.pumpAndSettle();
+      return repository;
+    }
+
+    testWidgets('a long press starts selecting and hides the card buttons', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.longPress(find.text('Unknown Number'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Checkbox), findsNWidgets(3));
+      expect(
+        tester
+            .widgetList<Checkbox>(find.byType(Checkbox))
+            .where((c) => c.value ?? false),
+        hasLength(1),
+      );
+      // Per-card answers step aside while picking.
+      expect(find.text('Decline'), findsNothing);
+      expect(find.text('Block'), findsNothing);
+    });
+
+    testWidgets('accepts every selected request and says how many', (
+      tester,
+    ) async {
+      final repository = await open(tester);
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select all'));
+      await tester.pumpAndSettle();
+      expect(find.text('3'), findsOneWidget);
+
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(repository.answered, hasLength(3));
+      expect(find.text('3 accepted'), findsOneWidget);
+      // Every request answered: the screen is empty and out of the mode.
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.textContaining('Nothing waiting'), findsOneWidget);
+    });
+
+    testWidgets('one failure does not stop the rest', (tester) async {
+      final repository = await open(tester, failing: {'!stranger:example.org'});
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select all'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accept'));
+      await tester.pumpAndSettle();
+
+      expect(repository.answered, hasLength(2));
+      expect(find.text('2 accepted · 1 failed'), findsOneWidget);
+      // The one that failed is still waiting, to be tried again.
+      expect(find.text('Unknown Number'), findsOneWidget);
+    });
+
+    testWidgets('delete asks first, then leaves and forgets each one', (
+      tester,
+    ) async {
+      final repository = await open(tester);
+      await tester.longPress(find.text('Unknown Number'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delivery Bot'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete 2 requests?'), findsOneWidget);
+
+      // Cancelling deletes nothing.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repository.deleted, isEmpty);
+
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+      await tester.pumpAndSettle();
+
+      expect(
+        repository.deleted,
+        unorderedEquals(['!stranger:example.org', '!spam:example.org']),
+      );
+      expect(repository.answered, isEmpty);
+      expect(find.text('2 deleted'), findsOneWidget);
+      expect(find.text('Crypto Deals'), findsOneWidget);
+      expect(find.text('Unknown Number'), findsNothing);
+    });
+
+    testWidgets('Ctrl+A selects all and Escape leaves the mode', (
+      tester,
+    ) async {
+      await open(tester);
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<Checkbox>(find.byType(Checkbox))
+            .every((c) => c.value ?? false),
+        isTrue,
+      );
+      expect(find.text('3'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.text('Message requests'), findsOneWidget);
+    });
+  });
 }
 
 /// An inbox of exactly the chats a test states, answering requests for real.
@@ -205,10 +344,18 @@ void main() {
 /// the inbox watches, and the verb the buttons press — so what the screen does
 /// with an accepted request is the production code path.
 class _RequestInbox extends DemoChatRepository {
-  _RequestInbox(List<Chat> chats) : _chats = [...chats];
+  _RequestInbox(List<Chat> chats, {this.failing = const {}})
+    : _chats = [...chats];
 
   List<Chat> _chats;
   final _controller = StreamController<List<Chat>>.broadcast();
+
+  /// Chats whose every answer throws, as a homeserver that refuses would.
+  final Set<String> failing;
+
+  /// The chats answered and deleted, in order.
+  final answered = <String>[];
+  final deleted = <String>[];
 
   @override
   Stream<List<Chat>> watchChats() async* {
@@ -221,8 +368,10 @@ class _RequestInbox extends DemoChatRepository {
     String chatId,
     ChatRequestAction action,
   ) async {
+    if (failing.contains(chatId)) throw StateError('refused');
     final index = _chats.indexWhere((c) => c.id == chatId);
     if (index < 0) return null;
+    answered.add(chatId);
     final current = _chats[index].request;
     if (!isPendingRequest(current)) return current;
 
@@ -237,6 +386,14 @@ class _RequestInbox extends DemoChatRepository {
     }
     _controller.add(_chats);
     return next;
+  }
+
+  @override
+  Future<void> deleteChat(String chatId) async {
+    if (failing.contains(chatId)) throw StateError('refused');
+    deleted.add(chatId);
+    _chats = _chats.where((c) => c.id != chatId).toList();
+    _controller.add(_chats);
   }
 
   @override
