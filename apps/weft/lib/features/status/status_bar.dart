@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
-import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
 import '../../services/status/status_feed.dart';
 import 'status_viewer.dart';
 
-/// The story ring row over the inbox: one avatar per contact with a current
-/// status. Draws nothing when the account has no status broadcast, the toggle
-/// is off, or nobody has posted in two days.
+/// The story ring row over the inbox: one avatar per person with a current
+/// story, on whichever networks they posted it. Draws nothing when no bridge
+/// delivers stories, the toggle is off, or nobody has posted in a day.
 class StatusBar extends ConsumerWidget {
   const StatusBar({super.key});
 
@@ -33,7 +32,8 @@ class StatusBar extends ConsumerWidget {
             headers: headers,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => StatusViewer(entry: entry),
+                builder: (_) =>
+                    StatusViewer(entries: entries, initialIndex: index),
               ),
             ),
             onLongPress: () async {
@@ -54,7 +54,7 @@ class StatusBar extends ConsumerWidget {
               if (hide == true) {
                 ref
                     .read(hiddenStatusSendersProvider.notifier)
-                    .hide(entry.senderId);
+                    .hideAll(entry.senderIds);
               }
             },
           );
@@ -89,6 +89,8 @@ class _StatusRing extends StatelessWidget {
       label: semanticsSentence([
         context.l10n.statusRingSemantics(entry.senderName),
         context.l10n.statusUpdateCount(entry.messages.length),
+        for (final network in entry.networks) network.label,
+        if (entry.allSeen) context.l10n.storyRingSeen,
       ]),
       borderRadius: WeftRadius.allMd,
       child: Padding(
@@ -96,19 +98,24 @@ class _StatusRing extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // The ring is the point: it is what says "unseen status" the way
-            // every story UI has taught people to read it.
+            // The ring is the point: it is what says "unseen story" the way
+            // every story UI has taught people to read it. In the colours of
+            // the networks the stories came from, and grey once watched.
             Container(
               padding: const EdgeInsets.all(2.5),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: SweepGradient(
-                  colors: [
-                    context.palette.networkColor(ChatNetwork.whatsapp),
-                    context.colors.primary,
-                    context.palette.networkColor(ChatNetwork.whatsapp),
-                  ],
-                ),
+                color: entry.allSeen ? context.colors.outlineVariant : null,
+                gradient: entry.allSeen
+                    ? null
+                    : SweepGradient(
+                        colors: [
+                          for (final network in entry.networks)
+                            context.palette.networkColor(network),
+                          context.colors.primary,
+                          context.palette.networkColor(entry.networks.first),
+                        ],
+                      ),
               ),
               child: Container(
                 padding: const EdgeInsets.all(2),
@@ -128,12 +135,25 @@ class _StatusRing extends StatelessWidget {
             const SizedBox(height: WeftSpace.xs),
             SizedBox(
               width: 64,
-              child: Text(
-                firstName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: context.text.labelSmall,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // One glyph per network the stories came from: the same
+                  // person on WhatsApp and Instagram is one ring, two marks.
+                  for (final network in entry.networks) ...[
+                    NetworkGlyph(network: network, size: 10),
+                    const SizedBox(width: 2),
+                  ],
+                  Flexible(
+                    child: Text(
+                      firstName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: context.text.labelSmall,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

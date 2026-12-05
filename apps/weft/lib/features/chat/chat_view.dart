@@ -1664,6 +1664,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
     return newest;
   }
 
+  /// Whether [message] quotes an event outside this conversation: a reply to
+  /// a story, whose preview the mapper read from the reply itself.
+  static bool _quotesElsewhere(WeftMessage message) {
+    final room = message.replyPreview?.roomId;
+    return room != null && room != message.roomId;
+  }
+
   /// The reply chip's target, resolved across every loaded leg.
   ///
   /// [WeftMessage.replyPreview] is filled by the mapper only for a target in
@@ -3288,8 +3295,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                                   message,
                                                   inside: inside,
                                                 ),
-                                          onJumpToReply: (eventId) =>
-                                              _jumpTo(eventId),
+                                          // A story reply quotes an event
+                                          // in the broadcast room, which no
+                                          // pagination here would reach.
+                                          onJumpToReply:
+                                              _quotesElsewhere(message)
+                                              ? null
+                                              : (eventId) => _jumpTo(eventId),
                                           onToggleReaction: widget.preview
                                               ? null
                                               : (tally) => _toggleReaction(
