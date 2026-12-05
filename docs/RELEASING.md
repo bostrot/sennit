@@ -258,11 +258,13 @@ archiving without one. Before April 2027, move that step, and its check in
 `testflight_workflow_test.dart`, to Xcode 27 once the runner image has it as a
 release rather than a preview.
 
-#### Export compliance, per build
+#### Export compliance
 
-Every uploaded build waits in TestFlight as "Missing Compliance" until its
-encryption questions are answered: open the build, choose **Provide Export
-Compliance Documentation**, and answer:
+`ITSAppUsesNonExemptEncryption` is `false` in the iOS and macOS `Info.plist`,
+so a build reaches the internal group without waiting as "Missing
+Compliance". It records the answer a person gave in App Store Connect, which
+Apple stores as `usesNonExemptEncryption = false` with no encryption
+declaration (builds 366 and 1565):
 
 1. *Which type of encryption algorithms does your app use?* **Standard
    encryption algorithms instead of, or in addition to, using or accessing the
@@ -274,13 +276,11 @@ Compliance Documentation**, and answer:
    requires an encryption declaration for such apps, so Sennit is not offered
    there: in App Store Connect, Pricing and Availability lists France (and
    mainland China) as not available. Keep it that way, or the answer above
-   becomes wrong.
+   becomes wrong, and the key has to go so the questions are asked again.
 
-Save; the build turns "Ready to Test" for the internal group.
-
-`ITSAppUsesNonExemptEncryption` is deliberately not in `Info.plist`. Setting it
-to false would skip these questions by declaring that the app uses no
-encryption beyond what is exempt, which is not the answer above.
+A build uploaded without the key (1.0.32 and earlier) is answered the same
+way: open it, choose **Provide Export Compliance Documentation**, and give
+the answers above, or copy the answer over the API as `promote.py` does.
 
 ### Going public, every night
 
