@@ -171,9 +171,17 @@ final statusChatsProvider = Provider<List<Chat>>((ref) {
 });
 
 /// The ids of [statusChatsProvider], for the inbox to leave out.
-final statusChatIdsProvider = Provider<Set<String>>(
-  (ref) => {for (final chat in ref.watch(statusChatsProvider)) chat.id},
-);
+///
+/// Rebuilt only when the set changes, not on every inbox change: the inbox
+/// list and the rail badges both watch it.
+final statusChatIdsProvider = Provider<Set<String>>((ref) {
+  final ids = ref.watch(
+    statusChatsProvider.select(
+      (chats) => (chats.map((c) => c.id).toList()..sort()).join('\n'),
+    ),
+  );
+  return ids.isEmpty ? const {} : ids.split('\n').toSet();
+});
 
 /// Whether [chat] is a bridge's status broadcast conversation.
 ///

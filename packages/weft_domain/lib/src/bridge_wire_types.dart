@@ -44,3 +44,10 @@ const String bridgeProvisioningTypeKey = '${_vendor}_bridge_type';
 /// rather than something a person said — a call started or missed, a chat
 /// action.
 const String bridgeActionMessageKey = '$_ns.action_message';
+
+/// The `m.in_reply_to` key naming the room a cross-room reply's target is in.
+const String bridgeCrossRoomIdKey = '$_ns.cross_room_id';
+
+/// The `m.in_reply_to` key carrying the quoted event's content, which a
+/// bridge uses instead of fetching a target it cannot reach.
+const String bridgeQuoteKey = '$_ns.quote';

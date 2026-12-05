@@ -395,7 +395,7 @@ class _PersonStoriesState extends ConsumerState<_PersonStories>
           // story came from. No conversation, no box: there is nowhere to send.
           if (entry.chatId != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 WeftSpace.md,
                 WeftSpace.sm,
                 WeftSpace.sm,
@@ -409,6 +409,7 @@ class _PersonStoriesState extends ConsumerState<_PersonStories>
                       focusNode: _replyFocus,
                       enabled: !_sending,
                       textInputAction: TextInputAction.send,
+                      inputFormatters: const [TabMovesFocusFormatter()],
                       onSubmitted: (_) => _sendReply(),
                       style: const TextStyle(color: Colors.white),
                       cursorColor: Colors.white,

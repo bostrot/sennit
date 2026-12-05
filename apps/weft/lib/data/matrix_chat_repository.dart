@@ -1383,7 +1383,7 @@ class MatrixChatRepository
     }
     // A reply to an event in the broadcast room, sent into the DM. bridgev2
     // finds the target by event id alone and mautrix-whatsapp sends it as a
-    // WhatsApp quote. `com.beeper.quote` hands the bridge the quoted text, which
+    // WhatsApp quote. [bridgeQuoteKey] hands the bridge the quoted text, which
     // it would otherwise try to fetch from the DM, where the story is not.
     final quote = replyPreviewText(story);
     final room = _roomFor(source);
@@ -1396,11 +1396,8 @@ class MatrixChatRepository
         'm.relates_to': {
           'm.in_reply_to': {
             'event_id': story.eventId,
-            'com.beeper.cross_room_id': story.roomId,
-            'com.beeper.quote': {
-              'msgtype': sdk.MessageTypes.Text,
-              'body': quote,
-            },
+            bridgeCrossRoomIdKey: story.roomId,
+            bridgeQuoteKey: {'msgtype': sdk.MessageTypes.Text, 'body': quote},
           },
         },
         kStoryReplyKey: {
