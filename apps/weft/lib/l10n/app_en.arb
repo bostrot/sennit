@@ -10558,6 +10558,37 @@
   "@statusLongPressHint": {
     "description": "Screen-reader hint for long-pressing a status ring. Read after the platform's own 'double-tap and hold to'. Lower case, a verb phrase."
   },
+  "storyRingSeen": "all seen",
+  "@storyRingSeen": {
+    "description": "Screen-reader clause after \"Status from Anna, 2 updates\": every one of this person's statuses has been watched, so the ring is grey. Lower case, very short."
+  },
+  "storyNext": "Next status",
+  "@storyNext": {
+    "description": "Screen-reader action on a full-screen status: go to the next one (what tapping the right half does)."
+  },
+  "storyPrevious": "Previous status",
+  "@storyPrevious": {
+    "description": "Screen-reader action on a full-screen status: go back to the previous one (what tapping the left half does)."
+  },
+  "storyReplyHint": "Reply to {sender}…",
+  "@storyReplyHint": {
+    "description": "Placeholder of the reply box under a full-screen status. The reply is sent as a message to that person on the network the status came from. Keep under ~30 chars plus the name.",
+    "placeholders": {
+      "sender": {
+        "type": "String",
+        "description": "The person's name.",
+        "example": "Anna"
+      }
+    }
+  },
+  "storyReplySent": "Reply sent.",
+  "@storyReplySent": {
+    "description": "Toast after a reply to a status was sent to the person. Short."
+  },
+  "storyReplyFailed": "The reply could not be sent.",
+  "@storyReplyFailed": {
+    "description": "Toast when a reply to a status could not be sent. One short sentence."
+  },
   "shareTargetBlocked": "can''t take this share: {reason}",
   "@shareTargetBlocked": {
     "description": "Screen-reader clause on a conversation in the share sheet that cannot receive what is being shared, followed by why.",

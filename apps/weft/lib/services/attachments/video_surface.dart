@@ -1,8 +1,10 @@
 /// Inline video playback for the media viewer.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
@@ -32,6 +34,7 @@ class VideoSurface extends StatefulWidget {
     required this.file,
     this.autoPlay = false,
     this.onFinished,
+    this.paused,
   });
 
   final File file;
@@ -43,6 +46,10 @@ class VideoSurface extends StatefulWidget {
 
   /// Called once when playback reaches the end. A story pager advances on it.
   final VoidCallback? onFinished;
+
+  /// Holds playback while true: a story held down with a finger stops, the
+  /// way it does on every network that has them.
+  final ValueListenable<bool>? paused;
 
   @override
   State<VideoSurface> createState() => _VideoSurfaceState();
@@ -56,12 +63,27 @@ class _VideoSurfaceState extends State<VideoSurface> {
   @override
   void initState() {
     super.initState();
+    widget.paused?.addListener(_applyPause);
     _open();
+  }
+
+  void _applyPause() {
+    final controller = _controller;
+    if (controller == null || _finished) return;
+    if (widget.paused?.value ?? false) {
+      unawaited(controller.pause());
+    } else if (widget.autoPlay) {
+      unawaited(controller.play());
+    }
   }
 
   @override
   void didUpdateWidget(VideoSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.paused != widget.paused) {
+      oldWidget.paused?.removeListener(_applyPause);
+      widget.paused?.addListener(_applyPause);
+    }
     if (oldWidget.file.path != widget.file.path) {
       _controller?.dispose();
       _controller = null;
@@ -81,7 +103,9 @@ class _VideoSurfaceState extends State<VideoSurface> {
       // start talking — but a story does; the caller decides.
       await controller.setLooping(false);
       if (widget.onFinished != null) controller.addListener(_checkFinished);
-      if (widget.autoPlay) await controller.play();
+      if (widget.autoPlay && !(widget.paused?.value ?? false)) {
+        await controller.play();
+      }
       setState(() => _controller = controller);
     } on Object catch (error) {
       // Deliberately Object: a platform decoder refusing a codec throws a
@@ -106,6 +130,7 @@ class _VideoSurfaceState extends State<VideoSurface> {
 
   @override
   void dispose() {
+    widget.paused?.removeListener(_applyPause);
     _controller?.dispose();
     super.dispose();
   }
@@ -240,13 +265,22 @@ final videoSurfaceProvider = Provider<VideoSurfaceBuilder>(
 /// Builds the widget that plays a story: autoplaying, and telling the pager
 /// when the clip is over.
 typedef StoryVideoSurfaceBuilder =
-    Widget Function(BuildContext context, File file, VoidCallback onFinished);
+    Widget Function(
+      BuildContext context,
+      File file,
+      VoidCallback onFinished,
+      ValueListenable<bool> paused,
+    );
 
 /// The story viewer's video surface. Same test seam as [videoSurfaceProvider].
 final storyVideoSurfaceProvider = Provider<StoryVideoSurfaceBuilder>(
   (ref) =>
-      (context, file, onFinished) =>
-          VideoSurface(file: file, autoPlay: true, onFinished: onFinished),
+      (context, file, onFinished, paused) => VideoSurface(
+        file: file,
+        autoPlay: true,
+        onFinished: onFinished,
+        paused: paused,
+      ),
 );
 
 /// Where the playhead is, in the words a person would use.

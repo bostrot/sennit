@@ -664,9 +664,9 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
   // The broadcast group leaves the list in `rings` mode (its content lives
   // in the story row) and in `off` mode (the user asked for none of it);
   // only `group` mode shows it as an ordinary conversation.
-  final statusChatId = ref.watch(statusModeProvider) == StatusMode.group
-      ? null
-      : ref.watch(statusChatProvider)?.id;
+  final statusChatIds = ref.watch(statusModeProvider) == StatusMode.group
+      ? const <String>{}
+      : ref.watch(statusChatIdsProvider);
   final quick = ref.watch(inboxQuickFilterProvider);
   final reactionsCount =
       quick == InboxQuickFilter.needsReply &&
@@ -694,7 +694,7 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
               // [pendingRequestsProvider], one tap away.
               !c.isPendingRequest &&
               !service.contains(c.id) &&
-              c.id != statusChatId &&
+              !statusChatIds.contains(c.id) &&
               (label == null || labels.ofChat(c.id).contains(label)) &&
               (filter.isNotEmpty ||
                   hiddenFromAll.isEmpty ||
@@ -770,16 +770,16 @@ final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
   // The broadcast group is a conversation only in `group` mode; in the other
   // two its content is a story row or nothing, and neither is something a
   // rail badge can send anyone to.
-  final statusChatId = ref.watch(statusModeProvider) == StatusMode.group
-      ? null
-      : ref.watch(statusChatProvider)?.id;
+  final statusChatIds = ref.watch(statusModeProvider) == StatusMode.group
+      ? const <String>{}
+      : ref.watch(statusChatIdsProvider);
 
   return ref.read(_unreadByNetworkMemo)(
     unreadByNetwork([
       for (final chat in chats)
         if (!chat.archived &&
             !service.contains(chat.id) &&
-            chat.id != statusChatId)
+            !statusChatIds.contains(chat.id))
           chat,
     ]),
   );
