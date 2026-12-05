@@ -37,7 +37,7 @@ Future<void> showNicknameDialog(
     builder: (context) => _NicknameDialog(
       chat: chat,
       original: original,
-      pickPhoto: pickPhoto ?? _pickPhoto,
+      pickPhoto: pickPhoto ?? pickAvatarPhoto,
     ),
   );
 }
@@ -187,6 +187,14 @@ Future<String?> avatarDataUri(
   Uint8List bytes, {
   int size = kNicknamePhotoSize,
 }) async {
+  final png = await squareAvatarPng(bytes, size: size);
+  if (png == null) return null;
+  return 'data:image/png;base64,${base64Encode(png)}';
+}
+
+/// [bytes], centre-cropped to a square and shrunk to [size], as PNG bytes —
+/// or null when they are not a picture this platform can decode.
+Future<Uint8List?> squareAvatarPng(Uint8List bytes, {required int size}) async {
   final ui.Codec codec;
   try {
     codec = await ui.instantiateImageCodec(bytes);
@@ -216,11 +224,12 @@ Future<String?> avatarDataUri(
   final png = await shrunk.toByteData(format: ui.ImageByteFormat.png);
   shrunk.dispose();
   if (png == null) return null;
-  return 'data:image/png;base64,'
-      '${base64Encode(png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes))}';
+  return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
 }
 
-Future<Uint8List?> _pickPhoto() async {
+/// Lets the person pick a picture from the photo library, or a file on a
+/// desktop, and returns its bytes — null when they backed out.
+Future<Uint8List?> pickAvatarPhoto({int maxSize = 512}) async {
   final mobile =
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -235,8 +244,8 @@ Future<Uint8List?> _pickPhoto() async {
       ? await picker.ImagePicker().pickImage(
           source: picker.ImageSource.gallery,
           // The platform shrinks it on the way out; the rest is done above.
-          maxWidth: 512,
-          maxHeight: 512,
+          maxWidth: maxSize.toDouble(),
+          maxHeight: maxSize.toDouble(),
         )
       : await openFile(
           acceptedTypeGroups: [

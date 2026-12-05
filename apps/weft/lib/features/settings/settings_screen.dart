@@ -46,6 +46,7 @@ import 'link_previews_screen.dart';
 import 'mcp_screen.dart';
 import 'notifications_screen.dart';
 import 'pro_screen.dart';
+import 'profile_picture_screen.dart';
 import 'security_screen.dart';
 import 'blocked_people_screen.dart';
 import 'sennit_web_screen.dart';
@@ -467,6 +468,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           (
             title: l10n.settingsSectionAccount,
             rows: [
+              if (!kRemoteClient && !kDemoMode)
+                tile(
+                  icon: Icons.account_circle_outlined,
+                  title: l10n.profilePictureTitle,
+                  subtitle: l10n.profilePictureSettingsSubtitle,
+                  onTap: () => push(const ProfilePictureScreen()),
+                ),
               row(
                 ListTile(
                   leading: Icon(

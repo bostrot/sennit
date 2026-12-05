@@ -6,6 +6,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'backend.dart';
 import 'models.dart';
+import 'profile_picture.dart';
 
 /// Client for the mautrix **bridgev2 provisioning API v3**.
 ///
@@ -19,7 +20,8 @@ import 'models.dart';
 /// *whose* token it is: bridgev2 reads the Matrix id from a `user_id` query
 /// parameter and rejects a token without one as "Invalid auth token", which is
 /// how this client failed against every real bridge before it sent [userId].
-class BridgeProvisioningClient implements BridgeLoginBackend {
+class BridgeProvisioningClient
+    implements BridgeLoginBackend, RemoteProfileEditor {
   BridgeProvisioningClient({
     required this.baseUrl,
     required this.accessToken,
@@ -175,6 +177,36 @@ class BridgeProvisioningClient implements BridgeLoginBackend {
   @override
   Future<void> logout(String loginId) async {
     await _post(_v3('/logout/$loginId'), const {});
+  }
+
+  /// Whether this bridge can change the remote account's own profile.
+  ///
+  /// `profile_update` in `/v3/capabilities`, which mautrix-go added in 0.33
+  /// (November 2026). A bridge older than that has no such route: its 404
+  /// means "no", not "unreachable".
+  @override
+  Future<bool> supportsProfileUpdate() async {
+    try {
+      final json = await _get(_v3('/capabilities'));
+      return json['profile_update'] == true;
+    } on BridgeException catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 501) return false;
+      rethrow;
+    }
+  }
+
+  /// Sets the remote account's own picture to [avatar], an `mxc://` uri, or
+  /// removes it when [avatar] is empty. The Matrix profile is left alone.
+  @override
+  Future<void> updateProfile({
+    required String loginId,
+    String? avatar,
+    String? name,
+  }) async {
+    await _post(_v3('/profile', {'login_id': loginId}), {
+      'avatar': ?avatar,
+      'name': ?name,
+    });
   }
 
   @override
