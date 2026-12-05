@@ -14023,5 +14023,124 @@
         "description": "Name of the chat network."
       }
     }
+  },
+  "profilePictureTitle": "Profile picture",
+  "@profilePictureTitle": {
+    "description": "Title of the settings row and screen where the user sets their own profile picture for all messengers. Keep under ~20 chars.",
+    "maxLength": 30
+  },
+  "profilePictureSettingsSubtitle": "One picture for all your messengers",
+  "@profilePictureSettingsSubtitle": {
+    "description": "One-line subtitle under 'Profile picture' in settings. Keep under ~50 chars.",
+    "maxLength": 60
+  },
+  "profilePictureIntro": "Choose a picture once. Sennit crops it to a square and puts it on your Matrix account and on every messenger that allows it.",
+  "@profilePictureIntro": {
+    "description": "Explanation at the top of the profile picture screen."
+  },
+  "profilePictureChoose": "Choose picture",
+  "@profilePictureChoose": {
+    "description": "Button that opens the photo picker when no profile picture is chosen yet. Keep short.",
+    "maxLength": 30
+  },
+  "profilePictureChange": "Change picture",
+  "@profilePictureChange": {
+    "description": "Button that opens the photo picker to replace the chosen profile picture. Keep short.",
+    "maxLength": 30
+  },
+  "profilePictureUseEverywhere": "Use on all messengers",
+  "@profilePictureUseEverywhere": {
+    "description": "Main button: apply the chosen profile picture to Matrix and every connected messenger. Keep short.",
+    "maxLength": 34
+  },
+  "profilePictureNetworksHeading": "Messengers",
+  "@profilePictureNetworksHeading": {
+    "description": "Heading above the list of connected messengers on the profile picture screen.",
+    "maxLength": 30
+  },
+  "profilePictureStatusPending": "Not updated yet",
+  "@profilePictureStatusPending": {
+    "description": "Status under a messenger whose picture has not been set yet.",
+    "maxLength": 50
+  },
+  "profilePictureStatusApplying": "Updating…",
+  "@profilePictureStatusApplying": {
+    "description": "Status under a messenger while its picture is being set.",
+    "maxLength": 40
+  },
+  "profilePictureStatusApplied": "Picture updated",
+  "@profilePictureStatusApplied": {
+    "description": "Status under a messenger whose picture was set.",
+    "maxLength": 40
+  },
+  "profilePictureStatusFailed": "Couldn’t update: {reason}",
+  "@profilePictureStatusFailed": {
+    "description": "Status under a messenger whose picture could not be set, with the reason.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "description": "Why it failed, from the bridge or the app.",
+        "example": "The bridge is not responding."
+      }
+    }
+  },
+  "profilePictureUnsupportedBridge": "This bridge can’t change your picture yet",
+  "@profilePictureUnsupportedBridge": {
+    "description": "Greyed-out reason: the bridge for this messenger cannot change the profile picture yet.",
+    "maxLength": 60
+  },
+  "profilePictureUnsupportedNoApi": "Your server doesn’t let Sennit change it",
+  "@profilePictureUnsupportedNoApi": {
+    "description": "Greyed-out reason: the server does not publish this bridge's API, so the picture cannot be sent.",
+    "maxLength": 60
+  },
+  "profilePictureUnsupportedNotSignedIn": "Not signed in",
+  "@profilePictureUnsupportedNotSignedIn": {
+    "description": "Greyed-out reason: no account is signed in on this messenger.",
+    "maxLength": 40
+  },
+  "profilePictureRetry": "Retry",
+  "@profilePictureRetry": {
+    "description": "Button to try setting the picture on one messenger again. Keep very short.",
+    "maxLength": 16
+  },
+  "profilePictureRetryFailed": "Retry failed",
+  "@profilePictureRetryFailed": {
+    "description": "Button to retry every messenger that failed. Keep short.",
+    "maxLength": 24
+  },
+  "profilePictureUseDifferent": "Use a different picture",
+  "@profilePictureUseDifferent": {
+    "description": "Menu item: give this one messenger a picture of its own instead of the shared one.",
+    "maxLength": 40
+  },
+  "profilePictureUseShared": "Use the shared picture",
+  "@profilePictureUseShared": {
+    "description": "Menu item: go back to the shared picture on this messenger.",
+    "maxLength": 40
+  },
+  "profilePictureOwnPicture": "Own picture · {status}",
+  "@profilePictureOwnPicture": {
+    "description": "Status line of a messenger that uses its own picture instead of the shared one, followed by its status.",
+    "maxLength": 70,
+    "placeholders": {
+      "status": {
+        "type": "String",
+        "description": "The messenger's status, e.g. 'Picture updated'.",
+        "example": "Picture updated"
+      }
+    }
+  },
+  "profilePictureNotAnImage": "That file isn’t a picture Sennit can read.",
+  "@profilePictureNotAnImage": {
+    "description": "Error when the chosen file cannot be read as a picture."
+  },
+  "profilePictureUploadFailed": "Couldn’t upload the picture. Check your connection and try again.",
+  "@profilePictureUploadFailed": {
+    "description": "Error when uploading the chosen picture to the server failed."
+  },
+  "profilePictureNoNetworks": "No messengers connected yet. The picture goes on your Matrix account.",
+  "@profilePictureNoNetworks": {
+    "description": "Shown when no messenger is connected, so only the Matrix account gets the picture."
   }
 }

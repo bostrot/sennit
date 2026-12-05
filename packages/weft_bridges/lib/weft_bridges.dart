@@ -12,4 +12,5 @@ export 'src/command_client.dart';
 export 'src/discovery.dart';
 export 'src/login_session.dart';
 export 'src/models.dart';
+export 'src/profile_picture.dart';
 export 'src/provisioning_client.dart';
