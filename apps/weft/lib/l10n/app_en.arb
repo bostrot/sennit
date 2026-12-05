@@ -8354,6 +8354,16 @@
     "description": "Label of the mark-as-read action on a message notification, drawn by the operating system. Very tight. Keep under ~16 chars.",
     "maxLength": 32
   },
+  "notificationSendingReply": "Sending reply…",
+  "@notificationSendingReply": {
+    "description": "Title of the brief progress notification Android may show while a reply from the car, a watch or the notification shade is being sent with Sennit closed. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "notificationMarkingRead": "Marking as read…",
+  "@notificationMarkingRead": {
+    "description": "Title of the brief progress notification Android may show while a conversation is being marked read from the car, a watch or the notification shade with Sennit closed. Keep under ~30 chars.",
+    "maxLength": 40
+  },
   "notificationActionMuteHour": "Mute for 1 hour",
   "@notificationActionMuteHour": {
     "description": "Label of the mute-for-an-hour action on a message notification, drawn by the operating system. Very tight. Keep under ~18 chars.",

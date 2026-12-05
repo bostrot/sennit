@@ -1424,6 +1424,8 @@
   "contactSeeAllLinks": "{count, plural, =1{عرض رابط واحد} other{عرض كل الروابط ({count})}}",
   "notificationActionReply": "رد",
   "notificationActionMarkRead": "تعليم كمقروء",
+  "notificationSendingReply": "جارٍ إرسال الرد…",
+  "notificationMarkingRead": "جارٍ التعليم كمقروء…",
   "notificationActionMuteHour": "كتم لساعة",
   "notificationActionLater": "لاحقًا",
   "notificationRemindInAnHour": "ذكّرني بعد ساعة",

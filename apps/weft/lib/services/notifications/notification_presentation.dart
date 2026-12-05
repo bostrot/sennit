@@ -194,10 +194,16 @@ class NotificationPresentation {
   /// already has one of per rendered message, and in a group each line is a
   /// different face.
   ///
-  /// [conversationAvatarPath] is the conversation's picture, drawn as the
-  /// large icon: a group's own picture, where the sender of the newest line
-  /// would otherwise stand for the whole group. A DM falls back to the
-  /// sender's face, which is the chat's.
+  /// [conversationAvatarPath] is the conversation's picture: the large icon,
+  /// which Android Auto shows as the conversation image. A group's own
+  /// picture, where the sender of the newest line would otherwise stand for
+  /// the whole group; a DM falls back to the sender's face, which is the
+  /// chat's.
+  ///
+  /// [ownEventIds] are lines the user wrote — a reply sent from this
+  /// notification. They carry no sender, which is how `MessagingStyle` (and
+  /// the car reading it) knows they are the user's and not to be read out as
+  /// news.
   factory NotificationPresentation.forMessage({
     required NotificationContent content,
     bool silent = false,
@@ -205,6 +211,7 @@ class NotificationPresentation {
     List<NotificationContent> conversation = const [],
     Map<String, String> avatarPaths = const {},
     String? conversationAvatarPath,
+    Set<String> ownEventIds = const {},
     List<String> aiReplies = const [],
     bool update = false,
   }) {
@@ -244,11 +251,13 @@ class NotificationPresentation {
                 Message(
                   message.body,
                   message.timestamp,
-                  Person(
-                    key: 'sender:${message.senderName}',
-                    name: message.senderName,
-                    icon: _androidIcon(avatarPaths[message.eventId]),
-                  ),
+                  ownEventIds.contains(message.eventId)
+                      ? null
+                      : Person(
+                          key: 'sender:${message.senderName}',
+                          name: message.senderName,
+                          icon: _androidIcon(avatarPaths[message.eventId]),
+                        ),
                 ),
             ],
           ),

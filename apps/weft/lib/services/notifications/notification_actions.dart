@@ -25,6 +25,11 @@ typedef ChatMuteWriter = void Function(String chatId, {DateTime? until});
 /// conversation.
 typedef NotificationDismisser = Future<void> Function(String chatId);
 
+/// Redraws a conversation's notification with the user's reply as its newest
+/// line. `WeftNotificationService.showOwnReply`, as a function.
+typedef OwnReplyShower =
+    Future<void> Function(NotificationPayload payload, String reply);
+
 /// Stops the reply reminders for one chat's current message.
 /// `ReplyReminderService.dismiss`, as a function for the same reason.
 typedef ReplyReminderStopper =
@@ -48,7 +53,8 @@ typedef ChatReminderSetter =
 /// deserves no complaint, while a send that threw has left a notification
 /// standing on purpose.
 enum NotificationActionResult {
-  /// The reply was sent, the chat marked read, and the notification cleared.
+  /// The reply was sent, the chat marked read, and the notification cleared
+  /// or redrawn with the reply.
   replied,
 
   /// The read marker moved and the notification cleared.
@@ -105,12 +111,14 @@ class NotificationActionHandler {
     required ChatRepository repository,
     required ChatMuteWriter muteChat,
     required NotificationDismisser dismiss,
+    OwnReplyShower? showReply,
     ReplyReminderStopper? stopReplyReminder,
     ChatReminderSetter? remindLater,
     Duration muteDuration = kMuteForAnHour,
   }) : _repository = repository,
        _muteChat = muteChat,
        _dismiss = dismiss,
+       _showReply = showReply,
        _stopReplyReminder = stopReplyReminder,
        _remindLater = remindLater,
        _muteDuration = muteDuration;
@@ -118,6 +126,12 @@ class NotificationActionHandler {
   final ChatRepository _repository;
   final ChatMuteWriter _muteChat;
   final NotificationDismisser _dismiss;
+
+  /// Set on Android, where a conversation notification is a thread that can
+  /// show the answer. Unset, a reply clears the notification instead — iOS
+  /// shows one message per banner, and a banner saying what the user just
+  /// said would be news to nobody.
+  final OwnReplyShower? _showReply;
   final ReplyReminderStopper? _stopReplyReminder;
   final ChatReminderSetter? _remindLater;
   final Duration _muteDuration;
@@ -149,12 +163,12 @@ class NotificationActionHandler {
       if (index == null || index < 0 || index >= suggestions.length) {
         return NotificationActionResult.ignored;
       }
-      return _reply(chatId, suggestions[index]);
+      return _reply(chatId, activation.payload, suggestions[index]);
     }
 
     switch (activation.actionId) {
       case WeftNotificationActions.reply:
-        return _reply(chatId, activation.input);
+        return _reply(chatId, activation.payload, activation.input);
       case WeftNotificationActions.markRead:
         return _markRead(chatId);
       case WeftNotificationActions.muteForAnHour:
@@ -186,7 +200,11 @@ class NotificationActionHandler {
   /// happened to arrive on — a merged contact whose composer is set to Signal
   /// does not silently start answering over WhatsApp because WhatsApp is what
   /// buzzed.
-  Future<NotificationActionResult> _reply(String chatId, String? input) async {
+  Future<NotificationActionResult> _reply(
+    String chatId,
+    NotificationPayload payload,
+    String? input,
+  ) async {
     final body = input?.trim() ?? '';
     // The user opened the field and closed it again. Sending an empty message
     // would be the worst possible reading of that.
@@ -205,11 +223,34 @@ class NotificationActionHandler {
       return NotificationActionResult.failed;
     }
 
+    // The answer goes on the row before the receipt goes out: the receipt
+    // makes the chat read, and a read chat's row is taken down unless it is
+    // already showing the answer.
+    final show = _showReply;
+    if (show != null) {
+      try {
+        await show(
+          payload.chatId.isEmpty
+              ? NotificationPayload(
+                  link: payload.link,
+                  chatId: chatId,
+                  roomId: payload.roomId,
+                  eventId: payload.eventId,
+                  network: payload.network,
+                )
+              : payload,
+          body,
+        );
+      } on Object catch (error) {
+        debugPrint('weft: $chatId was replied to but not redrawn: $error');
+      }
+    }
+
     // Answering is reading. The receipt is also what clears this notification
     // from the user's other devices, so it is worth doing even though the
     // reply already tells them as much.
     await _markReadQuietly(chatId);
-    await _dismissQuietly(chatId);
+    if (show == null) await _dismissQuietly(chatId);
     return NotificationActionResult.replied;
   }
 

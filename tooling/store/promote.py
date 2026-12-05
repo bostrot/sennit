@@ -718,8 +718,8 @@ def play_audit(token, base, tracks):
     print('play: not readable through the API — check under Policy > App content: '
           'privacy policy, app access (review login), ads, content rating, target '
           'audience, data safety, government/financial/health declarations; and the '
-          'Android Auto form factor staying off under Advanced settings (the manifest '
-          'does not declare it, see docs/car-integrations.md)')
+          'Android Auto form factor opt-in and review under Advanced settings (see '
+          'docs/car-integrations.md)')
 
 
 # --- App Store Connect --------------------------------------------------------
