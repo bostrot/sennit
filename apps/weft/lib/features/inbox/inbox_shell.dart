@@ -179,8 +179,14 @@ String? formatInboxTime(
   required String justNow,
 }) {
   if (ts == null) return null;
+  if (now.difference(ts).inMinutes < 1) return justNow;
+  return formatLastSeen(ts, now: now);
+}
+
+/// [formatInboxTime] without its "Now": the clock, weekday or date that goes
+/// after "last seen", where a minute ago is still a time of day.
+String formatLastSeen(DateTime ts, {required DateTime now}) {
   final delta = now.difference(ts);
-  if (delta.inMinutes < 1) return justNow;
   final formats = _InboxTimeFormats.current();
   if (delta.inHours < 24) return formats.clock.format(ts);
   if (delta.inDays < 7) return formats.weekday.format(ts);

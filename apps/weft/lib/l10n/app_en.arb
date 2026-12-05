@@ -2952,6 +2952,23 @@
       }
     }
   },
+  "chatSubtitleLastSeen": "{subtitle} · last seen {time}",
+  "@chatSubtitleLastSeen": {
+    "description": "Adds when the person was last active to the line under a conversation's name, after whichever network or merge text is already there; shown instead of 'online' while they are not. The time is a clock time today, a short weekday this week, or a date. Keep the added words under ~14 chars.",
+    "maxLength": 40,
+    "placeholders": {
+      "subtitle": {
+        "type": "String",
+        "description": "What the line already said — a messenger's name, or the merged list.",
+        "example": "Signal"
+      },
+      "time": {
+        "type": "String",
+        "description": "When they were last active: a clock time (14:05), a short weekday (Mon) or a date (12/1/2026).",
+        "example": "14:05"
+      }
+    }
+  },
   "chatCallNoHandler": "Nothing on this device could open that call.",
   "@chatCallNoHandler": {
     "description": "Toast shown when the call button was tapped and nothing on the device is registered to place that kind of call."

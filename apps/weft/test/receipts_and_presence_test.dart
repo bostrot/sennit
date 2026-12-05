@@ -6,6 +6,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/rich_text_view.dart';
+import 'package:weft/features/inbox/inbox_shell.dart' show formatLastSeen;
 
 import 'support/golden_harness.dart';
 import 'support/seeded_repository.dart';
@@ -501,6 +502,58 @@ void main() {
       semantics.dispose();
     });
   });
+
+  group('presence', () {
+    testWidgets('an online peer says so under the name', (tester) async {
+      await pump(
+        tester,
+        _PresenceRepository(
+          demo,
+          messages: ownThread(),
+          presence: (online: true, lastActiveAt: DateTime.now()),
+        ),
+      );
+      expect(find.textContaining('· online'), findsOneWidget);
+      expect(find.textContaining('last seen'), findsNothing);
+    });
+
+    testWidgets('an offline peer says when they were last seen', (
+      tester,
+    ) async {
+      final at = DateTime.now().subtract(const Duration(hours: 2));
+      await pump(
+        tester,
+        _PresenceRepository(
+          demo,
+          messages: ownThread(),
+          presence: (online: false, lastActiveAt: at),
+        ),
+      );
+      expect(
+        find.textContaining(
+          '· last seen ${formatLastSeen(at, now: DateTime.now())}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('· online'), findsNothing);
+    });
+
+    testWidgets('no presence leaves the line as it was', (tester) async {
+      await pump(tester, _PresenceRepository(demo, messages: ownThread()));
+      expect(find.textContaining('· online'), findsNothing);
+      expect(find.textContaining('last seen'), findsNothing);
+    });
+  });
+}
+
+class _PresenceRepository extends SeededChatRepository {
+  _PresenceRepository(super.inner, {required super.messages, this.presence});
+
+  final ({bool online, DateTime? lastActiveAt})? presence;
+
+  @override
+  ({bool online, DateTime? lastActiveAt})? presenceFor(String chatId) =>
+      presence;
 }
 
 class _TypingRepository extends SeededChatRepository {

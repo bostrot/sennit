@@ -497,6 +497,7 @@
   "chatTypingNames": "{count, plural, =1{{names} está digitando…} other{{names} estão digitando…}}",
   "chatMergedNetworks": "Mesclada · {networks}",
   "chatSubtitleOnline": "{subtitle} · online",
+  "chatSubtitleLastSeen": "{subtitle} · visto {time}",
   "chatCallNoHandler": "Nada neste dispositivo conseguiu abrir essa chamada.",
   "chatManageMerge": "Gerenciar a mesclagem",
   "chatMergeWith": "Mesclar com…",

@@ -88,6 +88,7 @@ import '../bridges/network_connection.dart';
 import '../call/call_labels.dart' show formatCallDuration;
 import '../call/chat_call_action.dart';
 import '../contact/block_flow.dart';
+import '../inbox/inbox_shell.dart' show formatLastSeen;
 import '../contact/contact_profile.dart';
 import '../merge/merge_screen.dart';
 import '../share/share_target_sheet.dart';
@@ -669,10 +670,18 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // Ephemeral state rides the same heartbeat but not the same
     // fingerprint: someone starting to type changes no message.
     final typing = repository.typingIn(_chatId);
-    final online = repository.presenceFor(_chatId)?.online ?? false;
+    final peer = repository.presenceFor(_chatId);
+    final online = peer?.online ?? false;
+    final lastSeen = peer?.lastActiveAt;
     final presence = _presence.value;
-    if (!listEquals(typing, presence.typing) || online != presence.online) {
-      _presence.value = _Presence(typing: typing, online: online);
+    if (!listEquals(typing, presence.typing) ||
+        online != presence.online ||
+        lastSeen != presence.lastSeen) {
+      _presence.value = _Presence(
+        typing: typing,
+        online: online,
+        lastSeen: lastSeen,
+      );
     }
     // Receipts too. The ticks and the per-topic unread counts are read
     // straight off the repository while the list builds, and nothing about a
@@ -2952,6 +2961,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 mac: context.isMac,
                 typing: presence.typing,
                 online: presence.online,
+                lastSeen: presence.lastSeen,
                 preview: widget.preview,
                 onSearch: _openSearch,
               ),
@@ -4952,13 +4962,15 @@ class _ThreadAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Who is typing in a conversation and whether its peer is online.
+/// Who is typing in a conversation, whether its peer is online, and when
+/// they were last seen.
 @immutable
 class _Presence {
-  const _Presence({this.typing = const [], this.online = false});
+  const _Presence({this.typing = const [], this.online = false, this.lastSeen});
 
   final List<String> typing;
   final bool online;
+  final DateTime? lastSeen;
 }
 
 /// The conversation's bar, redrawn on its own when [presence] changes.
@@ -4996,6 +5008,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.mac,
     this.typing = const [],
     this.online = false,
+    this.lastSeen,
     this.preview = false,
     this.onSearch,
   });
@@ -5022,6 +5035,10 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Whether the DM partner is online, where presence reaches this side.
   final bool online;
+
+  /// When the DM partner was last active, where presence reaches this side.
+  /// Shown only while they are not [online].
+  final DateTime? lastSeen;
 
   @override
   Size get preferredSize =>
@@ -5256,7 +5273,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     return context.l10n.chatGroupSubtitle(network, peers + 1);
   }
 
-  /// Adds " · online" to whatever the subtitle line already said.
+  /// Adds " · online", or " · last seen …" when they are not, to whatever the
+  /// subtitle line already said.
   ///
   /// Its own function rather than an interpolation at each site because the
   /// separator is part of the sentence: a language that joins clauses differently
@@ -5265,7 +5283,15 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     BuildContext context,
     String subtitle, {
     required bool online,
-  }) => online ? context.l10n.chatSubtitleOnline(subtitle) : subtitle;
+  }) {
+    if (online) return context.l10n.chatSubtitleOnline(subtitle);
+    final seen = lastSeen;
+    if (seen == null) return subtitle;
+    return context.l10n.chatSubtitleLastSeen(
+      subtitle,
+      formatLastSeen(seen, now: DateTime.now()),
+    );
+  }
 
   /// The thread's slice of the window's toolbar.
   ///

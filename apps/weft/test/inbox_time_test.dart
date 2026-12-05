@@ -72,4 +72,22 @@ void main() {
       'Now',
     );
   });
+
+  group('last seen', () {
+    test('a minute ago is a time of day, not "Now"', () {
+      // "last seen Now" says the opposite of what the line means.
+      expect(
+        formatLastSeen(now.subtract(const Duration(seconds: 20)), now: now),
+        '16:41',
+      );
+    });
+
+    test('this week is a weekday, older a date', () {
+      expect(formatLastSeen(DateTime(2026, 8, 24, 9, 5), now: now), 'Mon');
+      expect(
+        formatLastSeen(DateTime(2026, 7, 1, 9, 5), now: now),
+        contains('2026'),
+      );
+    });
+  });
 }

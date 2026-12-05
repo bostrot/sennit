@@ -496,6 +496,7 @@
   "chatTypingNames": "{count, plural, =1{{names} يكتب…} other{{names} يكتبون…}}",
   "chatMergedNetworks": "مدمجة · {networks}",
   "chatSubtitleOnline": "{subtitle} · متصل",
+  "chatSubtitleLastSeen": "{subtitle} · آخر ظهور {time}",
   "chatCallNoHandler": "لا يوجد على هذا الجهاز ما يفتح هذه المكالمة.",
   "chatManageMerge": "إدارة الدمج",
   "chatMergeWith": "دمج مع…",

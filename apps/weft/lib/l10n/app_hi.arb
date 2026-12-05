@@ -496,6 +496,7 @@
   "chatTypingNames": "{count, plural, =1{{names} लिख रहे हैं…} other{{names} लिख रहे हैं…}}",
   "chatMergedNetworks": "जोड़ी गई · {networks}",
   "chatSubtitleOnline": "{subtitle} · ऑनलाइन",
+  "chatSubtitleLastSeen": "{subtitle} · अंतिम बार {time}",
   "chatCallNoHandler": "इस डिवाइस पर कुछ भी यह कॉल नहीं खोल सका।",
   "chatManageMerge": "जोड़ संभालें",
   "chatMergeWith": "इसके साथ जोड़ें…",
