@@ -309,7 +309,7 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 24, 0),
             child: Text(
               l10n.profilePictureIntro,
               textAlign: TextAlign.center,
@@ -319,7 +319,7 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 24, 0),
             child: Wrap(
               alignment: WrapAlignment.center,
               spacing: 12,
@@ -344,12 +344,12 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
           ),
           if (_busy)
             const Padding(
-              padding: EdgeInsets.fromLTRB(24, 16, 24, 0),
+              padding: EdgeInsetsDirectional.fromSTEB(24, 16, 24, 0),
               child: LinearProgressIndicator(),
             ),
           if (_error != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+              padding: const EdgeInsetsDirectional.fromSTEB(24, 16, 24, 0),
               child: Text(
                 _error!,
                 textAlign: TextAlign.center,
@@ -357,7 +357,7 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
               ),
             ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 24, 16, 8),
             child: Row(
               children: [
                 Expanded(
@@ -396,7 +396,7 @@ class _ProfilePictureScreenState extends ConsumerState<ProfilePictureScreen> {
             ),
           if (_networks.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 0),
               child: Text(
                 l10n.profilePictureNoNetworks,
                 style: context.text.bodyMedium?.copyWith(

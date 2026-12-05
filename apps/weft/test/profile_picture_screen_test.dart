@@ -105,10 +105,7 @@ void main() {
     expect(find.text(l10n.profilePictureUnsupportedBridge), findsOneWidget);
     expect(find.text(l10n.profilePictureUnsupportedNoApi), findsOneWidget);
     final whatsapp = tester.widget<ListTile>(
-      find.ancestor(
-        of: find.text('WhatsApp'),
-        matching: find.byType(ListTile),
-      ),
+      find.ancestor(of: find.text('WhatsApp'), matching: find.byType(ListTile)),
     );
     expect(whatsapp.enabled, isFalse);
   });
