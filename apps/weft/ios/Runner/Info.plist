@@ -100,6 +100,11 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<!-- Export compliance, answered once for every build: App Store Connect
+	     records docs/RELEASING.md's answer (standard algorithms, not in
+	     France) as usesNonExemptEncryption = false, with no declaration. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<!-- An `event_id_only` push carries no text, so the app has to be given the
