@@ -13,7 +13,7 @@ from unittest import mock
 
 import promote
 from promote import (
-    Candidate, Decision, appstore_choice, appstore_plan, decide, play_candidate_release, play_current,
+    Candidate, Decision, appstore_choice, auto_gate, appstore_plan, decide, play_candidate_release, play_current,
     play_plan, play_track_releases, promotion_slot,
 )
 
@@ -118,6 +118,33 @@ class DecideTest(unittest.TestCase):
         candidate = tested()
         candidate.sha = None
         self.assertTrue(decide(candidate, 400, NOW, 26).failed)
+
+
+class AutoGateTest(unittest.TestCase):
+    def test_a_build_without_auto_goes_out(self):
+        candidate = tested()
+        self.assertTrue(auto_gate(decide(candidate, 400, NOW, 26), candidate, False).promote)
+
+    def test_auto_waits_for_the_opt_in_quietly(self):
+        candidate = tested()
+        candidate.android_auto = True
+        decision = auto_gate(decide(candidate, 400, NOW, 26), candidate, False)
+        self.assertFalse(decision.promote)
+        self.assertFalse(decision.failed)
+        self.assertIn('PLAY_AUTO_OPTIN_DONE', decision.reason)
+
+    def test_auto_goes_out_once_opted_in(self):
+        candidate = tested()
+        candidate.android_auto = True
+        self.assertTrue(auto_gate(decide(candidate, 400, NOW, 26), candidate, True).promote)
+
+    def test_a_refusal_keeps_its_reason(self):
+        candidate = tested()
+        candidate.android_auto = True
+        candidate.ci_green = False
+        decision = auto_gate(decide(candidate, 400, NOW, 26), candidate, False)
+        self.assertTrue(decision.failed)
+        self.assertIn('CI', decision.reason)
 
 
 class PlayTest(unittest.TestCase):
@@ -279,7 +306,7 @@ class PlayNightTest(unittest.TestCase):
     """play() end to end against a mocked Play: one edit for both tracks,
     committed once, or not at all while Play still reviews earlier changes."""
 
-    def night(self, refuse_commit=False):
+    def night(self, refuse_commit=False, auto=False, env=None):
         tracks = {
             'internal': {'releases': [{'name': '1.0.17', 'versionCodes': ['420'],
                                        'status': 'completed', 'releaseNotes': []}]},
@@ -312,6 +339,8 @@ class PlayNightTest(unittest.TestCase):
                 mock.patch.object(promote, 'play_token', lambda: 'token'), \
                 mock.patch.object(promote, 'check_commit', check), \
                 mock.patch.object(promote, 'release_notes', lambda *a: []), \
+                mock.patch.object(promote, 'declares_android_auto', lambda sha: auto), \
+                mock.patch.dict(os.environ, env or {'PLAY_AUTO_OPTIN_DONE': ''}), \
                 mock.patch('builtins.print'):
             decision = promote.play(True, False, NOW, 26, 0.2, ['beta', 'production'])
         return decision, calls
@@ -324,6 +353,15 @@ class PlayNightTest(unittest.TestCase):
         self.assertEqual([c[1] for c in calls if c[0] == 'PUT'], ['beta', 'production'])
         self.assertEqual(len([c for c in calls if ':commit' in c[1]]), 1)
         self.assertNotIn('DELETE', [c[0] for c in calls])
+
+    def test_an_auto_build_waits_but_last_nights_rollout_completes(self):
+        decision, calls = self.night(auto=True)
+        self.assertTrue(decision.promote)
+        self.assertEqual([c[1] for c in calls if c[0] == 'PUT'], ['production'])
+
+    def test_an_auto_build_goes_out_once_opted_in(self):
+        _, calls = self.night(auto=True, env={'PLAY_AUTO_OPTIN_DONE': 'true'})
+        self.assertEqual([c[1] for c in calls if c[0] == 'PUT'], ['beta', 'production'])
 
     def test_changes_in_review_hold_back_the_whole_night(self):
         decision, calls = self.night(refuse_commit=True)

@@ -52,6 +52,13 @@ new one reaches them, and the completed release stays everyone else's. A
 halted rollout stops production until someone resumes or replaces it in the
 Console. `--play-tracks` (PLAY_PROMOTION_TRACKS in the workflow, comma
 separated) picks the tracks; `beta` alone takes production out.
+A Play build whose manifest declares Android Auto
+(`com.google.android.gms.car.application`) goes to neither track until
+PLAY_AUTO_OPTIN_DONE is `true`: Google rejects such a release unless the
+Android Auto form factor is opted in under Advanced settings, which the
+Console offers only once a bundle declaring it is in the app library. The
+internal track, where the deploy puts it, is not reviewed for Auto, and the
+App Store is unaffected (docs/RELEASING.md).
 `--audit` adds the list of what each store still wants before the first
 public release, as far as the APIs can tell.
 
@@ -150,6 +157,7 @@ class Candidate:
     sha: str | None = None
     ci_green: bool = False
     deployed: bool = False
+    android_auto: bool = False
 
 
 @dataclass
@@ -186,6 +194,17 @@ def decide(candidate, store_build, now, max_age_hours):
         return Decision(False, f'no successful deploy run on {candidate.sha[:10]}, '
                                f'the commit of {label}', failed=True)
     return Decision(True, f'{label} goes out')
+
+
+def auto_gate(decision, candidate, opted_in):
+    """Holds back a Play promotion of a build that declares Android Auto
+    until the Auto form factor is opted in (`opted_in`, PLAY_AUTO_OPTIN_DONE):
+    without it Google rejects the release. A quiet night, not a failure."""
+    if not decision.promote or not candidate.android_auto or opted_in:
+        return decision
+    return Decision(False, f'{candidate.version} ({candidate.build}) declares Android Auto '
+                           'and PLAY_AUTO_OPTIN_DONE is not true: not promoted until the '
+                           'Auto form factor is opted in (docs/RELEASING.md)')
 
 
 def play_current(track):
@@ -451,6 +470,18 @@ def pubspec_version(sha):
     return match.group(1) if match else None
 
 
+AUTO_MANIFEST = 'apps/weft/android/app/src/main/AndroidManifest.xml'
+AUTO_DECLARATION = 'com.google.android.gms.car.application'
+
+
+def declares_android_auto(sha):
+    """Whether the app's manifest on `sha` declares Android Auto."""
+    try:
+        return AUTO_DECLARATION in git('show', f'{sha}:{AUTO_MANIFEST}')
+    except subprocess.CalledProcessError:
+        return False
+
+
 def check_commit(candidate, store):
     """Fills in the commit and its CI and deploy results."""
     candidate.sha = sha_for_build(candidate.build)
@@ -543,10 +574,12 @@ def play(apply, audit, now, max_age_hours, rollout, tracks):
             candidate = Candidate(release.get('name') or '?', code)
             log('play', f'internal track: {release.get("name")} ({code})')
             check_commit(candidate, 'play')
+            candidate.android_auto = bool(candidate.sha) and declares_android_auto(candidate.sha)
             log('play', f'commit {candidate.sha or "?"}, CI '
                         f'{"green" if candidate.ci_green else "not green"}, deploy '
                         f'{"succeeded" if candidate.deployed else "not found"}, landed '
-                        f'{candidate.landed.isoformat() if candidate.landed else "?"}')
+                        f'{candidate.landed.isoformat() if candidate.landed else "?"}'
+                        f'{", declares Android Auto" if candidate.android_auto else ""}')
             if not release.get('releaseNotes') and candidate.sha:
                 release['releaseNotes'] = release_notes(candidate.sha, candidate.version,
                                                         '--play-dir')
@@ -625,10 +658,12 @@ def play_track(token, base, track, release, candidate, now, max_age_hours, rollo
         f'{play_label(r)} {r.get("status")}'
         f'{" " + percent(r["userFraction"]) if "userFraction" in r else ""}'
         for r in (target or {}).get('releases', [])) or 'nothing'))
-    decision, releases = play_plan(
-        track, target, release,
-        decide(candidate, play_current(target), now, max_age_hours),
-        rollout, staged_since(target), now)
+    decision = decide(candidate, play_current(target), now, max_age_hours)
+    if candidate is not None:
+        decision = auto_gate(decision, candidate,
+                             os.environ.get('PLAY_AUTO_OPTIN_DONE') == 'true')
+    decision, releases = play_plan(track, target, release, decision, rollout,
+                                   staged_since(target), now)
     log('play', decision.reason)
     if releases is None:
         return decision
