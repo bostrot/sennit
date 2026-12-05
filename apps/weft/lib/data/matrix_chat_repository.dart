@@ -21,6 +21,7 @@ import 'room_joiner.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'own_reactions.dart';
+import 'peer_presence.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
@@ -1125,8 +1126,7 @@ class MatrixChatRepository
   ({bool online, DateTime? lastActiveAt})? presenceFor(String chatId) {
     final chat = _chatById[chatId];
     if (chat == null || chat.isGroup) return null;
-    bool online = false;
-    DateTime? lastActive;
+    final readings = <PresenceReading>[];
     for (final source in chat.sources) {
       final room = _client.getRoomById(source.roomId);
       if (room == null) continue;
@@ -1136,18 +1136,44 @@ class MatrixChatRepository
       // the replacement API is a server round trip per call.
       // ignore: deprecated_member_use
       final cached = _client.presences[peerId];
-      if (cached == null) continue;
-      if (cached.presence == sdk.PresenceType.online ||
-          cached.currentlyActive == true) {
-        online = true;
+      if (cached == null) {
+        _restorePresence(peerId);
+        continue;
       }
-      final at = cached.lastActiveTimestamp;
-      if (at != null && (lastActive == null || at.isAfter(lastActive))) {
-        lastActive = at;
-      }
+      readings.add((
+        userId: peerId,
+        online: cached.presence == sdk.PresenceType.online,
+        currentlyActive: cached.currentlyActive == true,
+        lastActiveAt: cached.lastActiveTimestamp,
+      ));
     }
-    if (!online && lastActive == null) return null;
-    return (online: online, lastActiveAt: lastActive);
+    return mergePresence(readings);
+  }
+
+  /// Users whose stored presence has been asked for since the app started.
+  final Set<String> _presenceRestored = {};
+
+  /// Puts back what the last run knew about [userId]'s presence.
+  ///
+  /// The SDK empties its presence cache on every start and a sync only sends
+  /// presence that has *changed* since the last one — so anyone whose status
+  /// was the same as when the app closed stayed blank until they next changed
+  /// it. Its database has kept every presence it was sent; this reads it back
+  /// once, from disk only, and redraws.
+  void _restorePresence(String userId) {
+    if (networkFromUserId(userId) != ChatNetwork.matrix) return;
+    if (!_presenceRestored.add(userId)) return;
+    unawaited(
+      _client
+          .fetchCurrentPresence(userId, fetchOnlyFromCached: true)
+          .then((presence) {
+            if (presence.lastActiveTimestamp != null ||
+                presence.presence != sdk.PresenceType.offline) {
+              _scheduleRebuild();
+            }
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   @override

@@ -497,6 +497,7 @@
   "chatTypingNames": "{count, plural, other{{names} 正在输入…}}",
   "chatMergedNetworks": "已合并 · {networks}",
   "chatSubtitleOnline": "{subtitle} · 在线",
+  "chatSubtitleLastSeen": "{subtitle} · 最后在线 {time}",
   "chatCallNoHandler": "此设备上没有应用可以发起该通话。",
   "chatManageMerge": "管理合并",
   "chatMergeWith": "合并到…",
