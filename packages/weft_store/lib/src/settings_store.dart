@@ -392,6 +392,10 @@ abstract final class WeftSettings {
   /// `senders`. Long-press a ring to add someone.
   static const String statusHiddenSenders = 'status.hidden_senders';
 
+  /// Story event ids the user has watched, as a JSON map of id to the epoch
+  /// milliseconds it was first seen. Local only: never sent as a receipt.
+  static const String storySeen = 'status.seen';
+
   /// The user's Home Assistant base URL, e.g. `http://homeassistant.local:8123`.
   static const String homeAssistantUrl = 'integrations.ha_url';
 

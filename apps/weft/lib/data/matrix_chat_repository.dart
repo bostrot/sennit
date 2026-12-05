@@ -16,6 +16,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../services/attachments/video_poster.dart';
 import 'auto_reply_transport.dart';
+import 'story_reply_transport.dart';
 import 'room_joiner.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
@@ -58,6 +59,7 @@ class MatrixChatRepository
     implements
         ChatRepository,
         AutoReplyTransport,
+        StoryReplyTransport,
         SendQueueSource,
         RoomJoiner,
         PersonBlocker {
@@ -1364,6 +1366,56 @@ class MatrixChatRepository
       await _trackSend(
         target.room.id,
         (txid) => target.room.sendTextEvent(piece, txid: txid),
+      );
+    }
+  }
+
+  @override
+  Future<void> sendStoryReply(
+    String chatId,
+    String body, {
+    required WeftMessage story,
+  }) async {
+    final source = _sendSource(chatId, via: story.network);
+    if (source.network != story.network || !storyReplyQuotes(story.network)) {
+      await send(chatId, body, via: story.network);
+      return;
+    }
+    // A reply to an event in the broadcast room, sent into the DM. bridgev2
+    // finds the target by event id alone and mautrix-whatsapp sends it as a
+    // WhatsApp quote. `com.beeper.quote` hands the bridge the quoted text, which
+    // it would otherwise try to fetch from the DM, where the story is not.
+    final quote = replyPreviewText(story);
+    final room = _roomFor(source);
+    final pieces = _piecesFor(source.network, body);
+    await _trackSend(
+      room.id,
+      (txid) => room.sendEvent({
+        'msgtype': sdk.MessageTypes.Text,
+        'body': pieces.first,
+        'm.relates_to': {
+          'm.in_reply_to': {
+            'event_id': story.eventId,
+            'com.beeper.cross_room_id': story.roomId,
+            'com.beeper.quote': {
+              'msgtype': sdk.MessageTypes.Text,
+              'body': quote,
+            },
+          },
+        },
+        kStoryReplyKey: {
+          'room_id': story.roomId,
+          'sender_id': story.senderId,
+          'sender_name': story.senderName,
+          'kind': story.kind.name,
+          'body': quote,
+        },
+      }, txid: txid),
+    );
+    for (final piece in pieces.skip(1)) {
+      await _trackSend(
+        room.id,
+        (txid) => room.sendTextEvent(piece, txid: txid),
       );
     }
   }

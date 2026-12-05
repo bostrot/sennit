@@ -497,6 +497,7 @@ WeftMessage? mapEvent(
         : (event.text.isNotEmpty ? event.text : _fallbackBody(content)),
     formattedBody: event.redacted ? null : formattedBodyOf(content),
     replyToEventId: replyTargetEventId(content),
+    replyPreview: storyReplyPreview(content, network: network),
     threadRootId: threadRootEventId(content),
     threadName: threadNameFromContent(content),
     redacted: event.redacted,
@@ -1158,6 +1159,40 @@ const String kCalendarResponseType = 'com.bostrot.weft.calendar.response';
 /// anywhere to put one — and it is why the loop guard that actually holds is
 /// the hard cap per conversation, which needs no cooperation from the far side.
 const String kAutoReplyKey = 'com.bostrot.weft.auto_reply';
+
+/// The key a reply to a story carries, so its quote can be drawn.
+///
+/// The story lives in the bridge's broadcast room, not in the conversation the
+/// reply was sent to, so `m.in_reply_to` names an event that room has never
+/// seen. Sennit writes who posted the story and what it said beside it.
+const String kStoryReplyKey = 'com.bostrot.sennit.story_reply';
+
+/// The quote of a story reply, read from what the reply itself carries.
+///
+/// Null for every other message, which leaves it to the usual lookup. The
+/// preview is resolved, not a stub: the story is in another room and no
+/// pagination here would ever reach it.
+ReplyPreview? storyReplyPreview(
+  Map<String, Object?> content, {
+  required ChatNetwork network,
+}) {
+  final story = content[kStoryReplyKey];
+  final targetId = replyTargetEventId(content);
+  if (story is! Map || targetId == null) return null;
+  String? text(String key) =>
+      story[key] is String ? story[key] as String : null;
+  final roomId = text('room_id');
+  if (roomId == null) return null;
+  return ReplyPreview(
+    eventId: targetId,
+    roomId: roomId,
+    senderId: text('sender_id'),
+    senderName: text('sender_name'),
+    kind: MessageKind.values.asNameMap()[text('kind')] ?? MessageKind.text,
+    network: network,
+    body: text('body') ?? '',
+  );
+}
 
 /// The human-readable line [sendCalendarInvite] writes into the body — and
 /// the only part of an invitation that survives a trip through a bridge.
