@@ -45,6 +45,13 @@ Remove both once the last such pusher is gone.
 | `com.bostrot.weft.ios` | APNs production, topic `com.bostrot.weft` | TestFlight and App Store |
 | `com.bostrot.weft.ios.dev` | APNs sandbox | Xcode runs (development profile) |
 
+Calls need no app id of their own. A homeserver cannot single out an
+`m.call.invite` in an encrypted room, so the gateway sends a call the same
+alert push as a message; the iOS notification service extension decrypts it
+and starts CallKit itself (`docs/architecture/calling.md`, *Ringing a closed
+iPhone*). Do not add a `push_type: voip` app: a VoIP pusher would be sent
+every message, and iOS punishes VoIP pushes that do not report a call.
+
 ## Files
 
 The configuration is in `tooling/push-gateway/` and is not secret:
