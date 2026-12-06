@@ -20,6 +20,15 @@ class ListingsTest(unittest.TestCase):
             self.assertNotIn(listings.PLAY_ONLY, fields['description'], language)
             self.assertIn('Android', fields['description'], language)
 
+    def test_app_store_copy_links_the_terms(self):
+        # Guideline 3.1.2(c): with a subscription, every localization's
+        # description links the Terms of Use (EULA) and the privacy policy.
+        for language, fields in listings.load().items():
+            for url in ('https://www.apple.com/legal/internet-services/itunes/dev/stdeula/',
+                        'https://erictrenkel.com/apps/sennit/terms.html',
+                        listings.PRIVACY_URL):
+                self.assertIn(url, fields['appstore_description'], language)
+
     def test_every_language_has_screenshots(self):
         for language in listings.LOCALES:
             for pattern in {**listings.PLAY_IMAGES, **listings.ASC_IMAGES}.values():
