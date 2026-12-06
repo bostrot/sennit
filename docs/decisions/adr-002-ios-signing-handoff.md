@@ -707,3 +707,42 @@ the extension's entitlements and nobody else's. No portal step: every App Store
 profile already allows `<team>.*`. Runner lists its own
 `$(AppIdentifierPrefix)com.bostrot.weft` first, so the keychain items the app
 already had stay in the group they were written to.
+
+## Calls from the notification service extension (2026-12-06)
+
+This supersedes the plan in [Phase 07](#phase-07--voip-push-and-why-it-is-a-second-certificate)
+(left as written, per the rule at the top). That plan cannot work with
+encryption: a homeserver pushes by push rules, which are per account and not
+per pusher, and in an encrypted room it cannot tell an `m.call.invite` from a
+message. A second, VoIP pusher would therefore get a VoIP push for every
+message, and iOS terminates an app — and eventually stops its VoIP pushes — for
+each VoIP push that does not report a call. No certificate fixes that, and no
+gateway change is needed or made.
+
+Instead the extension, which already fetches and decrypts every pushed event,
+recognises a live invite (`NotificationService/Core/CallPush.swift`) and hands
+it to the app with `CXProvider.reportNewIncomingVoIPPushPayload`. iOS then
+wakes the app through PushKit as if a VoIP push had come, and CallKit rings.
+That API needs one managed entitlement on the extension:
+
+| App ID | Entitlement | How |
+|---|---|---|
+| `com.bostrot.weft.NotificationService` | `com.apple.developer.usernotifications.filtering` | Requested from Apple by the account holder: [developer.apple.com/contact/request/notification-service](https://developer.apple.com/contact/request/notification-service) |
+
+Not set as of 2026-12-06 (the App Store Connect API lists `APP_GROUPS`,
+`IN_APP_PURCHASE` and `USERNOTIFICATIONS_COMMUNICATION` on that App ID). Until
+Apple grants it the hand-over fails and the extension shows the call as an
+ordinary notification, "Incoming call" or "Incoming video call" under the
+caller's name, with sound; tapping it opens the call in the app. Once granted:
+
+1. Enable it on the App ID (it appears under *Additional Capabilities*).
+2. Add it to `ios/NotificationService/NotificationService.entitlements`:
+   `<key>com.apple.developer.usernotifications.filtering</key><true/>`.
+3. Regenerate the profiles with `ios_signing.yml`, `action: profiles`.
+
+Not before step 1: an entitlement the profile does not carry fails the build.
+With it, a call rings through CallKit with Sennit closed and the empty
+notification the extension delivers afterwards is not shown.
+
+The VoIP Services certificate and the `com.bostrot.weft.voip` pusher in the
+Phase 07 checklist are no longer needed.

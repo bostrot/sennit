@@ -21,3 +21,5 @@
 "NSMicrophoneUsageDescription" = "O Sennit precisa do microfone para você poder falar em uma chamada de voz ou de vídeo.";
 "NSSiriUsageDescription" = "A Siri pode ler suas novas mensagens em voz alta e enviar as respostas que você ditar, no celular e no CarPlay. Com as prévias de mensagens desativadas, a Siri só diz quem escreveu.";
 "SennitPushNewMessage" = "Nova mensagem";
+"SennitPushIncomingCall" = "Chamada recebida";
+"SennitPushIncomingVideoCall" = "Videochamada recebida";
