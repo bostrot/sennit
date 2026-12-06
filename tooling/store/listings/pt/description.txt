@@ -34,3 +34,7 @@ Conversar é grátis. O Sennit Pro é uma compra única no app, sem assinatura, 
 O Sennit AI é uma assinatura opcional, mensal ou anual, para quem não tem um modelo próprio. Os pedidos são processados em servidores na UE; seus pedidos e as respostas da IA não são guardados nem registrados, e só o uso é contado para o seu limite mensal. Enquanto estiver ativa, tudo do Sennit Pro está incluído.
 
 O Sennit não tem vínculo com as redes acessíveis por pontes. Uma ponte automatiza as suas próprias contas; se os termos de cada rede permitem isso é algo entre você e essa rede.
+
+Termos de uso (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Termos do Sennit AI: https://erictrenkel.com/apps/sennit/terms.html
+Política de privacidade: https://erictrenkel.com/apps/sennit/privacy.html
