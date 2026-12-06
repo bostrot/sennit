@@ -7304,6 +7304,39 @@
       }
     }
   },
+  "callPeerSharingScreen": "{peer} is sharing their screen",
+  "@callPeerSharingScreen": {
+    "description": "Shown under the call status while the other side shares their screen.",
+    "placeholders": {
+      "peer": {
+        "type": "String",
+        "description": "The other person's name. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
+  "callPeerMuted": "{peer} muted their microphone",
+  "@callPeerMuted": {
+    "description": "Shown under the call status while the other side has muted their microphone.",
+    "placeholders": {
+      "peer": {
+        "type": "String",
+        "description": "The other person's name. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
+  "callPeerCameraOff": "{peer} turned their camera off",
+  "@callPeerCameraOff": {
+    "description": "Shown under the call status while the other side has turned their camera off in a video call.",
+    "placeholders": {
+      "peer": {
+        "type": "String",
+        "description": "The other person's name. Never translated.",
+        "example": "Anna"
+      }
+    }
+  },
   "callYourCameraOnToo": "Your camera is on as well.",
   "@callYourCameraOnToo": {
     "description": "One line under 'turned on video', shown only when this side's camera went on with it. Keep under ~34 chars."
