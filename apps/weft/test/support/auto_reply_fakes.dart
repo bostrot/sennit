@@ -71,6 +71,7 @@ class FakeComposer {
 
   /// The person's note each call was given, in call order.
   final List<AiMemory?> memories = [];
+  final List<String?> promptTemplates = [];
 
   Future<AutoReplyDraft> call({
     required String baseUrl,
@@ -83,7 +84,9 @@ class FakeComposer {
     String? calendar,
     AiMemory? memory,
     LlmBudget? budget,
+    String? promptTemplate,
   }) async {
+    promptTemplates.add(promptTemplate);
     calls.add((instruction: instruction, transcript: transcript));
     calendars.add(calendar);
     memories.add(memory);

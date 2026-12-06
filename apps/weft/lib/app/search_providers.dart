@@ -13,6 +13,7 @@ import '../services/billing/entitlements.dart';
 import '../services/models/model_catalog.dart';
 import '../services/search/local_embedding_provider.dart';
 import '../services/transcription/local_whisper.dart';
+import 'ai_features.dart';
 import 'ai_sources.dart';
 import 'billing_providers.dart';
 import 'l10n_labels.dart';
@@ -26,6 +27,9 @@ final embeddingProviderProvider = Provider<EmbeddingProvider?>((ref) {
   ref.watch(settingsRevisionProvider);
   // Without it, search is keyword-only — which is the free tier.
   if (!proUnlocked(ref, ProFeature.semanticSearch)) return null;
+  if (ref.watch(aiFeatureSwitchedOffProvider(AiFeatureSwitch.smartSearch))) {
+    return null;
+  }
   final stores = ref.watch(storesProvider);
   final settings = stores.settings;
 
@@ -133,6 +137,9 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
 ) async {
   ref.watch(settingsRevisionProvider);
   if (!proUnlocked(ref, ProFeature.transcription)) return null;
+  if (ref.watch(aiFeatureSwitchedOffProvider(AiFeatureSwitch.transcription))) {
+    return null;
+  }
   final stores = ref.watch(storesProvider);
   final settings = stores.settings;
 
