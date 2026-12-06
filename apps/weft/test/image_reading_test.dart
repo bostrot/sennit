@@ -31,23 +31,20 @@ const _server = 'http://nas.local:4000/v1';
 
 final _picture = Uint8List.fromList(List.filled(64, 7));
 
-WeftMessage _photo({
-  String id = r'$poster',
-  DateTime? at,
-  String body = '',
-}) => WeftMessage(
-  eventId: id,
-  roomId: '!r:x',
-  network: ChatNetwork.matrix,
-  senderId: '@lea:x',
-  senderName: 'Lea',
-  timestamp: at ?? DateTime.now().subtract(const Duration(hours: 2)),
-  kind: MessageKind.image,
-  isOwn: false,
-  body: body,
-  attachmentName: 'IMG_2041.jpg',
-  encrypted: true,
-);
+WeftMessage _photo({String id = r'$poster', DateTime? at, String body = ''}) =>
+    WeftMessage(
+      eventId: id,
+      roomId: '!r:x',
+      network: ChatNetwork.matrix,
+      senderId: '@lea:x',
+      senderName: 'Lea',
+      timestamp: at ?? DateTime.now().subtract(const Duration(hours: 2)),
+      kind: MessageKind.image,
+      isOwn: false,
+      body: body,
+      attachmentName: 'IMG_2041.jpg',
+      encrypted: true,
+    );
 
 String _ymd(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-'
