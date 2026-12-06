@@ -34,3 +34,7 @@ Messaging is free. Sennit Pro is a single in-app purchase, not a subscription, a
 Sennit AI is an optional monthly or yearly subscription for people who don't run a model of their own. Requests are processed on servers in the EU; your prompts and the AI's replies are not stored or logged, and only usage counts are kept for your monthly limit. While it is active, everything in Sennit Pro is included.
 
 Sennit is not affiliated with the networks reachable through bridges. Bridging automates your own accounts; whether a network's terms allow that is between you and the network.
+
+Terms of Use (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Sennit AI terms: https://erictrenkel.com/apps/sennit/terms.html
+Privacy policy: https://erictrenkel.com/apps/sennit/privacy.html
