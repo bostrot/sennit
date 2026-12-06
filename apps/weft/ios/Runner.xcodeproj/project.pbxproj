@@ -71,6 +71,7 @@
 		5F80000000000000000000B2 /* Megolm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A2 /* Megolm.swift */; };
 		5F80000000000000000000B3 /* NotificationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A3 /* NotificationShare.swift */; };
 		5F80000000000000000000B4 /* PushPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A4 /* PushPresentation.swift */; };
+		5F80000000000000000000B9 /* CallPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A9 /* CallPush.swift */; };
 		5F80000000000000000000B5 /* PushResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A5 /* PushResolver.swift */; };
 		5F80000000000000000000B6 /* NotificationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A3 /* NotificationShare.swift */; };
 		5F80000000000000000000B7 /* NotificationShareChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A7 /* NotificationShareChannel.swift */; };
@@ -287,6 +288,7 @@
 		5F80000000000000000000A2 /* Megolm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Megolm.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A3 /* NotificationShare.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShare.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A4 /* PushPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushPresentation.swift; sourceTree = "<group>"; };
+		5F80000000000000000000A9 /* CallPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPush.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A5 /* PushResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushResolver.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A6 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		5F80000000000000000000A7 /* NotificationShareChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShareChannel.swift; sourceTree = "<group>"; };
@@ -394,6 +396,7 @@
 				5F80000000000000000000A2 /* Megolm.swift */,
 				5F80000000000000000000A3 /* NotificationShare.swift */,
 				5F80000000000000000000A4 /* PushPresentation.swift */,
+				5F80000000000000000000A9 /* CallPush.swift */,
 				5F80000000000000000000A5 /* PushResolver.swift */,
 			);
 			path = Core;
@@ -1122,6 +1125,7 @@
 				5F80000000000000000000B2 /* Megolm.swift in Sources */,
 				5F80000000000000000000B3 /* NotificationShare.swift in Sources */,
 				5F80000000000000000000B4 /* PushPresentation.swift in Sources */,
+				5F80000000000000000000B9 /* CallPush.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

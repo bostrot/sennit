@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'ai_prompts.dart';
 import 'auto_reply_writer.dart' show AutoReplyDraft, AutoReplyOutcome;
 import 'llm_budget.dart';
 import 'llm_request.dart';
@@ -51,6 +52,7 @@ ReplyPrompt replyDraftRequest({
   String? groupName,
   String memory = '',
   int? maxChars,
+  String? template,
 }) {
   final who = groupName != null
       ? 'the group chat "$groupName"'
@@ -78,19 +80,12 @@ ReplyPrompt replyDraftRequest({
       : 'Keep the language of the draft.';
 
   return replyPrompt(
-    system:
-        'You write chat messages that the user will check, edit and send '
-        'from their own phone, in their name. This is the user\'s chat with '
-        '$who: their messages are the user turns, the user\'s own are your '
-        'turns. Write as the user, never as an assistant: short and natural, '
-        'like a text to this person, in the user\'s own way of writing to '
-        'them when it is described below. Never invent facts, plans, times '
-        'or promises the conversation does not support. Output only the '
-        'message itself — no quotation marks, no preamble, no explanation, '
-        'no options, no placeholders like [name].\n\n'
-        'Task: $task'
-        '$memory\n\n'
-        '$languageRule',
+    system: renderAiPrompt(template ?? AiPrompt.replyDraft.defaultTemplate, {
+      'who': who,
+      'task': task,
+      'memory': memory,
+      'language': languageRule,
+    }),
     transcript: transcript,
     group: groupName != null,
     maxChars: maxChars,
@@ -143,6 +138,7 @@ Future<AutoReplyDraft> composeReplyDraft({
   Duration? timeout,
   Future<void>? cancel,
   void Function(String partial)? onPartial,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty) {
@@ -168,6 +164,7 @@ Future<AutoReplyDraft> composeReplyDraft({
       feature: AiFeature.quickMessage,
     ),
     maxChars: room.transcriptChars,
+    template: promptTemplate,
   );
   final owned = client == null;
   final httpClient = client ?? llmHttpClient();

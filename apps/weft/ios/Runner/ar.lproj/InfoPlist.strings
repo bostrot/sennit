@@ -21,3 +21,5 @@
 "NSMicrophoneUsageDescription" = "يحتاج Sennit إلى الميكروفون لتتحدث في مكالمة صوتية أو مكالمة فيديو.";
 "NSSiriUsageDescription" = "يمكن لـ Siri أن يقرأ لك رسائلك الجديدة ويرسل ردودك المملاة، على iPhone وفي CarPlay. إن كانت معاينات الرسائل متوقفة، يقول Siri فقط من كتب.";
 "SennitPushNewMessage" = "رسالة جديدة";
+"SennitPushIncomingCall" = "مكالمة واردة";
+"SennitPushIncomingVideoCall" = "مكالمة فيديو واردة";

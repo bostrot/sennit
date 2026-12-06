@@ -737,6 +737,34 @@ final _hanTime = RegExp(
   unicode: true,
 );
 
+/// An hour with nothing but a little word in front of it: "tomorrow at 3",
+/// "Morgen um 10", "vendredi à 8". Read as a time only beside a day — alone,
+/// "at 3" is as often a score or a page — and never before a unit: "um 10
+/// Minuten", "at 5 people", "à 3 euros".
+final _bareHour = RegExp(
+  r"(?<![\p{L}\p{N}])(?:at|around|um|gegen|à|vers)\s+(\d{1,2})"
+  r"(?:\s*o['’]?clock)?"
+  r"(?![\p{L}\p{N}:/%€$£]|[.,]\d)"
+  r'(?!\s*(?:min|mins|minutes?|minuten|std|stunden?|hours?|heures?|days?|'
+  r'tagen?|jours?|wochen|weeks?|leute|people|personen|personnes|euros?|eur|'
+  r'dollars?|km|kg|prozent|percent|mal|times|fois|uhr)(?![\p{L}]))',
+  unicode: true,
+);
+
+/// A part of the day that puts a bare hour in the evening or the morning:
+/// "friday evening at 7", "Freitagabend um 8", "demain matin à 9". German
+/// glues it onto the weekday, so those two match inside a word.
+final _eveningWords = RegExp(
+  r'(?:abend|nachmittag)|(?<!\p{L})(?:evening|tonight|afternoon|night|nachts?|'
+  r'soir|après-midi|tarde|noche|noite)(?!\p{L})',
+  unicode: true,
+);
+final _morningWords = RegExp(
+  r'(?:vormittag|tagmorgen|mittwochmorgen)|(?<!\p{L})(?:morning|morgens|früh|matin)'
+  r'(?!\p{L})',
+  unicode: true,
+);
+
 /// A part of the day written after an hour: "de la tarde", "da noite".
 final _periodAfter = RegExp(
   r'(?:de\s+la|da|du|del)\s+(tarde|noche|noite|soir|mañana|manhã|matin)',
@@ -778,7 +806,6 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
   DateTime daysAhead(int n) => DateTime(now.year, now.month, now.day + n);
 
   DateTime? date;
-  var explicitDate = false;
 
   // --- relative days -------------------------------------------------------
   for (final (pattern, ahead) in _relativeDays) {
@@ -870,7 +897,6 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
         int.parse(iso.group(2)!),
         int.parse(iso.group(1)!),
       );
-      explicitDate = date != null;
     }
   }
   if (date == null) {
@@ -884,7 +910,6 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
           month,
           zh.group(1) == null ? null : int.parse(zh.group(1)!),
         );
-        explicitDate = date != null;
       }
     }
   }
@@ -896,7 +921,6 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
         int.parse(de.group(2)!),
         de.group(3) == null ? null : int.parse(de.group(3)!),
       );
-      explicitDate = date != null;
     }
   }
   if (date == null && digits) {
@@ -909,7 +933,6 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
         int.parse(slash.group(dashed ? 5 : 2)!),
         year == null ? null : int.parse(year),
       );
-      explicitDate = date != null && year != null;
       slashWithoutYear = date != null && year == null;
     }
   }
@@ -930,7 +953,6 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
       found = month;
       date = day;
     }
-    explicitDate = date != null;
   }
 
   // --- time of day ---------------------------------------------------------
@@ -1006,6 +1028,23 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
       }
     }
   }
+  // "tomorrow at 3": a bare hour, believed only beside a day. Said without a
+  // part of the day, one to seven is the afternoon — nobody meets at 3 a.m.
+  // by writing "at 3".
+  if (hour == null && date != null && digits) {
+    final bare = _bareHour.firstMatch(lower);
+    if (bare != null) {
+      final h = int.parse(bare.group(1)!);
+      if (h <= 23) {
+        hour = h;
+        if (h < 12 && _eveningWords.hasMatch(lower)) {
+          hour = h + 12;
+        } else if (h >= 1 && h <= 7 && !_morningWords.hasMatch(lower)) {
+          hour = h + 12;
+        }
+      }
+    }
+  }
   // A part of the day written next to an hour: "a las 8 de la tarde",
   // "às 7 da noite", "8h du soir".
   if (hour != null && period == null) {
@@ -1030,10 +1069,10 @@ AgendaCandidate? detectAgendaEvent(String text, {required DateTime now}) {
   // an intent word like the weekdays do.
   if (slashWithoutYear && hour == null && !keyword) return null;
 
-  // A date alone is not an event: "born on 12.05.1990" and "since May" must
-  // not grow calendar chips. It takes a time, an intent word, or — decided a
-  // layer up — the semantic assist agreeing.
-  if (hour == null && !keyword && !explicitDate) return null;
+  // A date alone is not yet an event: "born on 12.05.1990" and "see you
+  // tomorrow" must not grow calendar chips on their own. Such a candidate
+  // comes back with neither a time nor an intent word, and only the semantic
+  // assist a layer up may admit it — see `AgendaService`.
 
   return AgendaCandidate(
     start: DateTime(date.year, date.month, date.day, hour ?? 9, minute),
@@ -1091,6 +1130,8 @@ final _whenPatterns = [
         '(?:\\s+(?:morning|afternoon|evening|night|früh|vormittag|'
         'nachmittag|abend|nacht|por la (?:mañana|tarde|noche)|'
         'à noite|de manhã|à tarde|matin|après-midi|soir))?',
+    // at 3, um 10, à 8 — the shape [_bareHour] reads
+    "(?:at|around|um|gegen|à|vers)\\s+\\d{1,2}(?:\\s*o['’]?clock)?(?![\\d:/])",
     // a las 9 (de la noche), às 7 (da tarde)
     '(?:a\\s+las?|às)\\s+\\d{1,2}(?:\\s+(?:de\\s+la|da|du)\\s+'
         '(?:tarde|noche|noite|soir|mañana|manhã|matin))?',

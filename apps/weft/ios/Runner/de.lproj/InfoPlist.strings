@@ -21,3 +21,5 @@
 "NSMicrophoneUsageDescription" = "Sennit braucht das Mikrofon, damit du in einem Sprach- oder Videoanruf sprechen kannst.";
 "NSSiriUsageDescription" = "Siri kann dir neue Nachrichten vorlesen und deine diktierten Antworten senden, auf dem iPhone und in CarPlay. Sind Nachrichtenvorschauen aus, liest Siri nur vor, wer geschrieben hat.";
 "SennitPushNewMessage" = "Neue Nachricht";
+"SennitPushIncomingCall" = "Eingehender Anruf";
+"SennitPushIncomingVideoCall" = "Eingehender Videoanruf";

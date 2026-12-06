@@ -53,6 +53,40 @@ void main() {
       expect(earlier!.start, DateTime(2026, 6, 18, 8, 0));
     });
 
+    // The way people write a time to each other: no "Uhr", no "pm", no
+    // colon. Never read before, so the chip never came for most of what the
+    // owner's chats actually say.
+    test('a bare hour beside a day', () {
+      expect(detect('tomorrow at 3')!.start, DateTime(2026, 6, 18, 15));
+      expect(detect('friday at 7?')!.start, DateTime(2026, 6, 19, 19));
+      expect(detect('Morgen um 10')!.start, DateTime(2026, 6, 18, 10));
+      expect(detect('Morgen um 10.')!.start, DateTime(2026, 6, 18, 10));
+      expect(detect('nächsten Montag um 9')!.start, DateTime(2026, 6, 22, 9));
+      expect(detect('Freitag gegen 15')!.start, DateTime(2026, 6, 19, 15));
+      expect(detect('rdv vendredi à 8')!.start, DateTime(2026, 6, 19, 8));
+      expect(detect('see you saturday at 2 o\'clock')!.start.hour, 14);
+      expect(detect('tomorrow at 3')!.hasTime, isTrue);
+    });
+
+    test('a part of the day decides a bare hour', () {
+      expect(detect('friday evening at 8')!.start.hour, 20);
+      expect(detect('Freitagabend um 8')!.start.hour, 20);
+      expect(detect('tomorrow morning at 7')!.start.hour, 7);
+      expect(detect('Donnerstagmorgen um 6')!.start.hour, 6);
+      expect(detect('übermorgen um 3')!.start.hour, 15);
+    });
+
+    test('a bare hour cuts out of the title', () {
+      expect(detect('Kino morgen um 8')!.title, 'Kino');
+    });
+
+    test('a day alone goes on, for the model to judge', () {
+      final hit = detect('see you tomorrow');
+      expect(hit, isNotNull);
+      expect(hit!.hasTime, isFalse);
+      expect(hit.keywordMatched, isFalse);
+    });
+
     test('same weekday names next week, not today', () {
       final hit = detect('besuch am mittwoch um 12:00');
       expect(hit!.start, DateTime(2026, 6, 24, 12, 0));
@@ -70,6 +104,23 @@ void main() {
 
     test('a time with no intent and no date', () {
       expect(detect('it was 15:00 degrees somehow'), isNull);
+    });
+
+    test('a bare hour with no day', () {
+      expect(detect('we lost at 3 in the end'), isNull);
+      expect(detect('kommst du um 10?'), isNull);
+    });
+
+    test('a number before a unit is not an hour', () {
+      for (final text in [
+        'tomorrow at 5 people max',
+        'morgen um 10 Minuten verschieben',
+        'demain à 3 euros',
+        'tomorrow at 3%',
+        'morgen um 10,50',
+      ]) {
+        expect(detect(text)?.hasTime, isNot(isTrue), reason: text);
+      }
     });
 
     test('a date with year, no time, no keyword is only a candidate', () {
