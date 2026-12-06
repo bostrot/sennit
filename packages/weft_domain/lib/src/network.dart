@@ -30,8 +30,9 @@ enum ChatNetwork {
   // glyphs exist to draw. Amber is the only free hue in the palette (green,
   // blue, purple, pink and teal are all taken by real brands) and it reads as
   // the caution the network deserves: SMS is the one leg of a merged chat that
-  // travels in plaintext.
-  sms('sms', 'SMS', 0xFFB0742A),
+  // travels in plaintext. A saturated orange rather than the earlier muted
+  // amber, which the glyph-ink contrast pass darkened into brown.
+  sms('sms', 'SMS', 0xFFEF6C00),
   email('email', 'Email', 0xFF8E8E93),
   unknown('unknown', 'Unknown', 0xFF7C8794);
 

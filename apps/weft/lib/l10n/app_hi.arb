@@ -162,6 +162,8 @@
   "inboxMenuMarkAllRead": "सभी को पढ़ा हुआ करें",
   "inboxMenuShowArchived": "आर्काइव दिखाएँ",
   "inboxMenuShowActive": "सक्रिय चैट दिखाएँ",
+  "inboxMenuItemPending": "{item}, {count} बाकी",
+  "inboxMenuMorePending": "और, नई चीज़ें हैं",
   "inboxFilterUnread": "अनपढ़े",
   "inboxFilterGroups": "ग्रुप",
   "inboxFilterPeople": "लोग",

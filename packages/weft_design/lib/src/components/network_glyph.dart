@@ -181,6 +181,9 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.line => SimpleIcons.line,
     ChatNetwork.matrix => SimpleIcons.matrix,
     ChatNetwork.mattermost => SimpleIcons.mattermost,
+    // SMS is no brand, so no brand glyph: the message bubble every phone's
+    // texting app is drawn as. The lettermark "Sm" read as a typo.
+    ChatNetwork.sms => Icons.sms_rounded,
     // A bridge Weft has no network for: generic, since the bridge could be
     // anything, and a bridge rather than a question mark, since it is one.
     ChatNetwork.unknown => Icons.hub_rounded,
@@ -191,7 +194,6 @@ class NetworkGlyph extends StatelessWidget {
     ChatNetwork.slack ||
     ChatNetwork.kleinanzeigen ||
     ChatNetwork.linkedin ||
-    ChatNetwork.sms ||
     ChatNetwork.email => null,
   };
 
