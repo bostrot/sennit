@@ -34,3 +34,7 @@ Sennit 是应用本身；你需要自备 Matrix 家庭服务器以及所用网�
 Sennit AI 是可选的按月或按年订阅，适合没有自己模型的用户。请求在欧盟服务器上处理；你的提问和 AI 的回复不会被存储或记录，只统计用量以计算每月额度。订阅有效期间，Sennit Pro 的全部功能都包含在内。
 
 Sennit 与通过桥接访问的网络没有任何关联。桥接是在自动操作你自己的账号；各网络的条款是否允许这样做，由你与该网络之间决定。
+
+使用条款（EULA）：https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Sennit AI 条款：https://erictrenkel.com/apps/sennit/terms.html
+隐私政策：https://erictrenkel.com/apps/sennit/privacy.html

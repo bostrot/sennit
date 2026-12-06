@@ -34,3 +34,7 @@ Chatear es gratis. Sennit Pro es una única compra dentro de la app, sin suscrip
 Sennit AI es una suscripción opcional, mensual o anual, para quien no tiene un modelo propio. Las peticiones se procesan en servidores de la UE; tus peticiones y las respuestas de la IA no se guardan ni se registran, y solo se cuenta el uso para tu límite mensual. Mientras esté activa, incluye todo lo de Sennit Pro.
 
 Sennit no está afiliado a las redes accesibles mediante puentes. Un puente automatiza tus propias cuentas; si las condiciones de cada red lo permiten es algo entre tú y esa red.
+
+Condiciones de uso (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Condiciones de Sennit AI: https://erictrenkel.com/apps/sennit/terms.html
+Política de privacidad: https://erictrenkel.com/apps/sennit/privacy.html
