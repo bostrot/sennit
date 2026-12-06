@@ -269,14 +269,43 @@ void main() {
       await tester.tap(find.text(en.personMemoryUseInAi));
       await tester.pumpAndSettle();
       expect(stores.settings.getBool(WeftSettings.personMemoryInAi), isTrue);
-      // Automatic learning is on as soon as the memory is.
+      // Automatic learning can be switched now, and is left to its default:
+      // off, with no model set up to learn with.
       expect(tile(en.personMemoryAutoTitle).onChanged, isNotNull);
-      expect(tile(en.personMemoryAutoTitle).value, isTrue);
+      expect(tile(en.personMemoryAutoTitle).value, isFalse);
+      expect(
+        stores.settings.getString(WeftSettings.personMemoryAutoLearn),
+        isNull,
+      );
       expect(tile(en.personMemoryEncryptedTitle).value, isFalse);
       expect(
         stores.settings.getBool(WeftSettings.personMemoryEncryptedChats),
         isFalse,
       );
+    });
+
+    testWidgets('memory and learning are on once an AI is set up', (
+      tester,
+    ) async {
+      final stores = WeftStores.inMemory();
+      stores.settings
+        ..setString(WeftSettings.aiSource, 'server')
+        ..setString(WeftSettings.llmBaseUrl, 'http://llm.local/v1')
+        ..setString(WeftSettings.llmModel, 'qwen');
+      await pumpWeft(
+        tester,
+        const PersonMemorySettingsScreen(),
+        size: size,
+        stores: stores,
+      );
+
+      SwitchListTile tile(String title) => tester.widget<SwitchListTile>(
+        find.widgetWithText(SwitchListTile, title),
+      );
+      expect(tile(en.personMemoryUseInAi).value, isTrue);
+      expect(tile(en.personMemoryAutoTitle).value, isTrue);
+      // Still sent nowhere it was not agreed to.
+      expect(tile(en.personMemoryEncryptedTitle).value, isFalse);
     });
 
     // The explainer once took half a phone screen. One or two lines in every

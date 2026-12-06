@@ -13983,9 +13983,9 @@
   "@aiFeaturesSubtitle": {
     "description": "Subtitle of the 'AI features' row. Keep under ~60 chars."
   },
-  "aiFeaturesIntro": "What the AI does for you. Where it runs is set on the AI screen.",
+  "aiFeaturesIntro": "Everything here is on once an AI is connected; switch off what you don’t want. Where it runs is set on the AI screen.",
   "@aiFeaturesIntro": {
-    "description": "Intro at the top of the AI features screen."
+    "description": "Intro at the top of the AI features screen: every feature is on once an AI is connected, and can be switched off."
   },
   "aiPrivacyTitle": "Privacy",
   "@aiPrivacyTitle": {
@@ -14190,5 +14190,239 @@
   "profilePictureNoNetworks": "No messengers connected yet. The picture goes on your Matrix account.",
   "@profilePictureNoNetworks": {
     "description": "Shown when no messenger is connected, so only the Matrix account gets the picture."
+  },
+  "aiFeaturesCount": "{count} of {total} on",
+  "@aiFeaturesCount": {
+    "description": "Subtitle of the 'AI features' row on the AI screen: how many AI features are on, out of all of them. Keep under ~30 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "9"
+      },
+      "total": {
+        "type": "int",
+        "example": "14"
+      }
+    }
+  },
+  "aiFeatureSuggestionsBody": "Tappable answers on notifications and above the message field",
+  "@aiFeatureSuggestionsBody": {
+    "description": "One-line description of the AI reply suggestions feature on the AI features list."
+  },
+  "aiFeatureDraftTitle": "Write with AI",
+  "@aiFeatureDraftTitle": {
+    "description": "Name of the AI draft feature (the AI button beside Send) on the AI features list. Short."
+  },
+  "aiFeatureDraftBody": "A button beside Send drafts your reply or rewrites what you typed",
+  "@aiFeatureDraftBody": {
+    "description": "One-line description of the AI draft feature on the AI features list."
+  },
+  "aiFeatureTranslateTitle": "Translate messages",
+  "@aiFeatureTranslateTitle": {
+    "description": "Name of the message translation feature on the AI features list. Short."
+  },
+  "aiFeatureTranslateBody": "Translates a message from its menu",
+  "@aiFeatureTranslateBody": {
+    "description": "One-line description of the message translation feature."
+  },
+  "aiFeatureReplyCheckTitle": "Smart reply reminders",
+  "@aiFeatureReplyCheckTitle": {
+    "description": "Name of the feature where AI checks whether a message needs a reply before a reply reminder. Short."
+  },
+  "aiFeatureReplyCheckBody": "Reply reminders skip messages like “ok 👍” that need no answer",
+  "@aiFeatureReplyCheckBody": {
+    "description": "One-line description of the AI check in reply reminders."
+  },
+  "aiFeatureCalendarTitle": "Calendar suggestions",
+  "@aiFeatureCalendarTitle": {
+    "description": "Name of the feature that names calendar events from the chat. Short."
+  },
+  "aiFeatureCalendarBody": "Names an event from the chat when you add it to your calendar",
+  "@aiFeatureCalendarBody": {
+    "description": "One-line description of the calendar suggestions feature."
+  },
+  "aiFeatureTodoBody": "Keeps your to-do list from what is asked and promised in chats",
+  "@aiFeatureTodoBody": {
+    "description": "One-line description of the AI to-do assistant on the AI features list."
+  },
+  "aiFeatureImagesTitle": "Describe pictures",
+  "@aiFeatureImagesTitle": {
+    "description": "Name of the feature that describes pictures and reads their text. Short."
+  },
+  "aiFeatureImagesBody": "Describes a picture and reads the text in it",
+  "@aiFeatureImagesBody": {
+    "description": "One-line description of the picture description feature."
+  },
+  "aiFeatureLearningTitle": "Memory learning",
+  "@aiFeatureLearningTitle": {
+    "description": "Name of the feature that keeps personal memory up to date from chats by itself. Short."
+  },
+  "aiFeatureLearningBody": "Learns facts and how everyone writes from your chats",
+  "@aiFeatureLearningBody": {
+    "description": "One-line description of automatic memory learning."
+  },
+  "aiFeatureNoteSummaryTitle": "Note summaries",
+  "@aiFeatureNoteSummaryTitle": {
+    "description": "Name of the feature that shortens the notes about a person. Short."
+  },
+  "aiFeatureNoteSummaryBody": "Shortens your notes about a person to what matters",
+  "@aiFeatureNoteSummaryBody": {
+    "description": "One-line description of the note summary feature."
+  },
+  "aiFeatureSearchTitle": "Smart search",
+  "@aiFeatureSearchTitle": {
+    "description": "Name of semantic search (finding messages by meaning) on the AI features list. Short."
+  },
+  "aiFeatureHintNoAi": "Choose where AI runs first",
+  "@aiFeatureHintNoAi": {
+    "description": "Hint under an AI feature that cannot run because no AI is set up yet."
+  },
+  "aiFeatureHintVision": "Needs a model that understands pictures, like Sennit AI",
+  "@aiFeatureHintVision": {
+    "description": "Hint under the picture feature when the connected model cannot see pictures. 'Sennit AI' is a product name."
+  },
+  "aiFeatureHintLongContext": "Off unless you turn it on: your model reads too little at once to do this well",
+  "@aiFeatureHintLongContext": {
+    "description": "Hint under a feature that reads whole chats when the connected model has a small context window: it starts off, but the user may turn it on."
+  },
+  "aiFeatureHintSearch": "Needs a search model: download one under Manage models",
+  "@aiFeatureHintSearch": {
+    "description": "Hint under smart search when no search model is set up. 'Manage models' is the button on the AI screen (aiManageModels)."
+  },
+  "aiFeatureHintVoice": "Needs a speech model: download one under Manage models",
+  "@aiFeatureHintVoice": {
+    "description": "Hint under voice messages when no speech model is set up. 'Manage models' is the button on the AI screen (aiManageModels)."
+  },
+  "aiPromptsSectionTitle": "Advanced: edit prompts",
+  "@aiPromptsSectionTitle": {
+    "description": "Heading of the section on the AI features screen that lists the prompts the user may edit."
+  },
+  "aiPromptsSectionIntro": "Change what a feature asks the model. You can always go back to the built-in prompt.",
+  "@aiPromptsSectionIntro": {
+    "description": "Text under the 'edit prompts' heading."
+  },
+  "aiPromptStatusBuiltIn": "Built-in prompt",
+  "@aiPromptStatusBuiltIn": {
+    "description": "Status of a prompt the user never edited; also the title of the expandable built-in prompt in the editor."
+  },
+  "aiPromptStatusEdited": "Edited by you",
+  "@aiPromptStatusEdited": {
+    "description": "Status of a prompt the user edited."
+  },
+  "aiPromptStatusBroken": "Your edit can’t be used, so the built-in prompt runs",
+  "@aiPromptStatusBroken": {
+    "description": "Status of an edited prompt that fails the checks: the feature falls back to the built-in prompt."
+  },
+  "aiPromptEditorTitle": "Edit prompt",
+  "@aiPromptEditorTitle": {
+    "description": "Title of the prompt editor screen."
+  },
+  "aiPromptEditorIntro": "Sennit fills in the parts in double braces each time the feature runs. Keep the required ones and the words the answer format needs.",
+  "@aiPromptEditorIntro": {
+    "description": "Explainer at the top of the prompt editor. 'Double braces' are the {{name}} placeholders."
+  },
+  "aiPromptPlaceholdersTitle": "Filled in by Sennit",
+  "@aiPromptPlaceholdersTitle": {
+    "description": "Label above the list of placeholders the app fills in."
+  },
+  "aiPromptRequired": "required",
+  "@aiPromptRequired": {
+    "description": "Marks a placeholder that must stay in the prompt. Lower case, a single word."
+  },
+  "aiPromptFormatTitle": "Answer format: keep these as written",
+  "@aiPromptFormatTitle": {
+    "description": "Label above the words the answer format depends on, which must stay in the prompt."
+  },
+  "aiPromptReset": "Reset to default",
+  "@aiPromptReset": {
+    "description": "Button that puts the built-in prompt back."
+  },
+  "aiPromptSaved": "Prompt saved",
+  "@aiPromptSaved": {
+    "description": "Snackbar after saving an edited prompt."
+  },
+  "aiPromptResetDone": "Built-in prompt restored",
+  "@aiPromptResetDone": {
+    "description": "Snackbar after putting the built-in prompt back."
+  },
+  "aiPromptErrorEmpty": "The prompt is empty.",
+  "@aiPromptErrorEmpty": {
+    "description": "Error under the prompt field when it is empty."
+  },
+  "aiPromptErrorTooLong": "The prompt is too long: at most {max} characters.",
+  "@aiPromptErrorTooLong": {
+    "description": "Error under the prompt field when it is too long.",
+    "placeholders": {
+      "max": {
+        "type": "int",
+        "example": "12000"
+      }
+    }
+  },
+  "aiPromptErrorMissingPlaceholder": "Put {placeholder} back: the feature needs it.",
+  "@aiPromptErrorMissingPlaceholder": {
+    "description": "Error when a required placeholder was removed from the prompt.",
+    "placeholders": {
+      "placeholder": {
+        "type": "String",
+        "example": "{{memory}}"
+      }
+    }
+  },
+  "aiPromptErrorUnknownPlaceholder": "{placeholder} isn’t something this feature can fill in.",
+  "@aiPromptErrorUnknownPlaceholder": {
+    "description": "Error when the prompt has a placeholder this feature does not know, usually a typo.",
+    "placeholders": {
+      "placeholder": {
+        "type": "String",
+        "example": "{{memroy}}"
+      }
+    }
+  },
+  "aiPromptErrorMissingFormat": "Keep {word}: the answer is read by it.",
+  "@aiPromptErrorMissingFormat": {
+    "description": "Error when a word the answer format depends on (a JSON key or tag) was removed.",
+    "placeholders": {
+      "word": {
+        "type": "String",
+        "example": "\"replies\""
+      }
+    }
+  },
+  "aiPromptPlaceholderCalendar": "Your busy times, when the chat is about meeting up",
+  "@aiPromptPlaceholderCalendar": {
+    "description": "What the {{calendar}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderMemory": "What is remembered about the chat and its people",
+  "@aiPromptPlaceholderMemory": {
+    "description": "What the {{memory}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderLanguage": "Which language to answer in",
+  "@aiPromptPlaceholderLanguage": {
+    "description": "What the {{language}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderTask": "What to write: a reply, or how to change your draft",
+  "@aiPromptPlaceholderTask": {
+    "description": "What the {{task}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderWho": "Who the chat is with",
+  "@aiPromptPlaceholderWho": {
+    "description": "What the {{who}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderInstruction": "The auto-reply rule’s own text",
+  "@aiPromptPlaceholderInstruction": {
+    "description": "What the {{instruction}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderChat": "The chat’s name",
+  "@aiPromptPlaceholderChat": {
+    "description": "What the {{chat}} placeholder is filled with."
+  },
+  "aiPromptPlaceholderEarlier": "What you wrote before their messages",
+  "@aiPromptPlaceholderEarlier": {
+    "description": "What the {{earlier}} placeholder is filled with: the user's own messages before the other person's."
+  },
+  "aiPromptPlaceholderAppLanguage": "The app’s language, for the reason shown to you",
+  "@aiPromptPlaceholderAppLanguage": {
+    "description": "What the {{app_language}} placeholder is filled with: the app language, used for the reminder reason shown to the user."
   }
 }

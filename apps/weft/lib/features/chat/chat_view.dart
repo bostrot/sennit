@@ -29,6 +29,7 @@ import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_search/weft_search.dart';
 
 import '../../app/a11y.dart';
+import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
 import '../../app/quick_message_providers.dart';
@@ -1768,7 +1769,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
             quickReactions: quickReactionsWith(
               ref.read(reactionRecentsProvider),
             ),
-            canTranslate: ref.read(autoReplyEndpointProvider) != null,
+            canTranslate:
+                ref.read(autoReplyEndpointProvider) != null &&
+                !ref.read(
+                  aiFeatureSwitchedOffProvider(AiFeatureSwitch.translation),
+                ),
             isSaved: ref
                 .read(savedMessageIdsProvider)
                 .contains(message.eventId),
@@ -1789,7 +1794,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
             quickReactions: quickReactionsWith(
               ref.read(reactionRecentsProvider),
             ),
-            canTranslate: ref.read(autoReplyEndpointProvider) != null,
+            canTranslate:
+                ref.read(autoReplyEndpointProvider) != null &&
+                !ref.read(
+                  aiFeatureSwitchedOffProvider(AiFeatureSwitch.translation),
+                ),
             isSaved: ref
                 .read(savedMessageIdsProvider)
                 .contains(message.eventId),
@@ -4137,6 +4146,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
             ),
       paperless: ref.read(paperlessProvider) != null,
       emojiAndStickers: emojiAndStickers,
+      quickMessage: !ref.read(
+        aiFeatureSwitchedOffProvider(AiFeatureSwitch.quickMessages),
+      ),
       quickMessageLocked: !ref
           .read(proControllerProvider)
           .unlocks(ProFeature.aiReplies),

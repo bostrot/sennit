@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show debugPrint, immutable;
 import 'package:http/http.dart' as http;
 
+import 'ai_prompts.dart';
 import 'conversation_context.dart' show fitTranscript;
 import 'llm_request.dart';
 import 'quick_messages.dart' show languageNameFor;
@@ -77,6 +78,7 @@ ReplyPrompt replyNeededRequest({
   required List<String> transcript,
   required String language,
   bool? group,
+  String? template,
 }) {
   final name = languageNameFor(language) ?? 'English';
   // The turns start with the other person, so the user's message they are
@@ -90,19 +92,10 @@ ReplyPrompt replyNeededRequest({
       ? ''
       : '\n\nBefore the chat below, the user wrote:\n${before.join('\n')}';
   return replyPrompt(
-    system:
-        'You decide whether the user still owes the other person an answer '
-        'in this chat. The other person\'s messages are the user turns; the '
-        'user\'s own messages are your turns. Their latest message needs a '
-        'reply when it asks a question, asks for something, makes a plan or '
-        'an offer that waits on the user, or shares news a friend would '
-        'answer. It needs none when it only acknowledges or closes the '
-        'conversation — "ok", "thanks", "👍", "see you", "good night" — or '
-        'is a plain notice nobody answers.\n\n'
-        'Output ONLY a JSON object, no markdown: {"reply": true or false, '
-        '"reason": "at most eight words in $name saying what they want from '
-        'the user, without quoting them"}.'
-        '$earlier',
+    system: renderAiPrompt(template ?? AiPrompt.replyCheck.defaultTemplate, {
+      'app_language': name,
+      'earlier': earlier,
+    }),
     transcript: transcript,
     group: group,
     maxChars: kReplyCheckChars,
@@ -182,6 +175,7 @@ Future<ReplyVerdict?> checkReplyNeeded({
   bool thinking = true,
   http.Client? client,
   Duration? timeout,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) return null;
@@ -192,6 +186,7 @@ Future<ReplyVerdict?> checkReplyNeeded({
     transcript: fitTranscript(lines, kReplyCheckChars),
     language: language,
     group: group,
+    template: promptTemplate,
   );
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;

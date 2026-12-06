@@ -12,6 +12,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
+import '../../app/ai_features.dart';
 import '../../app/chat_mute.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
@@ -939,8 +940,12 @@ class _SmartRepliesTile extends ConsumerWidget {
         endpoint.baseUrl.isNotEmpty &&
         endpoint.model.isNotEmpty;
     final enabled =
-        settings?.getBool(WeftSettings.notifySmartReplies, fallback: true) ??
-        false;
+        settings != null &&
+        aiFeatureOn(
+          settings,
+          AiFeatureSwitch.replySuggestions,
+          AiAbilities(chat: configured),
+        );
 
     return SwitchListTile(
       title: Text(context.l10n.notificationsSmartRepliesTitle),
@@ -953,7 +958,7 @@ class _SmartRepliesTile extends ConsumerWidget {
       onChanged: !configured || settings == null
           ? null
           : (v) {
-              settings.setBool(WeftSettings.notifySmartReplies, value: v);
+              AiFeatureSwitch.replySuggestions.write(settings, on: v);
               ref.read(settingsRevisionProvider.notifier).bump();
             },
       contentPadding: EdgeInsets.zero,
