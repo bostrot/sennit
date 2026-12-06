@@ -8,7 +8,7 @@ class FakeNativeCalendar implements NativeCalendar {
     this.grantOnRequest = CalendarAccess.full,
     List<DeviceCalendarInfo>? calendars,
     List<DeviceEvent>? events,
-  }) : _calendars = calendars ?? defaultCalendars,
+  }) : _calendars = [...calendars ?? defaultCalendars],
        stored = [...?events];
 
   static const defaultCalendars = [
@@ -65,7 +65,7 @@ class FakeNativeCalendar implements NativeCalendar {
 
   @override
   Future<List<DeviceCalendarInfo>> calendars() async =>
-      accessNow.canRead ? _calendars : throw StateError('no read access');
+      accessNow.canRead ? [..._calendars] : throw StateError('no read access');
 
   @override
   Future<List<DeviceEvent>> events(
@@ -96,6 +96,7 @@ class FakeNativeCalendar implements NativeCalendar {
     if (!accessNow.canWrite) throw StateError('no write access');
     final id = 'e${_nextId++}';
     stored.add(_from(id, calendarId ?? defaultCalendarId, draft));
+    reminders[id] = draft.reminders;
     return id;
   }
 
@@ -104,6 +105,7 @@ class FakeNativeCalendar implements NativeCalendar {
     final index = stored.indexWhere((event) => event.id == id);
     if (index < 0) throw StateError('no event $id');
     stored[index] = _from(id, stored[index].calendarId, draft);
+    reminders[id] = draft.reminders;
   }
 
   @override
@@ -125,6 +127,30 @@ class FakeNativeCalendar implements NativeCalendar {
         end: d.end,
         allDay: d.allDay,
         location: d.location,
-        url: d.inviteUid == null ? null : inviteLinkUrl(d.inviteUid!),
+        url: d.url,
+        tentative: d.tentative,
       );
+
+  /// Reminders written per event id, as the provider's Reminders rows.
+  final Map<String, List<Duration>> reminders = {};
+
+  /// Calendars removed through [deleteCalendar].
+  final List<String> deletedCalendars = [];
+
+  @override
+  Future<String> createCalendar(String name, {String? colorHex}) async {
+    if (!accessNow.canRead) throw StateError('no full access');
+    final id = 'cal${_nextId++}';
+    _calendars.add(
+      DeviceCalendarInfo(id: id, name: name, account: name, colorHex: colorHex),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> deleteCalendar(String id) async {
+    _calendars.removeWhere((calendar) => calendar.id == id);
+    stored.removeWhere((event) => event.calendarId == id);
+    deletedCalendars.add(id);
+  }
 }

@@ -13595,6 +13595,37 @@
   "@deviceCalendarGranted": {
     "description": "Status line when Sennit has full read and write access to the device calendar."
   },
+  "deviceCalendarMirrorTitle": "Show in phone calendar",
+  "@deviceCalendarMirrorTitle": {
+    "description": "Switch title on the device calendar settings screen: adds a calendar named \"Sennit\" to the phone's calendar so other apps (launchers, widgets, calendar apps) show Sennit's events. Keep under ~32 chars.",
+    "maxLength": 32
+  },
+  "deviceCalendarMirrorSubtitle": "Adds a calendar called Sennit to your phone with the invitations you haven''t answered yet, so widgets, launchers and other calendar apps show them. Accepted ones are already in your own calendar. Needs calendar access; turning this off removes the Sennit calendar.",
+  "@deviceCalendarMirrorSubtitle": {
+    "description": "Explains the \"Show in phone calendar\" switch: what goes into the Sennit calendar, that it asks for calendar access, and that turning it off removes the calendar."
+  },
+  "deviceCalendarMirrorSubscribedTitle": "Include subscribed calendars",
+  "@deviceCalendarMirrorSubscribedTitle": {
+    "description": "Second switch under \"Show in phone calendar\": also copy the events of the shared ICS calendars the user subscribed to. Keep under ~36 chars.",
+    "maxLength": 36
+  },
+  "deviceCalendarMirrorSubscribedSubtitle": "Also copies the events of your shared calendars. Changes made in other apps are not sent back.",
+  "@deviceCalendarMirrorSubscribedSubtitle": {
+    "description": "Explains the subscribed-calendars switch: events are copied one way, edits in other apps are not sent back."
+  },
+  "deviceCalendarMirrorNoAccess": "Sennit needs full calendar access to add its calendar.",
+  "@deviceCalendarMirrorNoAccess": {
+    "description": "Snackbar when \"Show in phone calendar\" could not be turned on because full calendar access was not granted."
+  },
+  "deviceCalendarMirrorFailed": "The Sennit calendar could not be updated.",
+  "@deviceCalendarMirrorFailed": {
+    "description": "Snackbar when adding, updating or removing the Sennit calendar on the phone failed."
+  },
+  "calendarMirrorUntitled": "(No title)",
+  "@calendarMirrorUntitled": {
+    "description": "Title given in the phone calendar to an event from a shared calendar that has no title. Keep under ~20 chars.",
+    "maxLength": 20
+  },
   "deviceCalendarUseSection": "Calendars to use",
   "@deviceCalendarUseSection": {
     "description": "Section heading above the list of device calendars with checkboxes. Keep under ~30 chars.",
