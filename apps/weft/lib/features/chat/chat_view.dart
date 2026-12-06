@@ -4713,15 +4713,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// it is someone else's: an answer is only wanted to what they said.
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
-    final images = ref.read(imageReaderProvider);
-    // A photo is something to answer too, once there is a way to read it.
+    // A photo is something to answer too: what is in it is read below.
     final newest = _view.messages
         .where(
           (m) =>
               !m.isBridgeNotice &&
               !m.isNetworkNotice &&
-              (messageWords(m) != null ||
-                  (images.available && ImageReader.readable(m))),
+              (messageWords(m) != null || ImageReader.readable(m)),
         )
         .firstOrNull;
     final id = newest == null || newest.isOwn ? null : newest.eventId;
@@ -4735,6 +4733,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (id == null || !ref.read(aiComposerChipsProvider)) return;
     final messages = _view.messages;
     unawaited(() async {
+      // Past this build: the reader reads providers a build may not touch.
+      await null;
+      if (!mounted || _aiChipsFor != id) return;
+      final images = ref.read(imageReaderProvider);
       await images.readRecent(messages, wait: kImageReadWait);
       if (!mounted || _aiChipsFor != id) return;
       final transcript = recentConversationTranscript(
