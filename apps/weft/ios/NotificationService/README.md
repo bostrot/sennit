@@ -24,6 +24,11 @@ the same message:
    Communication Notification: an `INSendMessageIntent` with the sender as an
    `INPerson` with their picture and, for a group, the group's name and picture.
 
+4. A live `m.call.invite` for this account is not shown as a message: it is
+   handed to the app with `CXProvider.reportNewIncomingVoIPPushPayload`
+   (`Core/CallPush.swift`), and CallKit rings. If iOS refuses — the filtering
+   entitlement is not granted yet — it is shown as "Incoming call" with sound.
+
 Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
 a day, at most 200).
 
@@ -56,7 +61,8 @@ clears all of it, keychain item included.
 
 `Package.swift` makes `Core/` a Swift package so its tests run with
 `swift test` on a Mac, no simulator or signing needed. `MegolmTests` decrypts
-keys and messages vodozemac made (`make_megolm_vectors.py`).
+keys and messages vodozemac made (`make_megolm_vectors.py`). `CallPushTests`
+pins when a push rings.
 `ResolverIntegrationTests` runs against a throwaway Synapse when
 `SENNIT_NSE_HOMESERVER` is set (`http://localhost:8008` from `tooling/docker`).
 
@@ -70,5 +76,6 @@ UserNotifications and Intents.
 ## Signing
 
 `NotificationService.entitlements`: the App Group, the shared keychain group and
-Communication Notifications. The portal side is in
+Communication Notifications. Calls need the filtering entitlement as well,
+which Apple grants on request. The portal side is in
 `docs/decisions/adr-002-ios-signing-handoff.md`, *Communication notifications*.

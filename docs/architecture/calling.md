@@ -274,7 +274,7 @@ which is what makes it safe to drive from a stream that fires on every candidate
 
 | Platform | Incoming surface | Notes |
 |---|---|---|
-| iOS | CallKit (`CXProvider`), PushKit VoIP push | Hand-written; no notification is ever posted for a call |
+| iOS | CallKit (`CXProvider`), woken by the notification service extension through PushKit | Hand-written; see [ringing a closed iPhone](#ringing-a-closed-iphone) |
 | Android | Self-managed `ConnectionService` + full-screen-intent notification + `phoneCall` foreground service | Survives Doze; appears in the system call log |
 | macOS / Linux / Windows | The in-app sheet and a notification | No system integration by design |
 
@@ -294,7 +294,9 @@ Five judgements that are easy to get wrong:
    iOS terminates the app and eventually stops delivering VoIP pushes at all. So
    the native side reports the call with whatever the push carried and Dart
    catches up with a `CXCallUpdate`; a 20-second grace ends a reported call Dart
-   never confirms.
+   never confirms. A push for a call Dart already reported arms no grace, and
+   one for a call that has ended, or arriving during another call, is reported
+   and ended at once.
 4. **The Android calls channel is created in Kotlin as well as in Dart, and the
    importance is a literal.** Telecom can bind `WeftConnectionService` before
    Dart has ever run, Android fixes channel importance at creation, and
@@ -305,6 +307,55 @@ Five judgements that are easy to get wrong:
    can read `CallAudioState.isMuted` and cannot set it, so `updateCall` moves the
    system's hold button and leaves its mute button alone. CallKit has no such
    limit and is driven through `CXSetMutedCallAction`.
+
+## Ringing a closed iPhone
+
+A call has to ring with Sennit not running, and on iOS only a VoIP push can
+start an app into CallKit. The obvious design — a second pusher whose gateway
+app sends VoIP pushes — **cannot work with encryption.** Push rules belong to
+the account, not to a pusher, so that pusher would be sent every message as
+well; and in an encrypted room the homeserver could not single out the invite
+even if rules were per pusher, because it cannot read the event type. iOS
+terminates an app for every VoIP push that does not end in a reported call.
+
+So the call rides on the ordinary `event_id_only` push, and the device decides:
+
+```mermaid
+sequenceDiagram
+  participant HS as Homeserver
+  participant GW as push.bostrot.com
+  participant NSE as Notification service extension
+  participant App as WeftCallManager (app)
+  HS->>GW: event_id_only (room, event)
+  GW->>NSE: APNs alert push, mutable-content
+  NSE->>HS: GET /rooms/{room}/event/{event}
+  NSE->>NSE: Megolm decrypt → CallPush.from
+  alt live m.call.invite for us
+    NSE->>App: CXProvider.reportNewIncomingVoIPPushPayload
+    App->>App: PushKit delegate → reportNewIncomingCall (CallKit rings)
+    App->>HS: Dart syncs, finds the invite, CXCallUpdate
+  else anything else
+    NSE->>NSE: Communication Notification, as before
+  end
+```
+
+`CallPush.from` rings only for an invite that is not our own, is addressed to
+us (or to nobody), and whose `unsigned.age` is inside its `lifetime`. Video
+comes from the SDP, as everywhere else.
+
+Two limits, both stated rather than hidden:
+
+- **The hand-over needs Apple's filtering entitlement** on the extension
+  ([ADR-002](../decisions/adr-002-ios-signing-handoff.md#calls-from-the-notification-service-extension-2026-12-06)).
+  Without it iOS refuses, and the extension shows the call as a notification —
+  "Incoming call" under the caller's name, with sound — which opens the call in
+  the app when tapped. No gateway change is involved either way: sygnal sends
+  the same alert push it sends for a message.
+- **The extension decrypts with the room keys the app exported**, never with
+  Olm. An invite in a Megolm session that arrived while the app was closed
+  cannot be read, and shows as the generic "New message"; the app rings once it
+  runs. A room session lasts up to a week or 100 messages, so this is the
+  exception.
 
 ## Tests, and what they cannot establish
 
@@ -360,7 +411,7 @@ much effort producing.
   SDP.
 - **Group calls.** `weft_call` is 1:1 by construction, and a group conversation
   is refused as a `group` rather than half-supported.
-- **VoIP push on iOS** needs a second APNs credential that cannot be an auth key.
-  `CallPlatformBridge.voipTokens` publishes the token and nothing consumes it, on
-  purpose — see [ADR-002](../decisions/adr-002-ios-signing-handoff.md). Everything else works: any call
-  while Weft is in the foreground, and every call on Android.
+- **CallKit ringing on a closed iPhone** waits on Apple's filtering entitlement
+  for the notification service extension; until then such a call is an
+  audible "Incoming call" notification. See
+  [ringing a closed iPhone](#ringing-a-closed-iphone).

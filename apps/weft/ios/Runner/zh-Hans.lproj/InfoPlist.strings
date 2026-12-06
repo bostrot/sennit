@@ -21,3 +21,5 @@
 "NSMicrophoneUsageDescription" = "Sennit 需要使用麦克风，以便你在语音或视频通话中讲话。";
 "NSSiriUsageDescription" = "Siri 可以朗读你的新消息，并发送你口述的回复，在手机和 CarPlay 上均可。关闭消息预览后，Siri 只会说出是谁发来的。";
 "SennitPushNewMessage" = "新消息";
+"SennitPushIncomingCall" = "来电";
+"SennitPushIncomingVideoCall" = "视频来电";

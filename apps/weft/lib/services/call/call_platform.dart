@@ -203,18 +203,19 @@ class CallPlatformBridge {
   /// VoIP push tokens, as PushKit hands them over. Empty on every other
   /// platform.
   ///
-  /// Published rather than consumed here because registering it is not this
-  /// layer's job: a VoIP token becomes an `m.call.invite` that wakes the phone
-  /// only once it is registered as a *second* Matrix pusher, with its own app id
-  /// and its own APNs certificate — see `docs/decisions/adr-002-ios-signing-handoff.md`.
-  /// Until that certificate exists there is nothing to register it with, and a
-  /// token dropped on the floor is better than a pusher pointed at a gateway
-  /// that cannot sign for it.
+  /// Published and deliberately never registered as a pusher. A homeserver
+  /// cannot tell a call from a message in an encrypted room, so a VoIP pusher
+  /// would get every message too, and iOS terminates an app for a VoIP push
+  /// that does not report a call. Calls reach a closed app through the
+  /// notification service extension instead, which decrypts the ordinary push
+  /// and hands an `m.call.invite` to PushKit itself (`CallPush.swift`); see
+  /// `docs/architecture/calling.md`.
   Stream<String> get voipTokens => _voipTokens.stream;
   final StreamController<String> _voipTokens =
       StreamController<String>.broadcast();
 
-  /// Fired when a VoIP push arrives, carrying whatever the gateway sent.
+  /// Fired when a VoIP push arrives, carrying what the notification service
+  /// extension found: `call_id`, `room_id`, `event_id`, `sender`, `video`.
   ///
   /// The native side has *already* reported an incoming call to CallKit by the
   /// time this arrives — it has no choice, iOS terminates an app that does not —
