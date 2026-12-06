@@ -71,6 +71,11 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   rtc.RTCPeerConnection? _peerConnection;
   rtc.MediaStream? _localStream;
   rtc.MediaStream? _remoteStream;
+
+  /// Every remote stream that has arrived, oldest first: the camera, and a
+  /// screen share while there is one. [_remoteStream] is the one shown.
+  final Map<String, rtc.MediaStream> _remoteById = {};
+  SdpStreamMetadata _remoteMetadata = const {};
   rtc.RTCRtpSender? _videoSender;
 
   CodecSummary? _codecs;
@@ -217,7 +222,10 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     await _localStream?.dispose();
     _localStream = null;
 
-    await _remoteStream?.dispose();
+    for (final stream in _remoteById.values) {
+      await stream.dispose();
+    }
+    _remoteById.clear();
     _remoteStream = null;
 
     if (connection != null) {
@@ -314,6 +322,23 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   void _onTrack(rtc.RTCTrackEvent event) {
     final stream = event.streams.firstOrNull;
     if (stream == null || _remoteStreams.isClosed) return;
+    // A second track of a stream already here (video after audio) is the
+    // same stream; it keeps its place in the arrival order.
+    _remoteById.putIfAbsent(stream.id, () => stream);
+    _showChosenStream();
+  }
+
+  @override
+  void useRemoteStreams(SdpStreamMetadata metadata) {
+    if (sdpStreamMetadataEquality.equals(metadata, _remoteMetadata)) return;
+    _remoteMetadata = metadata;
+    _showChosenStream();
+  }
+
+  void _showChosenStream() {
+    if (_remoteStreams.isClosed) return;
+    final id = chooseRemoteStreamId(_remoteById.keys.toList(), _remoteMetadata);
+    final stream = id == null ? null : _remoteById[id];
     if (identical(stream, _remoteStream)) return;
     _remoteStream = stream;
     _remoteStreams.add(stream);

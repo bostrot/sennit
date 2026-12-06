@@ -137,6 +137,7 @@ CallSession callSession({
   DateTime? connectedAt,
   CodecSummary? codecs,
   CallEndReason? endReason,
+  SdpStreamMetadata remoteStreams = const {},
 }) => CallSession(
   callId: callId,
   partyId: localParty,
@@ -152,6 +153,7 @@ CallSession callSession({
   connectedAt: connectedAt,
   codecs: codecs,
   endReason: endReason,
+  remoteStreams: remoteStreams,
 );
 
 /// A ringing incoming call, which is the one every incoming-call scene starts
@@ -535,6 +537,9 @@ class NoPictures implements CallVideoSource {
 
   @override
   Stream<MediaStream?> get remoteStreams => const Stream.empty();
+
+  @override
+  void useRemoteStreams(SdpStreamMetadata metadata) {}
 }
 
 /// The demo repository with one Matrix-native DM in front of it.

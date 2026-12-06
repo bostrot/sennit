@@ -128,3 +128,33 @@ String callAudioRouteLabel(AppL10n l10n, CallAudioRoute route) =>
       CallAudioRoute.wiredHeadset => l10n.callAudioWiredHeadset,
       CallAudioRoute.bluetooth => l10n.callAudioBluetooth,
     };
+
+/// What the far end has said about its own media (`sdp_stream_metadata`).
+enum CallPeerNote { sharingScreen, muted, cameraOff }
+
+/// The far end's notes worth a line under the status, most telling first.
+///
+/// Only while media is up: a mute flag on a ringing call describes nothing
+/// anyone can hear yet. The camera note is for a video call alone — a voice
+/// call has no camera to be off.
+List<CallPeerNote> callPeerNotes(CallSession? session) {
+  if (session == null) return const [];
+  if (!session.state.isLive || !session.state.hasPeerConnection) {
+    return const [];
+  }
+  return [
+    if (session.remoteScreensharing) CallPeerNote.sharingScreen,
+    if (session.remoteAudioMuted) CallPeerNote.muted,
+    if (session.videoEnabled &&
+        session.remoteVideoMuted &&
+        !session.remoteScreensharing)
+      CallPeerNote.cameraOff,
+  ];
+}
+
+String callPeerNoteLabel(AppL10n l10n, CallPeerNote note, String peer) =>
+    switch (note) {
+      CallPeerNote.sharingScreen => l10n.callPeerSharingScreen(peer),
+      CallPeerNote.muted => l10n.callPeerMuted(peer),
+      CallPeerNote.cameraOff => l10n.callPeerCameraOff(peer),
+    };
