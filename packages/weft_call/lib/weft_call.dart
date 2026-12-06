@@ -36,9 +36,8 @@
 ///    the SDK's own lifecycle.
 ///
 /// What is given up by not wrapping, stated plainly rather than discovered
-/// later: `m.call.sdp_stream_metadata_changed`, `m.call.replaces` (transfer),
-/// `m.call.asserted_identity`, and the SDK's accumulated SDP munging for
-/// platform quirks. Hold is modelled here as a state and a renegotiation;
+/// later: `m.call.replaces` (transfer), `m.call.asserted_identity`, and the
+/// SDK's accumulated SDP munging for platform quirks. Hold is modelled here as a state and a renegotiation;
 /// transfer is not modelled at all. Where behaviour is observable on the wire —
 /// glare resolution, the busy reason, the party-id rules — this package
 /// deliberately matches what the SDK does, because the far end is usually
@@ -54,3 +53,4 @@ export 'src/media_engine.dart';
 export 'src/sdp.dart';
 export 'src/signalling.dart';
 export 'src/state_machine.dart';
+export 'src/stream_metadata.dart';
