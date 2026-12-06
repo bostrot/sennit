@@ -53,6 +53,8 @@ final class PushResolver {
     var presentation: PushPresentation
     var senderImage: Data?
     var groupImage: Data?
+    /// Set when the event is a live `m.call.invite` for us: ring, don't notify.
+    var call: CallPush?
   }
 
   func resolve(roomId: String, eventId: String, fallbackBody: String) async -> Resolved? {
@@ -67,9 +69,10 @@ final class PushResolver {
     async let roomName = room == nil ? stateString(roomId, "m.room.name", "name") : nil
     async let roomAvatar = room == nil ? stateString(roomId, "m.room.avatar", "url") : nil
 
-    // Only the text needs the key; skipped entirely with previews off.
+    // Decrypted even with previews off: whether this is a call is not a
+    // preview. `PushPresentation` still shows no text unless previews are on.
     var decrypted: [String: Any]?
-    if event["type"] as? String == "m.room.encrypted", directory?.showPreviews == true {
+    if event["type"] as? String == "m.room.encrypted" {
       decrypted = decrypt(event, roomId: roomId)
     }
 
@@ -77,6 +80,14 @@ final class PushResolver {
       roomId: roomId, event: event, decrypted: decrypted, member: await member, room: room,
       roomName: await roomName, roomAvatar: await roomAvatar, directory: directory,
       fallbackBody: fallbackBody)
+
+    let call = CallPush.from(
+      roomId: roomId, eventId: eventId, event: event, decrypted: decrypted,
+      selfUserId: session.userId, displayName: presentation.senderName)
+    // A call rings through CallKit, which draws no picture from here.
+    if call != nil {
+      return Resolved(presentation: presentation, senderImage: nil, groupImage: nil, call: call)
+    }
 
     async let senderImage = image(presentation.senderAvatar)
     async let groupImage = image(presentation.groupAvatar)
