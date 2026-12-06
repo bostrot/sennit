@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/ai_features.dart';
 import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/llm_settings.dart';
@@ -37,6 +38,7 @@ class AiSettingsScreen extends ConsumerWidget {
     final settings = stores.settings;
     final sennitAiEnabled = ref.watch(sennitAiEnabledProvider);
     final main = aiMainSourceOf(settings, sennitAiEnabled: sennitAiEnabled);
+    final abilities = ref.watch(aiAbilitiesProvider);
 
     void push(Widget screen) => Navigator.of(
       context,
@@ -161,7 +163,15 @@ class AiSettingsScreen extends ConsumerWidget {
               key: const ValueKey('ai-features'),
               icon: Icons.auto_awesome_outlined,
               title: l10n.aiFeaturesTitle,
-              subtitle: l10n.aiFeaturesSubtitle,
+              subtitle: l10n.aiFeaturesCount(
+                [
+                  for (final f in AiFeatureSwitch.values)
+                    if (abilities.canRun(f.need) &&
+                        aiFeatureOn(settings, f, abilities))
+                      f,
+                ].length,
+                AiFeatureSwitch.values.length,
+              ),
               screen: const AiFeaturesScreen(),
             ),
             tile(

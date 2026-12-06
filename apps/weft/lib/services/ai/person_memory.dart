@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:weft_domain/weft_domain.dart';
 
+import 'ai_prompts.dart';
 import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'writing_style.dart';
@@ -1625,49 +1626,11 @@ List<Map<String, String>> memoryUpdateRequest({
   String fixed = '',
   List<NumberedFact> numbered = const [],
   StyleLearning style = StyleLearning.none,
+  String? template,
 }) => [
   {
     'role': 'system',
-    'content':
-        'You keep what the user\'s assistant remembers about a chat and the '
-        'people in it up to date. From the conversation, find facts worth '
-        'knowing in later chats: what someone likes to be called, family and '
-        'partner names, birthdays, job, the language and tone used (du or '
-        'Sie, emojis or not), likes and dislikes, plans, ongoing topics, '
-        'running jokes. Only what the messages say plainly — no guesses, '
-        'nothing about the user ("You"). Compare with what is remembered: add '
-        'what is new, update a numbered fact the conversation changed, drop a '
-        'numbered fact that is no longer true or no longer matters, and never '
-        'repeat what the user wrote. Each fact is one short sentence in the '
-        'language of the conversation. "about" is a person\'s name for what '
-        'matters in every chat with them — name, relationship, birthday, '
-        'family, job, du or Sie, language — and "chat" for plans, topics, the '
-        'tone here and everything else.\n\n'
-        'Sort every fact. Lasting (true for months): leave "until" out. '
-        'Temporary (an appointment, a trip, an illness, a deadline, a visit): '
-        'write the date into the fact, never "tomorrow", and give "until", the '
-        'last day it is true as YYYY-MM-DD, counted from the day the message '
-        'was sent — or "?" when there is no telling — and "after", one short '
-        'past-tense sentence worth knowing once it is over ("Had a dentist '
-        'appointment on 27 Nov"), or leave "after" out when nothing is. Leave '
-        'out entirely what only matters for minutes or hours: being in the '
-        'car, eating, on the way, busy right now.\n\n'
-        'Also keep a profile of how each one writes, in "style": "me" for '
-        'how the user ("You") writes in this chat, a name for how that '
-        'person writes, and "default" for how the user writes in general — '
-        'the default so far, adjusted by this chat. A profile says: language '
-        'or mix of languages, du or Sie, length, greetings and sign-offs, '
-        'capitalisation, punctuation, emojis, typical words or phrases, '
-        'tone (jokey, terse, warm…). At most two short sentences, in the '
-        'language of the conversation, no names of anyone. Use what was '
-        'measured; write a profile only for someone measured, and only when '
-        'it is new or the conversation shows it changed — otherwise leave it '
-        'out.\n\n'
-        'Output ONLY a JSON object {"add": [{"fact": ..., "about": ..., '
-        '"until": ..., "after": ...}], "update": [{"id": number, "fact": ..., '
-        '"until": ..., "after": ...}], "drop": [numbers], "style": {"me": ..., '
-        '"default": ..., name: ...}} — empty lists and an empty style when '
-        'nothing changes.',
+    'content': template ?? AiPrompt.memoryLearning.defaultTemplate,
   },
   {
     'role': 'user',
@@ -1821,6 +1784,7 @@ Future<MemoryUpdate?> requestMemoryUpdate({
   Duration? timeout,
   Future<void>? cancel,
   void Function(Object error)? onError,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) {
@@ -1843,6 +1807,7 @@ Future<MemoryUpdate?> requestMemoryUpdate({
       fixed: fixed,
       numbered: numbered,
       style: style,
+      template: promptTemplate,
     ),
     timeout: timeout ?? llmResponseTimeout(base, LlmTask.personFacts),
     client: client,
@@ -2208,17 +2173,11 @@ String? _answerText(String content) {
 List<Map<String, String>> condenseRequest({
   required String name,
   required String note,
+  String? template,
 }) => [
   {
     'role': 'system',
-    'content':
-        'You shorten the notes a user keeps about a person, for use in every '
-        'chat with them. Keep only what matters in any conversation: what '
-        'they like to be called, relationship, birthday, du or Sie, language, '
-        'the few facts that matter most. Drop plans, topics and details that '
-        'only matter in one chat. At most five short lines, as a Markdown '
-        'list, in the language of the notes. Never add anything the notes do '
-        'not say. Output ONLY a JSON object with a "memory" string.',
+    'content': template ?? AiPrompt.noteSummary.defaultTemplate,
   },
   {'role': 'user', 'content': 'Notes about $name:\n${note.trim()}\n\nJSON:'},
 ];
@@ -2239,6 +2198,7 @@ Future<String?> condensePersonMemory({
   Duration? timeout,
   Future<void>? cancel,
   void Function(Object error)? onError,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || note.trim().isEmpty) return null;
@@ -2250,7 +2210,7 @@ Future<String?> condensePersonMemory({
     temperature: 0.2,
     budget: (budget ?? LlmBudget.resolve(base)).forFeature(AiFeature.condense),
     answered: (content) => parseCondensed(content) != null,
-    messages: condenseRequest(name: name, note: note),
+    messages: condenseRequest(name: name, note: note, template: promptTemplate),
     timeout: timeout ?? llmResponseTimeout(base, LlmTask.personFacts),
     client: client,
     cancel: cancel,

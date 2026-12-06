@@ -13,6 +13,7 @@ import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/todo/todo_agent.dart';
 import '../services/todo/todo_assistant.dart';
 import '../services/todo/todo_item.dart';
+import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'person_memory_providers.dart' show aiMemoryForPromptProvider;
 import 'providers.dart';
@@ -27,8 +28,8 @@ abstract final class TodoSettings {
   /// `{"items": [...]}` — see [TodoItem.toJson].
   static const String items = 'todo.items';
 
-  /// Whether the assistant may read conversations to keep the list. Off by
-  /// default: it sends messages to the user's AI endpoint.
+  /// Whether the assistant may read conversations to keep the list. Unset,
+  /// on whenever an AI is set up — see [AiFeatureSwitch.todo].
   static const String aiEnabled = 'todo.ai_enabled';
 
   /// Whether entries are also added to a Home Assistant to-do list.
@@ -63,7 +64,9 @@ final todoPreferencesProvider = Provider<TodoPreferences>((ref) {
   final stores = storesOrNull(ref);
   if (stores == null) return const TodoPreferences();
   return TodoPreferences(
-    aiEnabled: stores.settings.getBool(TodoSettings.aiEnabled),
+    // Unset, on: the assistant still needs a model to act, and is on the
+    // moment there is one.
+    aiEnabled: AiFeatureSwitch.todo.choiceIn(stores.settings) ?? true,
     homeAssistantSync: stores.settings.getBool(TodoSettings.homeAssistantSync),
     homeAssistantEntity: stores.settings.getString(
       TodoSettings.homeAssistantEntity,

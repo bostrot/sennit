@@ -4,7 +4,9 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/ai_features.dart';
 import '../../app/llm_settings.dart';
+import '../ai/ai_prompts.dart';
 import '../ai/battery_budget.dart';
 import '../ai/conversation_context.dart';
 import '../ai/llm_budget.dart';
@@ -69,7 +71,7 @@ ReplySuggester notificationReplySuggester({
     }
     if (store == null) return const [];
     if (!proUnlocked()) return const [];
-    if (!store.getBool(WeftSettings.notifySmartReplies, fallback: true)) {
+    if (!aiFeatureOn(store, AiFeatureSwitch.replySuggestions)) {
       debugPrint('weft: smart replies: the setting is off');
       return const [];
     }
@@ -112,6 +114,7 @@ ReplySuggester notificationReplySuggester({
       calendar: await calendar?.call(transcript),
       memory: memory?.call(content, thread),
       client: client,
+      promptTemplate: aiPromptOverride(store, AiPrompt.smartReplies),
     );
   };
 }
