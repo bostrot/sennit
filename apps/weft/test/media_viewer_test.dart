@@ -482,6 +482,7 @@ void main() {
       MediaWindows? windows,
       ({String baseUrl, String model})? vision,
       MediaViewerActions? actions,
+      TextDirection direction = TextDirection.ltr,
     }) async {
       // A fresh tree each time, so a test that pumps twice gets one viewer.
       await tester.pumpWidget(const SizedBox());
@@ -512,6 +513,8 @@ void main() {
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
             theme: WeftTheme.build(),
+            builder: (context, child) =>
+                Directionality(textDirection: direction, child: child!),
             // Pushed over a page rather than built as the home, so a test can
             // see the viewer step aside.
             home: Builder(
@@ -842,6 +845,140 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('the next morning'), findsOneWidget);
+    });
+
+    group('zoomed in', () {
+      final album = [
+        media(kind: MessageKind.image, eventId: r'$a', body: 'the first day'),
+        media(
+          kind: MessageKind.image,
+          eventId: r'$b',
+          body: 'the next morning',
+        ),
+      ];
+
+      double scale(WidgetTester tester) => tester
+          .widget<InteractiveViewer>(find.byType(InteractiveViewer).first)
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+
+      Future<void> doubleTap(WidgetTester tester) async {
+        final picture = find.byType(InteractiveViewer).first;
+        await tester.tap(picture);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(picture);
+        await tester.pumpAndSettle();
+      }
+
+      /// One finger, a few pixels at a time the way a hand moves. One big step
+      /// would let the picture claim the drag before the gallery could, which
+      /// is not the race a real swipe runs.
+      Future<void> drag(WidgetTester tester, double dx) async {
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byType(PageView)),
+        );
+        final steps = (dx.abs() / 10).ceil();
+        for (var i = 0; i < steps; i++) {
+          await finger.moveBy(Offset(dx / steps, 0));
+          await tester.pump(const Duration(milliseconds: 8));
+        }
+        await finger.up();
+        await tester.pumpAndSettle();
+      }
+
+      /// Two fingers from [from] apart to [to] apart, about the centre.
+      Future<void> pinch(WidgetTester tester, double from, double to) async {
+        final centre = tester.getCenter(find.byType(PageView));
+        final a = await tester.startGesture(centre - Offset(from / 2, 0));
+        final b = await tester.startGesture(centre + Offset(from / 2, 0));
+        for (var i = 1; i <= 10; i++) {
+          final step = (to - from) / 20;
+          await a.moveBy(Offset(-step, 0));
+          await b.moveBy(Offset(step, 0));
+          await tester.pump();
+        }
+        await a.up();
+        await b.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('a drag pans the picture instead of turning the page', (
+        tester,
+      ) async {
+        await pumpViewer(tester, items: album);
+        await tester.pump();
+
+        await doubleTap(tester);
+        expect(scale(tester), greaterThan(1));
+
+        // Past the halfway mark, which would turn an unzoomed page.
+        await drag(tester, -500);
+
+        expect(find.text('the first day'), findsOneWidget);
+        expect(find.text('the next morning'), findsNothing);
+        expect(scale(tester), greaterThan(1));
+      });
+
+      testWidgets('dragging on past the edge turns the page', (tester) async {
+        await pumpViewer(tester, items: album);
+        await tester.pump();
+        await doubleTap(tester);
+
+        // Far further than the zoomed picture has left to give.
+        await drag(tester, -1500);
+
+        expect(find.text('the next morning'), findsOneWidget);
+        // The new page opens at fit, and pages again.
+        expect(scale(tester), 1);
+        await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
+        await tester.pumpAndSettle();
+        expect(find.text('the first day'), findsOneWidget);
+      });
+
+      testWidgets('in a right-to-left gallery the edge runs the other way', (
+        tester,
+      ) async {
+        await pumpViewer(tester, items: album, direction: TextDirection.rtl);
+        await tester.pump();
+        await doubleTap(tester);
+
+        await drag(tester, 1500);
+
+        expect(find.text('the next morning'), findsOneWidget);
+      });
+
+      testWidgets('a second double tap goes back to fit, and swiping pages', (
+        tester,
+      ) async {
+        await pumpViewer(tester, items: album);
+        await tester.pump();
+        await doubleTap(tester);
+        await doubleTap(tester);
+        expect(scale(tester), 1);
+
+        await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+        await tester.pumpAndSettle();
+        expect(find.text('the next morning'), findsOneWidget);
+      });
+
+      testWidgets('pinching back to fit lets swiping page again', (
+        tester,
+      ) async {
+        await pumpViewer(tester, items: album);
+        await tester.pump();
+
+        await pinch(tester, 100, 400);
+        expect(scale(tester), greaterThan(1));
+        await drag(tester, -200);
+        expect(find.text('the first day'), findsOneWidget);
+
+        await pinch(tester, 400, 50);
+        expect(scale(tester), 1);
+        await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+        await tester.pumpAndSettle();
+        expect(find.text('the next morning'), findsOneWidget);
+      });
     });
 
     testWidgets('a swipe says where in the gallery it landed', (tester) async {
