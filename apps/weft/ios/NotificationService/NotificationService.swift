@@ -1,3 +1,4 @@
+import CallKit
 import Intents
 import UserNotifications
 
@@ -19,6 +20,11 @@ import UserNotifications
 /// 3. The result is applied as a Communication Notification: an
 ///    `INSendMessageIntent` with the sender as an `INPerson` with their picture
 ///    and, for a group, the group's name and picture.
+///
+/// A live `m.call.invite` is not a notification at all: it is handed to the
+/// app as an incoming VoIP call (`CallPush`), and CallKit rings. Only if iOS
+/// refuses that is it shown, as "Incoming call" with the caller, so the phone
+/// still makes a sound.
 ///
 /// **It never drops a notification.** Whatever fails — no shared session yet,
 /// no network, an expired token, a room key that arrived while the app was
@@ -80,6 +86,10 @@ class NotificationService: UNNotificationServiceExtension {
         self.deliver(content)
         return
       }
+      if let call = resolved.call {
+        self.deliver(await Self.ring(call, presentation: resolved.presentation, over: content))
+        return
+      }
       self.deliver(
         await Self.apply(resolved, to: content, selfUserId: session.userId))
     }
@@ -99,6 +109,35 @@ class NotificationService: UNNotificationServiceExtension {
     contentHandler = nil
     lock.unlock()
     handler?(content)
+  }
+
+  /// Hands [call] to the app to ring through CallKit, and what to deliver
+  /// once it has: nothing, when iOS took the call — with the filtering
+  /// entitlement an empty content is not shown — and an "Incoming call"
+  /// notification when it did not, so the phone still rings in some form.
+  static func ring(
+    _ call: CallPush,
+    presentation: PushPresentation,
+    over original: UNMutableNotificationContent
+  ) async -> UNNotificationContent {
+    let reported: Bool = await withCheckedContinuation { continuation in
+      CXProvider.reportNewIncomingVoIPPushPayload(call.payload) { error in
+        if let error {
+          NSLog("weft: could not hand the call to the app: \(error.localizedDescription)")
+        }
+        continuation.resume(returning: error == nil)
+      }
+    }
+    if reported { return UNNotificationContent() }
+
+    let content = original.mutableCopy() as? UNMutableNotificationContent ?? original
+    content.threadIdentifier = presentation.threadId
+    content.title = presentation.senderName
+    content.subtitle = ""
+    content.body = (call.video ? incomingVideoCallText : incomingCallText) ?? content.body
+    content.categoryIdentifier = "weft.call"
+    content.sound = .default
+    return content
   }
 
   /// The resolved notification on top of a copy of [original]: the plain title, subtitle
@@ -173,8 +212,14 @@ class NotificationService: UNNotificationServiceExtension {
   /// (`SennitPushNewMessage`), for when the app has not shared its own words
   /// yet. The extension lives at `Sennit.app/PlugIns/NotificationService.appex`,
   /// two levels below the app bundle that holds the translations.
-  private static let newMessageText: String? = {
+  private static let newMessageText = appString("SennitPushNewMessage")
+  /// "Incoming call" and "Incoming video call", the same way, for a call iOS
+  /// would not hand to the app.
+  private static let incomingCallText = appString("SennitPushIncomingCall")
+  private static let incomingVideoCallText = appString("SennitPushIncomingVideoCall")
+
+  private static func appString(_ key: String) -> String? {
     let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-    return Bundle(url: app)?.object(forInfoDictionaryKey: "SennitPushNewMessage") as? String
-  }()
+    return Bundle(url: app)?.object(forInfoDictionaryKey: key) as? String
+  }
 }

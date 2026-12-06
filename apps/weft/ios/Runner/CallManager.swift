@@ -75,6 +75,12 @@ final class WeftCallManager: NSObject {
   /// confirmed by Dart. Cancelled the moment Dart reports the same call id.
   private var pushGrace: DispatchWorkItem?
 
+  /// The last few calls that ended here. A push can arrive after its call is
+  /// over — the extension took its time, or the call was declined in the app
+  /// — and must still be reported, so it is reported and ended at once
+  /// instead of ringing for [pushGraceSeconds].
+  private var endedCallIds: [String] = []
+
   /// Whether the answer button was pressed before Dart was listening.
   ///
   /// A cold launch from the CallKit UI is the case: the user taps answer, iOS
@@ -89,7 +95,7 @@ final class WeftCallManager: NSObject {
     // The `localizedName` initialiser rather than the empty one, which is iOS 14
     // and Weft deploys to 13. The name is what the system call screen and the
     // call log put under the caller.
-    let configuration = CXProviderConfiguration(localizedName: "Weft")
+    let configuration = CXProviderConfiguration(localizedName: "Sennit")
     configuration.supportsVideo = true
     configuration.maximumCallGroups = 1
     configuration.maximumCallsPerCallGroup = 1
@@ -132,13 +138,18 @@ final class WeftCallManager: NSObject {
 
   /// Registers for VoIP pushes, once.
   ///
-  /// **This needs its own APNs certificate.** A VoIP push is signed with a
-  /// "VoIP Services" certificate, which is a different artefact from the
-  /// ordinary APNs auth key `firebase_messaging` uses and cannot be derived from
-  /// it — see `docs/decisions/adr-002-ios-signing-handoff.md`. Until one exists
-  /// the token below is registered with nothing and no VoIP push is ever
-  /// delivered; the app still takes calls perfectly well while it is in the
-  /// foreground, which is what this whole file degrades to.
+  /// **No VoIP push is ever sent to the token.** The homeserver cannot tell a
+  /// call from a message in an encrypted room, so no gateway can send a VoIP
+  /// push for a call, and a VoIP push that does not end in a reported call gets
+  /// the app terminated. Instead the notification service extension decrypts
+  /// the ordinary push, finds the `m.call.invite` (`CallPush`) and hands it
+  /// over with `CXProvider.reportNewIncomingVoIPPushPayload`, which arrives
+  /// below as if PushKit had delivered it. The registry is what lets it: an app
+  /// that has not registered for VoIP pushes cannot be woken that way.
+  ///
+  /// That hand-over needs the filtering entitlement on the extension; without
+  /// it the extension shows "Incoming call" instead — see
+  /// `docs/decisions/adr-002-ios-signing-handoff.md`.
   private func registerForVoipPushes() {
     guard voipRegistry == nil else { return }
     let registry = PKPushRegistry(queue: .main)
@@ -304,6 +315,10 @@ final class WeftCallManager: NSObject {
 
   private func forget(callId: String?) {
     guard callId == nil || callId == currentCallId else { return }
+    if let ended = currentCallId {
+      endedCallIds.append(ended)
+      if endedCallIds.count > 16 { endedCallIds.removeFirst() }
+    }
     pushGrace?.cancel()
     pushGrace = nil
     currentCallId = nil
@@ -490,10 +505,10 @@ extension WeftCallManager: PKPushRegistryDelegate {
 
   /// A VoIP push arrived. **A call must be reported before this returns.**
   ///
-  /// Whatever the gateway sent is used for the caller's name, and a placeholder
-  /// stands in when it sent nothing — an `event_id_only` push carries no body by
-  /// design, which is the same trade Weft's message pushes already make. Dart
-  /// replaces it with the real name a moment later.
+  /// The payload is `CallPush.payload` from the notification service
+  /// extension: the call id, the caller's id and the name the extension
+  /// resolved, and whether the offer has video. A placeholder stands in for
+  /// anything missing; Dart replaces it with the real name a moment later.
   func pushRegistry(
     _ registry: PKPushRegistry,
     didReceiveIncomingPushWith payload: PKPushPayload,
@@ -510,6 +525,26 @@ extension WeftCallManager: PKPushRegistryDelegate {
     let handle = (dictionary["handle"] as? String) ?? (dictionary["sender"] as? String) ?? "Unknown"
     let displayName = dictionary["display_name"] as? String
     let video = (dictionary["video"] as? Bool) ?? false
+
+    // Already known: Dart reported it first, with the app open. Nothing to
+    // confirm, so no grace either — it would end a call Dart is ringing.
+    if callId == currentCallId {
+      completion()
+      return
+    }
+    // Over already, or another call is in progress (which Dart refuses as
+    // busy). iOS still wants a reported call, so one is reported and ended
+    // without touching the call that is current.
+    if endedCallIds.contains(callId) || currentCallId != nil {
+      let uuid = UUID()
+      provider.reportNewIncomingCall(
+        with: uuid, update: update(handle: handle, displayName: displayName, video: video)
+      ) { [weak self] _ in
+        self?.provider.reportCall(with: uuid, endedAt: nil, reason: .remoteEnded)
+      }
+      completion()
+      return
+    }
 
     reportIncoming(callId: callId, handle: handle, displayName: displayName, video: video)
 
