@@ -18,7 +18,8 @@ import '../settings/pro_screen.dart' show ProBadge;
 /// [emojiAndStickers] adds the emoji and stickers panel as the first row, for
 /// a phone composer whose field has the AI button where that one was.
 ///
-/// [quickMessageLocked] marks the AI row with the Pro badge in a build where
+/// [quickMessage] is false when quick messages are off under AI features,
+/// and leaves the row out. [quickMessageLocked] marks the AI row with the Pro badge in a build where
 /// Pro is not unlocked, so a paid feature never looks like a free one; the
 /// chat view sends a tap on it to the Pro screen.
 ///
@@ -32,6 +33,7 @@ Future<AttachmentPickSource?> showAttachmentSourceSheet(
   AttachmentPicker picker, {
   bool paperless = false,
   bool emojiAndStickers = false,
+  bool quickMessage = true,
   bool quickMessageLocked = false,
   String? pollUnavailableReason,
   BuildContext? anchorContext,
@@ -79,11 +81,12 @@ Future<AttachmentPickSource?> showAttachmentSourceSheet(
       icon: Icons.schedule_send_rounded,
       label: l10n.attachSourceSendLater,
     ),
-    (
-      source: AttachmentPickSource.quickMessage,
-      icon: Icons.bolt_rounded,
-      label: l10n.attachSourceQuickMessage,
-    ),
+    if (quickMessage)
+      (
+        source: AttachmentPickSource.quickMessage,
+        icon: Icons.bolt_rounded,
+        label: l10n.attachSourceQuickMessage,
+      ),
     if (paperless)
       (
         source: AttachmentPickSource.paperless,

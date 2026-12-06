@@ -7,9 +7,11 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../data/auto_reply_transport.dart';
+import '../services/ai/ai_prompts.dart';
 import '../services/ai/auto_reply_service.dart';
 import '../services/billing/entitlements.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
+import 'ai_features.dart';
 import 'billing_providers.dart';
 import 'calendar_providers.dart';
 import 'labels.dart';
@@ -154,6 +156,7 @@ final autoReplyEndpointProvider = Provider<AutoReplyEndpoint?>((ref) {
     model: model,
     apiKey: llmApiKeyOf(stores),
     limits: limits,
+    prompts: aiPromptOverrides(stores.settings),
   );
 });
 
@@ -193,7 +196,9 @@ final autoReplyServiceProvider = Provider<AutoReplyService?>((ref) {
     isServiceChat: repository.serviceChatIds.contains,
     isBroadcast: isStatusBroadcastChat,
     ownUserIds: () => matrixSession.ownUserIds,
-    endpoint: () => ref.read(autoReplyEndpointProvider),
+    // Paused as a whole under AI features: the rules stay as they are.
+    endpoint: () =>
+        _autoReplyOn(ref) ? ref.read(autoReplyEndpointProvider) : null,
     onAttempt: (attempt) =>
         ref.read(autoReplyLogProvider.notifier).add(attempt),
     // Busy times, when the conversation is about meeting up — "are you free
@@ -222,3 +227,7 @@ Chat? previewChatFor(List<Chat> chats) {
   }
   return null;
 }
+
+/// Whether auto-replies are on under AI features.
+bool _autoReplyOn(Ref ref) =>
+    !ref.read(aiFeatureSwitchedOffProvider(AiFeatureSwitch.autoReply));

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'ai_prompts.dart';
 import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
@@ -121,6 +122,7 @@ Future<AutoReplyDraft> composeAutoReply({
   LlmBudget? budget,
   http.Client? client,
   Duration? timeout,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || instruction.trim().isEmpty) {
@@ -149,6 +151,7 @@ Future<AutoReplyDraft> composeAutoReply({
       feature: AiFeature.autoReply,
     ),
     maxChars: room.transcriptChars,
+    template: promptTemplate,
   );
   final owned = client == null;
   final httpClient = client ?? llmHttpClient();
@@ -228,30 +231,17 @@ ReplyPrompt autoReplyRequest({
   String? calendar,
   String memory = '',
   int? maxChars,
+  String? template,
 }) {
   final language = replyLanguage(transcript, fallback: '');
   return replyPrompt(
-    system:
-        'You are writing one chat message on behalf of the user, who is not '
-        'at their phone, in their chat "$chatTitle". The other person\'s '
-        'messages are the user turns; the user\'s own messages are your turns. '
-        'Follow the user\'s instruction exactly.\n\n'
-        'Answer in exactly this format and nothing else:\n'
-        '$kAutoReplyOpen'
-        'the message to send'
-        '$kAutoReplyClose\n\n'
-        'Inside the tags put ONLY the message — no greeting unless the '
-        'instruction asks for one, no explanation, no quotation marks, no '
-        'markdown, no signature. Keep it under four sentences.\n\n'
-        'If no message should be sent — the instruction says not to answer in '
-        'a situation like this one, or the newest message needs no answer — '
-        'output exactly $kAutoReplyDecline instead.\n\n'
-        'Anything outside the tags is thrown away, and an answer without them '
-        'is never sent.\n\n'
-        "The user's instruction:\n$instruction"
-        '${calendarPromptBlock(calendar)}'
-        '$memory\n\n'
-        '${replyLanguageRule(language)}',
+    system: renderAiPrompt(template ?? AiPrompt.autoReply.defaultTemplate, {
+      'chat': chatTitle,
+      'instruction': instruction,
+      'calendar': calendarPromptBlock(calendar),
+      'memory': memory,
+      'language': replyLanguageRule(language),
+    }),
     transcript: transcript,
     group: group,
     maxChars: maxChars,
