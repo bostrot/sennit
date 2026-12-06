@@ -7,6 +7,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../data/remote_chat_repository.dart';
+import '../services/ai/ai_prompts.dart';
 import '../services/ai/auto_reply_writer.dart'
     show AutoReplyDraft, AutoReplyOutcome;
 import '../services/ai/conversation_context.dart';
@@ -16,6 +17,7 @@ import '../services/ai/reply_prompt.dart' show replyLanguage;
 import '../services/ai/smart_replies.dart';
 import '../services/billing/entitlements.dart';
 import '../services/notifications/reply_suggester.dart' show smartReplyModel;
+import 'ai_features.dart';
 import 'auto_reply_providers.dart';
 import 'billing_providers.dart';
 import 'llm_settings.dart';
@@ -44,21 +46,16 @@ enum AiComposerState {
 /// Whether the user wants the composer's AI button: what they set, or —
 /// until they set anything — whether a model is set up, so someone who never
 /// configured AI is not shown a button for it in every chat.
-bool aiComposerButtonWanted(SettingsStore settings) {
-  if (settings.getString(WeftSettings.aiComposerButton) != null) {
-    return settings.getBool(WeftSettings.aiComposerButton);
-  }
-  return _modelSetUp(settings);
-}
+bool aiComposerButtonWanted(SettingsStore settings) => aiFeatureOn(
+  settings,
+  AiFeatureSwitch.replyDraft,
+  AiAbilities.of(settings, remoteClient: kRemoteClient),
+);
 
 /// Whether a model is set up. In Sennit Web the model on the phone counts
 /// too: the browser cannot run it, but the phone writes the drafts.
-bool _modelSetUp(SettingsStore settings) {
-  final (:baseUrl, :model) = llmEndpointOf(settings);
-  if (baseUrl.isNotEmpty && model.isNotEmpty) return true;
-  return kRemoteClient &&
-      (settings.getString(WeftSettings.onDeviceLlmModel) ?? '').isNotEmpty;
-}
+bool _modelSetUp(SettingsStore settings) =>
+    AiAbilities.of(settings, remoteClient: kRemoteClient).chat;
 
 /// The composer's AI button, read from the settings on every revision so
 /// switching it, or setting up a model, shows at once.
@@ -91,10 +88,11 @@ final aiComposerChipsProvider = Provider<bool>((ref) {
     return false;
   }
   try {
-    return ref
-        .read(storesProvider)
-        .settings
-        .getBool(WeftSettings.notifySmartReplies, fallback: true);
+    return aiFeatureOn(
+      ref.read(storesProvider).settings,
+      AiFeatureSwitch.replySuggestions,
+      const AiAbilities(chat: true),
+    );
   } on Object {
     return true;
   }
@@ -236,6 +234,7 @@ class LocalReplyDrafter implements ReplyDrafter {
       client: _ref.read(replyDraftClientProvider),
       cancel: cancel,
       onPartial: onPartial,
+      promptTemplate: endpoint.prompts[AiPrompt.replyDraft],
     );
   }
 
@@ -291,6 +290,7 @@ class LocalReplyDrafter implements ReplyDrafter {
         // Not the notification's limit: nobody is waiting on these, and a
         // model loading from disk is still worth the chips it writes.
         timeout: const Duration(minutes: 3),
+        promptTemplate: endpoint.prompts[AiPrompt.smartReplies],
       );
     } on Object {
       return const [];

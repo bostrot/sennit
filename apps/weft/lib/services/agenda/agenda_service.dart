@@ -5,12 +5,14 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart';
 import '../../app/hot_path.dart';
 import '../../app/person_memory_providers.dart' show aiMemoryForPromptProvider;
 import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/search_providers.dart';
 import '../../app/stores.dart';
+import '../ai/ai_prompts.dart';
 import '../ai/event_title.dart';
 import '../ai/person_memory.dart' show AiMemory;
 import '../ai/llm_budget.dart' show AiFeature;
@@ -91,7 +93,9 @@ class AgendaService {
 
   /// Whether a model is configured to name events. Without one the sheet
   /// opens with the rule-made title and nothing to wait for.
-  bool get suggests => _ref.read(autoReplyEndpointProvider) != null;
+  bool get suggests =>
+      _ref.read(autoReplyEndpointProvider) != null &&
+      !_ref.read(aiFeatureSwitchedOffProvider(AiFeatureSwitch.calendarEvents));
 
   /// What to call [candidate] in a calendar.
   Future<String> titleFor(
@@ -122,6 +126,11 @@ class AgendaService {
     final rules = (title: candidate.title, place: null, minutes: null);
     final endpoint = _ref.read(autoReplyEndpointProvider);
     if (endpoint == null) return rules;
+    if (_ref.read(
+      aiFeatureSwitchedOffProvider(AiFeatureSwitch.calendarEvents),
+    )) {
+      return rules;
+    }
 
     final suggested = await suggestEventDetails(
       baseUrl: endpoint.baseUrl,
@@ -136,6 +145,7 @@ class AgendaService {
       ),
       budget: endpoint.budget,
       memory: _memoryFor(message, conversation),
+      promptTemplate: endpoint.prompts[AiPrompt.calendarEvent],
     );
     if (suggested == null) return rules;
     return _details[message.eventId] = (
