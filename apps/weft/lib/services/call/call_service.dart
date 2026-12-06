@@ -731,6 +731,11 @@ class CallService {
 
   void _publish() {
     final engine = _engine;
+    if (engine is CallVideoSource) {
+      (engine as CallVideoSource).useRemoteStreams(
+        _machine.session?.remoteStreams ?? const {},
+      );
+    }
     _state = CallServiceState(
       session: _machine.session,
       audio: _state.audio,

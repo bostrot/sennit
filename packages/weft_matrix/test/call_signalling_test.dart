@@ -423,6 +423,7 @@ void main() {
           'm.call.replaces',
           'm.call.asserted_identity',
           'org.matrix.call.asserted_identity',
+          // Handled, but not without the metadata it is about.
           'm.call.sdp_stream_metadata_changed',
           'org.matrix.call.sdp_stream_metadata_changed',
           'com.famedly.call.member',
@@ -437,6 +438,153 @@ void main() {
         }
       },
     );
+  });
+
+  group('sdp_stream_metadata', () {
+    const metadataJson = {
+      'cam': {
+        'purpose': 'm.usermedia',
+        'audio_muted': true,
+        'video_muted': false,
+      },
+      'screen': {'purpose': 'm.screenshare'},
+      'odd': {'purpose': 'm.something_else'},
+    };
+    const metadata = {
+      'cam': StreamMetadata(purpose: StreamPurpose.usermedia, audioMuted: true),
+      'screen': StreamMetadata(purpose: StreamPurpose.screenshare),
+    };
+
+    test('is read from an invite, an answer and a negotiate', () {
+      final invite =
+          _parse(
+                _event('m.call.invite', {
+                  ..._inviteContent(),
+                  'org.matrix.msc3077.sdp_stream_metadata': metadataJson,
+                }),
+              )!
+              as CallInviteSignal;
+      expect(invite.streamMetadata, metadata);
+
+      final answer =
+          _parse(
+                _event('m.call.answer', {
+                  'call_id': 'call-1',
+                  'party_id': 'THEIRDEVICE',
+                  'answer': {'type': 'answer', 'sdp': _audioSdp},
+                  'org.matrix.msc3077.sdp_stream_metadata': metadataJson,
+                }),
+              )!
+              as CallAnswerSignal;
+      expect(answer.streamMetadata, metadata);
+
+      final negotiate =
+          _parse(
+                _event('m.call.negotiate', {
+                  'call_id': 'call-1',
+                  'party_id': 'THEIRDEVICE',
+                  'description': {'type': 'offer', 'sdp': _videoSdp},
+                  'org.matrix.msc3077.sdp_stream_metadata': metadataJson,
+                }),
+              )!
+              as CallNegotiateSignal;
+      expect(negotiate.streamMetadata, metadata);
+    });
+
+    test('the stable key is read too, and absence is null, not empty', () {
+      final stable =
+          _parse(
+                _event('m.call.invite', {
+                  ..._inviteContent(),
+                  'sdp_stream_metadata': metadataJson,
+                }),
+              )!
+              as CallInviteSignal;
+      expect(stable.streamMetadata, metadata);
+
+      final none = _parse(_event('m.call.invite', _inviteContent()))!;
+      expect((none as CallInviteSignal).streamMetadata, isNull);
+    });
+
+    test('both event types of a metadata change are read', () {
+      for (final type in const [
+        'm.call.sdp_stream_metadata_changed',
+        'org.matrix.call.sdp_stream_metadata_changed',
+      ]) {
+        final signal = _parse(
+          _event(type, {
+            'call_id': 'call-1',
+            'party_id': 'THEIRDEVICE',
+            'version': '1',
+            'org.matrix.msc3077.sdp_stream_metadata': metadataJson,
+          }),
+        );
+        expect(signal, isA<CallStreamMetadataSignal>(), reason: type);
+        expect((signal! as CallStreamMetadataSignal).streamMetadata, metadata);
+        expect(signal.partyId, 'THEIRDEVICE');
+      }
+    });
+
+    test('is written under both keys, and not at all when empty', () {
+      const intent = SendStreamMetadataChanged(
+        callId: 'call-1',
+        partyId: _ourDevice,
+        streamMetadata: {
+          'local': StreamMetadata(
+            purpose: StreamPurpose.usermedia,
+            videoMuted: true,
+          ),
+        },
+      );
+      const json = {
+        'local': {
+          'purpose': 'm.usermedia',
+          'audio_muted': false,
+          'video_muted': true,
+        },
+      };
+      expect(callEventType(intent), 'm.call.sdp_stream_metadata_changed');
+      expect(callEventContent(intent), {
+        'call_id': 'call-1',
+        'party_id': _ourDevice,
+        'version': '1',
+        'org.matrix.msc3077.sdp_stream_metadata': json,
+        'sdp_stream_metadata': json,
+      });
+
+      const invite = SendInvite(
+        callId: 'call-1',
+        partyId: _ourDevice,
+        roomId: '!room:example.org',
+        offer: SessionDescription.offer(_audioSdp),
+        lifetime: Duration(seconds: 60),
+        video: false,
+      );
+      expect(
+        callEventContent(invite).containsKey('sdp_stream_metadata'),
+        isFalse,
+      );
+      expect(
+        callEventContent(
+          const SendAnswer(
+            callId: 'call-1',
+            partyId: _ourDevice,
+            answer: SessionDescription.answer(_audioSdp),
+            video: false,
+            streamMetadata: {
+              'local': StreamMetadata(purpose: StreamPurpose.usermedia),
+            },
+          ),
+        )['org.matrix.msc3077.sdp_stream_metadata'],
+        {
+          'local': {
+            'purpose': 'm.usermedia',
+            'audio_muted': false,
+            'video_muted': false,
+          },
+        },
+      );
+    });
   });
 
   group('MatrixCallEvent.fromSdk', () {

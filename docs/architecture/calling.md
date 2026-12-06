@@ -264,6 +264,35 @@ Four rules in the mapping worth knowing:
   another call" and "they declined" are different sentences and nothing else
   distinguishes them. An unknown key is ignored by other clients.
 
+## Mute and screen share: say it in words
+
+A muted microphone sends silence and a camera turned off sends black frames,
+and the far end cannot tell either from a dead connection. MSC3077's
+`sdp_stream_metadata` says it instead: each stream id in the SDP gets a
+purpose (`m.usermedia` or `m.screenshare`) and `audio_muted` / `video_muted`,
+carried on the invite, the answer and every negotiate, and changed mid-call
+with `m.call.sdp_stream_metadata_changed`.
+
+- **The keys are the SDP's own stream ids**, read from its `a=msid:` lines
+  (`sdpStreamIds`). The SDK behind Element ignores a remote stream that has no
+  entry once any metadata has arrived, so a guessed key would silence us on the
+  far end. An SDP with no `msid` sends no metadata at all, which is the old,
+  working behaviour.
+- **Written under both keys**, the unstable `org.matrix.msc3077.sdp_stream_metadata`
+  that Element reads and the stable `sdp_stream_metadata`; either is read.
+  The change event is sent as `m.call.sdp_stream_metadata_changed`, and the
+  `org.matrix.call.` spelling is read too.
+- **Absence is not "unmuted".** An event without metadata leaves what the
+  session knew; only an older client never sends any.
+- A mute set while our invite or answer is not out yet travels in it, so
+  `metadata_changed` is only sent once the far end knows the call.
+
+On screen: "Anna muted their microphone", "Anna turned their camera off" (and
+her avatar instead of black frames), "Anna is sharing their screen". The
+engine keeps every remote stream and shows a screen share over the camera
+while the metadata names one (`chooseRemoteStreamId`); when the share is
+renegotiated away, the picture goes back to the camera.
+
 ## System integration: three platforms, one state machine
 
 Outbound platform calls are **a diff over the state stream, not a set of call
@@ -403,12 +432,53 @@ handset lights up — and with no relay on the test homeserver, the first real c
 between two networks will be the first test of the warning this design spends so
 much effort producing.
 
+## Interop with Element
+
+The far end is usually Element, so "works between two Sennits" proves little:
+both sides could share one misreading of MSC2746. Each row below is a real
+call between a Sennit on a handset and Element, both directions where the row
+has a direction, on accounts of the same homeserver with TURN.
+
+| # | Check | How it passes |
+|---|---|---|
+| 1 | Voice, Sennit → Element | Rings, answered, both hear each other within 2 s |
+| 2 | Voice, Element → Sennit | The same; Sennit closed on iOS and Android, then open |
+| 3 | Video both ways | Both pictures, both voices; front/back camera switch shows on the far end |
+| 4 | Voice → video mid-call, from each side | `m.call.negotiate`; the call never drops |
+| 5 | Mute on Sennit | Element shows the muted microphone; unmute clears it |
+| 6 | Mute on Element | Sennit shows "… muted their microphone" |
+| 7 | Camera off, each side | The far end shows the avatar, not black frames |
+| 8 | Element shares its screen | Sennit shows the screen and the "sharing" line; stopping returns the camera |
+| 9 | Hang up from each side | Element shows "call ended"; Sennit "Call ended" |
+| 10 | Decline from each side | Element shows "declined"; Sennit "They declined" |
+| 11 | Glare: both press call at once | One call survives on both, the same one |
+| 12 | Busy: a second caller during a call | The second caller stops ringing at once ("on another call") |
+
+Clients: Element Web (current release), Element X / Element Classic on Android
+and iOS where the client still places 1:1 MSC2746 calls (Element X calls through
+Element Call, which is a group call and refused here as `group`).
+
+### Results
+
+**Not run yet.** These need two handsets and a person to listen; nothing in
+this repository can stand in for either. What is pinned without them: the wire
+format of every row against the SDK's own keys and event types
+(`call_signalling_test.dart`), glare and busy from both sides
+(`glare_test.dart`, `state_machine_test.dart`) and the signalling through a
+real homeserver (`integration_test/call_test.dart`). Fill the table in with
+the date, the two clients and their versions, and ✅/❌ per row.
+
+| Date | Sennit | Element | Rows passed | Notes |
+|---|---|---|---|---|
+| — | — | — | — | — |
+
 ## Not yet handled
 
 - **`m.call.replaces` (transfer) and `m.call.asserted_identity`** are not
   modelled. Hold is a state plus a renegotiation; transfer is nothing.
-- **`sdp_stream_metadata`** is not consulted; video presence is read from the
-  SDP.
+- **Sharing our own screen.** A screen share from the far end is shown (see
+  [mute and screen share](#mute-and-screen-share-say-it-in-words)); Sennit
+  sends none of its own.
 - **Group calls.** `weft_call` is 1:1 by construction, and a group conversation
   is refused as a `group` rather than half-supported.
 - **CallKit ringing on a closed iPhone** waits on Apple's filtering entitlement

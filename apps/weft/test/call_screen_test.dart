@@ -45,6 +45,26 @@ void main() {
       expect(find.byTooltip('Switch camera'), findsNothing);
     });
 
+    testWidgets('the far end\'s mute shows under the status', (tester) async {
+      await pumpCallScreen(
+        tester,
+        serviceState(
+          callSession(
+            state: CallState.connected,
+            connectedAt: t0,
+            remoteStreams: const {
+              'cam': StreamMetadata(
+                purpose: StreamPurpose.usermedia,
+                audioMuted: true,
+              ),
+            },
+          ),
+        ),
+      );
+
+      expect(find.text('Anna muted their microphone'), findsOneWidget);
+    });
+
     testWidgets('a connecting call with no relay says so', (tester) async {
       await pumpCallScreen(
         tester,
@@ -649,6 +669,66 @@ void main() {
         'Your calls crossed',
       );
       expect(callEndLabel(en, null, isOutgoing: true), 'Call ended');
+    });
+
+    test('what the far end says about its media, while there is media', () {
+      const muted = {
+        'cam': StreamMetadata(
+          purpose: StreamPurpose.usermedia,
+          audioMuted: true,
+          videoMuted: true,
+        ),
+      };
+      const sharing = {
+        'cam': StreamMetadata(purpose: StreamPurpose.usermedia),
+        'screen': StreamMetadata(purpose: StreamPurpose.screenshare),
+      };
+      expect(
+        callPeerNotes(
+          callSession(state: CallState.connected, remoteStreams: muted),
+        ),
+        [CallPeerNote.muted],
+        reason: 'a voice call has no camera to be off',
+      );
+      expect(
+        callPeerNotes(
+          callSession(
+            state: CallState.connected,
+            video: true,
+            remoteStreams: muted,
+          ),
+        ),
+        [CallPeerNote.muted, CallPeerNote.cameraOff],
+      );
+      expect(
+        callPeerNotes(
+          callSession(
+            state: CallState.connected,
+            video: true,
+            remoteStreams: sharing,
+          ),
+        ),
+        [CallPeerNote.sharingScreen],
+      );
+      expect(
+        callPeerNotes(
+          callSession(state: CallState.outgoingRinging, remoteStreams: muted),
+        ),
+        isEmpty,
+      );
+      expect(callPeerNotes(callSession(state: CallState.connected)), isEmpty);
+      expect(
+        callPeerNoteLabel(en, CallPeerNote.muted, 'Anna'),
+        'Anna muted their microphone',
+      );
+      expect(
+        callPeerNoteLabel(en, CallPeerNote.sharingScreen, 'Anna'),
+        'Anna is sharing their screen',
+      );
+      expect(
+        callPeerNoteLabel(en, CallPeerNote.cameraOff, 'Anna'),
+        'Anna turned their camera off',
+      );
     });
 
     test('durations read as a phone shows them', () {
