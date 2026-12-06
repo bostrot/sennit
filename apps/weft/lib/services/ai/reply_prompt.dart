@@ -18,7 +18,14 @@ const String kOwnSpeaker = 'You';
 /// model answer the message before. English whatever the app language: the
 /// prompt is the model's, not the user's, and the language the reply is
 /// written in is pinned separately.
-String? messagePlaceholder(WeftMessage m) {
+///
+/// [seen] is what was made of a picture — see `ImageReader` — when it was
+/// read: what it shows and the words on it, so "see you there!" after a
+/// poster is answered knowing where "there" is.
+String? messagePlaceholder(
+  WeftMessage m, {
+  String? Function(WeftMessage m)? seen,
+}) {
   if (m.redacted || m.isBridgeNotice || m.isNetworkNotice || m.isAutoReply) {
     return null;
   }
@@ -28,7 +35,7 @@ String? messagePlaceholder(WeftMessage m) {
       ? ': ${m.body.replaceAll(RegExp(r'\s+'), ' ').trim()}'
       : '';
   return switch (m.kind) {
-    MessageKind.image => '[photo$caption]',
+    MessageKind.image => '[photo$caption${_reading(seen?.call(m))}]',
     MessageKind.video => '[video$caption]',
     MessageKind.voice || MessageKind.audio => '[voice message]',
     MessageKind.file => '[file$caption]',
@@ -38,6 +45,11 @@ String? messagePlaceholder(WeftMessage m) {
     MessageKind.event => '[calendar invite]',
     MessageKind.text => null,
   };
+}
+
+String _reading(String? text) {
+  final words = text?.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+  return words.isEmpty ? '' : ' | in the picture: $words';
 }
 
 /// The speaker name a transcript line gives someone other than the user.

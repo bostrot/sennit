@@ -21,6 +21,7 @@ import '../services/notifications/notification_share.dart';
 import '../services/notifications/open_chats.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
+import 'image_reader_providers.dart';
 import 'l10n_labels.dart';
 import 'localisation.dart';
 import 'person_memory_providers.dart';
@@ -339,6 +340,8 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     // so "Friday works!" is not offered for a Friday that does not. Two
     // seconds at most: the chips are worth most while the notification is
     // still being looked at.
+    // Pictures in the thread, read by the configured AI or on this device.
+    images: () => ref.read(imageReaderProvider),
     calendar: (transcript) {
       const wait = Duration(seconds: 2);
       return aiCalendarContext(ref, transcript, timeout: wait);

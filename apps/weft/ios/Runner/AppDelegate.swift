@@ -94,6 +94,13 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSiriChannel") {
       WeftSiriChannel.register(with: registrar)
     }
+    // Reading the text on a picture, for the AI features when the model
+    // cannot see. Costs nothing until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(
+      forPlugin: "WeftTextRecognition")
+    {
+      WeftTextRecognitionChannel.register(with: registrar)
+    }
     // What the notification service extension reads: the account, the room
     // directory and the room keys.
     if let registrar = engineBridge.pluginRegistry.registrar(

@@ -72,18 +72,40 @@ String? llmApiKeyOf(
     ? stores.sennitAiKey
     : stores.llmApiKey;
 
-/// Where pictures are described and their text read: Sennit AI's vision
-/// model while it is the provider and subscribed, otherwise nowhere — a
-/// self-hosted or on-device text model cannot be assumed to see.
+/// Where pictures are described, their text read and their events found:
+/// Sennit AI's vision model while it is the provider and subscribed, the
+/// user's own server when its model reads pictures — the server said so, or
+/// the user did (see [LlmModelSettings.seesImages]) — and otherwise nowhere.
+/// A self-hosted or on-device text model is never assumed to see: sent a
+/// picture, it refuses the whole request.
 ({String baseUrl, String model})? visionEndpointOf(
   SettingsStore settings, {
   bool sennitAiEnabled = SennitAi.enabled,
   String sennitAiBaseUrl = SennitAi.baseUrl,
-}) =>
-    sennitAiSelected(settings, enabled: sennitAiEnabled) &&
-        sennitAiSubscribed(settings)
-    ? (baseUrl: sennitAiBaseUrl, model: SennitAi.visionModel)
-    : null;
+}) {
+  switch (chatSourceOf(settings, sennitAiEnabled: sennitAiEnabled)) {
+    case AiSource.sennitAi:
+      return sennitAiSubscribed(settings)
+          ? (baseUrl: sennitAiBaseUrl, model: SennitAi.visionModel)
+          : null;
+    case AiSource.onDevice:
+      return null;
+    case AiSource.server || AiSource.off:
+      final (:baseUrl, :model) = llmEndpointOf(
+        settings,
+        sennitAiEnabled: sennitAiEnabled,
+        sennitAiBaseUrl: sennitAiBaseUrl,
+      );
+      if (baseUrl.isEmpty || model.isEmpty) return null;
+      return llmModelSettingsOf(
+            settings,
+            baseUrl: baseUrl,
+            model: model,
+          ).seesImages
+          ? (baseUrl: baseUrl, model: model)
+          : null;
+  }
+}
 
 /// [visionEndpointOf] for the screens: rebuilt when the settings or the
 /// subscription change. A provider so tests can hand one in.
@@ -149,6 +171,7 @@ LlmModelSettings withDetected(LlmModelSettings settings, LlmLimits? limits) =>
     settings.copyWith(
       detectedContextTokens: () => limits?.contextTokens,
       detectedOutputTokens: () => limits?.outputTokens,
+      detectedVision: () => limits?.vision,
       detectedFrom: () => limits?.from,
     );
 

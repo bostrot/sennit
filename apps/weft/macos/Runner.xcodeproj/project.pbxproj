@@ -32,6 +32,7 @@
 		5F40000000000000000000F4 /* SnapshotContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E4 /* SnapshotContainer.swift */; };
 		5F40000000000000000000F5 /* SnapshotChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E5 /* SnapshotChannel.swift */; };
 		5F40000000000000000000F6 /* WatchChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E7 /* WatchChannel.swift */; };
+		5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F7000000000000000000A01 /* TextRecognitionChannel.swift */; };
 		5F40000000000000000000F7 /* WatchProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F40000000000000000000E8 /* WatchProtocol.swift */; };
 		5F60000000000000000000F1 /* WeftWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F60000000000000000000E1 /* WeftWidget.swift */; };
 		5F60000000000000000000F2 /* SnapshotPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F60000000000000000000E2 /* SnapshotPayload.swift */; };
@@ -124,6 +125,7 @@
 		5F40000000000000000000E4 /* SnapshotContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/SnapshotContainer.swift; sourceTree = "<group>"; };
 		5F40000000000000000000E5 /* SnapshotChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Runner/SnapshotChannel.swift; sourceTree = "<group>"; };
 		5F40000000000000000000E7 /* WatchChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Runner/WatchChannel.swift; sourceTree = "<group>"; };
+		5F7000000000000000000A01 /* TextRecognitionChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Runner/TextRecognitionChannel.swift; sourceTree = "<group>"; };
 		5F40000000000000000000E8 /* WatchProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/WatchProtocol.swift; sourceTree = "<group>"; };
 		5F60000000000000000000E1 /* WeftWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeftWidget/WeftWidget.swift; sourceTree = "<group>"; };
 		5F60000000000000000000E2 /* SnapshotPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeftWidget/SnapshotPayload.swift; sourceTree = "<group>"; };
@@ -232,6 +234,7 @@
 				5F40000000000000000000E3 /* ShareContainer.swift */,
 				5F40000000000000000000E4 /* SnapshotContainer.swift */,
 				5F40000000000000000000E5 /* SnapshotChannel.swift */,
+				5F7000000000000000000A01 /* TextRecognitionChannel.swift */,
 				5F40000000000000000000E7 /* WatchChannel.swift */,
 				5F40000000000000000000E8 /* WatchProtocol.swift */,
 				5F60000000000000000000E1 /* WeftWidget.swift */,
@@ -764,6 +767,7 @@
 				5F40000000000000000000F4 /* SnapshotContainer.swift in Sources */,
 				5F40000000000000000000F5 /* SnapshotChannel.swift in Sources */,
 				5F40000000000000000000F6 /* WatchChannel.swift in Sources */,
+				5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */,
 				5F40000000000000000000F7 /* WatchProtocol.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 			);

@@ -55,12 +55,16 @@ const String kEventTitleMarker = '>>';
 /// or attachments without words. Edits are already applied to the body, so
 /// their old versions never appear; the quoted reply fallback some clients
 /// prepend is dropped, since the target is its own line.
+///
+/// A picture as [trigger] — a poster whose text was read on the device — is
+/// its line with what [seen] made of it.
 List<String> eventTitleTranscript(
   WeftMessage trigger,
   Iterable<WeftMessage> conversation, {
   int maxMessages = kEventTitleContextMessages,
   int maxFollowing = kEventTitleFollowingMessages,
   int maxChars = kEventTitleContextChars,
+  String? Function(WeftMessage m)? seen,
 }) {
   assert(maxMessages > 0 && maxMessages <= kAiContextMessages);
   final root = trigger.threadRootId;
@@ -120,7 +124,12 @@ List<String> eventTitleTranscript(
   }
 
   final before = [for (final m in preceding) _line(m, _lineChars)];
-  final marked = '$kEventTitleMarker ${_line(trigger, _lineChars * 2)}';
+  final picture =
+      trigger.kind == MessageKind.image && seen?.call(trigger) != null
+      ? messagePlaceholder(trigger, seen: seen)
+      : null;
+  final marked =
+      '$kEventTitleMarker ${picture == null ? _line(trigger, _lineChars * 2) : _format(trigger.senderName, picture, _lineChars * 2, own: trigger.isOwn)}';
   final after = [for (final m in following) _line(m, _lineChars)];
 
   // Over budget: the lines farthest back go first, then the last ones after.
@@ -156,18 +165,25 @@ List<String> eventTitleTranscript(
 /// With [placeholders], a message without words — a photo, a voice note, a
 /// poll — is a short placeholder line ([messagePlaceholder]) instead of left
 /// out: a reply prompt needs to know that "nice!" answered a photo.
+///
+/// A picture [seen] has read is a line with what is in it, with
+/// [placeholders] or without: then it is something said after all.
 List<String> recentConversationTranscript(
   Iterable<WeftMessage> conversation, {
   int maxMessages = kEventTitleContextMessages,
   int maxChars = kEventTitleContextChars,
   String Function(DateTime day)? dayMarker,
   bool placeholders = false,
+  String? Function(WeftMessage m)? seen,
 }) {
   // Not bound by `kAiContextMessages`: learning from a chat reads hundreds
   // of messages when the model's window has room for them.
   assert(maxMessages > 0);
   String? words(WeftMessage m) =>
-      messageWords(m) ?? (placeholders ? messagePlaceholder(m) : null);
+      messageWords(m) ??
+      (placeholders || (seen?.call(m) != null)
+          ? messagePlaceholder(m, seen: seen)
+          : null);
   final byId = <String, WeftMessage>{};
   for (final m in conversation) {
     if (m.threadRootId == null && words(m) != null) {

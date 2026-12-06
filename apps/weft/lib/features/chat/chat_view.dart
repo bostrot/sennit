@@ -38,6 +38,7 @@ import '../../app/draft_providers.dart';
 import '../../app/emoji_only.dart';
 import '../../app/intents.dart';
 import '../../app/hidden_messages.dart';
+import '../../app/image_reader_providers.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
@@ -59,6 +60,7 @@ import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
 import '../../services/ai/translate_message.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
+import '../../services/ai/image_reading.dart' show ImageReader, kImageReadWait;
 import '../../services/ai/llm_budget.dart'
     show AiFeature, kLlmMinTranscriptChars;
 import '../../services/ai/quick_messages.dart';
@@ -4616,11 +4618,20 @@ class _ChatViewState extends ConsumerState<ChatView> {
       ),
     );
 
+    // The newest pictures, read by the same AI, so "what do you think?"
+    // under a photo is answered about the photo. A short wait at most.
+    final images = ref.read(imageReaderProvider);
+    await images.readRecent(_view.messages, wait: kImageReadWait);
+    if (!mounted || generation != _quickGeneration || cancel.isCompleted) {
+      return;
+    }
+
     final room = endpoint.budget.forFeature(AiFeature.quickMessage);
     final transcript = recentConversationTranscript(
       _view.messages,
       maxMessages: room.maxMessages,
       maxChars: room.transcriptChars,
+      seen: images.textOf,
     );
     ref.read(usageStatsProvider).aiUsed(AiUsage.quickMessage);
     final draft = await composeQuickMessage(
@@ -4726,12 +4737,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// it is someone else's: an answer is only wanted to what they said.
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
+    // A photo is something to answer too: what is in it is read below.
     final newest = _view.messages
         .where(
           (m) =>
               !m.isBridgeNotice &&
               !m.isNetworkNotice &&
-              messageWords(m) != null,
+              (messageWords(m) != null || ImageReader.readable(m)),
         )
         .firstOrNull;
     final id = newest == null || newest.isOwn ? null : newest.eventId;
@@ -4743,21 +4755,27 @@ class _ChatViewState extends ConsumerState<ChatView> {
       });
     }
     if (id == null || !ref.read(aiComposerChipsProvider)) return;
-    final transcript = recentConversationTranscript(
-      _view.messages,
-      maxMessages: kAiContextMessages,
-      maxChars: kLlmMinTranscriptChars,
-      placeholders: true,
-    );
-    unawaited(
-      ref
+    final messages = _view.messages;
+    unawaited(() async {
+      // Past this build: the reader reads providers a build may not touch.
+      await null;
+      if (!mounted || _aiChipsFor != id) return;
+      final images = ref.read(imageReaderProvider);
+      await images.readRecent(messages, wait: kImageReadWait);
+      if (!mounted || _aiChipsFor != id) return;
+      final transcript = recentConversationTranscript(
+        messages,
+        maxMessages: kAiContextMessages,
+        maxChars: kLlmMinTranscriptChars,
+        placeholders: true,
+        seen: images.textOf,
+      );
+      final replies = await ref
           .read(replyDrafterProvider)
-          .suggest(chat.id, chat.title, transcript)
-          .then((replies) {
-            if (!mounted || _aiChipsFor != id || replies.isEmpty) return;
-            setState(() => _aiChips = replies);
-          }),
-    );
+          .suggest(chat.id, chat.title, transcript);
+      if (!mounted || _aiChipsFor != id || replies.isEmpty) return;
+      setState(() => _aiChips = replies);
+    }());
   }
 
   /// A chip's words into the field, unsent.
@@ -4836,6 +4854,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
         busy: true,
       );
     });
+    final images = ref.read(imageReaderProvider);
+    await images.readRecent(_view.messages, wait: kImageReadWait);
+    if (!mounted || generation != _aiGeneration || cancel.isCompleted) return;
     final job = ReplyDraftJob(
       chatId: chat.id,
       mode: _aiDraft!.mode,
@@ -4844,6 +4865,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         maxMessages: kAiContextMessages * 4,
         maxChars: kLlmMinTranscriptChars * 8,
         placeholders: true,
+        seen: images.textOf,
       ),
       language: Localizations.localeOf(context).languageCode,
       typed: typed,
