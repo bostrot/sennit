@@ -35,7 +35,7 @@ void main() {
 
   // Tall, because both screens are lazy lists: a row that was never built is
   // indistinguishable from a row that is not there.
-  const tall = Size(500, 2400);
+  const tall = Size(500, 2600);
 
   TextField field(WidgetTester tester, String label, {int index = 0}) => tester
       .widgetList<TextField>(

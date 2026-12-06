@@ -89,8 +89,10 @@ class LlmModelSettings {
     this.contextTokens,
     this.answerTokens,
     this.thinking,
+    this.vision,
     this.detectedContextTokens,
     this.detectedOutputTokens,
+    this.detectedVision,
     this.detectedFrom,
   });
 
@@ -105,11 +107,22 @@ class LlmModelSettings {
   /// Whether the user said this is a thinking model, or null for the default.
   final bool? thinking;
 
+  /// Whether the user said this model reads pictures, or null for what the
+  /// server said.
+  final bool? vision;
+
   /// The context window the server reported, or null.
   final int? detectedContextTokens;
 
   /// The longest answer the server reported, or null.
   final int? detectedOutputTokens;
+
+  /// Whether the server said the model reads pictures, or null.
+  final bool? detectedVision;
+
+  /// Whether pictures are sent to this model: the user's word, else the
+  /// server's, else no — a text model sent a picture refuses the request.
+  bool get seesImages => vision ?? detectedVision ?? false;
 
   /// Which kind of server reported it ("litellm", "ollama", …), or null when
   /// nothing was ever detected.
@@ -123,19 +136,25 @@ class LlmModelSettings {
     int? Function()? contextTokens,
     int? Function()? answerTokens,
     bool? Function()? thinking,
+    bool? Function()? vision,
     int? Function()? detectedContextTokens,
     int? Function()? detectedOutputTokens,
+    bool? Function()? detectedVision,
     String? Function()? detectedFrom,
   }) => LlmModelSettings(
     contextTokens: contextTokens == null ? this.contextTokens : contextTokens(),
     answerTokens: answerTokens == null ? this.answerTokens : answerTokens(),
     thinking: thinking == null ? this.thinking : thinking(),
+    vision: vision == null ? this.vision : vision(),
     detectedContextTokens: detectedContextTokens == null
         ? this.detectedContextTokens
         : detectedContextTokens(),
     detectedOutputTokens: detectedOutputTokens == null
         ? this.detectedOutputTokens
         : detectedOutputTokens(),
+    detectedVision: detectedVision == null
+        ? this.detectedVision
+        : detectedVision(),
     detectedFrom: detectedFrom == null ? this.detectedFrom : detectedFrom(),
   );
 
@@ -143,8 +162,10 @@ class LlmModelSettings {
     'context': ?contextTokens,
     'answer': ?answerTokens,
     'thinking': ?thinking,
+    'vision': ?vision,
     'detected_context': ?detectedContextTokens,
     'detected_output': ?detectedOutputTokens,
+    'detected_vision': ?detectedVision,
     'detected_from': ?detectedFrom,
   };
 
@@ -155,8 +176,12 @@ class LlmModelSettings {
       contextTokens: positive(json['context']),
       answerTokens: positive(json['answer']),
       thinking: json['thinking'] is bool ? json['thinking'] as bool : null,
+      vision: json['vision'] is bool ? json['vision'] as bool : null,
       detectedContextTokens: positive(json['detected_context']),
       detectedOutputTokens: positive(json['detected_output']),
+      detectedVision: json['detected_vision'] is bool
+          ? json['detected_vision'] as bool
+          : null,
       detectedFrom: json['detected_from'] is String
           ? json['detected_from'] as String
           : null,
@@ -169,8 +194,10 @@ class LlmModelSettings {
       other.contextTokens == contextTokens &&
       other.answerTokens == answerTokens &&
       other.thinking == thinking &&
+      other.vision == vision &&
       other.detectedContextTokens == detectedContextTokens &&
       other.detectedOutputTokens == detectedOutputTokens &&
+      other.detectedVision == detectedVision &&
       other.detectedFrom == detectedFrom;
 
   @override
@@ -178,8 +205,10 @@ class LlmModelSettings {
     contextTokens,
     answerTokens,
     thinking,
+    vision,
     detectedContextTokens,
     detectedOutputTokens,
+    detectedVision,
     detectedFrom,
   );
 }

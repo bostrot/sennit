@@ -50,6 +50,11 @@ class MainFlutterWindow: NSWindow {
     WeftClipboardChannel.register(
       with: flutterViewController.registrar(forPlugin: "WeftClipboardChannel"))
 
+    // Reading the text on a picture, for the AI features when the model
+    // cannot see.
+    WeftTextRecognitionChannel.register(
+      with: flutterViewController.registrar(forPlugin: "WeftTextRecognition"))
+
     // The screen shield: whether this window may be captured at all.
     registerPrivacyChannel(
       with: flutterViewController.registrar(forPlugin: "WeftPrivacy"))

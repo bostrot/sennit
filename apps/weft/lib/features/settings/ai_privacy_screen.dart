@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_store/weft_store.dart';
 
 import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
@@ -105,6 +106,23 @@ class AiPrivacyScreen extends ConsumerWidget {
               Icons.dns_outlined,
               l10n.aiSourceServerTitle,
               l10n.aiPrivacyServer,
+            ),
+            const SizedBox(height: WeftSpace.lg),
+            _Heading(l10n.aiPrivacyImagesTitle),
+            Text(l10n.aiPrivacyImages, style: context.text.bodyMedium),
+            SwitchListTile(
+              key: const ValueKey('ai-read-images'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.aiReadImagesTitle),
+              subtitle: Text(l10n.aiReadImagesSubtitle),
+              value: settings.getBool(
+                WeftSettings.aiReadImages,
+                fallback: true,
+              ),
+              onChanged: (value) {
+                settings.setBool(WeftSettings.aiReadImages, value: value);
+                ref.read(settingsRevisionProvider.notifier).bump();
+              },
             ),
             const SizedBox(height: WeftSpace.lg),
             _Heading(l10n.aiPrivacyEncryptedTitle),

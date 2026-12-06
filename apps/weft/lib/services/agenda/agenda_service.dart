@@ -9,12 +9,14 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart';
 import '../../app/hot_path.dart';
+import '../../app/image_reader_providers.dart';
 import '../../app/person_memory_providers.dart' show aiMemoryForPromptProvider;
 import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/search_providers.dart';
 import '../../app/stores.dart';
 import '../ai/ai_prompts.dart';
 import '../ai/event_title.dart';
+import '../ai/image_reading.dart';
 import '../ai/person_memory.dart' show AiMemory;
 import '../ai/llm_budget.dart' show AiFeature;
 import 'event_detector.dart';
@@ -28,6 +30,12 @@ import 'event_detector.dart';
 /// prototype appointment sentences, so "dinner next friday 8pm" and "das
 /// Paket kam am 12.05." land on different sides of the same line. No model,
 /// no referral — the rules alone still carry the common cases.
+///
+/// A picture — a poster, an invitation, a ticket — is read by the configured
+/// AI when it can see ([ImageReader]), which names the event outright; else
+/// its text is read on this device and goes through the rules like a
+/// message. Either way the chip only offers: nothing is saved until the
+/// user confirms the sheet.
 class AgendaService {
   AgendaService(this._ref);
 
@@ -150,6 +158,7 @@ class AgendaService {
         maxChars: endpoint.budget
             .forFeature(AiFeature.eventTitle)
             .transcriptChars,
+        seen: _readerOrNull()?.textOf,
       ),
       budget: endpoint.budget,
       memory: _memoryFor(message, conversation),
@@ -188,8 +197,70 @@ class AgendaService {
     }
   }
 
+  ImageReader? _readerOrNull() {
+    try {
+      return _ref.read(imageReaderProvider);
+    } on Object {
+      // No stores or repository — a widget test, or a session starting.
+      return null;
+    }
+  }
+
+  /// What a picture announces, when it announces anything.
+  ///
+  /// Only pictures from the last [kAgendaImageWindow]: an old poster is for
+  /// something long past, and reading a whole history of photos while
+  /// scrolling it would keep a local model busy for nothing.
+  Future<AgendaCandidate?> _examineImage(WeftMessage message) async {
+    final reader = _readerOrNull();
+    if (reader == null || !reader.available || !ImageReader.readable(message)) {
+      return null;
+    }
+    if (DateTime.now().difference(message.timestamp) > kAgendaImageWindow) {
+      return null;
+    }
+    final reading = await reader.read(message);
+    if (reading == null) return null;
+    final event = reading.event;
+    final AgendaCandidate? candidate;
+    if (event != null) {
+      candidate = AgendaCandidate(
+        start: event.start,
+        hasTime: event.hasTime,
+        keywordMatched: true,
+        title: event.title,
+      );
+      // Named by the model that saw it: the sheet opens with this at once,
+      // and the picture is not sent a second time for a title.
+      _details[message.eventId] = (
+        title: event.title,
+        place: event.place,
+        minutes: event.minutes,
+      );
+    } else if (reading.source == ImageReadingSource.ocr &&
+        reading.text != null) {
+      // Text read on the device: the rules, as for a message — and only the
+      // confident shapes, since nothing else looked at the picture.
+      final found = detectAgendaEvent(reading.text!, now: message.timestamp);
+      candidate = found != null && (found.keywordMatched || found.hasTime)
+          ? found
+          : null;
+    } else {
+      // A model that saw it and found no event is believed.
+      candidate = null;
+    }
+    if (candidate == null || _isPast(candidate)) return null;
+    return candidate;
+  }
+
+  static bool _isPast(AgendaCandidate candidate) => candidate.start.isBefore(
+    DateTime.now().subtract(const Duration(hours: 1)),
+  );
+
   Future<AgendaCandidate?> _examine(WeftMessage message) async {
-    if (message.kind != MessageKind.text || message.redacted) return null;
+    if (message.redacted) return null;
+    if (message.kind == MessageKind.image) return _examineImage(message);
+    if (message.kind != MessageKind.text) return null;
 
     // "am Donnerstag" is counted from the day it was said, not the day the
     // chat is opened.
@@ -241,5 +312,8 @@ class AgendaService {
     return _prototypes = provider.embed(_prototypeSentences);
   }
 }
+
+/// How old a picture may be for its event to be looked for.
+const Duration kAgendaImageWindow = Duration(days: 14);
 
 final agendaServiceProvider = Provider<AgendaService>(AgendaService.new);

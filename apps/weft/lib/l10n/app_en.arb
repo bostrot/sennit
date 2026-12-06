@@ -11750,6 +11750,14 @@
   "@endpointsThinkingSubtitle": {
     "description": "Subtitle of the thinking model switch. About 110 chars."
   },
+  "endpointsVisionTitle": "Model can see pictures",
+  "@endpointsVisionTitle": {
+    "description": "AI settings → own server, switch: the model reads pictures (vision). About 30 chars."
+  },
+  "endpointsVisionSubtitle": "Sends chat pictures, scaled down, so replies and calendar suggestions know what is in them. On when the server says the model can.",
+  "@endpointsVisionSubtitle": {
+    "description": "Subtitle of the model-can-see-pictures switch on the own-server settings."
+  },
   "endpointsSuggestionModelField": "Model for reply suggestions",
   "@endpointsSuggestionModelField": {
     "description": "Text field label: an optional second AI model used only for the reply suggestions on notifications. Keep under ~30 chars."
@@ -14055,6 +14063,22 @@
   "aiPrivacyEncrypted": "Sennit decrypts messages on this device. When an AI feature sends an end-to-end encrypted chat to Sennit AI or your server, that text leaves end-to-end encryption for the request. A model on this device keeps it here. Automatic memory learning skips encrypted chats unless you allow it.",
   "@aiPrivacyEncrypted": {
     "description": "In AI → Privacy, the rule for end-to-end encrypted chats. 'Sennit AI' is a product name."
+  },
+  "aiPrivacyImagesTitle": "Pictures",
+  "@aiPrivacyImagesTitle": {
+    "description": "In AI → Privacy, heading of the section about pictures in chats."
+  },
+  "aiPrivacyImages": "To answer a photo or find the date on a poster, Sennit decrypts the picture on this device and sends it, scaled down, only to the AI you picked, when that model can see pictures. Otherwise it reads the text on it on this device where it can, or leaves the picture out.",
+  "@aiPrivacyImages": {
+    "description": "In AI → Privacy, what happens to pictures the AI features read. 'Sennit' is a product name."
+  },
+  "aiReadImagesTitle": "Read pictures",
+  "@aiReadImagesTitle": {
+    "description": "In AI → Privacy, switch: let AI features read pictures in chats. About 25 chars."
+  },
+  "aiReadImagesSubtitle": "For replies, reply reminders and calendar suggestions",
+  "@aiReadImagesSubtitle": {
+    "description": "Subtitle of the read-pictures switch. About 60 chars."
   },
   "aiServerIntro": "Used where you pick My own server: for all features, or for one under Advanced.",
   "@aiServerIntro": {
