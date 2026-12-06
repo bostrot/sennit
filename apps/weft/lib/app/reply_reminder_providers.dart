@@ -7,10 +7,12 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/ai/conversation_context.dart' show transcriptLinesFor;
+import '../services/ai/image_reading.dart' show kImageReadWait;
 import '../services/ai/reply_needed.dart';
 import '../services/notifications/reply_reminders.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
+import 'image_reader_providers.dart';
 import 'localisation.dart';
 import 'notification_providers.dart';
 import 'person_memory_providers.dart' show PersonMemorySettings;
@@ -99,11 +101,15 @@ Future<ReplyVerdict?> askReplyNeeded(Ref ref, Chat chat) async {
   if (recent.any((m) => m.encrypted) && !_encryptedChatsAllowed(ref)) {
     return null;
   }
+  // A photo waiting for an answer is asked about with what is in it: an
+  // invitation needs one, a sunset may not.
+  final images = ref.read(imageReaderProvider);
+  await images.readRecent(recent, wait: kImageReadWait);
   return checkReplyNeeded(
     baseUrl: endpoint.baseUrl,
     model: endpoint.model,
     apiKey: endpoint.apiKey,
-    transcript: transcriptLinesFor(recent),
+    transcript: transcriptLinesFor(recent, seen: images.textOf),
     language: weftPlatformL10n().localeName.split('_').first,
     group: chat.isGroup,
     thinking: endpoint.budget.thinking,

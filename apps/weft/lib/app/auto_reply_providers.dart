@@ -12,6 +12,7 @@ import '../services/billing/entitlements.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'billing_providers.dart';
 import 'calendar_providers.dart';
+import 'image_reader_providers.dart';
 import 'labels.dart';
 import 'llm_settings.dart';
 import 'person_memory_providers.dart';
@@ -202,6 +203,8 @@ final autoReplyServiceProvider = Provider<AutoReplyService?>((ref) {
     // What the user noted about the chat and its people, when they let it be
     // sent.
     memory: (chat, recent) => ref.read(aiMemoryForPromptProvider)(chat, recent),
+    // The pictures in it, read by the same AI the reply is written by.
+    images: ref.read(imageReaderProvider),
   );
 
   ref.onDispose(() => unawaited(service.dispose()));

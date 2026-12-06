@@ -7,6 +7,7 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../data/auto_reply_transport.dart';
 import 'auto_reply_writer.dart';
 import 'conversation_context.dart';
+import 'image_reading.dart';
 import 'llm_budget.dart';
 import 'person_memory.dart' show AiMemory;
 
@@ -112,6 +113,7 @@ class AutoReplyService {
     DateTime Function()? now,
     Future<String?> Function(List<String> transcript)? calendar,
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
+    ImageReader? images,
   }) : _incoming = incoming,
        _transport = transport,
        _chatForRoom = chatForRoom,
@@ -126,7 +128,8 @@ class AutoReplyService {
        _ledger = ledger ?? AutoReplyLedger(),
        _now = now ?? DateTime.now,
        _calendar = calendar,
-       _memory = memory;
+       _memory = memory,
+       _images = images;
 
   final Stream<WeftMessage> _incoming;
   final AutoReplyTransport _transport;
@@ -151,6 +154,10 @@ class AutoReplyService {
   /// null for everyone while the memory switch is off. Read per reply, like
   /// the rules, so the switch takes effect on the next message.
   final AiMemory? Function(Chat chat, List<WeftMessage> recent)? _memory;
+
+  /// Reads the pictures in the conversation, so a reply to a photo knows what
+  /// is in it. Null reads none.
+  final ImageReader? _images;
 
   StreamSubscription<WeftMessage>? _sub;
 
@@ -326,6 +333,9 @@ class AutoReplyService {
     if (endpoint == null) {
       return const AutoReplyDraft.failed(AutoReplyOutcome.notConfigured);
     }
+    // Nobody is watching this one being written: it waits for the pictures
+    // as long as reading them takes.
+    await _images?.readRecent(_context.of(chat.id));
     final transcript = fitTranscript(
       transcriptFor(chat.id),
       endpoint.budget.forFeature(AiFeature.autoReply).transcriptChars,
@@ -379,7 +389,7 @@ class AutoReplyService {
   /// Exposed so the settings screen can say how much is disclosed and a test
   /// can assert the bound without reaching into the buffer.
   List<String> transcriptFor(String chatId) =>
-      transcriptLinesFor(_context.of(chatId));
+      transcriptLinesFor(_context.of(chatId), seen: _images?.textOf);
 
   AutoReplyChatState _stateFor(Chat chat) => AutoReplyChatState(
     chat: chat,

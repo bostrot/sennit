@@ -427,6 +427,12 @@ abstract final class WeftSettings {
   /// model (`LlmModelSettings.keyFor`), so switching models keeps each one's.
   static const String llmModelLimits = 'ai.llm_model_limits';
 
+  /// Whether the AI features read the pictures in a chat — reply chips,
+  /// drafts, reply checks, calendar suggestions — rather than only their
+  /// captions. Read by the configured AI when it can see, else on this
+  /// device when it can; defaults on.
+  static const String aiReadImages = 'ai.read_images';
+
   /// The downloaded model the AI features use instead of [llmBaseUrl], when
   /// the user picked "On this phone"; empty or absent means the server.
   ///

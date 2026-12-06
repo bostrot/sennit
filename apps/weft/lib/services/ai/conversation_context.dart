@@ -127,15 +127,22 @@ List<String> fitTranscript(List<String> lines, int maxChars) {
 ///
 /// A photo, a voice note without a transcript, a poll or a reaction is a
 /// short placeholder ([messagePlaceholder]) rather than its file name, and a
-/// message that is nothing a person said is left out.
-List<String> transcriptLinesFor(Iterable<WeftMessage> messages) => [
+/// message that is nothing a person said is left out. A picture [seen] has
+/// read says what is in it.
+List<String> transcriptLinesFor(
+  Iterable<WeftMessage> messages, {
+  String? Function(WeftMessage m)? seen,
+}) => [
   for (final message in messages)
-    if (_promptText(message) case final text?)
+    if (_promptText(message, seen) case final text?)
       '${message.isOwn ? kOwnSpeaker : otherSpeaker(message.senderName)}: '
           '$text',
 ];
 
-String? _promptText(WeftMessage message) {
+String? _promptText(
+  WeftMessage message,
+  String? Function(WeftMessage m)? seen,
+) {
   // The network narrating the chat, not anybody in it: "Ana" did not say her
   // security code changed.
   if (message.isNetworkNotice) return null;
@@ -148,5 +155,5 @@ String? _promptText(WeftMessage message) {
       (message.transcript?.trim().isNotEmpty ?? false)) {
     return message.transcript!.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
-  return messagePlaceholder(message);
+  return messagePlaceholder(message, seen: seen);
 }

@@ -99,6 +99,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     text: _llmLimits.answerTokens?.toString() ?? '',
   );
   late bool? _llmThinking = _llmLimits.thinking;
+  late bool? _llmVision = _llmLimits.vision;
 
   /// The address and model [_llmLimits] was detected for, so a detection is
   /// not carried over to a model it was not about.
@@ -465,6 +466,7 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
           contextTokens: () => tokens(_llmContext),
           answerTokens: () => tokens(_llmAnswer),
           thinking: () => _llmThinking,
+          vision: () => _llmVision,
         ),
       );
     }
@@ -708,6 +710,14 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
         subtitle: Text(l10n.endpointsThinkingSubtitle),
         value: _llmThinking ?? !hosted,
         onChanged: (v) => setState(() => _llmThinking = v),
+        contentPadding: EdgeInsets.zero,
+      ),
+      SwitchListTile(
+        key: const ValueKey('llm-vision'),
+        title: Text(l10n.endpointsVisionTitle),
+        subtitle: Text(l10n.endpointsVisionSubtitle),
+        value: _llmVision ?? limits.detectedVision ?? false,
+        onChanged: (v) => setState(() => _llmVision = v),
         contentPadding: EdgeInsets.zero,
       ),
       Padding(

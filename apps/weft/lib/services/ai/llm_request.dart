@@ -41,6 +41,11 @@ enum LlmTask {
   /// background before a reply reminder — which comes anyway when this does
   /// not answer in time.
   replyCheck,
+
+  /// A picture in a chat read for the other features — what it shows and
+  /// says, and the event on it — in the background, or while a prompt the
+  /// user asked for waits a little for it.
+  imageRead,
 }
 
 /// Hosts of the hosted model APIs people point Sennit at.
@@ -114,6 +119,11 @@ Duration llmResponseTimeout(String baseUrl, LlmTask task) {
     // Nobody waits on it, but a reminder does: past this it is sent unasked.
     LlmTask.replyCheck =>
       hosted ? const Duration(seconds: 15) : const Duration(minutes: 2),
+    // A picture is more for a model to read than a chat, and a local one
+    // reading it on a CPU takes minutes; nothing waits on it past its own
+    // short wait (see `kImageReadWait`).
+    LlmTask.imageRead =>
+      hosted ? const Duration(seconds: 30) : const Duration(minutes: 3),
     // The first request after a model is chosen is also the one that loads it.
     LlmTask.probe =>
       hosted ? const Duration(seconds: 12) : const Duration(minutes: 3),

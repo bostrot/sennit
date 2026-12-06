@@ -7,6 +7,7 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/llm_settings.dart';
 import '../ai/battery_budget.dart';
 import '../ai/conversation_context.dart';
+import '../ai/image_reading.dart';
 import '../ai/llm_budget.dart';
 import '../ai/on_device/on_device_models.dart' show isOnDeviceLlm;
 import '../ai/person_memory.dart' show AiMemory;
@@ -44,7 +45,8 @@ String smartReplyModel(SettingsStore settings) {
 /// needs no restart; every failure path is an empty list, because a
 /// notification is not the place for an error. [calendar] and [memory] are
 /// what the UI engine adds from its providers; a headless engine has neither
-/// and leaves them out. [lowBattery] says when to skip them; by default
+/// and leaves them out, as it does [images], which reads the pictures in the
+/// thread. [lowBattery] says when to skip them; by default
 /// [batteryTooLowForExtras].
 ReplySuggester notificationReplySuggester({
   required SettingsStore? Function() settings,
@@ -54,6 +56,7 @@ ReplySuggester notificationReplySuggester({
   Future<String?> Function(List<String> transcript)? calendar,
   AiMemory? Function(NotificationContent content, List<WeftMessage> thread)?
   memory,
+  ImageReader? Function()? images,
   Future<bool> Function()? lowBattery,
   @visibleForTesting http.Client? client,
 }) {
@@ -98,8 +101,10 @@ ReplySuggester notificationReplySuggester({
       baseUrl,
       llmModelSettingsOf(store, baseUrl: baseUrl, model: model),
     );
+    final reader = images?.call();
+    await reader?.readRecent(thread, wait: kImageReadWait);
     final transcript = fitTranscript(
-      transcriptLinesFor(thread),
+      transcriptLinesFor(thread, seen: reader?.textOf),
       budget.forFeature(AiFeature.smartReplies).transcriptChars,
     );
     return suggestSmartReplies(

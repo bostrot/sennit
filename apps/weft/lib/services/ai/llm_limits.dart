@@ -9,7 +9,12 @@ import 'llm_request.dart';
 /// What a server said about one model's limits.
 @immutable
 class LlmLimits {
-  const LlmLimits({this.contextTokens, this.outputTokens, required this.from});
+  const LlmLimits({
+    this.contextTokens,
+    this.outputTokens,
+    this.vision,
+    required this.from,
+  });
 
   /// The context window, in tokens, or null when the server did not say.
   final int? contextTokens;
@@ -17,25 +22,31 @@ class LlmLimits {
   /// The longest answer, in tokens, or null when the server did not say.
   final int? outputTokens;
 
+  /// Whether the model reads pictures, or null when the server did not say.
+  final bool? vision;
+
   /// The kind of server that said it: `litellm`, `ollama`, `lmstudio` or
   /// `openai` (any `/v1/models` that lists limits — vLLM, OpenRouter, …).
   final String from;
 
-  bool get isEmpty => contextTokens == null && outputTokens == null;
+  bool get isEmpty =>
+      contextTokens == null && outputTokens == null && vision == null;
 
   @override
   bool operator ==(Object other) =>
       other is LlmLimits &&
       other.contextTokens == contextTokens &&
       other.outputTokens == outputTokens &&
+      other.vision == vision &&
       other.from == from;
 
   @override
-  int get hashCode => Object.hash(contextTokens, outputTokens, from);
+  int get hashCode => Object.hash(contextTokens, outputTokens, vision, from);
 
   @override
   String toString() =>
-      'LlmLimits(context $contextTokens, output $outputTokens, from $from)';
+      'LlmLimits(context $contextTokens, output $outputTokens, '
+      'vision $vision, from $from)';
 }
 
 int? _positiveInt(Object? v) => switch (v) {
@@ -56,7 +67,8 @@ bool _names(String? entry, String model) =>
 ///
 /// `max_input_tokens` is the window, as litellm's own context-window checks
 /// read it; `max_tokens` is litellm's older spelling of the answer limit, used
-/// when `max_output_tokens` is missing.
+/// when `max_output_tokens` is missing. `supports_vision` says whether the
+/// model reads pictures.
 LlmLimits? parseLitellmModelInfo(Object? json, String model) {
   if (json is! Map || json['data'] is! List) return null;
   for (final entry in (json['data'] as List).whereType<Map>()) {
@@ -68,6 +80,9 @@ LlmLimits? parseLitellmModelInfo(Object? json, String model) {
       outputTokens:
           _positiveInt(info['max_output_tokens']) ??
           _positiveInt(info['max_tokens']),
+      vision: info['supports_vision'] is bool
+          ? info['supports_vision'] as bool
+          : null,
       from: 'litellm',
     );
     if (!limits.isEmpty) return limits;
@@ -109,12 +124,29 @@ LlmLimits? _modelEntryLimits(Map entry, {required String from}) {
         _positiveInt(entry['max_output_tokens']) ??
         _positiveInt(entry['max_completion_tokens']) ??
         (top is Map ? _positiveInt(top['max_completion_tokens']) : null),
+    vision: _entryVision(entry),
     from: from,
   );
   return limits.isEmpty ? null : limits;
 }
 
-/// The window in an Ollama `/api/show` answer.
+/// Whether a `/models` entry says its model reads pictures: litellm's
+/// `supports_vision`, OpenRouter's `architecture.input_modalities`, LM
+/// Studio's `type: vlm`. Null when it says nothing either way.
+bool? _entryVision(Map entry) {
+  if (entry['supports_vision'] is bool) return entry['supports_vision'] as bool;
+  final architecture = entry['architecture'];
+  if (architecture is Map) {
+    final inputs = architecture['input_modalities'];
+    if (inputs is List) return inputs.contains('image');
+  }
+  final type = entry['type'];
+  if (type is String && (type == 'vlm' || type == 'llm')) return type == 'vlm';
+  return null;
+}
+
+/// The window in an Ollama `/api/show` answer, and whether the model reads
+/// pictures.
 ///
 /// What a request actually gets is `num_ctx` when the model's parameters set
 /// one — Ollama loads every model with a small window unless told otherwise,
@@ -143,9 +175,15 @@ LlmLimits? parseOllamaShow(Object? json) {
     }
   }
   final context = numCtx ?? trained;
-  return context == null
-      ? null
-      : LlmLimits(contextTokens: context, from: 'ollama');
+  // Ollama lists what a model can do: `completion`, `vision`, `tools`, …
+  final capabilities = json['capabilities'];
+  final vision = capabilities is List ? capabilities.contains('vision') : null;
+  final limits = LlmLimits(
+    contextTokens: context,
+    vision: vision,
+    from: 'ollama',
+  );
+  return limits.isEmpty ? null : limits;
 }
 
 /// The window in an LM Studio `/api/v0/models/<id>` answer.
