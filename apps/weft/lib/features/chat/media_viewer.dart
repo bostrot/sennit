@@ -199,6 +199,10 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
   );
   late int _index = widget.initialIndex;
 
+  /// Whether the page on screen is zoomed in. Paging is off while it is, so
+  /// a drag pans the picture instead of throwing it away for the next one.
+  bool _zoomed = false;
+
   /// Attachments already on disk, keyed by event id.
   ///
   /// Held for the life of the viewer so swiping back to a video does not fetch
@@ -489,11 +493,16 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
           PageView.builder(
             controller: _pages,
             itemCount: widget.items.length,
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
             // Nothing is fetched for a page until it is the page: a
             // conversation with eighty photos in it would otherwise start
             // pulling neighbours the moment the viewer opened.
             onPageChanged: (index) {
-              setState(() => _index = index);
+              setState(() {
+                _index = index;
+                // Every page opens at fit.
+                _zoomed = false;
+              });
               // A swipe replaces the whole screen and says nothing. Position
               // first, because "4 of 9" is the fact a swipe is asking about;
               // the app bar's title node carries who and when for anyone who
@@ -513,6 +522,12 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
                 message: item,
                 file: _staged[item.eventId],
                 failure: _failures[item.eventId],
+                onZoomChanged: (zoomed) {
+                  if (index == _index && zoomed != _zoomed) {
+                    setState(() => _zoomed = zoomed);
+                  }
+                },
+                onEdgeSwipe: _pagePast,
               );
             },
           ),
@@ -529,6 +544,25 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Turns the page after a zoomed picture was dragged on past its edge.
+  ///
+  /// [towardsRight] is the finger's direction on screen. A right-to-left
+  /// gallery runs the other way, so the same drag that goes back in English
+  /// goes forward in Arabic.
+  void _pagePast({required bool towardsRight}) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final forward = towardsRight == rtl;
+    final target = _index + (forward ? 1 : -1);
+    if (target < 0 || target >= widget.items.length) return;
+    unawaited(
+      _pages.animateToPage(
+        target,
+        duration: WeftMotion.normal,
+        curve: Curves.easeOutCubic,
       ),
     );
   }
@@ -693,9 +727,21 @@ class _ActionRow extends StatelessWidget {
 /// spinner: the bubble's own bytes are already decoded, so the flight ends on
 /// something recognisable and the original replaces it a moment later.
 class _MediaPage extends ConsumerStatefulWidget {
-  const _MediaPage({required this.message, this.file, this.failure});
+  const _MediaPage({
+    required this.message,
+    this.file,
+    this.failure,
+    required this.onZoomChanged,
+    required this.onEdgeSwipe,
+  });
 
   final WeftMessage message;
+
+  /// See [_ZoomablePicture.onZoomChanged].
+  final ValueChanged<bool> onZoomChanged;
+
+  /// See [_ZoomablePicture.onEdgeSwipe].
+  final void Function({required bool towardsRight}) onEdgeSwipe;
 
   /// The staged original, once it is on disk.
   final File? file;
@@ -806,11 +852,9 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
       label: mediaLabel(context.l10n, message),
       child: Hero(
         tag: mediaHeroTag(message),
-        child: InteractiveViewer(
-          // Panning is only meaningful once zoomed, and `clipBehavior: none`
-          // would let a dragged photo spill over the app bar.
-          minScale: 1,
-          maxScale: 5,
+        child: _ZoomablePicture(
+          onZoomChanged: widget.onZoomChanged,
+          onEdgeSwipe: widget.onEdgeSwipe,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -826,6 +870,159 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A picture that pinches, double-taps and pans, inside a gallery that pages.
+///
+/// The gallery stops paging while this is zoomed (see [onZoomChanged]), so a
+/// drag moves the picture. Dragging on once the picture's edge is reached
+/// still turns the page, through [onEdgeSwipe], the way every photo gallery
+/// does.
+class _ZoomablePicture extends StatefulWidget {
+  const _ZoomablePicture({
+    required this.child,
+    required this.onZoomChanged,
+    required this.onEdgeSwipe,
+  });
+
+  final Widget child;
+
+  /// Called with true once the picture is zoomed in, and false once it is
+  /// back at fit.
+  final ValueChanged<bool> onZoomChanged;
+
+  /// Called when a one-finger drag on a zoomed picture carried on past its
+  /// edge. [towardsRight] is the finger's direction on screen.
+  final void Function({required bool towardsRight}) onEdgeSwipe;
+
+  @override
+  State<_ZoomablePicture> createState() => _ZoomablePictureState();
+}
+
+class _ZoomablePictureState extends State<_ZoomablePicture>
+    with SingleTickerProviderStateMixin {
+  static const double _maxScale = 5;
+  static const double _doubleTapScale = 2.5;
+
+  /// How far a drag has to carry on past the edge before it turns the page;
+  /// less, and touching the edge while panning would throw the picture away.
+  static const double _edgeOvershoot = 64;
+
+  final TransformationController _transform = TransformationController();
+  // Made in initState rather than lazily: a picture never double-tapped would
+  // otherwise first build it in dispose, when there is no ticker to be had.
+  late final AnimationController _animation;
+  Animation<Matrix4>? _tween;
+
+  bool _zoomed = false;
+  Offset _doubleTapAt = Offset.zero;
+
+  // The drag under way: whether it began zoomed, with one finger throughout,
+  // how far the finger went and how far the picture followed.
+  bool _panning = false;
+  double _fingerDx = 0;
+  double _startDx = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _animation = AnimationController(vsync: this, duration: WeftMotion.normal)
+      ..addListener(_step);
+    _transform.addListener(_reportZoom);
+  }
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    _transform.dispose();
+    super.dispose();
+  }
+
+  double get _scale => _transform.value.getMaxScaleOnAxis();
+
+  void _reportZoom() {
+    // A hair over 1, so the last frame of a pinch back to fit counts as fit.
+    final zoomed = _scale > 1.01;
+    if (zoomed == _zoomed) return;
+    _zoomed = zoomed;
+    widget.onZoomChanged(zoomed);
+  }
+
+  void _step() {
+    final tween = _tween;
+    if (tween != null) _transform.value = tween.value;
+  }
+
+  void _animateTo(Matrix4 target) {
+    _tween = Matrix4Tween(
+      begin: _transform.value,
+      end: target,
+    ).animate(CurvedAnimation(parent: _animation, curve: Curves.easeOutCubic));
+    unawaited(_animation.forward(from: 0));
+  }
+
+  void _toggleZoom() {
+    if (_zoomed) {
+      _animateTo(Matrix4.identity());
+      return;
+    }
+    // Zoom in on the spot tapped: it stays under the finger.
+    const s = _doubleTapScale;
+    final at = _doubleTapAt;
+    _animateTo(
+      Matrix4.diagonal3Values(s, s, 1)
+        ..setTranslationRaw(-at.dx * (s - 1), -at.dy * (s - 1), 0),
+    );
+  }
+
+  void _onStart(ScaleStartDetails details) {
+    _animation.stop();
+    _panning = _zoomed && details.pointerCount == 1;
+    _fingerDx = 0;
+    _startDx = _transform.value.getTranslation().x;
+  }
+
+  void _onUpdate(ScaleUpdateDetails details) {
+    if (!_panning) return;
+    if (details.pointerCount != 1) {
+      _panning = false;
+      return;
+    }
+    _fingerDx += details.focalPointDelta.dx;
+  }
+
+  void _onEnd(ScaleEndDetails details) {
+    if (!_panning) return;
+    _panning = false;
+    // What the finger moved that the picture did not: the part of the drag
+    // spent pushing against an edge.
+    final moved = _transform.value.getTranslation().x - _startDx;
+    final overshoot = _fingerDx - moved;
+    if (overshoot.abs() < _edgeOvershoot) return;
+    // Leave this one at fit, so coming back to it starts from the whole
+    // picture rather than a corner of it.
+    _transform.value = Matrix4.identity();
+    widget.onEdgeSwipe(towardsRight: overshoot > 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onDoubleTapDown: (details) => _doubleTapAt = details.localPosition,
+      onDoubleTap: _toggleZoom,
+      child: InteractiveViewer(
+        transformationController: _transform,
+        // Panning is only meaningful once zoomed, and `clipBehavior: none`
+        // would let a dragged photo spill over the app bar.
+        minScale: 1,
+        maxScale: _maxScale,
+        onInteractionStart: _onStart,
+        onInteractionUpdate: _onUpdate,
+        onInteractionEnd: _onEnd,
+        child: widget.child,
       ),
     );
   }
