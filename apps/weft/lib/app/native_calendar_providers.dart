@@ -1,18 +1,59 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/agenda/calendar_mirror.dart';
 import '../services/agenda/invite_calendar.dart';
 import '../services/agenda/native_calendar.dart';
+import 'calendar_providers.dart' show icsCalendarProvider;
+import 'localisation.dart' show weftPlatformL10n;
 import 'providers.dart' show chatRepositoryProvider;
 import 'stores.dart';
 
 /// The phone's calendar store, or a stand-in that has none on desktop and
 /// the web. Overridden with a fake in tests.
-final nativeCalendarProvider = Provider<NativeCalendar>(
-  (ref) => nativeCalendarPlatform
-      ? PluginNativeCalendar()
-      : const UnsupportedNativeCalendar(),
-);
+///
+/// Read without Sennit's own calendar (see [CalendarMirror]): what Sennit
+/// wrote there must not come back as the user's appointments.
+final nativeCalendarProvider = Provider<NativeCalendar>((ref) {
+  if (!nativeCalendarPlatform) return const UnsupportedNativeCalendar();
+  return WithoutOwnCalendar(
+    PluginNativeCalendar(),
+    () => mirrorCalendarIdOf(storesOrNull(ref)?.settings),
+  );
+});
+
+/// The "Sennit" calendar's id in [settings], once made.
+String? mirrorCalendarIdOf(SettingsStore? settings) =>
+    settings?.getJson(WeftSettings.calendarMirrorState)?['calendarId']
+        as String?;
+
+/// Sennit's own calendar on the phone, or null where there is no calendar
+/// store. Off until the user turns it on in the device calendar settings.
+final calendarMirrorProvider = Provider<CalendarMirror?>((ref) {
+  final calendar = ref.watch(nativeCalendarProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (!calendar.supported || settings == null) return null;
+  return CalendarMirror(
+    // The mirror reads and writes its own calendar, which the readers skip.
+    calendar: calendar is WithoutOwnCalendar ? calendar.inner : calendar,
+    settings: settings,
+    subscribed: () => ref.read(icsCalendarProvider),
+    untitled: weftPlatformL10n().calendarMirrorUntitled,
+  );
+});
+
+/// Invitations followed into Sennit's own calendar while the app runs, and
+/// a sync of it at start. Started when the session is ready.
+final calendarMirrorFollowerProvider = Provider<CalendarMirrorFollower?>((ref) {
+  final mirror = ref.watch(calendarMirrorProvider);
+  if (mirror == null) return null;
+  final follower = CalendarMirrorFollower(
+    ref.watch(chatRepositoryProvider).watchCalendarInvites(),
+    mirror,
+  );
+  ref.onDispose(follower.dispose);
+  return follower;
+});
 
 /// How much calendar access the app holds. Invalidate it after asking, and
 /// when the app comes back from the system settings.

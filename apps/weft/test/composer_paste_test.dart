@@ -53,7 +53,10 @@ void main() {
     });
   }
 
-  Future<void> paste(WidgetTester tester) async {
+  /// Pastes, then waits for [until] to show — real time, a little at a
+  /// time, because the file read behind it takes as long as the machine
+  /// does.
+  Future<void> paste(WidgetTester tester, {Finder? until}) async {
     await pumpWeft(
       tester,
       const ChatView(chatId: 'merged:anna'),
@@ -74,6 +77,12 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pumpAndSettle();
+    for (var i = 0; until != null && until.evaluate().isEmpty && i < 100; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pumpAndSettle();
+    }
   }
 
   test('the composer binds paste under both conventions', () {
@@ -116,7 +125,7 @@ void main() {
 
   testWidgets('pasting an image offers to send it', (tester) async {
     clipboardHolds(['shot.png']);
-    await paste(tester);
+    await paste(tester, until: find.text('shot.png'));
 
     expect(
       find.text('shot.png'),
@@ -127,7 +136,7 @@ void main() {
 
   testWidgets('pasting several images offers all of them', (tester) async {
     clipboardHolds(['one.png', 'two.png']);
-    await paste(tester);
+    await paste(tester, until: find.text('two.png'));
 
     expect(find.text('one.png'), findsWidgets);
     expect(find.text('two.png'), findsWidgets);

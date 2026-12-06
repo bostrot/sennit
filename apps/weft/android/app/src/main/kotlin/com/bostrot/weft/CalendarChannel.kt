@@ -35,6 +35,13 @@ object CalendarChannel {
     fun register(activity: Activity, engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, NAME).setMethodCallHandler { call, result ->
             when (call.method) {
+                "scheduleMirror" -> {
+                    CalendarMirrorWorker.schedule(
+                        activity,
+                        enabled = call.argument<Boolean>("enabled") ?: false,
+                    )
+                    result.success(null)
+                }
                 "insertEvent" -> {
                     val title = call.argument<String>("title")
                     val start = call.argument<Number>("startMs")?.toLong()
