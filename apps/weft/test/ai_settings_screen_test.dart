@@ -84,7 +84,7 @@ void main() {
       // AI features leads on to the screens that used to sit on the hub.
       await tester.tap(find.byKey(const ValueKey('ai-features')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(en.settingsAutoReplyTitle));
+      await tester.tap(find.byKey(const ValueKey('ai-feature-autoReply')));
       await tester.pumpAndSettle();
       expect(find.byType(AutoReplyScreen), findsOneWidget);
       await tester.pageBack();

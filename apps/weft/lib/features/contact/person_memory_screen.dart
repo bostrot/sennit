@@ -7,12 +7,14 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
+import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/person_memory_providers.dart';
 import '../../app/providers.dart';
 import '../../app/quick_message_providers.dart' show quickMessageClientProvider;
+import '../../services/ai/ai_prompts.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../../services/ai/llm_budget.dart' show AiFeature;
 import '../../services/ai/person_memory.dart';
@@ -342,6 +344,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
       note: _note.text,
       budget: endpoint.budget,
       client: ref.read(quickMessageClientProvider),
+      promptTemplate: endpoint.prompts[AiPrompt.noteSummary],
     );
     if (!mounted) return;
     setState(() {
@@ -478,7 +481,12 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
                     icon: progress(Icons.auto_awesome_rounded),
                     label: Text(l10n.personMemoryLearn),
                   )
-                else if (length > 0)
+                else if (length > 0 &&
+                    !ref.watch(
+                      aiFeatureSwitchedOffProvider(
+                        AiFeatureSwitch.noteSummaries,
+                      ),
+                    ))
                   FilledButton.tonalIcon(
                     key: const ValueKey('memory-condense'),
                     onPressed: _busy ? null : _condense,

@@ -1,4 +1,6 @@
+import 'package:collection/collection.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+import 'package:weft_call/weft_call.dart';
 
 /// The pictures a call has, for the widgets that draw them.
 ///
@@ -29,4 +31,26 @@ abstract interface class CallVideoSource {
   /// without this the far end's video would appear on the next unrelated
   /// repaint.
   Stream<rtc.MediaStream?> get remoteStreams;
+
+  /// The far end's `sdp_stream_metadata`, so [remoteStream] can be the
+  /// stream worth showing: a screen share while there is one, the camera
+  /// otherwise. Called on every state change; the same metadata twice is a
+  /// no-op.
+  void useRemoteStreams(SdpStreamMetadata metadata);
+}
+
+/// Which of the far end's streams to show, by id, of those that have
+/// arrived (oldest first): a screen share, then the camera, then — with no
+/// metadata to go by, an older client — the newest.
+///
+/// A stream the metadata no longer names is passed over, which is how a
+/// screen share that stopped gives the picture back to the camera: the far
+/// end renegotiates without it, and its last frame would otherwise stay up.
+String? chooseRemoteStreamId(List<String> arrived, SdpStreamMetadata metadata) {
+  if (arrived.isEmpty) return null;
+  String? newest(StreamPurpose purpose) =>
+      arrived.lastWhereOrNull((id) => metadata[id]?.purpose == purpose);
+  return newest(StreamPurpose.screenshare) ??
+      newest(StreamPurpose.usermedia) ??
+      arrived.last;
 }

@@ -39,16 +39,35 @@ class _AgendaChipState extends ConsumerState<AgendaChip> {
   @override
   void initState() {
     super.initState();
-    final service = ref.read(agendaServiceProvider);
-    if (service.hasVerdict(widget.message.eventId)) {
-      _candidate = service.cached(widget.message.eventId);
-    } else {
-      service.detect(widget.message).then((candidate) {
-        if (mounted && candidate != null) {
-          setState(() => _candidate = candidate);
-        }
-      });
+    _look();
+  }
+
+  /// A list that reuses this state for another message — a send whose local
+  /// echo became the real event, a row shifted by a newer one — asks again
+  /// rather than keeping the verdict on what used to be here.
+  @override
+  void didUpdateWidget(AgendaChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.eventId != widget.message.eventId) {
+      _candidate = null;
+      _look();
     }
+  }
+
+  void _look() {
+    final message = widget.message;
+    final service = ref.read(agendaServiceProvider);
+    if (service.hasVerdict(message.eventId)) {
+      _candidate = service.cached(message.eventId);
+      return;
+    }
+    service.detect(message).then((candidate) {
+      if (mounted &&
+          candidate != null &&
+          widget.message.eventId == message.eventId) {
+        setState(() => _candidate = candidate);
+      }
+    });
   }
 
   String get _when {

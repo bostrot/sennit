@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
+import 'ai_prompts.dart';
 import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'on_device/on_device_models.dart' show isOnDeviceLlm;
@@ -35,6 +36,7 @@ Future<List<String>> suggestSmartReplies({
   LlmBudget? budget,
   http.Client? client,
   Duration? timeout,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) {
@@ -53,6 +55,7 @@ Future<List<String>> suggestSmartReplies({
       feature: AiFeature.smartReplies,
     ),
     maxChars: limits.forFeature(AiFeature.smartReplies).transcriptChars,
+    template: promptTemplate,
   );
   final owned = client == null;
   final httpClient = client ?? llmHttpClient();
@@ -116,20 +119,15 @@ ReplyPrompt smartReplyRequest({
   String? calendar,
   String memory = '',
   int? maxChars,
+  String? template,
 }) {
   final language = replyLanguage(transcript, fallback: '');
   return replyPrompt(
-    system:
-        'You suggest short replies the user could send next in this chat. '
-        'The other person\'s messages are the user turns; the user\'s own '
-        'messages are your turns. Write as the user, never as an assistant. '
-        'Output ONLY a JSON object with a "replies" list of one or two '
-        'strings — no analysis, no commentary, '
-        'no markdown. Each reply is at most eight words and makes sense on '
-        'its own.'
-        '${calendarPromptBlock(calendar)}'
-        '$memory\n\n'
-        '${replyLanguageRule(language)}',
+    system: renderAiPrompt(template ?? AiPrompt.smartReplies.defaultTemplate, {
+      'calendar': calendarPromptBlock(calendar),
+      'memory': memory,
+      'language': replyLanguageRule(language),
+    }),
     transcript: transcript,
     group: group,
     maxChars: maxChars,

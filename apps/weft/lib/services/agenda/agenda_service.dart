@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart';
 import '../../app/hot_path.dart';
 import '../../app/image_reader_providers.dart';
@@ -12,6 +14,7 @@ import '../../app/person_memory_providers.dart' show aiMemoryForPromptProvider;
 import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/search_providers.dart';
 import '../../app/stores.dart';
+import '../ai/ai_prompts.dart';
 import '../ai/event_title.dart';
 import '../ai/image_reading.dart';
 import '../ai/person_memory.dart' show AiMemory;
@@ -40,10 +43,15 @@ class AgendaService {
 
   /// Per-session verdicts, so scrolling past a bubble twice detects once.
   final Map<String, AgendaCandidate?> _verdicts = {};
-  final Set<String> _inFlight = {};
 
-  /// Prototype vectors, embedded once per provider generation.
-  List<Int8List>? _prototypes;
+  /// Detections still waiting on the model, so a second bubble for the same
+  /// message — rebuilt while the first was asking — gets the same answer
+  /// rather than a "no" it would never hear the end of.
+  final Map<String, Future<AgendaCandidate?>> _inFlight = {};
+
+  /// Prototype vectors, embedded once per provider generation — as one
+  /// future, so a screenful of bubbles asking at once embeds them once.
+  Future<List<Int8List>>? _prototypes;
   EmbeddingProvider? _prototypeProvider;
 
   static const _prototypeSentences = [
@@ -82,14 +90,16 @@ class AgendaService {
     if (_verdicts.containsKey(message.eventId)) {
       return _verdicts[message.eventId];
     }
-    if (!_inFlight.add(message.eventId)) return null;
+    final pending = _inFlight[message.eventId];
+    if (pending != null) return pending;
 
+    final verdict = _examine(message);
+    _inFlight[message.eventId] = verdict;
     try {
-      final verdict = await _examine(message);
-      _verdicts[message.eventId] = verdict;
-      return verdict;
+      return _verdicts[message.eventId] = await verdict;
     } finally {
-      _inFlight.remove(message.eventId);
+      // Already awaited above; this only lets go of it.
+      unawaited(_inFlight.remove(message.eventId));
     }
   }
 
@@ -99,7 +109,9 @@ class AgendaService {
 
   /// Whether a model is configured to name events. Without one the sheet
   /// opens with the rule-made title and nothing to wait for.
-  bool get suggests => _ref.read(autoReplyEndpointProvider) != null;
+  bool get suggests =>
+      _ref.read(autoReplyEndpointProvider) != null &&
+      !_ref.read(aiFeatureSwitchedOffProvider(AiFeatureSwitch.calendarEvents));
 
   /// What to call [candidate] in a calendar.
   Future<String> titleFor(
@@ -130,6 +142,11 @@ class AgendaService {
     final rules = (title: candidate.title, place: null, minutes: null);
     final endpoint = _ref.read(autoReplyEndpointProvider);
     if (endpoint == null) return rules;
+    if (_ref.read(
+      aiFeatureSwitchedOffProvider(AiFeatureSwitch.calendarEvents),
+    )) {
+      return rules;
+    }
 
     final suggested = await suggestEventDetails(
       baseUrl: endpoint.baseUrl,
@@ -145,6 +162,7 @@ class AgendaService {
       ),
       budget: endpoint.budget,
       memory: _memoryFor(message, conversation),
+      promptTemplate: endpoint.prompts[AiPrompt.calendarEvent],
     );
     if (suggested == null) return rules;
     return _details[message.eventId] = (
@@ -276,20 +294,22 @@ class AgendaService {
         if (score > best) best = score;
       }
       return best >= 0.45 ? candidate : null;
-    } on EmbeddingException {
-      // The model being unavailable is not a reason to break chat rendering.
+    } on Object {
+      // The model being unavailable — not installed, offline, a server that
+      // answered with something else — is not a reason to break chat
+      // rendering. Nor to keep the failure: the next message asks afresh.
+      _prototypes = null;
       return null;
     }
   }
 
-  Future<List<Int8List>> _prototypesFor(EmbeddingProvider provider) async {
-    if (_prototypes != null && identical(_prototypeProvider, provider)) {
-      return _prototypes!;
+  Future<List<Int8List>> _prototypesFor(EmbeddingProvider provider) {
+    if (_prototypes case final known?
+        when identical(_prototypeProvider, provider)) {
+      return known;
     }
-    final vectors = await provider.embed(_prototypeSentences);
-    _prototypes = vectors;
     _prototypeProvider = provider;
-    return vectors;
+    return _prototypes = provider.embed(_prototypeSentences);
   }
 }
 

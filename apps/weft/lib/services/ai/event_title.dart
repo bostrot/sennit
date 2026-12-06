@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 import 'package:weft_domain/weft_domain.dart';
 
+import 'ai_prompts.dart';
 import 'conversation_context.dart' show kAiContextMessages;
 import 'llm_budget.dart';
 import 'llm_request.dart';
@@ -309,6 +310,7 @@ Future<EventDetails?> suggestEventDetails({
   AiMemory? memory,
   http.Client? client,
   Duration? timeout,
+  String? promptTemplate,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) {
@@ -334,22 +336,17 @@ Future<EventDetails?> suggestEventDetails({
         'messages': [
           {
             'role': 'system',
-            'content':
-                'You name calendar events. You are given a chat, oldest '
-                'message first. "You" is the user; every other name is '
-                'someone they are talking to. The line marked '
-                '"$kEventTitleMarker" is the message that set the date; '
-                'the lines around it say what the plan is. Output ONLY a '
-                'JSON object with a "title" string, plus a "place" string '
-                'and a "minutes" number only when the chat says where it is '
-                'and how long it lasts — no analysis, no commentary, no '
-                'markdown. The title says what the event '
-                'is, and with whom and where when the chat says so: '
-                '"Dinner with Sam at Luigi\'s", not "Meeting". At most '
-                'eight words, in the same language as the chat, without '
-                'the date or time, never "You" and never a copied '
-                'message.'
-                '${memoryPromptBlock(memory, baseUrl: base, budget: limits, feature: AiFeature.eventTitle)}',
+            'content': renderAiPrompt(
+              promptTemplate ?? AiPrompt.calendarEvent.defaultTemplate,
+              {
+                'memory': memoryPromptBlock(
+                  memory,
+                  baseUrl: base,
+                  budget: limits,
+                  feature: AiFeature.eventTitle,
+                ),
+              },
+            ),
           },
           // Worked examples, as in the reply prompt: they pin the format
           // and leave no placeholder to parrot back. The second has

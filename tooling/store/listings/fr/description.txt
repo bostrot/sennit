@@ -34,3 +34,7 @@ La messagerie est gratuite. Sennit Pro est un achat intégré unique, sans abonn
 Sennit AI est un abonnement facultatif, mensuel ou annuel, pour celles et ceux qui n’ont pas leur propre modèle. Les requêtes sont traitées sur des serveurs dans l’UE ; tes requêtes et les réponses de l’IA ne sont ni conservées ni journalisées, seul l’usage est compté pour ta limite mensuelle. Tant qu’il est actif, tout Sennit Pro est inclus.
 
 Sennit n’est affilié à aucun des réseaux accessibles via des passerelles. Une passerelle automatise vos propres comptes ; savoir si les conditions d’un réseau le permettent relève de vous et de ce réseau.
+
+Conditions d’utilisation (CLUF) : https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Conditions de Sennit AI : https://erictrenkel.com/apps/sennit/terms.html
+Politique de confidentialité : https://erictrenkel.com/apps/sennit/privacy.html

@@ -43,6 +43,39 @@ void main() {
     expect(find.textContaining(en.deviceCalendarReadOnly), findsOneWidget);
   });
 
+  testWidgets('"Show in phone calendar" asks only when switched on', (
+    tester,
+  ) async {
+    final calendar = FakeNativeCalendar(accessNow: CalendarAccess.notAsked);
+    final stores = WeftStores.inMemory();
+    await pumpWeft(
+      tester,
+      const DeviceCalendarScreen(),
+      size: tall,
+      stores: stores,
+      nativeCalendar: calendar,
+    );
+    expect(find.text(en.deviceCalendarMirrorTitle), findsOneWidget);
+    expect(calendar.requests, 0);
+
+    await tester.tap(find.text(en.deviceCalendarMirrorTitle));
+    await tester.pumpAndSettle();
+    expect(calendar.requests, 1);
+    expect(stores.settings.getBool(WeftSettings.calendarMirror), isTrue);
+    expect(
+      (await calendar.calendars()).where((c) => c.name == 'Sennit'),
+      hasLength(1),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('phone-calendar')));
+    await tester.pumpAndSettle();
+    expect(stores.settings.getBool(WeftSettings.calendarMirror), isFalse);
+    expect(
+      (await calendar.calendars()).where((c) => c.name == 'Sennit'),
+      isEmpty,
+    );
+  });
+
   testWidgets('write-only access offers the upgrade', (tester) async {
     final calendar = FakeNativeCalendar(accessNow: CalendarAccess.writeOnly);
     await pumpWeft(

@@ -76,6 +76,11 @@
 	     so InfoPlist.strings localizes it with the prompts. -->
 	<key>SennitPushNewMessage</key>
 	<string>New message</string>
+	<!-- The same, for a call iOS would not hand to the app to ring. -->
+	<key>SennitPushIncomingCall</key>
+	<string>Incoming call</string>
+	<key>SennitPushIncomingVideoCall</key>
+	<string>Incoming video call</string>
 	<!-- The keychain group the app shares with the notification service
 	     extension alone; see WeftNotificationShare.keychainGroup. -->
 	<key>WeftNotificationKeychainGroup</key>

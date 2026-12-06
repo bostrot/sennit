@@ -29,7 +29,8 @@ no CalDAV and installs no sync adapter.
 | ICS files | `weft_domain/ics_event.dart` | UTC times, a stable UID, ORGANIZER/ATTENDEE on a `METHOD:REQUEST` |
 | Shared calendars | `services/agenda/ics_calendar.dart` | ICS subscriptions (Pro), read busy-only |
 | Device calendar | `services/agenda/native_calendar.dart`, `app/native_calendar_providers.dart` | Read and write the phone's calendar through `device_calendar_plus` (MIT) |
-| Settings | `features/settings/device_calendar_screen.dart` | Access, which calendars are used, where new events go, AI busy times |
+| Sennit's calendar | `services/agenda/calendar_mirror.dart`, `calendar_mirror_background.dart`, `CalendarMirrorWorker.kt` | The "Sennit" calendar on the phone, for other apps |
+| Settings | `features/settings/device_calendar_screen.dart` | Access, which calendars are used, where new events go, AI busy times, "Show in phone calendar" |
 
 ## Device calendar
 
@@ -52,6 +53,52 @@ no CalDAV and installs no sync adapter.
   `sennit://invite/<uid>` in its URL field. Every sync provider keeps the URL,
   so the link survives a reinstall and an answer or a reschedule finds the
   same event again.
+
+## Sennit's calendar on the phone
+
+Events saved from a chat and accepted invitations already go into the
+user's own calendar. "Show in phone calendar" (device calendar screen, off
+unless set) adds what only Sennit knows, so launchers, widgets and other
+calendar apps show it too: a calendar of its own, "Sennit", holding
+
+- every invitation seen and not answered yet, tentative, with a 15-minute
+  alert; accepting moves it to the user's calendar (so it leaves this one),
+  declining or a cancellation removes it;
+- with "Include subscribed calendars", the shared ICS calendars' events, 90
+  days ahead, recurrences expanded.
+
+How it works (`CalendarMirror`):
+
+- **The calendar.** Android: a local account calendar (`ACCOUNT_TYPE_LOCAL`,
+  account "Sennit", inserted with `CALLER_IS_SYNCADAPTER`), the documented
+  way for an app without a sync adapter to own one. iOS: EventKit, in the
+  local source when iCloud has not hidden it, else the default one. Made
+  when switched on, after the permission prompt if access is missing;
+  switching off deletes it with its events.
+- **Sync.** Each row carries `sennit://mirror/<key>` in its URL
+  (`invite:<uid>` or `ics:<uid>@<start>`). `planMirror` compares wanted
+  entries with the rows by that key: create, update in place, delete, and a
+  key held twice keeps one row. What was written is kept as a signature per
+  key, so changes the platform cannot read back (alerts, tentative) still
+  update. A shared calendar that cannot be fetched keeps its rows.
+- **When.** On every invitation update while the app runs
+  (`CalendarMirrorFollower`), on start and resume, after answering, and on
+  Android every six hours from WorkManager: `CalendarMirrorWorker` starts a
+  headless engine on `--calendar-mirror`, which opens the stores, syncs
+  once and stops. It stands aside while the UI or the sync daemon runs. iOS
+  syncs when the app opens.
+- **No loops.** The rest of Sennit reads the device through
+  `WithoutOwnCalendar`, which leaves the "Sennit" calendar out of the
+  calendar list, the agenda, group calendars and busy times. The mirror's
+  URL prefix is not the invitation link, so `InviteCalendar` never takes a
+  mirrored row for the event the user saved.
+- **State.** `calendar.mirror`, `calendar.mirror_subscribed` and
+  `calendar.mirror_state` (the calendar id, the invitations seen, the
+  signatures), local like every `calendar.` key. Invitations are remembered
+  while the switch is off too, so turning it on shows those already seen.
+
+One way only: an edit made to a mirrored event in another app is
+overwritten when its entry next changes.
 
 ## Invitations as events
 
@@ -140,7 +187,9 @@ not cover macOS yet. There the device calendar row in settings and the
 Calendar entry in the menu are hidden, the settings screen (if reached) says
 so, and Sennit keeps to shared ICS calendars for busy times and `.ics` files
 for adding events — the chip's sheet still works, and Save hands the event to
-the share sheet.
+the share sheet. "Show in phone calendar" is not offered there either; an
+ICS feed of Sennit's invitations for desktop calendar apps would need a
+served URL and is not built.
 
 ## Bridged invitations
 

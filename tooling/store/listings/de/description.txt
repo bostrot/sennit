@@ -34,3 +34,7 @@ Chatten ist kostenlos. Sennit Pro ist ein einmaliger In-App-Kauf, kein Abo, und 
 Sennit AI ist ein optionales Monats- oder Jahresabo für alle, die kein eigenes Modell betreiben. Anfragen werden auf Servern in der EU verarbeitet; deine Anfragen und die Antworten der KI werden weder gespeichert noch protokolliert, gezählt wird nur die Nutzung für dein Monatskontingent. Solange das Abo läuft, ist alles aus Sennit Pro enthalten.
 
 Sennit steht in keiner Verbindung zu den Netzwerken, die über Bridges erreichbar sind. Eine Bridge automatisiert deine eigenen Konten; ob die Bedingungen eines Netzwerks das erlauben, klärst du mit dem jeweiligen Netzwerk.
+
+Nutzungsbedingungen (EULA): https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+Bedingungen für Sennit AI: https://erictrenkel.com/apps/sennit/terms.html
+Datenschutzerklärung: https://erictrenkel.com/apps/sennit/privacy.html

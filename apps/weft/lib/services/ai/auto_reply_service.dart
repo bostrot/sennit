@@ -5,6 +5,7 @@ import 'package:weft_autoreply/weft_autoreply.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../data/auto_reply_transport.dart';
+import 'ai_prompts.dart';
 import 'auto_reply_writer.dart';
 import 'conversation_context.dart';
 import 'image_reading.dart';
@@ -353,6 +354,7 @@ class AutoReplyService {
       calendar: calendar,
       memory: memory,
       budget: endpoint.budget,
+      promptTemplate: endpoint.prompts[AiPrompt.autoReply],
     );
 
     var draft = await ask();
@@ -445,12 +447,17 @@ class AutoReplyEndpoint {
     required this.model,
     this.apiKey,
     LlmBudget? budget,
+    this.prompts = const {},
   }) : _budget = budget;
 
   final String baseUrl;
   final String model;
   final String? apiKey;
   final LlmBudget? _budget;
+
+  /// The prompts the user rewrote and that can be used, by feature; a
+  /// feature missing here runs its built-in one. See [aiPromptOverrides].
+  final Map<AiPrompt, String> prompts;
 
   /// The model's context window and answer length, and what each feature
   /// gets of them — the defaults for [baseUrl] when none was given.
@@ -464,6 +471,7 @@ class AutoReplyEndpoint {
     required String? model,
     String? apiKey,
     LlmModelSettings limits = LlmModelSettings.none,
+    Map<AiPrompt, String> prompts = const {},
   }) {
     final url = (baseUrl ?? '').trim();
     final name = (model ?? '').trim();
@@ -473,6 +481,7 @@ class AutoReplyEndpoint {
       model: name,
       apiKey: apiKey,
       budget: LlmBudget.resolve(url, limits),
+      prompts: prompts,
     );
   }
 }
@@ -491,4 +500,5 @@ typedef AutoReplyComposer =
       String? calendar,
       AiMemory? memory,
       LlmBudget? budget,
+      String? promptTemplate,
     });

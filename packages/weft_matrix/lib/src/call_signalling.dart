@@ -12,6 +12,14 @@ import 'package:weft_call/weft_call.dart';
 /// one.
 const String kVoipProtocolVersion = '1';
 
+/// Where `sdp_stream_metadata` sits in a call event's content.
+///
+/// The unstable MSC3077 key is the one Element and the SDK read and write; the
+/// spec's stable `sdp_stream_metadata` is read too, and both are written, so a
+/// client on either side of the rename sees it.
+const String kSdpStreamMetadataKey = 'org.matrix.msc3077.sdp_stream_metadata';
+const String kSdpStreamMetadataStableKey = 'sdp_stream_metadata';
+
 /// What went wrong putting a call event on the wire.
 ///
 /// Shaped like [PusherRegistrationException]: [retryable] separates "the
@@ -138,9 +146,9 @@ class MatrixCallEvent {
 ///    exactly like the far end calling us.
 /// 3. **A shape that cannot be acted on** — no `call_id`, an invite with no
 ///    offer, a `select_answer` naming nobody.
-/// 4. **An event type Weft does not implement**: `m.call.replaces`,
-///    `m.call.asserted_identity`, `m.call.sdp_stream_metadata_changed`. The
-///    omissions are deliberate and recorded in `weft_call`'s library doc.
+/// 4. **An event type Weft does not implement**: `m.call.replaces` and
+///    `m.call.asserted_identity`. The omissions are deliberate and recorded in
+///    `weft_call`'s library doc.
 ///
 /// What it deliberately does *not* filter is anything the state machine already
 /// decides: an expired invite, an unsupported `version`, an `invitee` naming
@@ -180,6 +188,7 @@ CallSignal? parseCallSignal(
         video: sdpOffersVideo(offer.sdp),
         invitee: _string(content['invitee']),
         version: _versionOf(content['version']),
+        streamMetadata: _streamMetadata(content),
       );
 
     case sdk.EventTypes.CallAnswer:
@@ -191,6 +200,7 @@ CallSignal? parseCallSignal(
         senderId: event.senderId,
         answer: answer,
         video: sdpOffersVideo(answer.sdp),
+        streamMetadata: _streamMetadata(content),
       );
 
     case sdk.EventTypes.CallCandidates:
@@ -241,6 +251,19 @@ CallSignal? parseCallSignal(
         senderId: event.senderId,
         description: description,
         video: sdpOffersVideo(description.sdp),
+        streamMetadata: _streamMetadata(content),
+      );
+
+    // The SDK sends the stable type; the unstable prefix is still about.
+    case sdk.EventTypes.CallSDPStreamMetadataChanged:
+    case sdk.EventTypes.CallSDPStreamMetadataChangedPrefix:
+      final metadata = _streamMetadata(content);
+      if (metadata == null) return null;
+      return CallStreamMetadataSignal(
+        callId: callId,
+        partyId: partyId,
+        senderId: event.senderId,
+        streamMetadata: metadata,
       );
 
     default:
@@ -257,6 +280,7 @@ String callEventType(SignallingIntent intent) => switch (intent) {
   SendHangup() => sdk.EventTypes.CallHangup,
   SendReject() => sdk.EventTypes.CallReject,
   SendNegotiate() => sdk.EventTypes.CallNegotiate,
+  SendStreamMetadataChanged() => sdk.EventTypes.CallSDPStreamMetadataChanged,
 };
 
 /// The event content one outbound intent goes out as.
@@ -282,8 +306,13 @@ Map<String, Object?> callEventContent(
       'lifetime': intent.lifetime.inMilliseconds,
       'offer': _descriptionJson(intent.offer),
       'invitee': ?invitee,
+      ..._streamMetadataJson(intent.streamMetadata),
     },
-    SendAnswer() => {...base, 'answer': _descriptionJson(intent.answer)},
+    SendAnswer() => {
+      ...base,
+      'answer': _descriptionJson(intent.answer),
+      ..._streamMetadataJson(intent.streamMetadata),
+    },
     SendCandidates() => {
       ...base,
       'candidates': [
@@ -306,6 +335,11 @@ Map<String, Object?> callEventContent(
       ...base,
       'lifetime': intent.lifetime.inMilliseconds,
       'description': _descriptionJson(intent.description),
+      ..._streamMetadataJson(intent.streamMetadata),
+    },
+    SendStreamMetadataChanged() => {
+      ...base,
+      ..._streamMetadataJson(intent.streamMetadata),
     },
   };
 }
@@ -519,6 +553,39 @@ SessionDescription? _description(Object? value, SdpType? fallback) {
   if (type == null) return null;
 
   return SessionDescription(type: type, sdp: sdp);
+}
+
+/// Reads `sdp_stream_metadata`, or null when there is none. An entry with an
+/// unknown purpose is dropped rather than guessed at; a non-boolean flag reads
+/// as false, as in the SDK.
+SdpStreamMetadata? _streamMetadata(Map<String, Object?> content) {
+  final raw =
+      content[kSdpStreamMetadataKey] ?? content[kSdpStreamMetadataStableKey];
+  if (raw is! Map) return null;
+  return {
+    for (final MapEntry(:key, :value) in raw.entries)
+      if (key is String && value is Map)
+        if (StreamPurpose.fromWire('${value['purpose']}') case final purpose?)
+          key: StreamMetadata(
+            purpose: purpose,
+            audioMuted: value['audio_muted'] == true,
+            videoMuted: value['video_muted'] == true,
+          ),
+  };
+}
+
+/// Both keys, or nothing when there is nothing to say.
+Map<String, Object?> _streamMetadataJson(SdpStreamMetadata metadata) {
+  if (metadata.isEmpty) return const {};
+  final json = {
+    for (final MapEntry(:key, :value) in metadata.entries)
+      key: {
+        'purpose': value.purpose.wire,
+        'audio_muted': value.audioMuted,
+        'video_muted': value.videoMuted,
+      },
+  };
+  return {kSdpStreamMetadataKey: json, kSdpStreamMetadataStableKey: json};
 }
 
 Map<String, Object?> _descriptionJson(SessionDescription description) => {

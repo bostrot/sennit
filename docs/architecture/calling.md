@@ -264,6 +264,35 @@ Four rules in the mapping worth knowing:
   another call" and "they declined" are different sentences and nothing else
   distinguishes them. An unknown key is ignored by other clients.
 
+## Mute and screen share: say it in words
+
+A muted microphone sends silence and a camera turned off sends black frames,
+and the far end cannot tell either from a dead connection. MSC3077's
+`sdp_stream_metadata` says it instead: each stream id in the SDP gets a
+purpose (`m.usermedia` or `m.screenshare`) and `audio_muted` / `video_muted`,
+carried on the invite, the answer and every negotiate, and changed mid-call
+with `m.call.sdp_stream_metadata_changed`.
+
+- **The keys are the SDP's own stream ids**, read from its `a=msid:` lines
+  (`sdpStreamIds`). The SDK behind Element ignores a remote stream that has no
+  entry once any metadata has arrived, so a guessed key would silence us on the
+  far end. An SDP with no `msid` sends no metadata at all, which is the old,
+  working behaviour.
+- **Written under both keys**, the unstable `org.matrix.msc3077.sdp_stream_metadata`
+  that Element reads and the stable `sdp_stream_metadata`; either is read.
+  The change event is sent as `m.call.sdp_stream_metadata_changed`, and the
+  `org.matrix.call.` spelling is read too.
+- **Absence is not "unmuted".** An event without metadata leaves what the
+  session knew; only an older client never sends any.
+- A mute set while our invite or answer is not out yet travels in it, so
+  `metadata_changed` is only sent once the far end knows the call.
+
+On screen: "Anna muted their microphone", "Anna turned their camera off" (and
+her avatar instead of black frames), "Anna is sharing their screen". The
+engine keeps every remote stream and shows a screen share over the camera
+while the metadata names one (`chooseRemoteStreamId`); when the share is
+renegotiated away, the picture goes back to the camera.
+
 ## System integration: three platforms, one state machine
 
 Outbound platform calls are **a diff over the state stream, not a set of call
@@ -274,7 +303,7 @@ which is what makes it safe to drive from a stream that fires on every candidate
 
 | Platform | Incoming surface | Notes |
 |---|---|---|
-| iOS | CallKit (`CXProvider`), PushKit VoIP push | Hand-written; no notification is ever posted for a call |
+| iOS | CallKit (`CXProvider`), woken by the notification service extension through PushKit | Hand-written; see [ringing a closed iPhone](#ringing-a-closed-iphone) |
 | Android | Self-managed `ConnectionService` + full-screen-intent notification + `phoneCall` foreground service | Survives Doze; appears in the system call log |
 | macOS / Linux / Windows | The in-app sheet and a notification | No system integration by design |
 
@@ -294,7 +323,9 @@ Five judgements that are easy to get wrong:
    iOS terminates the app and eventually stops delivering VoIP pushes at all. So
    the native side reports the call with whatever the push carried and Dart
    catches up with a `CXCallUpdate`; a 20-second grace ends a reported call Dart
-   never confirms.
+   never confirms. A push for a call Dart already reported arms no grace, and
+   one for a call that has ended, or arriving during another call, is reported
+   and ended at once.
 4. **The Android calls channel is created in Kotlin as well as in Dart, and the
    importance is a literal.** Telecom can bind `WeftConnectionService` before
    Dart has ever run, Android fixes channel importance at creation, and
@@ -305,6 +336,55 @@ Five judgements that are easy to get wrong:
    can read `CallAudioState.isMuted` and cannot set it, so `updateCall` moves the
    system's hold button and leaves its mute button alone. CallKit has no such
    limit and is driven through `CXSetMutedCallAction`.
+
+## Ringing a closed iPhone
+
+A call has to ring with Sennit not running, and on iOS only a VoIP push can
+start an app into CallKit. The obvious design — a second pusher whose gateway
+app sends VoIP pushes — **cannot work with encryption.** Push rules belong to
+the account, not to a pusher, so that pusher would be sent every message as
+well; and in an encrypted room the homeserver could not single out the invite
+even if rules were per pusher, because it cannot read the event type. iOS
+terminates an app for every VoIP push that does not end in a reported call.
+
+So the call rides on the ordinary `event_id_only` push, and the device decides:
+
+```mermaid
+sequenceDiagram
+  participant HS as Homeserver
+  participant GW as push.bostrot.com
+  participant NSE as Notification service extension
+  participant App as WeftCallManager (app)
+  HS->>GW: event_id_only (room, event)
+  GW->>NSE: APNs alert push, mutable-content
+  NSE->>HS: GET /rooms/{room}/event/{event}
+  NSE->>NSE: Megolm decrypt → CallPush.from
+  alt live m.call.invite for us
+    NSE->>App: CXProvider.reportNewIncomingVoIPPushPayload
+    App->>App: PushKit delegate → reportNewIncomingCall (CallKit rings)
+    App->>HS: Dart syncs, finds the invite, CXCallUpdate
+  else anything else
+    NSE->>NSE: Communication Notification, as before
+  end
+```
+
+`CallPush.from` rings only for an invite that is not our own, is addressed to
+us (or to nobody), and whose `unsigned.age` is inside its `lifetime`. Video
+comes from the SDP, as everywhere else.
+
+Two limits, both stated rather than hidden:
+
+- **The hand-over needs Apple's filtering entitlement** on the extension
+  ([ADR-002](../decisions/adr-002-ios-signing-handoff.md#calls-from-the-notification-service-extension-2026-12-06)).
+  Without it iOS refuses, and the extension shows the call as a notification —
+  "Incoming call" under the caller's name, with sound — which opens the call in
+  the app when tapped. No gateway change is involved either way: sygnal sends
+  the same alert push it sends for a message.
+- **The extension decrypts with the room keys the app exported**, never with
+  Olm. An invite in a Megolm session that arrived while the app was closed
+  cannot be read, and shows as the generic "New message"; the app rings once it
+  runs. A room session lasts up to a week or 100 messages, so this is the
+  exception.
 
 ## Tests, and what they cannot establish
 
@@ -352,15 +432,56 @@ handset lights up — and with no relay on the test homeserver, the first real c
 between two networks will be the first test of the warning this design spends so
 much effort producing.
 
+## Interop with Element
+
+The far end is usually Element, so "works between two Sennits" proves little:
+both sides could share one misreading of MSC2746. Each row below is a real
+call between a Sennit on a handset and Element, both directions where the row
+has a direction, on accounts of the same homeserver with TURN.
+
+| # | Check | How it passes |
+|---|---|---|
+| 1 | Voice, Sennit → Element | Rings, answered, both hear each other within 2 s |
+| 2 | Voice, Element → Sennit | The same; Sennit closed on iOS and Android, then open |
+| 3 | Video both ways | Both pictures, both voices; front/back camera switch shows on the far end |
+| 4 | Voice → video mid-call, from each side | `m.call.negotiate`; the call never drops |
+| 5 | Mute on Sennit | Element shows the muted microphone; unmute clears it |
+| 6 | Mute on Element | Sennit shows "… muted their microphone" |
+| 7 | Camera off, each side | The far end shows the avatar, not black frames |
+| 8 | Element shares its screen | Sennit shows the screen and the "sharing" line; stopping returns the camera |
+| 9 | Hang up from each side | Element shows "call ended"; Sennit "Call ended" |
+| 10 | Decline from each side | Element shows "declined"; Sennit "They declined" |
+| 11 | Glare: both press call at once | One call survives on both, the same one |
+| 12 | Busy: a second caller during a call | The second caller stops ringing at once ("on another call") |
+
+Clients: Element Web (current release), Element X / Element Classic on Android
+and iOS where the client still places 1:1 MSC2746 calls (Element X calls through
+Element Call, which is a group call and refused here as `group`).
+
+### Results
+
+**Not run yet.** These need two handsets and a person to listen; nothing in
+this repository can stand in for either. What is pinned without them: the wire
+format of every row against the SDK's own keys and event types
+(`call_signalling_test.dart`), glare and busy from both sides
+(`glare_test.dart`, `state_machine_test.dart`) and the signalling through a
+real homeserver (`integration_test/call_test.dart`). Fill the table in with
+the date, the two clients and their versions, and ✅/❌ per row.
+
+| Date | Sennit | Element | Rows passed | Notes |
+|---|---|---|---|---|
+| — | — | — | — | — |
+
 ## Not yet handled
 
 - **`m.call.replaces` (transfer) and `m.call.asserted_identity`** are not
   modelled. Hold is a state plus a renegotiation; transfer is nothing.
-- **`sdp_stream_metadata`** is not consulted; video presence is read from the
-  SDP.
+- **Sharing our own screen.** A screen share from the far end is shown (see
+  [mute and screen share](#mute-and-screen-share-say-it-in-words)); Sennit
+  sends none of its own.
 - **Group calls.** `weft_call` is 1:1 by construction, and a group conversation
   is refused as a `group` rather than half-supported.
-- **VoIP push on iOS** needs a second APNs credential that cannot be an auth key.
-  `CallPlatformBridge.voipTokens` publishes the token and nothing consumes it, on
-  purpose — see [ADR-002](../decisions/adr-002-ios-signing-handoff.md). Everything else works: any call
-  while Weft is in the foreground, and every call on Android.
+- **CallKit ringing on a closed iPhone** waits on Apple's filtering entitlement
+  for the notification service extension; until then such a call is an
+  audible "Incoming call" notification. See
+  [ringing a closed iPhone](#ringing-a-closed-iphone).

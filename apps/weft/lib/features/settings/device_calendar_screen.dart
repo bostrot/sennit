@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/localisation.dart';
 import '../../app/native_calendar_providers.dart';
 import '../../app/stores.dart';
+import '../../services/agenda/calendar_mirror.dart';
+import '../../services/agenda/calendar_mirror_background.dart';
 import '../../services/agenda/native_calendar.dart';
 import 'settings_section.dart';
 
@@ -78,6 +81,10 @@ class _DeviceCalendarScreenState extends ConsumerState<DeviceCalendarScreen> {
               _ => const Center(child: CircularProgressIndicator()),
             },
             if (access.value?.canRead ?? false) const _Calendars(),
+            if (access.value case final value?
+                when value != CalendarAccess.unsupported &&
+                    value != CalendarAccess.restricted)
+              _PhoneCalendar(onRequest: _request),
           ],
         ),
       ),
@@ -274,6 +281,109 @@ class _Calendars extends ConsumerWidget {
       if (calendar.readOnly) context.l10n.deviceCalendarReadOnly,
     ];
     return parts.isEmpty ? null : Text(parts.join(' · '));
+  }
+}
+
+/// "Show in phone calendar": Sennit's own calendar in the phone's calendar
+/// store, for launchers, widgets and other calendar apps — see
+/// [CalendarMirror]. Asks for access only when switched on, and switching it
+/// off removes the calendar again.
+class _PhoneCalendar extends ConsumerStatefulWidget {
+  const _PhoneCalendar({required this.onRequest});
+
+  /// Shows the system prompt and re-reads the access.
+  final Future<void> Function() onRequest;
+
+  @override
+  ConsumerState<_PhoneCalendar> createState() => _PhoneCalendarState();
+}
+
+class _PhoneCalendarState extends ConsumerState<_PhoneCalendar> {
+  bool _busy = false;
+
+  Future<void> _run(Future<void> Function(CalendarMirror mirror) work) async {
+    final mirror = ref.read(calendarMirrorProvider);
+    if (mirror == null || _busy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = context.l10n.deviceCalendarMirrorFailed;
+    setState(() => _busy = true);
+    try {
+      await work(mirror);
+    } on Object catch (error) {
+      debugPrint('weft: Sennit calendar: $error');
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    } finally {
+      ref.read(settingsRevisionProvider.notifier).bump();
+      ref.invalidate(deviceCalendarsProvider);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _turnOn(CalendarMirror mirror) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final noAccess = context.l10n.deviceCalendarMirrorNoAccess;
+    final calendar = ref.read(nativeCalendarProvider);
+    if (!(await calendar.access()).canRead) await widget.onRequest();
+    if (await mirror.enable() != MirrorOutcome.ready) {
+      messenger.showSnackBar(SnackBar(content: Text(noAccess)));
+      return;
+    }
+    await scheduleCalendarMirrorJob(enabled: true);
+  }
+
+  Future<void> _turnOff(CalendarMirror mirror) async {
+    await mirror.disable();
+    await scheduleCalendarMirrorJob(enabled: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    ref.watch(settingsRevisionProvider);
+    final mirror = ref.watch(calendarMirrorProvider);
+    if (mirror == null) return const SizedBox.shrink();
+    final on = mirror.enabled;
+    final shared = ref.watch(icsCalendarProvider) != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: WeftSpace.xl),
+        SwitchListTile(
+          key: const ValueKey('phone-calendar'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.deviceCalendarMirrorTitle),
+          subtitle: Text(l10n.deviceCalendarMirrorSubtitle),
+          value: on,
+          onChanged: _busy
+              ? null
+              : (value) => unawaited(_run(value ? _turnOn : _turnOff)),
+        ),
+        if (on && shared)
+          SwitchListTile(
+            key: const ValueKey('phone-calendar-subscribed'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.deviceCalendarMirrorSubscribedTitle),
+            subtitle: Text(l10n.deviceCalendarMirrorSubscribedSubtitle),
+            value: mirror.includesSubscribed,
+            onChanged: _busy
+                ? null
+                : (value) => unawaited(
+                    _run((mirror) async {
+                      ref
+                          .read(storesBootstrapProvider)
+                          .value
+                          ?.settings
+                          .setBool(
+                            WeftSettings.calendarMirrorSubscribed,
+                            value: value,
+                          );
+                      await mirror.sync();
+                    }),
+                  ),
+          ),
+      ],
+    );
   }
 }
 

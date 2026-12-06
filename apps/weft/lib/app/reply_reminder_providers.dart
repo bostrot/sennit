@@ -6,6 +6,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/ai/ai_prompts.dart';
 import '../services/ai/conversation_context.dart' show transcriptLinesFor;
 import '../services/ai/image_reading.dart' show kImageReadWait;
 import '../services/ai/reply_needed.dart';
@@ -114,6 +115,7 @@ Future<ReplyVerdict?> askReplyNeeded(Ref ref, Chat chat) async {
     group: chat.isGroup,
     thinking: endpoint.budget.thinking,
     client: ref.read(replyReminderAiClientProvider),
+    promptTemplate: endpoint.prompts[AiPrompt.replyCheck],
   );
 }
 
