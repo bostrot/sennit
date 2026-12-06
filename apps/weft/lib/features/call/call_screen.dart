@@ -231,7 +231,11 @@ class _CallScreenBodyState extends State<CallScreenBody> {
   Widget build(BuildContext context) {
     final session = _session;
     final video = session?.videoEnabled ?? false;
-    final onVideo = video && widget.state.video != null;
+    final remoteCameraOff =
+        session != null &&
+        session.remoteVideoMuted &&
+        !session.remoteScreensharing;
+    final onVideo = video && widget.state.video != null && !remoteCameraOff;
 
     return Scaffold(
       // Black behind a video call, because everything that is not the picture
@@ -243,7 +247,9 @@ class _CallScreenBodyState extends State<CallScreenBody> {
         children: [
           if (video)
             CallVideoView(
-              source: widget.state.video,
+              // A camera the far end turned off sends black frames; its
+              // metadata says so, and the placeholder is what it means.
+              source: remoteCameraOff ? null : widget.state.video,
               local: false,
               placeholder: _RemotePlaceholder(session: session),
             ),
@@ -386,6 +392,23 @@ class _CallHeader extends StatelessWidget {
                   ),
                 ),
                 _ConnectionNote(state: state, onDark: onDark),
+                if (session != null)
+                  for (final note in callPeerNotes(session))
+                    _Note(
+                      icon: switch (note) {
+                        CallPeerNote.sharingScreen =>
+                          Icons.screen_share_outlined,
+                        CallPeerNote.muted => Icons.mic_off_rounded,
+                        CallPeerNote.cameraOff => Icons.videocam_off_rounded,
+                      },
+                      text: callPeerNoteLabel(
+                        context.l10n,
+                        note,
+                        session.peer.label,
+                      ),
+                      colour: subtitleColour,
+                      onDark: onDark,
+                    ),
               ],
             ),
           ),

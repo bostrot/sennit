@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'call_session.dart';
 import 'call_state.dart';
 import 'sdp.dart';
+import 'stream_metadata.dart';
 
 /// Anything the state machine can be fed.
 ///
@@ -56,10 +57,15 @@ class CallInviteSignal extends CallSignal {
     this.video = false,
     this.invitee,
     this.version = '1',
+    this.streamMetadata,
   });
 
   final String roomId;
   final SessionDescription offer;
+
+  /// `sdp_stream_metadata`, or null when the caller sent none — an older
+  /// client, which is read as one unmuted camera-and-microphone stream.
+  final SdpStreamMetadata? streamMetadata;
 
   /// Origin timestamp of the event, not the time it was received. An invite
   /// that sat in a sync backlog for two minutes must not ring.
@@ -89,9 +95,13 @@ class CallAnswerSignal extends CallSignal {
     required super.senderId,
     required this.answer,
     this.video = false,
+    this.streamMetadata,
   });
 
   final SessionDescription answer;
+
+  /// `sdp_stream_metadata`, or null when the far end sent none.
+  final SdpStreamMetadata? streamMetadata;
 
   /// Whether the answering side included video.
   final bool video;
@@ -162,13 +172,32 @@ class CallNegotiateSignal extends CallSignal {
     required super.senderId,
     required this.description,
     this.video = false,
+    this.streamMetadata,
   });
 
   /// An offer from the far end, or the answer to one of ours.
   final SessionDescription description;
 
+  /// `sdp_stream_metadata` for the renegotiated session — a screen share
+  /// starting or stopping arrives this way — or null when none was sent.
+  final SdpStreamMetadata? streamMetadata;
+
   /// Whether the renegotiated session carries video.
   final bool video;
+}
+
+/// `m.call.sdp_stream_metadata_changed` — the far end muted or unmuted its
+/// microphone or camera, without renegotiating.
+@immutable
+class CallStreamMetadataSignal extends CallSignal {
+  const CallStreamMetadataSignal({
+    required super.callId,
+    required super.partyId,
+    required super.senderId,
+    required this.streamMetadata,
+  });
+
+  final SdpStreamMetadata streamMetadata;
 }
 
 // ---------------------------------------------------------------------------
@@ -362,12 +391,16 @@ class SendInvite extends SignallingIntent {
     required this.offer,
     required this.lifetime,
     required this.video,
+    this.streamMetadata = const {},
   });
 
   final String roomId;
   final SessionDescription offer;
   final Duration lifetime;
   final bool video;
+
+  /// Our `sdp_stream_metadata`; empty when the SDP named no stream.
+  final SdpStreamMetadata streamMetadata;
 }
 
 /// Send `m.call.answer`.
@@ -378,10 +411,12 @@ class SendAnswer extends SignallingIntent {
     required super.partyId,
     required this.answer,
     required this.video,
+    this.streamMetadata = const {},
   });
 
   final SessionDescription answer;
   final bool video;
+  final SdpStreamMetadata streamMetadata;
 }
 
 /// Send `m.call.candidates`.
@@ -441,11 +476,26 @@ class SendNegotiate extends SignallingIntent {
     required this.description,
     required this.lifetime,
     required this.video,
+    this.streamMetadata = const {},
   });
 
   final SessionDescription description;
   final Duration lifetime;
   final bool video;
+  final SdpStreamMetadata streamMetadata;
+}
+
+/// Send `m.call.sdp_stream_metadata_changed`: our microphone or camera was
+/// muted or unmuted.
+@immutable
+class SendStreamMetadataChanged extends SignallingIntent {
+  const SendStreamMetadataChanged({
+    required super.callId,
+    required super.partyId,
+    required this.streamMetadata,
+  });
+
+  final SdpStreamMetadata streamMetadata;
 }
 
 /// Something for the media engine to do.

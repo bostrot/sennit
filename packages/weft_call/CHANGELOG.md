@@ -1,3 +1,11 @@
+## 0.1.2
+
+- Added `sdp_stream_metadata` (MSC3077): `StreamMetadata`, `sdpStreamIds`,
+  `CallStreamMetadataSignal` and `SendStreamMetadataChanged`. Invites,
+  answers and negotiates carry our metadata keyed by the SDP's stream ids; a
+  mute or camera change mid-call sends `m.call.sdp_stream_metadata_changed`;
+  the far end's mute, camera and screen share are on `CallSession`.
+
 ## 0.1.1
 
 - Added `callAvailabilityFor(chat, contact:)`, `CallTarget` and
