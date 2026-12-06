@@ -4408,6 +4408,18 @@ class _ChatViewState extends ConsumerState<ChatView> {
       case CalendarReply.reschedule:
         break;
     }
+    // Sennit's own calendar on the phone shows open invitations only: an
+    // accepted one is in the user's calendar now, a declined one nowhere.
+    try {
+      final mirror = ref.read(calendarMirrorProvider);
+      if (reply == CalendarReply.declined) {
+        await mirror?.noteDeclined(invite);
+      } else {
+        await mirror?.sync();
+      }
+    } on Object catch (error) {
+      debugPrint('weft: Sennit calendar not updated: $error');
+    }
   }
 
   Future<void> _createCalendarInvite(Chat chat) async {

@@ -58,6 +58,15 @@ abstract interface class NativeCalendar {
   /// Shows the event [id] in the system's own calendar UI, where it can be
   /// edited — Sennit's views are read-only.
   Future<void> open(String id);
+
+  /// Adds a calendar of Sennit's own named [name] and returns its id. On
+  /// Android it is a local account calendar written as its sync adapter
+  /// (`ACCOUNT_TYPE_LOCAL` with `CALLER_IS_SYNCADAPTER`) under the account
+  /// [name]; on iOS it goes into the local source when there is one.
+  Future<String> createCalendar(String name, {String? colorHex});
+
+  /// Removes the calendar [id] and every event in it.
+  Future<void> deleteCalendar(String id);
 }
 
 /// What the user allowed. [writeOnly] exists on iOS 17 and later: events can
@@ -126,6 +135,7 @@ class DeviceEvent {
     this.url,
     this.busy = true,
     this.cancelled = false,
+    this.tentative = false,
   });
 
   /// The occurrence's id: for a recurring event it names one instance.
@@ -147,9 +157,16 @@ class DeviceEvent {
   final bool busy;
   final bool cancelled;
 
+  /// Marked tentative: not answered yet.
+  final bool tentative;
+
   /// The invitation uid this event was written for, or null for an event
   /// Sennit did not write.
   String? get inviteUid => inviteUidFromUrl(url);
+
+  /// The entry of the "Sennit" calendar this event was written for, see
+  /// [mirrorLinkUrl].
+  String? get mirrorKey => mirrorKeyFromUrl(url);
 
   /// As a busy block: no title, no place — see [BusyBlock].
   BusyBlock get busyBlock => BusyBlock(start: start, end: end, allDay: allDay);
@@ -166,6 +183,9 @@ class DeviceEventDraft {
     this.location,
     this.notes,
     this.inviteUid,
+    this.mirrorKey,
+    this.tentative = false,
+    this.reminders = const [],
   });
 
   final String title;
@@ -179,9 +199,43 @@ class DeviceEventDraft {
   /// [inviteLinkUrl], which every sync provider carries, so the link outlives
   /// a reinstall and an RSVP or a reschedule finds the same event again.
   final String? inviteUid;
+
+  /// The entry of the "Sennit" calendar this event mirrors, stored in the URL
+  /// as [mirrorLinkUrl] when there is no [inviteUid].
+  final String? mirrorKey;
+
+  /// Shown as tentative rather than busy: an invitation not answered yet.
+  final bool tentative;
+
+  /// Alerts before the start.
+  final List<Duration> reminders;
+
+  /// What goes into the event's URL field.
+  String? get url => inviteUid != null
+      ? inviteLinkUrl(inviteUid!)
+      : mirrorKey != null
+      ? mirrorLinkUrl(mirrorKey!)
+      : null;
 }
 
 const _inviteLinkPrefix = 'sennit://invite/';
+const _mirrorLinkPrefix = 'sennit://mirror/';
+
+/// The URL that marks an event of the "Sennit" calendar as the copy of
+/// mirror entry [key]. Its own prefix, so an invitation's copy there is never
+/// mistaken for the event the user saved on accepting it.
+String mirrorLinkUrl(String key) =>
+    '$_mirrorLinkPrefix${Uri.encodeComponent(key)}';
+
+/// The mirror entry key in [url], when it is a [mirrorLinkUrl].
+String? mirrorKeyFromUrl(String? url) {
+  if (url == null || !url.startsWith(_mirrorLinkPrefix)) return null;
+  try {
+    return Uri.decodeComponent(url.substring(_mirrorLinkPrefix.length));
+  } on ArgumentError {
+    return null;
+  }
+}
 
 /// The URL that marks a device event as the one for invitation [uid].
 String inviteLinkUrl(String uid) =>
@@ -283,6 +337,7 @@ class PluginNativeCalendar implements NativeCalendar {
     url: event.url,
     busy: event.availability != dcp.EventAvailability.free,
     cancelled: event.status == dcp.EventStatus.canceled,
+    tentative: event.availability == dcp.EventAvailability.tentative,
   );
 
   @override
@@ -295,7 +350,16 @@ class PluginNativeCalendar implements NativeCalendar {
         isAllDay: draft.allDay,
         location: draft.location,
         description: draft.notes,
-        url: draft.inviteUid == null ? null : inviteLinkUrl(draft.inviteUid!),
+        url: draft.url,
+        availability: draft.tentative
+            ? dcp.EventAvailability.tentative
+            : dcp.EventAvailability.busy,
+        reminders: draft.reminders.isEmpty ? null : draft.reminders,
+        android: draft.tentative
+            ? const dcp.EventOptionsAndroid(
+                status: dcp.EventStatusAndroid.tentative,
+              )
+            : null,
       );
 
   @override
@@ -308,9 +372,26 @@ class PluginNativeCalendar implements NativeCalendar {
     location: draft.location == null
         ? const dcp.Patch.clear()
         : dcp.Patch.set(draft.location!),
-    url: draft.inviteUid == null
+    url: draft.url == null ? null : dcp.Patch.set(draft.url!),
+    // Only the mirror's own events say how they are held; an invitation the
+    // user saved keeps what they set in their calendar.
+    availability: draft.mirrorKey == null
         ? null
-        : dcp.Patch.set(inviteLinkUrl(draft.inviteUid!)),
+        : draft.tentative
+        ? dcp.EventAvailability.tentative
+        : dcp.EventAvailability.busy,
+    reminders: draft.mirrorKey == null
+        ? null
+        : draft.reminders.isEmpty
+        ? const dcp.Patch.clear()
+        : dcp.Patch.set(draft.reminders),
+    android: draft.mirrorKey == null
+        ? null
+        : dcp.EventUpdateOptionsAndroid(
+            status: draft.tentative
+                ? dcp.EventStatusAndroid.tentative
+                : dcp.EventStatusAndroid.confirmed,
+          ),
   );
 
   @override
@@ -318,6 +399,38 @@ class PluginNativeCalendar implements NativeCalendar {
 
   @override
   Future<void> open(String id) => _plugin.showEventModal(id);
+
+  @override
+  Future<String> createCalendar(String name, {String? colorHex}) async {
+    // The local source on iOS ("On My iPhone"), when iCloud has not hidden
+    // it: a calendar every device fills for itself must not sync to the
+    // others and come back twice.
+    String? sourceId;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      for (final source in await _plugin.listSources()) {
+        if (source.type == dcp.CalendarSourceType.local &&
+            source.supportsCalendarCreation) {
+          sourceId = source.id;
+          break;
+        }
+      }
+    }
+    return _plugin.createCalendar(
+      name: name,
+      colorHex: colorHex,
+      android: dcp.CalendarOptionsAndroid(
+        accountName: name,
+        accountType: _androidLocalAccount,
+      ),
+      ios: sourceId == null ? null : dcp.CalendarOptionsIos(sourceId: sourceId),
+    );
+  }
+
+  /// `CalendarContract.ACCOUNT_TYPE_LOCAL`.
+  static const _androidLocalAccount = 'LOCAL';
+
+  @override
+  Future<void> deleteCalendar(String id) => _plugin.deleteCalendar(id);
 }
 
 /// The [NativeCalendar] of a platform without one: desktop and the web.
@@ -364,6 +477,88 @@ class UnsupportedNativeCalendar implements NativeCalendar {
   @override
   Future<void> open(String id) =>
       throw UnsupportedError('No device calendar on this platform');
+
+  @override
+  Future<String> createCalendar(String name, {String? colorHex}) =>
+      throw UnsupportedError('No device calendar on this platform');
+
+  @override
+  Future<void> deleteCalendar(String id) =>
+      throw UnsupportedError('No device calendar on this platform');
+}
+
+/// The device calendar as the rest of Sennit reads it: without the "Sennit"
+/// calendar, whose events all came from Sennit. Reading it back would show
+/// every invitation twice in the agenda and count shared calendars twice in
+/// busy times. Writes and the mirror itself go to [inner] unchanged.
+class WithoutOwnCalendar implements NativeCalendar {
+  WithoutOwnCalendar(this.inner, this.ownCalendarId);
+
+  final NativeCalendar inner;
+
+  /// The "Sennit" calendar's id, read at each call: it is made and removed
+  /// while the app runs.
+  final String? Function() ownCalendarId;
+
+  @override
+  bool get supported => inner.supported;
+
+  @override
+  Future<CalendarAccess> access() => inner.access();
+
+  @override
+  Future<CalendarAccess> requestAccess() => inner.requestAccess();
+
+  @override
+  Future<void> openSettings() => inner.openSettings();
+
+  @override
+  Future<List<DeviceCalendarInfo>> calendars() async {
+    final own = ownCalendarId();
+    final all = await inner.calendars();
+    if (own == null) return all;
+    return [
+      for (final calendar in all)
+        if (calendar.id != own) calendar,
+    ];
+  }
+
+  @override
+  Future<List<DeviceEvent>> events(
+    DateTime from,
+    DateTime to, {
+    Set<String>? calendarIds,
+  }) async {
+    final own = ownCalendarId();
+    if (own == null) return inner.events(from, to, calendarIds: calendarIds);
+    final ids =
+        calendarIds ?? {for (final calendar in await calendars()) calendar.id};
+    return inner.events(from, to, calendarIds: {...ids}..remove(own));
+  }
+
+  @override
+  Future<DeviceEvent?> event(String id) => inner.event(id);
+
+  @override
+  Future<String> create(String? calendarId, DeviceEventDraft draft) =>
+      inner.create(calendarId, draft);
+
+  @override
+  Future<void> update(String id, DeviceEventDraft draft) =>
+      inner.update(id, draft);
+
+  @override
+  Future<void> delete(String id) => inner.delete(id);
+
+  @override
+  Future<void> open(String id) => inner.open(id);
+
+  @override
+  Future<String> createCalendar(String name, {String? colorHex}) =>
+      inner.createCalendar(name, colorHex: colorHex);
+
+  @override
+  Future<void> deleteCalendar(String id) => inner.deleteCalendar(id);
 }
 
 /// Whether this build runs where [PluginNativeCalendar] works.

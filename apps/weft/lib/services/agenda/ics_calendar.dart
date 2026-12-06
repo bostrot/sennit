@@ -320,6 +320,74 @@ class IcsEventSet {
     }
     return out;
   }
+
+  /// Every occurrence overlapping [from]…[to], with its title and place —
+  /// for the "Sennit" calendar on the phone, never for a prompt. Unsorted.
+  List<IcsOccurrence> eventsBetween(DateTime from, DateTime to) {
+    final out = <IcsOccurrence>[];
+    for (final event in _events) {
+      final blocks = <BusyBlock>[];
+      event.occurrences(
+        from: from,
+        to: to,
+        skip: event.recurrenceId == null
+            ? _overridden[event.uid] ?? const {}
+            : const {},
+        into: blocks,
+      );
+      for (final block in blocks) {
+        out.add(
+          IcsOccurrence(
+            uid: event.uid,
+            title: event.summary,
+            location: event.location,
+            start: block.start,
+            end: block.end,
+            allDay: block.allDay,
+          ),
+        );
+      }
+    }
+    for (final (index, part) in _parts.indexed) {
+      // Two calendars may share a UID; the part's place keeps them apart.
+      for (final occurrence in part.eventsBetween(from, to)) {
+        out.add(occurrence.inCalendar(index));
+      }
+    }
+    return out;
+  }
+}
+
+/// One occurrence of a shared calendar's event, title and place included.
+@immutable
+class IcsOccurrence {
+  const IcsOccurrence({
+    required this.uid,
+    required this.title,
+    required this.start,
+    required this.end,
+    this.location,
+    this.allDay = false,
+  });
+
+  /// The event's UID, prefixed with its calendar's place in a group.
+  final String uid;
+  final String title;
+  final String? location;
+  final DateTime start;
+
+  /// Exclusive.
+  final DateTime end;
+  final bool allDay;
+
+  IcsOccurrence inCalendar(int index) => IcsOccurrence(
+    uid: '$index/$uid',
+    title: title,
+    location: location,
+    start: start,
+    end: end,
+    allDay: allDay,
+  );
 }
 
 /// Parses an iCalendar document into the events that block time.
@@ -532,10 +600,18 @@ class _IcsEvent {
     this.rule,
     this.exdates = const {},
     this.recurrenceId,
+    this.summary = '',
+    this.location,
   });
 
   final String uid;
   final _IcsTime start;
+
+  /// SUMMARY, unescaped; empty when the event has none.
+  final String summary;
+
+  /// LOCATION, unescaped.
+  final String? location;
 
   /// Wall-clock length, so an all-day event stays one calendar day long on the
   /// day the clocks change.
@@ -589,8 +665,11 @@ class _IcsEvent {
     }
 
     final recurrence = one('RECURRENCE-ID');
+    final location = _icsText(one('LOCATION')?.value ?? '');
     return _IcsEvent(
       uid: one('UID')?.value ?? '',
+      summary: _icsText(one('SUMMARY')?.value ?? ''),
+      location: location.isEmpty ? null : location,
       start: start,
       length: length,
       rule: recurrence == null
@@ -651,6 +730,17 @@ class _IcsEvent {
     );
   }
 }
+
+/// An RFC 5545 TEXT value without its escapes.
+String _icsText(String value) => value
+    .replaceAllMapped(
+      RegExp(r'\\([\\;,nN])'),
+      (match) => switch (match[1]) {
+        'n' || 'N' => '\n',
+        final other => other!,
+      },
+    )
+    .trim();
 
 Duration? _parseDuration(String value) {
   final match = RegExp(

@@ -294,6 +294,19 @@ abstract final class WeftSettings {
   /// accepted in it are saved there. Local, like every `calendar.` key.
   static const String calendarChatPins = 'calendar.chat_pins';
 
+  /// Whether Sennit keeps a calendar of its own, "Sennit", in the phone's
+  /// calendar store, so other apps show its invitations. Off unless set.
+  /// Local, like every `calendar.` key.
+  static const String calendarMirror = 'calendar.mirror';
+
+  /// Whether that calendar also carries the shared ICS calendars' events.
+  /// Off unless set.
+  static const String calendarMirrorSubscribed = 'calendar.mirror_subscribed';
+
+  /// What the "Sennit" calendar holds: its id, the invitations seen and the
+  /// event written for each entry — see `CalendarMirror`. Local.
+  static const String calendarMirrorState = 'calendar.mirror_state';
+
   /// Networks whose chats stay out of the combined "All" inbox, as a JSON
   /// list of ids under `networks`. Tapping the network in the rail is the
   /// way in — a work bridge that should not mingle with private chats, most

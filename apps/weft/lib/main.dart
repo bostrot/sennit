@@ -55,6 +55,7 @@ import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
+import 'services/agenda/calendar_mirror_background.dart';
 import 'services/analytics/usage_stats.dart';
 import 'services/attachments/local_media_storage.dart';
 import 'services/attachments/media_windows.dart' show mediaWindowArgument;
@@ -105,6 +106,12 @@ void main(List<String> args) async {
   // the toggle is on and no UI is alive. Same headless stack, kept running.
   if (args.contains('--weft-daemon')) {
     await runSyncDaemon();
+    return;
+  }
+  // The periodic job that keeps Sennit's calendar on the phone in step
+  // while the app is closed. See `CalendarMirrorWorker`.
+  if (args.contains('--calendar-mirror')) {
+    await runCalendarMirrorBackground();
     return;
   }
   // Loads `intl`'s date symbols for every locale before anything can format a
@@ -201,6 +208,16 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Sennit AI given to the account, or bought elsewhere, shows up without
     // a relaunch. Throttled inside.
     unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
+    // Answers and moves made while away, into Sennit's calendar on the phone.
+    unawaited(_syncCalendarMirror());
+  }
+
+  Future<void> _syncCalendarMirror() async {
+    try {
+      await ref.read(calendarMirrorProvider)?.sync();
+    } on Object catch (error) {
+      debugPrint('weft: Sennit calendar sync: $error');
+    }
   }
 
   /// The inbox subscription that keeps every out-of-app surface current.
@@ -957,6 +974,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           // Invitations saved to the device calendar move and go with the
           // chat: a reschedule or a cancellation updates that same event.
           ref.read(inviteCalendarFollowerProvider)?.start();
+          // Sennit's own calendar on the phone, when the user turned it on:
+          // invitations as they come, and a sync now for what changed since.
+          ref.read(calendarMirrorFollowerProvider)?.start();
+          if (ref.read(calendarMirrorProvider) case final mirror?) {
+            unawaited(scheduleCalendarMirrorJob(enabled: mirror.enabled));
+          }
           // Held, not read once: a listener is what makes the backfill rebuild
           // — and so start — the moment a model or an endpoint is switched on,
           // rather than the next time something happens to ask for it.
