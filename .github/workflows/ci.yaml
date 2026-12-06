@@ -420,6 +420,10 @@ jobs:
         run: docker compose -f tooling/docker/compose.yaml up -d --wait
       - name: Seed test accounts
         run: ./tooling/docker/seed.sh
+      # Synapse behind MAS, beside the plain one, for the OAuth sign-in test.
+      # Every other file runs with the define as well and ignores it.
+      - name: Start the OAuth homeserver
+        run: ./tooling/docker/mas/setup.sh
       # The integration tests drive a real Flutter engine, so they need a
       # desktop target and a display even though nothing is rendered.
       - name: Install Linux desktop toolchain
@@ -474,7 +478,8 @@ jobs:
             scratch="$(mktemp -d)"
             if ! XDG_DATA_HOME="$scratch/data" XDG_CONFIG_HOME="$scratch/config" \
                 XDG_CACHE_HOME="$scratch/cache" \
-                xvfb-run -a flutter test "$f" -d linux --dart-define=WEFT_DEMO=true; then
+                xvfb-run -a flutter test "$f" -d linux --dart-define=WEFT_DEMO=true \
+                  --dart-define=WEFT_MAS_HOMESERVER=localhost:8018; then
               fail=1
               echo "--- direct launch of the bundle for $f ---"
               timeout 15 xvfb-run -a ./build/linux/*/debug/bundle/weft 2>&1 | head -40 || true
@@ -484,9 +489,12 @@ jobs:
           exit "$fail"
       - name: Homeserver logs on failure
         if: failure()
-        run: docker compose -f tooling/docker/compose.yaml logs synapse
+        run: |
+          docker compose -f tooling/docker/compose.yaml logs synapse
+          docker compose -f tooling/docker/mas/compose.yaml logs mas synapse
       - name: Stop the homeserver
         if: always()
         run: |
           docker compose -f tooling/docker/compose.yaml down --volumes --remove-orphans || true
           sudo rm -rf tooling/docker/synapse-data
+          ./tooling/docker/mas/setup.sh down || true

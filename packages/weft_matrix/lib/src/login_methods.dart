@@ -173,7 +173,19 @@ LoginMethods loginMethodsFrom({
             brand: idp['brand'] is String ? idp['brand'] as String : null,
           ),
   ];
-  final password = all.any((f) => f.type == 'm.login.password');
+  // MAS's compatibility layer takes a password too, and says on its SSO flow
+  // that a client which speaks OAuth should use that instead — matrix.org
+  // does. A password typed into Sennit there would skip the server's own
+  // page, and with it any second factor or consent the server asks for.
+  final oauthPreferred =
+      oauth != null &&
+      ssoFlows.any(
+        (f) =>
+            f.additionalProperties['oauth_aware_preferred'] == true ||
+            f.additionalProperties[_delegatedOidcCompatibility] == true,
+      );
+  final password =
+      !oauthPreferred && all.any((f) => f.type == 'm.login.password');
   return LoginMethods(
     password: password,
     // A server with OAuth often advertises `m.login.sso` as well, for clients
@@ -188,6 +200,10 @@ LoginMethods loginMethodsFrom({
 }
 
 List<Object?> _list(Object? value) => value is List ? value : const [];
+
+/// MSC3824's name for `oauth_aware_preferred` before it was in the spec.
+const String _delegatedOidcCompatibility =
+    'org.matrix.msc3824.delegated_oidc_compatibility';
 
 /// The fields of a server's OAuth metadata the SDK parses strictly, with the
 /// values it does not know dropped.

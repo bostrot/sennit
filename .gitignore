@@ -18,6 +18,7 @@ packages/*/pubspec.lock
 # Local test homeserver state. Contains a generated signing key and a config
 # with registration wide open — never commit it.
 tooling/docker/synapse-data/
+tooling/docker/mas/data/
 tooling/docker/synapse-remote-data/
 
 # Golden test failure output
