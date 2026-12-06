@@ -5,6 +5,7 @@ import 'call_state.dart';
 import 'ice_candidate_buffer.dart';
 import 'sdp.dart';
 import 'signalling.dart';
+import 'stream_metadata.dart';
 
 /// What one input did.
 ///
@@ -118,6 +119,11 @@ class CallStateMachine {
 
   _Negotiation? _negotiation;
 
+  /// The stream ids our last local description named (`a=msid:`), which is
+  /// what our `sdp_stream_metadata` is keyed by. Empty until there is one, and
+  /// when the SDP names none, in which case no metadata is sent at all.
+  List<String> _localStreamIds = const [];
+
   CallState get state => _state;
 
   /// The current call, or null when idle. Survives into [CallState.ended] so
@@ -199,6 +205,9 @@ class CallStateMachine {
         );
       case CallNegotiateSignal():
         _onNegotiate(signal, out);
+      case CallStreamMetadataSignal():
+        if (!_state.isLive) return;
+        _applyRemoteStreams(signal.streamMetadata);
       case CallInviteSignal():
         break; // handled above
     }
@@ -300,6 +309,7 @@ class CallStateMachine {
       remotePartyId: invite.partyId.isEmpty ? null : invite.partyId,
       videoEnabled: invite.video,
       cameraOn: invite.video,
+      remoteStreams: invite.streamMetadata ?? const {},
     );
     _state = CallState.ringing;
     _syncSessionState();
@@ -328,6 +338,7 @@ class CallStateMachine {
     _session = call.copyWith(
       remotePartyId: answer.partyId,
       state: CallState.connecting,
+      remoteStreams: answer.streamMetadata,
     );
     _state = CallState.connecting;
 
@@ -363,6 +374,7 @@ class CallStateMachine {
 
   void _onNegotiate(CallNegotiateSignal signal, List<CallIntent> out) {
     if (_state != CallState.connected && _state != CallState.onHold) return;
+    _applyRemoteStreams(signal.streamMetadata);
 
     switch (signal.description.type) {
       case SdpType.offer:
@@ -481,6 +493,7 @@ class CallStateMachine {
     if (call.muted == action.muted) return;
     _session = call.copyWith(muted: action.muted);
     out.add(ApplyMute(action.muted));
+    _announceStreams(out);
   }
 
   void _onSetCamera(SetCameraEnabled action, List<CallIntent> out) {
@@ -489,6 +502,7 @@ class CallStateMachine {
     if (call.cameraOn == action.enabled) return;
     _session = call.copyWith(cameraOn: action.enabled);
     out.add(ApplyVideo(action.enabled));
+    _announceStreams(out);
   }
 
   void _onRequestVideoUpgrade(
@@ -539,6 +553,7 @@ class CallStateMachine {
     final call = _session;
     if (call == null) return;
     final description = action.description;
+    _localStreamIds = sdpStreamIds(description.sdp);
 
     // A renegotiation in flight takes precedence: mid-call descriptions travel
     // in `m.call.negotiate`, never in a second invite or answer.
@@ -552,6 +567,9 @@ class CallStateMachine {
           description: description,
           lifetime: kDefaultCallEventLifetime,
           video: _negotiation!.video ?? call.videoEnabled,
+          streamMetadata: _localStreams(
+            video: _negotiation!.video ?? call.videoEnabled,
+          ),
         ),
       );
       if (description.type == SdpType.answer) {
@@ -577,6 +595,7 @@ class CallStateMachine {
             offer: description,
             lifetime: _inviteLifetime,
             video: call.videoEnabled,
+            streamMetadata: _localStreams(video: call.videoEnabled),
           ),
         );
       case SdpType.answer:
@@ -587,6 +606,7 @@ class CallStateMachine {
             partyId: localPartyId,
             answer: description,
             video: call.cameraOn && call.videoEnabled,
+            streamMetadata: _localStreams(video: call.videoEnabled),
           ),
         );
     }
@@ -751,6 +771,47 @@ class CallStateMachine {
   /// Keep [CallSession.state] in step with the machine's own state. They are
   /// two copies of one fact on purpose — a widget holds the session, not the
   /// machine — and this is the single place they are reconciled.
+  /// Takes the far end's metadata, when it sent any. An event without it
+  /// changes nothing: absence is an older client, not "everything unmuted".
+  void _applyRemoteStreams(SdpStreamMetadata? metadata) {
+    final call = _session;
+    if (call == null || metadata == null) return;
+    _session = call.copyWith(remoteStreams: metadata);
+  }
+
+  /// Our `sdp_stream_metadata`: every stream the SDP names is the camera and
+  /// microphone — Sennit does not share its screen — muted as the session
+  /// says. Video counts as muted when the camera is off or there is no video
+  /// in the call: [video] is whether the description being sent has it.
+  SdpStreamMetadata _localStreams({required bool video}) {
+    final call = _session;
+    if (call == null) return const {};
+    return {
+      for (final id in _localStreamIds)
+        id: StreamMetadata(
+          purpose: StreamPurpose.usermedia,
+          audioMuted: call.muted,
+          videoMuted: !(video && call.cameraOn),
+        ),
+    };
+  }
+
+  /// Tells the far end a mute changed, once it knows the call: before our
+  /// invite or answer is out, that description carries it instead.
+  void _announceStreams(List<CallIntent> out) {
+    final call = _session;
+    if (call == null || !_localDescriptionSent) return;
+    final metadata = _localStreams(video: call.videoEnabled);
+    if (metadata.isEmpty) return;
+    out.add(
+      SendStreamMetadataChanged(
+        callId: call.callId,
+        partyId: localPartyId,
+        streamMetadata: metadata,
+      ),
+    );
+  }
+
   void _syncSessionState() {
     final call = _session;
     if (call == null || call.state == _state) return;
@@ -768,6 +829,7 @@ class CallStateMachine {
     _inviteLifetime = kDefaultInviteLifetime;
     _endingSince = null;
     _negotiation = null;
+    _localStreamIds = const [];
     _session = null;
     _state = CallState.idle;
   }

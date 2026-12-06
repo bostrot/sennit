@@ -18,6 +18,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
+import '../../app/ai_features.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
@@ -409,6 +410,9 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     final canAskAi =
         message.kind == MessageKind.image &&
         ref.watch(visionEndpointProvider) != null &&
+        !ref.watch(
+          aiFeatureSwitchedOffProvider(AiFeatureSwitch.imageDescriptions),
+        ) &&
         !_failures.containsKey(message.eventId);
 
     return Scaffold(

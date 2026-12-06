@@ -11,6 +11,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
+import '../../app/ai_features.dart';
 import '../../app/app_icon.dart';
 import '../../app/localisation.dart';
 import '../../services/ai/on_device/on_device_models.dart'
@@ -298,13 +299,9 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       Icons.auto_awesome_outlined,
       to(const AiFeaturesScreen(), gate: ProFeature.aiReplies),
       [
-        (
-          l10n.notificationsSmartRepliesTitle,
-          l10n.notificationsSmartRepliesSubtitle,
-        ),
-        (l10n.settingsAutoReplyTitle, l10n.settingsAutoReplySubtitle),
-        (l10n.quickMessageSheetTitle, l10n.quickMessagesSettingsSubtitle),
-        (l10n.personMemorySettingsTitle, l10n.personMemorySettingsSubtitle),
+        for (final feature in AiFeatureSwitch.values)
+          (aiFeatureTitle(l10n, feature), aiFeatureBody(l10n, feature)),
+        (l10n.aiPromptsSectionTitle, l10n.aiPromptsSectionIntro),
       ],
     ),
     ...under(

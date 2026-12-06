@@ -4,6 +4,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'call_state.dart';
 import 'sdp.dart';
+import 'stream_metadata.dart';
 
 /// Who placed the call.
 ///
@@ -106,6 +107,7 @@ class CallSession {
     this.connectedAt,
     this.codecs,
     this.endReason,
+    this.remoteStreams = const {},
   });
 
   /// The `call_id` shared by both parties. Also the value glare is resolved by.
@@ -160,6 +162,29 @@ class CallSession {
   /// Non-null exactly when [state] is [CallState.ending] or [CallState.ended].
   final CallEndReason? endReason;
 
+  /// The far end's `sdp_stream_metadata`, as last sent. Empty when it sent
+  /// none, which is read as one unmuted camera-and-microphone stream.
+  final SdpStreamMetadata remoteStreams;
+
+  /// The far end muted its microphone.
+  bool get remoteAudioMuted => _remoteUsermedia.any((m) => m.audioMuted);
+
+  /// The far end turned its camera off; its video is black frames, not a
+  /// picture, and the screen shows its avatar instead.
+  bool get remoteVideoMuted => _remoteUsermedia.any((m) => m.videoMuted);
+
+  /// The ids of the far end's screen-share streams, if it is sharing.
+  Set<String> get remoteScreenshareStreamIds => {
+    for (final MapEntry(:key, :value) in remoteStreams.entries)
+      if (value.purpose == StreamPurpose.screenshare) key,
+  };
+
+  /// The far end is sharing its screen.
+  bool get remoteScreensharing => remoteScreenshareStreamIds.isNotEmpty;
+
+  Iterable<StreamMetadata> get _remoteUsermedia =>
+      remoteStreams.values.where((m) => m.purpose == StreamPurpose.usermedia);
+
   bool get isOutgoing => direction == CallDirection.outgoing;
 
   bool get isIncoming => direction == CallDirection.incoming;
@@ -179,6 +204,7 @@ class CallSession {
     CodecSummary? codecs,
     CallEndReason? endReason,
     CallPeer? peer,
+    SdpStreamMetadata? remoteStreams,
   }) {
     return CallSession(
       callId: callId,
@@ -196,6 +222,7 @@ class CallSession {
       connectedAt: connectedAt ?? this.connectedAt,
       codecs: codecs ?? this.codecs,
       endReason: endReason ?? this.endReason,
+      remoteStreams: remoteStreams ?? this.remoteStreams,
     );
   }
 
@@ -216,7 +243,8 @@ class CallSession {
       other.startedAt == startedAt &&
       other.connectedAt == connectedAt &&
       other.codecs == codecs &&
-      other.endReason == endReason;
+      other.endReason == endReason &&
+      sdpStreamMetadataEquality.equals(other.remoteStreams, remoteStreams);
 
   @override
   int get hashCode => Object.hash(
@@ -233,7 +261,11 @@ class CallSession {
     cameraOn,
     startedAt,
     connectedAt,
-    Object.hash(codecs, endReason),
+    Object.hash(
+      codecs,
+      endReason,
+      sdpStreamMetadataEquality.hash(remoteStreams),
+    ),
   );
 
   @override

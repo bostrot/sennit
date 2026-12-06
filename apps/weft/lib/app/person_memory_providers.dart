@@ -9,6 +9,7 @@ import 'package:weft_matrix/weft_matrix.dart' show MatrixNotificationSession;
 import 'package:weft_merge/weft_merge.dart' show IdentityGraph, MergedTimeline;
 import 'package:weft_store/weft_store.dart';
 
+import '../services/ai/ai_prompts.dart';
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../services/ai/event_title.dart' show recentConversationTranscript;
@@ -17,6 +18,7 @@ import '../services/ai/memory_learner.dart';
 import '../services/ai/person_memory.dart';
 import '../services/ai/writing_style.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
+import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'providers.dart';
 import 'search_providers.dart' show appInForegroundProvider;
@@ -25,9 +27,9 @@ import 'stores.dart';
 
 /// The three switches of personal memory, read out of the settings store.
 ///
-/// The master switch and the encrypted-chat one off unless set — see
-/// [WeftSettings.personMemoryInAi] — automatic learning on, under the master
-/// switch; every one read per use rather than captured, so turning the memory
+/// The master switch and automatic learning on once an AI is set up unless
+/// the user chose otherwise — see [aiFeatureOn] — and the encrypted-chat one
+/// off unless set; every one read per use rather than captured, so turning the memory
 /// off affects the next reply chip and not the next launch.
 @immutable
 class PersonMemorySettings {
@@ -37,17 +39,18 @@ class PersonMemorySettings {
     this.encryptedChats = false,
   });
 
-  factory PersonMemorySettings.fromStore(SettingsStore settings) =>
-      PersonMemorySettings(
-        useInAi: settings.getBool(WeftSettings.personMemoryInAi),
-        autoLearn: settings.getBool(
-          WeftSettings.personMemoryAutoLearn,
-          fallback: true,
-        ),
-        encryptedChats: settings.getBool(
-          WeftSettings.personMemoryEncryptedChats,
-        ),
-      );
+  factory PersonMemorySettings.fromStore(SettingsStore settings) {
+    final abilities = AiAbilities.of(settings);
+    return PersonMemorySettings(
+      useInAi: aiFeatureOn(settings, AiFeatureSwitch.personMemory, abilities),
+      autoLearn: aiFeatureOn(
+        settings,
+        AiFeatureSwitch.memoryLearning,
+        abilities,
+      ),
+      encryptedChats: settings.getBool(WeftSettings.personMemoryEncryptedChats),
+    );
+  }
 
   /// The master switch: whether memory is ever sent to the model, with
   /// anything. Off means no memory in any prompt and nothing learned.
@@ -69,13 +72,23 @@ class PersonMemorySettings {
   bool mayLearnFrom({required bool encrypted}) =>
       useInAi && (!encrypted || encryptedChats);
 
+  /// Stores what differs from what [settings] say now — only that, so a
+  /// switch left alone keeps following its default (see [aiFeatureOn])
+  /// rather than being pinned by a change to another one.
   void writeTo(SettingsStore settings) {
-    settings.setBool(WeftSettings.personMemoryInAi, value: useInAi);
-    settings.setBool(WeftSettings.personMemoryAutoLearn, value: autoLearn);
-    settings.setBool(
-      WeftSettings.personMemoryEncryptedChats,
-      value: encryptedChats,
-    );
+    final current = PersonMemorySettings.fromStore(settings);
+    if (useInAi != current.useInAi) {
+      AiFeatureSwitch.personMemory.write(settings, on: useInAi);
+    }
+    if (autoLearn != current.autoLearn) {
+      AiFeatureSwitch.memoryLearning.write(settings, on: autoLearn);
+    }
+    if (encryptedChats != current.encryptedChats) {
+      settings.setBool(
+        WeftSettings.personMemoryEncryptedChats,
+        value: encryptedChats,
+      );
+    }
   }
 
   PersonMemorySettings copyWith({
@@ -533,6 +546,7 @@ Future<PersonFactsResult> learnPersonFacts({
     client: client,
     cancel: cancel,
     onError: (error) => failure = error,
+    promptTemplate: endpoint.prompts[AiPrompt.memoryLearning],
   );
   if (failure != null || update == null) {
     debugPrint(
