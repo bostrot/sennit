@@ -63,7 +63,8 @@ void main() {
     container.read(todoListProvider.notifier).add('Call the plumber');
     await tester.pump();
     expect(dot(), isTrue);
-    expect(find.byTooltip('More, with new items'), findsOneWidget);
+    expect(find.byTooltip('More'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('New items')), findsOneWidget);
   });
 
   test('a bridge in error and a signed-out one both need attention', () {

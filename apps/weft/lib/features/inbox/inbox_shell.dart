@@ -937,9 +937,7 @@ class _InboxHeader extends ConsumerWidget {
                 onPressed: () => showAppearanceSheet(context),
               ),
               PopupMenuButton<String>(
-                tooltip: pending
-                    ? context.l10n.inboxMenuMorePending
-                    : context.l10n.commonMore,
+                tooltip: context.l10n.commonMore,
                 icon: InboxMenuIcon(pending: pending),
                 onOpened: () => unawaited(
                   ref.read(signedOutNetworksProvider.notifier).checkAll(),

@@ -163,7 +163,7 @@
   "inboxMenuShowArchived": "Archiv anzeigen",
   "inboxMenuShowActive": "Aktive Chats anzeigen",
   "inboxMenuItemPending": "{item}, {count} offen",
-  "inboxMenuMorePending": "Mehr, mit Neuem",
+  "inboxMenuMorePending": "Neues vorhanden",
   "inboxFilterUnread": "Ungelesen",
   "inboxFilterGroups": "Gruppen",
   "inboxFilterPeople": "Personen",

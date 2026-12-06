@@ -163,7 +163,7 @@
   "inboxMenuShowArchived": "عرض المؤرشفة",
   "inboxMenuShowActive": "عرض المحادثات النشطة",
   "inboxMenuItemPending": "{item}، {count} بانتظارك",
-  "inboxMenuMorePending": "المزيد، فيه جديد",
+  "inboxMenuMorePending": "يوجد جديد",
   "inboxFilterUnread": "غير مقروءة",
   "inboxFilterGroups": "مجموعات",
   "inboxFilterPeople": "أشخاص",

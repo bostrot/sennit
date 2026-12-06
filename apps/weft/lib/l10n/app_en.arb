@@ -830,9 +830,9 @@
       }
     }
   },
-  "inboxMenuMorePending": "More, with new items",
+  "inboxMenuMorePending": "New items",
   "@inboxMenuMorePending": {
-    "description": "Tooltip on the inbox overflow (⋮) button while it carries a dot because an entry behind it has something waiting. Keep short.",
+    "description": "Screen-reader-only hint on the inbox overflow (⋮) button while it carries a dot because an entry behind it has something waiting; read after the button's \"More\" tooltip. Keep short.",
     "maxLength": 25
   },
   "inboxFilterUnread": "Unread",

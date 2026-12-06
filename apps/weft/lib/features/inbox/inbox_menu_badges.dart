@@ -136,10 +136,15 @@ class InboxMenuIcon extends StatelessWidget {
   final bool pending;
 
   @override
-  Widget build(BuildContext context) => Badge(
-    isLabelVisible: pending,
-    smallSize: 8,
-    backgroundColor: context.palette.unreadDot,
-    child: const Icon(Icons.more_vert),
+  Widget build(BuildContext context) => Semantics(
+    // Read after the button's own "More", which stays put so the button is
+    // always found by the same name.
+    label: pending ? context.l10n.inboxMenuMorePending : null,
+    child: Badge(
+      isLabelVisible: pending,
+      smallSize: 8,
+      backgroundColor: context.palette.unreadDot,
+      child: const Icon(Icons.more_vert),
+    ),
   );
 }

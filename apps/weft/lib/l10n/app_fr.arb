@@ -163,7 +163,7 @@
   "inboxMenuShowArchived": "Afficher les archives",
   "inboxMenuShowActive": "Afficher les discussions actives",
   "inboxMenuItemPending": "{item}, {count} en attente",
-  "inboxMenuMorePending": "Plus, avec du nouveau",
+  "inboxMenuMorePending": "Du nouveau",
   "inboxFilterUnread": "Non lues",
   "inboxFilterGroups": "Groupes",
   "inboxFilterPeople": "Personnes",
