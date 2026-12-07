@@ -1178,6 +1178,7 @@
   "bridgeErrorTooManyLogins": "你已连接了服务器允许的最多 {network} 账号。请先断开一个。",
   "bridgeErrorAlreadyConnected": "{network} 已连接。",
   "bridgeErrorCaptcha": "{network} 需要验证你是真人，此处无法完成。请尝试其他连接方式。",
+  "bridgeErrorAppPassword": "{network} 已向你的邮箱发送登录验证码，但这里无法输入。请改用应用专用密码：在 {network} 中打开 设置 › 隐私与安全 › 应用专用密码，并允许访问私信。",
   "bridgeErrorNotAllowed": "你的服务器不允许你的账号连接 {network}。请联系服务器管理员。",
   "bridgeErrorOffline": "你服务器上的 {network} 服务没有响应，可能正在重启。请一分钟后再试。",
   "bridgeErrorNoReply": "你服务器上的 {network} 机器人没有回复。它可能正在重启，或者没有读取你和它的聊天。请一分钟后再试，或打开那个聊天看看它说了什么。",

@@ -137,6 +137,36 @@ void main() {
       }
     });
 
+    test('keeps the reason a login step failed', () async {
+      final client = BridgeProvisioningClient(
+        baseUrl: base,
+        accessToken: 't',
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'errcode': 'M_UNKNOWN',
+              'error': 'Internal error in login step',
+              'fi.mau.internal_error':
+                  'failed to create session: XRPC ERROR 401: '
+                  'AuthFactorTokenRequired: A sign in code has been sent '
+                  'to your email address',
+            }),
+            500,
+          ),
+        ),
+      );
+
+      try {
+        await client.whoami();
+        fail('expected a BridgeException');
+      } on BridgeException catch (e) {
+        expect(e.message, startsWith('Internal error in login step: '));
+        expect(e.message, contains('AuthFactorTokenRequired'));
+        expect(e.errorCode, 'M_UNKNOWN');
+        expect(e.failure, isNull);
+      }
+    });
+
     test('explains a 404 as a wrong provisioning URL', () async {
       final client = BridgeProvisioningClient(
         baseUrl: base,

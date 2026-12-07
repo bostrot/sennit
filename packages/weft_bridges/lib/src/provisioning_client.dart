@@ -291,10 +291,22 @@ class BridgeProvisioningClient
     // bare status code, since bridges write genuinely useful messages.
     final errcode = json?['errcode'] as String?;
     final error = json?['error'] as String?;
+    // A bridgev2 login step that failed answers "Internal error in login
+    // step" and keeps the network's actual reason here; without it nobody,
+    // the app included, can tell a wrong password from a missing code.
+    final internal = json?['fi.mau.internal_error'];
+    final reason = internal is String && internal.trim().isNotEmpty
+        ? internal.trim()
+        : null;
 
     final failure = error == null ? _failureFor(response.statusCode) : null;
     throw BridgeException(
-      error ?? _describeStatus(response.statusCode),
+      switch ((error, reason)) {
+        (final String e, final String r) => '$e: $r',
+        (final String e, null) => e,
+        (null, final String r) => r,
+        (null, null) => _describeStatus(response.statusCode),
+      },
       statusCode: response.statusCode,
       errorCode: errcode,
       failure: failure,

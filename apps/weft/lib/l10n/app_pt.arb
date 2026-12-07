@@ -1178,6 +1178,7 @@
   "bridgeErrorTooManyLogins": "Você já conectou o máximo de contas do {network} que seu servidor permite. Desconecte uma primeiro.",
   "bridgeErrorAlreadyConnected": "O {network} já está conectado.",
   "bridgeErrorCaptcha": "O {network} quer confirmar que você é humano, o que não dá para fazer aqui. Tente outra forma de conectar.",
+  "bridgeErrorAppPassword": "O {network} enviou um código de acesso para o seu e-mail, que não dá para digitar aqui. Use uma senha de app: no {network}, Configurações › Privacidade e segurança › Senhas de app, com acesso às mensagens diretas.",
   "bridgeErrorNotAllowed": "Seu servidor não permite que sua conta conecte o {network}. Pergunte a quem o administra.",
   "bridgeErrorOffline": "O serviço do {network} no seu servidor não está respondendo. Pode estar reiniciando — tente em um minuto.",
   "bridgeErrorNoReply": "O bot do {network} no seu servidor não respondeu. Pode estar reiniciando, ou não está lendo sua conversa com ele. Tente de novo em um minuto ou abra essa conversa para ver o que ele diz.",

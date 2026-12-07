@@ -6853,6 +6853,17 @@
       }
     }
   },
+  "bridgeErrorAppPassword": "{network} sent a sign-in code to your email, which can’t be entered here. Use an app password instead: in {network}, Settings › Privacy and security › App passwords, with access to direct messages.",
+  "@bridgeErrorAppPassword": {
+    "description": "Friendly sign-in error: the Bluesky account asks for a sign-in code sent by email, which the bridge cannot take; the fix is an app password made in the network's own settings, allowed to read direct messages. Menu names follow the network's app. {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "Bluesky"
+      }
+    }
+  },
   "bridgeErrorCaptcha": "{network} wants to check you’re human, which can’t be done here. Try another way to connect.",
   "@bridgeErrorCaptcha": {
     "description": "Friendly sign-in error: the messenger demands a 'prove you are human' check that Sennit cannot show. {network} is the messenger.",

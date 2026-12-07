@@ -496,9 +496,19 @@ String friendlyLoginError(
   String? errorCode,
   BridgeFailure? failure,
   BridgeLoginProblem? problem,
+  String? details,
 }) {
   final code = errorCode?.toUpperCase() ?? '';
   final name = network.label;
+  // Some bridges answer every failed step with one generic code and keep
+  // the network's reason in the text, so that is read too.
+  final said = details ?? '';
+  if (said.contains('AuthFactorTokenRequired')) {
+    return l10n.bridgeErrorAppPassword(name);
+  }
+  if (said.contains('Invalid identifier or password')) {
+    return l10n.bridgeErrorPassword;
+  }
   if (problem == BridgeLoginProblem.timedOut ||
       code.endsWith('LOGIN_TIMEOUT') ||
       code.endsWith('LOGIN_TIMED_OUT') ||
