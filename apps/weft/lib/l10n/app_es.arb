@@ -1489,6 +1489,8 @@
   "bridgesUnreachable": "No se ha podido contactar con el puente de {network}. {reason}",
   "shareTextFailed": "No se ha podido enviar el mensaje.",
   "shareProblemInChat": "{chat}: {problem}",
+  "shareFileTooLarge": "{filename} ocupa {size}, demasiado para compartirlo: el límite es {limit}.",
+  "shareFileUnreadable": "No se ha podido leer {filename}.",
   "shareSentToOne": "Enviado a {chat}",
   "shareSentToAll": "{count, plural, other{Enviado a {count} chats}}",
   "shareSentToSome": "Enviado a {delivered} de {total} chats",

@@ -1489,6 +1489,8 @@
   "bridgesUnreachable": "تعذر الوصول إلى جسر {network}. {reason}",
   "shareTextFailed": "تعذر إرسال الرسالة.",
   "shareProblemInChat": "{chat}: {problem}",
+  "shareFileTooLarge": "حجم {filename} هو {size}، وهو أكبر من أن تتم مشاركته — الحد الأقصى {limit}.",
+  "shareFileUnreadable": "تعذرت قراءة {filename}.",
   "shareSentToOne": "أُرسلت إلى {chat}",
   "shareSentToAll": "{count, plural, =2{أُرسلت إلى محادثتين} few{أُرسلت إلى {count} محادثات} other{أُرسلت إلى {count} محادثة}}",
   "shareSentToSome": "أُرسلت إلى {delivered} من {total} محادثات",

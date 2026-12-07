@@ -35,6 +35,8 @@ and what was noticed but not done.
 
 - 2026-12-04 · Bug fix · A chat muted for an hour from a notification shows as muted in the inbox, its menu, the selection bar and the profile, their Unmute lifts it, and the mark goes when the hour is up · https://github.com/bostrot/sennit/pull/174
 
+- 2026-12-07 · Localization · A shared file the sheet leaves out ("too large to share — the limit is 100 MB", "could not be read") is named in the app's language, with its sizes in the reader's decimal mark · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -132,6 +134,12 @@ and what was noticed but not done.
   body, then `tester.pump(const Duration(hours: 1))` and watch it lapse.
   The UI audit's UI-04c/d ("Attach" 20 × 20, "Record voice message"
   16 × 16) are stale: both are 24–28pt on `main` now.
+
+- 2026-12-07 · #174 merged with no review comments; nothing closed
+  unmerged, no issues open. `dart format` with the local Flutter (3.47)
+  also rewraps untouched lines elsewhere in a file it is pointed at
+  (`l10n_labels.dart`'s `NumberFormat…symbols` chains): format only the
+  changed files and put back any hunk that is not part of the change.
 
 ## Ideas backlog
 
@@ -267,7 +275,13 @@ and what was noticed but not done.
   Needs the words passed in (a `semanticsDetail` parameter, or a small
   strings object the app fills from `context.l10n`) by every caller: the
   inbox tile, the Mac sidebar, the profile.
-- **Share problems are still English sentences.** `ResolvedShare.problems`
+- ~~**Share problems are still English sentences.**~~ Done 2026-12-07
+  (`SharedFileProblem`, `shareFileTooLarge`, `shareFileUnreadable`). Left
+  out: the fallback name "Shared file" for a file whose provider gave none
+  (`_basename`, `_nameFromUri` in `intents.dart`) is English too, but it is
+  also the name the file is uploaded under, so it would carry the sender's
+  language into the room — worth a decision before changing.
+  Was: `ResolvedShare.problems`
   in `apps/weft/lib/app/intents.dart` is a list of finished English strings
   ("{name} is 30 MB, which is too large to share — the limit is …",
   "{name} could not be read."), built below the widget tree and shown as-is

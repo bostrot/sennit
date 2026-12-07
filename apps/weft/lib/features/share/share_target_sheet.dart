@@ -624,11 +624,12 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                 // Rejections are shown here rather than after the tap: a file
                 // too large to send is a fact about the share, not about the
                 // conversation the user is about to choose.
-                for (final problem in resolved?.problems ?? const <String>[])
+                for (final problem
+                    in resolved?.problems ?? const <SharedFileProblem>[])
                   Padding(
                     padding: const EdgeInsets.only(top: WeftSpace.xxs),
                     child: Text(
-                      problem,
+                      context.l10n.sharedFileProblem(problem),
                       style: context.text.labelSmall?.copyWith(
                         color: context.colors.error,
                       ),

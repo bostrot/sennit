@@ -1490,6 +1490,8 @@
   "bridgesUnreachable": "无法连接 {network} 桥接。{reason}",
   "shareTextFailed": "消息发送失败。",
   "shareProblemInChat": "{chat}：{problem}",
+  "shareFileTooLarge": "{filename} 为 {size}，太大，无法分享——上限为 {limit}。",
+  "shareFileUnreadable": "无法读取 {filename}。",
   "shareSentToOne": "已发送给 {chat}",
   "shareSentToAll": "{count, plural, other{已发送给 {count} 个聊天}}",
   "shareSentToSome": "已发送给 {total} 个聊天中的 {delivered} 个",
