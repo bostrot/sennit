@@ -8,6 +8,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import '../data/demo_account.dart';
 import '../data/remote_chat_repository.dart';
 import '../features/components/qr_scanner.dart';
+import '../services/notifications/client_lease.dart';
 import '../services/web/phone_connection.dart';
 import '../services/web/phone_connection_errors.dart';
 import '../services/web/remote_media_image.dart';
@@ -91,7 +92,14 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
       await ref.watch(remoteRepositoryProvider.future);
       return WeftSessionState.ready;
     }
-    return ref.watch(matrixSessionProvider).initialize();
+    final session = ref.watch(matrixSessionProvider);
+    // Claimed first, so a poke arriving now does not boot a client of its
+    // own; then any headless one already open closes before this one opens.
+    // See [kAppClientPortName].
+    final lease = claimAppClient();
+    ref.onDispose(lease.close);
+    await releaseHeadlessClient();
+    return session.initialize();
   },
 );
 
