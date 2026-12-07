@@ -162,6 +162,8 @@
   "inboxMenuMarkAllRead": "Marcar todo como leído",
   "inboxMenuShowArchived": "Ver archivadas",
   "inboxMenuShowActive": "Ver chats activos",
+  "inboxMenuItemPending": "{item}, {count} pendientes",
+  "inboxMenuMorePending": "Novedades",
   "inboxFilterUnread": "No leídas",
   "inboxFilterGroups": "Grupos",
   "inboxFilterPeople": "Personas",

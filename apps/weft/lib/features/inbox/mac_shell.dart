@@ -14,6 +14,7 @@ import '../../app/session_providers.dart';
 import '../../services/contacts/device_contacts.dart';
 import '../../services/schedule/scheduled_actions.dart';
 import '../bridges/bridges_screen.dart';
+import '../bridges/network_connection.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
 import '../merge/merge_screen.dart';
@@ -21,6 +22,7 @@ import '../todo/todo_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
 import '../settings/settings_screen.dart';
+import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
 import 'requests_screen.dart';
 import 'new_chat_sheet.dart';
@@ -251,6 +253,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     final unread = ref.watch(unreadByNetworkProvider);
     final quick = ref.watch(inboxQuickFilterProvider);
     final archived = ref.watch(showArchivedProvider);
+    final badges = ref.watch(inboxMenuBadgesProvider);
+    // As on the phone's header: once the first sync is in, ask the bridges
+    // how their sign-ins are, for the Bridges row's count.
+    ref.listen(catchingUpProvider, (previous, next) {
+      if (next.value == false && previous?.value != false) {
+        unawaited(ref.read(signedOutNetworksProvider.notifier).checkAll());
+      }
+    });
     ref.watch(chatLabelsProvider);
     final labels = ref.read(chatLabelsProvider.notifier).all;
     final labelFilter = ref.watch(labelFilterProvider);
@@ -338,6 +348,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           icon: Icons.archive_outlined,
           label: context.l10n.macSidebarArchived,
           selected: archived,
+          badge: badges['archived'],
+          semanticsLabel: switch (badges['archived'] ?? 0) {
+            0 => context.l10n.macSidebarArchived,
+            final n => context.l10n.inboxMenuItemPending(
+              context.l10n.macSidebarArchived,
+              n,
+            ),
+          },
           onTap: () => ref.read(showArchivedProvider.notifier).toggle(),
         ),
         MacSidebarSection(
@@ -388,6 +406,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         MacSidebarRow(
           icon: Icons.checklist_rounded,
           label: context.l10n.todoTitle,
+          badge: badges['todo'],
+          semanticsLabel: switch (badges['todo'] ?? 0) {
+            0 => context.l10n.todoTitle,
+            final n => context.l10n.inboxMenuItemPending(
+              context.l10n.todoTitle,
+              n,
+            ),
+          },
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute<void>(builder: (_) => const TodoScreen())),
@@ -395,6 +421,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         MacSidebarRow(
           icon: Icons.merge_rounded,
           label: context.l10n.commonMergedChats,
+          badge: badges['merge'],
+          semanticsLabel: switch (badges['merge'] ?? 0) {
+            0 => context.l10n.commonMergedChats,
+            final n => context.l10n.inboxMenuItemPending(
+              context.l10n.commonMergedChats,
+              n,
+            ),
+          },
           onTap: () => Navigator.of(
             context,
           ).push(MaterialPageRoute<void>(builder: (_) => const MergeScreen())),
@@ -402,6 +436,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         MacSidebarRow(
           icon: Icons.hub_outlined,
           label: context.l10n.commonBridges,
+          badge: badges['bridges'],
+          semanticsLabel: switch (badges['bridges'] ?? 0) {
+            0 => context.l10n.commonBridges,
+            final n => context.l10n.inboxMenuItemPending(
+              context.l10n.commonBridges,
+              n,
+            ),
+          },
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const BridgesScreen()),
           ),
@@ -409,6 +451,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         MacSidebarRow(
           icon: Icons.settings_outlined,
           label: context.l10n.commonSettings,
+          badge: badges['settings'],
+          semanticsLabel: switch (badges['settings'] ?? 0) {
+            0 => context.l10n.commonSettings,
+            final n => context.l10n.inboxMenuItemPending(
+              context.l10n.commonSettings,
+              n,
+            ),
+          },
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
           ),

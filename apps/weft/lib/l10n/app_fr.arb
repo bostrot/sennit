@@ -162,6 +162,8 @@
   "inboxMenuMarkAllRead": "Tout marquer comme lu",
   "inboxMenuShowArchived": "Afficher les archives",
   "inboxMenuShowActive": "Afficher les discussions actives",
+  "inboxMenuItemPending": "{item}, {count} en attente",
+  "inboxMenuMorePending": "Du nouveau",
   "inboxFilterUnread": "Non lues",
   "inboxFilterGroups": "Groupes",
   "inboxFilterPeople": "Personnes",

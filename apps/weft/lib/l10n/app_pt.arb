@@ -163,6 +163,8 @@
   "inboxMenuMarkAllRead": "Marcar tudo como lido",
   "inboxMenuShowArchived": "Ver arquivadas",
   "inboxMenuShowActive": "Ver conversas ativas",
+  "inboxMenuItemPending": "{item}, {count} pendentes",
+  "inboxMenuMorePending": "Novidades",
   "inboxFilterUnread": "Não lidas",
   "inboxFilterGroups": "Grupos",
   "inboxFilterPeople": "Pessoas",

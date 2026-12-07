@@ -267,11 +267,16 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
     if (!mounted) return;
     setState(() => _status[found.key] = result);
-    // The chats on this network read the same answer for their banner.
+    // The chats on this network, and the inbox's menu, read the same answer.
     if (result.whoami case final whoami? when found.bridge == null) {
       ref
           .read(signedOutNetworksProvider.notifier)
           .record(found.network, whoami);
+    }
+    if (found.bridge == null) {
+      ref
+          .read(failingBridgesProvider.notifier)
+          .mark(found.network, failing: result.error != null);
     }
     // A check finishing is a spinner giving way to a sentence, in a row that
     // may be well off screen — and this screen exists to answer "is it

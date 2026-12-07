@@ -155,6 +155,54 @@ void main() {
     expect(source.loaded.single.deliveryState, DeliveryState.delivered);
   });
 
+  // A key that arrives late — shared again by the sender, answered by one of
+  // the user's other devices, or restored from the backup — makes the SDK
+  // decrypt the event where it stands: same id, same place, new type. The
+  // bubble has to turn from "Unable to decrypt" into the picture without
+  // waiting for the next message in the room.
+  test('a key that arrives late turns the placeholder into the message', () {
+    sdk.Event encrypted() => sdk.Event(
+      type: sdk.EventTypes.Encrypted,
+      content: const {
+        'algorithm': sdk.AlgorithmTypes.megolmV1AesSha2,
+        'ciphertext': 'AwgAEnB…',
+        'session_id': 'session-1',
+        'sender_key': 'curve-key',
+        'device_id': 'PHONE',
+      },
+      eventId: r'$photo:example.org',
+      senderId: '@sam:example.org',
+      originServerTs: DateTime(2026, 5, 1, 10),
+      room: room,
+    );
+    final timeline = sdk.Timeline(
+      room: room,
+      chunk: sdk_chunk.TimelineChunk(
+        events: [message(r'$after:example.org', 'did it arrive?'), encrypted()],
+      ),
+    );
+    final source = sourceOver(const [], timeline: timeline);
+    expect(source.loaded.last.undecryptable, isTrue);
+
+    timeline.events[1] = sdk.Event(
+      type: sdk.EventTypes.Message,
+      content: const {
+        'msgtype': 'm.image',
+        'body': 'schnarcher.jpg',
+        'url': 'mxc://example.org/photo',
+      },
+      eventId: r'$photo:example.org',
+      senderId: '@sam:example.org',
+      originServerTs: DateTime(2026, 5, 1, 10),
+      room: room,
+    );
+
+    final photo = source.loaded.last;
+    expect(photo.eventId, r'$photo:example.org');
+    expect(photo.undecryptable, isFalse);
+    expect(photo.kind, MessageKind.image);
+  });
+
   test('an unchanged timeline is not mapped again', () {
     final source = sourceOver([message(r'$a:example.org', 'first')]);
     expect(identical(source.loaded, source.loaded), isTrue);
