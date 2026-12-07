@@ -35,7 +35,7 @@ and what was noticed but not done.
 
 - 2026-12-04 · Bug fix · A chat muted for an hour from a notification shows as muted in the inbox, its menu, the selection bar and the profile, their Unmute lifts it, and the mark goes when the hour is up · https://github.com/bostrot/sennit/pull/174
 
-- 2026-12-07 · Localization · A shared file the sheet leaves out ("too large to share — the limit is 100 MB", "could not be read") is named in the app's language, with its sizes in the reader's decimal mark · PR_LINK
+- 2026-12-07 · Localization · A shared file the sheet leaves out ("too large to share — the limit is 100 MB", "could not be read") is named in the app's language, with its sizes in the reader's decimal mark · https://github.com/bostrot/sennit/pull/198
 
 ## Lessons from reviews
 
