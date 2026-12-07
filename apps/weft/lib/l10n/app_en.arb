@@ -8909,6 +8909,38 @@
       }
     }
   },
+  "shareFileTooLarge": "{filename} is {size}, which is too large to share — the limit is {limit}.",
+  "@shareFileTooLarge": {
+    "description": "Under the share sheet's header, in error colour, for a shared file over the app's own cap (100 MB) on what it will copy in from another app. The cap is Sennit's, not the server's. Both sizes are already formatted.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name. Never translated.",
+        "example": "holiday.mp4"
+      },
+      "size": {
+        "type": "String",
+        "description": "The file's size, already formatted.",
+        "example": "212 MB"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The cap, already formatted.",
+        "example": "100 MB"
+      }
+    }
+  },
+  "shareFileUnreadable": "{filename} could not be read.",
+  "@shareFileUnreadable": {
+    "description": "Under the share sheet's header, in error colour, for a shared file the other app would not hand over or that went away before it could be read. Deliberately vague; the specifics are in the log.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name. Never translated.",
+        "example": "holiday.mp4"
+      }
+    }
+  },
   "shareSentToOne": "Sent to {chat}",
   "@shareSentToOne": {
     "description": "The headline of the share report when it went to exactly one conversation.",

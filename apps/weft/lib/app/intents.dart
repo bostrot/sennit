@@ -380,12 +380,58 @@ class ResolvedShare {
   /// Ready to hand to `sendAttachment`, in the order they were shared.
   final List<AttachmentSource> sources;
 
-  /// One user-facing sentence per file that will not be sent. Already written
-  /// for the user and shown as-is, in the same register as an
-  /// `AttachmentRejectedException`'s message.
-  final List<String> problems;
+  /// One entry per file that will not be sent. The sheet words each in the
+  /// reader's language (`AppL10n.sharedFileProblem`), the way
+  /// `attachmentRejection` words an `UploadRejection`.
+  final List<SharedFileProblem> problems;
 
   bool get isEmpty => sources.isEmpty && problems.isEmpty;
+}
+
+/// A shared file that will not be sent, and why.
+///
+/// A value rather than a sentence: this is decided below the widget tree, with
+/// no locale in reach, and the size and the limit have to reach the sheet as
+/// numbers so a language with a decimal comma can write them its own way.
+@immutable
+class SharedFileProblem {
+  /// Over [limitBytes] (`kMaxSharedFileBytes` in the app) at [sizeBytes].
+  const SharedFileProblem.tooLarge(
+    this.name, {
+    required int this.sizeBytes,
+    required int this.limitBytes,
+  });
+
+  /// The platform would not hand the file over, or it went away while staged.
+  const SharedFileProblem.unreadable(this.name)
+    : sizeBytes = null,
+      limitBytes = null;
+
+  /// The file's name, as the provider gave it. Never translated.
+  final String name;
+
+  /// Set only on a file refused for its size.
+  final int? sizeBytes;
+
+  /// The cap it was refused against; set together with [sizeBytes].
+  final int? limitBytes;
+
+  bool get isTooLarge => sizeBytes != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SharedFileProblem &&
+      other.name == name &&
+      other.sizeBytes == sizeBytes &&
+      other.limitBytes == limitBytes;
+
+  @override
+  int get hashCode => Object.hash(name, sizeBytes, limitBytes);
+
+  @override
+  String toString() => isTooLarge
+      ? 'SharedFileProblem.tooLarge($name, $sizeBytes > $limitBytes)'
+      : 'SharedFileProblem.unreadable($name)';
 }
 
 /// Turns a share intent's URIs into files that can be sent.
@@ -562,7 +608,7 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
   /// simply the composer's send path with the picker skipped.
   ///
   /// Never throws and never partially fails: a file that cannot be staged
-  /// becomes a sentence in [ResolvedShare.problems] while the rest of the batch
+  /// becomes an entry in [ResolvedShare.problems] while the rest of the batch
   /// goes through. Sharing eight photos and losing all eight because the ninth
   /// was a broken cloud-storage stub would be the worse trade.
   ///
@@ -575,7 +621,7 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
   @override
   Future<ResolvedShare> resolveSharedFiles(SharedPayload payload) async {
     final sources = <AttachmentSource>[];
-    final problems = <String>[];
+    final problems = <SharedFileProblem>[];
 
     for (final uri in payload.uris) {
       final localPath = _localPath(uri);
@@ -602,7 +648,7 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
 
       final path = await stageSharedFile(uri);
       if (path == null) {
-        problems.add('$name could not be read.');
+        problems.add(SharedFileProblem.unreadable(name));
         continue;
       }
 
@@ -627,7 +673,7 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
         // Deliberately Object: this reads a file the platform has just written,
         // and every way that fails is the same answer to the user.
         debugPrint('weft: shared file $name could not be read: $error');
-        problems.add('$name could not be read.');
+        problems.add(SharedFileProblem.unreadable(name));
       }
     }
 
@@ -645,9 +691,9 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
   /// The cap is applied here too. The extension checks it twice before writing
   /// anything, so this is the third look at the same number — and the only one
   /// that is not in a process the app cannot see the source of. [_maxFileBytes]
-  /// is what the sheet's own error sentence quotes, so a file that got past the
+  /// is what the sheet's error line quotes, so a file that got past the
   /// others is refused in the same words as any other oversized share.
-  Future<String?> _addLocalFile(
+  Future<SharedFileProblem?> _addLocalFile(
     String path,
     String? declaredMimeType,
     List<AttachmentSource> sources,
@@ -667,7 +713,7 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
       // missing, unreadable or truncated is one sentence to the user, and the
       // reasons differ only in the log.
       debugPrint('weft: staged file $name could not be read: $error');
-      return '$name could not be read.';
+      return SharedFileProblem.unreadable(name);
     }
   }
 
@@ -703,9 +749,12 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
     }
   }
 
-  String _tooLarge(String name, int sizeBytes) =>
-      '$name is ${formatAttachmentSize(sizeBytes)}, which is too large to '
-      'share — the limit is ${formatAttachmentSize(_maxFileBytes)}.';
+  SharedFileProblem _tooLarge(String name, int sizeBytes) =>
+      SharedFileProblem.tooLarge(
+        name,
+        sizeBytes: sizeBytes,
+        limitBytes: _maxFileBytes,
+      );
 
   /// A last-resort name for a URI whose provider offered none.
   ///

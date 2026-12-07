@@ -230,11 +230,10 @@ void main() {
       );
       expect(
         resolved.problems.single,
-        allOf(
-          contains('holiday.mp4'),
-          contains('200 MB'),
-          contains('too large'),
-          contains('100 MB'),
+        const SharedFileProblem.tooLarge(
+          'holiday.mp4',
+          sizeBytes: 200 * 1024 * 1024,
+          limitBytes: kMaxSharedFileBytes,
         ),
       );
     });
@@ -251,7 +250,7 @@ void main() {
         ).resolveSharedFiles(const SharedPayload(uris: ['content://media/1']));
 
         expect(resolved.sources, isEmpty);
-        expect(resolved.problems.single, contains('too large'));
+        expect(resolved.problems.single.isTooLarge, isTrue);
         expect(
           file.existsSync(),
           isFalse,
@@ -261,7 +260,7 @@ void main() {
     );
 
     test(
-      'a file that cannot be staged is a sentence, not a lost batch',
+      'a file that cannot be staged is one problem, not a lost batch',
       () async {
         share('content://media/1', jpegFile('one.jpg'));
         host.meta['content://media/2'] = {'name': 'gone.jpg', 'size': 4000};
@@ -272,7 +271,10 @@ void main() {
         );
 
         expect(resolved.sources.single.basename, 'one.jpg');
-        expect(resolved.problems.single, 'gone.jpg could not be read.');
+        expect(
+          resolved.problems.single,
+          const SharedFileProblem.unreadable('gone.jpg'),
+        );
       },
     );
 
@@ -325,7 +327,7 @@ void main() {
       expect(resolved.sources.single.basename, 'holiday snap.jpg');
     });
 
-    test('a staged file that vanished is a sentence, not a crash', () async {
+    test('a staged file that vanished is one problem, not a crash', () async {
       // The window is real: the ingest cache is swept on a day's TTL, and a
       // share left open in the sheet across that is a share whose files went.
       final resolved = await intents().resolveSharedFiles(
@@ -333,7 +335,10 @@ void main() {
       );
 
       expect(resolved.sources, isEmpty);
-      expect(resolved.problems.single, 'gone.jpg could not be read.');
+      expect(
+        resolved.problems.single,
+        const SharedFileProblem.unreadable('gone.jpg'),
+      );
     });
 
     test('the cap applies to a staged file too', () async {
@@ -347,7 +352,7 @@ void main() {
       );
 
       expect(resolved.sources, isEmpty);
-      expect(resolved.problems.single, contains('too large'));
+      expect(resolved.problems.single.isTooLarge, isTrue);
       expect(
         file.existsSync(),
         isTrue,
@@ -588,14 +593,23 @@ void main() {
         const SharedPayload(mimeType: 'video/mp4', uris: ['content://media/1']),
         resolved: const ResolvedShare(
           problems: [
-            'holiday.mp4 is 200 MB, which is too large to share — the limit '
-                'is 100 MB.',
+            SharedFileProblem.tooLarge(
+              'holiday.mp4',
+              sizeBytes: 200 * 1024 * 1024,
+              limitBytes: kMaxSharedFileBytes,
+            ),
           ],
         ),
       );
       final before = await lastMessage(repository);
 
-      expect(find.textContaining('too large'), findsOneWidget);
+      expect(
+        find.text(
+          'holiday.mp4 is 200 MB, which is too large to share — the limit '
+          'is 100 MB.',
+        ),
+        findsOneWidget,
+      );
       // Nothing left to send: the conversations are still listed, because the
       // sheet is showing why, but tapping one must not silently do nothing.
       await tester.tap(find.text('Design Team'));
@@ -682,7 +696,13 @@ void main() {
             targetChatId: roomId,
           ),
           resolved: const ResolvedShare(
-            problems: ['holiday.mp4 is 200 MB, which is too large to share.'],
+            problems: [
+              SharedFileProblem.tooLarge(
+                'holiday.mp4',
+                sizeBytes: 200 * 1024 * 1024,
+                limitBytes: kMaxSharedFileBytes,
+              ),
+            ],
           ),
         );
         final before = await lastMessage(repository);
