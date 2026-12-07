@@ -86,6 +86,49 @@ void main() {
       expect(methods.oauth, isNotNull);
     });
 
+    test('a server that prefers OAuth gets no password form', () {
+      // What matrix.org's MAS serves on GET /login.
+      final methods = loginMethodsFrom(
+        flows: [
+          flow('m.login.password'),
+          flow('m.login.sso', {
+            'oauth_aware_preferred': true,
+            'org.matrix.msc3824.delegated_oidc_compatibility': true,
+          }),
+          flow('m.login.token'),
+        ],
+        authMetadata: continuwuity,
+      );
+      expect(methods.password, isFalse);
+      expect(methods.sso, isFalse);
+      expect(methods.oauth, isNotNull);
+      expect(methods.browserOnly, isTrue);
+    });
+
+    test('the unstable MSC3824 flag alone prefers OAuth too', () {
+      final methods = loginMethodsFrom(
+        flows: [
+          flow('m.login.password'),
+          flow('m.login.sso', {
+            'org.matrix.msc3824.delegated_oidc_compatibility': true,
+          }),
+        ],
+        authMetadata: continuwuity,
+      );
+      expect(methods.password, isFalse);
+    });
+
+    test('without metadata the preference does not hide the password', () {
+      final methods = loginMethodsFrom(
+        flows: [
+          flow('m.login.password'),
+          flow('m.login.sso', {'oauth_aware_preferred': true}),
+        ],
+      );
+      expect(methods.password, isTrue);
+      expect(methods.sso, isTrue);
+    });
+
     test('only flows Sennit cannot do is unsupported, and says so', () {
       final methods = loginMethodsFrom(flows: [flow('m.login.cas')]);
       expect(methods.any, isFalse);

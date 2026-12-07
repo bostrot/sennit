@@ -37,6 +37,15 @@ logs two accounts in per test does not trip the limiter, raising
 need (the stock burst is three), and tearing the container down afterwards. See
 [`docs/quality/e2e-matrix.md`](../../docs/quality/e2e-matrix.md).
 
+## Next-gen sign-in (MAS)
+
+`./tooling/docker/mas/setup.sh` starts a second, separate stack: Synapse on
+`http://localhost:8018` delegating sign-in to the Matrix Authentication
+Service on `http://localhost:8088`, with an account `tester`
+(`weft-test-password`). It is what `integration_test/oauth_mas_test.dart`
+signs in to; that test is skipped unless `WEFT_MAS_HOMESERVER` is defined.
+Every run starts from scratch; `./tooling/docker/mas/setup.sh down` stops it.
+
 ## Resetting
 
 ```bash
