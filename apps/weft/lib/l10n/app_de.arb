@@ -1177,6 +1177,7 @@
   "bridgeErrorTooManyLogins": "Du hast so viele {network}-Konten verbunden, wie dein Server erlaubt. Trenne zuerst eins.",
   "bridgeErrorAlreadyConnected": "{network} ist bereits verbunden.",
   "bridgeErrorCaptcha": "{network} will prüfen, ob du ein Mensch bist – das geht hier nicht. Versuch einen anderen Weg.",
+  "bridgeErrorAppPassword": "{network} hat dir einen Anmeldecode per E-Mail geschickt, den man hier nicht eingeben kann. Nimm stattdessen ein App-Passwort: in {network} unter Einstellungen › Privatsphäre und Sicherheit › App-Passwörter, mit Zugriff auf Direktnachrichten.",
   "bridgeErrorNotAllowed": "Dein Server erlaubt deinem Konto nicht, {network} zu verbinden. Frag die Person, die ihn betreibt.",
   "bridgeErrorOffline": "Der {network}-Dienst auf deinem Server antwortet nicht. Vielleicht startet er gerade neu – versuch es in einer Minute noch mal.",
   "bridgeErrorNoReply": "Der {network}-Bot auf deinem Server hat nicht geantwortet. Vielleicht startet er gerade neu, oder er liest euren Chat nicht. Versuch es in einer Minute noch mal oder öffne den Chat, um zu sehen, was er schreibt.",

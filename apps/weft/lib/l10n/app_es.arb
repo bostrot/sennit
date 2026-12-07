@@ -1177,6 +1177,7 @@
   "bridgeErrorTooManyLogins": "Ya conectaste todas las cuentas de {network} que permite tu servidor. Desconecta una primero.",
   "bridgeErrorAlreadyConnected": "{network} ya está conectado.",
   "bridgeErrorCaptcha": "{network} quiere comprobar que eres humano y eso no se puede hacer aquí. Prueba otra forma de conectar.",
+  "bridgeErrorAppPassword": "{network} te ha enviado un código de inicio de sesión por correo, que no se puede introducir aquí. Usa una contraseña de app: en {network}, Ajustes › Privacidad y seguridad › Contraseñas de app, con acceso a los mensajes directos.",
   "bridgeErrorNotAllowed": "Tu servidor no permite que tu cuenta conecte {network}. Pregunta a quien lo administra.",
   "bridgeErrorOffline": "El servicio de {network} de tu servidor no responde. Puede que se esté reiniciando: inténtalo en un minuto.",
   "bridgeErrorNoReply": "El bot de {network} de tu servidor no ha respondido. Puede que se esté reiniciando o que no esté leyendo tu chat con él. Inténtalo en un minuto o abre ese chat para ver qué dice.",

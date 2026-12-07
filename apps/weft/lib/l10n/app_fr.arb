@@ -1177,6 +1177,7 @@
   "bridgeErrorTooManyLogins": "Tu as connecté autant de comptes {network} que ton serveur le permet. Déconnectes-en un d’abord.",
   "bridgeErrorAlreadyConnected": "{network} est déjà connecté.",
   "bridgeErrorCaptcha": "{network} veut vérifier que tu es humain, ce qui n’est pas possible ici. Essaie une autre façon de te connecter.",
+  "bridgeErrorAppPassword": "{network} t’a envoyé un code de connexion par e-mail, qu’on ne peut pas saisir ici. Utilise plutôt un mot de passe d’application : dans {network}, Réglages › Confidentialité et sécurité › Mots de passe d’application, avec accès aux messages privés.",
   "bridgeErrorNotAllowed": "Ton serveur n’autorise pas ton compte à connecter {network}. Demande à la personne qui le gère.",
   "bridgeErrorOffline": "Le service {network} de ton serveur ne répond pas. Il redémarre peut-être — réessaie dans une minute.",
   "bridgeErrorNoReply": "Le bot {network} de ton serveur n’a pas répondu. Il redémarre peut-être, ou il ne lit pas ta discussion avec lui. Réessaie dans une minute, ou ouvre cette discussion pour voir ce qu’il dit.",

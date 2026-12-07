@@ -416,6 +416,34 @@ void main() {
       );
     });
 
+    test('a Bluesky account that asks for an email code', () {
+      String bluesky(String details) => friendlyLoginError(
+        l10n,
+        ChatNetwork.bluesky,
+        errorCode: 'M_UNKNOWN',
+        details: details,
+      );
+      expect(
+        bluesky(
+          'Internal error in login step: failed to create session: XRPC '
+          'ERROR 401: AuthFactorTokenRequired: A sign in code has been sent '
+          'to your email address',
+        ),
+        l10n.bridgeErrorAppPassword('Bluesky'),
+      );
+      expect(
+        bluesky(
+          'Internal error in login step: failed to create session: XRPC '
+          'ERROR 401: AuthenticationRequired: Invalid identifier or password',
+        ),
+        l10n.bridgeErrorPassword,
+      );
+      expect(
+        bluesky('Internal error in login step'),
+        l10n.bridgeErrorGeneric('Bluesky'),
+      );
+    });
+
     test('limits and refusals', () {
       expect(
         say(code: 'FI.MAU.TELEGRAM.FLOOD_WAIT'),
