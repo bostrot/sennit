@@ -1714,6 +1714,7 @@
   "sennitAiActive": "Ton abonnement Sennit AI est actif. Merci !",
   "sennitAiManage": "Gérer l’abonnement",
   "sennitAiNotHere": "Sennit AI n’est pas encore disponible dans cette version de Sennit.",
+  "sennitAiNotInStore": "Sennit AI n’est pas encore en vente dans cette boutique.",
   "sennitAiCheckSubscription": "Vérifier l’abonnement",
   "sennitAiCheckoutWaiting": "Termine le paiement dans ton navigateur. Sennit détecte l’abonnement tout seul.",
   "sennitAiNotFound": "Aucun abonnement Sennit AI actif n’a été trouvé pour ce compte.",

@@ -1715,6 +1715,7 @@
   "sennitAiActive": "你的 Sennit AI 订阅已生效。谢谢！",
   "sennitAiManage": "管理订阅",
   "sennitAiNotHere": "此版本的 Sennit 暂不提供 Sennit AI。",
+  "sennitAiNotInStore": "此应用商店暂未上架 Sennit AI。",
   "sennitAiCheckSubscription": "检查订阅",
   "sennitAiCheckoutWaiting": "请在浏览器中完成付款。Sennit 会自动识别订阅。",
   "sennitAiNotFound": "此账户没有有效的 Sennit AI 订阅。",

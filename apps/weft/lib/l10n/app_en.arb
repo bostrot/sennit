@@ -10195,6 +10195,10 @@
   "@sennitAiNotHere": {
     "description": "Sennit AI card in a build that cannot sell the subscription (a build from source)."
   },
+  "sennitAiNotInStore": "Sennit AI isn’t on sale in this store yet.",
+  "@sennitAiNotInStore": {
+    "description": "Sennit AI card in a store build when Google Play or the App Store answered but lists no Sennit AI subscription (not live in that store yet). A Try again button follows."
+  },
   "sennitAiCheckSubscription": "Check subscription",
   "@sennitAiCheckSubscription": {
     "description": "Button on the Sennit AI card in builds downloaded from the release page: asks the server whether this account has an active Sennit AI subscription bought on the web (also how a second computer picks it up). Keep short."

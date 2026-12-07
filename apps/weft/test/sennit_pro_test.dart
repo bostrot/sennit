@@ -157,6 +157,9 @@ final _otherDevice = LicenseDevice.hash('22222222-2222-4222-8222-222222222222');
 class _FakeStore implements BillingStore {
   final controller = StreamController<List<StorePurchase>>.broadcast();
   bool available = true;
+
+  /// Never answers, like Play's billing service when it fails to connect.
+  bool silent = false;
   int restores = 0;
   final bought = <String>[];
   final completed = <StorePurchase>[];
@@ -183,7 +186,8 @@ class _FakeStore implements BillingStore {
   Stream<List<StorePurchase>> get purchases => controller.stream;
 
   @override
-  Future<bool> isAvailable() async => available;
+  Future<bool> isAvailable() =>
+      silent ? Completer<bool>().future : Future.value(available);
 
   @override
   Future<List<StoreOffer>> offers(Set<String> productIds) async => [
@@ -837,7 +841,10 @@ void main() {
         ProProduct.sennitAiYearly.id,
       ]);
       store.available = false;
-      expect(await controller().offers(), isEmpty);
+      await expectLater(
+        controller().offers(),
+        throwsA(isA<StoreUnreachable>()),
+      );
     });
 
     test('a configured endpoint stays unused until Pro is bought', () async {
@@ -1272,6 +1279,7 @@ void main() {
       String? sennitAiKey,
       SennitAiGateway? gateway,
       SennitAiProver? prover,
+      void Function(_FakeStore store)? setUpStore,
     }) async {
       // Tall enough for the settings list to build every badged row.
       tester.view.physicalSize = const Size(600, 3600);
@@ -1287,6 +1295,7 @@ void main() {
         );
       }
       final store = _FakeStore();
+      setUpStore?.call(store);
       addTearDown(store.close);
       await tester.pumpWidget(
         ProviderScope(
@@ -1434,6 +1443,58 @@ void main() {
       await tester.tap(find.text(en.proBuyMonthly('€5.99')));
       await tester.pumpAndSettle();
       expect(store.bought, [ProProduct.sennitAiMonthly.id]);
+    });
+
+    testWidgets('the Sennit AI card stops spinning when the store is silent', (
+      tester,
+    ) async {
+      final store = await pump(
+        tester,
+        const ProScreen(),
+        sennitAi: true,
+        setUpStore: (store) => store.silent = true,
+      );
+      // pumpAndSettle has run past the controller's timeout.
+      final ai = find.byKey(const ValueKey('sennit-ai-card'));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+        find.descendant(of: ai, matching: find.text(en.proStoreUnavailable)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: ai, matching: find.text(en.sennitAiRestoreAccess)),
+        findsOneWidget,
+      );
+
+      // Asking again reaches the store once it answers.
+      store.silent = false;
+      await tester.tap(
+        find.descendant(of: ai, matching: find.text(en.proTryAgain)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(en.proBuyMonthly('€5.99')), findsOneWidget);
+    });
+
+    testWidgets('a store without the subscription says it is not on sale', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        const ProScreen(),
+        sennitAi: true,
+        setUpStore: (store) => store.catalogue = [
+          for (final o in store.catalogue)
+            if (o.productId == ProProduct.lifetime.id) o,
+        ],
+      );
+      final ai = find.byKey(const ValueKey('sennit-ai-card'));
+      expect(
+        find.descendant(of: ai, matching: find.text(en.sennitAiNotInStore)),
+        findsOneWidget,
+      );
+      expect(find.text(en.proStoreUnavailable), findsNothing);
+      // Pro is still for sale on its own card.
+      expect(find.text(en.proBuyLifetime('€24.99')), findsOneWidget);
     });
 
     testWidgets('a live subscription shows as active, with a manage link', (
