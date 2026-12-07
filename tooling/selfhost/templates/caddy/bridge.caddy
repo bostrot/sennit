@@ -1,0 +1,9 @@
+handle_path /_sennit/bridges/@@NAME@@/* {
+	rewrite * /_matrix/provision{uri}
+	reverse_proxy mautrix-@@NAME@@:@@PORT@@ {
+		flush_interval -1
+		transport http {
+			read_timeout 10m
+		}
+	}
+}

@@ -1,0 +1,11 @@
+
+# The Matrix ids end in @@SERVER_NAME@@; this tells clients and other servers
+# where the homeserver actually runs. Already serving a website here? Set
+# SERVE_SERVER_NAME=false and serve the two files in generated/well-known/
+# from that site at /.well-known/matrix/client and /.well-known/matrix/server.
+@@SERVER_NAME@@ {
+	import wellknown
+	handle {
+		redir https://@@MATRIX_HOST@@{uri}
+	}
+}

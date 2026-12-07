@@ -1,0 +1,7 @@
+
+# UnifiedPush distributor and Matrix push gateway (profile "unifiedpush").
+@@NTFY_HOST@@ {
+	reverse_proxy ntfy:80 {
+		flush_interval -1
+	}
+}

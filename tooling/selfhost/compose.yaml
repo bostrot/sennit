@@ -1,0 +1,283 @@
+# A complete Matrix server for Sennit: homeserver, TLS, calls and bridges.
+#
+#   cp .env.example .env    # then edit it
+#   ./setup.sh              # secrets, bridge configs, well-known, Caddyfile
+#   docker compose up -d
+#
+# setup.sh writes COMPOSE_PROFILES into .env, so `docker compose` starts the
+# bridges listed in BRIDGES without naming profiles by hand. README.md has the
+# rest: DNS, ports, the first account, backups and updates.
+
+name: sennit
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 50m
+    max-file: "3"
+
+# Every bridge runs the same way: setup.sh renders its config into
+# generated/bridges/<name>/, bridge-entrypoint.sh copies it into the bridge's
+# volume and starts the binary named in BRIDGE_BIN.
+x-bridge: &bridge
+  restart: unless-stopped
+  logging: *logging
+  depends_on:
+    tuwunel:
+      condition: service_started
+  entrypoint: ["/bin/sh", "/sennit/bridge-entrypoint.sh"]
+  command: []
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:$$BRIDGE_PORT/_matrix/mau/live >/dev/null || exit 1"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 60s
+
+services:
+  tuwunel:
+    image: jevolk/tuwunel:v1.9.0@sha256:295a1ceedbfd7afce05c69a38efb246dd31fa810e5d352fc7a09b261853800ee
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      TUWUNEL_SERVER_NAME: ${SENNIT_SERVER_NAME:?run setup.sh first}
+      TUWUNEL_ADDRESS: 0.0.0.0
+      TUWUNEL_PORT: "6167"
+      TUWUNEL_DATABASE_PATH: /var/lib/tuwunel
+      TUWUNEL_APPSERVICE_DIR: /etc/tuwunel/appservices
+      TUWUNEL_ALLOW_FEDERATION: ${ALLOW_FEDERATION:-true}
+      TUWUNEL_TRUSTED_SERVERS: '["matrix.org"]'
+      # Sign-up needs the token from .env (REGISTRATION_TOKEN). The first
+      # account to register becomes the server admin.
+      TUWUNEL_ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+      TUWUNEL_REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:?run setup.sh first}
+      TUWUNEL_NEW_USER_DISPLAYNAME_SUFFIX: ""
+      TUWUNEL_MAX_REQUEST_SIZE: "50000000"
+      TUWUNEL_URL_PREVIEW_DOMAIN_CONTAINS_ALLOWLIST: '["*"]'
+      TUWUNEL_URL_PREVIEW_MAX_SPIDER_SIZE: "786432"
+      TUWUNEL_URL_PREVIEW_MAX_MEDIA_SIZE: "10485760"
+      # Calls: short-lived TURN credentials for coturn below.
+      TUWUNEL_TURN_URIS: '["turn:${SENNIT_TURN_HOST}:3478?transport=udp", "turn:${SENNIT_TURN_HOST}:3478?transport=tcp"]'
+      TUWUNEL_TURN_SECRET: ${TURN_SECRET:?run setup.sh first}
+      TUWUNEL_TURN_TTL: "86400"
+    volumes:
+      - tuwunel-db:/var/lib/tuwunel
+      - ./generated/appservices:/etc/tuwunel/appservices:ro
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    # The image has no shell, so it cannot check itself; caddy's healthcheck
+    # below goes through to it.
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      tuwunel:
+        condition: service_started
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./generated/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./generated/bridges.caddy:/etc/caddy/bridges.caddy:ro
+      - ./generated/well-known:/srv/well-known:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://tuwunel:6167/_matrix/client/versions >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  coturn:
+    image: coturn/coturn:4.19.2
+    restart: unless-stopped
+    logging: *logging
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+      - "${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}:${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
+    command:
+      - --log-file=stdout
+      - --listening-port=3478
+      - --realm=${SENNIT_TURN_HOST}
+      - --external-ip=${SENNIT_TURN_EXTERNAL_IP:?run setup.sh first}
+      - --min-port=${TURN_MIN_PORT:-49160}
+      - --max-port=${TURN_MAX_PORT:-49200}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --fingerprint
+      - --no-tls
+      - --no-multicast-peers
+      - --user-quota=12
+      - --total-quota=1200
+      # Never relay into private networks: a TURN server is otherwise a way
+      # into the host's own LAN.
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.0.0.0-192.0.0.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=198.18.0.0-198.19.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+    healthcheck:
+      test: ["CMD-SHELL", "turnutils_stunclient 127.0.0.1 >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Push for Android without Google (profile "unifiedpush"): Sennit registers
+  # the endpoint the ntfy app hands it, and the homeserver pokes ntfy's Matrix
+  # gateway. Not needed for the default push through Sennit's gateway.
+  ntfy:
+    image: binwiederhier/ntfy:v2.38.3
+    profiles: [unifiedpush]
+    restart: unless-stopped
+    logging: *logging
+    command: [serve]
+    environment:
+      NTFY_BASE_URL: https://${NTFY_HOST:-ntfy.invalid}
+      NTFY_BEHIND_PROXY: "true"
+      NTFY_LISTEN_HTTP: ":80"
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_CACHE_DURATION: 12h
+    volumes:
+      - ntfy-data:/var/lib/ntfy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/v1/health | grep -q '\"healthy\":true' || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # --- Bridges: one profile each, enabled through BRIDGES in .env ---------
+
+  mautrix-telegram:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/telegram:v0.2611.0@sha256:fe78dbce96dca82f077371f429776ab1fee3b65ddc83924a257279b142160945
+    profiles: [telegram]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-telegram, BRIDGE_PORT: "29317" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/telegram:/config:ro, telegram-data:/data]
+
+  mautrix-whatsapp:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/whatsapp:v0.2611.0@sha256:0f44d561ea591072182ea99bebd463fa8acd0af8400eb3f9c88a90a8cc569805
+    profiles: [whatsapp]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-whatsapp, BRIDGE_PORT: "29318" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/whatsapp:/config:ro, whatsapp-data:/data]
+
+  mautrix-signal:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/signal:v0.2611.0@sha256:5e6e8f4a9b840e71484e330538a73994a8b31bc11a10054ef662971019bc2d2f
+    profiles: [signal]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-signal, BRIDGE_PORT: "29328" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/signal:/config:ro, signal-data:/data]
+
+  mautrix-gmessages:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/gmessages:v0.2611.0@sha256:1e1fc8032e240f2eadc5303a6da3349aac541d47d50f41d80c0bbd9ac0266306
+    profiles: [gmessages]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-gmessages, BRIDGE_PORT: "29329" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/gmessages:/config:ro, gmessages-data:/data]
+
+  mautrix-instagram:
+    <<: *bridge
+    # The Meta bridge ships Instagram as its own build, tagged ig-<version>.
+    image: dock.mau.dev/mautrix/meta:ig-v0.2611.0@sha256:c1a5a0d4bd54cfb77d2f6dcd2924f0028118bc1e4b3f4f75158a5519c66dde0c
+    profiles: [instagram]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-meta, BRIDGE_PORT: "29330" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/instagram:/config:ro, instagram-data:/data]
+
+  mautrix-facebook:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/meta:v0.2611.0@sha256:b8928aaec0ac37ddaf5e04cded685c2503dafc3bf084737147a4d9ad342c299b
+    profiles: [facebook]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-meta, BRIDGE_PORT: "29319" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/facebook:/config:ro, facebook-data:/data]
+
+  mautrix-discord:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/discord:v0.7.7@sha256:065405ca2f961b2687ca577c4eb65592c139d641342a9611d98b5394f30cf84a
+    profiles: [discord]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-discord, BRIDGE_PORT: "29334" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/discord:/config:ro, discord-data:/data]
+
+  mautrix-slack:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/slack:v0.2611.0@sha256:167df19c4fdd62077f4acc475f0cd9111dfbb5ae4bcf961fffb3a4d0c9df219e
+    profiles: [slack]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-slack, BRIDGE_PORT: "29335" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/slack:/config:ro, slack-data:/data]
+
+  mautrix-linkedin:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/linkedin:v0.2611.0@sha256:46a8317871f73046a3634ec74f52c80046af7d4addfd34d65d2750b92dac3b2c
+    profiles: [linkedin]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-linkedin, BRIDGE_PORT: "29341" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/linkedin:/config:ro, linkedin-data:/data]
+
+  mautrix-twitter:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/twitter:v0.2609.0@sha256:7f70378b4bd00530f790c9282ff844cefd7900be955c998012b30ebbebc158cd
+    profiles: [twitter]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-twitter, BRIDGE_PORT: "29327" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/twitter:/config:ro, twitter-data:/data]
+
+  mautrix-bluesky:
+    <<: *bridge
+    image: dock.mau.dev/mautrix/bluesky:v0.2510.0@sha256:c29710cf850bbce6221600c55bf246e801ca5799bcdf237e65c3bc6b81cc4954
+    profiles: [bluesky]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-bluesky, BRIDGE_PORT: "29340" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/bluesky:/config:ro, bluesky-data:/data]
+
+  mautrix-line:
+    <<: *bridge
+    image: bostrot/mautrix-line:52eb7d1@sha256:1d5a31f8460f10d3ebbb27eed7eb8298bfca6600a4503a2d10e958540edbbcfb
+    platform: linux/amd64
+    profiles: [line]
+    environment: { BRIDGE_BIN: /usr/bin/matrix-line, BRIDGE_PORT: "29322" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/line:/config:ro, line-data:/data]
+
+  mautrix-mattermost:
+    <<: *bridge
+    image: bostrot/mautrix-mattermost:f4034d6@sha256:abbf151b8c81ef2c1023e72cbdd154f65c12d745c8559a01bdbb8e6e99485ac8
+    platform: linux/amd64
+    profiles: [mattermost]
+    environment: { BRIDGE_BIN: /app/mautrix-mattermost, BRIDGE_PORT: "29345" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/mattermost:/config:ro, mattermost-data:/data]
+
+  mautrix-kleinanzeigen:
+    <<: *bridge
+    image: bostrot/mautrix-kleinanzeigen:e775cf3@sha256:d874163b59c44349a7caa9f534a301bbe92e769f6aaf1ec3699191dffcdfecc0
+    profiles: [kleinanzeigen]
+    environment: { BRIDGE_BIN: /app/mautrix-kleinanzeigen, BRIDGE_PORT: "29346" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/kleinanzeigen:/config:ro, kleinanzeigen-data:/data]
+
+volumes:
+  tuwunel-db:
+  caddy-data:
+  caddy-config:
+  ntfy-data:
+  telegram-data:
+  whatsapp-data:
+  signal-data:
+  gmessages-data:
+  instagram-data:
+  facebook-data:
+  discord-data:
+  slack-data:
+  linkedin-data:
+  twitter-data:
+  bluesky-data:
+  line-data:
+  mattermost-data:
+  kleinanzeigen-data:
