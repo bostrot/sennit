@@ -966,6 +966,52 @@ void main() {
     });
   });
 
+  group('X', () {
+    testWidgets('asks for the chat PIN as a PIN, not a sent code', (
+      tester,
+    ) async {
+      // The X bridge sends its PIN field as a 2FA code on some versions and
+      // as a password on others; the id is the same on both.
+      const pinField = LoginInputField(
+        id: 'pin',
+        type: '2fa_code',
+        name: 'Create your PIN code',
+        pattern: r'^[0-9]{4}$',
+        minLength: 4,
+        maxLength: 4,
+      );
+      final bridge = _FakeBridge([
+        _input('fi.mau.twitter.login.juicebox_pin', [pinField]),
+        _complete,
+      ]);
+      await _pump(
+        tester,
+        bridge,
+        ChatNetwork.twitter,
+        flows: const [BridgeLoginFlow(id: 'password', name: 'Password')],
+      );
+
+      expect(find.text('Enter your chat PIN'), findsOneWidget);
+      expect(
+        find.text(
+          'The 4-digit PIN for your encrypted X chats. '
+          'No PIN yet? Choose one now.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Enter the code you were sent'), findsNothing);
+      expect(find.textContaining('text messages'), findsNothing);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.keyboardType, TextInputType.number);
+      expect(field.autofillHints, isNull, reason: 'not a code from an SMS');
+      expect(field.obscureText, isTrue);
+
+      await _type(tester, '12');
+      expect(find.text('The PIN has 4 digits.'), findsOneWidget);
+      expect(bridge.calls.where((c) => c.startsWith('submit')), isEmpty);
+    });
+  });
+
   group('Discord', () {
     testWidgets('QR first, the token kept behind the fold', (tester) async {
       final bridge = _FakeBridge([

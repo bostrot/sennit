@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/providers.dart' show connectedNetworksProvider;
 import '../../app/session_providers.dart';
 import 'bridge_login_flow.dart';
 import 'bridges_screen.dart';
@@ -38,6 +39,9 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
   void record(ChatNetwork network, BridgeWhoami whoami) {
     if (network == ChatNetwork.unknown) return;
     _checkedAt[network] = DateTime.now();
+    ref
+        .read(connectedNetworksProvider.notifier)
+        .mark(network, connected: whoami.hasActiveLogin);
     final lost = whoami.hasActiveLogin
         ? null
         : whoami.logins
@@ -90,10 +94,20 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
   /// overflow menu can say which networks need attention without anyone
   /// having opened the Bridges screen first.
   Future<void> checkAll() async {
+    // The bridges the server publishes an API for count too: a sign-in made
+    // through that API leaves no room behind until the first chat arrives,
+    // and an account with no chats yet is still one to show in the rail.
+    Map<String, Uri> endpoints;
+    try {
+      endpoints = await ref.read(bridgeEndpointsProvider.future);
+    } on Object {
+      endpoints = const {};
+    }
     final networks = {
       for (final found in ref.read(detectedBridgesProvider))
         if (found.bridge == null) found.network,
-    };
+      for (final id in endpoints.keys) ChatNetwork.fromBridgeProtocol(id),
+    }..remove(ChatNetwork.unknown);
     await Future.wait([for (final network in networks) check(network)]);
   }
 

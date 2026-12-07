@@ -7146,6 +7146,25 @@
   "@bridgeFieldCodeInvalid": {
     "description": "Error under a verification code field with the wrong number of digits."
   },
+  "bridgeInputPinHeading": "Enter your chat PIN",
+  "@bridgeInputPinHeading": {
+    "description": "Heading of the sign-in step asking for the PIN that protects the network's encrypted chats (X Chat). A PIN the person chose, not a code sent to them."
+  },
+  "bridgeHintChatPin": "The 4-digit PIN for your encrypted {network} chats. No PIN yet? Choose one now.",
+  "@bridgeHintChatPin": {
+    "description": "Help line under the chat PIN field: the 4-digit PIN for the network's encrypted chats; an existing one, or a new one if the person has none. {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "X"
+      }
+    }
+  },
+  "bridgeFieldPinInvalid": "The PIN has 4 digits.",
+  "@bridgeFieldPinInvalid": {
+    "description": "Error under the chat PIN field when the value is not 4 digits."
+  },
   "bridgeFieldInvalid": "{field} isn’t in the expected format.",
   "@bridgeFieldInvalid": {
     "description": "Error under a sign-in field the server would reject. {field} is the field's name.",

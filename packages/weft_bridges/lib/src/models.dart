@@ -271,8 +271,14 @@ class LoginInputField {
 
   bool get isSelect => type == 'select' && options.isNotEmpty;
 
+  /// Whether this asks for a PIN the person chose themselves — the X bridge's
+  /// PIN for its encrypted chats — rather than a code sent to them. Bridges
+  /// send it as a password or as a 2FA code, so the id is what tells.
+  bool get isPin => id.toLowerCase() == 'pin';
+
   /// Best keyboard for this field.
   String get keyboardHint => switch (type) {
+    _ when isPin => 'number',
     'phone_number' => 'phone',
     'email' => 'email',
     '2fa_code' => 'number',

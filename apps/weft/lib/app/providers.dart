@@ -437,12 +437,46 @@ final availableNetworksProvider = Provider<List<InboxNetwork>>((ref) {
       for (final source in chat.sources)
         if (source.network == ChatNetwork.unknown) source.inboxNetwork,
   }.toList()..sort((a, b) => a.label.compareTo(b.label));
+  final withChats = ref.watch(chatRepositoryProvider).availableNetworks;
+  // A network the account is signed in to belongs in the rail before its
+  // first chat arrives: an account with no conversations on it yet, or a
+  // bridge still importing them, is connected all the same, and a rail that
+  // leaves it out reads as a sign-in that did not work.
+  final signedIn = ref
+      .watch(connectedNetworksProvider)
+      .where((network) => !withChats.contains(network));
+  final networks = signedIn.isEmpty
+      ? withChats
+      : ([...withChats, ...signedIn]
+          ..sort((a, b) => a.index.compareTo(b.index)));
   return ref.read(_availableNetworksMemo)([
-    for (final network in ref.watch(chatRepositoryProvider).availableNetworks)
+    for (final network in networks)
       if (network != ChatNetwork.unknown) InboxNetwork(network),
     ...bridges,
   ]);
 });
+
+/// The networks whose bridge last said an account is signed in on it, chats
+/// or not.
+///
+/// Filled in by whatever asks the bridges how their sign-ins are — the
+/// Bridges screen, a finished sign-in, the inbox once the first sync is in —
+/// so the rail can show a network the moment it is connected.
+final connectedNetworksProvider =
+    NotifierProvider<ConnectedNetworks, Set<ChatNetwork>>(
+      ConnectedNetworks.new,
+    );
+
+class ConnectedNetworks extends Notifier<Set<ChatNetwork>> {
+  @override
+  Set<ChatNetwork> build() => const {};
+
+  void mark(ChatNetwork network, {required bool connected}) {
+    if (network == ChatNetwork.unknown) return;
+    if (state.contains(network) == connected) return;
+    state = connected ? {...state, network} : ({...state}..remove(network));
+  }
+}
 
 final _availableNetworksMemo = Provider(
   (ref) => _Unchanging<List<InboxNetwork>>(
