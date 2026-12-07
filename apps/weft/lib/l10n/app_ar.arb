@@ -162,6 +162,8 @@
   "inboxMenuMarkAllRead": "تعليم الكل كمقروء",
   "inboxMenuShowArchived": "عرض المؤرشفة",
   "inboxMenuShowActive": "عرض المحادثات النشطة",
+  "inboxMenuItemPending": "{item}، {count} بانتظارك",
+  "inboxMenuMorePending": "يوجد جديد",
   "inboxFilterUnread": "غير مقروءة",
   "inboxFilterGroups": "مجموعات",
   "inboxFilterPeople": "أشخاص",
