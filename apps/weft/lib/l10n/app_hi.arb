@@ -1489,6 +1489,8 @@
   "bridgesUnreachable": "{network} ब्रिज तक नहीं पहुँच सके। {reason}",
   "shareTextFailed": "मैसेज भेजा नहीं जा सका।",
   "shareProblemInChat": "{chat}: {problem}",
+  "shareFileTooLarge": "{filename} {size} की है, जो शेयर करने के लिए बहुत बड़ी है — सीमा {limit} है।",
+  "shareFileUnreadable": "{filename} पढ़ी नहीं जा सकी।",
   "shareSentToOne": "{chat} को भेजा",
   "shareSentToAll": "{count, plural, other{{count} चैट को भेजा}}",
   "shareSentToSome": "{total} में से {delivered} चैट को भेजा",

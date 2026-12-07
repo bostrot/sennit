@@ -903,11 +903,11 @@ void main() {
           ),
           resolved: ResolvedShare(
             sources: [photo()],
-            problems: const ['huge.mov is larger than 100 MB.'],
+            problems: const [SharedFileProblem.unreadable('huge.mov')],
           ),
         );
 
-        expect(find.text('huge.mov is larger than 100 MB.'), findsOneWidget);
+        expect(find.text('huge.mov could not be read.'), findsOneWidget);
         expect(
           listedTitles(tester),
           ['Recent Contact'],
@@ -984,11 +984,26 @@ void main() {
             uris: ['content://media/1'],
           ),
           resolved: const ResolvedShare(
-            problems: ['huge.mov is larger than 100 MB.'],
+            problems: [
+              SharedFileProblem.tooLarge(
+                'huge.mov',
+                sizeBytes: 2621440,
+                limitBytes: 512 * 1024,
+              ),
+            ],
           ),
         );
 
         expect(find.text('Nichts zu senden'), findsOneWidget);
+        // The refusal under the header too, with German's decimal comma: it
+        // was an English sentence built below the widget tree.
+        expect(
+          find.text(
+            'huge.mov ist 2,5 MB groß und damit zu groß zum Teilen – die '
+            'Grenze liegt bei 512 kB.',
+          ),
+          findsOneWidget,
+        );
       });
     });
   });

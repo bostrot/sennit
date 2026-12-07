@@ -1489,6 +1489,8 @@
   "bridgesUnreachable": "La passerelle {network} est injoignable. {reason}",
   "shareTextFailed": "Le message n’a pas pu être envoyé.",
   "shareProblemInChat": "{chat} : {problem}",
+  "shareFileTooLarge": "{filename} fait {size}, c’est trop pour être partagé — la limite est de {limit}.",
+  "shareFileUnreadable": "{filename} n’a pas pu être lu.",
   "shareSentToOne": "Envoyé à {chat}",
   "shareSentToAll": "{count, plural, other{Envoyé à {count} discussions}}",
   "shareSentToSome": "Envoyé à {delivered} discussions sur {total}",
