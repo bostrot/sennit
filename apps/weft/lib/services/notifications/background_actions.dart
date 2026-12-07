@@ -96,8 +96,11 @@ class NotificationActionServer {
   final String _name;
   final ReceivePort _port;
 
+  /// Gives the name up, unless another isolate has taken it over since.
   void close() {
-    IsolateNameServer.removePortNameMapping(_name);
+    if (IsolateNameServer.lookupPortByName(_name) == _port.sendPort) {
+      IsolateNameServer.removePortNameMapping(_name);
+    }
     _port.close();
   }
 }
