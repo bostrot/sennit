@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
@@ -87,6 +89,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fancy friend'), findsWidgets);
     expect(find.text('Sofa, kaum benutzt'), findsNothing);
+  });
+
+  testWidgets('a network signed in to with no chats yet is in the rail', (
+    tester,
+  ) async {
+    await pumpWeft(
+      tester,
+      const InboxShell(),
+      repository: BridgedDemoRepository(),
+      stores: WeftStores.inMemory(),
+    );
+    final rail = find.byType(NetworkRail);
+    final x = find.descendant(of: rail, matching: find.byTooltip('X'));
+    expect(x, findsNothing, reason: 'no chats and no sign-in');
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(InboxShell)),
+    );
+    container
+        .read(connectedNetworksProvider.notifier)
+        .mark(ChatNetwork.twitter, connected: true);
+    await tester.pumpAndSettle();
+    expect(x, findsOneWidget);
+    final networks = container.read(availableNetworksProvider);
+    expect(
+      networks.indexWhere((n) => n.network == ChatNetwork.twitter),
+      lessThan(
+        networks.indexWhere((n) => n.network == ChatNetwork.kleinanzeigen),
+      ),
+      reason: 'in the same order as the networks with chats',
+    );
+
+    container
+        .read(connectedNetworksProvider.notifier)
+        .mark(ChatNetwork.twitter, connected: false);
+    await tester.pumpAndSettle();
+    expect(x, findsNothing, reason: 'signed out again');
   });
 
   testWidgets('the Kleinanzeigen chip draws its mark, not a lettermark', (

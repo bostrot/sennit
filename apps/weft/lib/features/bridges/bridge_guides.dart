@@ -472,6 +472,7 @@ List<String>? phoneSteps(
 /// A line of help under an input field, where the bridge's own is too terse.
 String? fieldHint(AppL10n l10n, ChatNetwork network, LoginInputField field) =>
     switch ((network, field.type)) {
+      _ when field.isPin => l10n.bridgeHintChatPin(network.label),
       (ChatNetwork.whatsapp, 'phone_number') => l10n.bridgeHintWhatsappPhone,
       (_, 'phone_number') => l10n.bridgeHintPhoneNumber,
       (ChatNetwork.telegram, '2fa_code') => l10n.bridgeHintTelegramCode,

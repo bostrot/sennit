@@ -379,6 +379,7 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     final l10n = context.l10n;
     final value = _inputs[field.id]?.text.trim() ?? '';
     if (value.isEmpty) return l10n.bridgeFieldRequired(field.name);
+    if (field.isPin) return l10n.bridgeFieldPinInvalid;
     return switch (field.type) {
       'phone_number' => l10n.bridgeFieldPhoneInvalid,
       'email' => l10n.bridgeFieldEmailInvalid,
@@ -772,6 +773,7 @@ class _InputStep extends StatelessWidget {
   String _heading(BuildContext context) {
     final l10n = context.l10n;
     if (step.fields.length == 1) {
+      if (step.fields.single.isPin) return l10n.bridgeInputPinHeading;
       return switch (step.fields.single.type) {
         'phone_number' => l10n.bridgeInputPhoneHeading,
         '2fa_code' => l10n.bridgeInputCodeHeading,
@@ -939,7 +941,9 @@ class _LoginFieldState extends State<_LoginField> {
   @override
   Widget build(BuildContext context) {
     final field = widget.field;
-    final isCode = field.type.contains('2fa');
+    // A PIN is typed like a code but kept like a password: hidden until
+    // asked, and never filled in from a text message.
+    final isCode = field.type.contains('2fa') && !field.isPin;
 
     return TextField(
       controller: widget.controller,
@@ -953,6 +957,7 @@ class _LoginFieldState extends State<_LoginField> {
           ? TextInputAction.done
           : TextInputAction.next,
       autofillHints: switch (field.type) {
+        _ when field.isPin => null,
         'phone_number' => const [AutofillHints.telephoneNumber],
         'email' => const [AutofillHints.email],
         'username' => const [AutofillHints.username],
@@ -972,7 +977,9 @@ class _LoginFieldState extends State<_LoginField> {
       // it, so it is monospace.
       style: switch (field.type) {
         'token' => context.text.bodyMedium?.copyWith(fontFamily: 'monospace'),
-        _ when isCode => context.text.titleMedium?.copyWith(letterSpacing: 6),
+        _ when isCode || field.isPin => context.text.titleMedium?.copyWith(
+          letterSpacing: 6,
+        ),
         _ => null,
       },
       inputFormatters: [
