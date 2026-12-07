@@ -1711,6 +1711,7 @@
   "sennitAiActive": "आपका Sennit AI सब्सक्रिप्शन चालू है। धन्यवाद!",
   "sennitAiManage": "सब्सक्रिप्शन मैनेज करें",
   "sennitAiNotHere": "Sennit के इस वर्शन में Sennit AI अभी उपलब्ध नहीं है।",
+  "sennitAiNotInStore": "Sennit AI अभी इस स्टोर में बिक्री के लिए उपलब्ध नहीं है।",
   "sennitAiCheckSubscription": "सब्सक्रिप्शन जाँचें",
   "sennitAiCheckoutWaiting": "ब्राउज़र में भुगतान पूरा करें। Sennit सब्सक्रिप्शन को अपने-आप पहचान लेगा।",
   "sennitAiNotFound": "इस खाते के लिए कोई चालू Sennit AI सब्सक्रिप्शन नहीं मिला।",

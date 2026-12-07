@@ -62,6 +62,17 @@ class StoreOffer {
   final bool freeTrial;
 }
 
+/// The store could not be asked for prices: it is missing, unavailable, or
+/// did not answer in time. Distinct from an answer that lists no products.
+class StoreUnreachable implements Exception {
+  const StoreUnreachable(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'StoreUnreachable: $reason';
+}
+
 /// One way Play sells a subscription: a base plan, or an offer on it.
 @immutable
 class PlaySubscriptionOffer {

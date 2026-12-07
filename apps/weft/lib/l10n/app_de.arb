@@ -1711,6 +1711,7 @@
   "sennitAiActive": "Dein Sennit-AI-Abo ist aktiv. Danke!",
   "sennitAiManage": "Abo verwalten",
   "sennitAiNotHere": "Sennit AI gibt es in dieser Version von Sennit noch nicht.",
+  "sennitAiNotInStore": "Sennit AI gibt es in diesem Store noch nicht zu kaufen.",
   "sennitAiCheckSubscription": "Abo prüfen",
   "sennitAiCheckoutWaiting": "Schließ die Zahlung im Browser ab. Sennit bemerkt das Abo von selbst.",
   "sennitAiNotFound": "Für dieses Konto wurde kein aktives Sennit-AI-Abo gefunden.",

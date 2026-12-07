@@ -688,16 +688,35 @@ class ProController extends Notifier<ProStatus> {
     return result;
   }
 
+  /// How long the store may take to answer before the Pro screen stops
+  /// waiting. Play's billing service can fail to connect without ever
+  /// saying so, and a price that never comes must not spin for ever.
+  static const storeAnswerTimeout = Duration(seconds: 15);
+
   /// The store's prices for every product this build sells, in the order
   /// [ProProduct.all] lists them. Sennit AI's only while it is switched on.
+  ///
+  /// Throws [StoreUnreachable] when there is no store, it says it is not
+  /// available, or it does not answer within [storeAnswerTimeout]. An empty
+  /// list means the store answered but sells none of the products.
   Future<List<StoreOffer>> offers() async {
     final store = _store;
-    if (store == null || !await store.isAvailable()) return const [];
-    final offers = await store.offers({
-      ProProduct.lifetime.id,
-      if (ref.read(sennitAiEnabledProvider))
-        for (final p in ProProduct.sennitAi) p.id,
-    });
+    if (store == null) throw const StoreUnreachable('no store in this build');
+    final List<StoreOffer> offers;
+    try {
+      if (!await store.isAvailable().timeout(storeAnswerTimeout)) {
+        throw const StoreUnreachable('not available');
+      }
+      offers = await store
+          .offers({
+            ProProduct.lifetime.id,
+            if (ref.read(sennitAiEnabledProvider))
+              for (final p in ProProduct.sennitAi) p.id,
+          })
+          .timeout(storeAnswerTimeout);
+    } on TimeoutException {
+      throw const StoreUnreachable('no answer in time');
+    }
     final order = [for (final p in ProProduct.all) p.id];
     return offers..sort(
       (a, b) =>

@@ -63,18 +63,19 @@ class ProScreen extends ConsumerStatefulWidget {
 }
 
 class _ProScreenState extends ConsumerState<ProScreen> {
-  late Future<List<StoreOffer>> _offers = _load();
+  /// The store's offers; null when the store could not be reached.
+  late Future<List<StoreOffer>?> _offers = _load();
 
   /// Set from the tap until the store answers, so a second tap cannot open a
   /// second purchase sheet before the first one has reported anything.
   bool _opening = false;
 
-  Future<List<StoreOffer>> _load() async {
+  Future<List<StoreOffer>?> _load() async {
     try {
       return await ref.read(proControllerProvider.notifier).offers();
     } on Object catch (error) {
       debugPrint('weft: billing: could not load offers: $error');
-      return const [];
+      return null;
     }
   }
 
@@ -180,30 +181,39 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     );
   }
 
-  /// The store's offers, or what to say while they load or when there are
-  /// none. [build] is given the products this card sells, in order.
+  /// The store's offers, or what to say while they load, when the store
+  /// does not answer, or when it answers without this card's products.
+  /// [build] is given the products this card sells, in order; [notSold] is
+  /// what to say when the store sells none of them.
   Widget _offerList(
     bool Function(ProProduct product) sells,
-    Widget Function(List<StoreOffer> offers) build,
-  ) {
+    Widget Function(List<StoreOffer> offers) build, {
+    required String notSold,
+  }) {
     final l10n = context.l10n;
-    return FutureBuilder<List<StoreOffer>>(
+    return FutureBuilder<List<StoreOffer>?>(
       future: _offers,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
+          // The controller gives up after a while, so this ends.
           return const Center(child: CircularProgressIndicator());
         }
+        final all = snapshot.data;
         final offers = [
-          for (final o in snapshot.data ?? const <StoreOffer>[])
+          for (final o in all ?? const <StoreOffer>[])
             if (ProProduct.byId(o.productId) case final p? when sells(p)) o,
         ];
         if (offers.isEmpty) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(l10n.proStoreUnavailable),
+              Text(all == null ? l10n.proStoreUnavailable : notSold),
               TextButton(
-                onPressed: () => setState(() => _offers = _load()),
+                // A block, not an arrow: setState refuses a callback that
+                // returns the Future.
+                onPressed: () => setState(() {
+                  _offers = _load();
+                }),
                 child: Text(l10n.proTryAgain),
               ),
             ],
@@ -256,6 +266,7 @@ class _ProScreenState extends ConsumerState<ProScreen> {
             ),
         ],
       ),
+      notSold: l10n.proStoreUnavailable,
     );
   }
 
@@ -342,6 +353,9 @@ class _ProScreenState extends ConsumerState<ProScreen> {
           ),
         ],
       ),
+      // The store answered but does not sell the subscription: the plans
+      // are not live there yet, or this version predates them.
+      notSold: l10n.sennitAiNotInStore,
     );
     // Outside the offers, so it is there when the store is not.
     return Column(

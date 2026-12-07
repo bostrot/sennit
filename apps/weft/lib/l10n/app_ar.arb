@@ -1711,6 +1711,7 @@
   "sennitAiActive": "اشتراكك في Sennit AI فعّال. شكرًا لك!",
   "sennitAiManage": "إدارة الاشتراك",
   "sennitAiNotHere": "لا يتوفر Sennit AI في هذا الإصدار من Sennit بعد.",
+  "sennitAiNotInStore": "لا يُباع Sennit AI في هذا المتجر بعد.",
   "sennitAiCheckSubscription": "التحقق من الاشتراك",
   "sennitAiCheckoutWaiting": "أكمل الدفع في متصفحك. سيكتشف Sennit الاشتراك تلقائيًا.",
   "sennitAiNotFound": "لم يُعثر على اشتراك Sennit AI نشط لهذا الحساب.",

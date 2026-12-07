@@ -284,5 +284,9 @@ void main() {
     }
     expect(find.byType(ProScreen), findsOneWidget);
     expect(requests, isEmpty);
+    // The store never answers here; let the screen give up on it, so no
+    // timer outlives the test.
+    await tester.pump(ProController.storeAnswerTimeout);
+    await tester.pump();
   });
 }
