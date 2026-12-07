@@ -33,6 +33,7 @@ import '../billing/entitlements.dart';
 import '../models/model_installer.dart';
 import '../status/status_feed.dart' show isStatusBroadcastChat;
 import 'background_actions.dart';
+import 'client_lease.dart';
 import 'headless_keep_alive.dart';
 import 'notification_actions.dart';
 import 'notification_channels.dart' show WeftNotificationActions;
@@ -152,13 +153,7 @@ Future<void> runSyncDaemon() async {
   const channel = MethodChannel('com.bostrot.weft/daemon');
   channel.setMethodCallHandler((call) async {
     if (call.method != 'stop') return null;
-    final session = _bootedSession;
-    _bootedSession = null;
-    try {
-      await session?.client.dispose();
-    } on Object catch (error) {
-      debugPrint('weft: daemon client did not close cleanly: $error');
-    }
+    await _releaseBootedClient();
     return true;
   });
   await _service();
@@ -219,7 +214,17 @@ Future<void> _performAction(NotificationActivation activation) async {
 
   await _service();
   final actions = _bootedActions;
-  if (actions == null) return;
+  if (actions == null) {
+    // The app's client is open but did not take the action in time. Handed
+    // over once more and waited on longer, rather than performed on a second
+    // client beside it.
+    final result = await forwardNotificationAction(
+      activation,
+      acceptWithin: const Duration(seconds: 10),
+    );
+    debugPrint('weft: background notification action: ${result?.name}');
+    return;
+  }
   final result = await actions.handle(activation);
   debugPrint('weft: background notification action: ${result.name}');
 }
@@ -230,6 +235,43 @@ WeftMatrixSession? _bootedSession;
 
 /// The action handler over the booted stack's client; null until it is up.
 NotificationActionHandler? _bootedActions;
+
+/// The names the booted stack serves under, given up when it closes.
+ClientLease? _headlessLease;
+NotificationActionServer? _bootedActionServer;
+ReceivePort? _bootedPushPort;
+
+/// Closes the booted stack's client, for the app that is about to open its
+/// own (see [kHeadlessClientPortName]) or the daemon's graceful stop. The next
+/// poke this process receives boots afresh, or goes to the app.
+Future<void> _releaseBootedClient() async {
+  final boot = _boot;
+  _boot = null;
+  try {
+    await boot;
+  } on Object {
+    // A boot that failed has no client to close.
+  }
+  final session = _bootedSession;
+  _bootedSession = null;
+  _bootedActions = null;
+  _bootedActionServer?.close();
+  _bootedActionServer = null;
+  if (_bootedPushPort case final port?) {
+    if (IsolateNameServer.lookupPortByName(kPushPortName) == port.sendPort) {
+      IsolateNameServer.removePortNameMapping(kPushPortName);
+    }
+    port.close();
+  }
+  _bootedPushPort = null;
+  _headlessLease?.close();
+  _headlessLease = null;
+  try {
+    await session?.client.dispose();
+  } on Object catch (error) {
+    debugPrint('weft: headless client did not close cleanly: $error');
+  }
+}
 
 /// The stack, booted once per background process and shared by every message
 /// the process lives long enough to receive.
@@ -245,6 +287,14 @@ Future<WeftStores> _openStores() => _stores ??= () {
 
 Future<WeftNotificationService?> _service() => _boot ??= () async {
   try {
+    // Never a second client beside the app's: see [kAppClientPortName].
+    if (await appClientAlive()) {
+      _boot = null;
+      return null;
+    }
+    // Claimed before the client opens, so an app starting while this one is
+    // still opening waits for it to close rather than opening beside it.
+    _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
     final stores = await _openStores();
     final session = WeftMatrixSession();
     _bootedSession = session;
@@ -350,8 +400,8 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       },
     );
     _bootedActions = actions;
-    NotificationActionServer.serve(actions.handle);
-    servePushes(service.handlePush);
+    _bootedActionServer = NotificationActionServer.serve(actions.handle);
+    _bootedPushPort = servePushes(service.handlePush);
     await service.start();
     return service;
   } on Object catch (error) {
