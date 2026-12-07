@@ -284,6 +284,23 @@ suppression that is unconditional *and* durable is pushed down.
   push rules have no expiry. Clearing someone's Element mute is the worse
   failure.
 
+### Mutes made on the network
+
+A bridge with double puppeting mirrors a chat muted in the phone app as a
+*room* push rule with no actions (mautrix `mute_only_on_create: false` keeps it
+in step after the portal exists, not only when it is made). Sennit reads that
+rule as muted like its own *override* rule, so the row, local notifications and
+the homeserver's push all follow it. The rule carries no end time: on a
+homeserver without the bridges' account-data mute, a mute "for 8 hours" stays
+until the network next reports the chat.
+
+The other way, `MatrixChatRepository.setMuted` lifts both kinds of rule on
+unmute, and where the bridge can mute on the network (`kMuteRelayNetworks`) it
+sends `<prefix> mute` or `unmute` into the portal. The prefix comes from the
+bridge's provisioning `whoami` and is never guessed, because a wrong one would
+reach the contact as a message. The command carries `kBridgeCommandKey`, which
+keeps it, and the bot's ✅ on it, out of the conversation and the inbox order.
+
 Rule order inside `evaluateNotification` is first-match-wins and the match is
 reported as *the* reason: duplicate → own → redacted → state event → bridge
 notice → globally disabled → reactions off → stale reaction → already read → network disabled →

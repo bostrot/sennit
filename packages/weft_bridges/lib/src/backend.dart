@@ -67,6 +67,7 @@ class BridgeWhoami {
     this.botUserId,
     this.logins = const [],
     this.flows = const [],
+    this.commandPrefix,
   });
 
   final String? networkId;
@@ -80,6 +81,9 @@ class BridgeWhoami {
   /// The login flows, when the answer carried them — bridgev2's `/whoami`
   /// does, which saves a round trip before the first screen.
   final List<BridgeLoginFlow> flows;
+
+  /// What the bridge's commands start with in a chat (`!tg`), when it says.
+  final String? commandPrefix;
 
   bool get hasActiveLogin => logins.any((login) => login.isActive);
 }

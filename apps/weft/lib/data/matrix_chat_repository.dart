@@ -37,6 +37,11 @@ import 'sms_chat_repository.dart';
 typedef AttachmentBytesLoader =
     Future<Uint8List> Function(AttachmentSource source);
 
+/// The command prefix of the bridge that carries [network], or null when
+/// Sennit cannot learn it or the user has no login on that bridge.
+typedef BridgeCommandPrefixLookup =
+    Future<String?> Function(ChatNetwork network);
+
 /// Scales a photo down for sending — `shrinkImage`, or a stand-in in tests.
 typedef ImageShrinker =
     Future<ShrunkImage?> Function(Uint8List bytes, ShrinkPlan plan);
@@ -76,6 +81,7 @@ class MatrixChatRepository
     ImageShrinker imageShrinker = shrinkImage,
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
+    BridgeCommandPrefixLookup? commandPrefixFor,
   }) : _store = store,
        _settings = settings,
        _searchStore = searchStore,
@@ -86,6 +92,7 @@ class MatrixChatRepository
        _shrinkImage = imageShrinker,
        _sms = sms,
        _onUploads = onUploads,
+       _commandPrefixFor = commandPrefixFor,
        _activity = RoomActivityLog(settings: settings) {
     // Rehydrate: stored handles and decisions rebuild the same partition the
     // user last saw, which is what makes an unmerge survive a restart.
@@ -2211,12 +2218,39 @@ class MatrixChatRepository
 
   @override
   Future<void> setMuted(String chatId, {required bool muted}) async {
-    for (final room in _roomsOf(chatId)) {
-      await room.setPushRuleState(
-        muted ? sdk.PushRuleState.dontNotify : sdk.PushRuleState.notify,
-      );
+    final rooms = _roomsOf(chatId).toList();
+    for (final room in rooms) {
+      await setRoomPushMuted(room, muted: muted);
     }
     _rebuild();
+    for (final room in rooms) {
+      unawaited(_relayMute(room, muted: muted));
+    }
+  }
+
+  /// Answers the command prefix of the bridge for a network; see
+  /// [BridgeCommandPrefixLookup].
+  final BridgeCommandPrefixLookup? _commandPrefixFor;
+
+  /// Carries a mute made in Sennit to the network, so the chat is muted on
+  /// the phone app too and the bridge does not undo it at its next sync.
+  ///
+  /// Only where the bridge can do it and has told us its command prefix; a
+  /// chat on any other network keeps the mute on Matrix alone. Best effort:
+  /// the mute in Sennit already holds whatever happens here.
+  Future<void> _relayMute(sdk.Room room, {required bool muted}) async {
+    final lookup = _commandPrefixFor;
+    if (lookup == null) return;
+    final network = networkForRoom(room);
+    if (!kMuteRelayNetworks.contains(network)) return;
+    if (_isServiceChat(room)) return;
+    try {
+      final prefix = await lookup(network);
+      if (prefix == null) return;
+      await room.sendEvent(bridgeMuteCommand(prefix, muted: muted));
+    } on Object catch (error) {
+      debugPrint('weft: could not carry the mute of ${room.id} over: $error');
+    }
   }
 
   @override
@@ -3551,7 +3585,7 @@ class MatrixChatRepository
       final seen = <String>{};
       for (final rule in list ?? const <sdk.PushRule>[]) {
         if (!seen.add(rule.ruleId)) continue;
-        if (rule.actions.every((a) => a == 'dont_notify' || a == 'coalesce')) {
+        if (pushActionsSilence(rule.actions)) {
           muted.add(rule.ruleId);
         }
       }
