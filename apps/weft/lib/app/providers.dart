@@ -21,6 +21,7 @@ import '../services/sms/sms_platform.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/status/status_feed.dart';
+import 'bridge_command_prefix.dart';
 import 'draft_providers.dart';
 import 'labels.dart';
 import 'nickname_providers.dart';
@@ -79,6 +80,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     settings: stores.settings,
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
+    commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
   );
   ref.onDispose(repository.dispose);
   return repository;

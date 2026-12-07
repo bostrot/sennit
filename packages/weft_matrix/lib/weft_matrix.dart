@@ -27,6 +27,7 @@ export 'src/login_methods.dart';
 export 'src/mapping.dart';
 export 'src/polls.dart';
 export 'src/media.dart';
+export 'src/network_mute.dart';
 export 'src/matrix_timeline_source.dart';
 export 'src/push_delivery.dart';
 export 'src/push_room_keys.dart';
