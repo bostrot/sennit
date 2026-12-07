@@ -96,6 +96,10 @@ class BridgeProvisioningClient
       botUserId: json['bridge_bot'] as String?,
       logins: logins,
       flows: _flows(json['login_flows']),
+      commandPrefix: switch (json['command_prefix']) {
+        final String prefix => prefix,
+        _ => null,
+      },
     );
   }
 

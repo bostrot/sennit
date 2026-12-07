@@ -89,6 +89,7 @@ void main() {
                 {'name': 'QR Code', 'id': 'qr'},
               ],
               'bridge_bot': '@telegrambot:example.org',
+              'command_prefix': '!tg',
               'logins': [
                 {
                   'id': '123456',
@@ -110,6 +111,7 @@ void main() {
 
       expect(whoami.networkId, 'telegram');
       expect(whoami.botUserId, '@telegrambot:example.org');
+      expect(whoami.commandPrefix, '!tg');
       expect(whoami.flows.map((f) => f.id), ['phone', 'qr']);
       final login = whoami.logins.single;
       expect(login.state, BridgeLoginState.badCredentials);

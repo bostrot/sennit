@@ -5,6 +5,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 import 'ghost_names.dart';
+import 'network_mute.dart';
 import 'polls.dart';
 
 /// State event types bridges use to announce themselves.
@@ -303,6 +304,12 @@ WeftMessage? mapEvent(
   sdk.Timeline? timeline,
   MergedIdentityResolver resolveSender = senderIsIdentity,
 }) {
+  // A command Sennit sent the room's bridge, a mute carried to the network.
+  // The bridge acts on it; the conversation has nothing to show for it.
+  if (event.type == sdk.EventTypes.Message && isBridgeCommand(event.content)) {
+    return null;
+  }
+
   // MSC3381 polls, both the unstable prefix every bridge sends today and the
   // stable one they will. The start event is the bubble; responses and the
   // end event are folded in from its reference relations, so the tally is
@@ -802,6 +809,9 @@ RoomActivityKind? roomActivityOf(sdk.Event event) {
   final relType = relatesTo is Map ? relatesTo['rel_type'] : null;
   switch (event.type) {
     case sdk.EventTypes.Reaction:
+      // A bridge bot confirms a command with a tick on it. That is the bridge
+      // talking to Sennit, not anyone talking to the user.
+      if (bridgeBotNetworkOf(event.senderId) != null) return null;
       return annotationKey(content) == null ? null : RoomActivityKind.reaction;
     case sdk.EventTypes.Encrypted:
       return switch (relType) {
@@ -811,6 +821,7 @@ RoomActivityKind? roomActivityOf(sdk.Event event) {
       };
     case sdk.EventTypes.Message:
       if (relType == sdk.RelationshipTypes.edit) return null;
+      if (isBridgeCommand(content)) return null;
       final msgtype = content['msgtype'];
       if (msgtype == 'm.server_notice') return null;
       if (msgtype == sdk.MessageTypes.Notice &&
