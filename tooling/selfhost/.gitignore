@@ -1,0 +1,4 @@
+# Your settings and every generated secret.
+.env
+# Rendered by setup.sh; holds tokens.
+generated/

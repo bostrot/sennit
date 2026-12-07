@@ -1,0 +1,7 @@
+
+network:
+  poll_interval: 15s
+  max_backoff: 5m
+  conversation_limit: 30
+  # Empty: the bridge may write to every conversation.
+  send_allowlist: []

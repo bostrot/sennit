@@ -193,6 +193,12 @@ Sennit is the *client*. You bring:
 3. Sennit, signed into your account. It discovers your bridges, walks you
    through their login flows (QR codes included), and starts weaving.
 
+**[`tooling/selfhost/`](tooling/selfhost/)** sets up the first two in one
+Docker Compose stack: the homeserver with TLS, TURN for calls, push, and
+every bridge Sennit supports, each one optional. `./setup.sh && docker
+compose up -d` and you have a server that works with Sennit the way the
+public one does.
+
 [`tooling/docker/`](tooling/docker/) holds a throwaway Synapse for Sennit's
 own integration and end-to-end tests — open registration, no TLS — not a
 template for running your server.

@@ -1,0 +1,18 @@
+
+@@MATRIX_HOST@@ {
+	import wellknown
+
+	# Bridge sign-in APIs, one route per enabled bridge.
+	import /etc/caddy/bridges.caddy
+
+	handle /_matrix/* {
+		request_body {
+			max_size 50MB
+		}
+		reverse_proxy tuwunel:6167
+	}
+
+	handle {
+		respond "This is a Matrix homeserver. Sign in with Sennit at @@MATRIX_HOST@@." 200
+	}
+}

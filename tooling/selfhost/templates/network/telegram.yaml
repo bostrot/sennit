@@ -1,0 +1,14 @@
+
+network:
+  # From https://my.telegram.org (API development tools), set in .env.
+  api_id: @@TELEGRAM_API_ID@@
+  api_hash: @@TELEGRAM_API_HASH@@
+  sync:
+    update_limit: -1
+    create_limit: -1
+    login_sync_limit: 50
+    direct_chats: true
+  takeout:
+    dialog_sync: true
+    forward_backfill: true
+    backward_backfill: false
