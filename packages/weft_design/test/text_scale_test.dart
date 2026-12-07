@@ -46,16 +46,15 @@ void main() {
       });
 
       testWidgets('network lettermark at ${scale}x', (tester) async {
-        // SMS has no Simple Icons glyph, so it draws the two-character
-        // lettermark — the widest of the fallbacks and the first to overflow.
+        // Email has no Simple Icons glyph, so it draws the lettermark.
         await pump(
           tester,
-          const NetworkGlyph(network: ChatNetwork.sms, size: 36),
+          const NetworkGlyph(network: ChatNetwork.email, size: 36),
           scale,
         );
 
         final chip = tester.getRect(find.byType(NetworkGlyph));
-        final text = tester.getRect(find.text('Sm'));
+        final text = tester.getRect(find.text('E'));
 
         expect(chip.size, const Size(36, 36));
         expect(

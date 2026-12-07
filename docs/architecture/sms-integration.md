@@ -357,7 +357,7 @@ The one colour change this track made was for the same reason: `ChatNetwork.sms`
 and `ChatNetwork.unknown` were both `0xFF7C8794`, so a chat whose network failed
 to resolve and a genuine SMS chat drew the same swatch — precisely the
 distinction a merged conversation's per-message glyphs exist to make. `sms` is
-now `0xFFB0742A`.
+now `0xFFEF6C00`, an orange, drawn with a message-bubble glyph.
 
 ## One inbox, not a tab
 

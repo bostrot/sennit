@@ -70,13 +70,31 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
     final backend = await backendFor(network, askBot: askBot);
     if (backend == null) return;
     _checkedAt[network] = DateTime.now();
+    final failing = ref.read(failingBridgesProvider.notifier);
     try {
       record(network, await backend.whoami());
+      failing.mark(network, failing: false);
+    } on BridgeException catch (e) {
+      // The bridge answered, with an error: that is a bridge in trouble. Any
+      // other failure is more likely this phone being offline.
+      debugPrint('weft: the ${network.id} bridge refused: $e');
+      failing.mark(network, failing: true);
     } on Object catch (e) {
       debugPrint('weft: could not ask the ${network.id} bridge: $e');
     } finally {
       backend.dispose();
     }
+  }
+
+  /// Asks every bridge on the homeserver, through its API only, so the
+  /// overflow menu can say which networks need attention without anyone
+  /// having opened the Bridges screen first.
+  Future<void> checkAll() async {
+    final networks = {
+      for (final found in ref.read(detectedBridgesProvider))
+        if (found.bridge == null) found.network,
+    };
+    await Future.wait([for (final network in networks) check(network)]);
   }
 
   /// The way in to [network]'s bridge: its published API, or with [askBot]
@@ -109,6 +127,28 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
     }
   }
 }
+
+/// The networks whose bridge answered its last status check with an error.
+final failingBridgesProvider =
+    NotifierProvider<FailingBridges, Set<ChatNetwork>>(FailingBridges.new);
+
+class FailingBridges extends Notifier<Set<ChatNetwork>> {
+  @override
+  Set<ChatNetwork> build() => const {};
+
+  void mark(ChatNetwork network, {required bool failing}) {
+    if (state.contains(network) == failing) return;
+    state = failing ? {...state, network} : ({...state}..remove(network));
+  }
+}
+
+/// The networks that need the person: signed out, or a bridge in error.
+final networksNeedingAttentionProvider = Provider<Set<ChatNetwork>>(
+  (ref) => {
+    ...ref.watch(signedOutNetworksProvider).keys,
+    ...ref.watch(failingBridgesProvider),
+  },
+);
 
 /// Signs [network] back in, from wherever the person noticed it was out.
 ///

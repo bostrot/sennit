@@ -17,6 +17,7 @@ import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/shortcuts.dart';
 import '../bridges/bridges_screen.dart';
+import '../bridges/network_connection.dart';
 import '../calendar/calendar_screen.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
@@ -24,6 +25,7 @@ import '../contact/block_flow.dart';
 import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
 import '../status/status_bar.dart';
+import 'inbox_menu_badges.dart';
 import 'label_sheet.dart';
 import 'mac_shell.dart';
 import 'new_chat_sheet.dart';
@@ -881,6 +883,15 @@ class _InboxHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final badges = ref.watch(inboxMenuBadgesProvider);
+    final pending = badges.values.any((count) => count > 0);
+    // Once the first sync is in, ask the bridges how their sign-ins are, so
+    // the menu can say which networks need attention.
+    ref.listen(catchingUpProvider, (previous, next) {
+      if (next.value == false && previous?.value != false) {
+        unawaited(ref.read(signedOutNetworksProvider.notifier).checkAll());
+      }
+    });
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         WeftSpace.lg,
@@ -927,6 +938,10 @@ class _InboxHeader extends ConsumerWidget {
               ),
               PopupMenuButton<String>(
                 tooltip: context.l10n.commonMore,
+                icon: InboxMenuIcon(pending: pending),
+                onOpened: () => unawaited(
+                  ref.read(signedOutNetworksProvider.notifier).checkAll(),
+                ),
                 onSelected: (choice) {
                   final navigator = Navigator.of(context);
                   switch (choice) {
@@ -997,35 +1012,55 @@ class _InboxHeader extends ConsumerWidget {
                     // from "you can look at archived chats".
                     child: Semantics(
                       checked: ref.watch(showArchivedProvider),
-                      child: Text(
-                        ref.watch(showArchivedProvider)
+                      child: InboxMenuLabel(
+                        label: ref.watch(showArchivedProvider)
                             ? context.l10n.inboxMenuShowActive
                             : context.l10n.inboxMenuShowArchived,
+                        // Looking at the archive already shows its unread.
+                        count: ref.watch(showArchivedProvider)
+                            ? 0
+                            : badges['archived']!,
                       ),
                     ),
                   ),
                   PopupMenuItem(
                     value: 'todo',
-                    child: Text(context.l10n.todoTitle),
+                    child: InboxMenuLabel(
+                      label: context.l10n.todoTitle,
+                      count: badges['todo']!,
+                    ),
                   ),
                   // Phones only: desktop and the web have no device calendar
                   // to show (docs/architecture/calendar.md).
                   if (nativeCalendarPlatform)
                     PopupMenuItem(
                       value: 'calendar',
-                      child: Text(context.l10n.calendarTitle),
+                      child: InboxMenuLabel(
+                        label: context.l10n.calendarTitle,
+                        count: badges['calendar']!,
+                      ),
                     ),
                   PopupMenuItem(
                     value: 'merge',
-                    child: Text(context.l10n.commonMergedChats),
+                    child: InboxMenuLabel(
+                      label: context.l10n.commonMergedChats,
+                      count: badges['merge']!,
+                    ),
                   ),
                   PopupMenuItem(
                     value: 'bridges',
-                    child: Text(context.l10n.commonBridges),
+                    child: InboxMenuLabel(
+                      label: context.l10n.commonBridges,
+                      count: badges['bridges']!,
+                      urgent: true,
+                    ),
                   ),
                   PopupMenuItem(
                     value: 'settings',
-                    child: Text(context.l10n.commonSettings),
+                    child: InboxMenuLabel(
+                      label: context.l10n.commonSettings,
+                      count: badges['settings']!,
+                    ),
                   ),
                 ],
               ),

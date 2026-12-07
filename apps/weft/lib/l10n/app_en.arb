@@ -816,6 +816,25 @@
   "@inboxMenuShowActive": {
     "description": "Overflow menu entry shown in place of 'Show archived' while the archive is on screen: switches back to the normal inbox. Keep under ~22 chars."
   },
+  "inboxMenuItemPending": "{item}, {count} pending",
+  "@inboxMenuItemPending": {
+    "description": "Screen-reader-only label for an inbox overflow menu entry carrying a count badge: open to-dos, unread archived chats, merge suggestions, today's remaining events, networks needing attention. Not visible: the entry shows its name and a number.",
+    "placeholders": {
+      "item": {
+        "type": "String",
+        "example": "To-do list"
+      },
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "inboxMenuMorePending": "New items",
+  "@inboxMenuMorePending": {
+    "description": "Screen-reader-only hint on the inbox overflow (⋮) button while it carries a dot because an entry behind it has something waiting; read after the button's \"More\" tooltip. Keep short.",
+    "maxLength": 25
+  },
   "inboxFilterUnread": "Unread",
   "@inboxFilterUnread": {
     "description": "Filter chip above the inbox, and the matching Mac sidebar row: only conversations with unread messages. Very tight — keep under ~12 chars.",
@@ -8887,6 +8906,38 @@
         "type": "String",
         "description": "What went wrong, already worded.",
         "example": "The message could not be sent."
+      }
+    }
+  },
+  "shareFileTooLarge": "{filename} is {size}, which is too large to share — the limit is {limit}.",
+  "@shareFileTooLarge": {
+    "description": "Under the share sheet's header, in error colour, for a shared file over the app's own cap (100 MB) on what it will copy in from another app. The cap is Sennit's, not the server's. Both sizes are already formatted.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name. Never translated.",
+        "example": "holiday.mp4"
+      },
+      "size": {
+        "type": "String",
+        "description": "The file's size, already formatted.",
+        "example": "212 MB"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The cap, already formatted.",
+        "example": "100 MB"
+      }
+    }
+  },
+  "shareFileUnreadable": "{filename} could not be read.",
+  "@shareFileUnreadable": {
+    "description": "Under the share sheet's header, in error colour, for a shared file the other app would not hand over or that went away before it could be read. Deliberately vague; the specifics are in the log.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name. Never translated.",
+        "example": "holiday.mp4"
       }
     }
   },

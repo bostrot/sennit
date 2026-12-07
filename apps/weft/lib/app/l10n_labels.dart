@@ -27,6 +27,7 @@ import 'package:weft_search/weft_search.dart';
 import '../services/ai/auto_reply_service.dart';
 import '../services/ai/auto_reply_writer.dart';
 import '../services/ai/quick_messages.dart';
+import 'intents.dart' show SharedFileProblem;
 import 'localisation.dart';
 
 extension WeftDomainLabels on AppL10n {
@@ -137,6 +138,15 @@ extension WeftFailureLabels on AppL10n {
         ),
         UploadRejectionReason.unsupported => attachmentRejectedUnnamed,
       };
+
+  /// Why a shared file is left out of the share, in the reader's language.
+  String sharedFileProblem(SharedFileProblem problem) => problem.isTooLarge
+      ? shareFileTooLarge(
+          problem.name,
+          fileSize(problem.sizeBytes!),
+          fileSize(problem.limitBytes!),
+        )
+      : shareFileUnreadable(problem.name);
 
   /// A file's size with the reader's decimal mark: "2.4 MB", "2,4 MB".
   ///
