@@ -55,7 +55,11 @@ enum WeftTextRecognitionChannel {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = true
-    request.automaticallyDetectsLanguage = true
+    // iOS 16 and later only. Without it Vision reads with its default
+    // languages, which is what older iOS did before this line existed.
+    if #available(iOS 16.0, *) {
+      request.automaticallyDetectsLanguage = true
+    }
     let orientation =
       (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[
         kCGImagePropertyOrientation] as? UInt32
