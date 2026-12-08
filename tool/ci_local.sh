@@ -11,7 +11,10 @@
 #
 # The steps come out of .github/workflows (tooling/scripts/ci_local.dart).
 # The widget and golden jobs run in CI's Linux container, through Docker, so
-# Docker or OrbStack has to be running.
+# Docker or OrbStack has to be running. Up to three container jobs run at
+# once across all worktrees, each limited to 6 CPUs and 5 GB; set
+# SENNIT_CI_LOCAL_SLOTS, SENNIT_CI_LOCAL_CPUS and SENNIT_CI_LOCAL_MEMORY to
+# change that.
 set -euo pipefail
 
 # Inside a git hook these point at the repository being pushed from, and
