@@ -13,4 +13,11 @@ void main() {
     expect(SyncPolicy.syncsSetting('ai.llm_base_url'), isTrue);
     expect(SyncPolicy.syncsSetting('ai.llm_model'), isTrue);
   });
+
+  test('the last inbox view stays on the device it was left on', () {
+    expect(SyncPolicy.syncsSetting('inbox.last_rail'), isFalse);
+    expect(SyncPolicy.syncsSetting('inbox.last_quick_filter'), isFalse);
+    expect(SyncPolicy.syncsSetting('inbox.last_label'), isFalse);
+    expect(SyncPolicy.syncsSetting('inbox.hidden_from_all'), isTrue);
+  });
 }

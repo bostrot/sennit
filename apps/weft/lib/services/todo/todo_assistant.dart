@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../ai/ai_prompts.dart';
 import '../ai/llm_budget.dart';
 import '../ai/llm_request.dart';
 import '../ai/person_memory.dart' show AiMemory, memoryPromptBlock;
@@ -42,6 +43,32 @@ class TodoChanges {
   bool get isEmpty => add.isEmpty && complete.isEmpty;
 }
 
+/// Why a review of a conversation left the list as it was, when it was not
+/// because nothing changed.
+enum TodoProblem {
+  /// The AI could not be reached, or did not answer in time.
+  unreachable,
+
+  /// It answered with an error: a refused key, a used-up allowance, a request
+  /// it would not take.
+  refused,
+
+  /// It answered, but not with anything the list can be updated from — an
+  /// empty answer, or one cut off before its JSON closed.
+  unreadable,
+}
+
+/// A review that could not be done, and why. [detail] is for the log only.
+class TodoReviewFailed implements Exception {
+  const TodoReviewFailed(this.problem, this.detail);
+
+  final TodoProblem problem;
+  final String detail;
+
+  @override
+  String toString() => 'TodoReviewFailed(${problem.name}: $detail)';
+}
+
 /// [proposeTodoChanges]'s shape, so a test can supply a model that answers
 /// instantly.
 typedef TodoProposer =
@@ -55,6 +82,7 @@ typedef TodoProposer =
       required DateTime today,
       LlmBudget? budget,
       AiMemory? memory,
+      String? promptTemplate,
     });
 
 /// Asks the user's model what the conversation adds to, or ticks off, the
@@ -65,9 +93,18 @@ typedef TodoProposer =
 /// conversation*, numbered — small local models copy a number back far more
 /// reliably than an id. [memory] — what the user noted and Sennit learned about
 /// the chat and its people — goes at the end of the system message, so a
-/// title names "Mia's birthday present" rather than "the present". Null on any
-/// failure: the list is a convenience, and a model that is down must never
-/// surface as an error in the chat.
+/// title names "Mia's birthday present" rather than "the present".
+/// [promptTemplate] is the user's own text for [AiPrompt.todo], when they
+/// edited it.
+///
+/// Null when there is nothing to ask — no endpoint, no conversation. A
+/// request that fails throws [TodoReviewFailed], for the agent to log and the
+/// list to show quietly; it never surfaces in the chat.
+///
+/// A model that leaves no room for thinking in its budget — every hosted one,
+/// Sennit AI among them — is asked not to think (see [noThinkingOptions]): a
+/// reasoning model left to its default spends the whole answer on reasoning
+/// and is cut off before the JSON closes.
 Future<TodoChanges?> proposeTodoChanges({
   required String baseUrl,
   required String model,
@@ -78,6 +115,7 @@ Future<TodoChanges?> proposeTodoChanges({
   required DateTime today,
   LlmBudget? budget,
   AiMemory? memory,
+  String? promptTemplate,
   http.Client? client,
   Duration? timeout,
 }) async {
@@ -103,9 +141,17 @@ Future<TodoChanges?> proposeTodoChanges({
         'messages': [
           {
             'role': 'system',
-            'content':
-                '$todoSystemPrompt'
-                '${memoryPromptBlock(memory, baseUrl: base, budget: limits, feature: AiFeature.todo)}',
+            'content': renderAiPrompt(
+              promptTemplate ?? AiPrompt.todo.defaultTemplate,
+              {
+                'memory': memoryPromptBlock(
+                  memory,
+                  baseUrl: base,
+                  budget: limits,
+                  feature: AiFeature.todo,
+                ),
+              },
+            ),
           },
           // One worked example, for the same reason the reply chips carry
           // one: it pins the format better than any instruction does.
@@ -141,46 +187,44 @@ Future<TodoChanges?> proposeTodoChanges({
       },
       maxTokens: room.maxTokens,
       retryMaxTokens: room.retryMaxTokens,
-      // An object closed after any reasoning is an answer, even an empty one.
-      answered: (content) => content
-          .replaceAll(
-            RegExp(r'<think>[\s\S]*?(</think>|$)', caseSensitive: false),
-            '',
-          )
-          .contains('}'),
+      // Only a whole object is an answer: one cut off inside its list reads
+      // as nothing, and is asked for again with more room.
+      answered: (content) => tryParseTodoChanges(content, open: open) != null,
+      // A budget with room for thinking is a self-hosted model the user
+      // lets think; anything else is asked to answer straight away.
+      optional: budgetThinkingOptions(base, thinking: limits.thinking),
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.todo),
       what: 'to-do',
     );
     if (!answer.ok) {
-      debugPrint('weft: to-do: $url answered ${answer.status}');
-      return null;
+      throw TodoReviewFailed(
+        TodoProblem.refused,
+        '$url answered ${answer.status}',
+      );
     }
     final content = answer.content;
-    if (content == null) return null;
-    return parseTodoChanges(content, open: open);
+    final changes = content == null
+        ? null
+        : tryParseTodoChanges(content, open: open);
+    if (changes == null) {
+      throw TodoReviewFailed(
+        TodoProblem.unreadable,
+        'no JSON object in the answer (finish ${answer.finishReason}, '
+        '${content?.length ?? 0} characters)',
+      );
+    }
+    return changes;
+  } on TodoReviewFailed {
+    rethrow;
   } on Object catch (error) {
-    debugPrint('weft: to-do against $url failed: $error');
-    return null;
+    throw TodoReviewFailed(
+      TodoProblem.unreachable,
+      '$url: ${error.runtimeType}',
+    );
   } finally {
     if (owned) httpClient.close();
   }
 }
-
-@visibleForTesting
-const String todoSystemPrompt =
-    'You keep the user\'s personal to-do list from their chats. Read the '
-    'conversation and decide two things. First: does it give the user '
-    '("You") something they have to do — something they were asked to do and '
-    'did not refuse, something they promised, or something they must not '
-    'forget? Second: does it show that one of the open to-dos is finished? '
-    'Never add a task for the other person, a plan nobody committed to, small '
-    'talk, or anything already on the list. Write each title as a short '
-    'imperative phrase of at most ten words in the language of the '
-    'conversation, naming who it is for when that matters. Give "due" as '
-    'YYYY-MM-DD only when the conversation names a day, otherwise null. '
-    'Output ONLY a JSON object {"add": [{"title": ..., "due": ...}], '
-    '"done": [numbers of finished open to-dos]} — no commentary, no '
-    'markdown. When nothing changes, output {"add": [], "done": []}.';
 
 @visibleForTesting
 String todoUserPrompt({
@@ -212,26 +256,35 @@ String todoUserPrompt({
 /// dropped. A title already open, in any letter case, is not added twice. An
 /// answer that is not JSON at all is [TodoChanges.none] — a list the model
 /// filled with its own reasoning is worse than a list it left alone.
-TodoChanges parseTodoChanges(String content, {List<TodoItem> open = const []}) {
+TodoChanges parseTodoChanges(
+  String content, {
+  List<TodoItem> open = const [],
+}) => tryParseTodoChanges(content, open: open) ?? TodoChanges.none;
+
+/// [parseTodoChanges], but null when [content] holds no whole JSON object —
+/// reasoning that never ended, an answer cut off inside its list — so the
+/// caller can tell "nothing changes" from "no answer".
+TodoChanges? tryParseTodoChanges(
+  String content, {
+  List<TodoItem> open = const [],
+}) {
   var text = content
       .replaceAll(RegExp(r'<think>[\s\S]*?</think>', caseSensitive: false), '')
       .trim();
-  if (RegExp(r'^<think>', caseSensitive: false).hasMatch(text)) {
-    return TodoChanges.none;
-  }
+  if (RegExp(r'^<think>', caseSensitive: false).hasMatch(text)) return null;
   final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```').firstMatch(text);
   if (fence != null) text = fence[1]!.trim();
 
   final start = text.indexOf('{');
   final end = text.lastIndexOf('}');
-  if (start < 0 || end <= start) return TodoChanges.none;
+  if (start < 0 || end <= start) return null;
   final Object? parsed;
   try {
     parsed = jsonDecode(text.substring(start, end + 1));
   } on FormatException {
-    return TodoChanges.none;
+    return null;
   }
-  if (parsed is! Map) return TodoChanges.none;
+  if (parsed is! Map) return null;
 
   final known = {for (final item in open) _normalise(item.title)};
   final add = <TodoProposal>[];

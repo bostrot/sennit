@@ -127,6 +127,38 @@ void main() {
       expect(verdict, isNull);
     });
 
+    test(
+      'a hosted model is asked for low effort, whatever its budget',
+      () async {
+        late Map<String, Object?> sent;
+        final verdict = await checkReplyNeeded(
+          baseUrl: 'https://api.openai.com/v1',
+          model: 'sennit-chat',
+          transcript: transcript,
+          language: 'en',
+          thinking: false,
+          client: MockClient((request) async {
+            sent = jsonDecode(request.body) as Map<String, Object?>;
+            return http.Response(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {
+                      'content': '{"reply": true, "reason": "wants the tent"}',
+                    },
+                    'finish_reason': 'stop',
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        );
+        expect(sent['reasoning_effort'], 'low');
+        expect(verdict?.needsReply, isTrue);
+      },
+    );
+
     test('a timeout is no answer', () async {
       final verdict = await checkReplyNeeded(
         baseUrl: 'http://llm.local/v1',

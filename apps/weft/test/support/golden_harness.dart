@@ -10,6 +10,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart' show Intl;
 import 'package:path/path.dart' as p;
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart' show WeftMessage;
 
 import 'package:weft_matrix/weft_matrix.dart'
     show DetectedBridge, DeviceManager, KeyBackup;
@@ -29,6 +30,7 @@ import 'package:weft/data/matrix_chat_repository.dart'
     show AttachmentBytesLoader;
 import 'package:weft/services/account/account_deletion.dart';
 import 'package:weft/services/agenda/native_calendar.dart';
+import 'package:weft/services/attachments/media_store.dart';
 import 'package:weft/services/backup/backup_service.dart';
 import 'package:weft/services/contacts/save_to_phone.dart';
 import 'package:weft/services/links/link_preview_service.dart';
@@ -343,6 +345,9 @@ Future<void> pumpWeft(
         // clock here would label the inbox "16:40" today and "8/15/2026" next
         // week — a golden that fails on a Tuesday.
         clockProvider.overrideWithValue(() => DemoChatRepository.fixtureNow),
+        // Nothing staged and nothing to fetch: a file bubble is drawn in its
+        // "not downloaded" state rather than racing a download into the image.
+        mediaFileStoreProvider.overrideWithValue(_GoldenMediaStore()),
         catchingUpProvider.overrideWith((ref) => Stream.value(catchingUp)),
         if (fileReader != null)
           attachmentFileReaderProvider.overrideWithValue(fileReader),
@@ -484,4 +489,28 @@ Future<void> primeImage(WidgetTester tester, ImageProvider provider) async {
     stream.addListener(listener);
     await done.future;
   });
+}
+
+/// A staging store with nothing in it, which answers at once.
+class _GoldenMediaStore implements MediaFileStore {
+  @override
+  Future<File> stage(
+    WeftMessage message, {
+    required ChatRepository repository,
+    void Function(int received)? onBytes,
+    Future<bool> Function()? shouldContinue,
+    bool viaRepository = false,
+  }) async => throw const MediaUnavailableException('golden');
+
+  @override
+  Future<File?> staged(WeftMessage message) async => null;
+
+  @override
+  Future<File>? staging(String eventId) => null;
+
+  @override
+  Future<void> purge(String eventId) async {}
+
+  @override
+  void dispose() {}
 }

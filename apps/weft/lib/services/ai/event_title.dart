@@ -383,6 +383,7 @@ Future<EventDetails?> suggestEventDetails({
         ],
       },
       maxTokens: room.maxTokens,
+      optional: budgetThinkingOptions(base, thinking: limits.thinking),
       retryMaxTokens: room.retryMaxTokens,
       answered: (content) => parseEventDetails(content) != null,
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.eventTitle),

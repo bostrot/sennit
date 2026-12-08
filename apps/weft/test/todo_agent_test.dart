@@ -9,6 +9,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/services/ai/ai_prompts.dart' show AiPrompt;
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/person_memory.dart' show AiMemory;
 import 'package:weft/services/todo/todo_agent.dart';
@@ -50,6 +51,7 @@ void main() {
   late bool serviceChat;
   late TodoChanges? answer;
   late Object? failure;
+  late List<TodoProblem?> reviewed;
 
   TodoAgent agent() => TodoAgent(
     incoming: const Stream.empty(),
@@ -61,6 +63,7 @@ void main() {
     openItemsFor: (_) => open,
     apply: (_, changes) => applied.add(changes),
     memory: (_, _) => remembered,
+    onReviewed: reviewed.add,
     settle: Duration.zero,
     proposer:
         ({
@@ -73,6 +76,7 @@ void main() {
           required today,
           budget,
           memory,
+          promptTemplate,
         }) async {
           asked.add(transcript);
           told.add(memory);
@@ -92,6 +96,7 @@ void main() {
     serviceChat = false;
     answer = const TodoChanges(add: [TodoProposal(title: 'Bring the cable')]);
     failure = null;
+    reviewed = [];
   });
 
   test(
@@ -162,6 +167,56 @@ void main() {
     expect(applied, isEmpty);
   });
 
+  test('says why a review failed, and clears it once one works', () async {
+    final a = agent();
+    failure = const TodoReviewFailed(TodoProblem.unreadable, 'cut off');
+    await a.handleMessage(msg('please call me'));
+    failure = const TodoReviewFailed(TodoProblem.unreachable, 'timeout');
+    await a.handleMessage(msg('please call me'));
+    failure = null;
+    answer = TodoChanges.none;
+    await a.handleMessage(msg('please call me'));
+    expect(reviewed, [TodoProblem.unreadable, TodoProblem.unreachable, null]);
+    expect(applied, isEmpty);
+  });
+
+  test('passes the edited prompt along', () async {
+    String? template;
+    final a = TodoAgent(
+      incoming: const Stream.empty(),
+      chatForRoom: (_) => chat,
+      isServiceChat: (_) => false,
+      isBroadcast: (_) => false,
+      enabled: () => true,
+      endpoint: () => const AutoReplyEndpoint(
+        baseUrl: 'http://llm.local',
+        model: 'm',
+        prompts: {AiPrompt.todo: 'Mine. "add" "done" {{memory}}'},
+      ),
+      openItemsFor: (_) => const [],
+      apply: (_, _) {},
+      settle: Duration.zero,
+      proposer:
+          ({
+            required baseUrl,
+            required model,
+            apiKey,
+            required chatTitle,
+            required transcript,
+            required open,
+            required today,
+            budget,
+            memory,
+            promptTemplate,
+          }) async {
+            template = promptTemplate;
+            return TodoChanges.none;
+          },
+    );
+    await a.handleMessage(msg('please call me'));
+    expect(template, startsWith('Mine.'));
+  });
+
   test('a burst is read once after the conversation settles', () async {
     final a = TodoAgent(
       incoming: const Stream.empty(),
@@ -184,6 +239,7 @@ void main() {
             required today,
             budget,
             memory,
+            promptTemplate,
           }) async {
             asked.add(transcript);
             return answer;

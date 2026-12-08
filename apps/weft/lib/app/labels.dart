@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_store/weft_store.dart';
 
 import 'stores.dart';
 
@@ -72,11 +73,35 @@ final chatLabelsProvider =
     NotifierProvider<ChatLabels, Map<String, Set<String>>>(ChatLabels.new);
 
 /// The label the inbox is filtered to, or null for all conversations.
+///
+/// Kept on this device and restored on the next start — unless no chat
+/// carries the label any more, in which case the inbox opens unfiltered.
 class LabelFilter extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() {
+    final saved = storesOrNull(
+      ref,
+    )?.settings.getString(WeftSettings.inboxLastLabel);
+    if (saved == null) return null;
+    return ref.read(chatLabelsProvider.notifier).all.contains(saved)
+        ? saved
+        : null;
+  }
 
-  void select(String? label) => state = state == label ? null : label;
+  void select(String? label) {
+    state = state == label ? null : label;
+    try {
+      final settings = ref.read(storesProvider).settings;
+      final next = state;
+      if (next == null) {
+        settings.remove(WeftSettings.inboxLastLabel);
+      } else {
+        settings.setString(WeftSettings.inboxLastLabel, next);
+      }
+    } on Object {
+      // Stores not bootstrapped (tests pumping the shell directly).
+    }
+  }
 }
 
 final labelFilterProvider = NotifierProvider<LabelFilter, String?>(

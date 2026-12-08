@@ -230,6 +230,27 @@ class MediaFileStore {
     }
   }
 
+  /// The finished file for [message] when one is already on disk, without
+  /// fetching anything.
+  ///
+  /// What lets a file bubble say "downloaded" for a PDF opened last week: the
+  /// staged copy is the download, and a `.part` beside it is not.
+  Future<File?> staged(WeftMessage message) async {
+    final target = File(
+      p.join(
+        (await _directory()).path,
+        _sanitise(message.eventId),
+        attachmentFileName(message),
+      ),
+    );
+    return target.existsSync() && target.lengthSync() > 0 ? target : null;
+  }
+
+  /// The staging of [eventId] still in flight, if any — so a bubble scrolled
+  /// back into view picks up the download it started rather than starting a
+  /// second one, or showing a download button for a file already coming.
+  Future<File>? staging(String eventId) => _inFlight[eventId];
+
   /// Deletes everything staged for [eventId].
   ///
   /// The other half of a retention sweep: dropping the message's row deletes

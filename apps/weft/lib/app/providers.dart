@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:collection/collection.dart' show IterableZip, MapEquality;
+import 'package:collection/collection.dart'
+    show IterableExtension, IterableZip, MapEquality;
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, immutable;
+    show TargetPlatform, defaultTargetPlatform, immutable, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -18,6 +19,7 @@ import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
 import '../services/background/background_work.dart';
 import '../services/sms/sms_platform.dart';
+
 import 'package:weft_store/weft_store.dart';
 
 import '../services/status/status_feed.dart';
@@ -491,22 +493,89 @@ final _availableNetworksMemo = Provider(
 );
 
 /// Networks selected in the left rail. Empty means "show everything".
+///
+/// The selection is kept on this device and comes back on the next start.
+/// The rail's entries are only known once the chats have loaded, so the saved
+/// one waits for them: what is still there is selected, and an entry whose
+/// account was removed meanwhile is dropped without a word — the inbox opens
+/// on everything instead of on an empty list.
 class NetworkFilterNotifier extends Notifier<Set<InboxNetwork>> {
+  /// Saved entry keys not yet matched against the rail; null once settled.
+  Set<String>? _pending;
+
   @override
-  Set<InboxNetwork> build() => const {};
+  Set<InboxNetwork> build() {
+    _pending = _saved();
+    if (_pending == null) return const {};
+    ref.listen<List<InboxNetwork>>(availableNetworksProvider, (_, available) {
+      final restored = _match(available);
+      if (restored != null) state = restored;
+    }, onError: (_, _) {});
+    try {
+      return _match(ref.read(availableNetworksProvider)) ?? const {};
+    } on Object {
+      // No chats to match against yet (no repository in a test); the
+      // listener above settles it when they come.
+      return const {};
+    }
+  }
+
+  /// The saved entries that [available] still offers, or null while the rail
+  /// is empty — the chats have not loaded yet.
+  Set<InboxNetwork>? _match(List<InboxNetwork> available) {
+    final pending = _pending;
+    if (pending == null || available.isEmpty) return null;
+    _pending = null;
+    final matched = {
+      for (final entry in available)
+        if (pending.contains(railEntryKey(entry))) entry,
+    };
+    // Single-select keeps to one entry even if the setting changed since.
+    return matched.length > 1 && !_multiSelect ? {matched.first} : matched;
+  }
+
+  Set<String>? _saved() {
+    final list = storesOrNull(
+      ref,
+    )?.settings.getJson(WeftSettings.inboxLastRail)?['entries'];
+    if (list is! List) return null;
+    final keys = list.whereType<String>().toSet();
+    return keys.isEmpty ? null : keys;
+  }
+
+  set _selection(Set<InboxNetwork> next) {
+    // The user picked something: a saved entry still waiting must not
+    // override it when the chats arrive.
+    _pending = null;
+    state = next;
+    try {
+      final settings = ref.read(storesProvider).settings;
+      if (next.isEmpty) {
+        settings.remove(WeftSettings.inboxLastRail);
+      } else {
+        settings.setJson(WeftSettings.inboxLastRail, {
+          'entries': [for (final entry in next) railEntryKey(entry)]..sort(),
+        });
+      }
+    } on Object {
+      // Stores not bootstrapped (tests pumping the shell directly).
+    }
+  }
 
   void toggle(InboxNetwork network) {
     final multi = _multiSelect;
     if (multi) {
       final next = {...state};
       if (!next.remove(network)) next.add(network);
-      state = next;
+      _selection = next;
       return;
     }
     // Single-select: one network at a time; tapping the active one clears
     // back to All. Radio behaviour, which is what most people expect of a
     // sidebar like this.
-    state = state.length == 1 && state.contains(network) ? const {} : {network};
+    _selection = state.length == 1 && state.contains(network)
+        ? const {}
+        : {network};
   }
 
   bool get _multiSelect {
@@ -521,11 +590,19 @@ class NetworkFilterNotifier extends Notifier<Set<InboxNetwork>> {
     }
   }
 
-  void clear() => state = const {};
+  void clear() => _selection = const {};
 
   /// Shows [network] alone, whatever was picked before — the ⌘1…9 keys, which
   /// go *to* a rail entry rather than toggling it.
-  void only(InboxNetwork network) => state = {network};
+  void only(InboxNetwork network) => _selection = {network};
+}
+
+/// How a rail entry is saved: the network's id, or the bridge's under a
+/// prefix of its own so a bridge can never be read back as a network.
+@visibleForTesting
+String railEntryKey(InboxNetwork entry) {
+  final bridge = entry.bridge;
+  return bridge != null ? 'bridge:${bridge.id}' : entry.network.id;
 }
 
 final networkFilterProvider =
@@ -671,12 +748,31 @@ bool needsReply(Chat chat, {bool reactionsCount = true}) {
   return peers != null && peers <= kReplyReminderMaxGroupPeers;
 }
 
+/// Kept on this device and restored on the next start; a name this version
+/// does not know reads as no filter.
 class InboxQuickFilterNotifier extends Notifier<InboxQuickFilter?> {
   @override
-  InboxQuickFilter? build() => null;
+  InboxQuickFilter? build() {
+    final saved = storesOrNull(
+      ref,
+    )?.settings.getString(WeftSettings.inboxLastQuickFilter);
+    return InboxQuickFilter.values.firstWhereOrNull((f) => f.name == saved);
+  }
 
-  void toggle(InboxQuickFilter filter) =>
-      state = state == filter ? null : filter;
+  void toggle(InboxQuickFilter filter) {
+    state = state == filter ? null : filter;
+    try {
+      final settings = ref.read(storesProvider).settings;
+      final next = state;
+      if (next == null) {
+        settings.remove(WeftSettings.inboxLastQuickFilter);
+      } else {
+        settings.setString(WeftSettings.inboxLastQuickFilter, next.name);
+      }
+    } on Object {
+      // Stores not bootstrapped (tests pumping the shell directly).
+    }
+  }
 }
 
 final inboxQuickFilterProvider =

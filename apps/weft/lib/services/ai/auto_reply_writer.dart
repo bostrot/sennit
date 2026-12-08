@@ -167,6 +167,7 @@ Future<AutoReplyDraft> composeAutoReply({
       body: {'model': model, 'temperature': 0.6, 'messages': prompt.messages},
       plainMessages: prompt.plain,
       maxTokens: room.maxTokens,
+      optional: budgetThinkingOptions(base, thinking: limits.thinking),
       retryMaxTokens: room.retryMaxTokens,
       // Only a closed reply or a decline counts: a message cut off mid-way is
       // never sent, so it is worth the second try.
