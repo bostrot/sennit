@@ -2503,7 +2503,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
         case InviteSaveOutcome.noCalendar:
           _showMessage(l10n.chatInviteNoCalendar);
           return;
-        case InviteSaveOutcome.noAccess || null:
+        case InviteSaveOutcome.noAccess || InviteSaveOutcome.notSaved || null:
+          // No access, or the calendar did not keep it: the system editor
+          // below, where the user sees it saved or not.
           break;
       }
     } on Object catch (error) {

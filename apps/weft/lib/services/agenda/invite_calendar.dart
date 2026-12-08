@@ -19,9 +19,35 @@ enum InviteSaveOutcome {
 
   /// Access, but no calendar that takes writes.
   noCalendar,
+
+  /// The calendar took the write but the event cannot be read back: nothing
+  /// the user could find was saved, and the caller must say so rather than
+  /// "saved".
+  notSaved,
 }
 
-typedef InviteSaveResult = ({InviteSaveOutcome outcome, String? calendarName});
+/// How a save went, and where the event is: [eventId] and [calendar] are
+/// set when it was [InviteSaveOutcome.created] or
+/// [InviteSaveOutcome.updated] — [calendar] only when the device can be
+/// read, which write-only access cannot.
+typedef InviteSaveResult = ({
+  InviteSaveOutcome outcome,
+  String? eventId,
+  DeviceCalendarInfo? calendar,
+});
+
+InviteSaveResult _outcome(InviteSaveOutcome outcome) =>
+    (outcome: outcome, eventId: null, calendar: null);
+
+extension InviteSaveResultSaved on InviteSaveResult {
+  /// Whether the event is in the device calendar now.
+  bool get saved =>
+      outcome == InviteSaveOutcome.created ||
+      outcome == InviteSaveOutcome.updated;
+
+  /// The calendar's name, for "Saved in …".
+  String? get calendarName => calendar?.name;
+}
 
 /// Invitations as real events in the device calendar, kept in step with the
 /// chat.
@@ -133,7 +159,13 @@ class InviteCalendar {
   /// before — into [calendarId], or the chosen calendar when null.
   ///
   /// The same bookkeeping as an invitation, for an event made from a message:
-  /// its uid is the message's, so saving it twice moves one event.
+  /// its uid is the message's, so saving it twice moves one event. An event
+  /// saved before in another calendar than [calendarId] names moves there.
+  ///
+  /// Where the device can be read, the event is read back before the save
+  /// counts: a provider that answers with an id and keeps nothing, or a
+  /// calendar the event cannot be found in, is
+  /// [InviteSaveOutcome.notSaved], never a "saved" the user cannot find.
   Future<InviteSaveResult> saveEvent(
     String uid,
     DeviceEventDraft draft, {
@@ -141,8 +173,19 @@ class InviteCalendar {
     DateTime? around,
   }) async {
     final access = await _calendar.access();
-    if (!access.canWrite) {
-      return (outcome: InviteSaveOutcome.noAccess, calendarName: null);
+    if (!access.canWrite) return _outcome(InviteSaveOutcome.noAccess);
+
+    // Write-only access cannot list calendars or look for the old event;
+    // the system's default calendar is the one there is.
+    List<DeviceCalendarInfo>? calendars;
+    DeviceCalendarInfo? target;
+    if (access.canRead) {
+      calendars = await _calendar.calendars();
+      target =
+          calendars
+              .where((c) => c.id == calendarId && !c.readOnly)
+              .firstOrNull ??
+          targetFor(calendars);
     }
 
     final existing = await _savedEvent(
@@ -151,27 +194,76 @@ class InviteCalendar {
       access: access,
     );
     if (existing != null) {
-      await _calendar.update(existing.id, draft);
-      return (outcome: InviteSaveOutcome.updated, calendarName: null);
+      final movesTo = calendarId != null && existing.calendarId != calendarId
+          ? target
+          : null;
+      if (movesTo == null || movesTo.id == existing.calendarId) {
+        await _calendar.update(existing.id, draft);
+        final home = calendars
+            ?.where((c) => c.id == existing.calendarId)
+            .firstOrNull;
+        return _verified(
+          uid,
+          existing.id,
+          draft,
+          home,
+          InviteSaveOutcome.updated,
+          access,
+        );
+      }
+      // Another calendar was chosen: the old copy goes, so there is one.
+      await _calendar.delete(existing.id);
+      _unlink(uid);
     }
 
-    // Write-only access cannot list calendars or look for the old event;
-    // the system's default calendar is the one there is.
-    DeviceCalendarInfo? target;
-    if (access.canRead) {
-      final calendars = await _calendar.calendars();
-      target =
-          calendars
-              .where((c) => c.id == calendarId && !c.readOnly)
-              .firstOrNull ??
-          targetFor(calendars);
-      if (target == null) {
-        return (outcome: InviteSaveOutcome.noCalendar, calendarName: null);
-      }
+    if (access.canRead && target == null) {
+      return _outcome(InviteSaveOutcome.noCalendar);
     }
     final id = await _calendar.create(target?.id, draft);
+    return _verified(uid, id, draft, target, InviteSaveOutcome.created, access);
+  }
+
+  /// [outcome] once event [id] reads back as [draft] — the same start, in
+  /// the calendar it was written to — else [InviteSaveOutcome.notSaved].
+  /// Without read access the write's own answer is all there is: an id
+  /// means the store took it.
+  Future<InviteSaveResult> _verified(
+    String uid,
+    String id,
+    DeviceEventDraft draft,
+    DeviceCalendarInfo? calendar,
+    InviteSaveOutcome outcome,
+    CalendarAccess access,
+  ) async {
+    if (id.isEmpty) return _outcome(InviteSaveOutcome.notSaved);
+    if (access.canRead) {
+      final DeviceEvent? stored;
+      try {
+        stored = await _calendar.event(id);
+      } on Object catch (error) {
+        debugPrint('weft: saved event $id cannot be read back: $error');
+        _unlink(uid);
+        return _outcome(InviteSaveOutcome.notSaved);
+      }
+      if (stored == null ||
+          !_sameDay(stored.start, draft.start, draft.allDay) ||
+          (calendar != null && stored.calendarId != calendar.id)) {
+        debugPrint('weft: saved event $id is not where it was written');
+        _unlink(uid);
+        return _outcome(InviteSaveOutcome.notSaved);
+      }
+    }
     _link(uid, id);
-    return (outcome: InviteSaveOutcome.created, calendarName: target?.name);
+    return (outcome: outcome, eventId: id, calendar: calendar);
+  }
+
+  /// Whether [stored] is [wanted] as the store keeps it: the same moment, or
+  /// for an all-day event the same date (stores keep those at UTC midnight).
+  static bool _sameDay(DateTime stored, DateTime wanted, bool allDay) {
+    if (!allDay) return stored.isAtSameMomentAs(wanted);
+    bool same(DateTime a) =>
+        a.year == wanted.year && a.month == wanted.month && a.day == wanted.day;
+    return same(stored) || same(stored.toUtc()) || same(stored.toLocal());
   }
 
   /// Brings the event saved for [invite] in line with it: moved, renamed, or

@@ -64,6 +64,34 @@ void main() {
     },
   );
 
+  test('a write the calendar did not keep is not called saved', () async {
+    device.dropWrites = true;
+    final result = await calendar.save(invite());
+    expect(result.outcome, InviteSaveOutcome.notSaved);
+    expect(result.saved, isFalse);
+    expect(result.eventId, isNull);
+    expect(calendar.isSaved('weft-1@weft.bostrot.com'), isFalse);
+  });
+
+  test('a save says which event and calendar it went to', () async {
+    final result = await calendar.save(invite());
+    expect(result.saved, isTrue);
+    expect(result.eventId, device.stored.single.id);
+    expect(result.calendar!.id, 'home');
+    final again = await calendar.save(invite(title: 'Grillen!'));
+    expect(again.outcome, InviteSaveOutcome.updated);
+    expect(again.calendarName, 'Familie', reason: 'an update names it too');
+  });
+
+  test('saving again into another calendar moves the event there', () async {
+    await calendar.save(invite());
+    expect(device.stored.single.calendarId, 'home');
+    final moved = await calendar.save(invite(), calendarId: 'work');
+    expect(moved.outcome, InviteSaveOutcome.created);
+    expect(device.stored.single.calendarId, 'work');
+    expect(moved.eventId, device.stored.single.id);
+  });
+
   test('accepting twice updates instead of duplicating', () async {
     await calendar.save(invite());
     final again = await calendar.save(invite(title: 'Grillen bei Tom!'));

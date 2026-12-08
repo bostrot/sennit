@@ -13,13 +13,15 @@ import 'package:weft_domain/weft_domain.dart';
 /// Phones open the system calendar's event editor prefilled; desktop produces
 /// an `.ics` and hands it to the share sheet, which every calendar app takes.
 /// [uid] keeps an invitation's own identity in that file; without one, the
-/// event gets a uid derived from its title and start.
+/// event gets a uid derived from its title and start. [location] prefills the
+/// editor's place on phones.
 Future<void> addToDeviceCalendar({
   required String title,
   required DateTime start,
   DateTime? end,
   bool allDay = false,
   String? uid,
+  String? location,
 }) async {
   final isMobile =
       !kIsWeb &&
@@ -39,6 +41,7 @@ Future<void> addToDeviceCalendar({
             'startMs': start.millisecondsSinceEpoch,
             'endMs': until.millisecondsSinceEpoch,
             'allDay': allDay,
+            'location': ?location,
           });
       if (opened == true) return;
     } on Object catch (error) {
@@ -47,7 +50,13 @@ Future<void> addToDeviceCalendar({
     // No calendar app at all: fall through to the .ics share sheet.
   } else if (isMobile) {
     final opened = await cal.Add2Calendar.addEvent2Cal(
-      cal.Event(title: title, startDate: start, endDate: until, allDay: allDay),
+      cal.Event(
+        title: title,
+        startDate: start,
+        endDate: until,
+        allDay: allDay,
+        location: location,
+      ),
     );
     if (opened) return;
   }

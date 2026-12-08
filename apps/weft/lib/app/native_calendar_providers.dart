@@ -101,20 +101,32 @@ class NativeCalendarChoice {
   bool reads(String calendarId) => readIds?.contains(calendarId) ?? true;
 
   /// The calendar new events go into, out of [calendars]: the chosen one
-  /// while it exists and takes writes, else the primary writable calendar,
-  /// else the first writable one, else none.
+  /// while it exists and takes writes, else [defaultTargetIn].
   DeviceCalendarInfo? targetIn(List<DeviceCalendarInfo> calendars) {
+    for (final calendar in calendars) {
+      if (calendar.id == targetId && !calendar.readOnly) return calendar;
+    }
+    return defaultTargetIn(calendars);
+  }
+
+  /// Where new events go when the user chose nothing: a synced account's
+  /// primary calendar, else any synced writable one, else a primary one
+  /// kept on the phone only, else the first writable one, else none.
+  ///
+  /// Synced first because Android calls a local account's calendar primary
+  /// too — a phone maker's "My calendar" usually comes first in the list —
+  /// and the calendar app the user looks at may never show it.
+  static DeviceCalendarInfo? defaultTargetIn(
+    List<DeviceCalendarInfo> calendars,
+  ) {
     final writable = [
       for (final calendar in calendars)
         if (!calendar.readOnly) calendar,
     ];
-    for (final calendar in writable) {
-      if (calendar.id == targetId) return calendar;
-    }
-    for (final calendar in writable) {
-      if (calendar.primary) return calendar;
-    }
-    return writable.firstOrNull;
+    return writable.where((c) => c.primary && !c.localOnly).firstOrNull ??
+        writable.where((c) => !c.localOnly).firstOrNull ??
+        writable.where((c) => c.primary).firstOrNull ??
+        writable.firstOrNull;
   }
 
   static void saveReadIds(SettingsStore settings, Set<String>? ids) {

@@ -46,9 +46,28 @@ no CalDAV and installs no sync adapter.
   `NSCalendarsUsageDescription`, in every `InfoPlist.strings`. Android needs
   `READ_CALENDAR` and `WRITE_CALENDAR`.
 - **Which calendars.** `calendar.native_read` (unset: all visible calendars)
-  and `calendar.native_target` (unset: the account's primary calendar, else
-  the first writable one). The `calendar.` keys never sync between devices:
-  a calendar id means nothing on another phone.
+  and `calendar.native_target` (unset: a synced account's primary calendar,
+  else any synced writable one, else a calendar kept on the phone only).
+  Synced first because Android calls a local account's calendar primary too,
+  and a phone maker's "My calendar" usually comes first: calendar apps that
+  show synced accounts leave it out, so an event saved there seemed lost.
+  The add-to-calendar sheet names each calendar with its account ("Eric
+  (Google)", "My calendar (On this phone)"), warns under a local one, and
+  keeps the calendar picked there as `calendar.native_target`. The
+  `calendar.` keys never sync between devices: a calendar id means nothing
+  on another phone.
+- **Saved means saved.** After a write the event is read back by its id;
+  only an event found, on the same start, in the calendar it was written to
+  counts as saved (`InviteSaveOutcome.notSaved` otherwise, and the sheet
+  says so and stays open). Saving again into another calendar moves the
+  event. The "Saved in …" message offers to open the event in the system
+  calendar.
+- **Calendar app instead.** "Open in calendar app" hands the event, with its
+  place, to the calendar app's own editor (`ACTION_INSERT` on Android, the
+  EventKit editor on iOS): the way into a calendar that shares nothing with
+  the phone's store, such as an end-to-end encrypted one. When every
+  writable calendar is kept on the phone only, it is the sheet's main
+  button.
 - **Invitation link.** An event Sennit writes for an invitation carries
   `sennit://invite/<uid>` in its URL field. Every sync provider keeps the URL,
   so the link survives a reinstall and an answer or a reschedule finds the

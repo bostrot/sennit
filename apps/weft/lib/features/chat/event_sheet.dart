@@ -7,9 +7,11 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
+import '../../app/calendar_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart' show chatRepositoryProvider;
+import '../../app/stores.dart';
 import '../../services/agenda/agenda_service.dart';
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_detector.dart';
@@ -191,55 +193,92 @@ class _EventSheetState extends ConsumerState<EventSheet> {
     }
   });
 
+  /// Saves into the device calendar where Sennit may write it, else hands
+  /// the event to the calendar app. "Saved" is said only once the event
+  /// reads back from the calendar it was written to.
   Future<void> _save({required bool direct}) async {
+    if (!direct) return _openInApp();
     final l10n = context.l10n;
-    final title = _title.text.trim().isEmpty
-        ? widget.candidate.title
-        : _title.text.trim();
-    final place = _place.text.trim().isEmpty ? null : _place.text.trim();
     final uid = messageEventUid(widget.message);
     setState(() => _saving = true);
     try {
-      if (direct) {
-        final result = await ref
-            .read(inviteCalendarProvider)
-            ?.saveEvent(
-              uid,
-              DeviceEventDraft(
-                title: title,
-                start: _start,
-                end: _end,
-                allDay: _allDay,
-                location: place,
-                inviteUid: uid,
-              ),
-              calendarId: _calendarId,
-            );
-        if (!mounted) return;
-        switch (result?.outcome) {
-          case InviteSaveOutcome.created || InviteSaveOutcome.updated:
-            final name = result!.calendarName;
-            Navigator.of(context).pop();
-            showWeftMessage(
-              context,
-              name == null
-                  ? l10n.chatInviteSaved
-                  : l10n.chatInviteSavedIn(name),
-            );
-            return;
-          case InviteSaveOutcome.noCalendar:
-            showWeftMessage(context, l10n.chatInviteNoCalendar);
-            return;
-          case InviteSaveOutcome.noAccess || null:
-            break; // Access gone meanwhile: the system editor below.
-        }
+      final calendar = ref.read(inviteCalendarProvider);
+      final result = await calendar?.saveEvent(
+        uid,
+        DeviceEventDraft(
+          title: _titleText,
+          start: _start,
+          end: _end,
+          allDay: _allDay,
+          location: _placeText,
+          inviteUid: uid,
+        ),
+        calendarId: _calendarId,
+      );
+      if (!mounted) return;
+      switch (result?.outcome) {
+        case InviteSaveOutcome.created || InviteSaveOutcome.updated:
+          _rememberCalendar();
+          final name = result!.calendarName;
+          final eventId = result.eventId;
+          final device = ref.read(nativeCalendarProvider);
+          final messenger = ScaffoldMessenger.maybeOf(context);
+          Navigator.of(context).pop();
+          showWeftMessage(
+            context,
+            name == null ? l10n.chatInviteSaved : l10n.chatInviteSavedIn(name),
+            action: eventId == null || messenger == null
+                ? null
+                : SnackBarAction(
+                    label: l10n.commonOpen,
+                    onPressed: () => unawaited(
+                      device.open(eventId).catchError((Object error) {
+                        debugPrint('weft: saved event not shown: $error');
+                      }),
+                    ),
+                  ),
+          );
+          return;
+        case InviteSaveOutcome.noCalendar:
+          showWeftMessage(context, l10n.chatInviteNoCalendar);
+          return;
+        case InviteSaveOutcome.notSaved:
+          // Stays open, so "Open in calendar app" is one tap away.
+          showWeftMessage(context, l10n.eventSheetNotSaved);
+          return;
+        case InviteSaveOutcome.noAccess || null:
+          break; // Access gone meanwhile: the calendar app below.
       }
+    } on Object catch (error) {
+      debugPrint('weft: event not saved to the calendar: $error');
+      if (mounted) showWeftMessage(context, l10n.eventSheetNotSaved);
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    await _openInApp();
+  }
+
+  String get _titleText =>
+      _title.text.trim().isEmpty ? widget.candidate.title : _title.text.trim();
+
+  String? get _placeText =>
+      _place.text.trim().isEmpty ? null : _place.text.trim();
+
+  /// The calendar app's own editor, prefilled: for a calendar Sennit cannot
+  /// write (an end-to-end encrypted one, say), or one the user prefers to
+  /// save in themselves. What happens there is the app's to report.
+  Future<void> _openInApp() async {
+    final l10n = context.l10n;
+    setState(() => _saving = true);
+    try {
       await addToDeviceCalendar(
-        title: title,
+        title: _titleText,
         start: _start,
         end: _end,
         allDay: _allDay,
-        uid: uid,
+        uid: messageEventUid(widget.message),
+        location: _placeText,
       );
       if (mounted) Navigator.of(context).pop();
     } on Object catch (error) {
@@ -250,6 +289,23 @@ class _EventSheetState extends ConsumerState<EventSheet> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  /// Keeps the calendar picked here as where new events go — unless it is
+  /// the group's linked calendar, which is this chat's, not the user's.
+  void _rememberCalendar() {
+    final id = _calendarId;
+    if (id == null || id == _pinned) return;
+    if (id == ref.read(nativeCalendarChoiceProvider).targetId) return;
+    try {
+      NativeCalendarChoice.saveTarget(ref.read(storesProvider).settings, id);
+      ref.read(settingsRevisionProvider.notifier).bump();
+    } on Object catch (error) {
+      debugPrint('weft: calendar choice not kept: $error');
+    }
+  }
+
+  /// The calendar this chat is linked to, if any.
+  String? _pinned;
 
   @override
   Widget build(BuildContext context) {
@@ -265,10 +321,21 @@ class _EventSheetState extends ConsumerState<EventSheet> {
     ];
     // A group linked to a calendar puts its events there; else the chosen
     // calendar.
-    final pinned = ref.read(calendarPinsProvider)[_chatId()];
-    _calendarId ??= writable.any((c) => c.id == pinned)
-        ? pinned
+    _pinned ??= ref.read(calendarPinsProvider)[_chatId()];
+    _calendarId ??= writable.any((c) => c.id == _pinned)
+        ? _pinned
         : ref.read(nativeCalendarChoiceProvider).targetIn(writable)?.id;
+    final chosen = writable.where((c) => c.id == _calendarId).firstOrNull;
+    // Only calendars kept on the phone: whatever app the user reads their
+    // calendar in may show none of them (an end-to-end encrypted one never
+    // shares its calendars with the phone), so its own editor leads.
+    final noSynced = writable.isNotEmpty && writable.every((c) => c.localOnly);
+    final appFirst = !direct || noSynced;
+    final hint = noSynced
+        ? l10n.eventSheetNoSyncedCalendar
+        : (chosen?.localOnly ?? false)
+        ? l10n.eventSheetLocalOnly
+        : null;
 
     final format = _allDay ? DateFormat.yMMMEd() : DateFormat.yMMMEd().add_Hm();
     final status = switch (_suggested) {
@@ -363,42 +430,78 @@ class _EventSheetState extends ConsumerState<EventSheet> {
               ),
               onTap: _pickEnd,
             ),
-            if (writable.length > 1) ...[
+            if (direct && writable.length > 1) ...[
               const SizedBox(height: WeftSpace.sm),
               DropdownButtonFormField<String>(
                 key: const ValueKey('event-calendar'),
                 initialValue: _calendarId,
+                isExpanded: true,
                 decoration: InputDecoration(labelText: l10n.eventSheetCalendar),
                 items: [
                   for (final calendar in writable)
                     DropdownMenuItem(
                       value: calendar.id,
-                      child: Text(calendar.name),
+                      child: Text(
+                        calendarPickerLabel(calendar, l10n),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (id) => setState(() => _calendarId = id),
               ),
             ],
+            if (direct && hint != null) ...[
+              const SizedBox(height: WeftSpace.xs),
+              Text(
+                hint,
+                key: const ValueKey('event-calendar-hint'),
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: WeftSpace.lg),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: WeftSpace.sm,
+              overflowAlignment: OverflowBarAlignment.end,
               children: [
                 TextButton(
                   onPressed: _saving ? null : () => Navigator.of(context).pop(),
                   child: Text(l10n.commonCancel),
                 ),
-                const SizedBox(width: WeftSpace.sm),
+                if (direct)
+                  appFirst
+                      ? TextButton(
+                          key: const ValueKey('event-save'),
+                          onPressed: _saving ? null : () => _save(direct: true),
+                          child: Text(l10n.commonSave),
+                        )
+                      : OutlinedButton(
+                          key: const ValueKey('event-open-app'),
+                          onPressed: _saving ? null : _openInApp,
+                          child: Text(l10n.eventSheetOpenApp),
+                        ),
                 FilledButton.icon(
-                  key: const ValueKey('event-save'),
-                  onPressed: _saving ? null : () => _save(direct: direct),
+                  key: ValueKey(appFirst ? 'event-open-app' : 'event-save'),
+                  onPressed: _saving
+                      ? null
+                      : appFirst
+                      ? _openInApp
+                      : () => _save(direct: true),
                   icon: _saving
                       ? const SizedBox.square(
                           dimension: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.event_available_rounded, size: 18),
+                      : Icon(
+                          appFirst
+                              ? Icons.open_in_new_rounded
+                              : Icons.event_available_rounded,
+                          size: 18,
+                        ),
                   label: Text(
-                    direct ? l10n.commonSave : l10n.eventSheetOpenApp,
+                    appFirst ? l10n.eventSheetOpenApp : l10n.commonSave,
                   ),
                 ),
               ],
