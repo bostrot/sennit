@@ -83,6 +83,7 @@ import '../settings/endpoints_screen.dart';
 import '../settings/integrations_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
+import 'deleted_runs.dart';
 import 'paperless_picker_sheet.dart';
 import 'poll_card.dart';
 import 'quick_message_sheet.dart';
@@ -1689,6 +1690,34 @@ class _ChatViewState extends ConsumerState<ChatView> {
   ({List<WeftMessage> visible, ThreadGrouping grouping, GalleryLayout layout})?
   _galleries;
 
+  /// The runs of deleted messages in [visible], each drawn as one line, kept
+  /// for as long as [visible] is the list drawn.
+  DeletedRunLayout _deletedRunsFor(
+    List<WeftMessage> visible,
+    ThreadGrouping grouping,
+  ) {
+    final cached = _deletedRuns;
+    if (cached != null &&
+        identical(cached.visible, visible) &&
+        identical(cached.grouping, grouping)) {
+      return cached.layout;
+    }
+    final rootId = widget.threadRootId;
+    final layout = deletedRunLayout(
+      visible,
+      standsAlone: (m) => rootId == null && grouping.threadFor(m) != null,
+    );
+    _deletedRuns = (visible: visible, grouping: grouping, layout: layout);
+    return layout;
+  }
+
+  ({
+    List<WeftMessage> visible,
+    ThreadGrouping grouping,
+    DeletedRunLayout layout,
+  })?
+  _deletedRuns;
+
   /// The newest point this account has read to, across every leg.
   ///
   /// One timestamp for a merged chat rather than one per room: a thread lives
@@ -2964,6 +2993,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final galleries = _galleriesFor(visible, grouping);
     // A burst of joins and leaves folds into one line, drawn by its newest.
     final memberships = _membershipsFor(visible);
+    // Deleted messages in a row fold into one line the same way, drawn by
+    // the run's newest row.
+    final deletedRuns = _deletedRunsFor(visible, grouping);
     final rowIndex = _rowIndexFor(visible);
 
     // After the frame rather than during it: an announcement is a platform call
@@ -3136,7 +3168,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                               return _historyFooter();
                             }
                             if (galleries.hidden.contains(i) ||
-                                memberships.hidden.contains(i)) {
+                                memberships.hidden.contains(i) ||
+                                deletedRuns.hidden.contains(i)) {
                               // Empty, but keyed: a reply chip that jumps to
                               // one of the album's photos still lands on it.
                               return KeyedSubtree(
@@ -3150,6 +3183,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                               );
                             }
                             final gallery = galleries.runs[i];
+                            final deletedRun = deletedRuns.runs[i];
                             var message = visible[i];
                             // Transcripts arrive after the event was mapped; overlay the
                             // session cache so a finished transcription shows in place.
@@ -3173,6 +3207,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                             final olderIndex =
                                 (gallery?.oldestIndex ??
                                     memberships.runs[i]?.oldestIndex ??
+                                    deletedRun?.oldestIndex ??
                                     i) +
                                 1;
                             final older = olderIndex < visible.length
@@ -3214,6 +3249,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                       )
                                     else if (message.isNetworkNotice)
                                       _NetworkNotice(body: message.body)
+                                    // Several deleted messages in a row: one
+                                    // line saying how many, not a row each.
+                                    else if (deletedRun != null)
+                                      _DeletedRunLine(count: deletedRun.count)
                                     // Someone blocked, in a group the user is
                                     // still in: what they said before the
                                     // block, folded until asked for.
@@ -3467,8 +3506,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                           // line from whoever spoke first, which is
                                           // the one thing a group chat must never get
                                           // wrong.
+                                          // Not after a folded line either:
+                                          // the bubble below it starts afresh.
                                           groupedWithPrevious:
                                               older != null &&
+                                              !deletedRuns.runs.containsKey(
+                                                olderIndex,
+                                              ) &&
                                               older.senderId ==
                                                   message.senderId &&
                                               older.isOwn == message.isOwn &&
@@ -5680,6 +5724,35 @@ class _NetworkNotice extends StatelessWidget {
           body,
           textAlign: TextAlign.center,
           style: context.text.labelSmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Several deleted or expired messages in a row, as one small centred line:
+/// "4 messages deleted". Quiet, like the network's own lines — there is
+/// nothing left in them to read, reply to or react to.
+class _DeletedRunLine extends StatelessWidget {
+  const _DeletedRunLine({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: WeftSpace.xl,
+        vertical: WeftSpace.sm,
+      ),
+      child: Center(
+        child: Text(
+          context.l10n.chatMessagesDeleted(count),
+          textAlign: TextAlign.center,
+          style: context.text.labelSmall?.copyWith(
+            fontStyle: FontStyle.italic,
             color: context.colors.onSurfaceVariant,
           ),
         ),

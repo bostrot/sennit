@@ -536,6 +536,7 @@
   "chatQuickReact": "تفاعل",
   "chatShowActionsHint": "عرض الإجراءات",
   "chatMessageDeleted": "حُذفت الرسالة",
+  "chatMessagesDeleted": "{count, plural, =1{حُذفت رسالة واحدة} =2{حُذفت رسالتان} few{حُذفت {count} رسائل} other{حُذفت {count} رسالة}}",
   "chatMessageUndecryptable": "رسالة مشفّرة",
   "chatMessageUndecryptableHint": "لا يملك هذا الجهاز مفتاحها بعد. تحقّق من الجهاز أو استعد نسخة المفاتيح الاحتياطية لقراءتها.",
   "messageActionHideForMe": "إخفاء لديّ",
