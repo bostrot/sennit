@@ -28,9 +28,12 @@ import '../../app/providers.dart';
 import '../../app/text_size.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import '../../services/attachments/local_media_storage.dart';
+import '../../services/attachments/media_exporter.dart';
+import '../../services/attachments/media_store.dart';
 import '../../services/attachments/video_preview.dart';
 import '../../services/attachments/video_surface.dart';
 import '../../services/audio/voice_player.dart';
+import '../../services/models/model_transport.dart';
 import 'rich_text_view.dart';
 
 /// The hero tag joining a bubble's thumbnail to its full-screen self.
@@ -226,9 +229,8 @@ class _ContactAttachment extends StatelessWidget {
     final palette = context.palette;
     final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
     // "Anna Maven.vcf" → "Anna Maven".
-    final name = attachmentFilename(
-      message,
-    ).replaceFirst(RegExp(r'\.(vcf|vcard)$', caseSensitive: false), '');
+    final name = attachmentFilename(message)
+        .replaceFirst(RegExp(r'\.(vcf|vcard)$', caseSensitive: false), '');
 
     return WeftFocusable(
       button: onOpen != null,
@@ -899,8 +901,232 @@ class _AudioAttachment extends ConsumerWidget {
   }
 }
 
-/// Anything with no better rendering: a PDF, an archive, a spreadsheet.
-class _FileAttachment extends StatelessWidget {
+/// Largest file a bubble downloads by itself when automatic media download
+/// is on.
+///
+/// The same setting that fetches photos fetches documents, but a document has
+/// no preview to justify an unknown cost: a size the sender never announced,
+/// or anything bigger than this, waits for a tap whatever the setting says.
+const int kAutoDownloadFileMaxBytes = 8 * 1024 * 1024;
+
+/// The coarse families a file bubble tells apart, each with its own glyph.
+enum FileFamily {
+  pdf(Icons.picture_as_pdf_rounded),
+  document(Icons.description_rounded),
+  spreadsheet(Icons.table_chart_rounded),
+  presentation(Icons.slideshow_rounded),
+  archive(Icons.folder_zip_rounded),
+  audio(Icons.audio_file_rounded),
+  code(Icons.code_rounded),
+  application(Icons.terminal_rounded),
+  generic(Icons.insert_drive_file_rounded);
+
+  const FileFamily(this.icon);
+
+  final IconData icon;
+
+  /// The family in words, or null for [generic]: saying "File" twice — once
+  /// as the kind and once as the name — is noise, so the sentence joiner
+  /// drops it.
+  String? label(AppL10n l10n) => switch (this) {
+    pdf => l10n.attachmentKindPdf,
+    document => l10n.attachmentKindDocument,
+    spreadsheet => l10n.attachmentKindSpreadsheet,
+    presentation => l10n.attachmentKindPresentation,
+    archive => l10n.attachmentKindArchive,
+    audio => l10n.attachmentKindAudio,
+    code => l10n.attachmentKindCode,
+    application => l10n.attachmentKindApplication,
+    generic => null,
+  };
+}
+
+/// Which [FileFamily] a file belongs to: by extension first, then by the
+/// sender's mime type for a name that has none or one nobody recognises.
+///
+/// Deliberately coarse — a handful of families the user recognises at a glance
+/// beats a long table nobody reads.
+FileFamily fileFamilyOf(String filename, {String? mimeType}) {
+  final dot = filename.lastIndexOf('.');
+  final extension = dot <= 0 ? '' : filename.substring(dot + 1).toLowerCase();
+  final byName = switch (extension) {
+    'pdf' => FileFamily.pdf,
+    'doc' ||
+    'docx' ||
+    'odt' ||
+    'rtf' ||
+    'txt' ||
+    'md' ||
+    'pages' ||
+    'epub' => FileFamily.document,
+    'xls' || 'xlsx' || 'ods' || 'csv' || 'numbers' => FileFamily.spreadsheet,
+    'ppt' || 'pptx' || 'odp' || 'key' => FileFamily.presentation,
+    'zip' ||
+    'gz' ||
+    'tgz' ||
+    'tar' ||
+    '7z' ||
+    'rar' ||
+    'xz' ||
+    'bz2' => FileFamily.archive,
+    'mp3' ||
+    'm4a' ||
+    'aac' ||
+    'ogg' ||
+    'oga' ||
+    'opus' ||
+    'wav' ||
+    'flac' ||
+    'aiff' ||
+    'wma' => FileFamily.audio,
+    'dart' ||
+    'py' ||
+    'js' ||
+    'ts' ||
+    'json' ||
+    'html' ||
+    'css' ||
+    'xml' ||
+    'yaml' ||
+    'yml' ||
+    'toml' ||
+    'sh' ||
+    'c' ||
+    'h' ||
+    'cpp' ||
+    'cs' ||
+    'java' ||
+    'kt' ||
+    'swift' ||
+    'go' ||
+    'rs' ||
+    'rb' ||
+    'php' ||
+    'sql' => FileFamily.code,
+    'apk' ||
+    'exe' ||
+    'dmg' ||
+    'deb' ||
+    'msi' ||
+    'pkg' => FileFamily.application,
+    _ => null,
+  };
+  if (byName != null) return byName;
+  final mime = mimeType?.toLowerCase() ?? '';
+  if (mime == 'application/pdf') return FileFamily.pdf;
+  if (mime.startsWith('audio/')) return FileFamily.audio;
+  if (mime.contains('zip') || mime.contains('compressed')) {
+    return FileFamily.archive;
+  }
+  if (mime.contains('spreadsheet') || mime == 'text/csv') {
+    return FileFamily.spreadsheet;
+  }
+  if (mime.contains('presentation')) return FileFamily.presentation;
+  if (mime.contains('wordprocessing') || mime.startsWith('text/')) {
+    return FileFamily.document;
+  }
+  return FileFamily.generic;
+}
+
+/// [text] shortened in the middle so it fits [maxWidth] on one line.
+///
+/// A file name's two ends are the parts that say what it is — "Invoice_2026…"
+/// and "….pdf" — and an end ellipsis cuts off exactly the one that tells a
+/// PDF from a spreadsheet. The extension is kept whole when there is room for
+/// it; what is left of the width is shared between the start and the end of
+/// the stem.
+String middleEllipsis(
+  String text, {
+  required double maxWidth,
+  TextStyle? style,
+  TextScaler textScaler = TextScaler.noScaling,
+  TextDirection textDirection = TextDirection.ltr,
+}) {
+  final painter = TextPainter(
+    textDirection: textDirection,
+    textScaler: textScaler,
+    maxLines: 1,
+  );
+  bool fits(String candidate) {
+    painter.text = TextSpan(text: candidate, style: style);
+    painter.layout();
+    return painter.width <= maxWidth;
+  }
+
+  try {
+    if (!maxWidth.isFinite || fits(text)) return text;
+    final chars = text.characters.toList();
+    final dot = text.lastIndexOf('.');
+    // An extension is the last few characters after a dot; anything longer
+    // is just a dotted name, and splitting it evenly reads better.
+    final extensionLength = dot > 0 && text.length - dot <= 6
+        ? text.substring(dot).characters.length
+        : 0;
+    final tail = chars.sublist(chars.length - extensionLength).join();
+    final stem = chars.sublist(0, chars.length - extensionLength);
+
+    String shortened(int keep) {
+      final head = (keep + 1) ~/ 2;
+      final end = keep - head;
+      return '${stem.take(head).join()}…'
+          '${stem.sublist(stem.length - end).join()}$tail';
+    }
+
+    var low = 0;
+    var high = stem.length - 1;
+    while (low < high) {
+      final mid = (low + high + 1) ~/ 2;
+      if (fits(shortened(mid))) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return shortened(low);
+  } finally {
+    painter.dispose();
+  }
+}
+
+/// One line of text that gives way in the middle instead of at the end.
+class MiddleEllipsisText extends StatelessWidget {
+  const MiddleEllipsisText(this.text, {super.key, this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style.merge(this.style);
+    return LayoutBuilder(
+      builder: (context, constraints) => Text(
+        middleEllipsis(
+          text,
+          maxWidth: constraints.maxWidth,
+          style: style,
+          textScaler: MediaQuery.textScalerOf(context),
+          textDirection: Directionality.of(context),
+        ),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.clip,
+        style: style,
+      ),
+    );
+  }
+}
+
+/// Where a file bubble's file is.
+enum _FileStatus { checking, remote, downloading, ready, failed }
+
+/// Anything with no better rendering: a PDF, an archive, a spreadsheet, a song
+/// sent as a file.
+///
+/// It says what it is (a glyph per [FileFamily]), what it is called and how big
+/// it is, and whether it is on this device yet: a download button while it is
+/// not, a ring with a stop button while it is coming, and Save once it is here.
+/// Tapping the bubble does whichever of downloading and opening makes sense.
+class _FileAttachment extends ConsumerStatefulWidget {
   const _FileAttachment({
     required this.message,
     required this.own,
@@ -912,20 +1138,209 @@ class _FileAttachment extends StatelessWidget {
 
   final WeftMessage message;
   final bool own;
+
+  /// Opens the downloaded file — the viewer reads a PDF and holds Save and
+  /// Share. Null where nothing can be opened, such as a preview, which is
+  /// also where the bubble offers no download.
   final VoidCallback? onOpen;
   final Color? accent;
   final void Function(String url, String label)? onTapLink;
   final void Function(RichMention mention)? onTapMention;
 
   @override
+  ConsumerState<_FileAttachment> createState() => _FileAttachmentState();
+}
+
+class _FileAttachmentState extends ConsumerState<_FileAttachment> {
+  _FileStatus _status = _FileStatus.checking;
+  int _received = 0;
+
+  /// The download this bubble is following. A stop replaces it with null, so
+  /// a download finishing after the user gave up on it does not flip the
+  /// bubble back.
+  Object? _attempt;
+
+  /// Set by the stop button and read by the transport between chunks. Not
+  /// tied to the widget: a row scrolled out of view is disposed, and that is
+  /// not the user cancelling.
+  bool _stopped = false;
+
+  bool get _interactive => widget.onOpen != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_interactive) unawaited(_check());
+  }
+
+  Future<void> _check() async {
+    final store = ref.read(mediaFileStoreProvider);
+    final running = store.staging(widget.message.eventId);
+    if (running != null) {
+      unawaited(_follow(running, Object()));
+      return;
+    }
+    File? staged;
+    try {
+      staged = await store.staged(widget.message);
+    } on Object {
+      // No staging directory to look in (a test, a platform without one):
+      // nothing is staged, which is what the bubble assumes anyway.
+    }
+    if (!mounted) return;
+    if (staged != null) {
+      setState(() => _status = _FileStatus.ready);
+      return;
+    }
+    final size = widget.message.mediaSizeBytes;
+    final auto =
+        ref.read(mediaAutoDownloadProvider) &&
+        size != null &&
+        size <= kAutoDownloadFileMaxBytes;
+    setState(() => _status = _FileStatus.remote);
+    if (auto) _downloadWhenSettled();
+  }
+
+  /// The automatic download waits for the list to stop flinging, the way the
+  /// picture bubble's does, so a fling through history does not start a
+  /// download for every document it crosses.
+  void _downloadWhenSettled() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _status != _FileStatus.remote) return;
+      if (Scrollable.recommendDeferredLoadingForContext(context)) {
+        SchedulerBinding.instance.scheduleFrame();
+        _downloadWhenSettled();
+        return;
+      }
+      _download(automatic: true);
+    });
+  }
+
+  void _download({bool automatic = false}) {
+    _stopped = false;
+    final attempt = Object();
+    final staging = ref
+        .read(mediaFileStoreProvider)
+        .stage(
+          widget.message,
+          repository: ref.read(chatRepositoryProvider),
+          // An automatic fetch is small by rule, and must not raise a system
+          // download notification for every document scrolled past.
+          viaRepository: automatic,
+          onBytes: (received) {
+            if (mounted && _attempt == attempt) {
+              setState(() => _received = received);
+            }
+          },
+          shouldContinue: () async => !_stopped,
+        );
+    unawaited(_follow(staging, attempt));
+  }
+
+  Future<void> _follow(Future<File> staging, Object attempt) async {
+    setState(() {
+      _attempt = attempt;
+      _received = 0;
+      _status = _FileStatus.downloading;
+    });
+    try {
+      await staging;
+      if (!mounted || _attempt != attempt) return;
+      setState(() => _status = _FileStatus.ready);
+    } on DownloadCancelled {
+      if (!mounted || _attempt != attempt) return;
+      setState(() => _status = _FileStatus.remote);
+    } on Object catch (error) {
+      debugPrint('weft: file ${widget.message.eventId} failed: $error');
+      if (!mounted || _attempt != attempt) return;
+      setState(() => _status = _FileStatus.failed);
+    }
+  }
+
+  void _stop() {
+    _stopped = true;
+    setState(() {
+      _attempt = null;
+      _status = _FileStatus.remote;
+    });
+  }
+
+  Future<void> _save() async {
+    final l10n = context.l10n;
+    final message = widget.message;
+    try {
+      final file = await ref
+          .read(mediaFileStoreProvider)
+          .stage(message, repository: ref.read(chatRepositoryProvider));
+      final path = await ref
+          .read(mediaExporterProvider)
+          .save(
+            file,
+            suggestedName: attachmentFileName(
+              message,
+              mimeType: stagedMimeType(file),
+            ),
+          );
+      // Null is the user cancelling the dialog, not an outcome to report.
+      if (path != null && mounted) {
+        showWeftMessage(context, l10n.mediaSavedTo(path));
+      }
+    } on Object catch (error) {
+      debugPrint('weft: saving ${message.eventId} failed: $error');
+      if (mounted) showWeftMessage(context, l10n.mediaSaveFailed);
+    }
+  }
+
+  VoidCallback? get _onTap => switch (_status) {
+    _ when !_interactive => null,
+    _FileStatus.remote || _FileStatus.failed => _download,
+    _FileStatus.ready => widget.onOpen,
+    _FileStatus.checking || _FileStatus.downloading => null,
+  };
+
+  double? get _progress {
+    final total = widget.message.mediaSizeBytes;
+    if (total == null || total <= 0 || _received <= 0) return null;
+    return (_received / total).clamp(0.0, 1.0);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final palette = context.palette;
-    final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
-    final bubble = own ? palette.ownBubble : palette.peerBubble;
+    final onBubble = widget.own
+        ? palette.ownBubbleText
+        : palette.peerBubbleText;
+    final bubble = widget.own ? palette.ownBubble : palette.peerBubble;
+    final muted = palette.muted(onBubble, bubble, alpha: 0.7);
+    final message = widget.message;
     final bytes = message.mediaSizeBytes;
-    final size = bytes == null ? null : context.l10n.fileSize(bytes);
+    final size = bytes == null ? null : l10n.fileSize(bytes);
     final name = attachmentFilename(message);
+    final shownName = name.isEmpty ? l10n.messageKindFile : name;
     final caption = attachmentCaption(message);
+    final family = fileFamilyOf(name, mimeType: message.mediaMimeType);
+    final progress = _progress;
+
+    // No size line at all when the sender omitted `info.size` and nothing is
+    // moving: an invented "0 B" reads as a broken file rather than as a
+    // missing field.
+    final detail = switch (_status) {
+      _FileStatus.failed => l10n.fileDownloadFailed,
+      _FileStatus.downloading when progress != null && size != null =>
+        l10n.uploadProgress(l10n.uploadPercent((progress * 100).round()), size),
+      _FileStatus.downloading when _received > 0 => l10n.fileSize(_received),
+      _ => size,
+    };
+    final state = !_interactive
+        ? null
+        : switch (_status) {
+            _FileStatus.remote => l10n.fileStateNotDownloaded,
+            _FileStatus.downloading => l10n.fileStateDownloading,
+            _FileStatus.ready => l10n.fileStateDownloaded,
+            _FileStatus.failed => l10n.fileDownloadFailed,
+            _FileStatus.checking => null,
+          };
 
     // The kind the glyph is picked from is stated in words. A reader was told
     // "report.pdf, 2.3 MB" and never that it was a PDF — which is the one thing
@@ -934,117 +1349,164 @@ class _FileAttachment extends StatelessWidget {
     // The row is the tap target and the caption is not: a link inside a caption
     // has its own recogniser, and a wrapping `InkWell` would swallow the tap
     // before the span ever saw it — opening the file instead of the link.
+    // The action button sits beside the row rather than inside it, so it
+    // keeps a semantics node of its own.
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          button: onOpen != null,
-          excludeSemantics: true,
-          onTap: onOpen,
-          label: semanticsSentence([
-            _kindLabelFor(context.l10n, name),
-            name.isEmpty ? context.l10n.messageKindFile : name,
-            size,
-            caption,
-          ]),
-          child: InkWell(
-            onTap: onOpen,
-            borderRadius: WeftRadius.allSm,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _AttachmentGlyph(
-                  icon: _iconFor(name),
-                  tint: onBubble,
-                  bubble: bubble,
-                ),
-                const SizedBox(width: WeftSpace.sm),
-                Flexible(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Semantics(
+                button: _onTap != null,
+                excludeSemantics: true,
+                onTap: _onTap,
+                label: semanticsSentence([
+                  family.label(l10n),
+                  shownName,
+                  size,
+                  state,
+                  caption,
+                ]),
+                child: InkWell(
+                  onTap: _onTap,
+                  borderRadius: WeftRadius.allSm,
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        name.isEmpty ? context.l10n.messageKindFile : name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.bodyMedium?.copyWith(
-                          color: onBubble,
-                          fontWeight: FontWeight.w600,
+                      _AttachmentGlyph(
+                        icon: family.icon,
+                        tint: onBubble,
+                        bubble: bubble,
+                      ),
+                      const SizedBox(width: WeftSpace.sm),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            MiddleEllipsisText(
+                              shownName,
+                              style: context.text.bodyMedium?.copyWith(
+                                color: onBubble,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (detail != null)
+                              Text(
+                                detail,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.labelSmall?.copyWith(
+                                  color: _status == _FileStatus.failed
+                                      ? WeftContrast.dim(
+                                          context.colors.error,
+                                          bubble,
+                                          minRatio: WeftContrast.bodyText,
+                                        )
+                                      : muted,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      // No size line at all when the sender omitted
-                      // `info.size`: an invented "0 B" reads as a broken file
-                      // rather than as a missing field.
-                      if (size != null)
-                        Text(
-                          size,
-                          style: context.text.labelSmall?.copyWith(
-                            color: palette.muted(onBubble, bubble, alpha: 0.7),
-                          ),
-                        ),
                     ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+            if (_interactive)
+              _FileAction(
+                status: _status,
+                progress: progress,
+                tint: onBubble,
+                filename: shownName,
+                onDownload: _download,
+                onStop: _stop,
+                onSave: () => unawaited(_save()),
+              ),
+          ],
         ),
         AttachmentCaption(
           message: message,
-          own: own,
-          accent: accent,
-          onTapLink: onTapLink,
-          onTapMention: onTapMention,
+          own: widget.own,
+          accent: widget.accent,
+          onTapLink: widget.onTapLink,
+          onTapMention: widget.onTapMention,
         ),
       ],
     );
   }
+}
 
-  /// Extension-driven glyph. Deliberately coarse — a handful of families the
-  /// user recognises at a glance beats a long table nobody reads.
-  static IconData _iconFor(String filename) => switch (_extension(filename)) {
-    'pdf' => Icons.picture_as_pdf_rounded,
-    'zip' || 'gz' || 'tar' || '7z' || 'rar' => Icons.folder_zip_rounded,
-    'doc' ||
-    'docx' ||
-    'odt' ||
-    'rtf' ||
-    'txt' ||
-    'md' => Icons.description_rounded,
-    'xls' || 'xlsx' || 'ods' || 'csv' => Icons.table_chart_rounded,
-    'ppt' || 'pptx' || 'odp' => Icons.slideshow_rounded,
-    'apk' || 'exe' || 'dmg' || 'deb' => Icons.terminal_rounded,
-    _ => Icons.insert_drive_file_rounded,
-  };
+/// The button at a file bubble's end: download, stop, or save, by status.
+class _FileAction extends StatelessWidget {
+  const _FileAction({
+    required this.status,
+    required this.progress,
+    required this.tint,
+    required this.filename,
+    required this.onDownload,
+    required this.onStop,
+    required this.onSave,
+  });
 
-  /// The same families [_iconFor] draws, in words.
-  ///
-  /// One switch would be tidier than two, but they answer different questions
-  /// and only one of them has an honest fallback: an unrecognised extension
-  /// gets a generic glyph, and saying "File" twice — once as the kind and once
-  /// as the name — is noise, so it returns null and the sentence joiner drops
-  /// it.
-  static String? _kindLabelFor(AppL10n l10n, String filename) =>
-      switch (_extension(filename)) {
-        'pdf' => l10n.attachmentKindPdf,
-        'zip' || 'gz' || 'tar' || '7z' || 'rar' => l10n.attachmentKindArchive,
-        'doc' ||
-        'docx' ||
-        'odt' ||
-        'rtf' ||
-        'txt' ||
-        'md' => l10n.attachmentKindDocument,
-        'xls' || 'xlsx' || 'ods' || 'csv' => l10n.attachmentKindSpreadsheet,
-        'ppt' || 'pptx' || 'odp' => l10n.attachmentKindPresentation,
-        'apk' || 'exe' || 'dmg' || 'deb' => l10n.attachmentKindApplication,
-        _ => null,
-      };
+  final _FileStatus status;
+  final double? progress;
+  final Color tint;
+  final String filename;
+  final VoidCallback onDownload;
+  final VoidCallback onStop;
+  final VoidCallback onSave;
 
-  static String _extension(String filename) {
-    final dot = filename.lastIndexOf('.');
-    return dot <= 0 ? '' : filename.substring(dot + 1).toLowerCase();
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    // A fixed box whatever the status, so the bubble does not change width
+    // as the download moves through its states.
+    return SizedBox.square(
+      dimension: 44,
+      child: switch (status) {
+        _FileStatus.checking => null,
+        _FileStatus.remote || _FileStatus.failed => IconButton(
+          tooltip: l10n.fileDownload(filename),
+          onPressed: onDownload,
+          icon: Icon(
+            status == _FileStatus.failed
+                ? Icons.refresh_rounded
+                : Icons.download_rounded,
+            color: tint,
+          ),
+        ),
+        _FileStatus.downloading => Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox.square(
+              dimension: 30,
+              child: CircularProgressIndicator(
+                value: progress,
+                strokeWidth: 2.5,
+                color: tint,
+                backgroundColor: tint.withValues(alpha: 0.18),
+              ),
+            ),
+            IconButton(
+              tooltip: l10n.fileCancelDownload(filename),
+              onPressed: onStop,
+              iconSize: 16,
+              icon: Icon(Icons.close_rounded, color: tint),
+            ),
+          ],
+        ),
+        _FileStatus.ready => IconButton(
+          tooltip: l10n.fileSave(filename),
+          onPressed: onSave,
+          icon: Icon(Icons.save_alt_rounded, color: tint),
+        ),
+      },
+    );
   }
 }
 
