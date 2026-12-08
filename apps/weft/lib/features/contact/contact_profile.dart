@@ -19,6 +19,7 @@ import '../call/chat_call_action.dart';
 import '../chat/saved_messages_screen.dart';
 import '../chat/retention_sheet.dart';
 import '../inbox/label_sheet.dart';
+import '../inbox/mute_sheet.dart';
 import '../merge/merge_screen.dart';
 import 'avatar_viewer.dart';
 import 'block_flow.dart';
@@ -419,9 +420,7 @@ class _QuickActions extends ConsumerWidget {
             label: muted ? l10n.commonUnmute : l10n.commonMute,
             onPressed: () => muted
                 ? unmuteChatEverywhere(ref, chat.id, onServer: chat.muted)
-                : ref
-                      .read(chatRepositoryProvider)
-                      .setMuted(chat.id, muted: true),
+                : chooseAndMute(context, ref, [chat.id]),
           ),
           if (onSearch != null)
             _QuickAction(

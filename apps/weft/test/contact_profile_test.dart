@@ -137,6 +137,10 @@ void main() {
 
     await tester.tap(find.text('Mute'));
     await tester.pumpAndSettle();
+    // The open-ended choice is the push rule; the timed ones are covered in
+    // timed_mute_test.dart.
+    await tester.tap(find.text('Until I turn it back on'));
+    await tester.pumpAndSettle();
 
     expect(chat(tester).muted, isTrue);
     expect(find.text('Unmute'), findsOneWidget);

@@ -755,6 +755,40 @@
     "description": "Tooltip shown in place of 'Mute' when the conversation is already silenced. Keep under ~14 chars.",
     "maxLength": 28
   },
+  "inboxMenuMuteFor": "Mute…",
+  "@inboxMenuMuteFor": {
+    "description": "Item in a conversation's right-click / long-press menu: opens a sheet asking how long to mute it for. The ellipsis says a choice follows. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "muteSheetTitle": "Mute notifications",
+  "@muteSheetTitle": {
+    "description": "Heading of the sheet that asks how long to silence a conversation's notifications. Keep under ~32 chars.",
+    "maxLength": 48
+  },
+  "muteForOneHour": "For 1 hour",
+  "@muteForOneHour": {
+    "description": "Row in the mute sheet: silence the conversation for one hour. Keep under ~24 chars.",
+    "maxLength": 36
+  },
+  "muteForEightHours": "For 8 hours",
+  "@muteForEightHours": {
+    "description": "Row in the mute sheet: silence the conversation for eight hours. Keep under ~24 chars.",
+    "maxLength": 36
+  },
+  "muteForOneWeek": "For 1 week",
+  "@muteForOneWeek": {
+    "description": "Row in the mute sheet: silence the conversation for seven days. Keep under ~24 chars.",
+    "maxLength": 36
+  },
+  "muteUntilUnmuted": "Until I turn it back on",
+  "@muteUntilUnmuted": {
+    "description": "Row in the mute sheet: silence the conversation with no end, until the user unmutes it themselves. Keep under ~32 chars.",
+    "maxLength": 48
+  },
+  "muteSheetFootnote": "A timed mute applies on this device only. “Until I turn it back on” mutes the chat on all your devices.",
+  "@muteSheetFootnote": {
+    "description": "Small print under the mute sheet's choices. The timed choices are kept by Sennit on this device; the open-ended one is the homeserver's push rule and so applies in every app the user is signed in to. Quote the translation of 'Until I turn it back on' exactly as the row above says it."
+  },
   "inboxLabelTooltip": "Label",
   "@inboxLabelTooltip": {
     "description": "Tooltip in the selection toolbar: opens the sheet that puts a label on the selected conversations. A noun. Keep under ~12 chars.",

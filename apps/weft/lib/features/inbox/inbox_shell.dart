@@ -28,6 +28,7 @@ import '../status/status_bar.dart';
 import 'inbox_menu_badges.dart';
 import 'label_sheet.dart';
 import 'mac_shell.dart';
+import 'mute_sheet.dart';
 import 'new_chat_sheet.dart';
 import 'requests_screen.dart';
 import '../search/search_screen.dart';
@@ -88,7 +89,8 @@ Future<void> showChatContextMenu(
       if (muted)
         item('unmute', Icons.notifications_active_outlined, l10n.commonUnmute)
       else
-        item('mute', Icons.notifications_off_outlined, l10n.commonMute),
+        // "Mute…": the ellipsis says a choice of how long follows.
+        item('mute', Icons.notifications_off_outlined, l10n.inboxMenuMuteFor),
       if (chat.archived)
         item('unarchive', Icons.unarchive_outlined, l10n.inboxUnarchive)
       else
@@ -124,7 +126,7 @@ Future<void> showChatContextMenu(
     case 'unread':
       await repository.markUnread(chat.id);
     case 'mute':
-      await repository.setMuted(chat.id, muted: true);
+      await chooseAndMute(context, ref, [chat.id]);
     case 'unmute':
       await unmuteChatEverywhere(ref, chat.id, onServer: chat.muted);
     case 'archive':
@@ -782,19 +784,28 @@ class InboxSelectionBar extends ConsumerWidget {
                                 ? Icons.notifications_active_outlined
                                 : Icons.notifications_off_outlined,
                           ),
-                          onPressed: () => _apply(ref, (id) {
+                          onPressed: () async {
                             if (!allMuted) {
-                              return repository.setMuted(id, muted: true);
+                              // Asks how long first; dismissing the sheet
+                              // keeps the selection as it was.
+                              if (await chooseAndMute(context, ref, selected)) {
+                                ref
+                                    .read(chatSelectionProvider.notifier)
+                                    .clear();
+                              }
+                              return;
                             }
-                            final onServer = chosen.any(
-                              (c) => c.id == id && c.muted,
-                            );
-                            return unmuteChatEverywhere(
-                              ref,
-                              id,
-                              onServer: onServer,
-                            );
-                          }),
+                            await _apply(ref, (id) {
+                              final onServer = chosen.any(
+                                (c) => c.id == id && c.muted,
+                              );
+                              return unmuteChatEverywhere(
+                                ref,
+                                id,
+                                onServer: onServer,
+                              );
+                            });
+                          },
                         );
                       },
                     ),

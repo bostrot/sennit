@@ -7,6 +7,8 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
+import 'package:weft/features/inbox/mute_sheet.dart';
+import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
@@ -113,14 +115,178 @@ void main() {
       expect(chat(tester, LiveChatTile).muted, isFalse);
     });
 
-    testWidgets('a chat muted nowhere still offers Mute', (tester) async {
+    testWidgets('a chat muted nowhere offers Mute…', (tester) async {
       await pumpRow(tester, WeftStores.inMemory());
       expect(mutedGlyph, findsNothing);
 
       await tester.tap(find.text('menu'));
       await tester.pumpAndSettle();
       expect(find.text('Unmute'), findsNothing);
-      expect(find.text('Mute'), findsOneWidget);
+      expect(find.text('Mute…'), findsOneWidget);
+    });
+
+    testWidgets('Mute… for 8 hours mutes on this device until then', (
+      tester,
+    ) async {
+      await pumpRow(tester, WeftStores.inMemory());
+
+      await tester.tap(find.text('menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mute…'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mute notifications'), findsOneWidget);
+      await tester.tap(find.text('For 8 hours'));
+      await tester.pumpAndSettle();
+
+      expect(policyMuted(tester, LiveChatTile), isTrue);
+      expect(
+        chat(tester, LiveChatTile).muted,
+        isFalse,
+        reason: 'a push rule cannot expire, so nothing is written there',
+      );
+      expect(mutedGlyph, findsOneWidget);
+
+      await tester.pump(const Duration(hours: 7, minutes: 59));
+      expect(mutedGlyph, findsOneWidget);
+      await tester.pump(const Duration(minutes: 1));
+      expect(mutedGlyph, findsNothing);
+    });
+
+    testWidgets('Until I turn it back on mutes on the server, with no end', (
+      tester,
+    ) async {
+      await pumpRow(tester, WeftStores.inMemory());
+
+      await tester.tap(find.text('menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mute…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Until I turn it back on'));
+      await tester.pumpAndSettle();
+
+      expect(chat(tester, LiveChatTile).muted, isTrue);
+      expect(policyMuted(tester, LiveChatTile), isFalse);
+      await tester.pump(const Duration(days: 30));
+      expect(mutedGlyph, findsOneWidget);
+    });
+
+    testWidgets('dismissing the sheet mutes nothing', (tester) async {
+      await pumpRow(tester, WeftStores.inMemory());
+
+      await tester.tap(find.text('menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mute…'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mute notifications'), findsNothing);
+      expect(policyMuted(tester, LiveChatTile), isFalse);
+      expect(chat(tester, LiveChatTile).muted, isFalse);
+      expect(mutedGlyph, findsNothing);
+    });
+  });
+
+  group('the mute sheet', () {
+    Future<void> pumpSheet(
+      WidgetTester tester, {
+      Size size = const Size(412, 800),
+      WeftSurface surface = WeftSurface.touch,
+      WeftGoldenVariant variant = weftGoldenBaseline,
+      WeftThemeMode mode = WeftThemeMode.dark,
+    }) async {
+      await pumpWeft(
+        tester,
+        Builder(
+          builder: (context) => Material(
+            child: TextButton(
+              onPressed: () => showMuteSheet(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+        size: size,
+        surface: surface,
+        variant: variant,
+        mode: mode,
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('fits on a phone at twice the text size', (tester) async {
+      await pumpSheet(
+        tester,
+        size: const Size(360, 740),
+        variant: const WeftGoldenVariant(name: 'large', textScale: 2.0),
+        mode: WeftThemeMode.light,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Until I turn it back on'), findsOneWidget);
+      // The last choice is reachable, not cut off below the screen.
+      await tester.ensureVisible(find.text('Until I turn it back on'));
+      expect(find.text('For 1 week'), findsOneWidget);
+    });
+
+    testWidgets('opens as a panel on the Mac', (tester) async {
+      await pumpSheet(
+        tester,
+        size: const Size(1400, 900),
+        surface: WeftSurface.mac,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('For 1 hour'), findsOneWidget);
+      expect(find.bySemanticsLabel('Mute notifications'), findsOneWidget);
+    });
+
+    testWidgets('speaks Arabic, right to left', (tester) async {
+      await pumpSheet(
+        tester,
+        variant: const WeftGoldenVariant(name: 'rtl', locale: Locale('ar')),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('كتم الإشعارات'), findsOneWidget);
+      expect(
+        Directionality.of(tester.element(find.text('لمدة ساعة'))),
+        TextDirection.rtl,
+      );
+    });
+  });
+
+  group('the selection bar', () {
+    Future<void> pumpBar(WidgetTester tester) => pumpWeft(
+      tester,
+      Consumer(
+        builder: (context, ref, _) {
+          final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+          final anna = chats.where((c) => c.id == chatId).firstOrNull;
+          if (anna == null) return const SizedBox();
+          return Material(
+            child: Column(
+              children: [
+                InboxSelectionBar(selected: const {chatId}, visible: [anna]),
+                LiveChatTile(chat: anna, onTap: () {}),
+              ],
+            ),
+          );
+        },
+      ),
+      size: const Size(412, 800),
+      stores: WeftStores.inMemory(),
+    );
+
+    testWidgets('asks how long before muting the selection', (tester) async {
+      await pumpBar(tester);
+
+      await tester.tap(find.byTooltip('Mute'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('For 1 hour'));
+      await tester.pumpAndSettle();
+
+      expect(policyMuted(tester, LiveChatTile), isTrue);
+      expect(chat(tester, LiveChatTile).muted, isFalse);
+      await tester.pump(const Duration(hours: 1));
+      expect(policyMuted(tester, LiveChatTile), isFalse);
     });
   });
 
@@ -142,6 +308,24 @@ void main() {
 
       expect(policyMuted(tester, ContactProfileScreen), isFalse);
       expect(chat(tester, ContactProfileScreen).muted, isFalse);
+      expect(find.text('Mute'), findsOneWidget);
+    });
+
+    testWidgets('Mute asks how long, and For 1 hour lasts an hour', (
+      tester,
+    ) async {
+      await pumpProfile(tester, WeftStores.inMemory());
+
+      await tester.tap(find.text('Mute'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('For 1 hour'));
+      await tester.pumpAndSettle();
+
+      expect(policyMuted(tester, ContactProfileScreen), isTrue);
+      expect(chat(tester, ContactProfileScreen).muted, isFalse);
+      expect(find.text('Unmute'), findsOneWidget);
+
+      await tester.pump(const Duration(hours: 1));
       expect(find.text('Mute'), findsOneWidget);
     });
 
