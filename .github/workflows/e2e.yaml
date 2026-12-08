@@ -180,33 +180,9 @@ jobs:
           # device does not have.
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           disable-animations: true
-          script: |
-            args="--device emulator-5554 --keep"
-            if [ -n "$E2E_TARGET" ]; then
-              args="$args --target $E2E_TARGET"
-            else
-              args="$args --subset android"
-            fi
-
-            # e2e.sh does the rest: generates the Synapse config on a fresh
-            # clone, opens registration, raises rc_login and rc_registration,
-            # waits on the container's healthcheck, seeds @alice and @bob,
-            # clears Weft's data and previously-answered permissions, pushes a
-            # photo into MediaStore, resolves the emulator's 10.0.2.2 address,
-            # and runs `patrol test`. `--keep` leaves the homeserver up for the
-            # log step below.
-            set +e
-            ./tooling/scripts/e2e.sh $args
-            status=$?
-            set -e
-
-            # Collected here and not in a later step because adb only exists
-            # while this action holds the emulator. The screenshot is the
-            # device's screen as the run ended — Patrol takes none of its own,
-            # so this is the closest honest thing to "Patrol's screenshots".
-            adb logcat -d > e2e-logcat.txt 2>&1 || true
-            adb exec-out screencap -p > e2e-screen.png 2>/dev/null || true
-            exit $status
+          # One file, because the action runs a `script:` block line by line;
+          # see the script's header.
+          script: ./tooling/scripts/e2e_android_ci.sh
 
       - name: Homeserver logs on failure
         if: failure()
