@@ -536,6 +536,7 @@
   "chatQuickReact": "प्रतिक्रिया",
   "chatShowActionsHint": "विकल्प दिखाएँ",
   "chatMessageDeleted": "मैसेज हटाया गया",
+  "chatMessagesDeleted": "{count, plural, =1{1 मैसेज हटाया गया} other{{count} मैसेज हटाए गए}}",
   "chatMessageUndecryptable": "एन्क्रिप्टेड मैसेज",
   "chatMessageUndecryptableHint": "इस डिवाइस के पास अभी इसकी की नहीं है। पढ़ने के लिए डिवाइस वेरिफ़ाई करें या की बैकअप रीस्टोर करें।",
   "messageActionHideForMe": "मेरे लिए छिपाएँ",

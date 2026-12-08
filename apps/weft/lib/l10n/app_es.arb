@@ -536,6 +536,7 @@
   "chatQuickReact": "Reaccionar",
   "chatShowActionsHint": "mostrar las acciones",
   "chatMessageDeleted": "Mensaje eliminado",
+  "chatMessagesDeleted": "{count, plural, =1{1 mensaje eliminado} other{{count} mensajes eliminados}}",
   "chatMessageUndecryptable": "Mensaje cifrado",
   "chatMessageUndecryptableHint": "Este dispositivo aún no tiene la clave. Verifícalo o restaura tu copia de claves para leerlo.",
   "messageActionHideForMe": "Ocultar para mí",

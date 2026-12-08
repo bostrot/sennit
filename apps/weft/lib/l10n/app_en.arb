@@ -3199,6 +3199,17 @@
   "@chatMessageDeleted": {
     "description": "Drawn in italics in place of a message that was redacted. Also the inbox preview for one. Keep under ~22 chars."
   },
+  "chatMessagesDeleted": "{count, plural, =1{1 message deleted} other{{count} messages deleted}}",
+  "@chatMessagesDeleted": {
+    "description": "A quiet centred line in place of several deleted or expired messages in a row, folded into one. Same wording as chatMessageDeleted. Keep under ~26 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many deleted messages the line stands for, always two or more.",
+        "example": "4"
+      }
+    }
+  },
   "chatMessageUndecryptable": "Encrypted message",
   "@chatMessageUndecryptable": {
     "description": "Shown in a message bubble, and as the inbox preview, for an end-to-end encrypted message this device has no key for (yet). Keep under ~32 chars.",
