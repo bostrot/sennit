@@ -12,8 +12,6 @@
 /// actually read.
 library;
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
@@ -320,21 +318,20 @@ void _failOnSignInError(PatrolIntegrationTester $, String what) {
 /// stopped at the setup screen and timed out waiting for the inbox.
 Future<void> passVerificationGate(PatrolIntegrationTester $) async {
   if (showing(verificationGate)) await $.tap(verificationGate);
-  await pumpUntil(
-    $,
-    () {
-      if (showing(inbox)) return true;
-      final skip = showing(setupNotNow)
-          ? setupNotNow
-          : showing(tourSkip)
-          ? tourSkip
-          : null;
-      if (skip != null) unawaited($.tester.tap(skip.first));
-      return false;
-    },
-    within: kSyncDeadline,
-    reason: 'the inbox',
-  );
+  // A loop rather than `pumpUntil`, because the taps have to be awaited: a
+  // tap still in flight when the next frame is pumped is an error.
+  final deadline = DateTime.now().add(kSyncDeadline);
+  while (DateTime.now().isBefore(deadline)) {
+    if (showing(inbox)) return;
+    if (showing(setupNotNow)) {
+      await $.tester.tap(setupNotNow.first);
+    } else if (showing(tourSkip)) {
+      await $.tester.tap(tourSkip.first);
+    }
+    await $.pump(const Duration(milliseconds: 200));
+  }
+  if (showing(inbox)) return;
+  fail('Timed out after ${kSyncDeadline.inSeconds}s waiting for the inbox');
 }
 
 /// The setup screen's skip, on every step.
