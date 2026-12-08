@@ -24,6 +24,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'support/attachment_fixtures.dart';
 import 'support/semantics_probe.dart';
+
 import 'package:weft/app/localisation.dart';
 
 /// Records what it was asked to fetch and writes fixture bytes at the target.
@@ -86,6 +87,12 @@ class _FakeStore implements MediaFileStore {
     if (failure != null) throw MediaUnavailableException(failure);
     return file!;
   }
+
+  @override
+  Future<File?> staged(WeftMessage message) async => null;
+
+  @override
+  Future<File>? staging(String eventId) => null;
 
   @override
   Future<void> purge(String eventId) async {}

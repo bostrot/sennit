@@ -2264,6 +2264,69 @@
     "description": "Coarse family name for an installer or executable attachment. Keep under ~16 chars.",
     "maxLength": 32
   },
+  "attachmentKindAudio": "Audio file",
+  "@attachmentKindAudio": {
+    "description": "Coarse family name for an audio file sent as a file (mp3, m4a, wav). Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "attachmentKindCode": "Code",
+  "@attachmentKindCode": {
+    "description": "Coarse family name for a source-code or data file (py, js, json). Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "fileDownload": "Download {filename}",
+  "@fileDownload": {
+    "description": "Tooltip on the download button of a file bubble that has not been downloaded yet. Names the file, because a chat can show several.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name, as shown in the bubble.",
+        "example": "report.pdf"
+      }
+    }
+  },
+  "fileCancelDownload": "Stop downloading {filename}",
+  "@fileCancelDownload": {
+    "description": "Tooltip on the button that stops a file bubble's download in progress. Names the file.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name, as shown in the bubble.",
+        "example": "report.pdf"
+      }
+    }
+  },
+  "fileSave": "Save {filename}",
+  "@fileSave": {
+    "description": "Tooltip on the button of a downloaded file bubble that saves a copy where the user chooses (Downloads, Files). Names the file.",
+    "placeholders": {
+      "filename": {
+        "type": "String",
+        "description": "The file's name, as shown in the bubble.",
+        "example": "report.pdf"
+      }
+    }
+  },
+  "fileDownloadFailed": "Download failed",
+  "@fileDownloadFailed": {
+    "description": "Status line under a file's name when its download failed; tapping the bubble tries again. Keep under ~20 chars.",
+    "maxLength": 40
+  },
+  "fileStateNotDownloaded": "not downloaded",
+  "@fileStateNotDownloaded": {
+    "description": "Screen-reader state of a file bubble whose file is not on this device yet. Lower case, no full stop; read after the file's name and size.",
+    "maxLength": 40
+  },
+  "fileStateDownloading": "downloading",
+  "@fileStateDownloading": {
+    "description": "Screen-reader state of a file bubble whose download is running. Lower case, no full stop.",
+    "maxLength": 40
+  },
+  "fileStateDownloaded": "downloaded",
+  "@fileStateDownloaded": {
+    "description": "Screen-reader state of a file bubble whose file is on this device and opens on tap. Lower case, no full stop.",
+    "maxLength": 40
+  },
   "attachmentDiscardUpload": "Discard {filename}",
   "@attachmentDiscardUpload": {
     "description": "Tooltip on the close button of a failed upload in the timeline. Names the file, because a timeline can hold several uploads at once and three identical buttons have three different consequences.",

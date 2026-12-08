@@ -351,6 +351,12 @@ class _UnavailableStore implements MediaFileStore {
   }) async => throw const MediaUnavailableException('offline');
 
   @override
+  Future<File?> staged(WeftMessage message) async => null;
+
+  @override
+  Future<File>? staging(String eventId) => null;
+
+  @override
   Future<void> purge(String eventId) async {}
 
   @override
