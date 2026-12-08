@@ -74,6 +74,22 @@ const _volumes = {
   'sennit-ci-pub-cache': '/root/.pub-cache',
 };
 
+/// How many container jobs run at once on this machine, across every
+/// worktree, and what each container may use. The Docker VM is shared with
+/// everything else on the Mac, so a run takes a slot beyond the first only
+/// while the VM has another container's worth of memory free.
+final _slots =
+    (int.tryParse(Platform.environment['SENNIT_CI_LOCAL_SLOTS'] ?? '') ?? 3)
+        .clamp(1, 64);
+final _cpus = Platform.environment['SENNIT_CI_LOCAL_CPUS'] ?? '6';
+final _memory = Platform.environment['SENNIT_CI_LOCAL_MEMORY'] ?? '5g';
+
+/// Test processes per `flutter test` in a container: one per CPU it may use.
+final _concurrency = (double.tryParse(_cpus) ?? 6).ceil().clamp(1, 64);
+
+/// The composite action that clones Flutter into the shared volume.
+const _setupFlutter = './.github/actions/setup-flutter';
+
 final _expression = RegExp(r'\$\{\{\s*(.+?)\s*\}\}');
 
 final String _root = Directory.current.path;
@@ -264,10 +280,26 @@ class _Run {
     File('${_state.path}/env').writeAsStringSync('');
     final steps = <(_Step, Map<String, String>?)>[];
     walk((step, env) => steps.add((step, env)));
-    final lock = _image == null ? null : await _lockContainers();
+    final slot = _image == null ? null : await _takeSlot(_image);
+    // Setting up Flutter clones the SDK into the shared volume when it is
+    // not there yet; two runs doing that at once would trip over each other.
+    final setup = steps.indexWhere((s) => s.$1.action == _setupFlutter);
+    final setupEnd = steps.lastIndexWhere((s) => s.$1.action == _setupFlutter);
+    RandomAccessFile? setupLock;
     try {
       if (_image != null) await _start();
-      for (final (step, env) in steps) {
+      for (final (i, (step, env)) in steps.indexed) {
+        if (_image != null && i == setup) {
+          setupLock = await _lock(
+            'setup',
+            FileLock.exclusive,
+            'another tool/ci_local.sh is setting up Flutter; waiting for it.',
+          );
+        }
+        if (i > setupEnd) {
+          setupLock?.closeSync();
+          setupLock = null;
+        }
         if (env == null) {
           stdout.writeln('\n-- ${step.title}: skipped, ${github.missing}');
           continue;
@@ -285,7 +317,10 @@ class _Run {
     } finally {
       if (_container != null) await _stop();
       _state.deleteSync(recursive: true);
-      lock?.closeSync();
+      setupLock?.closeSync();
+      for (final file in slot ?? const <RandomAccessFile>[]) {
+        file.closeSync();
+      }
     }
   }
 
@@ -349,6 +384,15 @@ class _Run {
     if (updateGoldens && run.startsWith('flutter test')) {
       run = '$run --update-goldens';
     }
+    // `flutter test` starts a test process per core it sees, and in a
+    // container that is every core of the Docker VM, not the CPUs the
+    // container may use: twenty of them came near the memory limit.
+    if (_image != null) {
+      run = run.replaceAllMapped(
+        RegExp(r'\bflutter test\b'),
+        (m) => '${m[0]} --concurrency=$_concurrency',
+      );
+    }
     final env = {...base};
     var complete = true;
     for (final MapEntry(:key, :value) in _map(step['env']).entries) {
@@ -363,6 +407,7 @@ class _Run {
         dir: step['working-directory'] as String?,
         // GitHub runs `run` with `bash -e`, and `shell: bash` adds pipefail.
         flags: shell == null ? '-e' : '-eo pipefail',
+        action: action,
       ),
       complete ? env : null,
     );
@@ -466,6 +511,15 @@ class _Run {
       name,
       '--platform',
       platform,
+      // Flutter names a temporary file after the pid of the `flutter` call
+      // that writes it (bin/cache/engine.stamp.tmp.<pid>) in the clone every
+      // container shares. Each container counting pids from 1 made two
+      // runs at once move each other's file away; the VM's pids are unique.
+      '--pid=host',
+      '--cpus',
+      _cpus,
+      '--memory',
+      _memory,
       for (final MapEntry(:key, :value) in _volumes.entries) ...[
         '-v',
         '$key:$value',
@@ -596,12 +650,16 @@ class _Step {
     required this.run,
     required this.dir,
     required this.flags,
+    this.action,
   });
 
   final String title;
   final String run;
   final String? dir;
   final String flags;
+
+  /// The local composite action the step comes from, if any.
+  final String? action;
 }
 
 /// What the `github` context means on this machine.
@@ -683,26 +741,100 @@ Future<void> _docker(List<String> args) async {
   }
 }
 
-/// One container job at a time on this machine, across every worktree.
+/// A slot for one container job, out of [_slots] on this machine, across
+/// every worktree. Closing the returned files releases it; so does the
+/// process ending.
 ///
-/// The containers share the Flutter clone in [_volumes], and every `flutter`
-/// call rewrites `bin/cache/engine.stamp` through a file named after its
-/// pid. Processes in two containers get the same pids, so two runs at once
-/// moved each other's file away and failed in setup-flutter. Closing the
-/// returned file releases the lock; so does the process ending.
-Future<RandomAccessFile> _lockContainers() async {
-  final path = '${Platform.environment['HOME']}/.cache/sennit-ci-local.lock';
-  final file = await (File(
+/// Runs of an older ci_local.dart take `sennit-ci-local.lock` exclusively
+/// and start containers without `--pid=host`, so this one shares that lock
+/// and never runs beside them.
+Future<List<RandomAccessFile>> _takeSlot(String image) async {
+  final legacy = await _lock(
+    null,
+    FileLock.shared,
+    'an older tool/ci_local.sh is running a container job; waiting for it.',
+  );
+  var told = false;
+  while (true) {
+    for (var i = 0; i < _slots; i++) {
+      if (i > 0 && !await _roomForAnother(image)) break;
+      final file = _open('slot$i');
+      try {
+        await file.lock(FileLock.exclusive);
+        if (told || i > 0) {
+          stdout.writeln('ci_local: container slot ${i + 1} of $_slots.');
+        }
+        return [legacy, file];
+      } on FileSystemException {
+        file.closeSync();
+      }
+    }
+    if (!told) {
+      told = true;
+      stdout.writeln(
+        'ci_local: every container slot is taken ($_slots, or fewer while '
+        'Docker is short of memory; SENNIT_CI_LOCAL_SLOTS sets it); waiting.',
+      );
+    }
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+}
+
+/// Whether the Docker VM has memory free for one more container.
+Future<bool> _roomForAnother(String image) async {
+  final result = await Process.run('docker', [
+    'run',
+    '--rm',
+    image,
+    'cat',
+    '/proc/meminfo',
+  ]);
+  final kb = RegExp(
+    r'^MemAvailable:\s+(\d+) kB',
+    multiLine: true,
+  ).firstMatch('${result.stdout}')?[1];
+  // Without an answer, assume there is room: a run that then fails to start
+  // says why, and waiting for ever would not.
+  if (result.exitCode != 0 || kb == null) return true;
+  return int.parse(kb) * 1024 >= _bytes(_memory);
+}
+
+/// `5g`, `512m`, `4096k` or plain bytes, as `docker run --memory` takes them.
+int _bytes(String size) {
+  final match = RegExp(r'^(\d+)([bkmg]?)b?$').firstMatch(size.toLowerCase());
+  if (match == null) {
+    throw FormatException('SENNIT_CI_LOCAL_MEMORY: cannot read "$size"');
+  }
+  final shift = {'': 0, 'b': 0, 'k': 10, 'm': 20, 'g': 30}[match[2]]!;
+  return int.parse(match[1]!) << shift;
+}
+
+RandomAccessFile _open(String? name) {
+  final home = Platform.environment['HOME'];
+  final path = name == null
+      ? '$home/.cache/sennit-ci-local.lock'
+      : '$home/.cache/sennit-ci-local.$name.lock';
+  return (File(
     path,
-  )..createSync(recursive: true)).open(mode: FileMode.append);
+  )..createSync(recursive: true)).openSync(mode: FileMode.append);
+}
+
+/// The lock file [name] in [mode], waiting with [waiting] if it is held.
+Future<RandomAccessFile> _lock(
+  String? name,
+  FileLock mode,
+  String waiting,
+) async {
+  final file = _open(name);
   try {
-    await file.lock(FileLock.exclusive);
+    await file.lock(mode);
   } on FileSystemException {
-    stdout.writeln(
-      'ci_local: another tool/ci_local.sh is running a container job; '
-      'waiting for it to finish.',
+    stdout.writeln('ci_local: $waiting');
+    await file.lock(
+      mode == FileLock.shared
+          ? FileLock.blockingShared
+          : FileLock.blockingExclusive,
     );
-    await file.lock(FileLock.blockingExclusive);
   }
   return file;
 }
