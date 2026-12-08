@@ -42,7 +42,7 @@ Future<MuteLength?> showMuteSheet(BuildContext context) {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const EdgeInsetsDirectional.fromSTEB(
                   WeftSpace.md,
                   WeftSpace.sm,
                   WeftSpace.md,
@@ -80,7 +80,7 @@ Future<MuteLength?> showMuteSheet(BuildContext context) {
               // menu has to answer, since only one of them follows the reader
               // to their other apps.
               Padding(
-                padding: const EdgeInsets.fromLTRB(
+                padding: const EdgeInsetsDirectional.fromSTEB(
                   WeftSpace.md,
                   WeftSpace.xs,
                   WeftSpace.md,
