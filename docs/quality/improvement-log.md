@@ -37,7 +37,7 @@ and what was noticed but not done.
 
 - 2026-12-07 · Localization · A shared file the sheet leaves out ("too large to share — the limit is 100 MB", "could not be read") is named in the app's language, with its sizes in the reader's decimal mark · https://github.com/bostrot/sennit/pull/198
 
-- 2026-12-08 · Feature · Muting a chat from its menu, the selection bar or the profile asks how long — 1 hour, 8 hours, 1 week or until you turn it back on · PR_LINK
+- 2026-12-08 · Feature · Muting a chat from its menu, the selection bar or the profile asks how long — 1 hour, 8 hours, 1 week or until you turn it back on · https://github.com/bostrot/sennit/pull/206
 
 ## Lessons from reviews
 
