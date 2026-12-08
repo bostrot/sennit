@@ -203,7 +203,12 @@ Future<ReplyVerdict?> checkReplyNeeded({
       body: {'model': model, 'temperature': 0, 'messages': prompt.messages},
       plainMessages: prompt.plain,
       maxTokens: _maxTokens,
-      optional: thinking ? noThinkingOptions(base) : const {},
+      // A hosted model is asked too, whatever its budget says: one that
+      // reasons by default — Sennit AI's — would spend the few tokens this
+      // has on it and answer nothing.
+      optional: thinking || isHostedLlm(base)
+          ? noThinkingOptions(base)
+          : const {},
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.replyCheck),
       what: 'reply check',
     );

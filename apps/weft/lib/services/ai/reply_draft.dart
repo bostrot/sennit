@@ -188,6 +188,7 @@ Future<AutoReplyDraft> composeReplyDraft({
       // One ask, so the room a thinking model needs to finish is given at
       // once; a model that needs none stops at its answer.
       maxTokens: room.retryMaxTokens,
+      optional: budgetThinkingOptions(base, thinking: limits.thinking),
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
       cancel: cancel,
       onContent: onPartial == null

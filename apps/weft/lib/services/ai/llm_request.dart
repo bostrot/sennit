@@ -152,6 +152,20 @@ Map<String, Object?> noThinkingOptions(String baseUrl) => isHostedLlm(baseUrl)
         'chat_template_kwargs': {'enable_thinking': false},
       };
 
+/// [noThinkingOptions] for a hosted model whose budget leaves no room for
+/// thinking ([thinking] false — a hosted model's default, Sennit AI's
+/// included), and nothing otherwise.
+///
+/// A hosted reasoning model left to its default spends a budget sized for
+/// the answer alone on its reasoning and is cut off before it writes a word,
+/// or inside the JSON a feature reads. A self-hosted model the user marked
+/// as not thinking is left alone, as it always was; one that thinks has its
+/// room.
+Map<String, Object?> budgetThinkingOptions(
+  String baseUrl, {
+  required bool thinking,
+}) => !thinking && isHostedLlm(baseUrl) ? noThinkingOptions(baseUrl) : const {};
+
 /// A hosted API's limit for a written message.
 const Duration kHostedReplyTimeout = Duration(seconds: 60);
 

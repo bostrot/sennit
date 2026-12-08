@@ -73,9 +73,13 @@ Future<List<String>> suggestSmartReplies({
       // No retry after a cut-off answer: the time is better spent on the
       // next message's chips. The token budget stays a thinking model's in
       // case the server ignores the switch; one that heeds it stops at the
-      // twenty-odd tokens of the answer.
+      // twenty-odd tokens of the answer. A hosted model is asked too, even
+      // with no room for thinking in its budget: one that reasons by default
+      // — Sennit AI's — would spend the 120 tokens on it and write no chip.
       maxTokens: limits.forFeature(AiFeature.smartReplies).maxTokens,
-      optional: limits.thinking ? noThinkingOptions(base) : const {},
+      optional: limits.thinking || limits.hosted
+          ? noThinkingOptions(base)
+          : const {},
       timeout: timeout ?? smartReplyTimeout(base),
       what: 'smart replies',
     );

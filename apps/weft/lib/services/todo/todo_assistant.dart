@@ -192,7 +192,7 @@ Future<TodoChanges?> proposeTodoChanges({
       answered: (content) => tryParseTodoChanges(content, open: open) != null,
       // A budget with room for thinking is a self-hosted model the user
       // lets think; anything else is asked to answer straight away.
-      optional: limits.thinking ? const {} : noThinkingOptions(base),
+      optional: budgetThinkingOptions(base, thinking: limits.thinking),
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.todo),
       what: 'to-do',
     );
