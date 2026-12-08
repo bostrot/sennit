@@ -642,6 +642,18 @@
   "@todoAiNeedsEndpoint": {
     "description": "Subtitle under the disabled AI switch when no AI endpoint is configured yet."
   },
+  "todoAiProblemUnreachable": "The assistant couldn’t reach the AI, so this list may be missing something. It tries again with the next message.",
+  "@todoAiProblemUnreachable": {
+    "description": "Quiet line on the to-do list when the assistant could not reach the AI (network error or timeout)."
+  },
+  "todoAiProblemRefused": "The AI turned the assistant down, so this list may be missing something. Check Settings → AI.",
+  "@todoAiProblemRefused": {
+    "description": "Quiet line on the to-do list when the AI answered the assistant with an error (refused key, used-up allowance)."
+  },
+  "todoAiProblemUnreadable": "The AI’s last answer couldn’t be read, so this list may be missing something. It tries again with the next message.",
+  "@todoAiProblemUnreadable": {
+    "description": "Quiet line on the to-do list when the AI answered but its answer could not be read (empty or cut off)."
+  },
   "todoHaTitle": "Also add to Home Assistant",
   "@todoHaTitle": {
     "description": "Switch title: also add to-dos to a Home Assistant to-do list. 'Home Assistant' is a product name and stays as it is."

@@ -54,7 +54,10 @@ enum AiPrompt {
   ),
 
   /// A person's notes cut down to a few lines.
-  noteSummary('note_summary', format: ['"memory"']);
+  noteSummary('note_summary', format: ['"memory"']),
+
+  /// The to-do assistant: what a conversation adds to the list or ticks off.
+  todo('todo', required: ['memory'], format: ['"add"', '"done"']);
 
   const AiPrompt(
     this.id, {
@@ -347,4 +350,20 @@ const Map<AiPrompt, String> _defaults = {
       'only matter in one chat. At most five short lines, as a Markdown '
       'list, in the language of the notes. Never add anything the notes do '
       'not say. Output ONLY a JSON object with a "memory" string.',
+  AiPrompt.todo:
+      'You keep the user\'s personal to-do list from their chats. Read the '
+      'conversation and decide two things. First: does it give the user '
+      '("You") something they have to do — something they were asked to do '
+      'and did not refuse, something they promised, or something they must '
+      'not forget? Second: does it show that one of the open to-dos is '
+      'finished? Never add a task for the other person, a plan nobody '
+      'committed to, small talk, or anything already on the list. Write each '
+      'title as a short imperative phrase of at most ten words in the '
+      'language of the conversation, naming who it is for when that matters. '
+      'Give "due" as YYYY-MM-DD only when the conversation names a day, '
+      'otherwise null. Output ONLY a JSON object {"add": [{"title": ..., '
+      '"due": ...}], "done": [numbers of finished open to-dos]} — no '
+      'commentary, no markdown. When nothing changes, output {"add": [], '
+      '"done": []}.'
+      '{{memory}}',
 };

@@ -134,18 +134,68 @@ void main() {
       },
     );
 
-    test('a failing endpoint answers null rather than throwing', () async {
+    test('a failing endpoint says so rather than answering nothing', () async {
       final client = MockClient((_) async => http.Response('nope', 500));
-      final changes = await proposeTodoChanges(
+      await expectLater(
+        proposeTodoChanges(
+          baseUrl: 'http://llm.local/v1',
+          model: 'small',
+          chatTitle: 'Grace',
+          transcript: const ['Grace: please call me'],
+          open: const [],
+          today: DateTime(2026, 10, 17),
+          client: client,
+        ),
+        throwsA(
+          isA<TodoReviewFailed>().having(
+            (f) => f.problem,
+            'problem',
+            TodoProblem.refused,
+          ),
+        ),
+      );
+    });
+
+    test('an unreachable endpoint is told apart from a refusal', () async {
+      final client = MockClient((_) async => throw http.ClientException('x'));
+      await expectLater(
+        proposeTodoChanges(
+          baseUrl: 'http://llm.local/v1',
+          model: 'small',
+          chatTitle: 'Grace',
+          transcript: const ['Grace: please call me'],
+          open: const [],
+          today: DateTime(2026, 10, 17),
+          client: client,
+        ),
+        throwsA(
+          isA<TodoReviewFailed>().having(
+            (f) => f.problem,
+            'problem',
+            TodoProblem.unreachable,
+          ),
+        ),
+      );
+    });
+
+    test('runs the edited prompt, with the memory where it says', () async {
+      late Map<String, Object?> sent;
+      final client = MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, Object?>;
+        return _completion('{"add": [], "done": []}');
+      });
+      await proposeTodoChanges(
         baseUrl: 'http://llm.local/v1',
         model: 'small',
         chatTitle: 'Grace',
         transcript: const ['Grace: please call me'],
         open: const [],
         today: DateTime(2026, 10, 17),
+        promptTemplate: 'Only work things. "add" and "done".{{memory}}',
         client: client,
       );
-      expect(changes, isNull);
+      final system = (sent['messages']! as List).cast<Map>().first;
+      expect(system['content'], startsWith('Only work things.'));
     });
 
     test('an empty transcript never reaches the endpoint', () async {
@@ -165,6 +215,122 @@ void main() {
       );
       expect(changes, isNull);
       expect(called, isFalse);
+    });
+  });
+
+  // Sennit AI's gateway answers like any OpenAI-compatible API, but the
+  // model behind it reasons by default: left to its default it spends the
+  // whole short answer thinking and is cut off inside the JSON.
+  group('on Sennit AI', () {
+    const gateway = 'https://api.openai.com/v1';
+
+    Future<TodoChanges?> ask(MockClient client) => proposeTodoChanges(
+      baseUrl: gateway,
+      model: 'sennit-chat',
+      apiKey: 'sk-test',
+      chatTitle: 'Tom',
+      transcript: const [
+        'Tom: Could you bring the HDMI cable on Friday?',
+        "You: Sure, I'll bring it",
+      ],
+      open: open,
+      today: DateTime(2026, 12, 8),
+      client: client,
+    );
+
+    test('asks the model not to think, and reads its answer', () async {
+      late Map<String, Object?> sent;
+      final client = MockClient((request) async {
+        sent = jsonDecode(request.body) as Map<String, Object?>;
+        expect(request.headers['Authorization'], 'Bearer sk-test');
+        return _completion(
+          '{"add": [{"title": "Bring the HDMI cable to Tom", '
+          '"due": "2026-12-11"}], "done": []}',
+          reasoning: 'Tom asks.',
+        );
+      });
+      final changes = await ask(client);
+      expect(sent['reasoning_effort'], 'low');
+      expect(sent.containsKey('chat_template_kwargs'), isFalse);
+      expect(changes!.add.single.title, 'Bring the HDMI cable to Tom');
+      expect(changes.add.single.due, DateTime(2026, 12, 11));
+    });
+
+    test('an answer cut off inside its JSON is asked for again', () async {
+      final tokens = <int>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        tokens.add(body['max_tokens']! as int);
+        // What the gateway's model sent with no effort given: reasoning,
+        // then the answer up to the token limit.
+        return tokens.length == 1
+            ? _completion(
+                '{"add": [{"title": "Bring Tom the HDMI cable", '
+                '"due": "2026-12-11"}],',
+                reasoning: 'Tom asks me to bring…',
+                finish: 'length',
+              )
+            : _completion(
+                '{"add": [{"title": "Bring Tom the HDMI cable", '
+                '"due": "2026-12-11"}], "done": [1]}',
+              );
+      });
+      final changes = await ask(client);
+      expect(tokens, hasLength(2));
+      expect(tokens.last, greaterThan(tokens.first));
+      expect(changes!.add.single.title, 'Bring Tom the HDMI cable');
+      expect(changes.complete, {'a'});
+    });
+
+    test('an answer with only reasoning is a problem, not "nothing"', () async {
+      final client = MockClient(
+        (_) async => _completion(null, reasoning: 'Hmm…', finish: 'length'),
+      );
+      await expectLater(
+        ask(client),
+        throwsA(
+          isA<TodoReviewFailed>().having(
+            (f) => f.problem,
+            'problem',
+            TodoProblem.unreadable,
+          ),
+        ),
+      );
+    });
+
+    test('a used-up allowance is a refusal', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          '{"error": {"message": "budget_exceeded", "code": "429"}}',
+          429,
+        ),
+      );
+      await expectLater(
+        ask(client),
+        throwsA(
+          isA<TodoReviewFailed>().having(
+            (f) => f.problem,
+            'problem',
+            TodoProblem.refused,
+          ),
+        ),
+      );
+    });
+
+    test('"nothing changes" is an answer', () async {
+      final client = MockClient(
+        (_) async => _completion('{"add": [], "done": []}'),
+      );
+      expect((await ask(client))!.isEmpty, isTrue);
+    });
+  });
+
+  group('tryParseTodoChanges', () {
+    test('tells no answer from an empty one', () {
+      expect(tryParseTodoChanges('{"add": [], "done": []}')!.isEmpty, isTrue);
+      expect(tryParseTodoChanges('{"add": [{"title": "x"}],'), isNull);
+      expect(tryParseTodoChanges('<think>still going'), isNull);
+      expect(tryParseTodoChanges(''), isNull);
     });
   });
 
@@ -201,3 +367,26 @@ void main() {
     });
   });
 }
+
+/// A chat completion as an OpenAI-compatible server sends it, with the
+/// reasoning apart from the answer the way a reasoning model's is.
+http.Response _completion(
+  String? content, {
+  String? reasoning,
+  String finish = 'stop',
+}) => http.Response(
+  jsonEncode({
+    'choices': [
+      {
+        'message': {
+          'role': 'assistant',
+          'content': content,
+          'reasoning_content': ?reasoning,
+        },
+        'finish_reason': finish,
+      },
+    ],
+  }),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);

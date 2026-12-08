@@ -7,6 +7,7 @@ import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/localisation.dart';
 import '../../app/todo_providers.dart';
 import '../../services/integrations/home_assistant.dart';
+import '../../services/todo/todo_assistant.dart' show TodoProblem;
 import '../../services/todo/todo_item.dart';
 import '../settings/integrations_screen.dart' show homeAssistantProvider;
 import '../settings/settings_section.dart';
@@ -97,6 +98,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
               ),
             ),
             const SizedBox(height: WeftSpace.sm),
+            const _AssistantProblem(),
             if (open.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(WeftSpace.lg),
@@ -131,6 +133,47 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// One quiet line when the assistant's last try to keep the list failed —
+/// so a list that stays empty says why, without a dialog or a badge.
+class _AssistantProblem extends ConsumerWidget {
+  const _AssistantProblem();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final problem = ref.watch(todoReviewProblemProvider);
+    if (problem == null) return const SizedBox.shrink();
+    if (!ref.watch(todoPreferencesProvider).aiEnabled) {
+      return const SizedBox.shrink();
+    }
+    if (ref.watch(autoReplyEndpointProvider) == null) {
+      return const SizedBox.shrink();
+    }
+    final l10n = context.l10n;
+    final color = context.colors.onSurfaceVariant;
+    return Padding(
+      key: const ValueKey('todo-assistant-problem'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: WeftSpace.lg,
+        vertical: WeftSpace.sm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded, size: 18, color: color),
+          const SizedBox(width: WeftSpace.sm),
+          Expanded(
+            child: Text(switch (problem) {
+              TodoProblem.unreachable => l10n.todoAiProblemUnreachable,
+              TodoProblem.refused => l10n.todoAiProblemRefused,
+              TodoProblem.unreadable => l10n.todoAiProblemUnreadable,
+            }, style: context.text.bodySmall?.copyWith(color: color)),
+          ),
+        ],
       ),
     );
   }

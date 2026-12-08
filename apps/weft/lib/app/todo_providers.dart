@@ -238,6 +238,23 @@ final todoListProvider = NotifierProvider<TodoList, List<TodoItem>>(
   TodoList.new,
 );
 
+/// Why the assistant's last review left the list alone, or null while it
+/// works — what the list shows in a quiet line instead of just staying empty.
+///
+/// For this run only: an AI that was down yesterday says nothing about today,
+/// and the next review that gets an answer clears it.
+class TodoReviewProblem extends Notifier<TodoProblem?> {
+  @override
+  TodoProblem? build() => null;
+
+  // A setter would read as a field; this is an event.
+  // ignore: use_setters_to_change_properties
+  void report(TodoProblem? problem) => state = problem;
+}
+
+final todoReviewProblemProvider =
+    NotifierProvider<TodoReviewProblem, TodoProblem?>(TodoReviewProblem.new);
+
 /// The assistant that keeps the list, or null when this build cannot have
 /// one — demo mode, or before the session is up. Whether it *acts* is
 /// [TodoPreferences.aiEnabled], read per message.
@@ -262,6 +279,8 @@ final todoAgentProvider = Provider<TodoAgent?>((ref) {
     apply: (chat, changes) =>
         ref.read(todoListProvider.notifier).applyChanges(chat, changes),
     memory: (chat, recent) => ref.read(aiMemoryForPromptProvider)(chat, recent),
+    onReviewed: (problem) =>
+        ref.read(todoReviewProblemProvider.notifier).report(problem),
   );
 
   ref.onDispose(() => unawaited(agent.dispose()));

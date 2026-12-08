@@ -13,11 +13,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft/app/auto_reply_providers.dart'
+    show autoReplyEndpointProvider;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
+import 'package:weft/services/ai/auto_reply_service.dart'
+    show AutoReplyEndpoint;
 import 'package:weft/services/integrations/home_assistant.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
@@ -218,7 +222,11 @@ void main() {
   });
 
   group('TodoScreen', () {
-    Future<WeftStores> pump(WidgetTester tester, {HomeAssistantClient? ha}) {
+    Future<WeftStores> pump(
+      WidgetTester tester, {
+      HomeAssistantClient? ha,
+      AutoReplyEndpoint? endpoint,
+    }) {
       final stores = WeftStores.inMemory();
       addTearDown(stores.dispose);
       return tester
@@ -227,6 +235,8 @@ void main() {
               overrides: [
                 storesProvider.overrideWithValue(stores),
                 homeAssistantProvider.overrideWithValue(ha),
+                if (endpoint != null)
+                  autoReplyEndpointProvider.overrideWithValue(endpoint),
               ],
               child: MaterialApp(
                 localizationsDelegates: weftLocalizationsDelegates,
@@ -265,6 +275,35 @@ void main() {
         stores.settings.getJson(TodoSettings.items)?['items'],
       );
       expect(saved.single.done, isTrue);
+    });
+
+    testWidgets('says quietly when the assistant could not keep the list', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        endpoint: const AutoReplyEndpoint(
+          baseUrl: 'https://gateway.example/v1',
+          model: 'sennit-chat',
+        ),
+      );
+      expect(
+        find.byKey(const ValueKey('todo-assistant-problem')),
+        findsNothing,
+      );
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(TodoScreen)),
+      );
+      container
+          .read(todoReviewProblemProvider.notifier)
+          .report(TodoProblem.unreadable);
+      await tester.pumpAndSettle();
+      expect(find.text(en.todoAiProblemUnreadable), findsOneWidget);
+
+      container.read(todoReviewProblemProvider.notifier).report(null);
+      await tester.pumpAndSettle();
+      expect(find.text(en.todoAiProblemUnreadable), findsNothing);
     });
 
     testWidgets('the settings sheet says what is missing before a switch '
