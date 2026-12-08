@@ -6,9 +6,9 @@ import 'package:weft_domain/weft_domain.dart';
 ///
 /// Same room only, because a read marker is per room: in a merged chat the
 /// message before [from] may have come in on another network. The user's own
-/// messages are not counted — nobody has unread what they wrote — but [from]
-/// itself always is, so the badge never reads zero after the user asked for
-/// one.
+/// messages are not counted — nobody has unread what they wrote — and nor is
+/// a line about somebody joining or leaving, but [from] itself always is, so
+/// the badge never reads zero after the user asked for one.
 ({String? before, int count}) unreadFromPlan(
   Iterable<WeftMessage> loaded,
   WeftMessage from,
@@ -19,7 +19,7 @@ import 'package:weft_domain/weft_domain.dart';
     if (m.roomId != from.roomId || m.eventId == from.eventId) continue;
     if (m.timestamp.isBefore(from.timestamp)) {
       if (before == null || m.timestamp.isAfter(before.timestamp)) before = m;
-    } else if (!m.isOwn && !m.redacted) {
+    } else if (!m.isOwn && !m.redacted && !m.isMembershipChange) {
       count++;
     }
   }

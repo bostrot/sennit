@@ -285,6 +285,7 @@ List<StatusEntry> groupStories(
   for (final message in messages) {
     if (message.timestamp.isBefore(cutoff) || message.redacted) continue;
     if (message.isOwn || message.isBridgeNotice) continue;
+    if (message.isMembershipChange) continue;
     if (message.kind == MessageKind.event) continue;
     final key = graph.contactIdForUser(message.senderId) ?? message.senderId;
     byPerson.putIfAbsent(key, () => []).add(message);

@@ -14600,5 +14600,193 @@
   "aiPromptPlaceholderAppLanguage": "The app’s language, for the reason shown to you",
   "@aiPromptPlaceholderAppLanguage": {
     "description": "What the {{app_language}} placeholder is filled with: the app language, used for the reminder reason shown to the user."
+  },
+  "chatMemberJoined": "{name} joined",
+  "@chatMemberJoined": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody joined the group.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberLeft": "{name} left",
+  "@chatMemberLeft": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody left the group.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberAdded": "{actor} added {name}",
+  "@chatMemberAdded": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody added somebody else to the group.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberInvited": "{actor} invited {name}",
+  "@chatMemberInvited": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody invited somebody else to the group.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberDeclined": "{name} declined the invitation",
+  "@chatMemberDeclined": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody turned down an invitation to the group.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberRemoved": "{actor} removed {name}",
+  "@chatMemberRemoved": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody removed somebody else from the group.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberBanned": "{actor} banned {name}",
+  "@chatMemberBanned": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody removed somebody else from the group and barred them from rejoining.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      }
+    }
+  },
+  "chatMemberRenamed": "{name} changed their name to {newName}",
+  "@chatMemberRenamed": {
+    "description": "A quiet centred line in a group conversation, between the messages. Somebody changed the name they go by.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Whose membership changed, as the chat names them. Never translated.",
+        "example": "Ben"
+      },
+      "newName": {
+        "type": "String",
+        "description": "The new name. Never translated.",
+        "example": "Benjamin"
+      }
+    }
+  },
+  "chatMembersAdded": "{actor} added {count, plural, =1{1 person} other{{count} people}}",
+  "@chatMembersAdded": {
+    "description": "A quiet centred line in a group conversation, between the messages. Stands for a run of several membership changes; tapping it lists them. One person added all of them.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "chatMembersInvited": "{actor} invited {count, plural, =1{1 person} other{{count} people}}",
+  "@chatMembersInvited": {
+    "description": "A quiet centred line in a group conversation, between the messages. Stands for a run of several membership changes; tapping it lists them. One person invited all of them.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "chatMembersRemoved": "{actor} removed {count, plural, =1{1 person} other{{count} people}}",
+  "@chatMembersRemoved": {
+    "description": "A quiet centred line in a group conversation, between the messages. Stands for a run of several membership changes; tapping it lists them. One person removed all of them.",
+    "placeholders": {
+      "actor": {
+        "type": "String",
+        "description": "Who made the change, as the chat names them. Never translated.",
+        "example": "Anna"
+      },
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "chatMembersJoined": "{count, plural, =1{1 person joined} other{{count} people joined}}",
+  "@chatMembersJoined": {
+    "description": "A quiet centred line in a group conversation, between the messages. Stands for a run of several membership changes; tapping it lists them. They all joined.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "chatMembersLeft": "{count, plural, =1{1 person left} other{{count} people left}}",
+  "@chatMembersLeft": {
+    "description": "A quiet centred line in a group conversation, between the messages. Stands for a run of several membership changes; tapping it lists them. They all left.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "chatMembersChanged": "{count, plural, =1{1 change to the group} other{{count} changes to the group}}",
+  "@chatMembersChanged": {
+    "description": "A quiet centred line in a group conversation, between the messages. Stands for a run of several membership changes; tapping it lists them. A mix of joins, leaves and the like.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
   }
 }

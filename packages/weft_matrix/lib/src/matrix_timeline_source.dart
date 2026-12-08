@@ -100,13 +100,17 @@ class MatrixTimelineSource extends TimelineSource {
     final mapped = <WeftMessage>[];
     for (final event in events) {
       if (_purgedEventIds.contains(event.eventId)) continue;
-      final message = mapEvent(
-        event,
-        network: network,
-        ownUserId: _ownUserId,
-        timeline: _timeline,
-        resolveSender: _resolveSender,
-      );
+      final message =
+          mapEvent(
+            event,
+            network: network,
+            ownUserId: _ownUserId,
+            timeline: _timeline,
+            resolveSender: _resolveSender,
+          ) ??
+          // Who joined, left, was added or removed: a quiet line in the
+          // conversation. Here and nowhere else — see [mapMembershipChange].
+          mapMembershipChange(event, network: network, ownUserId: _ownUserId);
       if (message != null) mapped.add(message);
     }
 

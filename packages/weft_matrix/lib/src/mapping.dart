@@ -545,6 +545,149 @@ WeftMessage? mapEvent(
   );
 }
 
+/// [event] as a line about who is in the group, or null when it is not one
+/// worth a line.
+///
+/// Only an `m.room.member` event, and only one a reader of the group would
+/// want to see: someone joining, leaving, being added, invited, removed or
+/// banned, or changing their name. Not a line:
+///
+/// - the user's own membership — their join when a portal is made, their
+///   own leave — which they already know about;
+/// - a bridge bot's, which is plumbing;
+/// - an avatar change, and a profile refresh that changed nothing;
+/// - an invitation a bridge bot sends, and a bridged ghost's join after
+///   somebody else's invitation: the network already said "added", and the
+///   join is the bridge acting it out;
+/// - an invitation withdrawn, an unban and a knock.
+///
+/// Deliberately separate from [mapEvent]: the notification path and the
+/// inbox preview map through that, and a membership change must reach
+/// neither. Only the open timeline calls this.
+///
+/// Names come from the event itself — what the person was called when it
+/// happened — and go through [ghostDisplayName], so a bridged ghost reads as
+/// the contact's name rather than its id.
+WeftMessage? mapMembershipChange(
+  sdk.Event event, {
+  required ChatNetwork network,
+  required String? ownUserId,
+}) {
+  if (event.type != sdk.EventTypes.RoomMember || event.redacted) return null;
+  final targetId = event.stateKey;
+  if (targetId == null || targetId.isEmpty || targetId == ownUserId) {
+    return null;
+  }
+  if (bridgeBotNetworkOf(targetId) != null) return null;
+
+  final content = event.content;
+  final prev = event.prevContent ?? const <String, Object?>{};
+  final now = content['membership'];
+  final before = prev['membership'];
+  final actorId = event.senderId;
+  final byOther = actorId != targetId;
+  final byBot = bridgeBotNetworkOf(actorId) != null;
+  // A bridged group has no invitations: someone is put in, and that is all.
+  final bridged = network != ChatNetwork.matrix;
+
+  String? nameIn(Map<String, Object?> source) {
+    final name = source['displayname'];
+    return name is String && name.trim().isNotEmpty ? name : null;
+  }
+
+  String nameOf(String? name) => ghostDisplayName(
+    name == null
+        ? event.room.unsafeGetUserFromMemoryOrFallback(targetId)
+        : sdk.User(targetId, displayName: name, room: event.room),
+    network,
+  );
+
+  final MembershipChangeKind kind;
+  var withActor = false;
+  String? newName;
+  switch (now) {
+    case 'join' when before == 'join':
+      final from = nameIn(prev);
+      final to = nameIn(content);
+      if (from == null || to == null) return null;
+      if (nameOf(from) == nameOf(to)) return null;
+      kind = MembershipChangeKind.renamed;
+      newName = nameOf(to);
+    case 'join':
+      if (before == 'invite') {
+        final invitedBy = event.unsigned?['prev_sender'];
+        if (bridged &&
+            invitedBy is String &&
+            invitedBy != targetId &&
+            bridgeBotNetworkOf(invitedBy) == null) {
+          return null;
+        }
+      }
+      kind = MembershipChangeKind.joined;
+    case 'invite':
+      if (!byOther || byBot || before == 'join') return null;
+      kind = bridged
+          ? MembershipChangeKind.added
+          : MembershipChangeKind.invited;
+      withActor = true;
+    case 'leave' when !byOther:
+      if (before == 'invite') {
+        kind = MembershipChangeKind.declined;
+      } else if (before == 'join') {
+        kind = MembershipChangeKind.left;
+      } else {
+        return null;
+      }
+    case 'leave':
+      if (before != 'join') return null;
+      // A bridge bot taking a ghost out is the network saying they are gone,
+      // with nobody to name as having done it.
+      kind = byBot ? MembershipChangeKind.left : MembershipChangeKind.removed;
+      withActor = !byBot;
+    case 'ban':
+      if (before == 'ban') return null;
+      if (byBot) {
+        if (before != 'join') return null;
+        kind = MembershipChangeKind.left;
+      } else {
+        kind = MembershipChangeKind.banned;
+        withActor = true;
+      }
+    default:
+      return null;
+  }
+
+  final change = MembershipChange(
+    kind: kind,
+    targetId: targetId,
+    targetName: nameOf(
+      kind == MembershipChangeKind.renamed
+          ? nameIn(prev)
+          : nameIn(content) ?? nameIn(prev),
+    ),
+    actorId: withActor ? actorId : null,
+    actorName: withActor
+        ? ghostDisplayName(event.senderFromMemoryOrFallback, network)
+        : null,
+    newName: newName,
+  );
+
+  return WeftMessage(
+    eventId: event.eventId,
+    roomId: event.roomId ?? '',
+    network: network,
+    senderId: actorId,
+    senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+    timestamp: event.originServerTs,
+    kind: MessageKind.text,
+    isOwn: actorId == ownUserId,
+    // The group narrating itself: quiet everywhere the network's own lines
+    // already are — no notification, no badge, nothing for the AI to read.
+    isNetworkNotice: true,
+    membershipChange: change,
+  );
+}
+
 /// The link previews the sender attached, or null when they attached none.
 ///
 /// [bridgeLinkPreviewsKey] is what the mautrix bridges write — WhatsApp,
