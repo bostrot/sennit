@@ -32,6 +32,9 @@ void main() {
       final peer = _Peer(scenario.bob);
       addTearDown(peer.dispose);
 
+      // A message first: a conversation with nothing in it yet can be missing
+      // from the inbox, which is what the scenarios that pass all do.
+      await scenario.peerSays('call me');
       await openChat($, scenario.room.title);
       await _placeCall($);
 
@@ -63,6 +66,9 @@ void main() {
       final peer = _Peer(scenario.bob);
       addTearDown(peer.dispose);
 
+      // A message first: a conversation with nothing in it yet can be missing
+      // from the inbox, which is what the scenarios that pass all do.
+      await scenario.peerSays('call me');
       await openChat($, scenario.room.title);
       await _placeCall($);
 
