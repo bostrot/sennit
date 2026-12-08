@@ -2540,5 +2540,19 @@
   "aiPromptPlaceholderInstruction": "Le texte de la règle de réponse automatique",
   "aiPromptPlaceholderChat": "Le nom de la conversation",
   "aiPromptPlaceholderEarlier": "Ce que tu as écrit avant leurs messages",
-  "aiPromptPlaceholderAppLanguage": "La langue de l’app, pour le motif qui t’est affiché"
+  "aiPromptPlaceholderAppLanguage": "La langue de l’app, pour le motif qui t’est affiché",
+  "chatMemberJoined": "{name} a rejoint le groupe",
+  "chatMemberLeft": "{name} a quitté le groupe",
+  "chatMemberAdded": "{actor} a ajouté {name}",
+  "chatMemberInvited": "{actor} a invité {name}",
+  "chatMemberDeclined": "{name} a refusé l’invitation",
+  "chatMemberRemoved": "{actor} a retiré {name}",
+  "chatMemberBanned": "{actor} a banni {name}",
+  "chatMemberRenamed": "{name} s’appelle désormais {newName}",
+  "chatMembersAdded": "{actor} a ajouté {count, plural, =1{1 personne} other{{count} personnes}}",
+  "chatMembersInvited": "{actor} a invité {count, plural, =1{1 personne} other{{count} personnes}}",
+  "chatMembersRemoved": "{actor} a retiré {count, plural, =1{1 personne} other{{count} personnes}}",
+  "chatMembersJoined": "{count, plural, =1{1 personne a rejoint le groupe} other{{count} personnes ont rejoint le groupe}}",
+  "chatMembersLeft": "{count, plural, =1{1 personne a quitté le groupe} other{{count} personnes ont quitté le groupe}}",
+  "chatMembersChanged": "{count, plural, =1{1 changement dans le groupe} other{{count} changements dans le groupe}}"
 }

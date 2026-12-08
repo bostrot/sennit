@@ -2540,5 +2540,19 @@
   "aiPromptPlaceholderInstruction": "نص قاعدة الرد التلقائي نفسه",
   "aiPromptPlaceholderChat": "اسم المحادثة",
   "aiPromptPlaceholderEarlier": "ما كتبته قبل رسائلهم",
-  "aiPromptPlaceholderAppLanguage": "لغة التطبيق، للسبب الذي يُعرض لك"
+  "aiPromptPlaceholderAppLanguage": "لغة التطبيق، للسبب الذي يُعرض لك",
+  "chatMemberJoined": "انضم {name}",
+  "chatMemberLeft": "غادر {name}",
+  "chatMemberAdded": "أضاف {actor} {name}",
+  "chatMemberInvited": "دعا {actor} {name}",
+  "chatMemberDeclined": "رفض {name} الدعوة",
+  "chatMemberRemoved": "أزال {actor} {name}",
+  "chatMemberBanned": "حظر {actor} {name}",
+  "chatMemberRenamed": "غيّر {name} اسمه إلى {newName}",
+  "chatMembersAdded": "أضاف {actor} {count, plural, =1{شخصًا واحدًا} =2{شخصين} few{{count} أشخاص} other{{count} شخصًا}}",
+  "chatMembersInvited": "دعا {actor} {count, plural, =1{شخصًا واحدًا} =2{شخصين} few{{count} أشخاص} other{{count} شخصًا}}",
+  "chatMembersRemoved": "أزال {actor} {count, plural, =1{شخصًا واحدًا} =2{شخصين} few{{count} أشخاص} other{{count} شخصًا}}",
+  "chatMembersJoined": "{count, plural, =1{انضم شخص واحد} =2{انضم شخصان} few{انضم {count} أشخاص} other{انضم {count} شخصًا}}",
+  "chatMembersLeft": "{count, plural, =1{غادر شخص واحد} =2{غادر شخصان} few{غادر {count} أشخاص} other{غادر {count} شخصًا}}",
+  "chatMembersChanged": "{count, plural, =1{تغيير واحد في المجموعة} =2{تغييران في المجموعة} few{{count} تغييرات في المجموعة} other{{count} تغييرًا في المجموعة}}"
 }

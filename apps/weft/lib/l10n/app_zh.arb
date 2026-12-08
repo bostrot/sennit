@@ -2541,5 +2541,19 @@
   "aiPromptPlaceholderInstruction": "自动回复规则本身的文字",
   "aiPromptPlaceholderChat": "聊天名称",
   "aiPromptPlaceholderEarlier": "你在对方消息之前写的内容",
-  "aiPromptPlaceholderAppLanguage": "应用语言，用于向你显示的原因"
+  "aiPromptPlaceholderAppLanguage": "应用语言，用于向你显示的原因",
+  "chatMemberJoined": "{name} 加入了群组",
+  "chatMemberLeft": "{name} 退出了群组",
+  "chatMemberAdded": "{actor} 添加了 {name}",
+  "chatMemberInvited": "{actor} 邀请了 {name}",
+  "chatMemberDeclined": "{name} 拒绝了邀请",
+  "chatMemberRemoved": "{actor} 移除了 {name}",
+  "chatMemberBanned": "{actor} 封禁了 {name}",
+  "chatMemberRenamed": "{name} 将名字改为 {newName}",
+  "chatMembersAdded": "{actor} 添加了 {count, plural, other{{count} 人}}",
+  "chatMembersInvited": "{actor} 邀请了 {count, plural, other{{count} 人}}",
+  "chatMembersRemoved": "{actor} 移除了 {count, plural, other{{count} 人}}",
+  "chatMembersJoined": "{count, plural, other{{count} 人加入了群组}}",
+  "chatMembersLeft": "{count, plural, other{{count} 人退出了群组}}",
+  "chatMembersChanged": "{count, plural, other{群组有 {count} 项变动}}"
 }

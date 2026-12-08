@@ -118,6 +118,7 @@ import 'link_actions_sheet.dart';
 import 'link_preview_card.dart';
 import 'media_gallery.dart';
 import 'media_viewer.dart';
+import 'membership_lines.dart';
 import 'mention_autocomplete.dart';
 import 'message_actions_sheet.dart';
 import 'reaction_bar.dart';
@@ -833,7 +834,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // The old newest is gone — deleted and hidden, or the list was replaced.
     // Nothing says how much arrived, and a guess too high is worse than none.
     if (seen < 0) return;
-    final fresh = drawn.take(seen).where((m) => !m.isOwn).length;
+    final fresh = drawn
+        .take(seen)
+        .where((m) => !m.isOwn && !m.isMembershipChange)
+        .length;
     if (fresh > 0) _arrivedWhileAway.value += fresh;
   }
 
@@ -1446,6 +1450,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final previous = _announcedEventId;
     _announcedEventId = newest.eventId;
     if (previous == null || previous == newest.eventId || newest.isOwn) return;
+    // Somebody joining is not a message from them.
+    if (newest.isMembershipChange) return;
 
     final body = newest.kind == MessageKind.text && !newest.redacted
         ? messageDocument(newest).plainText
@@ -1603,18 +1609,26 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// [messages] less the ones the user hid for themselves and, when they
   /// asked for it, the deleted ones. Kept while neither the list nor the
   /// choice changes, so the row index after it keeps its cache too.
-  List<WeftMessage> _shown(List<WeftMessage> messages) {
+  List<WeftMessage> _shown(
+    List<WeftMessage> messages, {
+    required bool isGroup,
+  }) {
     final hidden = ref.watch(hiddenMessagesProvider);
     final hideDeleted = ref.watch(hideDeletedMessagesProvider);
     final cached = _shownCache;
     if (cached != null &&
         identical(cached.messages, messages) &&
         identical(cached.hidden, hidden) &&
-        cached.hideDeleted == hideDeleted) {
+        cached.hideDeleted == hideDeleted &&
+        cached.isGroup == isGroup) {
       return cached.shown;
     }
     final shown = withoutHidden(
-      messages,
+      // Who joined and left is news in a group. In a one-to-one chat it is
+      // the bridge setting the room up, and nobody's business.
+      isGroup
+          ? messages
+          : messages.where((m) => !m.isMembershipChange).toList(),
       hidden: hidden,
       hideDeleted: hideDeleted,
     );
@@ -1622,6 +1636,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       messages: messages,
       hidden: hidden,
       hideDeleted: hideDeleted,
+      isGroup: isGroup,
       shown: shown,
     );
     return shown;
@@ -1631,9 +1646,24 @@ class _ChatViewState extends ConsumerState<ChatView> {
     List<WeftMessage> messages,
     Set<String> hidden,
     bool hideDeleted,
+    bool isGroup,
     List<WeftMessage> shown,
   })?
   _shownCache;
+
+  /// The runs of membership lines in [visible], kept for as long as
+  /// [visible] is the list drawn.
+  MembershipLayout _membershipsFor(List<WeftMessage> visible) {
+    final cached = _memberships;
+    if (cached != null && identical(cached.visible, visible)) {
+      return cached.layout;
+    }
+    final layout = membershipLayout(visible);
+    _memberships = (visible: visible, layout: layout);
+    return layout;
+  }
+
+  ({List<WeftMessage> visible, MembershipLayout layout})? _memberships;
 
   /// The albums in [visible], kept for as long as [visible] is the list drawn.
   GalleryLayout _galleriesFor(
@@ -2925,11 +2955,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
               messages: _view.messages,
               rootEventId: rootId,
             ).reversed.toList(growable: false),
+      isGroup: chat.isGroup,
     );
     // Photos sent as a batch fold into one album bubble, drawn by the row of
     // the batch's newest photo; the rows of the others draw nothing.
     _drawn = visible;
     final galleries = _galleriesFor(visible, grouping);
+    // A burst of joins and leaves folds into one line, drawn by its newest.
+    final memberships = _membershipsFor(visible);
     final rowIndex = _rowIndexFor(visible);
 
     // After the frame rather than during it: an announcement is a platform call
@@ -3101,7 +3134,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                             if (i == visible.length) {
                               return _historyFooter();
                             }
-                            if (galleries.hidden.contains(i)) {
+                            if (galleries.hidden.contains(i) ||
+                                memberships.hidden.contains(i)) {
                               // Empty, but keyed: a reply chip that jumps to
                               // one of the album's photos still lands on it.
                               return KeyedSubtree(
@@ -3135,7 +3169,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
                             // An album reaches back to its oldest photo, so
                             // the day divider and the sender's name are
                             // decided by what came before the whole batch.
-                            final olderIndex = (gallery?.oldestIndex ?? i) + 1;
+                            final olderIndex =
+                                (gallery?.oldestIndex ??
+                                    memberships.runs[i]?.oldestIndex ??
+                                    i) +
+                                1;
                             final older = olderIndex < visible.length
                                 ? visible[olderIndex]
                                 : null;
@@ -3166,7 +3204,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                       ),
                                     // The network narrating the chat, not
                                     // anybody in it: a line, not a bubble.
-                                    if (message.isNetworkNotice)
+                                    if (message.membershipChange
+                                        case final change?)
+                                      MembershipLine(
+                                        changes:
+                                            memberships.runs[i]?.changes ??
+                                            [change],
+                                      )
+                                    else if (message.isNetworkNotice)
                                       _NetworkNotice(body: message.body)
                                     // Someone blocked, in a group the user is
                                     // still in: what they said before the

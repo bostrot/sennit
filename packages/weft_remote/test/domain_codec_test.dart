@@ -132,6 +132,35 @@ void main() {
     expect(DomainCodec.handleFrom(json).avatarDHash, 0x0F0F0F0F0F0F0F0F);
   });
 
+  test('a membership line survives the wire', () {
+    final message = WeftMessage(
+      eventId: r'$m',
+      roomId: '!r:x',
+      network: ChatNetwork.whatsapp,
+      senderId: '@a:x',
+      senderName: 'Anna',
+      timestamp: DateTime.fromMillisecondsSinceEpoch(1000),
+      kind: MessageKind.text,
+      isOwn: false,
+      isNetworkNotice: true,
+      membershipChange: const MembershipChange(
+        kind: MembershipChangeKind.added,
+        targetId: '@b:x',
+        targetName: 'Ben',
+        actorId: '@a:x',
+        actorName: 'Anna',
+      ),
+    );
+    final back = DomainCodec.messageFrom(_wire(DomainCodec.message(message)));
+    expect(back.membershipChange, message.membershipChange);
+    expect(back.isNetworkNotice, isTrue);
+
+    final future = _wire(
+      DomainCodec.message(message),
+    )..['member'] = {'kind': 'teleported', 'target': '@b:x', 'targetName': 'B'};
+    expect(DomainCodec.messageFrom(future).membershipChange, isNull);
+  });
+
   test('unknown enum values and missing optionals do not throw', () {
     final back = DomainCodec.messageFrom({
       'id': r'$x',

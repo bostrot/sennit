@@ -15,6 +15,7 @@ export 'src/handle.dart';
 export 'src/ics_event.dart';
 export 'src/link.dart';
 export 'src/media_preview.dart';
+export 'src/membership_change.dart';
 export 'src/message.dart';
 export 'src/message_split.dart';
 export 'src/network.dart';

@@ -2540,5 +2540,19 @@
   "aiPromptPlaceholderInstruction": "ऑटो-रिप्लाई नियम का अपना टेक्स्ट",
   "aiPromptPlaceholderChat": "चैट का नाम",
   "aiPromptPlaceholderEarlier": "उनके मैसेज से पहले आपने जो लिखा",
-  "aiPromptPlaceholderAppLanguage": "ऐप की भाषा, आपको दिखाई जाने वाली वजह के लिए"
+  "aiPromptPlaceholderAppLanguage": "ऐप की भाषा, आपको दिखाई जाने वाली वजह के लिए",
+  "chatMemberJoined": "{name} ने ग्रुप जॉइन किया",
+  "chatMemberLeft": "{name} ने ग्रुप छोड़ दिया",
+  "chatMemberAdded": "{actor} ने {name} को जोड़ा",
+  "chatMemberInvited": "{actor} ने {name} को आमंत्रित किया",
+  "chatMemberDeclined": "{name} ने आमंत्रण अस्वीकार किया",
+  "chatMemberRemoved": "{actor} ने {name} को हटाया",
+  "chatMemberBanned": "{actor} ने {name} को बैन किया",
+  "chatMemberRenamed": "{name} ने अपना नाम बदलकर {newName} कर दिया",
+  "chatMembersAdded": "{actor} ने {count, plural, =1{1 व्यक्ति को} other{{count} लोगों को}} जोड़ा",
+  "chatMembersInvited": "{actor} ने {count, plural, =1{1 व्यक्ति को} other{{count} लोगों को}} आमंत्रित किया",
+  "chatMembersRemoved": "{actor} ने {count, plural, =1{1 व्यक्ति को} other{{count} लोगों को}} हटाया",
+  "chatMembersJoined": "{count, plural, =1{1 व्यक्ति ने ग्रुप जॉइन किया} other{{count} लोगों ने ग्रुप जॉइन किया}}",
+  "chatMembersLeft": "{count, plural, =1{1 व्यक्ति ने ग्रुप छोड़ा} other{{count} लोगों ने ग्रुप छोड़ा}}",
+  "chatMembersChanged": "{count, plural, =1{ग्रुप में 1 बदलाव} other{ग्रुप में {count} बदलाव}}"
 }

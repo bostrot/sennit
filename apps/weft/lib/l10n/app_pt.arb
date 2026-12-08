@@ -2541,5 +2541,19 @@
   "aiPromptPlaceholderInstruction": "O texto da regra de resposta automática",
   "aiPromptPlaceholderChat": "O nome da conversa",
   "aiPromptPlaceholderEarlier": "O que você escreveu antes das mensagens da outra pessoa",
-  "aiPromptPlaceholderAppLanguage": "O idioma do app, para o motivo mostrado a você"
+  "aiPromptPlaceholderAppLanguage": "O idioma do app, para o motivo mostrado a você",
+  "chatMemberJoined": "{name} entrou",
+  "chatMemberLeft": "{name} saiu",
+  "chatMemberAdded": "{actor} adicionou {name}",
+  "chatMemberInvited": "{actor} convidou {name}",
+  "chatMemberDeclined": "{name} recusou o convite",
+  "chatMemberRemoved": "{actor} removeu {name}",
+  "chatMemberBanned": "{actor} baniu {name}",
+  "chatMemberRenamed": "{name} mudou o nome para {newName}",
+  "chatMembersAdded": "{actor} adicionou {count, plural, =1{1 pessoa} other{{count} pessoas}}",
+  "chatMembersInvited": "{actor} convidou {count, plural, =1{1 pessoa} other{{count} pessoas}}",
+  "chatMembersRemoved": "{actor} removeu {count, plural, =1{1 pessoa} other{{count} pessoas}}",
+  "chatMembersJoined": "{count, plural, =1{1 pessoa entrou} other{{count} pessoas entraram}}",
+  "chatMembersLeft": "{count, plural, =1{1 pessoa saiu} other{{count} pessoas saíram}}",
+  "chatMembersChanged": "{count, plural, =1{1 alteração no grupo} other{{count} alterações no grupo}}"
 }

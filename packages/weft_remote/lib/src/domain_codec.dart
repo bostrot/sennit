@@ -149,6 +149,7 @@ abstract final class DomainCodec {
     if (m.encrypted) 'e2e': true,
     if (m.undecryptable) 'locked': true,
     'previews': ?m.bridgedLinkPreviews,
+    'member': ?_opt(m.membershipChange, _member),
   };
 
   static WeftMessage messageFrom(Map<String, Object?> j) => WeftMessage(
@@ -192,7 +193,34 @@ abstract final class DomainCodec {
     bridgedLinkPreviews: j['previews'] == null
         ? null
         : [for (final p in _list(j['previews'])) _map(p)],
+    membershipChange: j['member'] == null
+        ? null
+        : _memberFrom(_map(j['member'])),
   );
+
+  static Map<String, Object?> _member(MembershipChange c) => {
+    'kind': c.kind.name,
+    'target': c.targetId,
+    'targetName': c.targetName,
+    'actor': ?c.actorId,
+    'actorName': ?c.actorName,
+    'newName': ?c.newName,
+  };
+
+  // A kind this build does not know reads as nothing, not as a guess: the
+  // phone may be newer than the browser app.
+  static MembershipChange? _memberFrom(Map<String, Object?> j) =>
+      switch (_enum(MembershipChangeKind.values, j['kind'])) {
+        null => null,
+        final kind => MembershipChange(
+          kind: kind,
+          targetId: j['target']! as String,
+          targetName: j['targetName']! as String,
+          actorId: j['actor'] as String?,
+          actorName: j['actorName'] as String?,
+          newName: j['newName'] as String?,
+        ),
+      };
 
   static Map<String, Object?> _reply(ReplyPreview r) => {
     'id': r.eventId,

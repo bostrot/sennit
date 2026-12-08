@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import 'calendar_invite.dart';
+import 'membership_change.dart';
 import 'network.dart';
 import 'poll.dart';
 import 'relations.dart';
@@ -191,6 +192,7 @@ class WeftMessage {
     this.encrypted = false,
     this.undecryptable = false,
     this.bridgedLinkPreviews,
+    this.membershipChange,
   });
 
   final String eventId;
@@ -467,6 +469,20 @@ class WeftMessage {
   /// that changes it also changes [body], which is.
   final List<Map<String, Object?>>? bridgedLinkPreviews;
 
+  /// Set when this stands for somebody joining, leaving, being added or
+  /// removed, or renaming themselves — a line about the group, not a message
+  /// in it.
+  ///
+  /// Only the open conversation's timeline maps these; the notification path
+  /// and the inbox preview never see one. They also carry
+  /// [isNetworkNotice], so everything that already keeps the network's own
+  /// narration out of the AI, the badges and the reminders keeps these out
+  /// too.
+  final MembershipChange? membershipChange;
+
+  /// Whether this is a membership line; see [membershipChange].
+  bool get isMembershipChange => membershipChange != null;
+
   /// Whether the bubble should loop this attachment inline, muted.
   bool get loopsInline => kind == MessageKind.video && playsAsGif;
 
@@ -569,6 +585,7 @@ class WeftMessage {
       encrypted: encrypted,
       undecryptable: undecryptable,
       bridgedLinkPreviews: bridgedLinkPreviews,
+      membershipChange: membershipChange,
     );
   }
 
@@ -598,6 +615,7 @@ class WeftMessage {
       other.undecryptable == undecryptable &&
       other.deliveryState == deliveryState &&
       other.replyPreview == replyPreview &&
+      other.membershipChange == membershipChange &&
       const ListEquality<ReactionTally>().equals(other.reactions, reactions) &&
       const ListEquality<EditRecord>().equals(other.editHistory, editHistory);
 
@@ -613,6 +631,7 @@ class WeftMessage {
     undecryptable,
     deliveryState,
     replyPreview,
+    membershipChange,
     const ListEquality<ReactionTally>().hash(reactions),
     const ListEquality<EditRecord>().hash(editHistory),
   );
