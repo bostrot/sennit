@@ -90,6 +90,7 @@ import '../auth/verification_screen.dart';
 import '../bridges/network_connection.dart';
 import '../call/call_labels.dart' show formatCallDuration;
 import '../call/chat_call_action.dart';
+import 'chat_bar_layout.dart';
 import '../contact/block_flow.dart';
 import '../inbox/inbox_shell.dart' show formatLastSeen;
 import '../contact/contact_profile.dart';
@@ -5160,9 +5161,55 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     if (mac) return _macBar(context);
+    // The name comes first. On a narrow phone, at a large text size, four
+    // buttons beside a face left it one letter and an ellipsis; so the bar
+    // tightens around the face and folds its rarer verbs into the menu until
+    // the name has room to be read.
+    return Consumer(
+      builder: (context, ref, _) => LayoutBuilder(
+        builder: (context, constraints) {
+          final canBlock = _canBlock(ref);
+          final hasLeading =
+              ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+          final layout = preview
+              ? (folded: const <ChatBarVerb>{}, tight: false)
+              : chatBarLayout(
+                  width: constraints.maxWidth,
+                  hasLeading: hasLeading,
+                  hasMenuAnyway: canBlock,
+                  minTitleWidth: chatBarMinTitleWidth(
+                    MediaQuery.textScalerOf(context),
+                    context.text.titleMedium?.fontSize ?? 16,
+                  ),
+                );
+          return _phoneBar(
+            context,
+            layout: layout,
+            canBlock: canBlock,
+            hasLeading: hasLeading,
+          );
+        },
+      ),
+    );
+  }
+
+  /// Whether the menu offers Block: one person to block, and a way to.
+  bool _canBlock(WidgetRef ref) =>
+      !preview &&
+      chatCanBeBlocked(chat) &&
+      ref.watch(personBlockerProvider) != null;
+
+  Widget _phoneBar(
+    BuildContext context, {
+    required ChatBarLayout layout,
+    required bool canBlock,
+    required bool hasLeading,
+  }) {
+    final avatarBox = layout.tight ? chatBarAvatarBoxTight : chatBarAvatarBox;
     return AppBar(
       toolbarHeight: 64,
       backgroundColor: context.colors.surfaceContainerLowest,
+      titleSpacing: layout.tight && hasLeading ? 0 : null,
       // The whole title — face, name and subtitle — opens the contact
       // profile, the way every messenger's header does; only the actions on
       // the trailing edge are something else. One node, marked as the
@@ -5180,7 +5227,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
             child: Row(
               children: [
                 SizedBox(
-                  width: 48,
+                  width: avatarBox,
                   height: 48,
                   child: Center(
                     child: Consumer(
@@ -5201,7 +5248,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: WeftSpace.sm),
+                const SizedBox(width: chatBarAvatarGap),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -5209,6 +5256,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                     children: [
                       Text(
                         chat.title,
+                        key: const ValueKey('chat-bar-title'),
                         style: context.text.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -5259,6 +5307,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                                 : context.colors.onSurfaceVariant,
                             fontWeight: online ? FontWeight.w600 : null,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                     ],
                   ),
@@ -5268,13 +5318,17 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
       ),
-      actions: _actions(context),
+      actions: _actions(context, folded: layout.folded, canBlock: canBlock),
     );
   }
 
   /// The conversation's verbs. Shared by both bars — a call is a call, and the
   /// only thing the surface changes is which button shape draws it.
-  List<Widget> _actions(BuildContext context) => preview
+  List<Widget> _actions(
+    BuildContext context, {
+    Set<ChatBarVerb> folded = const {},
+    bool? canBlock,
+  }) => preview
       ? const []
       : [
           Consumer(
@@ -5288,43 +5342,56 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               );
             },
           ),
-          _action(
-            tooltip: chat.isMerged
-                ? context.l10n.chatManageMerge
-                : context.l10n.chatMergeWith,
-            icon: Icons.merge_rounded,
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const MergeScreen()),
+          if (!folded.contains(ChatBarVerb.merge))
+            _action(
+              tooltip: _mergeLabel(context),
+              icon: Icons.merge_rounded,
+              onPressed: () => _openMerge(context),
             ),
-          ),
           // Within this conversation; search across every chat is on the
           // inbox.
-          _action(
-            tooltip: context.l10n.chatSearch,
-            icon: Icons.search_rounded,
-            onPressed: onSearch,
-          ),
-          // The verbs that are not worth a button of their own. Only Block so
-          // far, and only where there is one person to block.
-          if (chatCanBeBlocked(chat))
-            Consumer(
-              builder: (context, ref, _) {
-                if (ref.watch(personBlockerProvider) == null) {
-                  return const SizedBox.shrink();
-                }
-                return Builder(
-                  builder: (button) => _action(
-                    tooltip: context.l10n.commonMore,
-                    icon: mac ? Icons.more_horiz_rounded : Icons.more_vert,
-                    onPressed: () => unawaited(_openMenu(button, ref)),
-                  ),
-                );
-              },
+          if (!folded.contains(ChatBarVerb.search))
+            _action(
+              tooltip: context.l10n.chatSearch,
+              icon: Icons.search_rounded,
+              onPressed: onSearch,
             ),
+          // The verbs that are not worth a button of their own: Block, where
+          // there is one person to block, and on a narrow bar whatever did
+          // not fit beside the name.
+          Consumer(
+            builder: (context, ref, _) {
+              final block = canBlock ?? _canBlock(ref);
+              if (!block && folded.isEmpty) return const SizedBox.shrink();
+              return Builder(
+                builder: (button) => _action(
+                  tooltip: context.l10n.commonMore,
+                  icon: mac ? Icons.more_horiz_rounded : Icons.more_vert,
+                  onPressed: () => unawaited(
+                    _openMenu(button, ref, folded: folded, canBlock: block),
+                  ),
+                ),
+              );
+            },
+          ),
         ];
 
+  String _mergeLabel(BuildContext context) =>
+      chat.isMerged ? context.l10n.chatManageMerge : context.l10n.chatMergeWith;
+
+  void _openMerge(BuildContext context) => unawaited(
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const MergeScreen())),
+  );
+
   /// The overflow menu, under the button that opened it.
-  Future<void> _openMenu(BuildContext button, WidgetRef ref) async {
+  Future<void> _openMenu(
+    BuildContext button,
+    WidgetRef ref, {
+    required Set<ChatBarVerb> folded,
+    required bool canBlock,
+  }) async {
     final box = button.findRenderObject()! as RenderBox;
     final overlay = Overlay.of(button).context.findRenderObject()! as RenderBox;
     final origin = box.localToGlobal(
@@ -5332,6 +5399,27 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       ancestor: overlay,
     );
     final error = Theme.of(button).colorScheme.error;
+    PopupMenuItem<String> item(
+      String value,
+      IconData icon,
+      String label, {
+      Color? color,
+    }) => PopupMenuItem(
+      key: ValueKey('chat-menu-$value'),
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, color: color),
+          const SizedBox(width: WeftSpace.sm),
+          Flexible(
+            child: Text(
+              label,
+              style: color == null ? null : TextStyle(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
     final choice = await showMenu<String>(
       context: button,
       position: RelativeRect.fromRect(
@@ -5339,21 +5427,27 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         Offset.zero & overlay.size,
       ),
       items: [
-        PopupMenuItem(
-          key: const ValueKey('chat-menu-block'),
-          value: 'block',
-          child: Row(
-            children: [
-              Icon(Icons.block_rounded, color: error),
-              const SizedBox(width: WeftSpace.sm),
-              Text(button.l10n.blockAction, style: TextStyle(color: error)),
-            ],
+        if (folded.contains(ChatBarVerb.search) && onSearch != null)
+          item('search', Icons.search_rounded, button.l10n.chatSearch),
+        if (folded.contains(ChatBarVerb.merge))
+          item('merge', Icons.merge_rounded, _mergeLabel(button)),
+        if (canBlock)
+          item(
+            'block',
+            Icons.block_rounded,
+            button.l10n.blockAction,
+            color: error,
           ),
-        ),
       ],
     );
-    if (choice == 'block' && button.mounted) {
-      await blockAndClose(button, ref, chat.id);
+    if (!button.mounted) return;
+    switch (choice) {
+      case 'search':
+        onSearch?.call();
+      case 'merge':
+        _openMerge(button);
+      case 'block':
+        await blockAndClose(button, ref, chat.id);
     }
   }
 
