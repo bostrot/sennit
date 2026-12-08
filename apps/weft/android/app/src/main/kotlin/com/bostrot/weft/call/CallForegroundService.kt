@@ -54,6 +54,12 @@ class CallForegroundService : Service() {
             // — the fallback path where the phone account could not be
             // registered at all. The call carries on in the foreground; what is
             // lost is surviving Doze, which is a degraded call rather than none.
+            //
+            // Stopping is only safe because [start] used `startService` while
+            // the app was in front. A service started with
+            // `startForegroundService` that stops before `startForeground`
+            // succeeded is not refused, it takes the whole process down
+            // ("did not then call Service.startForeground()").
             stopSelf()
             return START_NOT_STICKY
         }
@@ -116,12 +122,26 @@ class CallForegroundService : Service() {
                 putExtra(EXTRA_NAME, name)
                 putExtra(EXTRA_VIDEO, video)
             }
+            // A plain `startService` first. Whoever starts a call has Sennit
+            // in front of them, and so does whoever answers it inside the app,
+            // and a service started that way that cannot go foreground simply
+            // stops. `startForegroundService` makes a promise instead: miss
+            // `startForeground` — a refused type, or `stop` arriving before
+            // `onStartCommand` ran — and Android kills the app. That is the
+            // caller's crash this guards against, so the promise is only made
+            // where it is the sole way in: answering from the lock screen,
+            // with the app in the background, where `startService` throws.
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                context.startService(intent)
+                return
+            } catch (e: IllegalStateException) {
+                // Background start refused (Android 8+). Fall through.
+            } catch (e: SecurityException) {
+                return
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            try {
+                context.startForegroundService(intent)
             } catch (e: Exception) {
                 // Started from the background on a build that refuses it. Same
                 // trade as the `startForeground` failure above.
