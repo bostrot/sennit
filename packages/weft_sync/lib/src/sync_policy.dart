@@ -57,6 +57,9 @@ abstract final class SyncPolicy {
     'privacy.snapshot_',
     // Where the AI runs: Sennit AI and downloaded models are this device's.
     'ai.source',
+    // Where the inbox was left — its rail entry, quick filter and label: each
+    // device opens on what was last looked at on it.
+    'inbox.last_',
   };
 
   static const Set<String> _localKeys = {
