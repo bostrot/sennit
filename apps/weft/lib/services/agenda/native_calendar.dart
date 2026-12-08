@@ -101,6 +101,8 @@ class DeviceCalendarInfo {
     this.colorHex,
     this.readOnly = false,
     this.primary = false,
+    this.accountType,
+    this.localOnly = false,
   });
 
   final String id;
@@ -110,6 +112,18 @@ class DeviceCalendarInfo {
   /// the OS says.
   final String? account;
 
+  /// The kind of account, as the OS names it: on Android the sync adapter's
+  /// type (`com.google`, `at.bitfire.davdroid`, `LOCAL`), on iOS the source
+  /// type (`caldav`, `exchange`, `local`).
+  final String? accountType;
+
+  /// Kept on this phone only, with nothing syncing it (Android's local
+  /// accounts, such as a phone maker's "My calendar"). Calendar apps that
+  /// show synced accounts — Google Calendar, for one — leave these out, so
+  /// an event saved there seems to vanish. Never true on iOS, whose
+  /// Calendar app shows "On My iPhone" like any other.
+  final bool localOnly;
+
   /// `#RRGGBB`, when the calendar has a colour.
   final String? colorHex;
 
@@ -117,9 +131,16 @@ class DeviceCalendarInfo {
   final bool readOnly;
 
   /// The account's main calendar — where new events go unless the user picks
-  /// another.
+  /// another. Android calls every account's own calendar primary, a local
+  /// one included; iOS only the default calendar for new events.
   final bool primary;
 }
+
+/// Whether [accountType] is an Android account that no sync adapter owns:
+/// `CalendarContract.ACCOUNT_TYPE_LOCAL`, spelled in either case as phone
+/// makers do.
+bool isLocalAccountType(String? accountType) =>
+    accountType != null && accountType.toLowerCase() == 'local';
 
 /// One occurrence of an event in the device calendar.
 @immutable
@@ -302,6 +323,10 @@ class PluginNativeCalendar implements NativeCalendar {
           colorHex: calendar.colorHex,
           readOnly: calendar.readOnly,
           primary: calendar.isPrimary,
+          accountType: calendar.accountType,
+          localOnly:
+              defaultTargetPlatform == TargetPlatform.android &&
+              isLocalAccountType(calendar.accountType),
         ),
   ];
 

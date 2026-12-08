@@ -42,6 +42,10 @@ class FakeNativeCalendar implements NativeCalendar {
   CalendarAccess grantOnRequest;
   int requests = 0;
   int settingsOpened = 0;
+
+  /// Answers writes with an id but keeps nothing, as a calendar provider
+  /// that silently drops an insert would.
+  bool dropWrites = false;
   final List<DeviceCalendarInfo> _calendars;
 
   /// Every event, as the store holds it.
@@ -95,6 +99,7 @@ class FakeNativeCalendar implements NativeCalendar {
   Future<String> create(String? calendarId, DeviceEventDraft draft) async {
     if (!accessNow.canWrite) throw StateError('no write access');
     final id = 'e${_nextId++}';
+    if (dropWrites) return id;
     stored.add(_from(id, calendarId ?? defaultCalendarId, draft));
     reminders[id] = draft.reminders;
     return id;

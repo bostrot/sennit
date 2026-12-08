@@ -173,10 +173,113 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('event-calendar')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Work').last);
+    await tester.tap(find.text('Work (me@work.example)').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('event-save')));
     await tester.pumpAndSettle();
     expect(device.stored.single.calendarId, 'work');
+  });
+
+  testWidgets('the picker names each calendar with its account', (
+    tester,
+  ) async {
+    device = FakeNativeCalendar(
+      calendars: const [
+        DeviceCalendarInfo(
+          id: 'local',
+          name: 'My calendar',
+          account: 'My calendar',
+          accountType: 'LOCAL',
+          localOnly: true,
+          primary: true,
+        ),
+        DeviceCalendarInfo(
+          id: 'google',
+          name: 'Eric',
+          account: 'eric@gmail.example',
+          accountType: 'com.google',
+          primary: true,
+        ),
+      ],
+    );
+    await pump(tester);
+    await tester.pumpAndSettle();
+    // The Google calendar is the default, not the local one listed first.
+    expect(find.text('Eric (Google)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('event-calendar-hint')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('event-calendar')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.text('My calendar (${en.calendarAccountOnPhone})').last,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(en.eventSheetLocalOnly), findsOneWidget);
+  });
+
+  testWidgets('the picked calendar is remembered for next time', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('event-calendar')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Work').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('event-save')));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.text('open')),
+    );
+    expect(container.read(nativeCalendarChoiceProvider).targetId, 'work');
+  });
+
+  testWidgets('a save the calendar did not keep says so and stays open', (
+    tester,
+  ) async {
+    device.dropWrites = true;
+    await pump(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('event-save')));
+    await tester.pumpAndSettle();
+    expect(find.text(en.eventSheetNotSaved), findsOneWidget);
+    expect(find.text(en.chatInviteSaved), findsNothing);
+    expect(find.textContaining('Saved in'), findsNothing);
+    expect(find.byKey(const ValueKey('event-open-app')), findsOneWidget);
+  });
+
+  testWidgets('a saved event can be opened in the calendar', (tester) async {
+    await pump(tester);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('event-save')));
+    await tester.pumpAndSettle();
+    expect(find.text(en.chatInviteSavedIn('Familie')), findsOneWidget);
+    await tester.tap(find.text(en.commonOpen));
+    await tester.pumpAndSettle();
+    expect(device.opened, [device.stored.single.id]);
+  });
+
+  testWidgets('with only phone-kept calendars the calendar app leads', (
+    tester,
+  ) async {
+    device = FakeNativeCalendar(
+      calendars: const [
+        DeviceCalendarInfo(
+          id: 'local',
+          name: 'My calendar',
+          accountType: 'LOCAL',
+          localOnly: true,
+          primary: true,
+        ),
+      ],
+    );
+    await pump(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(en.eventSheetNoSyncedCalendar), findsOneWidget);
+    final lead = tester.widget<ButtonStyleButton>(
+      find.byKey(const ValueKey('event-open-app')),
+    );
+    expect(lead, isA<FilledButton>());
+    expect(find.byKey(const ValueKey('event-save')), findsOneWidget);
   });
 }

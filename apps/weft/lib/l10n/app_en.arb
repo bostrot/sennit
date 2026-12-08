@@ -13901,6 +13901,23 @@
     "description": "Main button of the add-to-calendar sheet when Sennit may not write the calendar itself: hands the event to the system calendar app or the share sheet. Keep under ~26 chars.",
     "maxLength": 26
   },
+  "calendarAccountOnPhone": "On this phone",
+  "@calendarAccountOnPhone": {
+    "description": "Account label next to a calendar kept only on this device (no account syncs it), shown in parentheses after the calendar name in the calendar picker and under it in the device calendar settings. Keep under ~22 chars.",
+    "maxLength": 22
+  },
+  "eventSheetLocalOnly": "Only on this phone. Your calendar app may not show it.",
+  "@eventSheetLocalOnly": {
+    "description": "One line under the calendar picker of the add-to-calendar sheet when the chosen calendar is kept only on this phone: many calendar apps do not show such calendars."
+  },
+  "eventSheetNoSyncedCalendar": "No synced calendar on this phone. Save it in your calendar app.",
+  "@eventSheetNoSyncedCalendar": {
+    "description": "One line in the add-to-calendar sheet when every writable calendar is kept only on this phone (none syncs to an account): explains why the main button hands the event to the calendar app."
+  },
+  "eventSheetNotSaved": "Your calendar did not keep the event. Pick another calendar or open it in your calendar app.",
+  "@eventSheetNotSaved": {
+    "description": "Message when the calendar accepted a write but the event cannot be read back from it, so it was not really saved. The sheet stays open with an Open in calendar app button."
+  },
   "calendarTitle": "Calendar",
   "@calendarTitle": {
     "description": "Title of the calendar screen (agenda, month strip, day view) and its menu entry. Keep under ~20 chars.",

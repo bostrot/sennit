@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/calendar_labels.dart';
 import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/localisation.dart';
 import '../../app/native_calendar_providers.dart';
@@ -241,9 +242,7 @@ class _Calendars extends ConsumerWidget {
                         contentPadding: EdgeInsets.zero,
                         value: calendar.id,
                         title: Text(calendar.name),
-                        subtitle: calendar.account == null
-                            ? null
-                            : Text(calendar.account!),
+                        subtitle: _accountLine(context, calendar),
                       ),
                 ],
               ),
@@ -277,10 +276,28 @@ class _Calendars extends ConsumerWidget {
 
   Widget? _subtitle(BuildContext context, DeviceCalendarInfo calendar) {
     final parts = [
-      ?calendar.account,
+      ?_account(context, calendar),
       if (calendar.readOnly) context.l10n.deviceCalendarReadOnly,
     ];
     return parts.isEmpty ? null : Text(parts.join(' · '));
+  }
+
+  /// The account a calendar syncs with — "me@example.org · Google", or
+  /// "On this phone" for one nothing syncs — under its name.
+  static String? _account(BuildContext context, DeviceCalendarInfo calendar) {
+    final kind = calendarAccountLabel(calendar, context.l10n);
+    final account = calendar.account;
+    if (calendar.localOnly || account == null || account == kind) return kind;
+    if (kind == null) return account;
+    return '$account · $kind';
+  }
+
+  static Widget? _accountLine(
+    BuildContext context,
+    DeviceCalendarInfo calendar,
+  ) {
+    final account = _account(context, calendar);
+    return account == null ? null : Text(account);
   }
 }
 

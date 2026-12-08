@@ -154,6 +154,64 @@ void main() {
       );
     });
 
+    test('a synced calendar beats a primary one kept on the phone', () {
+      // A phone maker's local "My calendar" comes first and Android calls it
+      // primary, like the Google account's own calendar.
+      const phone = [
+        DeviceCalendarInfo(
+          id: '1',
+          name: 'My calendar',
+          account: 'My calendar',
+          accountType: 'LOCAL',
+          localOnly: true,
+          primary: true,
+        ),
+        DeviceCalendarInfo(
+          id: '2',
+          name: 'Holidays in Germany',
+          account: 'me@gmail.example',
+          accountType: 'com.google',
+          readOnly: true,
+        ),
+        DeviceCalendarInfo(
+          id: '3',
+          name: 'Family',
+          account: 'me@gmail.example',
+          accountType: 'com.google',
+        ),
+        DeviceCalendarInfo(
+          id: '4',
+          name: 'me@gmail.example',
+          account: 'me@gmail.example',
+          accountType: 'com.google',
+          primary: true,
+        ),
+      ];
+      expect(const NativeCalendarChoice().targetIn(phone)!.id, '4');
+      // Without the primary, any synced one before the local calendar.
+      expect(
+        const NativeCalendarChoice().targetIn([
+          for (final c in phone)
+            if (c.id != '4') c,
+        ])!.id,
+        '3',
+      );
+      // Only local calendars: the primary one of those.
+      expect(const NativeCalendarChoice().targetIn([phone.first])!.id, '1');
+      // What the user picked still wins.
+      expect(
+        const NativeCalendarChoice(targetId: '1').targetIn(phone)!.id,
+        '1',
+      );
+    });
+
+    test('only Android local accounts count as kept on the phone', () {
+      expect(isLocalAccountType('LOCAL'), isTrue);
+      expect(isLocalAccountType('local'), isTrue);
+      expect(isLocalAccountType('com.google'), isFalse);
+      expect(isLocalAccountType(null), isFalse);
+    });
+
     test('no writable calendar means no target', () {
       expect(
         const NativeCalendarChoice().targetIn([

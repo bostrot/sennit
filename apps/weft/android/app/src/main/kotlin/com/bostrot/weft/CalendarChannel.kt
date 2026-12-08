@@ -62,6 +62,9 @@ object CalendarChannel {
                         .setType(EVENT_DIR_TYPE)
                         .putExtra(CalendarContract.Events.TITLE, title)
                         .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
+                    call.argument<String>("location")?.let {
+                        intent.putExtra(CalendarContract.Events.EVENT_LOCATION, it)
+                    }
 
                     if (allDay) {
                         // An all-day event is a *date*, and the calendar reads
