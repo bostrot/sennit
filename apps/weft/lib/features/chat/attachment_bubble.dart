@@ -229,8 +229,9 @@ class _ContactAttachment extends StatelessWidget {
     final palette = context.palette;
     final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
     // "Anna Maven.vcf" → "Anna Maven".
-    final name = attachmentFilename(message)
-        .replaceFirst(RegExp(r'\.(vcf|vcard)$', caseSensitive: false), '');
+    final name = attachmentFilename(
+      message,
+    ).replaceFirst(RegExp(r'\.(vcf|vcard)$', caseSensitive: false), '');
 
     return WeftFocusable(
       button: onOpen != null,
@@ -1181,11 +1182,13 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
       return;
     }
     File? staged;
+    var canStage = true;
     try {
       staged = await store.staged(widget.message);
     } on Object {
-      // No staging directory to look in (a test, a platform without one):
-      // nothing is staged, which is what the bubble assumes anyway.
+      // No staging directory to look in: nothing is staged, and a download
+      // would have nowhere to land either, so none starts by itself.
+      canStage = false;
     }
     if (!mounted) return;
     if (staged != null) {
@@ -1194,6 +1197,7 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
     }
     final size = widget.message.mediaSizeBytes;
     final auto =
+        canStage &&
         ref.read(mediaAutoDownloadProvider) &&
         size != null &&
         size <= kAutoDownloadFileMaxBytes;
@@ -1234,10 +1238,16 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
           },
           shouldContinue: () async => !_stopped,
         );
-    unawaited(_follow(staging, attempt));
+    unawaited(_follow(staging, attempt, automatic: automatic));
   }
 
-  Future<void> _follow(Future<File> staging, Object attempt) async {
+  /// [automatic] downloads fail quietly, back to the download button: the
+  /// user never asked for them, and a tap tries again the ordinary way.
+  Future<void> _follow(
+    Future<File> staging,
+    Object attempt, {
+    bool automatic = false,
+  }) async {
     setState(() {
       _attempt = attempt;
       _received = 0;
@@ -1253,7 +1263,9 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
     } on Object catch (error) {
       debugPrint('weft: file ${widget.message.eventId} failed: $error');
       if (!mounted || _attempt != attempt) return;
-      setState(() => _status = _FileStatus.failed);
+      setState(
+        () => _status = automatic ? _FileStatus.remote : _FileStatus.failed,
+      );
     }
   }
 

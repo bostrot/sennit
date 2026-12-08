@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show Rect;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -345,6 +344,23 @@ void main() {
         isTrue,
         reason: 'no system notification for a document scrolled past',
       );
+    });
+
+    testWidgets('a failed automatic download falls back quietly', (
+      tester,
+    ) async {
+      final store = _ManualStore();
+      await pump(
+        tester,
+        AttachmentBubble(message: file(), own: false, onOpen: () {}),
+        store: store,
+        autoDownload: true,
+      );
+      await tester.pump();
+      store.pending!.completeError(const DownloadFailure('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Download failed'), findsNothing);
+      expect(find.byTooltip('Download report.pdf'), findsOneWidget);
     });
 
     testWidgets('automatic download leaves a big or unsized file alone', (
