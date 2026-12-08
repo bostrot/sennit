@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../ai/ai_prompts.dart' show AiPrompt;
 import '../ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../ai/conversation_context.dart';
 import '../ai/llm_budget.dart' show AiFeature;
@@ -41,6 +42,7 @@ class TodoAgent {
     required List<TodoItem> Function(String chatId) openItemsFor,
     required void Function(Chat chat, TodoChanges changes) apply,
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
+    void Function(TodoProblem? problem)? onReviewed,
     TodoProposer? proposer,
     Duration settle = kTodoSettle,
     DateTime Function()? now,
@@ -53,6 +55,7 @@ class TodoAgent {
        _openItemsFor = openItemsFor,
        _apply = apply,
        _memory = memory,
+       _onReviewed = onReviewed,
        _proposer = proposer ?? proposeTodoChanges,
        _settle = settle,
        _now = now ?? DateTime.now;
@@ -69,6 +72,11 @@ class TodoAgent {
   /// What the prompt is told about [Chat] and its people, or null — the
   /// personal memory gate, read per review.
   final AiMemory? Function(Chat chat, List<WeftMessage> recent)? _memory;
+
+  /// Told after every review the model was asked for: null when it answered
+  /// (with changes or without), the problem when it did not — so the list
+  /// can say quietly that it is not being kept, rather than just stay empty.
+  final void Function(TodoProblem? problem)? _onReviewed;
   final TodoProposer _proposer;
   final Duration _settle;
   final DateTime Function() _now;
@@ -156,11 +164,16 @@ class TodoAgent {
         today: _now(),
         budget: endpoint.budget,
         memory: _memory?.call(chat, recent),
+        promptTemplate: endpoint.prompts[AiPrompt.todo],
       );
+      _onReviewed?.call(null);
       if (changes == null || changes.isEmpty) return;
       // Switched off while the model was thinking: drop the answer.
       if (!_enabled()) return;
       _apply(chat, changes);
+    } on TodoReviewFailed catch (failure) {
+      debugPrint('weft: to-do review failed: $failure');
+      _onReviewed?.call(failure.problem);
     } on Object catch (error) {
       debugPrint('weft: to-do review of $chatId failed: $error');
     } finally {

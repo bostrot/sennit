@@ -16,6 +16,33 @@ import 'package:weft/services/ai/quick_messages.dart';
 /// `MockClient`: what is under test is that the connection is closed, which a
 /// mock has no connection to show.
 void main() {
+  group('budgetThinkingOptions', () {
+    test('asks a hosted model with no room to think for low effort', () {
+      expect(
+        budgetThinkingOptions('https://api.openai.com/v1', thinking: false),
+        {'reasoning_effort': 'low'},
+      );
+    });
+
+    test('leaves a model with room to think alone', () {
+      expect(
+        budgetThinkingOptions('https://api.openai.com/v1', thinking: true),
+        isEmpty,
+      );
+      expect(
+        budgetThinkingOptions('http://llm.local/v1', thinking: true),
+        isEmpty,
+      );
+    });
+
+    test('leaves a self-hosted model marked as not thinking alone', () {
+      expect(
+        budgetThinkingOptions('http://llm.local/v1', thinking: false),
+        isEmpty,
+      );
+    });
+  });
+
   group('isHostedLlm', () {
     final cases = {
       'https://api.openai.com/v1': true,

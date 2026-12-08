@@ -723,6 +723,7 @@ Future<AutoReplyDraft> composeQuickMessage({
         ),
       },
       maxTokens: room.maxTokens,
+      optional: budgetThinkingOptions(base, thinking: limits.thinking),
       retryMaxTokens: room.retryMaxTokens,
       answered: (content) => parseQuickMessage(content) != null,
       timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),

@@ -118,6 +118,23 @@ void main() {
       expect(bodies.single, isNot(contains('chat_template_kwargs')));
     });
 
+    // Sennit AI's gateway is hosted and its budget has no room for thinking,
+    // but the model behind it reasons by default: asked nothing, it spends
+    // the 120 tokens on reasoning and writes no chip.
+    test(
+      'a hosted model without room to think is asked for low effort',
+      () async {
+        final (client, bodies) = server(
+          (_) => completion('{"replies": ["Yes!"]}'),
+        );
+
+        expect(await ask(client, baseUrl: hosted, thinking: false), ['Yes!']);
+
+        expect(bodies.single['reasoning_effort'], 'low');
+        expect(bodies.single, isNot(contains('chat_template_kwargs')));
+      },
+    );
+
     test('a server that refuses the switch is asked again without', () async {
       // gpt-4o and friends answer 400 to reasoning_effort: the chips are
       // worth more than the switch.
