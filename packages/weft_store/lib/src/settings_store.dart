@@ -313,6 +313,20 @@ abstract final class WeftSettings {
   /// of the time. Merged chats with a visible leg stay visible.
   static const String inboxHiddenFromAll = 'inbox.hidden_from_all';
 
+  /// The rail entries the inbox was last filtered to, as a JSON list of
+  /// entry keys under `entries`, restored on the next start. Kept on this
+  /// device: the phone and the laptop are often looked at for different
+  /// things, and each should open where it was left.
+  static const String inboxLastRail = 'inbox.last_rail';
+
+  /// The quick filter (unread, groups…) the inbox was last on, by name.
+  /// Per device, like [inboxLastRail].
+  static const String inboxLastQuickFilter = 'inbox.last_quick_filter';
+
+  /// The label the inbox was last filtered to. Per device, like
+  /// [inboxLastRail].
+  static const String inboxLastLabel = 'inbox.last_label';
+
   /// Rooms whose message request the user accepted, as `{"rooms": [...]}`.
   ///
   /// Accepting an *invitation* is recorded by the homeserver — the room is
