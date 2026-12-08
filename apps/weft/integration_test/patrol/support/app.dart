@@ -12,6 +12,8 @@
 /// actually read.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
@@ -309,15 +311,37 @@ void _failOnSignInError(PatrolIntegrationTester $, String what) {
 /// notification service only on `ready` — so an unverified Weft never registers
 /// a pusher at all. That is a real gap, and it belongs to the notification
 /// scenarios rather than to this helper.
+///
+/// After it, a first sign-in on an install passes the setup screen and the
+/// tour before the inbox. Both are skipped here as they arrive: "Not now" on
+/// each setup step (notifications, the connection, contacts — every one stays
+/// reachable in Settings, and the scenarios that need notifications take that
+/// permission themselves), then "Skip the tour". Without this every scenario
+/// stopped at the setup screen and timed out waiting for the inbox.
 Future<void> passVerificationGate(PatrolIntegrationTester $) async {
   if (showing(verificationGate)) await $.tap(verificationGate);
   await pumpUntil(
     $,
-    () => showing(inbox),
+    () {
+      if (showing(inbox)) return true;
+      final skip = showing(setupNotNow)
+          ? setupNotNow
+          : showing(tourSkip)
+          ? tourSkip
+          : null;
+      if (skip != null) unawaited($.tester.tap(skip.first));
+      return false;
+    },
     within: kSyncDeadline,
     reason: 'the inbox',
   );
 }
+
+/// The setup screen's skip, on every step.
+final Finder setupNotNow = find.text('Not now');
+
+/// The tour's skip.
+final Finder tourSkip = find.text('Skip the tour');
 
 /// Dismisses the notification rationale sheet if it appears.
 ///
