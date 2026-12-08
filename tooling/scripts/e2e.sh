@@ -168,6 +168,15 @@ if [[ ! -f "$HOMESERVER_CONFIG" ]]; then
     matrixdotorg/synapse:latest generate
 fi
 
+# On Linux `generate` writes the tree as the container's root, so the appends
+# below would be refused; taken back here and opened up again before the
+# server starts, because it runs as the container's synapse user (991). The
+# same two steps `.github/workflows/ci.yaml` takes. On macOS Docker Desktop
+# maps ownership to the user and neither is needed.
+if [[ ! -w "$HOMESERVER_CONFIG" ]]; then
+  sudo chown -R "$(id -u):$(id -g)" "$SYNAPSE_DATA"
+fi
+
 # Two separate appends, each guarded, because the two halves are needed for
 # different reasons and a config may already have one.
 if ! grep -q '^enable_registration:' "$HOMESERVER_CONFIG"; then
@@ -226,6 +235,9 @@ teardown() {
 }
 
 step "Starting the homeserver"
+if [[ "$(uname -s)" == Linux ]]; then
+  sudo chmod -R a+rwX "$SYNAPSE_DATA"
+fi
 # `--wait` blocks on the healthcheck in compose.yaml rather than sleeping, so a
 # slow first boot is slow rather than flaky.
 docker compose -f "$COMPOSE_FILE" up -d --wait
