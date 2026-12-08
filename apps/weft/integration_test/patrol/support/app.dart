@@ -560,7 +560,9 @@ Future<void> openChat(PatrolIntegrationTester $, String title) async {
 
 /// Mutes the conversation titled [title] the way the inbox offers it.
 ///
-/// Long-press to enter selection, then the *Mute* button in the selection bar.
+/// Long-press to enter selection, then the *Mute* button in the selection bar
+/// and *Until I turn it back on* in the sheet that asks how long — the one
+/// choice that goes to the homeserver (the timed ones stay on the device).
 /// That is `ChatRepository.setMuted`, which writes a `dont_notify` push rule on
 /// every source room of the chat — so what is exercised is the whole loop the
 /// mute rides on: the rule reaches the homeserver, comes back through sync,
@@ -586,6 +588,14 @@ Future<void> muteChatFromInbox(PatrolIntegrationTester $, String title) async {
     reason: 'the inbox selection bar',
   );
   await $.tap(find.byTooltip('Mute'));
+  const untilUnmuted = 'Until I turn it back on';
+  await pumpUntil(
+    $,
+    () => showing(find.text(untilUnmuted)),
+    within: kUiDeadline,
+    reason: 'the sheet asking how long to mute for',
+  );
+  await $.tap(find.text(untilUnmuted));
   await pumpUntil(
     $,
     () => !showing(find.byTooltip('Mute')),

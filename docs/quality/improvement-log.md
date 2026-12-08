@@ -35,7 +35,9 @@ and what was noticed but not done.
 
 - 2026-12-04 · Bug fix · A chat muted for an hour from a notification shows as muted in the inbox, its menu, the selection bar and the profile, their Unmute lifts it, and the mark goes when the hour is up · https://github.com/bostrot/sennit/pull/174
 
-- 2026-12-07 · Localization · A shared file the sheet leaves out ("too large to share — the limit is 100 MB", "could not be read") is named in the app's language, with its sizes in the reader's decimal mark · PR_LINK
+- 2026-12-07 · Localization · A shared file the sheet leaves out ("too large to share — the limit is 100 MB", "could not be read") is named in the app's language, with its sizes in the reader's decimal mark · https://github.com/bostrot/sennit/pull/198
+
+- 2026-12-08 · Feature · Muting a chat from its menu, the selection bar or the profile asks how long — 1 hour, 8 hours, 1 week or until you turn it back on · PR_LINK
 
 ## Lessons from reviews
 
@@ -141,6 +143,14 @@ and what was noticed but not done.
   (`l10n_labels.dart`'s `NumberFormat…symbols` chains): format only the
   changed files and put back any hunk that is not part of the change.
 
+- 2026-12-08 · #198 merged with no review comments; nothing closed
+  unmerged, no issues open. The log line #198 added still read `PR_LINK`:
+  fill the link in with a follow-up commit once the PR exists, not "later".
+  A plain `flutter pub get` with the machine's newer Flutter now fails
+  outright (analyzer constraint), not just drifts: put
+  `~/.cache/flutter-sdks/<.flutter-version>/bin` first on `PATH` (what
+  `tool/ci_local.sh` does) before any `flutter`/`dart` command.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -163,7 +173,12 @@ and what was noticed but not done.
   other Mac messengers use; it would go through `shortcuts.dart` and
   `shortcuts_sheet.dart` as a `WeftGuardedAction` that reports itself disabled
   at the bottom, per the keyboard rules in `a11y-audit.md`.
-- **Timed mute from inside the app.** "Mute for 1 hour" exists only as a
+- ~~**Timed mute from inside the app.**~~ Done 2026-12-08 (`MuteLength`,
+  `showMuteSheet`, `muteChatFor`). Left out: a "1 day" choice (Signal offers
+  1 h / 8 h / 1 day / 7 days / always); and a timed mute does not follow the
+  reader to their other devices — only a design with account data
+  (`m.push_rules` cannot expire) could do that.
+  Was: **Timed mute from inside the app.** "Mute for 1 hour" exists only as a
   notification action (`notification_actions.dart`); the inbox menu and the
   contact profile offer on/off only, although
   `NotificationPolicyNotifier.muteChat(until:)` and the "Muted for another …"
@@ -312,3 +327,5 @@ and what was noticed but not done.
 - **Tap a member's avatar in a group to see it full size.** Same Element X
   release opens the avatar preview from the moderation sheet; Sennit's
   viewer (#48) exists but there is no member sheet to open it from yet.
+- **Mute from inside an open chat.** The chat's own app bar/menu has no
+  mute; the profile and the inbox do. `showMuteSheet` can be reused there.

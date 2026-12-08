@@ -71,3 +71,23 @@ Future<void> unmuteChatEverywhere(
     }
   }
 }
+
+/// Mutes [chatId] for [duration], or until it is unmuted when that is null.
+///
+/// The two land in different places, for the reason the notification's "Mute
+/// for 1 hour" already gives: a Matrix push rule cannot expire, so a timed mute
+/// is Sennit's own and stays on this device, while an open-ended one is the
+/// homeserver's push rule and silences the chat in every app on the account.
+Future<void> muteChatFor(
+  WidgetRef ref,
+  String chatId, {
+  required Duration? duration,
+}) async {
+  if (duration == null) {
+    await ref.read(chatRepositoryProvider).setMuted(chatId, muted: true);
+    return;
+  }
+  ref
+      .read(notificationPolicyProvider.notifier)
+      .muteChat(chatId, until: clock.now().add(duration));
+}
