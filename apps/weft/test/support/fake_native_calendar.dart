@@ -113,9 +113,22 @@ class FakeNativeCalendar implements NativeCalendar {
     reminders[id] = draft.reminders;
   }
 
+  /// Answers deletes without an error but keeps the event, as a calendar
+  /// provider that ignores the write would.
+  bool ignoreDeletes = false;
+
+  /// Thrown by [delete], after it did (or did not) remove the event.
+  Object? deleteError;
+
+  /// Ids passed to [delete].
+  final List<String> deleted = [];
+
   @override
-  Future<void> delete(String id) async =>
-      stored.removeWhere((event) => event.id == id);
+  Future<void> delete(String id) async {
+    deleted.add(id);
+    if (!ignoreDeletes) stored.removeWhere((event) => event.id == id);
+    if (deleteError case final error?) throw error;
+  }
 
   /// Events shown in the system calendar, by id.
   final List<String> opened = [];
@@ -132,8 +145,10 @@ class FakeNativeCalendar implements NativeCalendar {
         end: d.end,
         allDay: d.allDay,
         location: d.location,
+        notes: d.notes,
         url: d.url,
         tentative: d.tentative,
+        reminders: d.reminders,
       );
 
   /// Reminders written per event id, as the provider's Reminders rows.

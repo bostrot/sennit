@@ -8,21 +8,24 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/calendar_labels.dart';
 import '../../app/native_calendar_providers.dart';
+import '../../services/agenda/event_deletion.dart';
 import '../../services/agenda/native_calendar.dart';
 import '../settings/device_calendar_screen.dart';
 
 /// How far ahead the agenda lists from the chosen day.
 const Duration kAgendaSpan = Duration(days: 30);
 
-/// The phone's calendar, read-only, next to the chats: a month strip, the
-/// agenda from the chosen day, and that day hour by hour.
+/// The phone's calendar next to the chats: a month strip, the agenda from the
+/// chosen day, and that day hour by hour.
 ///
-/// Sennit shows what is there and offers no editing of its own — a tap opens
-/// the event in the system calendar, which already does that well. Events
-/// that came from a chat invitation carry a chat mark. Phones only: there is
-/// no device calendar on desktop or the web, and the entry to this screen is
-/// not offered there (see `docs/architecture/calendar.md`).
+/// A tap shows the event with "Open in calendar app", which edits it, and
+/// "Delete"; a swipe in the agenda deletes too. Events in a read-only
+/// calendar say why they cannot be deleted here. Events that came from a
+/// chat invitation carry a chat mark. Phones only: there is no device
+/// calendar on desktop or the web, and the entry to this screen is not
+/// offered there (see `docs/architecture/calendar.md`).
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key, this.initialDay});
 
@@ -367,7 +370,15 @@ class AgendaList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final range = (from: from, to: from.add(kAgendaSpan));
-    final events = ref.watch(deviceEventsProvider(range));
+    final hidden = ref.watch(deletedDeviceEventsProvider);
+    final events = ref
+        .watch(deviceEventsProvider(range))
+        .whenData(
+          (list) => [
+            for (final event in list)
+              if (!hidden.contains(event.id)) event,
+          ],
+        );
     final colours = _calendarColours(ref);
     final heading = DateFormat.MMMMEEEEd(locale);
 
@@ -433,7 +444,9 @@ Map<String, Color> _calendarColours(WidgetRef ref) => {
 };
 
 /// One event in the agenda: colour, title, time, place, and a chat mark for
-/// one that came from an invitation. A tap opens it in the system calendar.
+/// one that came from an invitation. A tap or a long press shows it, with
+/// "Open in calendar app" and "Delete"; a swipe deletes it, after asking,
+/// unless its calendar is read-only.
 class EventRow extends ConsumerWidget {
   const EventRow({super.key, required this.event, this.colour});
 
@@ -448,7 +461,7 @@ class EventRow extends ConsumerWidget {
     final when = event.allDay
         ? l10n.eventSheetAllDay
         : '${time.format(event.start)} – ${time.format(event.end)}';
-    return ListTile(
+    final tile = ListTile(
       leading: Container(
         width: 4,
         height: 36,
@@ -473,23 +486,266 @@ class EventRow extends ConsumerWidget {
                 semanticLabel: l10n.calendarFromChat,
               ),
             ),
-      onTap: () => unawaited(_open(context, ref, event)),
+      onTap: () => unawaited(showDeviceEventSheet(context, event)),
+      onLongPress: () => unawaited(showDeviceEventSheet(context, event)),
+    );
+    if (_calendarOf(ref, event)?.readOnly ?? false) return tile;
+    final colors = context.colors;
+    return Dismissible(
+      key: ValueKey('event-${event.id}'),
+      // Towards the start of the line: right to left, mirrored in RTL.
+      direction: DismissDirection.endToStart,
+      background: Container(
+        color: colors.errorContainer,
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: WeftSpace.lg),
+        child: Icon(
+          Icons.delete_outline_rounded,
+          color: colors.onErrorContainer,
+          semanticLabel: l10n.calendarEventDelete,
+        ),
+      ),
+      // Deleted (and read back) before the row goes; a refusal keeps it.
+      confirmDismiss: (_) => confirmAndDeleteDeviceEvent(context, event),
+      child: tile,
     );
   }
 }
 
-Future<void> _open(
-  BuildContext context,
-  WidgetRef ref,
+/// Ids of events deleted on this screen, left out until the calendar is
+/// read again — so a swiped row never comes back for a frame.
+final deletedDeviceEventsProvider =
+    NotifierProvider.autoDispose<DeletedDeviceEvents, Set<String>>(
+      DeletedDeviceEvents.new,
+    );
+
+class DeletedDeviceEvents extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void hide(String id) => state = {...state, id};
+
+  void show(String id) => state = {...state}..remove(id);
+}
+
+/// The calendar [event] is in, when the device lists it.
+DeviceCalendarInfo? _calendarOf(WidgetRef ref, DeviceEvent event) =>
+    _calendarIn(ref.watch(deviceCalendarsProvider).value, event);
+
+DeviceCalendarInfo? _calendarIn(
+  List<DeviceCalendarInfo>? calendars,
   DeviceEvent event,
-) async {
+) {
+  for (final calendar in calendars ?? const <DeviceCalendarInfo>[]) {
+    if (calendar.id == event.calendarId) return calendar;
+  }
+  return null;
+}
+
+/// Opens [event] in the system calendar, saying so on [context] if it
+/// cannot.
+Future<void> _open(BuildContext context, DeviceEvent event) async {
   final failed = context.l10n.chatCalendarOpenFailed;
+  final store = ProviderScope.containerOf(context).read(nativeCalendarProvider);
   try {
-    await ref.read(nativeCalendarProvider).open(event.id);
+    await store.open(event.id);
   } on Object catch (error) {
     debugPrint('weft: event did not open in the calendar: $error');
     if (context.mounted) showWeftMessage(context, failed);
   }
+}
+
+/// Shows [event]: when, where, which calendar, with "Open in calendar app"
+/// and "Delete" — or, in a read-only calendar, why it cannot be deleted
+/// here.
+Future<void> showDeviceEventSheet(BuildContext context, DeviceEvent event) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => DeviceEventSheet(event: event, screen: context),
+    );
+
+/// The sheet behind [showDeviceEventSheet].
+class DeviceEventSheet extends ConsumerWidget {
+  const DeviceEventSheet({
+    super.key,
+    required this.event,
+    required this.screen,
+  });
+
+  final DeviceEvent event;
+
+  /// The screen under the sheet, which outlives it: messages after a delete
+  /// show there.
+  final BuildContext screen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final calendar = _calendarOf(ref, event);
+    final readOnly = calendar?.readOnly ?? false;
+    final time = DateFormat.Hm(locale);
+    final day = DateFormat.MMMMEEEEd(locale);
+    final when = event.allDay
+        ? '${day.format(event.start)} · ${l10n.eventSheetAllDay}'
+        : '${day.format(event.start)} · '
+              '${time.format(event.start)} – ${time.format(event.end)}';
+    final muted = context.text.bodyMedium?.copyWith(
+      color: context.colors.onSurfaceVariant,
+    );
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          WeftSpace.lg,
+          0,
+          WeftSpace.lg,
+          WeftSpace.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(event.title, style: context.text.titleLarge),
+            const SizedBox(height: WeftSpace.sm),
+            Text(when, style: muted),
+            if (event.location case final place?) Text(place, style: muted),
+            if (calendar != null)
+              Text(calendarPickerLabel(calendar, l10n), style: muted),
+            if (readOnly) ...[
+              const SizedBox(height: WeftSpace.md),
+              Text(l10n.calendarReadOnly),
+            ],
+            const SizedBox(height: WeftSpace.lg),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.open_in_new_rounded),
+              label: Text(l10n.eventSheetOpenApp),
+              onPressed: () {
+                Navigator.of(context).pop();
+                unawaited(_open(screen, event));
+              },
+            ),
+            if (!readOnly) ...[
+              const SizedBox(height: WeftSpace.sm),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.colors.error,
+                  foregroundColor: context.colors.onError,
+                ),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: Text(l10n.calendarEventDelete),
+                // The sheet closes first, so the question and what comes of
+                // it (Undo, "Open in calendar app") are on the screen.
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  unawaited(confirmAndDeleteDeviceEvent(screen, event));
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks, deletes [event] from the device calendar, reads it back and says
+/// how it went on [context]'s screen — with Undo for a one-off event, and
+/// "Open in calendar app" when the calendar kept it. True when it is gone.
+///
+/// [context] is the screen, not a sheet over it: the messages and Undo
+/// outlive the sheet.
+Future<bool> confirmAndDeleteDeviceEvent(
+  BuildContext context,
+  DeviceEvent event,
+) async {
+  final l10n = context.l10n;
+  final container = ProviderScope.containerOf(context);
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(l10n.calendarDeleteConfirmTitle),
+      content: Text(
+        [
+          l10n.calendarDeleteConfirmBody(event.title),
+          if (event.recurring) l10n.calendarDeleteConfirmOccurrence,
+        ].join('\n\n'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialog).pop(false),
+          child: Text(l10n.commonCancel),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: dialog.colors.error),
+          onPressed: () => Navigator.of(dialog).pop(true),
+          child: Text(l10n.commonDelete),
+        ),
+      ],
+    ),
+  );
+  if (sure != true || !context.mounted) return false;
+
+  final store = container.read(nativeCalendarProvider);
+  final outcome = await deleteDeviceEvent(
+    store,
+    event,
+    calendar: _calendarIn(container.read(deviceCalendarsProvider).value, event),
+  );
+  if (!context.mounted) return outcome == EventDeleteOutcome.deleted;
+  final openApp = SnackBarAction(
+    label: l10n.eventSheetOpenApp,
+    onPressed: () => unawaited(_open(context, event)),
+  );
+  switch (outcome) {
+    case EventDeleteOutcome.deleted:
+      container.read(deletedDeviceEventsProvider.notifier).hide(event.id);
+      container.invalidate(deviceEventsProvider);
+      showWeftMessage(
+        context,
+        l10n.calendarEventDeleted,
+        action: event.recurring
+            ? null
+            : SnackBarAction(
+                label: l10n.calendarUndo,
+                onPressed: () => unawaited(
+                  _restore(
+                    container,
+                    store,
+                    event,
+                    ScaffoldMessenger.maybeOf(context),
+                    l10n.calendarRestoreFailed,
+                  ),
+                ),
+              ),
+      );
+      return true;
+    case EventDeleteOutcome.readOnly:
+      showWeftMessage(context, l10n.calendarReadOnly, action: openApp);
+      return false;
+    case EventDeleteOutcome.failed:
+      showWeftMessage(context, l10n.calendarDeleteFailed, action: openApp);
+      return false;
+  }
+}
+
+/// Writes [event] back after a delete: the snack bar's Undo. Takes what it
+/// needs up front — a swiped row is gone by the time Undo is pressed.
+Future<void> _restore(
+  ProviderContainer container,
+  NativeCalendar store,
+  DeviceEvent event,
+  ScaffoldMessengerState? messenger,
+  String failed,
+) async {
+  try {
+    await restoreDeviceEvent(store, event);
+  } on Object catch (error) {
+    debugPrint('weft: deleted event could not be put back: $error');
+    messenger?.showSnackBar(SnackBar(content: Text(failed)));
+  }
+  container.invalidate(deviceEventsProvider);
 }
 
 /// A device event as `kalender` draws it.
@@ -516,8 +772,8 @@ class _Tile extends KalenderEvent {
   int get hashCode => Object.hash(super.hashCode, source.id);
 }
 
-/// One day hour by hour, through `kalender`, read-only: no dragging, no
-/// resizing, no creating. A tap opens the event in the system calendar.
+/// One day hour by hour, through `kalender`: no dragging, no resizing, no
+/// creating. A tap shows the event, as in the agenda.
 class DayTimeline extends ConsumerStatefulWidget {
   const DayTimeline({super.key, required this.day});
 
@@ -601,7 +857,7 @@ class _DayTimelineState extends ConsumerState<DayTimeline> {
       ),
       callbacks: KalenderCallbacks(
         onEventTapped: (event) =>
-            unawaited(_open(context, ref, (event as _Tile).source)),
+            unawaited(showDeviceEventSheet(context, (event as _Tile).source)),
       ),
       views: [
         MultiDayViewParts(
