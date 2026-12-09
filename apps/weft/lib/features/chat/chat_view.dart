@@ -14,6 +14,8 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_transcribe/weft_transcribe.dart'
+    show UnsupportedTranscriptionLanguage;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'package:weft_matrix/weft_matrix.dart'
@@ -70,6 +72,7 @@ import '../../services/ai/reply_prompt.dart' show replyLanguage;
 import '../../services/ai/voice_transcripts.dart' show heardMessages;
 import '../../services/analytics/usage_stats.dart' show AiUsage;
 import '../../services/attachments/attachment_picker.dart';
+import '../../services/transcription/transcription_languages.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/send_attachments.dart';
@@ -3872,6 +3875,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       'ar': 'العربية',
       'zh': '中文',
       'ja': '日本語',
+      'hi': 'हिन्दी',
     };
     final language = await showWeftPanel<String>(
       context: context,
@@ -3914,6 +3918,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
       announce(
         context,
         context.l10n.attachmentTranscriptLabel(transcript.text),
+      );
+    } on UnsupportedTranscriptionLanguage catch (e) {
+      if (!mounted) return;
+      _showMessage(
+        context.l10n.chatTranscriptionLanguageUnsupported(
+          kTranscriptionLanguages[e.language] ?? e.language,
+        ),
       );
     } on Object catch (e) {
       // Deliberately Object, not Exception: a native transcription backend can

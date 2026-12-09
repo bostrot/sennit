@@ -156,6 +156,10 @@ dependencies:
   weft_autoreply: ^0.1.0
   weft_bridges: ^0.1.0
   weft_call: ^0.1.0
+  # Cohere Transcribe 2 on CrispASR, for on-device voice transcription next
+  # to Whisper. Its build hook compiles the native library from pinned
+  # source; see packages/weft_crispasr.
+  weft_crispasr: ^0.1.0
   weft_design: ^0.1.0
   weft_domain: ^0.1.0
   weft_matrix: ^0.1.0

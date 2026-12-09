@@ -9,17 +9,31 @@ library;
 /// What a model is for.
 enum ModelCapability { embedding, speechToText, chat }
 
+/// The native runtime that runs a speech model.
+enum SpeechRuntime {
+  /// whisper.cpp, through `whisper_ggml`.
+  whisper,
+
+  /// CrispASR's Cohere Transcribe 2 backend, through `weft_crispasr`.
+  cohere,
+}
+
 /// One file belonging to a model.
 class ModelFile {
   const ModelFile({
     required this.name,
     required this.url,
     required this.sizeBytes,
+    this.sha256,
   });
 
   final String name;
   final String url;
   final int sizeBytes;
+
+  /// Hex SHA-256 of the file, checked once it has downloaded. Set where the
+  /// URL is pinned to a revision, so the digest cannot legitimately change.
+  final String? sha256;
 }
 
 /// A model the user can install.
@@ -32,6 +46,8 @@ class ModelSpec {
     required this.files,
     required this.memoryBytes,
     this.licence,
+    this.speechRuntime = SpeechRuntime.whisper,
+    this.languages,
   });
 
   final String id;
@@ -46,6 +62,21 @@ class ModelSpec {
   /// default-sized context. Shown on its card, so a user can tell before a
   /// gigabyte download whether their device can hold it.
   final int memoryBytes;
+
+  /// What runs a [ModelCapability.speechToText] model.
+  final SpeechRuntime speechRuntime;
+
+  /// The ISO-639-1 languages a speech model transcribes, or null for all
+  /// the languages the app offers.
+  final Set<String>? languages;
+
+  /// Whether this model transcribes [language]; a null language (detect it)
+  /// is always supported.
+  bool supportsLanguage(String? language) =>
+      language == null ||
+      language.isEmpty ||
+      languages == null ||
+      languages!.contains(language);
 
   int get totalBytes => files.fold(0, (sum, f) => sum + f.sizeBytes);
 }
@@ -135,6 +166,47 @@ abstract final class ModelCatalog {
     ],
   );
 
+  /// Cohere Transcribe 2 Nano, on CrispASR, for voice messages.
+  ///
+  /// A 450M FastConformer encoder with a small decoder, trained on 14
+  /// languages: more accurate than [whisperSmall] in those, and fast on a
+  /// phone's CPU. It knows nothing else — no Hindi, Russian or Turkish — so
+  /// a clip in another language goes to an installed Whisper model instead
+  /// (see `onDeviceSpeechPlan`). Q5_K: about the accuracy of the 8-bit file
+  /// at two thirds of its size (CER 0.22% against Cohere's reference on the
+  /// converter's parity set). Apache-2.0, ungated; the URL is pinned to a
+  /// revision and the digest is checked after the download.
+  static const ModelSpec cohereNano = ModelSpec(
+    id: 'cohere-transcribe-2-nano-q5k',
+    displayName: 'Cohere Nano (voice)',
+    description:
+        'Transcribes voice messages on this device. More accurate than '
+        'Whisper in 14 languages.',
+    capability: ModelCapability.speechToText,
+    speechRuntime: SpeechRuntime.cohere,
+    languages: cohereNanoLanguages,
+    memoryBytes: 520 * _mib,
+    licence: 'Apache-2.0',
+    files: [
+      ModelFile(
+        name: 'cohere-transcribe-2-nano-q5_k.gguf',
+        url:
+            'https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/'
+            'resolve/e6ea048e799a67d0d41085ccb48d72f34a6aaecb/'
+            'cohere-transcribe-2-nano-q5_k.gguf',
+        sizeBytes: 338856000,
+        sha256:
+            '3382370e11f8bc6bf69e98873af20fc8fdb04f30bdc57521640f740405f5acbe',
+      ),
+    ],
+  );
+
+  /// The languages Cohere Transcribe 2 was trained on.
+  static const Set<String> cohereNanoLanguages = {
+    'ar', 'de', 'el', 'en', 'es', 'fr', 'it', //
+    'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh',
+  };
+
   /// PrismML's 1-bit Bonsai 8B, for the AI features' "On this phone"
   /// provider.
   ///
@@ -186,7 +258,12 @@ abstract final class ModelCatalog {
   );
 
   /// The search and voice models the local models screen offers.
-  static const List<ModelSpec> all = [miniLm, whisperBase, whisperSmall];
+  static const List<ModelSpec> all = [
+    miniLm,
+    whisperBase,
+    whisperSmall,
+    cohereNano,
+  ];
 
   /// The chat models the local models screen offers for the AI features,
   /// best first.

@@ -7,8 +7,9 @@
 ///
 /// Covers the 14 languages Cohere Transcribe was trained on — the model that
 /// made the setting necessary, because it cannot detect the language and an
-/// endpoint serving it falls back to English — plus Russian and Turkish, which
-/// Whisper handles well.
+/// endpoint serving it falls back to English — plus Hindi, Russian and
+/// Turkish, which Whisper handles well. On the device, Cohere Nano hands those
+/// three to an installed Whisper model.
 const Map<String, String> kTranscriptionLanguages = {
   'ar': 'العربية',
   'de': 'Deutsch',
@@ -16,6 +17,7 @@ const Map<String, String> kTranscriptionLanguages = {
   'en': 'English',
   'es': 'Español',
   'fr': 'Français',
+  'hi': 'हिन्दी',
   'it': 'Italiano',
   'ja': '日本語',
   'ko': '한국어',

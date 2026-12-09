@@ -60,9 +60,9 @@ are optional.
 **Private by architecture**
 - 🔒 End-to-end encryption via Matrix (vodozemac), with device verification,
   cross-signing and key backup.
-- 🎙️ **On-device voice transcription** (Whisper) and **on-device semantic
-  search** (embeddings + FTS5 + vector index) — or point both at endpoints
-  you host. Nothing leaves your machines either way.
+- 🎙️ **On-device voice transcription** (Whisper or Cohere Transcribe) and
+  **on-device semantic search** (embeddings + FTS5 + vector index) — or point
+  both at endpoints you host. Nothing leaves your machines either way.
 - 🤖 **AI reply suggestions** from your own OpenAI-compatible LLM (Ollama,
   llama.cpp, vLLM…), rendered as tappable chips on notifications.
 - ⚡ **Quick messages** in the attach menu — a birthday wish, a thank-you,
@@ -233,6 +233,7 @@ packages/
   weft_merge/         The identity graph: who is the same person where
   weft_search/        FTS5 + vector search + on-device embeddings
   weft_transcribe/    Speech-to-text adapters (local Whisper + endpoints)
+  weft_crispasr/      On-device Cohere Transcribe, built from CrispASR
   weft_store/         SQLite persistence, settings, secrets
   weft_bridges/       Bridge provisioning (mautrix bridgev2 API)
   weft_notify/        Notification decisions, rendering, policies

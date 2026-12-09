@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/services/models/model_catalog.dart';
 import 'package:weft/services/models/model_installer.dart';
@@ -168,6 +169,46 @@ void main() {
     expect(later.stateOf(_spec).phase, ModelPhase.notInstalled);
     await later.refresh();
     expect(later.stateOf(_spec).phase, ModelPhase.installed);
+  });
+
+  group('a pinned digest', () {
+    // What the scripted transport writes: ten 1s, ten 2s, ten 3s, ten 4s.
+    final written = [for (var i = 1; i <= 4; i++) ...List.filled(10, i)];
+
+    ModelSpec pinned(String digest) => ModelSpec(
+      id: _spec.id,
+      displayName: 'Pinned',
+      description: '',
+      capability: ModelCapability.speechToText,
+      memoryBytes: 0,
+      files: [
+        ModelFile(
+          name: 'model.gguf',
+          url: 'https://example.com/model.gguf',
+          sizeBytes: written.length,
+          sha256: digest,
+        ),
+      ],
+    );
+
+    test('that matches installs the model', () async {
+      final spec = pinned(sha256.convert(written).toString());
+      final (models, _) = await installer(_ScriptedTransport());
+      await models.install(spec);
+      expect(models.stateOf(spec).phase, ModelPhase.installed);
+      expect(await models.isInstalled(spec), isTrue);
+    });
+
+    test('that does not match fails and removes the file', () async {
+      final spec = pinned(sha256.convert([0]).toString());
+      final (models, _) = await installer(_ScriptedTransport());
+      await models.install(spec);
+      expect(models.stateOf(spec).phase, ModelPhase.failed);
+      // No English text of its own: the card shows its localised failure.
+      expect(models.stateOf(spec).error, isNull);
+      expect(await models.isInstalled(spec), isFalse);
+      expect((await models.fileFor(spec, 'model.gguf')).existsSync(), isFalse);
+    });
   });
 
   test('the device models are pinned, sized and offered separately', () {
