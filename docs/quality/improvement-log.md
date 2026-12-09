@@ -39,6 +39,8 @@ and what was noticed but not done.
 
 - 2026-12-08 · Feature · Muting a chat from its menu, the selection bar or the profile asks how long — 1 hour, 8 hours, 1 week or until you turn it back on · https://github.com/bostrot/sennit/pull/206
 
+- 2026-12-09 · User experience · An open chat's menu (phone bar and Mac toolbar) offers Mute… or Unmute, so a busy chat can be silenced without going back to the inbox · https://github.com/bostrot/sennit/pull/217
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -150,6 +152,13 @@ and what was noticed but not done.
   outright (analyzer constraint), not just drifts: put
   `~/.cache/flutter-sdks/<.flutter-version>/bin` first on `PATH` (what
   `tool/ci_local.sh` does) before any `flutter`/`dart` command.
+
+- 2026-12-09 · #206 merged with no review comments; nothing closed
+  unmerged, no PRs or issues open. On the Mac, `find.byIcon` for a toolbar
+  icon also finds the same icon in message hover actions: scope it with
+  `find.descendant(of: find.byType(MacToolbar), …)`. Before blaming a local
+  golden diff on the change, run the same golden on `main`; the Mac renders
+  `chat_bar_narrow_360_de.png` 1.64% off either way.
 
 ## Ideas backlog
 
@@ -327,5 +336,7 @@ and what was noticed but not done.
 - **Tap a member's avatar in a group to see it full size.** Same Element X
   release opens the avatar preview from the moderation sheet; Sennit's
   viewer (#48) exists but there is no member sheet to open it from yet.
-- **Mute from inside an open chat.** The chat's own app bar/menu has no
-  mute; the profile and the inbox do. `showMuteSheet` can be reused there.
+- ~~**Mute from inside an open chat.**~~ Done 2026-12-09 (the bar's menu,
+  which is now always shown). Left out: the open chat's bar shows no sign
+  that the chat is muted; a small bell-off glyph beside the name, like the
+  inbox row's, would tell a reader why it has gone quiet.

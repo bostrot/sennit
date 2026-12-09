@@ -32,6 +32,7 @@ import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
+import '../../app/chat_mute.dart' show isChatMuted, unmuteChatEverywhere;
 import '../../app/quick_message_providers.dart';
 import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
@@ -94,6 +95,7 @@ import '../call/chat_call_action.dart';
 import 'chat_bar_layout.dart';
 import '../contact/block_flow.dart';
 import '../inbox/inbox_shell.dart' show formatLastSeen;
+import '../inbox/mute_sheet.dart' show chooseAndMute;
 import '../contact/contact_profile.dart';
 import '../merge/merge_screen.dart';
 import '../share/share_target_sheet.dart';
@@ -5220,7 +5222,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               : chatBarLayout(
                   width: constraints.maxWidth,
                   hasLeading: hasLeading,
-                  hasMenuAnyway: canBlock,
+                  // Mute lives in the menu, so there always is one.
+                  hasMenuAnyway: true,
                   minTitleWidth: chatBarMinTitleWidth(
                     MediaQuery.textScalerOf(context),
                     context.text.titleMedium?.fontSize ?? 16,
@@ -5400,13 +5403,12 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               icon: Icons.search_rounded,
               onPressed: onSearch,
             ),
-          // The verbs that are not worth a button of their own: Block, where
-          // there is one person to block, and on a narrow bar whatever did
-          // not fit beside the name.
+          // The verbs that are not worth a button of their own: Mute, Block
+          // where there is one person to block, and on a narrow bar whatever
+          // did not fit beside the name.
           Consumer(
             builder: (context, ref, _) {
               final block = canBlock ?? _canBlock(ref);
-              if (!block && folded.isEmpty) return const SizedBox.shrink();
               return Builder(
                 builder: (button) => _action(
                   tooltip: context.l10n.commonMore,
@@ -5443,6 +5445,9 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       ancestor: overlay,
     );
     final error = Theme.of(button).colorScheme.error;
+    // Read when the menu opens, from both places a mute can live, so a chat
+    // muted for an hour from a notification offers Unmute here too.
+    final muted = isChatMuted(ref, chat);
     PopupMenuItem<String> item(
       String value,
       IconData icon,
@@ -5475,6 +5480,21 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           item('search', Icons.search_rounded, button.l10n.chatSearch),
         if (folded.contains(ChatBarVerb.merge))
           item('merge', Icons.merge_rounded, _mergeLabel(button)),
+        // The inbox and the profile could mute a chat; the chat itself, where
+        // the noise is, could not.
+        if (muted)
+          item(
+            'unmute',
+            Icons.notifications_active_outlined,
+            button.l10n.commonUnmute,
+          )
+        else
+          // "Mute…": the ellipsis says a choice of how long follows.
+          item(
+            'mute',
+            Icons.notifications_off_outlined,
+            button.l10n.inboxMenuMuteFor,
+          ),
         if (canBlock)
           item(
             'block',
@@ -5490,6 +5510,10 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         onSearch?.call();
       case 'merge':
         _openMerge(button);
+      case 'mute':
+        await chooseAndMute(button, ref, [chat.id]);
+      case 'unmute':
+        await unmuteChatEverywhere(ref, chat.id, onServer: chat.muted);
       case 'block':
         await blockAndClose(button, ref, chat.id);
     }
