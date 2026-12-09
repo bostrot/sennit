@@ -332,6 +332,32 @@ sender saying "no card" and is honoured. The master switch and the network
 exclusion still apply; the encrypted-rooms switch does not, because it is only
 about asking.
 
+### Previews Sennit sends
+
+The same list goes the other way. A link typed or pasted into the composer is
+looked up after a pause in typing, through the same gate, cache and homeserver
+(`ComposerLinkPreviewController` in `features/chat/composer_link_preview.dart`),
+and shown as a card above the field. On send the card rides the event under
+`bridgeLinkPreviewsKey` (`packages/weft_matrix/lib/src/outgoing_link_preview.dart`),
+so a bridge can hand the network the preview its own app would have shown.
+
+* **Three outcomes.** A card: one entry with the OpenGraph keys and
+  `matched_url`. A dismissed card: an empty list, which bridges and Sennit's
+  own timeline read as "no card". No decision (gate closed, no answer yet): no
+  key at all, exactly what was sent before.
+* **The image.** In a plain room the `mxc://` copy the homeserver made when it
+  fetched the page is reused. In an encrypted room it is downloaded, encrypted
+  with a fresh key and uploaded again, and the key travels as
+  `bridgeImageEncryptionKey` inside the encrypted event; if that fails or takes
+  more than a few seconds the preview goes out with its words alone.
+* **Send never waits long.** A lookup still running when the user sends gets
+  two seconds and is then left behind.
+* **Edits.** The preview an edited message had is re-sent verbatim while its
+  link stays, a changed link is looked up afresh, and a message sent without
+  its card stays without. The list goes into `m.new_content` with the words.
+* **Only the Matrix repository can do it**, through the narrow
+  `LinkPreviewSender` interface; demo mode and Sennit Web send as before.
+
 Rules the implementation holds to:
 
 * **Absence is the default and absence is not an error.** Gate off, network

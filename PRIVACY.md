@@ -146,7 +146,9 @@ Apart from the push gateway described above, Sennit talks only to servers
   and off for encrypted chats unless you turn them on in Settings → Link
   previews, because asking tells the homeserver a link it could not otherwise
   read. Previews a bridge attached to a message are shown without asking
-  anyone. You can switch previews off entirely.
+  anyone. A link you type is previewed the same way, and the card you see
+  above the message field is sent with your message; you can remove it
+  before sending. You can switch previews off entirely.
 - **Bridges you install** on your own infrastructure relay messages to
   third-party networks (for example WhatsApp or Telegram). Those networks
   see what any client on them sees; the bridge runs under your control.

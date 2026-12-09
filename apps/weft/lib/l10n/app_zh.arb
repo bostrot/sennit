@@ -1837,6 +1837,7 @@
   "replyChipUnknownSender": "未知",
   "replyChipOnNetwork": "来自 {network}",
   "linkPreviewSemanticsRole": "链接",
+  "composerLinkPreviewRemove": "移除链接预览",
   "messageActionsSemantics": "{sender} 的消息的操作",
   "messageActionsSemanticsOwn": "你的消息的操作",
   "statusRingSemantics": "{sender} 的动态",

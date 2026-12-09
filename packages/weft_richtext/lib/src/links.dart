@@ -110,6 +110,25 @@ String? firstPreviewableUrl(RichDocument document) {
   return urls.isEmpty ? null : urls.first;
 }
 
+/// The url the composer shows a card for, from the markdown being typed.
+///
+/// The draft's counterpart to [firstPreviewableUrl], and it has to agree with
+/// it: the card the sender sees above the composer is the one the recipient's
+/// bubble picks out of the sent message. So the same things are skipped —
+/// code, fenced or inline, and anything under a `||spoiler||` — and the same
+/// regex and trailing-punctuation rule find the url.
+String? firstPreviewableUrlInDraft(String text) {
+  final visible = text
+      .replaceAll(RegExp(r'```[\s\S]*?(```|$)'), ' ')
+      .replaceAll(RegExp(r'`[^`\n]*`'), ' ')
+      .replaceAll(RegExp(r'\|\|[\s\S]*?\|\|'), ' ');
+  for (final match in _bareUrl.allMatches(visible)) {
+    final url = previewableUrl(_trimTrailingPunctuation(match.group(0)!));
+    if (url != null) return url;
+  }
+  return null;
+}
+
 /// Returns [url] if a preview may be requested for it, or null.
 ///
 /// Runs the same [sanitizeUrl] gate every rendered link goes through — control

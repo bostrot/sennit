@@ -1836,6 +1836,7 @@
   "replyChipUnknownSender": "غير معروف",
   "replyChipOnNetwork": "على {network}",
   "linkPreviewSemanticsRole": "رابط",
+  "composerLinkPreviewRemove": "إزالة معاينة الرابط",
   "messageActionsSemantics": "إجراءات رسالة {sender}",
   "messageActionsSemanticsOwn": "إجراءات رسالتك",
   "statusRingSemantics": "حالة من {sender}",
