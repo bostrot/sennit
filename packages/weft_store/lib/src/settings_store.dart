@@ -669,6 +669,12 @@ abstract final class WeftSettings {
   /// keeps the rest, which a column-per-setting layout could not do.
   static const String notifyPolicy = 'notify.policy';
 
+  /// A call that rang while Sennit's UI was not running, as JSON: the
+  /// headless push stack rings and writes it, the app's call service reads
+  /// the invite back and clears it. Under `call.`, which device sync leaves
+  /// alone: a call rings on the device it rang on.
+  static const String callPendingInvite = 'call.pending_invite';
+
   /// `ReplyReminderSettings` from `weft_notify`, as one JSON blob. Absent
   /// means off, which is the default: nothing is reminded about until the user
   /// asks for it.

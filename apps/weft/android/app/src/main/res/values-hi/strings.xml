@@ -24,6 +24,8 @@
     <string name="call_channel_description">आने वाली कॉल।</string>
     <string name="call_incoming">आने वाली कॉल</string>
     <string name="call_incoming_video">आने वाली वीडियो कॉल</string>
+    <string name="call_answer">जवाब दें</string>
+    <string name="call_decline">अस्वीकार करें</string>
     <string name="call_in_progress">कॉल जारी है</string>
     <string name="call_in_progress_video">वीडियो कॉल जारी है</string>
     <string name="call_phone_account">Sennit कॉल</string>

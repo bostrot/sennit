@@ -1,19 +1,25 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_call/weft_call.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../features/call/call_controls.dart';
 import '../services/call/call_audio.dart';
 import '../services/call/call_platform.dart';
+import '../services/call/call_ring_notification.dart';
 import '../services/call/call_service.dart';
+import '../services/call/headless_call_ringer.dart';
 import '../services/call/webrtc_media_engine.dart';
 import 'providers.dart';
 import 'session_providers.dart';
+import 'stores.dart';
 
 /// The call layer, assembled, or null when this build cannot carry a call.
 ///
@@ -48,6 +54,9 @@ final callServiceProvider = Provider<CallService?>((ref) {
   }
 
   final turnServers = MatrixTurnServers.forClient(client);
+  // A call that rang while Sennit was closed, read back out of the room: the
+  // headless client's sync went past it, so `onCallEvents` never will.
+  final missed = StreamController<CallSignal>();
   final service = CallService(
     signalling: signalling,
     // A closure rather than the object, so the service never learns what a
@@ -57,7 +66,10 @@ final callServiceProvider = Provider<CallService?>((ref) {
     createEngine: (ice) async => WebRTCMediaEngine(iceServers: ice.servers),
     // Both the to-device path and the timeline path feed this, which is what
     // makes an invite in an encrypted room arrive like any other.
-    signals: signalling.signalsFrom(client.onCallEvents.stream),
+    signals: _merge(
+      signalling.signalsFrom(client.onCallEvents.stream),
+      missed.stream,
+    ),
     audio: PlatformCallAudio(),
   );
 
@@ -70,13 +82,75 @@ final callServiceProvider = Provider<CallService?>((ref) {
     actions: CallServicePlatformActions(service),
   )..follow(service.states);
 
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    unawaited(
+      _replayMissedCall(
+        settings: ref.read(storesProvider).settings,
+        client: client,
+        signalling: signalling,
+        into: missed,
+      ),
+    );
+  }
+
   ref.onDispose(() {
+    unawaited(missed.close());
     turnServers.invalidate();
     unawaited(platform.dispose());
     unawaited(service.dispose());
   });
   return service;
 });
+
+/// Feeds the call [HeadlessCallRinger] rang for into the new service.
+///
+/// The headless ring comes down first; when the call is still live, the
+/// platform bridge rings again at once under the same notification id, now
+/// with Telecom and the Answer and Decline buttons behind it.
+Future<void> _replayMissedCall({
+  required SettingsStore settings,
+  required sdk.Client client,
+  required MatrixCallSignalling signalling,
+  required StreamController<CallSignal> into,
+}) async {
+  if (PendingCallInvite.read(settings) == null) return;
+  final signals = await pendingCallSignals(
+    settings: settings,
+    loadEvents: (invite) => storedCallEvents(client, invite),
+    read: signalling.read,
+  );
+  try {
+    await FlutterLocalNotificationsPlugin().cancel(
+      id: kIncomingCallNotificationId,
+    );
+  } on Object catch (error) {
+    debugPrint('weft: could not take down the headless ring: $error');
+  }
+  for (final signal in signals) {
+    if (into.isClosed) return;
+    into.add(signal);
+  }
+}
+
+/// Both streams as one, for as long as the listener stays.
+Stream<T> _merge<T>(Stream<T> first, Stream<T> second) {
+  final subscriptions = <StreamSubscription<T>>[];
+  late final StreamController<T> merged;
+  merged = StreamController<T>(
+    onListen: () {
+      for (final stream in [first, second]) {
+        subscriptions.add(stream.listen(merged.add, onError: merged.addError));
+      }
+    },
+    onCancel: () async {
+      for (final subscription in subscriptions) {
+        await subscription.cancel();
+      }
+      await merged.close();
+    },
+  );
+  return merged.stream;
+}
 
 /// The active call, for the call screen, the incoming sheet and the minimised
 /// bar.

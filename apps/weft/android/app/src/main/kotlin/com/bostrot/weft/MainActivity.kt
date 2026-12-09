@@ -6,7 +6,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.os.Bundle
 import com.bostrot.weft.call.CallBridge
+import com.bostrot.weft.call.CallLockScreen
 import com.bostrot.weft.call.VoiceEarpiece
 import com.bostrot.weft.sms.SmsBridge
 import com.bostrot.weft.sync.SyncControlChannel
@@ -40,6 +42,18 @@ class MainActivity : FlutterFragmentActivity() {
     /// Distinguishes two files shared in the same millisecond, which a batch
     /// from the gallery routinely is.
     private var stageCounter = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        CallLockScreen.onIntent(this, intent)
+    }
+
+    /// A call's lock-screen pass lasts as long as the call: once nothing is
+    /// ringing or connected, leaving the app puts the keyguard back in front.
+    override fun onStop() {
+        CallLockScreen.releaseIfIdle(this)
+        super.onStop()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -182,6 +196,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        CallLockScreen.forget(this)
         SmsBridge.detach()
         CallBridge.detach()
         VoiceEarpiece.detach(this)
@@ -229,6 +244,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        CallLockScreen.onIntent(this, intent)
         handleIntent(intent, replay = false)
     }
 

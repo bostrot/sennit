@@ -357,6 +357,24 @@ void main() {
       expect(call.session!.callId, 'in-1');
     });
 
+    test('the same invite again while it rings is the same call', () {
+      // Delivered twice, or read back after the app missed it while closed:
+      // refusing it as busy would send a reject for the very call ringing.
+      final call = CallHarness()..ring(callId: 'in-1');
+      final again = call.handle(inviteFrom(callId: 'in-1'));
+      expect(again.isNoOp, isTrue);
+      expect(call.state, CallState.ringing);
+      expect(call.session!.callId, 'in-1');
+    });
+
+    test('the same invite again after answering changes nothing', () {
+      final call = CallHarness()..ring(callId: 'in-1');
+      call.handle(const AcceptCall());
+      final again = call.handle(inviteFrom(callId: 'in-1'));
+      expect(again.isNoOp, isTrue);
+      expect(call.state, CallState.connecting);
+    });
+
     test('the far end saying it is busy ends our call as busy', () {
       final call = CallHarness()..placeCall();
       call.handle(rejectFrom(reason: 'user_busy'));

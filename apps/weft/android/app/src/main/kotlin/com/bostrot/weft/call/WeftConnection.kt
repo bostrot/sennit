@@ -45,6 +45,9 @@ class WeftConnection(
     /// for both.
     private var answered = false
 
+    /// Whether [CallForegroundService] has been asked to start for this call.
+    private var keptAlive = false
+
     override fun onShowIncomingCallUi() {
         // Self-managed calls draw their own. The notification is posted from
         // `CallBridge.report` rather than here because this callback only fires
@@ -57,6 +60,7 @@ class WeftConnection(
         answered = true
         setActive()
         CallNotifications.dismissIncoming(context)
+        keptAlive = true
         CallForegroundService.start(context, displayName ?: callId, video)
         CallBridge.onAnswer()
     }
@@ -122,6 +126,7 @@ class WeftConnection(
         } else {
             setDialing()
             answered = true
+            keptAlive = true
             CallForegroundService.start(context, displayName ?: callId, video)
         }
     }
@@ -134,6 +139,16 @@ class WeftConnection(
     /// in the app and in WebRTC, and the system's mute button remains an input
     /// rather than a mirror — which is honest, and better than a button that
     /// looks synchronised and is not.
+    /// Starts the call's foreground service for a call answered in the app.
+    /// The app is in front when its call connects, so a plain start works;
+    /// no promise is made that could take the process down if it did not.
+    fun keepAlive() {
+        if (keptAlive) return
+        keptAlive = true
+        answered = true
+        CallForegroundService.start(context, displayName ?: callId, video, promise = false)
+    }
+
     fun applyLocalState(muted: Boolean?, held: Boolean?) {
         if (held == null) return
         if (held) setOnHold() else setActive()
