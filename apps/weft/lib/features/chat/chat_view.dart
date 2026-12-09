@@ -60,6 +60,7 @@ import '../../app/transcription_service.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
+import '../../data/link_preview_sender.dart';
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
 import '../../services/ai/translate_message.dart';
@@ -81,6 +82,7 @@ import '../../services/attachments/send_attachments.dart';
 import '../../services/audio/voice_player.dart';
 import '../../services/audio/voice_recorder.dart';
 import '../../services/attachments/clipboard_images.dart';
+import '../../services/links/link_preview_service.dart';
 import '../../services/notifications/open_chats.dart';
 import '../../services/review/review_prompt.dart' show ReviewPrompter;
 import '../../services/schedule/scheduled_actions.dart';
@@ -90,6 +92,7 @@ import '../settings/endpoints_screen.dart';
 import '../settings/integrations_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
+import 'composer_link_preview.dart';
 import 'deleted_runs.dart';
 import 'paperless_picker_sheet.dart';
 import 'poll_card.dart';
@@ -263,6 +266,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
   String? _unavailable;
 
   final _composer = TextEditingController();
+
+  /// The link preview card above the composer, and what it will send.
+  late final _linkPreview = ComposerLinkPreviewController(
+    lookup: _lookupComposerPreview,
+    allowed: () => _composerPreviewScope() != null,
+  );
 
   /// Where the composer's unsent text is kept between visits. Held rather
   /// than read in [dispose], for the same reason as [_composerHandle].
@@ -600,6 +609,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   bool _typingSent = false;
 
   void _onComposerChanged() {
+    _linkPreview.textChanged(_composer.text);
     if (_draftChatId != null) {
       _draftSave?.cancel();
       _draftSave = Timer(const Duration(seconds: 1), _saveDraft);
@@ -775,6 +785,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _saveDraft(leaving: true);
     _draftChatId = null;
     _composer.clear();
+    _linkPreview.reset();
     _composerContext = null;
     _replyNetwork = null;
     _open();
@@ -799,6 +810,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _saveDraft(leaving: true);
     _composerFocus.dispose();
     _composer.dispose();
+    _linkPreview.dispose();
     _scroll.dispose();
     _awayFromLatest.dispose();
     _arrivedWhileAway.dispose();
@@ -2275,6 +2287,46 @@ class _ChatViewState extends ConsumerState<ChatView> {
       offset: _composer.text.length,
     );
     _enterComposerContext(ComposerContext.edit(message));
+    _linkPreview.startEdit(message, _composer.text);
+  }
+
+  /// Where a link typed in the composer would be looked up, or null when it
+  /// may not be: no chat, a repository that cannot send a preview, an SMS
+  /// leg, or a gate that is closed for this network or this room.
+  ///
+  /// The network and the room are the ones the message lands in: the edited
+  /// or quoted message's own when there is one, the chip's otherwise. A room
+  /// whose encryption cannot be told counts as encrypted — the gate fails
+  /// closed, as it does everywhere else.
+  ({ChatNetwork network, bool encrypted})? _composerPreviewScope() {
+    final repository = ref.read(chatRepositoryProvider);
+    if (repository is! LinkPreviewSender) return null;
+    final chat = _currentChat();
+    if (chat == null) return null;
+    final message = _composerContext?.message;
+    final via = composerChat(chat, _replyNetwork).sendNetwork;
+    final network = message?.network ?? via;
+    if (network == null || network == ChatNetwork.sms) return null;
+    bool encrypted;
+    try {
+      encrypted =
+          message?.encrypted ??
+          (repository as LinkPreviewSender).sendsEncrypted(_chatId, via: via);
+    } on Object catch (_) {
+      encrypted = true;
+    }
+    final allowed = ref
+        .read(linkPreviewServiceProvider)
+        .allows(network, encrypted: encrypted);
+    return allowed ? (network: network, encrypted: encrypted) : null;
+  }
+
+  Future<LinkPreview?> _lookupComposerPreview(String url) async {
+    final scope = _composerPreviewScope();
+    if (scope == null) return null;
+    return ref
+        .read(linkPreviewServiceProvider)
+        .previewFor(url, network: scope.network, encrypted: scope.encrypted);
   }
 
   /// Puts the composer into [context] and the caret in it.
@@ -3644,6 +3696,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
                   onReconnect: () => unawaited(_reconnect(sendNetwork!)),
                 ),
               if (!widget.preview && !answerable) const _StatusReadOnlyBar(),
+              if (!widget.preview && answerable && !_recording)
+                ComposerLinkPreviewBar(
+                  controller: _linkPreview,
+                  network:
+                      _composerContext?.message.network ??
+                      sending.sendNetwork ??
+                      ChatNetwork.unknown,
+                ),
               if (!widget.preview && answerable)
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(2),
@@ -4027,20 +4087,40 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (via != null && ref.read(signedOutNetworksProvider).containsKey(via)) {
       _showDisconnectedHint(via);
     }
+    // Read before the field is emptied, which forgets the card: what was
+    // shown, dismissed or still being looked up is decided here.
+    final deciding = _linkPreview.decisionFor(text);
     _composer.clear();
+    _linkPreview.reset();
     setState(() {
       _composerContext = null;
       _replyNetwork = null;
     });
 
     final repository = ref.read(chatRepositoryProvider);
+    // At most the controller's grace period: a lookup slower than that is
+    // left behind and the message goes out without a card.
+    final linkPreview = await deciding;
+    final previews = linkPreview == null || repository is! LinkPreviewSender
+        ? null
+        : repository as LinkPreviewSender;
     final rootId = widget.threadRootId;
     final bool sent;
     switch (composing?.mode) {
       case ComposerMode.edit:
         await _run(
-          () =>
-              repository.editMessage(_chatId, composing!.message.eventId, text),
+          () => previews != null
+              ? previews.editMessage(
+                  _chatId,
+                  composing!.message.eventId,
+                  text,
+                  linkPreview: linkPreview,
+                )
+              : repository.editMessage(
+                  _chatId,
+                  composing!.message.eventId,
+                  text,
+                ),
         );
         // Deliberately no `_noteSend`: an edit is not a message sent to this
         // conversation, and counting it would push a chat up the share ranker
@@ -4053,37 +4133,66 @@ class _ChatViewState extends ConsumerState<ChatView> {
       // it. The reply target rides along as the quote it was.
       case ComposerMode.reply when rootId != null:
         sent = await _run(
-          () => repository.sendThreadReply(
-            _chatId,
-            text,
-            threadRootId: rootId,
-            replyToEventId: composing!.message.eventId,
-            threadLatestEventId: _newestInThread(rootId),
-          ),
+          () => previews != null
+              ? previews.sendThreadReply(
+                  _chatId,
+                  text,
+                  threadRootId: rootId,
+                  replyToEventId: composing!.message.eventId,
+                  threadLatestEventId: _newestInThread(rootId),
+                  linkPreview: linkPreview,
+                )
+              : repository.sendThreadReply(
+                  _chatId,
+                  text,
+                  threadRootId: rootId,
+                  replyToEventId: composing!.message.eventId,
+                  threadLatestEventId: _newestInThread(rootId),
+                ),
         );
       // On the leg the chip showed. When that is not the quoted message's own
       // (the user picked another while replying), the repository sends it
       // there without the quote: see `replyQuotesOn`.
       case ComposerMode.reply:
         sent = await _run(
-          () => repository.sendReply(
-            _chatId,
-            text,
-            replyToEventId: composing!.message.eventId,
-            via: via,
-          ),
+          () => previews != null
+              ? previews.sendReply(
+                  _chatId,
+                  text,
+                  replyToEventId: composing!.message.eventId,
+                  via: via,
+                  linkPreview: linkPreview,
+                )
+              : repository.sendReply(
+                  _chatId,
+                  text,
+                  replyToEventId: composing!.message.eventId,
+                  via: via,
+                ),
         );
       case null when rootId != null:
         sent = await _run(
-          () => repository.sendThreadReply(
-            _chatId,
-            text,
-            threadRootId: rootId,
-            threadLatestEventId: _newestInThread(rootId),
-          ),
+          () => previews != null
+              ? previews.sendThreadReply(
+                  _chatId,
+                  text,
+                  threadRootId: rootId,
+                  threadLatestEventId: _newestInThread(rootId),
+                  linkPreview: linkPreview,
+                )
+              : repository.sendThreadReply(
+                  _chatId,
+                  text,
+                  threadRootId: rootId,
+                  threadLatestEventId: _newestInThread(rootId),
+                ),
         );
       case null:
-        sent = await _run(() => repository.send(_chatId, text));
+        sent = await _run(
+          () => previews != null
+              ? previews.send(_chatId, text, linkPreview: linkPreview)
+              : repository.send(_chatId, text),
+        );
     }
     // The message is the retraction: nothing is being typed any more.
     _typingSent = false;
@@ -4158,7 +4267,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // behind would arm the composer with a duplicate of a message that is
     // already in the thread. Cancelling a reply keeps the text, which the user
     // did type and may still want to send.
-    if (_composerContext?.mode == ComposerMode.edit) _composer.clear();
+    if (_composerContext?.mode == ComposerMode.edit) {
+      _composer.clear();
+      _linkPreview.reset();
+    }
     setState(() {
       _composerContext = null;
       _replyNetwork = null;

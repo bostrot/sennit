@@ -1831,6 +1831,7 @@
   "replyChipUnknownSender": "अज्ञात",
   "replyChipOnNetwork": "{network} पर",
   "linkPreviewSemanticsRole": "लिंक",
+  "composerLinkPreviewRemove": "लिंक प्रीव्यू हटाएँ",
   "messageActionsSemantics": "{sender} के मैसेज के विकल्प",
   "messageActionsSemanticsOwn": "आपके मैसेज के विकल्प",
   "statusRingSemantics": "{sender} का स्टेटस",
