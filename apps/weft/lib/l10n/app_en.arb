@@ -124,6 +124,31 @@
     "description": "Subtitle under the auto-download switch, saying what turning it off does. Keep under ~60 chars.",
     "maxLength": 90
   },
+  "storagePrefetchTitle": "Prefetch media",
+  "@storagePrefetchTitle": {
+    "description": "Heading on the storage screen for the setting that loads recent chats, their latest messages and picture previews in the background before the user opens them. Keep under ~36 chars.",
+    "maxLength": 48
+  },
+  "storagePrefetchSubtitle": "Loads recent chats and their pictures before you open them, and starts sending photos while you write the caption",
+  "@storagePrefetchSubtitle": {
+    "description": "Explains the prefetch setting under its heading: recent chats and pictures load before they are opened, and picked photos start uploading while the caption is written. One sentence, no full stop.",
+    "maxLength": 160
+  },
+  "storagePrefetchOff": "Off",
+  "@storagePrefetchOff": {
+    "description": "Choice chip: never prefetch. Keep under ~14 chars.",
+    "maxLength": 20
+  },
+  "storagePrefetchWifi": "Wi-Fi only",
+  "@storagePrefetchWifi": {
+    "description": "Choice chip: prefetch only on Wi-Fi or another unmetered network, and not in battery saver. Keep under ~18 chars.",
+    "maxLength": 24
+  },
+  "storagePrefetchAlways": "Always",
+  "@storagePrefetchAlways": {
+    "description": "Choice chip: prefetch on any network, mobile data included. Keep under ~14 chars.",
+    "maxLength": 20
+  },
   "storageSpaceTitle": "Space on this device",
   "@storageSpaceTitle": {
     "description": "Section heading on the storage screen above the space used, the limit and the clear button. Keep under ~30 chars.",
