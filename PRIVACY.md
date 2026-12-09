@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 1 December 2026*
+*Effective: 9 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -81,8 +81,9 @@ AI features. It is off unless you subscribe and pick it in Settings → AI.
   in, or the one picture you asked to have described — and only for that
   request. Pictures are shrunk and their metadata (such as where they were
   taken) removed first.
-- **Where it goes.** To Sennit's gateway, run by the developer in Germany,
-  and from there to an AI hosting provider, which runs an open model and
+- **Where it goes.** To Sennit's gateway, run by the developer in Germany.
+  From there an open model answers it: on a computer the developer runs in
+  Germany when that one is free, otherwise at an AI hosting provider, which
   processes the request on servers in the EU, only on the developer's behalf
   and under a data processing agreement (Art. 28 GDPR). No other AI provider
   sees it.
