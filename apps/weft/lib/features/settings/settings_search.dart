@@ -264,6 +264,11 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.endpointsTranscriptionLanguageField,
           l10n.endpointsTranscriptionLanguageHelper,
         ),
+        (
+          l10n.endpointsAutoTranscribeTitle,
+          l10n.endpointsAutoTranscribeSubtitle,
+        ),
+        (l10n.settingsNetworksSectionTitle, l10n.aiVoiceNetworksSubtitle),
       ],
     ),
     ...under(
@@ -276,10 +281,6 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         (l10n.endpointsLimitsTitle, l10n.endpointsLimitsSubtitle),
         (l10n.endpointsEmbeddingsTitle, l10n.endpointsEmbeddingsSubtitle),
         (l10n.endpointsTranscriptionTitle, l10n.endpointsTranscriptionSubtitle),
-        (
-          l10n.endpointsAutoTranscribeTitle,
-          l10n.endpointsAutoTranscribeSubtitle,
-        ),
       ],
     ),
     ...under(

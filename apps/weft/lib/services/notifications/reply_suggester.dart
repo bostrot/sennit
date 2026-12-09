@@ -14,6 +14,7 @@ import '../ai/llm_budget.dart';
 import '../ai/on_device/on_device_models.dart' show isOnDeviceLlm;
 import '../ai/person_memory.dart' show AiMemory;
 import '../ai/smart_replies.dart';
+import '../ai/voice_transcripts.dart';
 
 /// What [WeftNotificationService.suggestReplies] is set to.
 typedef ReplySuggester =
@@ -59,6 +60,7 @@ ReplySuggester notificationReplySuggester({
   AiMemory? Function(NotificationContent content, List<WeftMessage> thread)?
   memory,
   ImageReader? Function()? images,
+  VoiceTranscripts? Function()? voices,
   Future<bool> Function()? lowBattery,
   @visibleForTesting http.Client? client,
 }) {
@@ -105,8 +107,17 @@ ReplySuggester notificationReplySuggester({
     );
     final reader = images?.call();
     await reader?.readRecent(thread, wait: kImageReadWait);
+    // A voice note is what most of these notifications are about: its words,
+    // not "[voice message]", are what the chips answer.
+    VoiceTranscripts? heard;
+    try {
+      heard = voices?.call();
+    } on Object {
+      heard = null;
+    }
+    final conversation = await heardMessages(heard, thread);
     final transcript = fitTranscript(
-      transcriptLinesFor(thread, seen: reader?.textOf),
+      transcriptLinesFor(conversation, seen: reader?.textOf),
       budget.forFeature(AiFeature.smartReplies).transcriptChars,
     );
     return suggestSmartReplies(
@@ -117,7 +128,7 @@ ReplySuggester notificationReplySuggester({
       chatTitle: content.title,
       transcript: transcript,
       calendar: await calendar?.call(transcript),
-      memory: memory?.call(content, thread),
+      memory: memory?.call(content, conversation),
       client: client,
       promptTemplate: aiPromptOverride(store, AiPrompt.smartReplies),
     );

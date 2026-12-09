@@ -11,6 +11,7 @@ import 'conversation_context.dart';
 import 'image_reading.dart';
 import 'llm_budget.dart';
 import 'person_memory.dart' show AiMemory;
+import 'voice_transcripts.dart';
 
 /// One attempt, kept so the user can see what happened.
 ///
@@ -115,6 +116,7 @@ class AutoReplyService {
     Future<String?> Function(List<String> transcript)? calendar,
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
     ImageReader? images,
+    VoiceTranscripts? Function()? voices,
   }) : _incoming = incoming,
        _transport = transport,
        _chatForRoom = chatForRoom,
@@ -130,7 +132,8 @@ class AutoReplyService {
        _now = now ?? DateTime.now,
        _calendar = calendar,
        _memory = memory,
-       _images = images;
+       _images = images,
+       _voices = voices;
 
   final Stream<WeftMessage> _incoming;
   final AutoReplyTransport _transport;
@@ -159,6 +162,18 @@ class AutoReplyService {
   /// Reads the pictures in the conversation, so a reply to a photo knows what
   /// is in it. Null reads none.
   final ImageReader? _images;
+
+  /// Transcribes the voice messages in the conversation, so a reply to a
+  /// voice note answers what was said. Null, or null from it, hears none.
+  final VoiceTranscripts? Function()? _voices;
+
+  VoiceTranscripts? _voicesOrNull() {
+    try {
+      return _voices?.call();
+    } on Object {
+      return null;
+    }
+  }
 
   StreamSubscription<WeftMessage>? _sub;
 
@@ -337,6 +352,12 @@ class AutoReplyService {
     // Nobody is watching this one being written: it waits for the pictures
     // as long as reading them takes.
     await _images?.readRecent(_context.of(chat.id));
+    // And for the voice notes, though not forever: a reply that waits on a
+    // server that never answers is no reply.
+    await _voicesOrNull()?.transcribeRecent(
+      _context.of(chat.id),
+      wait: kVoiceTranscribeWait,
+    );
     final transcript = fitTranscript(
       transcriptFor(chat.id),
       endpoint.budget.forFeature(AiFeature.autoReply).transcriptChars,
@@ -390,8 +411,10 @@ class AutoReplyService {
   ///
   /// Exposed so the settings screen can say how much is disclosed and a test
   /// can assert the bound without reaching into the buffer.
-  List<String> transcriptFor(String chatId) =>
-      transcriptLinesFor(_context.of(chatId), seen: _images?.textOf);
+  List<String> transcriptFor(String chatId) => transcriptLinesFor(
+    withTranscripts(_context.of(chatId), _voicesOrNull()?.textOf),
+    seen: _images?.textOf,
+  );
 
   AutoReplyChatState _stateFor(Chat chat) => AutoReplyChatState(
     chat: chat,

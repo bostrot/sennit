@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
@@ -125,6 +126,19 @@ final localWhisperPathProvider = FutureProvider<String?>((ref) async {
   return (await installer.fileFor(spec, spec.files.first.name)).path;
 });
 
+/// The HTTP client every transcription server request goes through.
+///
+/// Its own provider, kept for the app's life, because the transcription
+/// provider is rebuilt on every settings change — a sync from another device,
+/// a Pro check, any switch anywhere — and a provider that owned its client
+/// closed it on the way out, failing whatever voice message was being sent at
+/// that moment with "Connection closed".
+final transcriptionHttpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
+});
+
 /// The transcription provider described by settings, or null.
 ///
 /// A `FutureProvider`, not a plain one: resolving an installed on-device model
@@ -163,14 +177,17 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
           settings.getString(WeftSettings.transcriptionProvider),
         ),
         baseUrl: settings.getString(WeftSettings.transcriptionBaseUrl),
-        model:
-            settings.getString(WeftSettings.transcriptionModel) ?? 'whisper-1',
+        model: switch (settings.getString(WeftSettings.transcriptionModel)) {
+          final model? when model.trim().isNotEmpty => model.trim(),
+          _ => 'whisper-1',
+        },
         languageHint: settings.getString(WeftSettings.transcriptionLanguage),
         autoTranscribe: settings.getBool(WeftSettings.transcriptionAutoRun),
       );
       final provider = buildTranscriptionProvider(
         config,
         apiKey: stores.transcriptionApiKey,
+        httpClient: ref.watch(transcriptionHttpClientProvider),
       );
       if (provider != null) {
         ref.onDispose(provider.dispose);

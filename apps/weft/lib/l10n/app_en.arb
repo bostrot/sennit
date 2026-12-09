@@ -4854,11 +4854,20 @@
   },
   "endpointsAutoTranscribeTitle": "Transcribe voice messages automatically",
   "@endpointsAutoTranscribeTitle": {
-    "description": "Toggle on the endpoints screen: run speech-to-text on every voice message as it arrives. Keep under ~44 chars."
+    "description": "Toggle in the voice messages part of the advanced AI settings: run speech-to-text on every voice message as it arrives. Keep under ~44 chars."
   },
   "endpointsAutoTranscribeSubtitle": "Otherwise each voice message has a Transcribe action.",
   "@endpointsAutoTranscribeSubtitle": {
     "description": "Subtitle under the auto-transcribe toggle, naming the manual alternative. 'Transcribe' is the label of the message action, already translated elsewhere."
+  },
+  "aiVoiceNetworksSubtitle": "Voice messages from networks switched off here are never transcribed: not automatically, not for AI features, and not by tapping.",
+  "@aiVoiceNetworksSubtitle": {
+    "description": "Subtitle under the 'Networks' heading in the voice messages part of the advanced AI settings: one switch per messenger; a network switched off has its voice messages never transcribed, in any way."
+  },
+  "attachmentTranscriptionFailed": "Couldn’t transcribe",
+  "@attachmentTranscriptionFailed": {
+    "description": "Short line under a voice message whose transcription failed, followed by a Retry button. The reason is in a tooltip. Keep under ~22 chars.",
+    "maxLength": 40
   },
   "endpointsTranscriptionLanguageField": "Spoken language",
   "@endpointsTranscriptionLanguageField": {

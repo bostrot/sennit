@@ -812,6 +812,8 @@
   "endpointsEnableTranscriptionWarning": "Ao ativar, o áudio das suas mensagens de voz é enviado ao endpoint abaixo.",
   "endpointsAutoTranscribeTitle": "Transcrever mensagens de voz automaticamente",
   "endpointsAutoTranscribeSubtitle": "Caso contrário, cada mensagem de voz tem uma ação Transcrever.",
+  "aiVoiceNetworksSubtitle": "Mensagens de voz das redes desativadas aqui nunca são transcritas: nem automaticamente, nem para os recursos de IA, nem com um toque.",
+  "attachmentTranscriptionFailed": "Não foi possível transcrever",
   "endpointsTranscriptionLanguageField": "Idioma falado",
   "endpointsTranscriptionLanguageDetect": "Detectar automaticamente",
   "endpointsTranscriptionLanguageHelper": "Alguns modelos, como o Cohere Transcribe, não detectam o idioma e transcrevem tudo em inglês. Escolha o idioma em que fala nas suas mensagens de voz.",

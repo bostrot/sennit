@@ -14,6 +14,7 @@ import '../../app/localisation.dart';
 import '../../app/person_memory_providers.dart';
 import '../../app/providers.dart';
 import '../../app/quick_message_providers.dart' show quickMessageClientProvider;
+import '../../app/transcription_service.dart';
 import '../../services/ai/ai_prompts.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../../services/ai/llm_budget.dart' show AiFeature;
@@ -280,6 +281,7 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
               kAiContextMessages,
         ),
         client: ref.read(quickMessageClientProvider),
+        voices: ref.read(transcriptionServiceProvider),
       );
     } on Object {
       result = (outcome: PersonFactsOutcome.failed, changed: 0, status: null);

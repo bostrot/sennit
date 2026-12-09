@@ -276,6 +276,251 @@ void main() {
       expect(settings.isUsable, isFalse);
     });
   });
+
+  // The shape a LiteLLM proxy answers with for an OpenAI-compatible
+  // transcription model, as observed live: verbose_json with usage, a
+  // language field that says "en" whatever was spoken unless one was asked
+  // for, and the proxy's error envelope on failure.
+  group('LiteLLM-shaped endpoint', () {
+    Map<String, Object?> litellmOk(String text, {String language = 'en'}) => {
+      'text': text,
+      'usage': {'type': 'duration', 'seconds': 3.56},
+      'language': language,
+      'duration': 3.56,
+      'words': null,
+      'segments': [
+        {'id': null, 'start': 0.0, 'end': 3.56, 'text': text},
+      ],
+    };
+
+    for (final base in [
+      'https://litellm.example/v1',
+      'https://litellm.example/v1/',
+      'https://litellm.example',
+      'https://litellm.example/',
+      'https://litellm.example/v1/audio/transcriptions',
+    ]) {
+      test('posts to the transcription path for "$base"', () async {
+        late Uri url;
+        final provider = OpenAiCompatibleTranscriptionProvider(
+          baseUrl: Uri.parse(base),
+          model: 'cohere-transcribe-2',
+          httpClient: MockClient((r) async {
+            url = r.url;
+            return http.Response(jsonEncode(litellmOk('Hallo')), 200);
+          }),
+        );
+        await provider.transcribe(request);
+        expect(url.path, endsWith('/audio/transcriptions'));
+        expect(url.path, isNot(contains('//')));
+        expect(
+          url.path.split('/audio/transcriptions').length,
+          2,
+          reason: 'the path is added once',
+        );
+      });
+    }
+
+    test('sends the model name and keeps the asked-for language', () async {
+      late String body;
+      final provider = OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('https://litellm.example/v1'),
+        model: 'cohere-transcribe-2',
+        httpClient: MockClient((r) async {
+          body = await _bodyOf(r);
+          return http.Response(
+            jsonEncode(litellmOk('Wir treffen uns morgen')),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      );
+      final transcript = await provider.transcribe(
+        TranscriptionRequest(
+          audio: Uint8List(8),
+          filename: 'voice.ogg',
+          languageHint: 'de',
+        ),
+      );
+      expect(body, contains('cohere-transcribe-2'));
+      expect(body, contains('name="language"'));
+      expect(transcript.text, 'Wir treffen uns morgen');
+      // The proxy said "en"; German was asked for and is what was spoken.
+      expect(transcript.language, 'de');
+      expect(transcript.durationMs, 3560);
+    });
+
+    test('an empty model setting falls back instead of sending ""', () async {
+      late String body;
+      await OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('https://litellm.example/v1'),
+        model: '  ',
+        httpClient: MockClient((r) async {
+          body = await _bodyOf(r);
+          return http.Response(jsonEncode(litellmOk('ok')), 200);
+        }),
+      ).transcribe(request);
+      expect(body, contains('whisper-1'));
+    });
+
+    test('says what the proxy said when it refuses the model', () async {
+      final provider = OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('https://litellm.example/v1'),
+        model: 'whisper-1',
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'error': {
+                'message':
+                    "The requested model 'whisper-1' is not available for "
+                    'this API key',
+                'type': 'key_model_access_denied',
+                'code': '403',
+              },
+            }),
+            403,
+          ),
+        ),
+      );
+      await expectLater(
+        provider.transcribe(request),
+        throwsA(
+          isA<TranscriptionException>()
+              .having((e) => e.message, 'message', contains('whisper-1'))
+              .having((e) => e.message, 'message', contains('model name'))
+              .having((e) => e.statusCode, 'status', 403),
+        ),
+      );
+    });
+
+    test('a decode failure is retryable and names the cause', () async {
+      final provider = OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('https://litellm.example/v1'),
+        httpClient: MockClient(
+          (_) async => http.Response(
+            jsonEncode({
+              'error': {
+                'message':
+                    'litellm.InternalServerError: could not open/decode file',
+              },
+            }),
+            500,
+          ),
+        ),
+      );
+      await expectLater(
+        provider.transcribe(request),
+        throwsA(
+          isA<TranscriptionException>()
+              .having((e) => e.retryable, 'retryable', isTrue)
+              .having((e) => e.message, 'message', contains('decode file')),
+        ),
+      );
+    });
+
+    test('falls back to json when verbose_json is refused', () async {
+      final formats = <String>[];
+      final provider = OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('http://localhost:9000/v1'),
+        httpClient: MockClient((r) async {
+          final body = await _bodyOf(r);
+          final format = RegExp(
+            r'name="response_format"\r\n\r\n(\w+)',
+          ).firstMatch(body)!.group(1)!;
+          formats.add(format);
+          if (format == 'verbose_json') {
+            return http.Response(
+              jsonEncode({'detail': 'Unsupported response_format'}),
+              400,
+            );
+          }
+          return http.Response(jsonEncode({'text': 'fine'}), 200);
+        }),
+      );
+      final transcript = await provider.transcribe(request);
+      expect(formats, ['verbose_json', 'json']);
+      expect(transcript.text, 'fine');
+    });
+
+    test('accepts a plain-text answer', () async {
+      final provider = OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('http://localhost:9000/v1'),
+        httpClient: MockClient(
+          (_) async => http.Response('  just words  ', 200),
+        ),
+      );
+      expect((await provider.transcribe(request)).text, 'just words');
+    });
+  });
+
+  group('audioFilenameFor', () {
+    test('keeps a name with an audio extension', () {
+      expect(
+        audioFilenameFor('Voice message.ogg', 'audio/ogg'),
+        'Voice message.ogg',
+      );
+      expect(audioFilenameFor('note.m4a', 'audio/mp4'), 'note.m4a');
+      expect(audioFilenameFor('clip.amr', 'audio/amr'), 'clip.amr');
+    });
+
+    test('adds the extension of the type when the name has none', () {
+      // Bridged voice notes often arrive named like this.
+      expect(
+        audioFilenameFor('Voice message', 'audio/ogg; codecs=opus'),
+        'Voice message.ogg',
+      );
+      expect(audioFilenameFor('', 'audio/mp4'), 'voice.m4a');
+      expect(audioFilenameFor('audio', 'audio/amr'), 'audio.amr');
+      expect(audioFilenameFor('voice', 'audio/aac'), 'voice.aac');
+    });
+
+    test('replaces an extension servers do not know', () {
+      expect(audioFilenameFor('voice.oga', 'audio/ogg'), 'voice.ogg');
+      expect(audioFilenameFor('voice.bin', 'audio/x-m4a'), 'voice.m4a');
+    });
+
+    test('an unknown type falls back to ogg', () {
+      expect(audioFilenameFor('x', 'application/octet-stream'), 'x.ogg');
+    });
+
+    test('the multipart filename carries the fixed extension', () async {
+      late String body;
+      await OpenAiCompatibleTranscriptionProvider(
+        baseUrl: Uri.parse('http://localhost:9000/v1'),
+        httpClient: MockClient((r) async {
+          body = await _bodyOf(r);
+          return http.Response(jsonEncode({'text': 'ok'}), 200);
+        }),
+      ).transcribe(
+        TranscriptionRequest(
+          audio: Uint8List(8),
+          filename: 'Voice message',
+          mimeType: 'audio/ogg; codecs=opus',
+        ),
+      );
+      expect(body, contains('filename="Voice message.ogg"'));
+    });
+  });
+
+  group('serverErrorMessage', () {
+    test('reads the shapes servers use', () {
+      List<int> b(Object o) => utf8.encode(jsonEncode(o));
+      expect(
+        serverErrorMessage(
+          b({
+            'error': {'message': 'bad key'},
+          }),
+        ),
+        'bad key',
+      );
+      expect(serverErrorMessage(b({'error': 'nope'})), 'nope');
+      expect(serverErrorMessage(b({'detail': 'missing file'})), 'missing file');
+      expect(serverErrorMessage(utf8.encode('plain failure')), 'plain failure');
+      expect(serverErrorMessage(utf8.encode('<html>502</html>')), isNull);
+      expect(serverErrorMessage(const []), isNull);
+      expect(serverErrorMessage(utf8.encode('x' * 500))!.length, 200);
+    });
+  });
 }
 
 /// Reads a multipart body back out for assertions.

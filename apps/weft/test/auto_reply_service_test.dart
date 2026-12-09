@@ -722,4 +722,64 @@ void main() {
       expect(h.composer.calendars, ['busy', 'busy']);
     });
   });
+
+  group('voice messages', () {
+    WeftMessage voice(String id) => WeftMessage(
+      eventId: id,
+      roomId: room,
+      network: ChatNetwork.whatsapp,
+      senderId: '@whatsapp_grace:example.org',
+      senderName: 'Grace',
+      timestamp: DateTime.utc(2026, 1, 15, 10, 1),
+      kind: MessageKind.voice,
+      isOwn: false,
+      body: 'Voice message',
+    );
+
+    test('are transcribed before the reply is written', () async {
+      final voices = FakeVoiceTranscripts(
+        heard: {r'$voice': 'can you call me back tonight?'},
+      );
+      final h = buildAutoReplyService(
+        chat: chat(),
+        rules: const [away],
+        voices: voices,
+      );
+      addTearDown(h.incoming.close);
+      addTearDown(h.service.dispose);
+
+      await h.service.handleMessage(voice(r'$voice'));
+
+      expect(voices.asked, [r'$voice']);
+      expect(h.composer.calls.single.transcript, [
+        'Grace: can you call me back tonight?',
+      ]);
+    });
+
+    test('a stored transcript is used without transcribing again', () async {
+      final voices = FakeVoiceTranscripts(stored: {r'$voice': 'see you there'});
+      final h = buildAutoReplyService(
+        chat: chat(),
+        rules: const [away],
+        voices: voices,
+      );
+      addTearDown(h.incoming.close);
+      addTearDown(h.service.dispose);
+
+      await h.service.handleMessage(voice(r'$voice'));
+
+      expect(voices.asked, isEmpty);
+      expect(h.composer.calls.single.transcript, ['Grace: see you there']);
+    });
+
+    test('without transcription they stay a placeholder', () async {
+      final h = buildAutoReplyService(chat: chat(), rules: const [away]);
+      addTearDown(h.incoming.close);
+      addTearDown(h.service.dispose);
+
+      await h.service.handleMessage(voice(r'$voice'));
+
+      expect(h.composer.calls.single.transcript, ['Grace: [voice message]']);
+    });
+  });
 }

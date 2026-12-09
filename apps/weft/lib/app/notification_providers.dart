@@ -32,6 +32,7 @@ import 'session_providers.dart';
 import 'billing_providers.dart';
 import 'llm_settings.dart' show llmApiKeyOf;
 import 'stores.dart';
+import 'transcription_service.dart';
 import 'calendar_providers.dart';
 
 /// The user's notification policy.
@@ -342,6 +343,8 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     // still being looked at.
     // Pictures in the thread, read by the configured AI or on this device.
     images: () => ref.read(imageReaderProvider),
+    // Voice notes in the thread, transcribed where transcription is set up.
+    voices: () => ref.read(transcriptionServiceProvider),
     calendar: (transcript) {
       const wait = Duration(seconds: 2);
       return aiCalendarContext(ref, transcript, timeout: wait);

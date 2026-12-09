@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft/services/ai/voice_transcripts.dart';
 import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft/services/notifications/reply_suggester.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -11,6 +12,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
+import 'support/auto_reply_fakes.dart' show FakeVoiceTranscripts;
 import 'support/notification_fixtures.dart';
 
 /// The chips for every engine that posts notifications, the headless one a
@@ -119,6 +121,68 @@ void main() {
         isEmpty,
       );
       expect(asked, isEmpty);
+    });
+
+    test('answers what a voice note said, not "[voice message]"', () async {
+      final voice = WeftMessage(
+        eventId: r'$anna_voice',
+        roomId: '!anna:example.org',
+        network: ChatNetwork.matrix,
+        senderId: '@anna:example.org',
+        senderName: 'Anna',
+        timestamp: _now,
+        kind: MessageKind.voice,
+        isOwn: false,
+        body: 'Voice message',
+      );
+      final voices = FakeVoiceTranscripts(
+        heard: {r'$anna_voice': 'Holst du mich um acht vom Bahnhof ab?'},
+      );
+      final suggester = notificationReplySuggester(
+        settings: () => settings,
+        apiKey: () => 'sk-test',
+        proUnlocked: () => true,
+        serviceChatIds: () => const {},
+        lowBattery: () async => false,
+        voices: () => voices,
+        client: server(),
+      );
+
+      await suggester(content(), [voice]);
+
+      final sent = jsonEncode(asked.single['messages']);
+      expect(sent, contains('Holst du mich um acht vom Bahnhof ab?'));
+      expect(sent, isNot(contains('[voice message]')));
+    });
+
+    test('a headless engine reads stored transcripts', () async {
+      final voice = WeftMessage(
+        eventId: r'$anna_voice',
+        roomId: '!anna:example.org',
+        network: ChatNetwork.matrix,
+        senderId: '@anna:example.org',
+        senderName: 'Anna',
+        timestamp: _now,
+        kind: MessageKind.voice,
+        isOwn: false,
+        body: 'Voice message',
+      );
+      final suggester = notificationReplySuggester(
+        settings: () => settings,
+        apiKey: () => 'sk-test',
+        proUnlocked: () => true,
+        serviceChatIds: () => const {},
+        lowBattery: () async => false,
+        voices: () => StoredVoiceTranscripts(
+          (eventId, roomId) =>
+              eventId == r'$anna_voice' ? 'Bin gleich da' : null,
+        ),
+        client: server(),
+      );
+
+      await suggester(content(), [voice]);
+
+      expect(jsonEncode(asked.single['messages']), contains('Bin gleich da'));
     });
 
     test('asks nothing without an endpoint', () async {

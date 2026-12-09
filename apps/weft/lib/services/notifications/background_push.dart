@@ -27,6 +27,7 @@ import '../../app/localisation.dart';
 
 import '../../app/stores.dart';
 import '../../data/matrix_chat_repository.dart';
+import '../ai/voice_transcripts.dart' show StoredVoiceTranscripts;
 import '../ai/on_device/on_device_llm.dart' show OnDeviceLlm;
 import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
 import '../billing/entitlements.dart';
@@ -365,6 +366,10 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         ),
       ).unlocks(ProFeature.aiReplies),
       serviceChatIds: () => repository.serviceChatIds,
+      // Voice notes transcribed earlier read as their words here too.
+      voices: () => StoredVoiceTranscripts(
+        (eventId, roomId) => stores.transcripts.byEvent(eventId, roomId)?.text,
+      ),
     );
     // Actions are served from here too: a reply sent from the car while the
     // daemon is running goes out on the daemon's client, not on a second one.

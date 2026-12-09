@@ -21,6 +21,7 @@ import 'person_memory_providers.dart';
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'transcription_service.dart';
 
 /// The user's auto-reply rules.
 ///
@@ -210,6 +211,8 @@ final autoReplyServiceProvider = Provider<AutoReplyService?>((ref) {
     memory: (chat, recent) => ref.read(aiMemoryForPromptProvider)(chat, recent),
     // The pictures in it, read by the same AI the reply is written by.
     images: ref.read(imageReaderProvider),
+    // And the voice notes in it, transcribed where transcription is set up.
+    voices: () => ref.read(transcriptionServiceProvider),
   );
 
   ref.onDispose(() => unawaited(service.dispose()));
