@@ -1831,6 +1831,7 @@
   "replyChipUnknownSender": "Inconnu",
   "replyChipOnNetwork": "sur {network}",
   "linkPreviewSemanticsRole": "Lien",
+  "composerLinkPreviewRemove": "Retirer l’aperçu du lien",
   "messageActionsSemantics": "Actions pour le message de {sender}",
   "messageActionsSemanticsOwn": "Actions pour ton message",
   "statusRingSemantics": "Statut de {sender}",

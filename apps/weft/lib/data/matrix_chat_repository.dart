@@ -22,6 +22,7 @@ import 'room_joiner.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'mention_content.dart';
+import 'link_preview_sender.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
 import 'person_blocker.dart';
@@ -71,7 +72,8 @@ class MatrixChatRepository
         StoryReplyTransport,
         SendQueueSource,
         RoomJoiner,
-        PersonBlocker {
+        PersonBlocker,
+        LinkPreviewSender {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -633,15 +635,30 @@ class MatrixChatRepository
   }
 
   @override
-  Future<void> send(String chatId, String body, {ChatNetwork? via}) async {
+  Future<void> send(
+    String chatId,
+    String body, {
+    ChatNetwork? via,
+    OutgoingLinkPreview? linkPreview,
+  }) async {
     final source = _sendSource(chatId, via: via);
     if (source.network == ChatNetwork.sms) {
       await _requireSms().send(source.roomId, body);
       return;
     }
     final room = _roomFor(source);
-    for (final piece in _piecesFor(source.network, body)) {
-      await _trackSend(room.id, (txid) => _sendText(room, piece, txid: txid));
+    final pieces = _piecesFor(source.network, body);
+    final carrier = previewPieceIndex(pieces, linkPreview);
+    for (final (i, piece) in pieces.indexed) {
+      await _trackSend(
+        room.id,
+        (txid) => _sendPiece(
+          room,
+          piece,
+          txid: txid,
+          linkPreview: i == carrier ? linkPreview : null,
+        ),
+      );
     }
   }
 
@@ -658,18 +675,30 @@ class MatrixChatRepository
     String? editEventId,
     String? threadRootEventId,
     String? threadLastEventId,
+    Map<String, Object?> extra = const {},
   }) async {
+    // The plain send, with [extra]'s keys beside the words when there are any.
+    Future<String?> plain() => extra.isEmpty
+        ? room.sendTextEvent(
+            body,
+            txid: txid,
+            inReplyTo: inReplyTo,
+            editEventId: editEventId,
+            threadRootEventId: threadRootEventId,
+            threadLastEventId: threadLastEventId,
+          )
+        : sendTextWithContent(
+            room,
+            body,
+            extra,
+            txid: txid,
+            inReplyTo: inReplyTo,
+            editEventId: editEventId,
+            threadRootEventId: threadRootEventId,
+            threadLastEventId: threadLastEventId,
+          );
     final ids = linkedUserIds(body);
-    if (ids.isEmpty) {
-      return room.sendTextEvent(
-        body,
-        txid: txid,
-        inReplyTo: inReplyTo,
-        editEventId: editEventId,
-        threadRootEventId: threadRootEventId,
-        threadLastEventId: threadLastEventId,
-      );
-    }
+    if (ids.isEmpty) return plain();
     // Members are lazy-loaded; ask for the ones named so the pill carries
     // their name in this room rather than whatever the link was labelled.
     final names = <String, String>{};
@@ -687,23 +716,55 @@ class MatrixChatRepository
       convertLinebreaks: _client.convertLinebreaksInFormatting,
       enableLatex: _client.enableLatexMarkdown,
     );
-    if (content == null) {
-      return room.sendTextEvent(
-        body,
-        txid: txid,
-        inReplyTo: inReplyTo,
-        editEventId: editEventId,
-        threadRootEventId: threadRootEventId,
-        threadLastEventId: threadLastEventId,
-      );
-    }
+    if (content == null) return plain();
     return room.sendEvent(
-      content,
+      {...content, ...extra},
       txid: txid,
       inReplyTo: inReplyTo,
       editEventId: editEventId,
       threadRootEventId: threadRootEventId,
       threadLastEventId: threadLastEventId,
+    );
+  }
+
+  @override
+  bool sendsEncrypted(String chatId, {ChatNetwork? via}) {
+    final source = _sendSource(chatId, via: via);
+    if (source.network == ChatNetwork.sms) return false;
+    return _client.getRoomById(source.roomId)?.encrypted ?? false;
+  }
+
+  /// One text event, with [linkPreview]'s entries under
+  /// [bridgeLinkPreviewsKey] when there is a decision to carry.
+  ///
+  /// Null sends through [_sendText] exactly as before, so a
+  /// message nobody decided a preview for is byte-for-byte what it always was.
+  Future<String?> _sendPiece(
+    sdk.Room room,
+    String piece, {
+    String? txid,
+    OutgoingLinkPreview? linkPreview,
+    sdk.Event? inReplyTo,
+    String? editEventId,
+    String? threadRootEventId,
+    String? threadLastEventId,
+  }) async {
+    final entries = linkPreview == null
+        ? null
+        : await outgoingLinkPreviewEntries(
+            _client,
+            linkPreview,
+            encrypted: room.encrypted,
+          );
+    return _sendText(
+      room,
+      piece,
+      txid: txid,
+      inReplyTo: inReplyTo,
+      editEventId: editEventId,
+      threadRootEventId: threadRootEventId,
+      threadLastEventId: threadLastEventId,
+      extra: entries == null ? const {} : {bridgeLinkPreviewsKey: entries},
     );
   }
 
@@ -1424,6 +1485,7 @@ class MatrixChatRepository
     String body, {
     required String replyToEventId,
     ChatNetwork? via,
+    OutgoingLinkPreview? linkPreview,
   }) async {
     final target = await _findEvent(chatId, replyToEventId);
     if (target == null) {
@@ -1434,14 +1496,14 @@ class MatrixChatRepository
       // quote they were answering. Routed through [send] rather than straight
       // at a room, so a chat whose only leg is SMS — where no event can carry
       // an `m.in_reply_to` at all — still delivers what was typed.
-      await send(chatId, body, via: via);
+      await send(chatId, body, via: via, linkPreview: linkPreview);
       return;
     }
     if (!replyQuotesOn(target.room.id, _sendSource(chatId, via: via), via)) {
       // The user picked another leg while replying. Their pick wins, and a
       // quote of an event that room has never seen is a dangling reference,
       // so what they typed goes out there plain.
-      await send(chatId, body, via: via);
+      await send(chatId, body, via: via, linkPreview: linkPreview);
       return;
     }
     // `inReplyTo` is what puts the `m.in_reply_to` block *and* the quoted
@@ -1449,19 +1511,17 @@ class MatrixChatRepository
     // replies still shows what this answers.
     // Only the first piece of a long reply quotes; the rest follow it.
     final pieces = _piecesFor(_networkOf(target.room), body);
-    await _trackSend(
-      target.room.id,
-      (txid) => _sendText(
-        target.room,
-        pieces.first,
-        inReplyTo: target.event,
-        txid: txid,
-      ),
-    );
-    for (final piece in pieces.skip(1)) {
+    final carrier = previewPieceIndex(pieces, linkPreview);
+    for (final (i, piece) in pieces.indexed) {
       await _trackSend(
         target.room.id,
-        (txid) => _sendText(target.room, piece, txid: txid),
+        (txid) => _sendPiece(
+          target.room,
+          piece,
+          inReplyTo: i == 0 ? target.event : null,
+          txid: txid,
+          linkPreview: i == carrier ? linkPreview : null,
+        ),
       );
     }
   }
@@ -1520,6 +1580,7 @@ class MatrixChatRepository
     required String threadRootId,
     String? replyToEventId,
     String? threadLatestEventId,
+    OutgoingLinkPreview? linkPreview,
   }) async {
     final root = await _findEvent(chatId, threadRootId);
     if (root == null) {
@@ -1546,19 +1607,22 @@ class MatrixChatRepository
     // reply to the one before it; only the first answers [replyToEventId].
     var latest = threadLatestEventId ?? threadRootId;
     var answering = explicit?.event;
-    for (final piece in _piecesFor(_networkOf(root.room), body)) {
+    final pieces = _piecesFor(_networkOf(root.room), body);
+    final carrier = previewPieceIndex(pieces, linkPreview);
+    for (final (i, piece) in pieces.indexed) {
       final threadLast = latest;
       final inReplyTo = answering;
       latest =
           await _trackSend(
             root.room.id,
-            (txid) => _sendText(
+            (txid) => _sendPiece(
               root.room,
               piece,
               threadRootEventId: threadRootId,
               threadLastEventId: threadLast,
               inReplyTo: inReplyTo,
               txid: txid,
+              linkPreview: i == carrier ? linkPreview : null,
             ),
           ) ??
           latest;
@@ -2093,13 +2157,21 @@ class MatrixChatRepository
   Future<void> editMessage(
     String chatId,
     String eventId,
-    String newBody,
-  ) async {
+    String newBody, {
+    OutgoingLinkPreview? linkPreview,
+  }) async {
     final target = await _findEvent(chatId, eventId);
     if (target == null) {
       throw StateError('Cannot edit $eventId: it is not in $chatId');
     }
-    await _sendText(target.room, newBody, editEventId: eventId);
+    // The preview goes into `m.new_content` with the words, which is where a
+    // bridge reads an edit from.
+    await _sendPiece(
+      target.room,
+      newBody,
+      editEventId: eventId,
+      linkPreview: linkPreview,
+    );
   }
 
   @override

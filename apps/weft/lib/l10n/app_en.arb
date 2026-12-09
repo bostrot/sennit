@@ -10822,6 +10822,10 @@
   "@linkPreviewSemanticsRole": {
     "description": "First word of the screen-reader sentence for the preview card under a link in a message, before the site name and page title. One word."
   },
+  "composerLinkPreviewRemove": "Remove link preview",
+  "@composerLinkPreviewRemove": {
+    "description": "Tooltip and screen-reader name of the close button on the link preview card shown above the message field while typing a message with a link. Removing it sends the message without a preview."
+  },
   "messageActionsSemantics": "Actions for the message from {sender}",
   "@messageActionsSemantics": {
     "description": "Screen-reader name of the sheet of actions on a message (reply, copy, delete…), so the reader knows which message they act on. Followed by the message text.",
