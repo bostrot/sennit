@@ -233,6 +233,10 @@ call's: that invite arrived in another conversation, and sending its reject to
 the call in progress would leave the second caller ringing. `_roomForCall`
 remembers where each invite arrived.
 
+Busy means *another* call. The same invite arriving again — read back after a
+closed app missed it, or delivered twice — is the call already in hand and is
+ignored; refused as busy, its reject would end that very call.
+
 ## Signalling, and what encryption does not change
 
 Call events are ordinary room events and are encrypted like any other. Nothing
@@ -386,6 +390,60 @@ Two limits, both stated rather than hidden:
   runs. A room session lasts up to a week or 100 messages, so this is the
   exception.
 
+## Ringing a closed Android phone
+
+On Android, a call that arrives with Sennit swiped away (or with the activity
+gone and only the process left) lands in the **headless stack** of
+`background_push.dart`: an FCM or UnifiedPush poke boots a Matrix client from
+the app's database, or the built-in connection's daemon is already running
+one. That stack used to post messages and nothing else, and two things went
+wrong at once:
+
+- nothing rang — the invite mapped to a "📞 Call started" message, at most;
+- its sync moved the stored `since` token past the invite, so the app opening
+  a moment later resumed after it and `onCallEvents` never fired for that call.
+
+So the headless stack rings itself and hands the call over:
+
+```mermaid
+sequenceDiagram
+  participant HS as Homeserver
+  participant BG as Headless stack
+  participant DB as Settings + Matrix DB
+  participant App as App (CallService)
+  HS->>BG: push / sync: m.call.invite
+  BG->>BG: HeadlessCallRinger: live, for us?
+  BG->>DB: call.pending_invite
+  BG->>BG: full-screen call notification (id 0x7CA11)
+  Note over BG: hangup / reject / answered elsewhere: stop, forget
+  App->>DB: pendingCallSignals: invite + later events of the call
+  App->>App: CallService rings; Telecom notification replaces the headless one
+```
+
+- **`HeadlessCallRinger`** (`services/call/headless_call_ringer.dart`) follows
+  the booted client's `onCallEvents` and the event each push names. It applies
+  the state machine's own checks before ringing — not our invite, addressed to
+  us or nobody, a version it speaks, inside its lifetime — and stops on a
+  hangup, a reject, our own answer from another device or a `select_answer`.
+- **The notification** is posted under `CallNotifications.kt`'s id, so the
+  app's Telecom notification (with Answer and Decline) replaces it in place.
+  It is insistent, full-screen and times out with the invite.
+- **The hand-over** is `call.pending_invite` in the settings store (outside
+  device sync). When the app's call service starts it reads the call's
+  stored events back — the invite *and* the caller's candidates, which a
+  relayed call cannot connect without — and feeds them in beside
+  `onCallEvents`. The invite's origin is taken from the record, because the
+  stored event's `unsigned.age` was measured when the headless client synced.
+
+On a locked phone a full-screen intent starts the activity *behind* the
+keyguard unless it asks to be shown, so `CallLockScreen.kt` asks — only for an
+intent opened for a call, and only until the call is over. The notification's
+Answer button opens the activity directly: Android 12 stopped a broadcast
+receiver started from a notification from opening one, which left the call
+answered with Sennit in the background and, on Android 14, a silenced
+microphone. A call answered inside the app starts its `phoneCall` foreground
+service when it connects, with no `startForegroundService` promise.
+
 ## Tests, and what they cannot establish
 
 | Suite | Tests | What it pins |
@@ -393,7 +451,8 @@ Two limits, both stated rather than hidden:
 | `packages/weft_call/test/` | 122 | State machine, glare from both sides, candidate ordering, negotiation, availability, value semantics |
 | `packages/weft_matrix/test/call_signalling_test.dart` + `turn_servers_test.dart` | 57 | The wire in both directions, encryption's negative case, the four TURN outcomes |
 | `apps/weft/test/call_*.dart` + `goldens/call_golden_test.dart` | 105 + 10 images | Service deadlines, one-call-at-a-time, every control's effect, both incoming shapes |
-| `apps/weft/integration_test/call_test.dart` | 3 | A real call between two accounts on a real homeserver |
+| `apps/weft/test/headless_call_ringer_test.dart` | 18 | When the headless stack rings and stops, and what the app reads back |
+| `apps/weft/integration_test/call_test.dart` | 4 | A real call between two accounts on a real homeserver, and one rung by a closed app's headless stack |
 
 Every terminal assertion checks a `CallEndReason` *and* its `wireReason`, because
 half of these behaviours are only visible to the far end: a call ended by
@@ -481,6 +540,9 @@ the date, the two clients and their versions, and ✅/❌ per row.
   sends none of its own.
 - **Group calls.** `weft_call` is 1:1 by construction, and a group conversation
   is refused as a `group` rather than half-supported.
+- **Answer and Decline on a headless ring.** The notification the headless
+  stack posts opens the app; the buttons appear once the app has taken the
+  call over, a second or two later.
 - **CallKit ringing on a closed iPhone** waits on Apple's filtering entitlement
   for the notification service extension; until then such a call is an
   audible "Incoming call" notification. See

@@ -198,6 +198,9 @@ object CallBridge {
             "reportCallConnected" -> {
                 if (args.string("callId") == callId) {
                     connection?.setActive()
+                    // Answered inside the app, so Telecom never called
+                    // `onAnswer` and nothing has kept the call alive yet.
+                    connection?.keepAlive()
                     CallNotifications.dismissIncoming(context)
                 }
                 result.success(null)
@@ -319,6 +322,19 @@ object CallBridge {
         CallNotifications.dismissIncoming(context)
         CallForegroundService.stop(context)
         ProximityLock.setEnabled(context, false)
+        CallLockScreen.release()
+    }
+
+    /// Whether a call is ringing or running, for [CallLockScreen].
+    fun hasCall(): Boolean = callId != null
+
+    /// The notification's Answer button, arriving at the activity it opened.
+    /// Through the connection when Telecom holds one, which is what a headset
+    /// button would do: active, foreground service, then Dart.
+    fun answerFromNotification(context: Context) {
+        CallNotifications.dismissIncoming(context)
+        val current = connection
+        if (current != null) current.onAnswer() else onAnswer()
     }
 
     // -------------------------------------------------------------------------

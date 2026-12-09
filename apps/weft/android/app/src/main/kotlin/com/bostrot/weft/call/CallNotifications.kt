@@ -41,11 +41,18 @@ object CallNotifications {
     /// and still exactly what the plugin sends, so matching it is not a choice.
     private const val IMPORTANCE_MAX = 5
 
-    private const val NOTIFICATION_ID = 0x7CA11
+    const val NOTIFICATION_ID = 0x7CA11
 
     const val ACTION_ANSWER = "com.bostrot.weft.call.ANSWER"
     const val ACTION_DECLINE = "com.bostrot.weft.call.DECLINE"
     const val EXTRA_CALL_ID = CallBridge.EXTRA_CALL_ID
+
+    /// On the activity intent behind the Answer button. An activity rather
+    /// than a broadcast: Android 12 stopped a receiver started from a
+    /// notification from opening an activity, so the old broadcast answered
+    /// the call with Sennit still behind the lock screen — and on Android 14
+    /// an app in the background gets a silenced microphone.
+    const val EXTRA_ANSWER = "com.bostrot.weft.call.ANSWER"
 
     /// Posts the full-screen incoming-call notification.
     ///
@@ -96,11 +103,9 @@ object CallNotifications {
             // are read in order and the destructive one being last is how a
             // scroll ends a call.
             .addAction(
-                action(context, android.R.drawable.ic_menu_close_clear_cancel, "Decline", ACTION_DECLINE, callId),
+                action(context, android.R.drawable.ic_menu_close_clear_cancel, context.getString(R.string.call_decline), ACTION_DECLINE, callId),
             )
-            .addAction(
-                action(context, android.R.drawable.ic_menu_call, "Answer", ACTION_ANSWER, callId),
-            )
+            .addAction(answerAction(context, callId))
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             builder.setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -137,6 +142,31 @@ object CallNotifications {
     }
 
     /// A launch of the app itself, brought to the front.
+    private fun answerAction(context: Context, callId: String): Notification.Action {
+        val intent = context.packageManager
+            .getLaunchIntentForPackage(context.packageName)
+            ?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_CALL_ID, callId)
+                putExtra(EXTRA_ANSWER, true)
+            }
+            ?: Intent()
+        // Its own request code, so it does not overwrite the content intent's
+        // extras: both point at the same activity.
+        val pending = PendingIntent.getActivity(context, 1, intent, pendingFlags())
+        val title = context.getString(R.string.call_answer)
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(context, android.R.drawable.ic_menu_call),
+                title,
+                pending,
+            ).build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Action.Builder(android.R.drawable.ic_menu_call, title, pending).build()
+        }
+    }
+
     private fun launchIntent(context: Context, callId: String): PendingIntent {
         val intent = context.packageManager
             .getLaunchIntentForPackage(context.packageName)

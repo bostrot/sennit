@@ -224,6 +224,10 @@ class CallStateMachine {
     if (now.difference(invite.sentAt) >= invite.lifetime) return;
 
     final existing = _session;
+    // The same invite again — delivered twice, or read back after the app
+    // missed it — is the call already in hand. Treated as a second call it
+    // would be refused as busy, and that refusal ends the call itself.
+    if (existing != null && existing.callId == invite.callId) return;
     if (existing != null && _state.isLive) {
       if (_state == CallState.outgoingRinging &&
           existing.roomId == invite.roomId) {

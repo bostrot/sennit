@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,8 +6,10 @@ import 'package:integration_test/integration_test.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:path/path.dart' as p;
 import 'package:weft/services/call/call_service.dart';
+import 'package:weft/services/call/headless_call_ringer.dart';
 import 'package:weft_call/weft_call.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart';
 
 import '../test/support/call_fixtures.dart' show FakeMediaEngine, offerSdp;
 
@@ -57,8 +60,9 @@ void main() {
   });
 
   var sessionCounter = 0;
-  WeftMatrixSession newSession(String label) {
-    final path = p.join(tempRoot.path, '$label-${sessionCounter++}.sqlite');
+  WeftMatrixSession newSession(String label, {String? at}) {
+    final path =
+        at ?? p.join(tempRoot.path, '$label-${sessionCounter++}.sqlite');
     return WeftMatrixSession(
       clientName: 'weft-call-$label',
       deviceDisplayName: 'Weft call integration test',
@@ -203,6 +207,152 @@ void main() {
     );
 
     test(
+      'bob\'s app was closed: the headless stack rings, the app answers',
+      () async {
+        // Accounts and a room of your own, for a homeserver that is not the
+        // local one; the defaults are the local seed's.
+        const aliceName = String.fromEnvironment(
+          'WEFT_CALL_ALICE',
+          defaultValue: 'alice',
+        );
+        const bobName = String.fromEnvironment(
+          'WEFT_CALL_BOB',
+          defaultValue: 'bob',
+        );
+        const existingRoom = String.fromEnvironment('WEFT_CALL_ROOM');
+
+        final alice = await signIn(aliceName);
+        // Bob's phone: one database, opened first by the headless stack a
+        // push boots, then by the app.
+        final bobDb = p.join(tempRoot.path, 'bob-phone.sqlite');
+        final headless = newSession(bobName, at: bobDb);
+        await headless.initialize();
+        await headless.checkHomeserver(homeserver);
+        await headless.loginWithPassword(username: bobName, password: password);
+        final bobId = headless.client.userID!;
+
+        final String roomId;
+        if (existingRoom.isNotEmpty) {
+          roomId = existingRoom;
+        } else {
+          roomId = await alice.client.createRoom(
+            invite: [bobId],
+            isDirect: true,
+            preset: sdk.CreateRoomPreset.trustedPrivateChat,
+          );
+          final aliceRoom = await _awaitRoom(alice.client, roomId);
+          await aliceRoom.enableEncryption();
+          await headless.client.joinRoomById(roomId);
+        }
+        await _awaitRoom(alice.client, roomId);
+        final headlessRoom = await _awaitRoom(headless.client, roomId);
+        await _awaitCondition(
+          () => headlessRoom.encrypted,
+          'bob never saw the room encrypted',
+        );
+
+        // --- the headless stack, with no call service ----------------------
+        final db = WeftDatabase.openAt(':memory:');
+        addTearDown(db.dispose);
+        final settings = SettingsStore(db);
+        final surface = _RecordingSurface();
+        final headlessSignalling = MatrixCallSignalling.forClient(
+          headless.client,
+        );
+        final ringer = HeadlessCallRinger(
+          read: headlessSignalling.read,
+          localUserId: bobId,
+          settings: settings,
+          surface: surface,
+        );
+        final ringing = headless.client.onCallEvents.stream.listen(
+          ringer.onEvents,
+        );
+
+        final aliceCall = _Party(alice.client);
+        addTearDown(aliceCall.dispose);
+        final failure = await aliceCall.service.placeCall(
+          roomId: roomId,
+          peer: CallPeer(matrixUserId: bobId, displayName: 'Bob'),
+        );
+        expect(failure, isNull, reason: 'the invite could not be placed');
+        aliceCall.engine.candidates.add(_candidate('alice-relay'));
+
+        await _awaitCondition(
+          () => surface.rings.isNotEmpty,
+          'the headless stack never rang',
+        );
+        final callId = aliceCall.session!.callId;
+        expect(surface.rings.single.callId, callId);
+        expect(PendingCallInvite.read(settings)?.callId, callId);
+
+        // The caller's candidate lands while the phone rings, and the
+        // headless client syncs it in too: the app will never see it again.
+        final deadline = DateTime.now().add(const Duration(seconds: 45));
+        var stored = <sdk.BasicEventWithSender>[];
+        while (DateTime.now().isBefore(deadline) &&
+            !stored.any((e) => e.type == sdk.EventTypes.CallCandidates)) {
+          await headless.client.oneShotSync();
+          stored = await storedCallEvents(
+            headless.client,
+            PendingCallInvite.read(settings)!,
+          );
+        }
+        expect(
+          stored.map((e) => e.type),
+          containsAll([
+            sdk.EventTypes.CallInvite,
+            sdk.EventTypes.CallCandidates,
+          ]),
+          reason: 'the headless client stored the call, decrypted',
+        );
+
+        // --- the app opens on the same database ----------------------------
+        await ringing.cancel();
+        await headless.dispose();
+        final app = newSession(bobName, at: bobDb);
+        addTearDown(app.dispose);
+        await app.initialize();
+        expect(app.client.userID, bobId, reason: 'the stored login');
+
+        final missed = StreamController<CallSignal>();
+        final bobCall = _Party(app.client, extra: missed.stream);
+        addTearDown(bobCall.dispose);
+        final appSignalling = MatrixCallSignalling.forClient(app.client);
+        for (final signal in await pendingCallSignals(
+          settings: settings,
+          loadEvents: (invite) => storedCallEvents(app.client, invite),
+          read: appSignalling.read,
+        )) {
+          missed.add(signal);
+        }
+
+        await _awaitState(bobCall, CallState.ringing, 'the app never rang');
+        expect(bobCall.session!.callId, callId);
+        expect(bobCall.session!.peer.matrixUserId, alice.client.userID);
+
+        await bobCall.service.accept();
+        expect(
+          bobCall.engine.applied,
+          contains('candidate:alice-relay'),
+          reason: "the caller's candidates must survive the hand-over",
+        );
+        await _awaitState(
+          aliceCall,
+          CallState.connecting,
+          'the answer never reached alice',
+        );
+        await aliceCall.service.hangUp();
+        await _awaitCondition(
+          () => bobCall.session?.state == CallState.ended,
+          'the hangup never reached bob',
+        );
+        await missed.close();
+      },
+      timeout: const Timeout(Duration(minutes: 4)),
+    );
+
+    test(
       'bob declines, and alice is told he declined',
       () async {
         final alice = await signIn('alice');
@@ -245,14 +395,15 @@ void main() {
 /// One end of a call: the production [CallService], with a fake peer
 /// connection and the real Matrix signalling for the given client.
 class _Party {
-  _Party(sdk.Client client)
+  _Party(sdk.Client client, {Stream<CallSignal>? extra})
     : _signalling = MatrixCallSignalling.forClient(client),
       _turn = MatrixTurnServers.forClient(client) {
+    final live = _signalling.signalsFrom(client.onCallEvents.stream);
     service = CallService(
       signalling: _signalling,
       iceConfiguration: _turn.configuration,
       createEngine: (_) async => engine,
-      signals: _signalling.signalsFrom(client.onCallEvents.stream),
+      signals: extra == null ? live : _both(live, extra),
     );
   }
 
@@ -285,6 +436,30 @@ class _AudioOnlyEngine extends FakeMediaEngine {
     await super.createAnswer(remoteOffer, video: video);
     return const SessionDescription.answer(offerSdp);
   }
+}
+
+class _RecordingSurface implements CallRingSurface {
+  final rings = <PendingCallInvite>[];
+
+  @override
+  Future<void> ring(PendingCallInvite invite) async => rings.add(invite);
+
+  @override
+  Future<void> stop() async {}
+}
+
+Stream<T> _both<T>(Stream<T> first, Stream<T> second) {
+  final merged = StreamController<T>();
+  var open = 2;
+  for (final stream in [first, second]) {
+    stream.listen(
+      merged.add,
+      onDone: () {
+        if (--open == 0) unawaited(merged.close());
+      },
+    );
+  }
+  return merged.stream;
 }
 
 IceCandidate _candidate(String name) =>

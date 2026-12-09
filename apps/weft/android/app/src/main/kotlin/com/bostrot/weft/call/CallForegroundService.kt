@@ -117,7 +117,9 @@ class CallForegroundService : Service() {
         private const val EXTRA_NAME = "com.bostrot.weft.call.NAME"
         private const val EXTRA_VIDEO = CallBridge.EXTRA_VIDEO
 
-        fun start(context: Context, name: String, video: Boolean) {
+        /// [promise] false never falls back to `startForegroundService`: for
+        /// a caller that cannot tell whether the app is still in front.
+        fun start(context: Context, name: String, video: Boolean, promise: Boolean = true) {
             val intent = Intent(context, CallForegroundService::class.java).apply {
                 putExtra(EXTRA_NAME, name)
                 putExtra(EXTRA_VIDEO, video)
@@ -139,7 +141,7 @@ class CallForegroundService : Service() {
             } catch (e: SecurityException) {
                 return
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            if (!promise || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             try {
                 context.startForegroundService(intent)
             } catch (e: Exception) {

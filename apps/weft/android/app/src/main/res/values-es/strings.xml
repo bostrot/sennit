@@ -24,6 +24,8 @@
     <string name="call_channel_description">Llamadas entrantes.</string>
     <string name="call_incoming">Llamada entrante</string>
     <string name="call_incoming_video">Videollamada entrante</string>
+    <string name="call_answer">Contestar</string>
+    <string name="call_decline">Rechazar</string>
     <string name="call_in_progress">Llamada en curso</string>
     <string name="call_in_progress_video">Videollamada en curso</string>
     <string name="call_phone_account">Llamadas de Sennit</string>

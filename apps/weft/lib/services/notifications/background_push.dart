@@ -31,6 +31,8 @@ import '../ai/voice_transcripts.dart' show StoredVoiceTranscripts;
 import '../ai/on_device/on_device_llm.dart' show OnDeviceLlm;
 import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
 import '../billing/entitlements.dart';
+import '../call/call_ring_notification.dart';
+import '../call/headless_call_ringer.dart';
 import '../models/model_installer.dart';
 import '../status/status_feed.dart' show isStatusBroadcastChat;
 import 'background_actions.dart';
@@ -89,10 +91,44 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
 
   final service = await _service();
   if (service == null) return;
-  await service.handlePush(data);
+  await _handleBootedPush(service, data);
   await Future<void>.delayed(const Duration(seconds: 3));
   await service.chipsSettled();
 }
+
+/// A push on the booted stack: the notification pipeline, then the call
+/// ringer for the event it names.
+///
+/// The ringer also follows the client's `onCallEvents`, but the boot's first
+/// sync can land before that subscription does, and the push names the event
+/// either way. Ringing twice for one call is one ring.
+Future<void> _handleBootedPush(
+  WeftNotificationService service,
+  Map<String, Object?> data,
+) async {
+  await service.handlePush(data);
+  final ringer = _bootedCallRinger;
+  final client = _bootedSession?.client;
+  final payload = MatrixPushPayload.fromJson(data);
+  final roomId = payload?.roomId;
+  final eventId = payload?.eventId;
+  if (ringer == null || client == null || roomId == null || eventId == null) {
+    return;
+  }
+  try {
+    final event = await client.getRoomById(roomId)?.getEventById(eventId);
+    if (event != null && event.type.startsWith('m.call.')) {
+      await ringer.onEvents([event]);
+    }
+  } on Object catch (error) {
+    debugPrint('weft: could not read a pushed call event: $error');
+  }
+}
+
+/// Rings for calls while this stack holds the only client; Android only, the
+/// one platform where this stack runs with Sennit closed.
+HeadlessCallRinger? _bootedCallRinger;
+StreamSubscription<Object?>? _bootedCallEvents;
 
 /// The name an isolate with a live client takes pokes under; see
 /// [kNotificationActionPortName] for why a second client must never open.
@@ -256,6 +292,9 @@ Future<void> _releaseBootedClient() async {
   final session = _bootedSession;
   _bootedSession = null;
   _bootedActions = null;
+  await _bootedCallEvents?.cancel();
+  _bootedCallEvents = null;
+  _bootedCallRinger = null;
   _bootedActionServer?.close();
   _bootedActionServer = null;
   if (_bootedPushPort case final port?) {
@@ -406,7 +445,10 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     );
     _bootedActions = actions;
     _bootedActionServer = NotificationActionServer.serve(actions.handle);
-    _bootedPushPort = servePushes(service.handlePush);
+    _bootedPushPort = servePushes((data) => _handleBootedPush(service, data));
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      _startCallRinger(session, stores.settings, repository);
+    }
     await service.start();
     return service;
   } on Object catch (error) {
@@ -414,6 +456,42 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     return null;
   }
 }();
+
+/// Starts [_bootedCallRinger] on the booted client.
+void _startCallRinger(
+  WeftMatrixSession session,
+  SettingsStore settings,
+  MatrixChatRepository repository,
+) {
+  final client = session.client;
+  final MatrixCallSignalling signalling;
+  try {
+    signalling = MatrixCallSignalling.forClient(client);
+  } on CallSignallingException {
+    return;
+  }
+  final ringer = _bootedCallRinger = HeadlessCallRinger(
+    read: signalling.read,
+    localUserId: signalling.localUserId,
+    settings: settings,
+    surface: CallRingNotification(
+      callerName: (invite) {
+        final chat = repository.chatForRoom(invite.roomId);
+        if (chat != null && chat.title.trim().isNotEmpty) return chat.title;
+        return client
+                .getRoomById(invite.roomId)
+                ?.unsafeGetUserFromMemoryOrFallback(invite.callerId)
+                .calcDisplayname() ??
+            invite.callerId;
+      },
+      chatId: (invite) =>
+          repository.chatForRoom(invite.roomId)?.id ?? invite.roomId,
+    ),
+  );
+  _bootedCallEvents = client.onCallEvents.stream.listen(
+    (events) => unawaited(ringer.onEvents(events)),
+  );
+}
 
 /// The app's avatar cache, read with this session's token; null without a
 /// cache directory, which costs faces and nothing else.
@@ -446,7 +524,7 @@ Future<void> _onMessage(PushMessage message, String _) async {
 
   final service = await _service();
   if (service == null) return;
-  await service.handlePush(data);
+  await _handleBootedPush(service, data);
   // Posting runs through the service's queue and several plugin calls; give
   // it a beat before the platform decides the wake-up is over.
   await Future<void>.delayed(const Duration(seconds: 3));

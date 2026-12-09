@@ -24,6 +24,8 @@
     <string name="call_channel_description">المكالمات الواردة.</string>
     <string name="call_incoming">مكالمة واردة</string>
     <string name="call_incoming_video">مكالمة فيديو واردة</string>
+    <string name="call_answer">رد</string>
+    <string name="call_decline">رفض</string>
     <string name="call_in_progress">مكالمة جارية</string>
     <string name="call_in_progress_video">مكالمة فيديو جارية</string>
     <string name="call_phone_account">مكالمات Sennit</string>
