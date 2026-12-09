@@ -221,6 +221,23 @@ void main() {
       },
     );
 
+    test('a language no on-device model knows is kept as such', () async {
+      // Cohere Nano picked, no Whisper installed, a Hindi voice message.
+      final router = LanguageRoutingProvider(
+        primary: _FakeProvider((_) => says('never')),
+        primaryLanguages: const {'de', 'en'},
+        defaultLanguage: 'hi',
+      );
+      final container = await containerWith(router, auto: true);
+      final service = container.read(transcriptionServiceProvider);
+
+      await service.onArrival(_voice(r'$v1'));
+
+      final failure = service.failure(r'$v1');
+      expect(failure?.unsupportedLanguage, 'hi');
+      expect(failure?.retryable, isFalse);
+    });
+
     test('a retry by tap clears the failure', () async {
       var fail = true;
       final provider = _FakeProvider(
