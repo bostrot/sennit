@@ -14,11 +14,13 @@ import '../../app/person_memory_providers.dart' show aiMemoryForPromptProvider;
 import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/search_providers.dart';
 import '../../app/stores.dart';
+import '../../app/transcription_service.dart';
 import '../ai/ai_prompts.dart';
 import '../ai/event_title.dart';
 import '../ai/image_reading.dart';
 import '../ai/person_memory.dart' show AiMemory;
 import '../ai/llm_budget.dart' show AiFeature;
+import '../ai/voice_transcripts.dart';
 import 'event_detector.dart';
 
 /// Decides which messages deserve an "add to calendar" chip.
@@ -90,6 +92,11 @@ class AgendaService {
     if (_verdicts.containsKey(message.eventId)) {
       return _verdicts[message.eventId];
     }
+    // A voice note is looked at once its words are known, not before: a
+    // verdict on no words would stand after the transcript arrived.
+    if (message.canTranscribe && (message.transcript ?? '').trim().isEmpty) {
+      return null;
+    }
     final pending = _inFlight[message.eventId];
     if (pending != null) return pending;
 
@@ -148,13 +155,17 @@ class AgendaService {
       return rules;
     }
 
+    // Voice notes around it by their words, the stored ones included.
+    final voices = _voicesOrNull();
+    final heard = withTranscripts(conversation, voices?.textOf);
+    final trigger = withTranscripts([message], voices?.textOf).first;
     final suggested = await suggestEventDetails(
       baseUrl: endpoint.baseUrl,
       model: endpoint.model,
       apiKey: endpoint.apiKey,
       transcript: eventTitleTranscript(
-        message,
-        conversation,
+        trigger,
+        heard,
         maxChars: endpoint.budget
             .forFeature(AiFeature.eventTitle)
             .transcriptChars,
@@ -169,7 +180,7 @@ class AgendaService {
       title: chooseEventTitle(
         model: suggested.title,
         fallback: candidate.title,
-        message: message.body,
+        message: messageWords(trigger) ?? message.body,
       ),
       place: suggested.place,
       minutes: suggested.minutes,
@@ -193,6 +204,15 @@ class AgendaService {
       ]);
     } on Object {
       // No repository — a widget test, or a session still starting.
+      return null;
+    }
+  }
+
+  VoiceTranscripts? _voicesOrNull() {
+    try {
+      return _ref.read(transcriptionServiceProvider);
+    } on Object {
+      // No stores or session — a widget test, or a session starting.
       return null;
     }
   }
@@ -260,13 +280,18 @@ class AgendaService {
   Future<AgendaCandidate?> _examine(WeftMessage message) async {
     if (message.redacted) return null;
     if (message.kind == MessageKind.image) return _examineImage(message);
-    if (message.kind != MessageKind.text) return null;
+    // A voice note by its transcript, the way a text is by its body.
+    final words = message.canTranscribe ? message.transcript : message.body;
+    if (words == null ||
+        (message.kind != MessageKind.text && !message.canTranscribe)) {
+      return null;
+    }
 
     // "am Donnerstag" is counted from the day it was said, not the day the
     // chat is opened.
     final candidate = HotPath.measure(
       'agenda.detect',
-      () => detectAgendaEvent(message.body, now: message.timestamp),
+      () => detectAgendaEvent(words, now: message.timestamp),
     );
     if (candidate == null) return null;
 
@@ -286,7 +311,7 @@ class AgendaService {
 
     try {
       final prototypes = await _prototypesFor(provider);
-      final embedded = await provider.embed([message.body]);
+      final embedded = await provider.embed([words]);
       final vector = embedded.first;
       var best = -1.0;
       for (final prototype in prototypes) {

@@ -12,8 +12,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/transcription_service.dart';
 import 'package:weft/features/settings/ai_advanced_screen.dart';
 import 'package:weft/services/transcription/transcription_languages.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/golden_harness.dart';
@@ -91,5 +93,36 @@ void main() {
     expect(find.text('sv'), findsOneWidget);
 
     expect(stores.settings.getString(WeftSettings.transcriptionLanguage), 'sv');
+  });
+
+  testWidgets('"automatically" is here, whichever source transcribes', (
+    tester,
+  ) async {
+    // On-device only: the switch used to sit under the server's address.
+    final stores = WeftStores.inMemory();
+    await openAdvanced(tester, stores);
+
+    final auto = find.byKey(const ValueKey('transcription-auto'));
+    await tester.ensureVisible(auto);
+    await tester.tap(auto);
+    await tester.pumpAndSettle();
+
+    expect(stores.settings.getBool(WeftSettings.transcriptionAutoRun), isTrue);
+  });
+
+  testWidgets('a network switched off is kept from transcription', (
+    tester,
+  ) async {
+    final stores = WeftStores.inMemory();
+    await openAdvanced(tester, stores);
+
+    final row = find.widgetWithText(SwitchListTile, ChatNetwork.whatsapp.label);
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+
+    expect(transcriptionExcludedNetworks(stores.settings), {
+      ChatNetwork.whatsapp.id,
+    });
   });
 }

@@ -65,7 +65,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
   final _embeddingKey = TextEditingController();
 
   late bool _sttEnabled = _settings.getBool(WeftSettings.transcriptionEnabled);
-  late bool _sttAuto = _settings.getBool(WeftSettings.transcriptionAutoRun);
   late final _sttUrl = TextEditingController(
     text: _settings.getString(WeftSettings.transcriptionBaseUrl) ?? '',
   );
@@ -441,7 +440,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
       int.tryParse(_embeddingDims.text) ?? 1536,
     );
     _settings.setBool(WeftSettings.transcriptionEnabled, value: _sttEnabled);
-    _settings.setBool(WeftSettings.transcriptionAutoRun, value: _sttAuto);
     _settings.setString(WeftSettings.transcriptionBaseUrl, _sttUrl.text.trim());
     _settings.setString(WeftSettings.transcriptionModel, _sttModel.text.trim());
     _settings.setString(WeftSettings.llmBaseUrl, _llmUrl.text.trim());
@@ -634,13 +632,6 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
               ),
               _copyRow(_Endpoint.transcription),
               _testRow(_Endpoint.transcription.testKey, _probeWhisper),
-              SwitchListTile(
-                title: Text(context.l10n.endpointsAutoTranscribeTitle),
-                subtitle: Text(context.l10n.endpointsAutoTranscribeSubtitle),
-                value: _sttAuto,
-                onChanged: (v) => setState(() => _sttAuto = v),
-                contentPadding: EdgeInsets.zero,
-              ),
             ],
           ],
         ),

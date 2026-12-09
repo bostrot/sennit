@@ -812,6 +812,8 @@
   "endpointsEnableTranscriptionWarning": "开启后，你的语音消息音频会被发送到下方的端点。",
   "endpointsAutoTranscribeTitle": "自动转写语音消息",
   "endpointsAutoTranscribeSubtitle": "否则，每条语音消息都有一个「转写」操作。",
+  "aiVoiceNetworksSubtitle": "在此关闭的网络中的语音消息永远不会被转写：不会自动转写，不会为 AI 功能转写，也不能点按转写。",
+  "attachmentTranscriptionFailed": "转写失败",
   "endpointsTranscriptionLanguageField": "语音语言",
   "endpointsTranscriptionLanguageDetect": "自动检测",
   "endpointsTranscriptionLanguageHelper": "部分模型（如 Cohere Transcribe）无法识别语言，会把所有内容转写成英文。请选择你在语音消息中使用的语言。",

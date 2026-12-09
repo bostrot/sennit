@@ -8,6 +8,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../services/ai/ai_prompts.dart';
 import '../services/ai/conversation_context.dart' show transcriptLinesFor;
+import '../services/ai/voice_transcripts.dart';
 import '../services/ai/image_reading.dart' show kImageReadWait;
 import '../services/ai/reply_needed.dart';
 import '../services/notifications/reply_reminders.dart';
@@ -19,6 +20,7 @@ import 'notification_providers.dart';
 import 'person_memory_providers.dart' show PersonMemorySettings;
 import 'providers.dart';
 import 'stores.dart';
+import 'transcription_service.dart';
 
 /// What the user chose about reply reminders, read from and written to
 /// [WeftSettings.notifyReplyReminders].
@@ -106,11 +108,16 @@ Future<ReplyVerdict?> askReplyNeeded(Ref ref, Chat chat) async {
   // invitation needs one, a sunset may not.
   final images = ref.read(imageReaderProvider);
   await images.readRecent(recent, wait: kImageReadWait);
+  // A voice note waiting for an answer is asked about with what was said.
+  final heard = await heardMessages(
+    ref.read(transcriptionServiceProvider),
+    recent,
+  );
   return checkReplyNeeded(
     baseUrl: endpoint.baseUrl,
     model: endpoint.model,
     apiKey: endpoint.apiKey,
-    transcript: transcriptLinesFor(recent, seen: images.textOf),
+    transcript: transcriptLinesFor(heard, seen: images.textOf),
     language: weftPlatformL10n().localeName.split('_').first,
     group: chat.isGroup,
     thinking: endpoint.budget.thinking,
