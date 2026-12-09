@@ -39,7 +39,7 @@ and what was noticed but not done.
 
 - 2026-12-08 · Feature · Muting a chat from its menu, the selection bar or the profile asks how long — 1 hour, 8 hours, 1 week or until you turn it back on · https://github.com/bostrot/sennit/pull/206
 
-- 2026-12-09 · User experience · An open chat's menu (phone bar and Mac toolbar) offers Mute… or Unmute, so a busy chat can be silenced without going back to the inbox · PR_LINK
+- 2026-12-09 · User experience · An open chat's menu (phone bar and Mac toolbar) offers Mute… or Unmute, so a busy chat can be silenced without going back to the inbox · https://github.com/bostrot/sennit/pull/217
 
 ## Lessons from reviews
 
