@@ -2998,6 +2998,17 @@
       }
     }
   },
+  "chatTranscriptionLanguageUnsupported": "Cohere Nano can’t transcribe {language}. Download a Whisper model in Local models for it.",
+  "@chatTranscriptionLanguageUnsupported": {
+    "description": "Toast when a voice message is in a language the on-device Cohere Nano model does not know and no Whisper model is installed to take it. 'Cohere Nano' and 'Whisper' are model names; 'Local models' is the settings screen's title.",
+    "placeholders": {
+      "language": {
+        "type": "String",
+        "description": "The language's name, written in that language.",
+        "example": "हिन्दी"
+      }
+    }
+  },
   "chatWriteBeforeSchedule": "Write the message first, then choose Send later.",
   "@chatWriteBeforeSchedule": {
     "description": "Toast shown when 'Send later' is chosen with an empty composer. 'Send later' names the row in the attach menu and must match attachSourceSendLater. Says what to do rather than what went wrong."
@@ -4482,6 +4493,10 @@
   "modelsUseForVoiceSubtitle": "Transcribes on this device instead of your endpoint.",
   "@modelsUseForVoiceSubtitle": {
     "description": "Subtitle under the voice toggle on a model card. Keep under ~54 chars."
+  },
+  "modelsCohereNanoDescription": "Transcribes voice messages on this device. More accurate than Whisper in 14 languages; for others, an installed Whisper model takes over.",
+  "@modelsCohereNanoDescription": {
+    "description": "Description on the Cohere Nano model card in Local models. 'Cohere Nano' and 'Whisper' are model names and are never translated. Keep under ~140 chars."
   },
   "modelsUseForSearchTitle": "Use for search",
   "@modelsUseForSearchTitle": {
@@ -14085,6 +14100,52 @@
   "calendarNextMonth": "Next month",
   "@calendarNextMonth": {
     "description": "Tooltip of the button showing the next month in the month strip."
+  },
+  "calendarEventDelete": "Delete event",
+  "@calendarEventDelete": {
+    "description": "Button in the calendar event sheet, and screen-reader label of the swipe background in the agenda, that deletes the event from the device calendar. Keep under ~24 chars.",
+    "maxLength": 24
+  },
+  "calendarDeleteConfirmTitle": "Delete this event?",
+  "@calendarDeleteConfirmTitle": {
+    "description": "Title of the dialog confirming that an event is to be deleted from the device calendar. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "calendarDeleteConfirmBody": "“{title}” will be removed from your calendar and from every device it syncs to.",
+  "@calendarDeleteConfirmBody": {
+    "description": "Body of the delete-event dialog. The event goes from the phone's calendar and, for a synced calendar (Google, DAVx5, iCloud…), from every device it syncs to.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Dentist"
+      }
+    }
+  },
+  "calendarDeleteConfirmOccurrence": "Only this occurrence is deleted. The rest of the series stays.",
+  "@calendarDeleteConfirmOccurrence": {
+    "description": "Extra line in the delete-event dialog for an event that repeats: only the occurrence on this day is deleted, the series stays."
+  },
+  "calendarEventDeleted": "Event deleted",
+  "@calendarEventDeleted": {
+    "description": "Snack bar after an event was deleted from the device calendar; an Undo button may follow. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "calendarUndo": "Undo",
+  "@calendarUndo": {
+    "description": "Button in the 'Event deleted' snack bar that writes the event back. Keep under ~12 chars.",
+    "maxLength": 16
+  },
+  "calendarRestoreFailed": "The event could not be put back.",
+  "@calendarRestoreFailed": {
+    "description": "Snack bar when Undo after deleting an event could not write it back to the calendar."
+  },
+  "calendarDeleteFailed": "Your calendar kept the event. Delete it in your calendar app.",
+  "@calendarDeleteFailed": {
+    "description": "Snack bar when the device calendar still has the event after deleting it (the calendar refused or ignored the delete); an 'Open in calendar app' button follows."
+  },
+  "calendarReadOnly": "This calendar is read only, so the event cannot be deleted here. Open it in your calendar app to change it.",
+  "@calendarReadOnly": {
+    "description": "Shown in the event sheet, and as a snack bar, for an event in a read-only calendar (a subscription, birthdays, a shared calendar without write rights): Sennit cannot delete it. An 'Open in calendar app' button is next to it."
   },
   "groupCalendarTitle": "Group calendar",
   "@groupCalendarTitle": {

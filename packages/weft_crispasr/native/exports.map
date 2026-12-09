@@ -1,0 +1,6 @@
+{
+  global:
+    weft_asr_*;
+  local:
+    *;
+};

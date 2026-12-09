@@ -107,6 +107,11 @@ class SyncCipher {
       'rev': rev,
       'parts': parts.length,
       'sha256': base64.encode(digest.bytes),
+      // A document that fits one part also travels inside the manifest, so
+      // one write publishes all of it: nothing can arrive half-written, and
+      // two devices writing at once cannot mix their halves. The part is still
+      // written for builds that only read parts.
+      if (parts.length == 1) 'data': parts.single['data'],
     }, parts);
   }
 
@@ -128,14 +133,19 @@ class SyncCipher {
     if (rev is! String || count is! int || count < 1 || expected is! String) {
       throw const SyncOpenException(SyncOpenFailure.corrupt);
     }
+    final inline = manifest['data'];
     final joined = StringBuffer();
-    for (var i = 0; i < count; i++) {
-      final part = partOf(i);
-      final data = part?['data'];
-      if (part == null || part['rev'] != rev || data is! String) {
-        throw const SyncOpenException(SyncOpenFailure.incomplete);
+    if (inline is String) {
+      joined.write(inline);
+    } else {
+      for (var i = 0; i < count; i++) {
+        final part = partOf(i);
+        final data = part?['data'];
+        if (part == null || part['rev'] != rev || data is! String) {
+          throw const SyncOpenException(SyncOpenFailure.incomplete);
+        }
+        joined.write(data);
       }
-      joined.write(data);
     }
     final sealed = joined.toString();
     final digest = await Sha256().hash(utf8.encode(sealed));

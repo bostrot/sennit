@@ -1,5 +1,6 @@
 /// The calendar screen: the agenda, the month strip and the day view over the
-/// device calendar — read-only, with a tap opening the system calendar.
+/// device calendar — a tap shows the event, with "Open in calendar app" and
+/// "Delete", and a swipe deletes.
 library;
 
 import 'package:flutter/material.dart';
@@ -60,6 +61,7 @@ void main() {
         ),
         event('c', 'Konferenz', dayOffset: 3, calendar: 'work', allDay: true),
         event('d', 'Abgesagt', dayOffset: 1, cancelled: true),
+        event('h', 'Feiertag', dayOffset: 4, calendar: 'holidays'),
       ],
     );
   });
@@ -99,11 +101,155 @@ void main() {
     expect(find.text('Konferenz'), findsOneWidget);
   });
 
-  testWidgets('a tap opens the event in the system calendar', (tester) async {
+  testWidgets('a tap shows the event, which opens in the calendar app', (
+    tester,
+  ) async {
     await pump(tester);
     await tester.tap(find.text('Grillen bei Tom'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text(en.calendarEventDelete), findsOneWidget);
+    // A tap stays in Sennit: leaving for the calendar app is the button's
+    // job, so back from a mere look never lands in another app.
+    expect(device.opened, isEmpty);
+    await tester.tap(find.text(en.eventSheetOpenApp));
+    await tester.pumpAndSettle();
     expect(device.opened, ['b']);
+  });
+
+  Future<void> confirmDelete(WidgetTester tester) async {
+    expect(find.text(en.calendarDeleteConfirmTitle), findsOneWidget);
+    await tester.tap(find.text(en.commonDelete));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('delete in the sheet removes the event, and Undo puts it back', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.text('Zahnarzt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.calendarEventDelete));
+    await tester.pumpAndSettle();
+    await confirmDelete(tester);
+
+    expect(device.deleted, ['a']);
+    expect(device.stored.where((e) => e.title == 'Zahnarzt'), isEmpty);
+    expect(find.text('Zahnarzt'), findsNothing, reason: 'sheet and row gone');
+    expect(find.text(en.calendarEventDeleted), findsOneWidget);
+
+    await tester.tap(find.text(en.calendarUndo));
+    await tester.pumpAndSettle();
+    final back = device.stored.singleWhere((e) => e.title == 'Zahnarzt');
+    expect(back.calendarId, 'home');
+    expect(back.location, 'Praxis Dr. Weiß');
+    expect(find.text('Zahnarzt'), findsOneWidget, reason: 'read again');
+  });
+
+  testWidgets('cancelling the question deletes nothing', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Zahnarzt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.calendarEventDelete));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.commonCancel));
+    await tester.pumpAndSettle();
+    expect(device.deleted, isEmpty);
+    expect(device.stored.where((e) => e.title == 'Zahnarzt'), hasLength(1));
+  });
+
+  testWidgets('a swipe deletes after asking', (tester) async {
+    await pump(tester);
+    await tester.drag(find.text('Konferenz'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await confirmDelete(tester);
+    expect(device.deleted, ['c']);
+    expect(find.text('Konferenz'), findsNothing);
+  });
+
+  testWidgets('in Arabic the swipe runs left to right and asks in Arabic', (
+    tester,
+  ) async {
+    final ar = lookupAppL10n(const Locale('ar'));
+    await pumpWeft(
+      tester,
+      CalendarScreen(initialDay: day),
+      size: const Size(420, 900),
+      variant: const WeftGoldenVariant(name: 'rtl', locale: Locale('ar')),
+      stores: WeftStores.inMemory(),
+      nativeCalendar: device,
+    );
+    // Right to left, "end to start" is a drag to the right.
+    await tester.drag(find.text('Konferenz'), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text(ar.calendarDeleteConfirmTitle), findsOneWidget);
+    await tester.tap(find.text(ar.commonDelete));
+    await tester.pumpAndSettle();
+    expect(device.deleted, ['c']);
+    expect(find.text(ar.calendarEventDeleted), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a read-only calendar says why and offers the calendar app', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.drag(find.text('Feiertag'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text(en.calendarDeleteConfirmTitle), findsNothing);
+    expect(find.text('Feiertag'), findsOneWidget, reason: 'no swipe');
+
+    await tester.tap(find.text('Feiertag'));
+    await tester.pumpAndSettle();
+    expect(find.text(en.calendarReadOnly), findsOneWidget);
+    expect(find.text(en.calendarEventDelete), findsNothing);
+    await tester.tap(find.text(en.eventSheetOpenApp));
+    await tester.pumpAndSettle();
+    expect(device.opened, ['h']);
+    expect(device.deleted, isEmpty);
+  });
+
+  testWidgets('a calendar that keeps the event says so and keeps the row', (
+    tester,
+  ) async {
+    device.ignoreDeletes = true;
+    await pump(tester);
+    await tester.tap(find.text('Zahnarzt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.calendarEventDelete));
+    await tester.pumpAndSettle();
+    await confirmDelete(tester);
+
+    expect(find.text(en.calendarDeleteFailed), findsOneWidget);
+    expect(find.text(en.calendarEventDeleted), findsNothing);
+    expect(find.text('Zahnarzt'), findsOneWidget, reason: 'row kept');
+    await tester.tap(find.widgetWithText(SnackBarAction, en.eventSheetOpenApp));
+    await tester.pumpAndSettle();
+    expect(device.opened, ['a']);
+  });
+
+  testWidgets('a repeating event deletes this occurrence, without Undo', (
+    tester,
+  ) async {
+    device.stored.add(
+      DeviceEvent(
+        id: 'y@1',
+        calendarId: 'home',
+        title: 'Yoga',
+        start: DateTime(day.year, day.month, day.day, 7),
+        end: DateTime(day.year, day.month, day.day, 8),
+        recurring: true,
+      ),
+    );
+    await pump(tester);
+    await tester.tap(find.text('Yoga'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(en.calendarEventDelete));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(en.calendarDeleteConfirmOccurrence), findsOne);
+    await confirmDelete(tester);
+    expect(device.deleted, ['y@1']);
+    expect(find.text(en.calendarEventDeleted), findsOneWidget);
+    expect(find.text(en.calendarUndo), findsNothing);
   });
 
   testWidgets('the month strip marks days with events for screen readers', (
@@ -114,7 +260,7 @@ void main() {
     expect(label, findsWidgets);
   });
 
-  testWidgets('the day view draws the day read-only', (tester) async {
+  testWidgets('the day view draws the day without editing', (tester) async {
     await pump(tester);
     await tester.tap(find.text(en.calendarDay));
     await tester.pumpAndSettle();

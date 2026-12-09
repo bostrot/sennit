@@ -1,0 +1,21 @@
+name: weft_crispasr
+description: >-
+  On-device Cohere Transcribe 2 for voice messages: CrispASR's Cohere backend,
+  built from pinned source by a build hook, behind a small Dart API.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  # The build hook's API. Both already in the lock through the other native
+  # plugins' hooks.
+  code_assets: ^1.0.0
+  ffi: ^2.1.0
+  hooks: ^2.0.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.31.0
