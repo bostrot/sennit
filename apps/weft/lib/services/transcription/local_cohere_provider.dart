@@ -36,6 +36,13 @@ class LocalCohereProvider implements TranscriptionProvider {
   Future<CohereTranscriber>? _model;
   Timer? _idle;
 
+  /// Voice notes being transcribed right now.
+  int _busy = 0;
+
+  /// Disposed while a voice note was still being transcribed: the model is
+  /// released when that one finishes, the rule the Whisper provider follows.
+  bool _disposed = false;
+
   @override
   String get id => 'local-cohere';
 
@@ -57,9 +64,13 @@ class LocalCohereProvider implements TranscriptionProvider {
     }
 
     // Only the extension survives into the temp name, as in the Whisper
-    // provider: it is what the decoder picks a format by.
+    // provider: it is what the decoder picks a format by, and a bridged voice
+    // note's name often has none ("Voice message"), so the MIME type's one
+    // stands in.
     final tempDir = await getTemporaryDirectory();
-    final extension = p.extension(request.filename).toLowerCase();
+    final extension = p
+        .extension(audioFilenameFor(request.filename, request.mimeType))
+        .toLowerCase();
     final safeExtension = RegExp(r'^\.[a-z0-9]{1,5}$').hasMatch(extension)
         ? extension
         : '.ogg';
@@ -71,6 +82,8 @@ class LocalCohereProvider implements TranscriptionProvider {
     );
 
     _idle?.cancel();
+    _idle = null;
+    _busy++;
     try {
       await audioFile.writeAsBytes(request.audio);
       final model = await (_model ??= CohereTranscriber.load(
@@ -98,7 +111,11 @@ class LocalCohereProvider implements TranscriptionProvider {
       }
       throw TranscriptionException('On-device transcription failed: $e');
     } finally {
-      _idle = Timer(idleRelease, _release);
+      _busy--;
+      if (_busy == 0) {
+        _idle = _disposed ? null : Timer(idleRelease, _release);
+        if (_disposed) _release();
+      }
       // The audio is a copy of a private message; it does not linger.
       if (audioFile.existsSync()) {
         try {
@@ -126,6 +143,8 @@ class LocalCohereProvider implements TranscriptionProvider {
 
   @override
   void dispose() {
+    _disposed = true;
+    if (_busy > 0) return;
     _idle?.cancel();
     _release();
   }

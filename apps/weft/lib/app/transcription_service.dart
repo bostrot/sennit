@@ -59,11 +59,16 @@ class TranscriptionFailure {
     required this.message,
     required this.at,
     this.retryable = false,
+    this.unsupportedLanguage,
   });
 
   final String message;
   final DateTime at;
   final bool retryable;
+
+  /// The language no on-device model here transcribes, when that was why:
+  /// the bubble says so in the reader's language rather than [message].
+  final String? unsupportedLanguage;
 }
 
 /// Transcribes voice messages and remembers the result.
@@ -223,6 +228,9 @@ class TranscriptionService implements VoiceTranscripts {
           message: _describe(error),
           at: DateTime.now(),
           retryable: error is! TranscriptionException || error.retryable,
+          unsupportedLanguage: error is UnsupportedTranscriptionLanguage
+              ? error.language
+              : null,
         );
         debugPrint(
           'weft: transcription failed for ${message.eventId}: '

@@ -3352,9 +3352,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                               transcripts.isTranscribing(
                                                 message.eventId,
                                               ),
-                                          transcriptionError: transcripts
-                                              .failure(message.eventId)
-                                              ?.message,
+                                          transcriptionError:
+                                              _transcriptionError(
+                                                context,
+                                                transcripts.failure(
+                                                  message.eventId,
+                                                ),
+                                              ),
                                           onOpen:
                                               !widget.preview &&
                                                   rendersAsAttachment(message)
@@ -3896,6 +3900,20 @@ class _ChatViewState extends ConsumerState<ChatView> {
       ),
     );
     if (language != null) await _transcribe(message, language: language);
+  }
+
+  /// Why [failure] happened, for the bubble: the language Cohere Nano does
+  /// not know named in the reader's language, anything else as reported.
+  String? _transcriptionError(
+    BuildContext context,
+    TranscriptionFailure? failure,
+  ) {
+    if (failure == null) return null;
+    final language = failure.unsupportedLanguage;
+    if (language == null) return failure.message;
+    return context.l10n.chatTranscriptionLanguageUnsupported(
+      kTranscriptionLanguages[language] ?? language,
+    );
   }
 
   Future<void> _transcribe(WeftMessage message, {String? language}) async {
