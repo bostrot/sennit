@@ -15,6 +15,7 @@ import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/attachments/video_poster.dart';
+import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
@@ -66,6 +67,7 @@ class MatrixChatRepository
     implements
         ChatRepository,
         AutoReplyTransport,
+        AttachmentPreparer,
         StoryReplyTransport,
         SendQueueSource,
         RoomJoiner,
@@ -2450,7 +2452,9 @@ class MatrixChatRepository
     final existing = _queue;
     if (existing != null) return existing;
 
-    final queue = UploadQueue(transport: _transport);
+    final queue = UploadQueue(
+      transport: _PreUploadedTransport(_transport, _preUploaded),
+    );
     _uploadSub = queue.updates.listen(_onUploadsChanged);
     return _queue = queue;
   }
@@ -2473,12 +2477,27 @@ class MatrixChatRepository
       throw StateError('Sennit cannot send MMS attachments yet');
     }
     final room = _roomFor(target);
-    final maxUploadBytes = await _transport.maxUploadBytes();
-    source = await _shrinkForSending(
-      source,
-      network: target.network,
-      maxUploadBytes: maxUploadBytes,
-    );
+    // Started while the caption was written: the scaled-down copy is already
+    // made, and the upload is done or under way. Only for the same room, and
+    // never for a voice note, whose plan carries what the recorder knew.
+    final prepared = _prepared.remove(source);
+    final planned =
+        prepared != null &&
+            prepared.roomId == room.id &&
+            !isVoiceNote &&
+            durationMs == null
+        ? await prepared.planned
+        : null;
+    if (prepared != null && planned == null) _dropPrepared(prepared);
+    final maxUploadBytes =
+        planned?.maxUploadBytes ?? await _transport.maxUploadBytes();
+    source =
+        planned?.source ??
+        await _shrinkForSending(
+          source,
+          network: target.network,
+          maxUploadBytes: maxUploadBytes,
+        );
 
     // Every branch of the decision belongs to `weft_attachments`; this supplies
     // only the two things it cannot know — whether the destination room is
@@ -2500,14 +2519,161 @@ class MatrixChatRepository
     // loader needs it before `enqueue` returns: it is what the thumbnail's own
     // upload is keyed to, and therefore what one `cancel` has to reach.
     final taskId = 'upload-${_nextUploadId++}';
+    final early = planned != null && plan.encrypted == planned.encrypted
+        ? prepared!.uploaded
+        : null;
+    if (planned != null && early == null) _dropPrepared(prepared!);
     _uploads.enqueue(
       plan,
       roomId: room.id,
       id: taskId,
-      loadPayload: () => _loadPayload(plan, taskId),
+      loadPayload: early == null
+          ? () => _loadPayload(plan, taskId)
+          : () => _loadPreparedPayload(plan, taskId, early),
     );
     // Returns on acceptance, not on arrival: awaiting the bytes here would put
     // a twenty-photo share through the picker one file at a time.
+  }
+
+  /// Uploads started from the preview sheet, by the source the user picked.
+  ///
+  /// Identity, not equality: two picks of the same file are two sends, and
+  /// only the object the sheet hands back to [sendAttachment] is this one.
+  final Map<AttachmentSource, _PreparedUpload> _prepared = Map.identity();
+
+  /// The `mxc://` URI an upload task should report instead of uploading, by
+  /// task id: set by [_loadPreparedPayload], taken by [_PreUploadedTransport].
+  final Map<String, String> _preUploaded = {};
+
+  int _nextPreparedId = 0;
+
+  /// Early uploads discarded before they finished, by upload id. Checked
+  /// before each step, because the transport forgets a cancellation that
+  /// arrives before its upload has begun.
+  final Set<String> _droppedPrepared = {};
+
+  @override
+  void prepareAttachments(String chatId, List<AttachmentSource> sources) {
+    final ChatSource target;
+    final sdk.Room room;
+    try {
+      target = _sendSource(chatId);
+      if (target.network == ChatNetwork.sms) return;
+      room = _roomFor(target);
+    } on Object {
+      // Nowhere to send to yet; the send will say so in its own words.
+      return;
+    }
+    for (final source in sources) {
+      if (_prepared.containsKey(source)) continue;
+      final uploadId = 'prepared-${_nextPreparedId++}';
+      final planned = _planPrepared(source, room, target.network);
+      _prepared[source] = _PreparedUpload(
+        roomId: room.id,
+        uploadId: uploadId,
+        planned: planned,
+        uploaded: _uploadPrepared(planned, uploadId),
+      );
+    }
+  }
+
+  @override
+  void discardPreparedAttachments(Iterable<AttachmentSource> sources) {
+    for (final source in sources) {
+      final prepared = _prepared.remove(source);
+      if (prepared != null) _dropPrepared(prepared);
+    }
+  }
+
+  void _dropPrepared(_PreparedUpload prepared) {
+    _droppedPrepared.add(prepared.uploadId);
+    _transport
+      ..cancel(prepared.uploadId)
+      ..cancel(MatrixAttachmentTransport.thumbnailUploadId(prepared.uploadId));
+    _thumbnails.remove(prepared.uploadId);
+    _measured.remove(prepared.uploadId);
+  }
+
+  /// The scaled-down copy and its plan, without a caption: the caption is
+  /// only in the event, never in what is uploaded. Null when the file would
+  /// be refused, which the send then reports in the usual way.
+  Future<_PreparedPlan?> _planPrepared(
+    AttachmentSource source,
+    sdk.Room room,
+    ChatNetwork network,
+  ) async {
+    try {
+      final maxUploadBytes = await _transport.maxUploadBytes();
+      final shrunk = await _shrinkForSending(
+        source,
+        network: network,
+        maxUploadBytes: maxUploadBytes,
+      );
+      final decision = planUpload(
+        shrunk,
+        encrypted: room.encrypted,
+        maxUploadBytes: maxUploadBytes,
+      );
+      if (decision is! UploadPlan) return null;
+      return _PreparedPlan(
+        source: shrunk,
+        plan: decision,
+        maxUploadBytes: maxUploadBytes,
+      );
+    } on Object catch (error) {
+      debugPrint('weft: ${source.basename} could not be prepared: $error');
+      return null;
+    }
+  }
+
+  /// The early upload itself: preview, payload and file, as an upload task
+  /// would do them. Null on any failure, and the send then uploads again.
+  Future<_PreparedResult?> _uploadPrepared(
+    Future<_PreparedPlan?> planned,
+    String uploadId,
+  ) async {
+    try {
+      final ready = await planned;
+      if (ready == null || _droppedPrepared.contains(uploadId)) return null;
+      final payload = await _loadPayload(ready.plan, uploadId);
+      if (_droppedPrepared.contains(uploadId)) return null;
+      final uri = await _transport.upload(
+        payload.bytes,
+        mimeType: ready.plan.mimeType,
+        uploadId: uploadId,
+      );
+      return _PreparedResult(
+        uri: uri,
+        file: payload.file,
+        thumbnail: _thumbnails.remove(uploadId),
+        measured: _measured.remove(uploadId),
+      );
+    } on Object catch (error) {
+      debugPrint('weft: early upload $uploadId failed: $error');
+      return null;
+    } finally {
+      _thumbnails.remove(uploadId);
+      _measured.remove(uploadId);
+      _droppedPrepared.remove(uploadId);
+    }
+  }
+
+  /// The payload loader of a task whose upload started early: waits for it,
+  /// and hands its result to the task. Falls back to the ordinary upload when
+  /// the early one failed, and on a retry, which must not reuse a result the
+  /// first attempt already took.
+  Future<UploadPayload> _loadPreparedPayload(
+    UploadPlan plan,
+    String taskId,
+    Future<_PreparedResult?> early,
+  ) async {
+    final result = await early;
+    if (result == null || result.taken) return _loadPayload(plan, taskId);
+    result.taken = true;
+    _thumbnails[taskId] = result.thumbnail;
+    if (result.measured case final measured?) _measured[taskId] = measured;
+    _preUploaded[taskId] = result.uri;
+    return UploadPayload(bytes: const <int>[], file: result.file);
   }
 
   /// [source] scaled down to the photo quality the user chose and to what
@@ -4344,4 +4510,96 @@ bool isReadLocally({
   if (receiptEventId == null || receiptTs == null) return false;
   if (receiptEventId == lastEventId) return true;
   return receiptTs >= lastEventTs;
+}
+
+/// What [MatrixChatRepository.prepareAttachments] started for one file.
+class _PreparedUpload {
+  _PreparedUpload({
+    required this.roomId,
+    required this.uploadId,
+    required this.planned,
+    required this.uploaded,
+  });
+
+  final String roomId;
+  final String uploadId;
+  final Future<_PreparedPlan?> planned;
+  final Future<_PreparedResult?> uploaded;
+}
+
+class _PreparedPlan {
+  const _PreparedPlan({
+    required this.source,
+    required this.plan,
+    required this.maxUploadBytes,
+  });
+
+  /// The file as it goes out: scaled down, when it was a large photo.
+  final AttachmentSource source;
+  final UploadPlan plan;
+  final int maxUploadBytes;
+
+  bool get encrypted => plan.encrypted;
+}
+
+class _PreparedResult {
+  _PreparedResult({
+    required this.uri,
+    required this.file,
+    required this.thumbnail,
+    required this.measured,
+  });
+
+  final String uri;
+  final EncryptedFileInfo? file;
+  final MatrixThumbnailUpload? thumbnail;
+  final ({MediaDimensions? dimensions, int? durationMs})? measured;
+
+  /// Whether a task has already sent the event for this upload.
+  bool taken = false;
+}
+
+/// The upload queue's transport, which answers at once for a task whose file
+/// went up early (see [MatrixChatRepository.prepareAttachments]) and
+/// otherwise uploads.
+class _PreUploadedTransport implements AttachmentTransport {
+  _PreUploadedTransport(this._inner, this._preUploaded);
+
+  final MatrixAttachmentTransport _inner;
+  final Map<String, String> _preUploaded;
+
+  @override
+  String get id => _inner.id;
+
+  @override
+  String get displayName => _inner.displayName;
+
+  @override
+  Future<String> upload(
+    List<int> bytes, {
+    required String mimeType,
+    required String uploadId,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final early = _preUploaded.remove(uploadId);
+    if (early != null) {
+      onProgress?.call(1, 1);
+      return early;
+    }
+    return _inner.upload(
+      bytes,
+      mimeType: mimeType,
+      uploadId: uploadId,
+      onProgress: onProgress,
+    );
+  }
+
+  @override
+  void cancel(String uploadId) {
+    _preUploaded.remove(uploadId);
+    _inner.cancel(uploadId);
+  }
+
+  @override
+  void dispose() => _inner.dispose();
 }

@@ -16,6 +16,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/features/chat/attachment_bubble.dart';
 import 'package:weft/features/settings/storage_screen.dart';
+import 'package:weft/services/attachments/chat_prefetch.dart';
 import 'package:weft/services/attachments/local_media_storage.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -225,6 +226,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.storageCleared('5.0 MB')), findsOneWidget);
       expect(find.text(en.storageUsed('0 B')), findsOneWidget);
+    });
+
+    testWidgets('prefetch is Wi-Fi only until another choice is made', (
+      tester,
+    ) async {
+      final stores = WeftStores.inMemory();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storesProvider.overrideWithValue(stores),
+            localMediaStorageProvider.overrideWithValue(_FakeStorage()),
+            chatPrefetcherProvider.overrideWithValue(null),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: weftLocalizationsDelegates,
+            theme: WeftTheme.build(),
+            home: const StorageScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(en.storagePrefetchTitle), findsOneWidget);
+      ChoiceChip chip(String label) => tester.widget<ChoiceChip>(
+        find.ancestor(of: find.text(label), matching: find.byType(ChoiceChip)),
+      );
+      expect(chip(en.storagePrefetchWifi).selected, isTrue);
+
+      await tester.tap(find.text(en.storagePrefetchAlways));
+      await tester.pumpAndSettle();
+      expect(mediaPrefetch(stores.settings), MediaPrefetch.always);
+      expect(chip(en.storagePrefetchAlways).selected, isTrue);
+
+      await tester.tap(find.text(en.storagePrefetchOff));
+      await tester.pumpAndSettle();
+      expect(mediaPrefetch(stores.settings), MediaPrefetch.off);
     });
   });
 }

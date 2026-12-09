@@ -51,6 +51,7 @@ class MainActivity : FlutterFragmentActivity() {
         CalendarChannel.register(this, flutterEngine)
         BrowserAuth.register(this, flutterEngine)
         PrivacyChannel.register(this, flutterEngine)
+        NetworkChannel.register(this, flutterEngine)
         UpdateChannel.register(this, flutterEngine)
         AppIcon.register(this, flutterEngine)
         ContactSaveChannel.register(this, flutterEngine)

@@ -914,14 +914,6 @@ class _AudioAttachment extends ConsumerWidget {
   }
 }
 
-/// Largest file a bubble downloads by itself when automatic media download
-/// is on.
-///
-/// The same setting that fetches photos fetches documents, but a document has
-/// no preview to justify an unknown cost: a size the sender never announced,
-/// or anything bigger than this, waits for a tap whatever the setting says.
-const int kAutoDownloadFileMaxBytes = 8 * 1024 * 1024;
-
 /// The coarse families a file bubble tells apart, each with its own glyph.
 enum FileFamily {
   pdf(Icons.picture_as_pdf_rounded),

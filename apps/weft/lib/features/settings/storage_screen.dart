@@ -10,10 +10,12 @@ import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
+import '../../services/attachments/chat_prefetch.dart';
 import '../../services/attachments/local_media_storage.dart';
 import 'settings_section.dart';
 
-/// Whether pictures download by themselves, and how much room they may take.
+/// Whether pictures download by themselves, whether recent chats load before
+/// they are opened, and how much room it all may take.
 ///
 /// Both are this device's alone and never sync: a phone on mobile data and a
 /// laptop on fibre want different answers, and the space is this disk's.
@@ -48,6 +50,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     final used = _used;
     final limitMb =
         settings.getInt(WeftSettings.mediaLimitMb) ?? kDefaultMediaLimitMb;
+    final prefetch = mediaPrefetch(settings);
 
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsStorageTitle)),
@@ -64,6 +67,28 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 ref.read(settingsRevisionProvider.notifier).bump();
               },
               contentPadding: EdgeInsets.zero,
+            ),
+
+            const Divider(height: WeftSpace.xl),
+            SettingsSectionHeader(
+              title: l10n.storagePrefetchTitle,
+              subtitle: l10n.storagePrefetchSubtitle,
+            ),
+            Wrap(
+              spacing: WeftSpace.sm,
+              runSpacing: WeftSpace.sm,
+              children: [
+                for (final mode in MediaPrefetch.values)
+                  ChoiceChip(
+                    label: Text(switch (mode) {
+                      MediaPrefetch.off => l10n.storagePrefetchOff,
+                      MediaPrefetch.wifi => l10n.storagePrefetchWifi,
+                      MediaPrefetch.always => l10n.storagePrefetchAlways,
+                    }),
+                    selected: prefetch == mode,
+                    onSelected: (_) => _setPrefetch(mode),
+                  ),
+              ],
             ),
 
             const Divider(height: WeftSpace.xl),
@@ -112,6 +137,22 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
   /// "2 GB" rather than "2.0 GB": these are round numbers someone picks.
   static String _megabytes(int mb) =>
       formatAttachmentSize(mb * 1024 * 1024).replaceFirst('.0 ', ' ');
+
+  void _setPrefetch(MediaPrefetch mode) {
+    ref
+        .read(storesProvider)
+        .settings
+        .setString(WeftSettings.mediaPrefetch, mode.id);
+    ref.read(settingsRevisionProvider.notifier).bump();
+    // Off stops a run in progress; anything else may start one now rather
+    // than at the next return to the app.
+    final prefetcher = ref.read(chatPrefetcherProvider);
+    if (mode == MediaPrefetch.off) {
+      prefetcher?.cancel();
+    } else {
+      prefetcher?.schedule();
+    }
+  }
 
   Future<void> _setLimit(int mb) async {
     final settings = ref.read(storesProvider).settings;
