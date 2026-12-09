@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/stores.dart';
+import '../../app/transcription_service.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/transcription/transcription_languages.dart';
 import 'endpoints_screen.dart';
@@ -156,6 +159,8 @@ class AiAdvancedScreen extends ConsumerWidget {
             ...section(AiCapability.search),
             ...section(AiCapability.voice),
             _LanguageField(settings: settings),
+            const SizedBox(height: WeftSpace.md),
+            _VoiceOptions(settings: settings),
           ],
         ),
       ),
@@ -243,6 +248,67 @@ class _LanguageField extends ConsumerWidget {
         }
         ref.read(settingsRevisionProvider.notifier).bump();
       },
+    );
+  }
+}
+
+/// When voice messages are transcribed, and which networks' never are.
+///
+/// Here rather than under the server's address: on-device Whisper transcribes
+/// automatically too, and the switch used to be reachable only by turning the
+/// server on.
+class _VoiceOptions extends ConsumerWidget {
+  const _VoiceOptions({required this.settings});
+
+  final SettingsStore settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    List<ChatNetwork> networks;
+    try {
+      networks = ref.watch(chatRepositoryProvider).availableNetworks;
+    } on Object {
+      // No session yet: there is nothing to keep apart.
+      networks = const [];
+    }
+    final excluded = transcriptionExcludedNetworks(settings);
+    void changed() => ref.read(settingsRevisionProvider.notifier).bump();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: const ValueKey('transcription-auto'),
+          title: Text(l10n.endpointsAutoTranscribeTitle),
+          subtitle: Text(l10n.endpointsAutoTranscribeSubtitle),
+          value: settings.getBool(WeftSettings.transcriptionAutoRun),
+          onChanged: (value) {
+            settings.setBool(WeftSettings.transcriptionAutoRun, value: value);
+            changed();
+          },
+          contentPadding: EdgeInsets.zero,
+        ),
+        if (networks.isNotEmpty) ...[
+          const SizedBox(height: WeftSpace.md),
+          SettingsSectionHeader(
+            title: l10n.settingsNetworksSectionTitle,
+            subtitle: l10n.aiVoiceNetworksSubtitle,
+          ),
+          for (final network in networks)
+            NetworkToggleRow(
+              network: network,
+              allowed: !excluded.contains(network.id),
+              onChanged: (allowed) {
+                setTranscriptionExcludedNetworks(settings, {
+                  ...excluded.where((id) => id != network.id),
+                  if (!allowed) network.id,
+                });
+                changed();
+              },
+            ),
+        ],
+      ],
     );
   }
 }

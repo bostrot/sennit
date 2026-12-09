@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
 import 'package:weft_transcribe/weft_transcribe.dart';
@@ -12,7 +13,9 @@ import '../features/settings/models_screen.dart';
 import '../services/billing/entitlements.dart';
 import '../services/models/model_catalog.dart';
 import '../services/search/local_embedding_provider.dart';
+import '../services/transcription/local_cohere.dart';
 import '../services/transcription/local_whisper.dart';
+import '../services/transcription/on_device_speech.dart';
 import 'ai_features.dart';
 import 'ai_sources.dart';
 import 'billing_providers.dart';
@@ -101,28 +104,70 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
   );
 });
 
-/// Resolves the installed on-device Whisper model, if the user picked one.
+/// The installed on-device speech models voice messages go to, with the
+/// path of each, if the user picked one.
 ///
-/// Async because the path depends on the app-support directory; the UI reads
+/// Async because the paths depend on the app-support directory; the UI reads
 /// it through [transcriptionProviderProvider], which prefers it over any
-/// endpoint — the local model is the only option that keeps voice notes on
-/// the device.
-final localWhisperPathProvider = FutureProvider<String?>((ref) async {
-  ref.watch(settingsRevisionProvider);
-  final settings = ref.watch(storesProvider).settings;
+/// endpoint — a local model is the only option that keeps voice notes on the
+/// device.
+final localSpeechModelsProvider =
+    FutureProvider<({OnDeviceSpeechPlan plan, Map<String, String> paths})?>((
+      ref,
+    ) async {
+      ref.watch(settingsRevisionProvider);
+      final settings = ref.watch(storesProvider).settings;
+      final installer = ref.watch(modelInstallerProvider);
 
-  final id = settings.getString(WeftSettings.transcriptionLocalModel);
-  if (id == null || id.isEmpty) return null;
+      final installed = <String>{
+        for (final spec in ModelCatalog.all)
+          if (spec.capability == ModelCapability.speechToText &&
+              await installer.isInstalled(spec))
+            spec.id,
+      };
+      final plan = onDeviceSpeechPlan(
+        selectedId: settings.getString(WeftSettings.transcriptionLocalModel),
+        installedIds: installed,
+        cohereRuntimeAvailable: LocalCohereProvider.runtimeAvailable,
+      );
+      if (plan == null) return null;
 
-  final spec = ModelCatalog.byId(id);
-  if (spec == null || spec.capability != ModelCapability.speechToText) {
-    return null;
-  }
+      return (
+        plan: plan,
+        paths: {
+          for (final spec in [plan.primary, ?plan.fallback])
+            spec.id: (await installer.fileFor(
+              spec,
+              spec.files.first.name,
+            )).path,
+        },
+      );
+    });
 
-  final installer = ref.watch(modelInstallerProvider);
-  if (!await installer.isInstalled(spec)) return null;
+/// A provider for one installed speech model.
+TranscriptionProvider _onDeviceSpeech(
+  ModelSpec spec,
+  String path,
+  String? language,
+) => switch (spec.speechRuntime) {
+  SpeechRuntime.whisper => LocalWhisperProvider(
+    modelPath: path,
+    languageHint: language,
+  ),
+  SpeechRuntime.cohere => LocalCohereProvider(modelPath: path),
+};
 
-  return (await installer.fileFor(spec, spec.files.first.name)).path;
+/// The HTTP client every transcription server request goes through.
+///
+/// Its own provider, kept for the app's life, because the transcription
+/// provider is rebuilt on every settings change — a sync from another device,
+/// a Pro check, any switch anywhere — and a provider that owned its client
+/// closed it on the way out, failing whatever voice message was being sent at
+/// that moment with "Connection closed".
+final transcriptionHttpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
 });
 
 /// The transcription provider described by settings, or null.
@@ -147,14 +192,35 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
   // search. A model picked but not installed falls through to the next.
   for (final source in aiSourcesOf(settings, AiCapability.voice)) {
     if (source == AiSource.onDevice) {
-      final localPath = await ref.watch(localWhisperPathProvider.future);
-      if (localPath != null) {
-        final local = LocalWhisperProvider(
-          modelPath: localPath,
-          languageHint: settings.getString(WeftSettings.transcriptionLanguage),
+      final local = await ref.watch(localSpeechModelsProvider.future);
+      if (local != null) {
+        final language = settings.getString(WeftSettings.transcriptionLanguage);
+        final (:plan, :paths) = local;
+        final primary = _onDeviceSpeech(
+          plan.primary,
+          paths[plan.primary.id]!,
+          language,
         );
-        ref.onDispose(local.dispose);
-        return local;
+        final languages = plan.primary.languages;
+        // A model that knows only some languages hands the others to
+        // Whisper, or says it cannot, instead of guessing in its own.
+        final provider = languages == null
+            ? primary
+            : LanguageRoutingProvider(
+                primary: primary,
+                primaryLanguages: languages,
+                fallback: switch (plan.fallback) {
+                  final spec? => _onDeviceSpeech(
+                    spec,
+                    paths[spec.id]!,
+                    language,
+                  ),
+                  null => null,
+                },
+                defaultLanguage: language,
+              );
+        ref.onDispose(provider.dispose);
+        return provider;
       }
     } else if (source == AiSource.server) {
       final config = TranscriptionSettings(
@@ -163,14 +229,17 @@ final transcriptionProviderProvider = FutureProvider<TranscriptionProvider?>((
           settings.getString(WeftSettings.transcriptionProvider),
         ),
         baseUrl: settings.getString(WeftSettings.transcriptionBaseUrl),
-        model:
-            settings.getString(WeftSettings.transcriptionModel) ?? 'whisper-1',
+        model: switch (settings.getString(WeftSettings.transcriptionModel)) {
+          final model? when model.trim().isNotEmpty => model.trim(),
+          _ => 'whisper-1',
+        },
         languageHint: settings.getString(WeftSettings.transcriptionLanguage),
         autoTranscribe: settings.getBool(WeftSettings.transcriptionAutoRun),
       );
       final provider = buildTranscriptionProvider(
         config,
         apiKey: stores.transcriptionApiKey,
+        httpClient: ref.watch(transcriptionHttpClientProvider),
       );
       if (provider != null) {
         ref.onDispose(provider.dispose);

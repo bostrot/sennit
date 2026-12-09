@@ -51,6 +51,10 @@ class _AgendaChipState extends ConsumerState<AgendaChip> {
     if (oldWidget.message.eventId != widget.message.eventId) {
       _candidate = null;
       _look();
+    } else if (oldWidget.message.transcript == null &&
+        widget.message.transcript != null) {
+      // A voice note whose words just arrived: they may name a date.
+      _look();
     }
   }
 

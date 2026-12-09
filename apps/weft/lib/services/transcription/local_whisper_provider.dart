@@ -50,6 +50,13 @@ class LocalWhisperProvider implements TranscriptionProvider {
 
   Timer? _idle;
 
+  /// Voice notes being transcribed right now.
+  int _busy = 0;
+
+  /// Disposed while a voice note was still being transcribed: the model is
+  /// released when that one finishes, not under it.
+  bool _disposed = false;
+
   @override
   String get id => 'local-whisper';
 
@@ -87,6 +94,8 @@ class LocalWhisperProvider implements TranscriptionProvider {
     );
 
     _idle?.cancel();
+    _idle = null;
+    _busy++;
     try {
       await audioFile.writeAsBytes(request.audio);
 
@@ -120,7 +129,13 @@ class LocalWhisperProvider implements TranscriptionProvider {
     } on Exception catch (e) {
       throw TranscriptionException('On-device transcription failed: $e');
     } finally {
-      _idle = Timer(idleRelease, _release);
+      _busy--;
+      if (_busy == 0) {
+        // A provider replaced by a settings change lets go once its last job
+        // is done; releasing the model under a running job crashed it.
+        _idle = _disposed ? null : Timer(idleRelease, _release);
+        if (_disposed) _release();
+      }
       // The audio is a copy of a private message; it does not linger in temp.
       // whisper_ggml writes its converted 16 kHz WAV beside the input, so both
       // files are swept.
@@ -147,6 +162,8 @@ class LocalWhisperProvider implements TranscriptionProvider {
 
   @override
   void dispose() {
+    _disposed = true;
+    if (_busy > 0) return;
     final idle = _idle;
     if (idle == null) return;
     idle.cancel();

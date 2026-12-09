@@ -2978,6 +2978,17 @@
       }
     }
   },
+  "chatTranscriptionLanguageUnsupported": "Cohere Nano can’t transcribe {language}. Download a Whisper model in Local models for it.",
+  "@chatTranscriptionLanguageUnsupported": {
+    "description": "Toast when a voice message is in a language the on-device Cohere Nano model does not know and no Whisper model is installed to take it. 'Cohere Nano' and 'Whisper' are model names; 'Local models' is the settings screen's title.",
+    "placeholders": {
+      "language": {
+        "type": "String",
+        "description": "The language's name, written in that language.",
+        "example": "हिन्दी"
+      }
+    }
+  },
   "chatWriteBeforeSchedule": "Write the message first, then choose Send later.",
   "@chatWriteBeforeSchedule": {
     "description": "Toast shown when 'Send later' is chosen with an empty composer. 'Send later' names the row in the attach menu and must match attachSourceSendLater. Says what to do rather than what went wrong."
@@ -4463,6 +4474,10 @@
   "@modelsUseForVoiceSubtitle": {
     "description": "Subtitle under the voice toggle on a model card. Keep under ~54 chars."
   },
+  "modelsCohereNanoDescription": "Transcribes voice messages on this device. More accurate than Whisper in 14 languages; for others, an installed Whisper model takes over.",
+  "@modelsCohereNanoDescription": {
+    "description": "Description on the Cohere Nano model card in Local models. 'Cohere Nano' and 'Whisper' are model names and are never translated. Keep under ~140 chars."
+  },
   "modelsUseForSearchTitle": "Use for search",
   "@modelsUseForSearchTitle": {
     "description": "Toggle on an installed embedding model's card. Keep under ~24 chars."
@@ -4854,11 +4869,20 @@
   },
   "endpointsAutoTranscribeTitle": "Transcribe voice messages automatically",
   "@endpointsAutoTranscribeTitle": {
-    "description": "Toggle on the endpoints screen: run speech-to-text on every voice message as it arrives. Keep under ~44 chars."
+    "description": "Toggle in the voice messages part of the advanced AI settings: run speech-to-text on every voice message as it arrives. Keep under ~44 chars."
   },
   "endpointsAutoTranscribeSubtitle": "Otherwise each voice message has a Transcribe action.",
   "@endpointsAutoTranscribeSubtitle": {
     "description": "Subtitle under the auto-transcribe toggle, naming the manual alternative. 'Transcribe' is the label of the message action, already translated elsewhere."
+  },
+  "aiVoiceNetworksSubtitle": "Voice messages from networks switched off here are never transcribed: not automatically, not for AI features, and not by tapping.",
+  "@aiVoiceNetworksSubtitle": {
+    "description": "Subtitle under the 'Networks' heading in the voice messages part of the advanced AI settings: one switch per messenger; a network switched off has its voice messages never transcribed, in any way."
+  },
+  "attachmentTranscriptionFailed": "Couldn’t transcribe",
+  "@attachmentTranscriptionFailed": {
+    "description": "Short line under a voice message whose transcription failed, followed by a Retry button. The reason is in a tooltip. Keep under ~22 chars.",
+    "maxLength": 40
   },
   "endpointsTranscriptionLanguageField": "Spoken language",
   "@endpointsTranscriptionLanguageField": {

@@ -213,6 +213,11 @@ abstract final class WeftSettings {
   static const String transcriptionLanguage = 'transcribe.language';
   static const String transcriptionAutoRun = 'transcribe.auto';
 
+  /// Network ids whose voice messages are never transcribed, as a JSON list:
+  /// not on arrival, not for an AI feature, not by a tap.
+  static const String transcriptionExcludedNetworks =
+      'transcribe.excluded_networks';
+
   /// Which downloaded model on-device transcription should use, by catalog id.
   /// Empty means "use the configured endpoint instead".
   static const String transcriptionLocalModel = 'transcribe.local_model';

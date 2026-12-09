@@ -14,6 +14,8 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_transcribe/weft_transcribe.dart'
+    show UnsupportedTranscriptionLanguage;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'package:weft_matrix/weft_matrix.dart'
@@ -67,8 +69,10 @@ import '../../services/ai/llm_budget.dart'
 import '../../services/ai/quick_messages.dart';
 import '../../services/ai/reply_draft.dart';
 import '../../services/ai/reply_prompt.dart' show replyLanguage;
+import '../../services/ai/voice_transcripts.dart' show heardMessages;
 import '../../services/analytics/usage_stats.dart' show AiUsage;
 import '../../services/attachments/attachment_picker.dart';
+import '../../services/transcription/transcription_languages.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/send_attachments.dart';
@@ -1827,7 +1831,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
             context,
             position: at,
             message: message,
-            canTranscribe: message.canTranscribe,
+            canTranscribe:
+                message.canTranscribe &&
+                !ref.read(transcriptionServiceProvider).excludes(message),
             hasTranscript: message.transcript != null,
             homeAssistant: ref.read(homeAssistantProvider) != null,
             quickReactions: quickReactionsWith(
@@ -1852,7 +1858,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
             sendFailure: message.deliveryState == DeliveryState.failed
                 ? (ref.read(sendFailuresProvider).value?[message.eventId])
                 : null,
-            canTranscribe: message.canTranscribe,
+            canTranscribe:
+                message.canTranscribe &&
+                !ref.read(transcriptionServiceProvider).excludes(message),
             hasTranscript: message.transcript != null,
             homeAssistant: ref.read(homeAssistantProvider) != null,
             quickReactions: quickReactionsWith(
@@ -2975,6 +2983,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // Watched there, the service was dropped and picked up again on every
     // rebuild of the conversation.
     final transcripts = ref.watch(transcriptionServiceProvider);
+    // A transcript landed, a job started or failed — on arrival, for an AI
+    // feature, or from this view: the bubbles redraw with it.
+    ref.watch(transcriptRevisionProvider);
     final grouping = _threadGrouping(chat);
     // What the list actually draws. In the room it is the flat timeline with
     // thread replies folded away behind their roots' indicators; in a thread it
@@ -3334,22 +3345,38 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                                         _highlightEventId,
                                                   ) ??
                                                   false),
-                                          transcribing: _transcribing.contains(
-                                            message.eventId,
-                                          ),
+                                          transcribing:
+                                              _transcribing.contains(
+                                                message.eventId,
+                                              ) ||
+                                              transcripts.isTranscribing(
+                                                message.eventId,
+                                              ),
+                                          transcriptionError:
+                                              _transcriptionError(
+                                                context,
+                                                transcripts.failure(
+                                                  message.eventId,
+                                                ),
+                                              ),
                                           onOpen:
                                               !widget.preview &&
                                                   rendersAsAttachment(message)
                                               ? () => _openMedia(message)
                                               : null,
+                                          // Not offered at all for a
+                                          // network the user keeps away
+                                          // from transcription.
                                           onTranscribe:
                                               message.canTranscribe &&
-                                                  message.transcript == null
+                                                  message.transcript == null &&
+                                                  !transcripts.excludes(message)
                                               ? () => _transcribe(message)
                                               : null,
                                           onRetranscribe:
                                               message.canTranscribe &&
-                                                  message.transcript != null
+                                                  message.transcript != null &&
+                                                  !transcripts.excludes(message)
                                               ? () => _retranscribe(message)
                                               : null,
                                           onActions: widget.preview
@@ -3852,6 +3879,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       'ar': 'العربية',
       'zh': '中文',
       'ja': '日本語',
+      'hi': 'हिन्दी',
     };
     final language = await showWeftPanel<String>(
       context: context,
@@ -3874,6 +3902,20 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (language != null) await _transcribe(message, language: language);
   }
 
+  /// Why [failure] happened, for the bubble: the language Cohere Nano does
+  /// not know named in the reader's language, anything else as reported.
+  String? _transcriptionError(
+    BuildContext context,
+    TranscriptionFailure? failure,
+  ) {
+    if (failure == null) return null;
+    final language = failure.unsupportedLanguage;
+    if (language == null) return failure.message;
+    return context.l10n.chatTranscriptionLanguageUnsupported(
+      kTranscriptionLanguages[language] ?? language,
+    );
+  }
+
   Future<void> _transcribe(WeftMessage message, {String? language}) async {
     if (_transcribing.contains(message.eventId)) return;
     setState(() => _transcribing.add(message.eventId));
@@ -3894,6 +3936,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
       announce(
         context,
         context.l10n.attachmentTranscriptLabel(transcript.text),
+      );
+    } on UnsupportedTranscriptionLanguage catch (e) {
+      if (!mounted) return;
+      _showMessage(
+        context.l10n.chatTranscriptionLanguageUnsupported(
+          kTranscriptionLanguages[e.language] ?? e.language,
+        ),
       );
     } on Object catch (e) {
       // Deliberately Object, not Exception: a native transcription backend can
@@ -4716,13 +4765,19 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // under a photo is answered about the photo. A short wait at most.
     final images = ref.read(imageReaderProvider);
     await images.readRecent(_view.messages, wait: kImageReadWait);
+    // And the newest voice notes, so "what do you think?" under one is
+    // answered about what was said.
+    final heard = await heardMessages(
+      ref.read(transcriptionServiceProvider),
+      _view.messages,
+    );
     if (!mounted || generation != _quickGeneration || cancel.isCompleted) {
       return;
     }
 
     final room = endpoint.budget.forFeature(AiFeature.quickMessage);
     final transcript = recentConversationTranscript(
-      _view.messages,
+      heard,
       maxMessages: room.maxMessages,
       maxChars: room.transcriptChars,
       seen: images.textOf,
@@ -4857,8 +4912,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
       final images = ref.read(imageReaderProvider);
       await images.readRecent(messages, wait: kImageReadWait);
       if (!mounted || _aiChipsFor != id) return;
-      final transcript = recentConversationTranscript(
+      final heard = await heardMessages(
+        ref.read(transcriptionServiceProvider),
         messages,
+      );
+      if (!mounted || _aiChipsFor != id) return;
+      final transcript = recentConversationTranscript(
+        heard,
         maxMessages: kAiContextMessages,
         maxChars: kLlmMinTranscriptChars,
         placeholders: true,
@@ -4950,12 +5010,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
     });
     final images = ref.read(imageReaderProvider);
     await images.readRecent(_view.messages, wait: kImageReadWait);
+    final heard = await heardMessages(
+      ref.read(transcriptionServiceProvider),
+      _view.messages,
+    );
     if (!mounted || generation != _aiGeneration || cancel.isCompleted) return;
     final job = ReplyDraftJob(
       chatId: chat.id,
       mode: _aiDraft!.mode,
       transcript: recentConversationTranscript(
-        _view.messages,
+        heard,
         maxMessages: kAiContextMessages * 4,
         maxChars: kLlmMinTranscriptChars * 8,
         placeholders: true,
@@ -6112,6 +6176,7 @@ class _MessageBubble extends ConsumerWidget {
     this.transcribing = false,
     this.onOpen,
     this.onTranscribe,
+    this.transcriptionError,
     this.onRetranscribe,
     this.onActions,
     this.onActionsAt,
@@ -6260,6 +6325,10 @@ class _MessageBubble extends ConsumerWidget {
 
   /// Set for an untranscribed voice message when an endpoint is configured.
   final VoidCallback? onTranscribe;
+
+  /// Why the last transcription of this message failed, shown with a
+  /// retry; null when it did not.
+  final String? transcriptionError;
 
   /// Long-press action on an existing transcript.
   final VoidCallback? onRetranscribe;
@@ -6743,6 +6812,7 @@ class _MessageBubble extends ConsumerWidget {
                                 onOpen: onOpen,
                                 transcribing: transcribing,
                                 onTranscribe: onTranscribe,
+                                transcriptionError: transcriptionError,
                                 onRetranscribe: onRetranscribe,
                                 // A caption is message text under a picture, so
                                 // it takes the same accent and the same handlers
@@ -6779,6 +6849,7 @@ class _MessageBubble extends ConsumerWidget {
                                 own: own,
                                 transcribing: transcribing,
                                 onTranscribe: onTranscribe,
+                                transcriptionError: transcriptionError,
                                 onRetranscribe: onRetranscribe,
                               )
                             else ...[
@@ -7035,6 +7106,7 @@ class _VoiceContent extends ConsumerWidget {
     required this.own,
     this.transcribing = false,
     this.onTranscribe,
+    this.transcriptionError,
     this.onRetranscribe,
   });
 
@@ -7042,6 +7114,10 @@ class _VoiceContent extends ConsumerWidget {
   final bool own;
   final bool transcribing;
   final VoidCallback? onTranscribe;
+
+  /// Why the last transcription of this message failed, shown with a
+  /// retry; null when it did not.
+  final String? transcriptionError;
   final VoidCallback? onRetranscribe;
 
   Future<void> _toggle(BuildContext context, WidgetRef ref) async {
@@ -7220,6 +7296,7 @@ class _VoiceContent extends ConsumerWidget {
           own: own,
           transcribing: transcribing,
           onTranscribe: onTranscribe,
+          transcriptionError: transcriptionError,
           onRetranscribe: onRetranscribe,
         ),
       ],

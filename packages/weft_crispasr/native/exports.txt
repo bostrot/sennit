@@ -1,0 +1,6 @@
+_weft_asr_version
+_weft_asr_open
+_weft_asr_close
+_weft_asr_supports_language
+_weft_asr_transcribe_file
+_weft_asr_free_string

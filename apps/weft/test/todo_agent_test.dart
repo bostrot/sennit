@@ -12,10 +12,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/services/ai/ai_prompts.dart' show AiPrompt;
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/person_memory.dart' show AiMemory;
+import 'package:weft/services/ai/voice_transcripts.dart';
 import 'package:weft/services/todo/todo_agent.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
 import 'package:weft_domain/weft_domain.dart';
+
+import 'support/auto_reply_fakes.dart' show FakeVoiceTranscripts;
 
 void main() {
   const room = '!grace:example.org';
@@ -52,6 +55,7 @@ void main() {
   late TodoChanges? answer;
   late Object? failure;
   late List<TodoProblem?> reviewed;
+  VoiceTranscripts? voices;
 
   TodoAgent agent() => TodoAgent(
     incoming: const Stream.empty(),
@@ -64,6 +68,7 @@ void main() {
     apply: (_, changes) => applied.add(changes),
     memory: (_, _) => remembered,
     onReviewed: reviewed.add,
+    voices: () => voices,
     settle: Duration.zero,
     proposer:
         ({
@@ -97,6 +102,36 @@ void main() {
     answer = const TodoChanges(add: [TodoProposal(title: 'Bring the cable')]);
     failure = null;
     reviewed = [];
+    voices = null;
+  });
+
+  WeftMessage voice(String id) => WeftMessage(
+    eventId: id,
+    roomId: room,
+    network: ChatNetwork.whatsapp,
+    senderId: '@whatsapp_grace:example.org',
+    senderName: 'Grace',
+    timestamp: DateTime.utc(2026, 10, 17, 10),
+    kind: MessageKind.voice,
+    isOwn: false,
+    body: 'Voice message',
+  );
+
+  test('a request said in a voice note is read by its words', () async {
+    voices = FakeVoiceTranscripts(
+      heard: {r'$voice': 'could you bring the cable tomorrow?'},
+    );
+    await agent().handleMessage(voice(r'$voice'));
+
+    expect(asked.single, ['Grace: could you bring the cable tomorrow?']);
+    expect(applied.single.add.single.title, 'Bring the cable');
+  });
+
+  test('a voice note without transcription is not reviewed', () async {
+    await agent().handleMessage(voice(r'$voice'));
+    voices = FakeVoiceTranscripts();
+    await agent().handleMessage(voice(r'$voice2'));
+    expect(asked, isEmpty);
   });
 
   test(

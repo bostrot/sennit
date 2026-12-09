@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -135,6 +137,7 @@ class ModelInstaller {
           shouldContinue: () async => !_cancelRequested.contains(spec.id),
           requiresWiFi: wifiOnly,
         );
+        await _verify(file, target);
         completedBytes = base + file.sizeBytes;
       }
 
@@ -145,11 +148,29 @@ class ModelInstaller {
     } on DownloadCancelled {
       // Partial files stay on disk deliberately: installing again resumes.
       _set(spec.id, const ModelState(phase: ModelPhase.notInstalled));
+    } on _ChecksumMismatch {
+      // No text of its own: the card says the download failed, in the
+      // reader's language, and installing again starts from zero.
+      _set(spec.id, const ModelState(phase: ModelPhase.failed));
     } on DownloadFailure catch (e) {
       _set(spec.id, ModelState(phase: ModelPhase.failed, error: e.message));
     } on Exception catch (e) {
       _set(spec.id, ModelState(phase: ModelPhase.failed, error: '$e'));
     }
+  }
+
+  /// Checks a finished file against its pinned digest. A mismatch deletes
+  /// it, so installing again starts over rather than resuming a bad file.
+  Future<void> _verify(ModelFile file, File target) async {
+    final expected = file.sha256;
+    if (expected == null) return;
+    final path = target.path;
+    final actual = await Isolate.run(
+      () async => (await sha256.bind(File(path).openRead()).first).toString(),
+    );
+    if (actual == expected) return;
+    await target.delete();
+    throw const _ChecksumMismatch();
   }
 
   void cancel(ModelSpec spec) => _cancelRequested.add(spec.id);
@@ -169,4 +190,8 @@ class ModelInstaller {
     _transport.dispose();
     await _controller.close();
   }
+}
+
+class _ChecksumMismatch implements Exception {
+  const _ChecksumMismatch();
 }

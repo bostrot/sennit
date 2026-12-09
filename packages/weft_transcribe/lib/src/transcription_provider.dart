@@ -98,6 +98,86 @@ abstract class TranscriptionProvider {
   void dispose() {}
 }
 
+/// The message in an error answer, in the shapes servers use: OpenAI's and
+/// LiteLLM's `{"error": {"message": …}}`, FastAPI's `{"detail": …}`, or a
+/// short plain body. Clipped, and never more than a line.
+String? serverErrorMessage(List<int> body) {
+  final text = utf8.decode(body, allowMalformed: true).trim();
+  if (text.isEmpty) return null;
+  String? found;
+  try {
+    final decoded = jsonDecode(text);
+    if (decoded is Map) {
+      final error = decoded['error'];
+      if (error is Map && error['message'] is String) {
+        found = error['message'] as String;
+      } else if (error is String) {
+        found = error;
+      } else if (decoded['detail'] is String) {
+        found = decoded['detail'] as String;
+      } else if (decoded['message'] is String) {
+        found = decoded['message'] as String;
+      }
+    }
+  } on FormatException {
+    if (!text.startsWith('<')) found = text;
+  }
+  if (found == null) return null;
+  final line = found.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (line.isEmpty) return null;
+  return line.length > 200 ? '${line.substring(0, 199)}…' : line;
+}
+
+/// [filename] with the extension its audio really has.
+///
+/// The name a voice note arrives with is whatever the sender's client or the
+/// bridge put in the event body: "Voice message", "audio", a name with no
+/// extension at all, or an `.oga` a server does not know. Servers choose the
+/// decoder by the extension, so the MIME type's one is used when the name
+/// has none a server would recognise.
+String audioFilenameFor(String filename, String mimeType) {
+  final name = filename.trim().isEmpty ? 'voice' : filename.trim();
+  final dot = name.lastIndexOf('.');
+  final ext = dot > 0 ? name.substring(dot + 1).toLowerCase() : '';
+  if (_knownAudioExtensions.contains(ext)) return name;
+  final type = mimeType.split(';').first.trim().toLowerCase();
+  final fromType = _extensionForType[type] ?? 'ogg';
+  final stem = dot > 0 && ext.length <= 5 && !ext.contains(' ')
+      ? name.substring(0, dot)
+      : name;
+  return '$stem.$fromType';
+}
+
+const Set<String> _knownAudioExtensions = {
+  'ogg', 'opus', 'mp3', 'mp4', 'm4a', 'mpeg', 'mpga', 'wav', 'webm', //
+  'flac', 'aac', 'amr', '3gp',
+};
+
+const Map<String, String> _extensionForType = {
+  'audio/ogg': 'ogg',
+  'audio/opus': 'ogg',
+  'audio/oga': 'ogg',
+  'application/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/x-aac': 'aac',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/webm': 'webm',
+  'video/webm': 'webm',
+  'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
+  'audio/amr': 'amr',
+  'audio/amr-wb': 'amr',
+  'audio/3gpp': '3gp',
+  'video/mp4': 'mp4',
+};
+
 /// Talks to any endpoint implementing OpenAI's `/v1/audio/transcriptions`.
 ///
 /// That covers OpenAI Whisper, faster-whisper's server, whisper.cpp's server,
@@ -128,51 +208,45 @@ class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
   @override
   String get displayName => 'OpenAI-compatible (Whisper)';
 
+  /// Where the audio is posted: [baseUrl] with `/audio/transcriptions`
+  /// added, whether it was typed with or without `/v1`, with a trailing
+  /// slash, or as the whole transcription address pasted from a server's
+  /// documentation.
+  Uri get endpoint {
+    var path = baseUrl.path.replaceAll(RegExp(r'/+$'), '');
+    path = path.replaceAll(RegExp(r'/audio/transcriptions$'), '');
+    return baseUrl.replace(path: '$path/audio/transcriptions');
+  }
+
   @override
   Future<Transcript> transcribe(TranscriptionRequest request) async {
-    final uri = baseUrl.replace(
-      path:
-          '${baseUrl.path.replaceAll(RegExp(r'/$'), '')}/audio/transcriptions',
-    );
-
-    final multipart = http.MultipartRequest('POST', uri)
-      ..fields['model'] = model
-      // verbose_json carries the detected language, which the UI needs in
-      // order to offer "re-transcribe in the right language".
-      ..fields['response_format'] = 'verbose_json'
-      ..files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          request.audio,
-          filename: request.filename,
-        ),
-      );
-
-    if (request.languageHint != null) {
-      multipart.fields['language'] = request.languageHint!;
-    }
-    if (request.prompt != null) multipart.fields['prompt'] = request.prompt!;
-    if (apiKey != null && apiKey!.isNotEmpty) {
-      multipart.headers['authorization'] = 'Bearer $apiKey';
-    }
-
-    final http.Response response;
-    try {
-      final streamed = await _http.send(multipart).timeout(timeout);
-      response = await http.Response.fromStream(streamed);
-    } on Exception catch (e) {
-      throw TranscriptionException(
-        'Could not reach the transcription endpoint: $e',
-        retryable: true,
-      );
+    var response = await _post(request, format: 'verbose_json');
+    // verbose_json is the one that names the language, but not every server
+    // speaks it: one that refuses the format gets the plain one instead of
+    // failing every voice message.
+    if (const {400, 415, 422}.contains(response.statusCode) &&
+        _mentionsFormat(response)) {
+      response = await _post(request, format: 'json');
     }
 
     if (response.statusCode != 200) {
       throw _describeFailure(response);
     }
 
-    final body = utf8.decode(response.bodyBytes);
-    final decoded = jsonDecode(body);
+    final Object? decoded;
+    final body = utf8.decode(response.bodyBytes, allowMalformed: true);
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      // A server that answers `text` whatever was asked.
+      final text = body.trim();
+      if (text.isEmpty || text.startsWith('<')) {
+        throw const TranscriptionException(
+          'The transcription endpoint returned an unexpected shape',
+        );
+      }
+      return Transcript(text: text, provider: id);
+    }
 
     // verbose_json gives an object; some servers only honour the plain `json`
     // or `text` formats, so all three are accepted.
@@ -188,36 +262,91 @@ class OpenAiCompatibleTranscriptionProvider implements TranscriptionProvider {
     return Transcript(
       text: (decoded['text'] as String).trim(),
       provider: id,
-      language: decoded['language'] as String?,
+      // The language asked for, when one was: some models cannot detect one
+      // and report English for whatever they were given.
+      language: request.languageHint ?? decoded['language'] as String?,
       durationMs: decoded['duration'] is num
           ? ((decoded['duration'] as num) * 1000).round()
           : null,
     );
   }
 
+  Future<http.Response> _post(
+    TranscriptionRequest request, {
+    required String format,
+  }) async {
+    final multipart = http.MultipartRequest('POST', endpoint)
+      // An empty model field is refused by every server; the setting can be
+      // cleared, so the long-standing default stands in for it.
+      ..fields['model'] = model.trim().isEmpty ? 'whisper-1' : model.trim()
+      // verbose_json carries the detected language, which the UI needs in
+      // order to offer "re-transcribe in the right language".
+      ..fields['response_format'] = format
+      ..files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          request.audio,
+          // Servers pick the decoder by the extension, and a bridged voice
+          // note's name often has none ("Voice message") or the wrong one.
+          filename: audioFilenameFor(request.filename, request.mimeType),
+        ),
+      );
+
+    if (request.languageHint != null) {
+      multipart.fields['language'] = request.languageHint!;
+    }
+    if (request.prompt != null) multipart.fields['prompt'] = request.prompt!;
+    if (apiKey != null && apiKey!.isNotEmpty) {
+      multipart.headers['authorization'] = 'Bearer $apiKey';
+    }
+
+    try {
+      final streamed = await _http.send(multipart).timeout(timeout);
+      return await http.Response.fromStream(streamed).timeout(timeout);
+    } on Exception catch (e) {
+      throw TranscriptionException(
+        'Could not reach the transcription endpoint: $e',
+        retryable: true,
+      );
+    }
+  }
+
+  static bool _mentionsFormat(http.Response response) => utf8
+      .decode(response.bodyBytes, allowMalformed: true)
+      .contains('response_format');
+
   static TranscriptionException _describeFailure(http.Response response) {
+    // What the server said, when it said something: "model not available
+    // for this key" and "could not decode file" need different fixes, and a
+    // status code alone names neither.
+    final said = serverErrorMessage(response.bodyBytes);
+    final detail = said == null ? '' : ' $said';
     return switch (response.statusCode) {
-      401 || 403 => const TranscriptionException(
-        'The transcription endpoint rejected the API key.',
+      401 || 403 => TranscriptionException(
+        'The transcription endpoint refused the request (API key or model '
+        'name).$detail',
+        statusCode: response.statusCode,
       ),
-      404 => const TranscriptionException(
-        'No transcription endpoint at that URL. The base URL usually ends in /v1.',
+      404 => TranscriptionException(
+        'No transcription endpoint at that URL. Check the base URL.$detail',
+        statusCode: 404,
       ),
       413 => const TranscriptionException(
         'That voice message is too large for the endpoint.',
+        statusCode: 413,
       ),
-      429 => const TranscriptionException(
-        'The transcription endpoint is rate limiting.',
+      429 => TranscriptionException(
+        'The transcription endpoint is rate limiting.$detail',
         statusCode: 429,
         retryable: true,
       ),
       >= 500 => TranscriptionException(
-        'The transcription endpoint failed (${response.statusCode}).',
+        'The transcription endpoint failed (${response.statusCode}).$detail',
         statusCode: response.statusCode,
         retryable: true,
       ),
       _ => TranscriptionException(
-        'Transcription failed (${response.statusCode}).',
+        'Transcription failed (${response.statusCode}).$detail',
         statusCode: response.statusCode,
       ),
     };

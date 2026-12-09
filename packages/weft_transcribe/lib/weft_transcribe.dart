@@ -6,5 +6,6 @@
 /// Deepgram's raw-body API.
 library;
 
+export 'src/language_routing.dart';
 export 'src/transcription_provider.dart';
 export 'src/transcription_settings.dart';
