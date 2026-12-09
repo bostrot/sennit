@@ -36,6 +36,7 @@ class _FakeDataSource implements WeftMcpDataSource {
         sender: 'Anna Maven',
         timestamp: DateTime.utc(2026, 8, 15),
         body: 'the watermark holds',
+        senderId: '@signal_anna:example.org',
       ),
     ];
   }
@@ -56,7 +57,20 @@ class _FakeDataSource implements WeftMcpDataSource {
   @override
   Future<List<McpContact>> listContacts({int limit = 100}) async {
     calls.add('listContacts');
-    return const [];
+    return const [
+      McpContact(
+        id: 'anna',
+        displayName: 'Anna Maven',
+        handles: [
+          McpHandle(
+            id: 'h1',
+            network: 'telegram',
+            matrixUserId: '@telegram_42:example.org',
+          ),
+          McpHandle(id: 'h2', network: 'sms', matrixUserId: '+4915112345678'),
+        ],
+      ),
+    ];
   }
 
   @override
@@ -393,6 +407,64 @@ void main() {
         );
       }
       expect(log.entries, hasLength(5));
+    });
+  });
+
+  group('mentions', () {
+    test('contacts carry the link send_message turns into a mention', () async {
+      final outcome = await registry.call(
+        'list_contacts',
+        const {},
+        key: keyWith({McpScope.read}),
+      );
+      final payload = outcome.payload! as Map<String, Object?>;
+      final contact = (payload['contacts']! as List).single as Map;
+      final handles = (contact['handles']! as List).cast<Map>();
+
+      expect(
+        handles[0]['mention'],
+        'https://matrix.to/#/@telegram_42:example.org',
+      );
+      // An SMS number is no Matrix user; there is nothing to link.
+      expect(handles[1].containsKey('mention'), isFalse);
+    });
+
+    test('messages carry a link to their sender', () async {
+      final outcome = await registry.call('get_chat', const {
+        'chat_id': '!a:example.org',
+      }, key: keyWith({McpScope.read}));
+      final payload = outcome.payload! as Map<String, Object?>;
+      final message = (payload['messages']! as List).single as Map;
+
+      expect(
+        message['sender_mention'],
+        'https://matrix.to/#/@signal_anna:example.org',
+      );
+    });
+
+    test('send_message tells clients how to mention someone', () {
+      final send = registry.tools.singleWhere((t) => t.name == 'send_message');
+      expect(send.description, contains('https://matrix.to/#/@user:server'));
+      final body = (send.inputSchema['properties']! as Map)['body'] as Map;
+      expect(body['description'], contains('[Name](https://matrix.to/#/'));
+    });
+
+    test('a mention link is passed to the app as written', () async {
+      await registry.call('send_message', const {
+        'chat_id': '!a:example.org',
+        'body': 'ask [Anna](https://matrix.to/#/@telegram_42:example.org)',
+      }, key: keyWith({McpScope.read, McpScope.send}));
+      expect(
+        data.calls.last,
+        'send(!a:example.org,ask [Anna](https://matrix.to/#/@telegram_42:example.org),via:null)',
+      );
+    });
+
+    test('only Matrix user ids get a link', () {
+      expect(mentionLink('@a:b.org'), 'https://matrix.to/#/@a:b.org');
+      expect(mentionLink('+4915112345678'), isNull);
+      expect(mentionLink('@nobody'), isNull);
+      expect(mentionLink(null), isNull);
     });
   });
 

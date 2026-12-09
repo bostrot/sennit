@@ -26,6 +26,7 @@ export 'src/bridge_buttons.dart';
 export 'src/fallback.dart';
 export 'src/links.dart';
 export 'src/mentions.dart';
+export 'src/outgoing_mentions.dart';
 export 'src/parse.dart';
 export 'src/relations.dart';
 export 'src/span.dart';

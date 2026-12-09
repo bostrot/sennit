@@ -2978,6 +2978,17 @@
       }
     }
   },
+  "chatTranscriptionLanguageUnsupported": "Cohere Nano can’t transcribe {language}. Download a Whisper model in Local models for it.",
+  "@chatTranscriptionLanguageUnsupported": {
+    "description": "Toast when a voice message is in a language the on-device Cohere Nano model does not know and no Whisper model is installed to take it. 'Cohere Nano' and 'Whisper' are model names; 'Local models' is the settings screen's title.",
+    "placeholders": {
+      "language": {
+        "type": "String",
+        "description": "The language's name, written in that language.",
+        "example": "हिन्दी"
+      }
+    }
+  },
   "chatWriteBeforeSchedule": "Write the message first, then choose Send later.",
   "@chatWriteBeforeSchedule": {
     "description": "Toast shown when 'Send later' is chosen with an empty composer. 'Send later' names the row in the attach menu and must match attachSourceSendLater. Says what to do rather than what went wrong."
@@ -4462,6 +4473,10 @@
   "modelsUseForVoiceSubtitle": "Transcribes on this device instead of your endpoint.",
   "@modelsUseForVoiceSubtitle": {
     "description": "Subtitle under the voice toggle on a model card. Keep under ~54 chars."
+  },
+  "modelsCohereNanoDescription": "Transcribes voice messages on this device. More accurate than Whisper in 14 languages; for others, an installed Whisper model takes over.",
+  "@modelsCohereNanoDescription": {
+    "description": "Description on the Cohere Nano model card in Local models. 'Cohere Nano' and 'Whisper' are model names and are never translated. Keep under ~140 chars."
   },
   "modelsUseForSearchTitle": "Use for search",
   "@modelsUseForSearchTitle": {

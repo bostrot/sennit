@@ -12,6 +12,7 @@ import '../../app/stores.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import '../../services/models/model_catalog.dart';
 import '../../services/models/model_installer.dart';
+import '../../services/transcription/local_cohere.dart';
 import 'on_device_model_panel.dart';
 import 'settings_section.dart';
 
@@ -126,42 +127,48 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
               ),
             ],
             for (final spec in ModelCatalog.all)
-              ModelCard(
-                spec: spec,
-                state: installer.stateOf(spec),
-                description: spec.description,
-                onInstall: () => installer.install(spec),
-                onCancel: () => installer.cancel(spec),
-                onDelete: () async {
-                  if (_selectedVoiceModel == spec.id) _useForVoice(null);
-                  if (_selectedSearchModel == spec.id) _useForSearch(null);
-                  await installer.delete(spec);
-                },
-                toggles: [
-                  if (spec.capability == ModelCapability.speechToText)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(context.l10n.modelsUseForVoiceTitle),
-                      subtitle: Text(context.l10n.modelsUseForVoiceSubtitle),
-                      value: _selectedVoiceModel == spec.id,
-                      onChanged: (_) => _useForVoice(
-                        _selectedVoiceModel == spec.id ? null : spec.id,
+              // A build without the Cohere runtime (the web, a 32-bit phone)
+              // offers no model it could download and never run.
+              if (spec.speechRuntime != SpeechRuntime.cohere ||
+                  LocalCohereProvider.runtimeAvailable)
+                ModelCard(
+                  spec: spec,
+                  state: installer.stateOf(spec),
+                  description: spec.speechRuntime == SpeechRuntime.cohere
+                      ? context.l10n.modelsCohereNanoDescription
+                      : spec.description,
+                  onInstall: () => installer.install(spec),
+                  onCancel: () => installer.cancel(spec),
+                  onDelete: () async {
+                    if (_selectedVoiceModel == spec.id) _useForVoice(null);
+                    if (_selectedSearchModel == spec.id) _useForSearch(null);
+                    await installer.delete(spec);
+                  },
+                  toggles: [
+                    if (spec.capability == ModelCapability.speechToText)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(context.l10n.modelsUseForVoiceTitle),
+                        subtitle: Text(context.l10n.modelsUseForVoiceSubtitle),
+                        value: _selectedVoiceModel == spec.id,
+                        onChanged: (_) => _useForVoice(
+                          _selectedVoiceModel == spec.id ? null : spec.id,
+                        ),
                       ),
-                    ),
-                  if (spec.capability == ModelCapability.embedding)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(context.l10n.modelsUseForSearchTitle),
-                      subtitle: Text(context.l10n.modelsUseForSearchSubtitle),
-                      value: _selectedSearchModel == spec.id,
-                      onChanged: (_) => _useForSearch(
-                        _selectedSearchModel == spec.id ? null : spec.id,
+                    if (spec.capability == ModelCapability.embedding)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(context.l10n.modelsUseForSearchTitle),
+                        subtitle: Text(context.l10n.modelsUseForSearchSubtitle),
+                        value: _selectedSearchModel == spec.id,
+                        onChanged: (_) => _useForSearch(
+                          _selectedSearchModel == spec.id ? null : spec.id,
+                        ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
           ],
         ),
       ),
