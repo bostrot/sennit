@@ -165,7 +165,10 @@ class WeftToolRegistry {
     ),
     WeftTool(
       name: 'get_chat',
-      description: 'Read recent messages from one conversation.',
+      description:
+          'Read recent messages from one conversation. "sender_mention" is '
+          'the matrix.to link send_message turns into a mention of the '
+          'sender.',
       scope: McpScope.read,
       inputSchema: {
         'type': 'object',
@@ -218,7 +221,8 @@ class WeftToolRegistry {
       name: 'list_contacts',
       description:
           'List contacts and the networks each is reachable on, including '
-          'which have been merged.',
+          'which have been merged. Each handle\'s "mention" is the '
+          'matrix.to link send_message turns into a mention of them.',
       scope: McpScope.read,
       inputSchema: {
         'type': 'object',
@@ -249,14 +253,25 @@ class WeftToolRegistry {
       name: 'send_message',
       description:
           'Send a message. For a merged chat, "network" chooses which one '
-          'it goes out on; omitted, it follows the chat\'s current default.',
+          'it goes out on; omitted, it follows the chat\'s current default. '
+          'Markdown is formatted. To mention someone, write a link to them: '
+          '[Name](https://matrix.to/#/@user:server), or the bare '
+          'https://matrix.to/#/@user:server. It is sent as a real mention '
+          'that notifies them, shown with their name in the chat, and bridges '
+          'turn it into a mention on their network. list_contacts and '
+          'get_chat give each person\'s link as "mention".',
       scope: McpScope.send,
       readOnly: false,
       inputSchema: {
         'type': 'object',
         'properties': {
           'chat_id': {'type': 'string'},
-          'body': {'type': 'string'},
+          'body': {
+            'type': 'string',
+            'description':
+                'Message text, markdown allowed. Mention a person with '
+                '[Name](https://matrix.to/#/@user:server).',
+          },
           'network': {'type': 'string'},
         },
         'required': ['chat_id', 'body'],
