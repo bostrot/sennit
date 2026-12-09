@@ -175,8 +175,27 @@ phones:
 - the **day view**, hour by hour, through `kalender` (MIT) with every
   interaction switched off.
 
-Read-only by design: a tap opens the event in the system calendar, which
-edits it. Only the calendars chosen on the device calendar screen show.
+A tap (or long press) shows the event — when, where, which calendar — with
+**Open in calendar app**, which edits it, and **Delete**; a swipe in the
+agenda deletes too. Only the calendars chosen on the device calendar screen
+show.
+
+- **Delete** asks first, then removes the event through the plugin
+  (`deleteDeviceEvent`, `services/agenda/event_deletion.dart`) and reads it
+  back by id: only an event gone (or, for an occurrence of a series on
+  Android, read back cancelled) counts as deleted, as for saving. On a
+  synced calendar the provider marks it deleted and the sync adapter sends
+  that on, so it leaves the user's other devices too.
+- **Undo** in the "Event deleted" message writes it back into the same
+  calendar, with its place, notes, alerts and invitation link. A repeating
+  event deletes the occurrence on that day only, and has no Undo: a removed
+  occurrence cannot rejoin its series.
+- **Read-only calendars** (subscriptions, birthdays, shared without write
+  rights) offer no swipe and no Delete; the sheet says why and keeps "Open
+  in calendar app". A calendar that keeps the event anyway is reported as
+  such, with the same way out.
+- Deleting an event Sennit saved for an invitation does not bring it back:
+  an event deleted by hand stays deleted (see below).
 
 ## Group calendars
 

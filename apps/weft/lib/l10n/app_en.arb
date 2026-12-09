@@ -14081,6 +14081,52 @@
   "@calendarNextMonth": {
     "description": "Tooltip of the button showing the next month in the month strip."
   },
+  "calendarEventDelete": "Delete event",
+  "@calendarEventDelete": {
+    "description": "Button in the calendar event sheet, and screen-reader label of the swipe background in the agenda, that deletes the event from the device calendar. Keep under ~24 chars.",
+    "maxLength": 24
+  },
+  "calendarDeleteConfirmTitle": "Delete this event?",
+  "@calendarDeleteConfirmTitle": {
+    "description": "Title of the dialog confirming that an event is to be deleted from the device calendar. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "calendarDeleteConfirmBody": "“{title}” will be removed from your calendar and from every device it syncs to.",
+  "@calendarDeleteConfirmBody": {
+    "description": "Body of the delete-event dialog. The event goes from the phone's calendar and, for a synced calendar (Google, DAVx5, iCloud…), from every device it syncs to.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Dentist"
+      }
+    }
+  },
+  "calendarDeleteConfirmOccurrence": "Only this occurrence is deleted. The rest of the series stays.",
+  "@calendarDeleteConfirmOccurrence": {
+    "description": "Extra line in the delete-event dialog for an event that repeats: only the occurrence on this day is deleted, the series stays."
+  },
+  "calendarEventDeleted": "Event deleted",
+  "@calendarEventDeleted": {
+    "description": "Snack bar after an event was deleted from the device calendar; an Undo button may follow. Keep under ~30 chars.",
+    "maxLength": 40
+  },
+  "calendarUndo": "Undo",
+  "@calendarUndo": {
+    "description": "Button in the 'Event deleted' snack bar that writes the event back. Keep under ~12 chars.",
+    "maxLength": 16
+  },
+  "calendarRestoreFailed": "The event could not be put back.",
+  "@calendarRestoreFailed": {
+    "description": "Snack bar when Undo after deleting an event could not write it back to the calendar."
+  },
+  "calendarDeleteFailed": "Your calendar kept the event. Delete it in your calendar app.",
+  "@calendarDeleteFailed": {
+    "description": "Snack bar when the device calendar still has the event after deleting it (the calendar refused or ignored the delete); an 'Open in calendar app' button follows."
+  },
+  "calendarReadOnly": "This calendar is read only, so the event cannot be deleted here. Open it in your calendar app to change it.",
+  "@calendarReadOnly": {
+    "description": "Shown in the event sheet, and as a snack bar, for an event in a read-only calendar (a subscription, birthdays, a shared calendar without write rights): Sennit cannot delete it. An 'Open in calendar app' button is next to it."
+  },
   "groupCalendarTitle": "Group calendar",
   "@groupCalendarTitle": {
     "description": "Row in a group chat's info screen that links the group to one of the phone's calendars (e.g. a shared 'Family' calendar). Keep under ~26 chars.",
