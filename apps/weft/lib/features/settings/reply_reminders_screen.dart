@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
-import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/localisation.dart';
-import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
+import 'excluded_chats_list.dart';
 import 'settings_section.dart';
 
 /// "Every 30 minutes", "Every 3 hours" — an interval as the settings say it.
@@ -130,89 +129,15 @@ class ReplyRemindersScreen extends ConsumerWidget {
                 title: context.l10n.replyRemindersExcludedTitle,
                 subtitle: context.l10n.replyRemindersExcludedSubtitle,
               ),
-              _ExcludedChats(settings: settings),
+              ExcludedChatsList(
+                excluded: settings.excludedChats,
+                onChanged: notifier.setChatExcluded,
+                icon: Icons.notifications_paused_outlined,
+                includeAgainTooltip: context.l10n.replyRemindersIncludeAgain,
+              ),
             ],
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// The chats switched off, and the way to switch one more off.
-class _ExcludedChats extends ConsumerWidget {
-  const _ExcludedChats({required this.settings});
-
-  final ReplyReminderSettings settings;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    final titles = {for (final chat in chats) chat.id: chat.title};
-    final ids = settings.excludedChats.toList()
-      ..sort((a, b) => (titles[a] ?? a).compareTo(titles[b] ?? b));
-    final notifier = ref.read(replyReminderSettingsProvider.notifier);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (ids.isEmpty)
-          Text(
-            context.l10n.replyRemindersNoneExcluded,
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          ),
-        for (final id in ids)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.notifications_paused_outlined),
-            // A chat the inbox has not resolved shows its id rather than
-            // vanishing from the list of things switched off.
-            title: Text(titles[id] ?? id),
-            trailing: IconButton(
-              icon: const Icon(Icons.close_rounded),
-              tooltip: context.l10n.replyRemindersIncludeAgain,
-              onPressed: () => notifier.setChatExcluded(id, excluded: false),
-            ),
-          ),
-        const SizedBox(height: WeftSpace.sm),
-        OutlinedButton.icon(
-          onPressed: () async {
-            final chatId = await _pickChat(context, chats);
-            if (chatId == null) return;
-            notifier.setChatExcluded(chatId, excluded: true);
-          },
-          icon: const Icon(Icons.add_rounded, size: 18),
-          label: Text(context.l10n.replyRemindersExcludeChat),
-        ),
-      ],
-    );
-  }
-
-  Future<String?> _pickChat(BuildContext context, List<Chat> chats) {
-    final candidates =
-        chats.where((c) => !c.archived && !settings.isExcluded(c.id)).toList()
-          ..sort((a, b) => a.title.compareTo(b.title));
-    return showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(context.l10n.replyRemindersExcludeChat),
-        children: [
-          if (candidates.isEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: WeftSpace.lg,
-                vertical: WeftSpace.sm,
-              ),
-              child: Text(context.l10n.replyRemindersNoChatsToExclude),
-            ),
-          for (final chat in candidates)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(context).pop(chat.id),
-              child: Text(chat.title),
-            ),
-        ],
       ),
     );
   }

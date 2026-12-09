@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../features/settings/integrations_screen.dart'
     show homeAssistantProvider;
@@ -38,6 +39,13 @@ abstract final class TodoSettings {
 
   /// The `todo.*` entity they are added to.
   static const String homeAssistantEntity = 'todo.ha_entity';
+
+  /// `{"chats": [...]}` — the chats the assistant never reads for to-dos.
+  ///
+  /// Under `ai.` rather than `todo.`, with the other AI choices, so it travels
+  /// between devices: a chat kept away from the model on the phone has to be
+  /// kept away from it on the desktop too.
+  static const String excludedChats = 'ai.todo_excluded_chats';
 }
 
 /// The switches, read together.
@@ -47,11 +55,18 @@ class TodoPreferences {
     this.aiEnabled = false,
     this.homeAssistantSync = false,
     this.homeAssistantEntity,
+    this.excludedChats = const {},
   });
 
   final bool aiEnabled;
   final bool homeAssistantSync;
   final String? homeAssistantEntity;
+
+  /// Chats whose messages never reach the model for the list. Their open
+  /// entries stay; the assistant just neither adds nor ticks off any more.
+  final Set<String> excludedChats;
+
+  bool isExcluded(String chatId) => excludedChats.contains(chatId);
 
   /// The entity to mirror into, or null when mirroring is off or unaimed.
   String? get mirrorEntity {
@@ -72,8 +87,46 @@ final todoPreferencesProvider = Provider<TodoPreferences>((ref) {
     homeAssistantEntity: stores.settings.getString(
       TodoSettings.homeAssistantEntity,
     ),
+    excludedChats: readTodoExcludedChats(stores.settings),
   );
 });
+
+/// The excluded chats as stored; empty when unset or unreadable.
+Set<String> readTodoExcludedChats(SettingsStore settings) {
+  final chats = settings.getJson(TodoSettings.excludedChats)?['chats'];
+  return chats is List
+      ? Set.unmodifiable(chats.whereType<String>())
+      : const <String>{};
+}
+
+/// Excludes [chatId] from the assistant, or includes it again when
+/// [excluded] is false. Read and written in one go, so two toggles before a
+/// rebuild do not undo each other.
+void setTodoChatExcluded(
+  SettingsStore settings,
+  String chatId, {
+  required bool excluded,
+}) {
+  final next = Set<String>.of(readTodoExcludedChats(settings));
+  excluded ? next.add(chatId) : next.remove(chatId);
+  settings.setJson(TodoSettings.excludedChats, {
+    'chats': next.toList()..sort(),
+  });
+}
+
+/// [setTodoChatExcluded] from a widget, telling the providers that read it.
+void writeTodoChatExcluded(
+  WidgetRef ref,
+  String chatId, {
+  required bool excluded,
+}) {
+  setTodoChatExcluded(
+    ref.read(storesProvider).settings,
+    chatId,
+    excluded: excluded,
+  );
+  ref.read(settingsRevisionProvider.notifier).bump();
+}
 
 /// Writes one of the switches and tells the providers that read them.
 void writeTodoPreference(WidgetRef ref, String key, Object value) {
@@ -273,6 +326,8 @@ final todoAgentProvider = Provider<TodoAgent?>((ref) {
     chatForRoom: repository.chatForRoom,
     isServiceChat: repository.serviceChatIds.contains,
     isBroadcast: isStatusBroadcastChat,
+    isExcluded: (chatId) =>
+        ref.read(todoPreferencesProvider).isExcluded(chatId),
     enabled: () => ref.read(todoPreferencesProvider).aiEnabled,
     endpoint: () => ref.read(autoReplyEndpointProvider),
     openItemsFor: (chatId) =>

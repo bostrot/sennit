@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/chat_mute.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
@@ -11,6 +12,8 @@ import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/saved_messages.dart';
+import '../../app/todo_providers.dart'
+    show todoPreferencesProvider, writeTodoChatExcluded;
 import '../../data/chat_repository.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/save_to_phone.dart';
@@ -84,6 +87,9 @@ class ContactProfileScreen extends ConsumerWidget {
     ref.watch(chatLabelsProvider);
     final labels = ref.watch(chatLabelsProvider.notifier).ofChat(chat.id);
     final reminders = ref.watch(replyReminderSettingsProvider);
+    final todo = ref.watch(todoPreferencesProvider);
+    final todoAssistantOn =
+        todo.aiEnabled && ref.watch(autoReplyEndpointProvider) != null;
     final rooms = {for (final source in chat.sources) source.roomId};
     final savedHere = filterSavedMessages(
       ref.watch(savedMessagesProvider),
@@ -212,6 +218,17 @@ class ContactProfileScreen extends ConsumerWidget {
               title: l10n.personMemorySettingsTitle,
               subtitle: l10n.contactGroupMemorySubtitle,
               children: [
+                // Only while the assistant keeps the list: a switch for a
+                // feature that is off would be a switch that does nothing.
+                if (todoAssistantOn)
+                  SwitchListTile(
+                    secondary: const Icon(Icons.checklist_rounded),
+                    title: Text(l10n.contactTodoTitle),
+                    subtitle: Text(l10n.contactTodoSubtitle),
+                    value: !todo.isExcluded(chat.id),
+                    onChanged: (on) =>
+                        writeTodoChatExcluded(ref, chat.id, excluded: !on),
+                  ),
                 ChatMemorySections(chat: chat, header: _SectionHeader.new),
               ],
             ),

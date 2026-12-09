@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/todo_providers.dart' show readTodoExcludedChats;
 import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
@@ -129,6 +130,34 @@ void main() {
     expect(find.text('Nickname and photo'), findsNothing);
     // Without a conversation to search there is no Search to offer.
     expect(find.text('Search'), findsNothing);
+  });
+
+  testWidgets('the to-do switch leaves the chat out of the assistant', (
+    tester,
+  ) async {
+    final store = stores();
+    store.settings
+      ..setString(WeftSettings.aiSource, 'server')
+      ..setString(WeftSettings.llmBaseUrl, 'http://llm.local/v1')
+      ..setString(WeftSettings.llmModel, 'qwen');
+    await pumpWeft(
+      tester,
+      const ContactProfileScreen(chatId: chatId),
+      size: const Size(412, 1400),
+      stores: store,
+    );
+    await openGroup(tester, 'Personal memory');
+
+    final toggle = find.widgetWithText(SwitchListTile, 'Include in to-do list');
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(readTodoExcludedChats(store.settings), {chatId});
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(readTodoExcludedChats(store.settings), isEmpty);
   });
 
   testWidgets('Mute mutes and then offers Unmute', (tester) async {

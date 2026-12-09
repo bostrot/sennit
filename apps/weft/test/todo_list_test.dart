@@ -16,6 +16,7 @@ import 'package:http/testing.dart';
 import 'package:weft/app/auto_reply_providers.dart'
     show autoReplyEndpointProvider;
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/providers.dart' show chatsProvider;
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/settings/integrations_screen.dart';
@@ -27,6 +28,7 @@ import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_sync/weft_sync.dart' show SyncPolicy;
 
 void main() {
   final en = lookupAppL10n(const Locale('en'));
@@ -107,6 +109,26 @@ void main() {
       expect(second.read(todoListProvider).first.due, isNull);
       expect(second.read(todoListProvider.notifier).clearDone(), 1);
       expect(second.read(todoListProvider), hasLength(1));
+    });
+
+    test('excluded chats survive a restart, sync, and can be included '
+        'again', () {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      expect(SyncPolicy.syncsSetting(TodoSettings.excludedChats), isTrue);
+
+      setTodoChatExcluded(stores.settings, chat.id, excluded: true);
+      setTodoChatExcluded(stores.settings, '!bob:example.org', excluded: true);
+      final first = containerFor(stores);
+      expect(first.read(todoPreferencesProvider).isExcluded(chat.id), isTrue);
+      expect(first.read(todoPreferencesProvider).excludedChats, hasLength(2));
+
+      setTodoChatExcluded(stores.settings, chat.id, excluded: false);
+      final second = containerFor(stores);
+      expect(second.read(todoPreferencesProvider).isExcluded(chat.id), isFalse);
+      expect(second.read(todoPreferencesProvider).excludedChats, {
+        '!bob:example.org',
+      });
     });
 
     test('applies the assistant: adds with the chat, ticks, skips repeats', () {
@@ -237,6 +259,7 @@ void main() {
                 homeAssistantProvider.overrideWithValue(ha),
                 if (endpoint != null)
                   autoReplyEndpointProvider.overrideWithValue(endpoint),
+                chatsProvider.overrideWith((ref) => Stream.value([chat])),
               ],
               child: MaterialApp(
                 localizationsDelegates: weftLocalizationsDelegates,
@@ -318,6 +341,33 @@ void main() {
         find.byType(SwitchListTile),
       );
       expect(switches.every((s) => s.onChanged == null), isTrue);
+    });
+
+    testWidgets('a chat can be left out of the assistant and let back in', (
+      tester,
+    ) async {
+      final stores = await pump(
+        tester,
+        endpoint: const AutoReplyEndpoint(
+          baseUrl: 'http://llm.local',
+          model: 'm',
+        ),
+      );
+      await tester.tap(find.byTooltip(en.todoSettingsTooltip));
+      await tester.pumpAndSettle();
+      expect(find.text(en.todoExcludedTitle), findsOneWidget);
+      expect(find.text(en.replyRemindersNoneExcluded), findsOneWidget);
+
+      await tester.tap(find.text(en.replyRemindersExcludeChat));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Anna'));
+      await tester.pumpAndSettle();
+      expect(readTodoExcludedChats(stores.settings), {chat.id});
+      expect(find.text('Anna'), findsOneWidget);
+
+      await tester.tap(find.byTooltip(en.todoIncludeAgain));
+      await tester.pumpAndSettle();
+      expect(readTodoExcludedChats(stores.settings), isEmpty);
     });
 
     testWidgets('with Home Assistant connected, its lists can be picked', (

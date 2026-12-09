@@ -52,6 +52,7 @@ void main() {
   late AutoReplyEndpoint? configured;
   late List<TodoItem> open;
   late bool serviceChat;
+  late Set<String> excluded;
   late TodoChanges? answer;
   late Object? failure;
   late List<TodoProblem?> reviewed;
@@ -62,6 +63,7 @@ void main() {
     chatForRoom: (id) => id == room ? chat : null,
     isServiceChat: (_) => serviceChat,
     isBroadcast: (_) => false,
+    isExcluded: (id) => excluded.contains(id),
     enabled: () => enabled,
     endpoint: () => configured,
     openItemsFor: (_) => open,
@@ -99,6 +101,7 @@ void main() {
     configured = endpoint;
     open = const [];
     serviceChat = false;
+    excluded = {};
     answer = const TodoChanges(add: [TodoProposal(title: 'Bring the cable')]);
     failure = null;
     reviewed = [];
@@ -190,6 +193,75 @@ void main() {
     serviceChat = true;
     await a.handleMessage(msg('please confirm your account'));
     expect(asked, isEmpty);
+  });
+
+  test('an excluded chat sends nothing to the model, even with open entries '
+      'it could tick off', () async {
+    excluded = {room};
+    open = [
+      TodoItem(
+        id: 'cable',
+        title: 'Bring the cable',
+        createdAt: DateTime.utc(2026, 10, 16),
+        chatId: room,
+        fromAi: true,
+      ),
+    ];
+    final a = agent();
+    await a.handleMessage(msg('could you bring the cable tomorrow?'));
+    await a.handleMessage(msg('got it, thanks!'));
+    await a.review(room);
+    expect(asked, isEmpty);
+    expect(applied, isEmpty);
+  });
+
+  test('included again, the chat is read — from what arrived since', () async {
+    excluded = {room};
+    final a = agent();
+    await a.handleMessage(msg('my bank pin is 1234, please remember it'));
+    expect(asked, isEmpty);
+
+    excluded = {};
+    await a.handleMessage(msg('could you bring the cable tomorrow?'));
+    expect(asked.single, ['Grace: could you bring the cable tomorrow?']);
+    expect(applied.single.add.single.title, 'Bring the cable');
+  });
+
+  test('excluded while the model is thinking, its answer is dropped', () async {
+    final gate = Completer<void>();
+    final a = TodoAgent(
+      incoming: const Stream.empty(),
+      chatForRoom: (id) => id == room ? chat : null,
+      isServiceChat: (_) => false,
+      isBroadcast: (_) => false,
+      isExcluded: (id) => excluded.contains(id),
+      enabled: () => true,
+      endpoint: () => endpoint,
+      openItemsFor: (_) => const [],
+      apply: (_, changes) => applied.add(changes),
+      settle: Duration.zero,
+      proposer:
+          ({
+            required baseUrl,
+            required model,
+            apiKey,
+            required chatTitle,
+            required transcript,
+            required open,
+            required today,
+            budget,
+            memory,
+            promptTemplate,
+          }) async {
+            await gate.future;
+            return answer;
+          },
+    );
+    final review = a.handleMessage(msg('could you bring the cable?'));
+    excluded = {room};
+    gate.complete();
+    await review;
+    expect(applied, isEmpty);
   });
 
   test('a failing model, or an empty answer, changes nothing', () async {
