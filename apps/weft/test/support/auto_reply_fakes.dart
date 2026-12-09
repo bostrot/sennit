@@ -8,6 +8,7 @@ import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/auto_reply_writer.dart';
 import 'package:weft/services/ai/llm_budget.dart' show LlmBudget;
 import 'package:weft/services/ai/person_memory.dart' show AiMemory;
+import 'package:weft/services/ai/voice_transcripts.dart';
 
 /// A transport that remembers what it was asked to send — and, crucially, what
 /// it was *not*.
@@ -121,6 +122,7 @@ buildAutoReplyService({
   DateTime? now,
   Future<String?> Function(List<String> transcript)? calendar,
   AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
+  VoiceTranscripts? voices,
 }) {
   // Closed by the caller through the returned record — every test that takes
   // one registers an `addTearDown`. Not closed here, because the service is
@@ -148,6 +150,7 @@ buildAutoReplyService({
     now: now == null ? null : () => now,
     calendar: calendar,
     memory: memory,
+    voices: voices == null ? null : () => voices,
   );
 
   return (
@@ -157,4 +160,34 @@ buildAutoReplyService({
     composer: fakeComposer,
     attempts: attempts,
   );
+}
+
+/// Transcription for the AI services' tests: [heard] is what each voice
+/// message says once transcribed, [stored] what was transcribed before.
+class FakeVoiceTranscripts implements VoiceTranscripts {
+  FakeVoiceTranscripts({this.heard = const {}, this.stored = const {}});
+
+  final Map<String, String> heard;
+  final Map<String, String> stored;
+  final Map<String, String> _done = {};
+  final List<String> asked = [];
+
+  @override
+  String? textOf(WeftMessage message) =>
+      message.transcript ?? stored[message.eventId] ?? _done[message.eventId];
+
+  @override
+  Future<void> transcribeRecent(
+    Iterable<WeftMessage> messages, {
+    int max = kAiVoicesPerPrompt,
+    Duration? wait,
+  }) async {
+    for (final m in messages) {
+      if (!m.canTranscribe || textOf(m) != null) continue;
+      final words = heard[m.eventId];
+      if (words == null) continue;
+      asked.add(m.eventId);
+      _done[m.eventId] = words;
+    }
+  }
 }

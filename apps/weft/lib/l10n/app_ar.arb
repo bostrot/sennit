@@ -811,6 +811,8 @@
   "endpointsEnableTranscriptionWarning": "تشغيل هذا يرسل صوت رسائلك الصوتية إلى الخادم أدناه.",
   "endpointsAutoTranscribeTitle": "تفريغ الرسائل الصوتية تلقائيًا",
   "endpointsAutoTranscribeSubtitle": "وإلا فلكل رسالة صوتية إجراء \"تفريغ نصي\".",
+  "aiVoiceNetworksSubtitle": "الرسائل الصوتية من الشبكات المُطفأة هنا لا تُفرَّغ نصيًا أبدًا: لا تلقائيًا، ولا لميزات الذكاء الاصطناعي، ولا بالنقر.",
+  "attachmentTranscriptionFailed": "تعذّر التفريغ",
   "endpointsTranscriptionLanguageField": "اللغة المنطوقة",
   "endpointsTranscriptionLanguageDetect": "اكتشاف تلقائي",
   "endpointsTranscriptionLanguageHelper": "بعض النماذج، مثل Cohere Transcribe، لا تكتشف اللغة وتفرّغ كل شيء بالإنجليزية. اختر اللغة التي تتحدث بها في رسائلك الصوتية.",

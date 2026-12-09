@@ -811,6 +811,8 @@
   "endpointsEnableTranscriptionWarning": "Wenn du das einschaltest, geht der Ton deiner Sprachnachrichten an den Endpunkt unten.",
   "endpointsAutoTranscribeTitle": "Sprachnachrichten automatisch transkribieren",
   "endpointsAutoTranscribeSubtitle": "Sonst hat jede Sprachnachricht eine Aktion „Transkribieren“.",
+  "aiVoiceNetworksSubtitle": "Sprachnachrichten aus Netzwerken, die hier ausgeschaltet sind, werden nie transkribiert: nicht automatisch, nicht für KI-Funktionen und nicht per Tippen.",
+  "attachmentTranscriptionFailed": "Transkription fehlgeschlagen",
   "endpointsTranscriptionLanguageField": "Gesprochene Sprache",
   "endpointsTranscriptionLanguageDetect": "Automatisch erkennen",
   "endpointsTranscriptionLanguageHelper": "Manche Modelle, etwa Cohere Transcribe, erkennen die Sprache nicht und transkribieren alles auf Englisch. Wähle die Sprache, in der deine Sprachnachrichten gesprochen sind.",

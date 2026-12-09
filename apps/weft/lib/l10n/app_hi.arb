@@ -811,6 +811,8 @@
   "endpointsEnableTranscriptionWarning": "इसे चालू करने से आपके वॉइस मैसेज का ऑडियो नीचे के एंडपॉइंट पर भेजा जाता है।",
   "endpointsAutoTranscribeTitle": "वॉइस मैसेज अपने-आप ट्रांसक्राइब करें",
   "endpointsAutoTranscribeSubtitle": "नहीं तो हर वॉइस मैसेज पर \"ट्रांसक्राइब करें\" विकल्प होता है।",
+  "aiVoiceNetworksSubtitle": "यहाँ बंद किए गए नेटवर्क के वॉइस मैसेज कभी ट्रांसक्राइब नहीं होते: न अपने-आप, न AI सुविधाओं के लिए, न टैप करने पर।",
+  "attachmentTranscriptionFailed": "ट्रांसक्राइब नहीं हो सका",
   "endpointsTranscriptionLanguageField": "बोली गई भाषा",
   "endpointsTranscriptionLanguageDetect": "अपने-आप पहचानें",
   "endpointsTranscriptionLanguageHelper": "कुछ मॉडल, जैसे Cohere Transcribe, भाषा नहीं पहचान पाते और सब कुछ अंग्रेज़ी में ट्रांसक्राइब करते हैं। वह भाषा चुनें जो आप वॉइस मैसेज में बोलते हैं।",

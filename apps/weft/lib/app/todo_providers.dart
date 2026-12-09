@@ -19,6 +19,7 @@ import 'person_memory_providers.dart' show aiMemoryForPromptProvider;
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'transcription_service.dart';
 
 /// The to-do list's settings keys.
 ///
@@ -281,6 +282,7 @@ final todoAgentProvider = Provider<TodoAgent?>((ref) {
     memory: (chat, recent) => ref.read(aiMemoryForPromptProvider)(chat, recent),
     onReviewed: (problem) =>
         ref.read(todoReviewProblemProvider.notifier).report(problem),
+    voices: () => ref.read(transcriptionServiceProvider),
   );
 
   ref.onDispose(() => unawaited(agent.dispose()));

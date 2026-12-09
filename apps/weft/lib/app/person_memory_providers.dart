@@ -13,6 +13,7 @@ import '../services/ai/ai_prompts.dart';
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../services/ai/event_title.dart' show recentConversationTranscript;
+import '../services/ai/voice_transcripts.dart';
 import '../services/ai/llm_budget.dart' show AiFeature;
 import '../services/ai/memory_learner.dart';
 import '../services/ai/person_memory.dart';
@@ -24,6 +25,7 @@ import 'providers.dart';
 import 'search_providers.dart' show appInForegroundProvider;
 import 'session_providers.dart';
 import 'stores.dart';
+import 'transcription_service.dart';
 
 /// The three switches of personal memory, read out of the settings store.
 ///
@@ -490,6 +492,7 @@ Future<PersonFactsResult> learnPersonFacts({
   required Chat chat,
   required List<MemoryPerson> people,
   required Iterable<WeftMessage> messages,
+  VoiceTranscripts? voices,
   http.Client? client,
   Future<void>? cancel,
   DateTime? now,
@@ -505,11 +508,13 @@ Future<PersonFactsResult> learnPersonFacts({
   // A direct chat learns into its person's memory, the one it shows.
   final direct = chat.isGroup ? null : people.firstOrNull;
   final keys = direct?.keys ?? roomKeys;
-  final recent = messages.toList();
-  if (!settings.mayLearnFrom(encrypted: recent.any((m) => m.encrypted))) {
+  if (!settings.mayLearnFrom(encrypted: messages.any((m) => m.encrypted))) {
     return done(PersonFactsOutcome.encrypted);
   }
   if (endpoint == null) return done(PersonFactsOutcome.noEndpoint);
+  // Voice notes read as what was said: stored transcripts throughout, and
+  // the newest ones transcribed now where transcription is set up.
+  final recent = await heardMessages(voices, messages);
   final room = endpoint.budget.forFeature(AiFeature.learnFacts);
   final transcript = recentConversationTranscript(
     recent,
@@ -751,6 +756,7 @@ Future<bool> learnInBackground(
       if (settings.mayLearnFrom(encrypted: m.encrypted)) m,
   ]);
   final result = await learnPersonFacts(
+    voices: ref.read(transcriptionServiceProvider),
     settings: settings,
     endpoint: endpoint,
     memory: ref.read(personMemoryProvider.notifier),

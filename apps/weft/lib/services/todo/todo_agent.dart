@@ -8,6 +8,7 @@ import '../ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../ai/conversation_context.dart';
 import '../ai/llm_budget.dart' show AiFeature;
 import '../ai/person_memory.dart' show AiMemory;
+import '../ai/voice_transcripts.dart';
 import 'todo_assistant.dart';
 import 'todo_item.dart';
 
@@ -43,6 +44,7 @@ class TodoAgent {
     required void Function(Chat chat, TodoChanges changes) apply,
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
     void Function(TodoProblem? problem)? onReviewed,
+    VoiceTranscripts? Function()? voices,
     TodoProposer? proposer,
     Duration settle = kTodoSettle,
     DateTime Function()? now,
@@ -56,6 +58,7 @@ class TodoAgent {
        _apply = apply,
        _memory = memory,
        _onReviewed = onReviewed,
+       _voices = voices,
        _proposer = proposer ?? proposeTodoChanges,
        _settle = settle,
        _now = now ?? DateTime.now;
@@ -78,6 +81,10 @@ class TodoAgent {
   /// can say quietly that it is not being kept, rather than just stay empty.
   final void Function(TodoProblem? problem)? _onReviewed;
   final TodoProposer _proposer;
+
+  /// Turns a voice message into words, so "can you pick up the keys" said
+  /// rather than typed is a to-do too. Null, or null from it, skips voice.
+  final VoiceTranscripts? Function()? _voices;
   final Duration _settle;
   final DateTime Function() _now;
 
@@ -112,12 +119,20 @@ class TodoAgent {
   /// Remembers [message] and, when it might matter, schedules a read of its
   /// conversation. With a zero settle the read happens before this returns,
   /// which is what the tests use.
-  Future<void> handleMessage(WeftMessage message) async {
+  Future<void> handleMessage(WeftMessage arrived) async {
+    var message = arrived;
     final chat = _chatForRoom(message.roomId);
     if (chat == null) return;
     if (_isServiceChat(chat.id) || _isBroadcast(chat)) return;
     if (chat.isPendingRequest) return;
-    if (message.kind != MessageKind.text || message.redacted) return;
+    if (message.redacted) return;
+    if (message.canTranscribe) {
+      final heard = await _heard(message);
+      if (heard == null) return;
+      message = heard;
+    } else if (message.kind != MessageKind.text) {
+      return;
+    }
 
     // Remembered even while the feature is off, so switching it on mid-way
     // through a conversation reads the conversation, not its last line.
@@ -135,6 +150,21 @@ class TodoAgent {
       _timers.remove(chat.id);
       unawaited(review(chat.id));
     });
+  }
+
+  /// [message] with its transcript, or null when it has none and cannot get
+  /// one — transcription off, not allowed for the network, or failed.
+  Future<WeftMessage?> _heard(WeftMessage message) async {
+    VoiceTranscripts? voices;
+    try {
+      voices = _voices?.call();
+    } on Object {
+      voices = null;
+    }
+    if (voices == null) return null;
+    final heard = await heardMessages(voices, [message]);
+    final text = heard.first.transcript;
+    return text == null || text.trim().isEmpty ? null : heard.first;
   }
 
   /// Reads [chatId]'s conversation and applies whatever the model proposes.
