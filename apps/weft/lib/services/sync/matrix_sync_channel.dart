@@ -22,6 +22,16 @@ class MatrixSyncChannel implements SyncChannel {
   Map<String, Object?>? read(String type) => _client.accountData[type]?.content;
 
   @override
+  Future<Map<String, Object?>?> fetch(String type) async {
+    try {
+      return await _client.getAccountData(_client.userID!, type);
+    } on sdk.MatrixException catch (e) {
+      if (e.error == sdk.MatrixError.M_NOT_FOUND) return null;
+      rethrow;
+    }
+  }
+
+  @override
   Future<void> write(String type, Map<String, Object?> content) =>
       _client.setAccountData(_client.userID!, type, content);
 

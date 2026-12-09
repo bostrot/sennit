@@ -69,6 +69,7 @@ void main() {
     final tampered = base64.encode(bytes);
     final manifest = {
       ...sealed.manifest,
+      'data': tampered,
       // The attacker can recompute the digest; the AEAD tag still fails.
       'sha256': base64.encode(
         (await Sha256().hash(utf8.encode(tampered))).bytes,
@@ -93,8 +94,10 @@ void main() {
     final cipher = await SyncCipher.fromBackupSecret(secret);
     final first = await cipher.seal(_doc(3));
     final second = await cipher.seal(_doc(4));
+    // As an older build writes it: parts only, nothing inline.
+    final manifest = {...second.manifest}..remove('data');
     expect(
-      () => cipher.open(second.manifest, (_) => first.parts.first),
+      () => cipher.open(manifest, (_) => first.parts.first),
       throwsA(
         isA<SyncOpenException>().having(
           (e) => e.failure,
@@ -103,5 +106,14 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('a one-part document opens from the manifest alone', () async {
+    final cipher = await SyncCipher.fromBackupSecret(secret);
+    final doc = _doc(5);
+    final sealed = await cipher.seal(doc);
+    expect(sealed.parts, hasLength(1));
+    final opened = await cipher.open(sealed.manifest, (_) => null);
+    expect(opened.sameAs(doc), isTrue);
   });
 }

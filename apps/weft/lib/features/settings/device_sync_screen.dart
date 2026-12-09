@@ -73,7 +73,7 @@ class DeviceSyncScreen extends ConsumerWidget {
                     label: Text(l10n.deviceSyncNow),
                     onPressed: runner == null
                         ? null
-                        : () => unawaited(runner.now()),
+                        : () => unawaited(runner.now(repair: true)),
                   ),
                   if (status?.outcome == SyncOutcome.otherKey ||
                       status?.outcome == SyncOutcome.corrupt)
