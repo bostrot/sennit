@@ -266,6 +266,11 @@ abstract final class WeftSettings {
   /// the oldest go; 0 is no limit.
   static const String mediaLimitMb = 'media.limit_mb';
 
+  /// When recent chats and their pictures load ahead of being opened:
+  /// `off`, `wifi` (on an unmetered network, the default) or `always`. Per
+  /// device, like the two above.
+  static const String mediaPrefetch = 'media.prefetch';
+
   /// Whether messages are scanned for appointments to offer "add to
   /// calendar". Fully on-device — rules plus, when installed, the local
   /// embedding model — which is why it may default on.

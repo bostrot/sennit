@@ -2,6 +2,7 @@ import AuthenticationServices
 import ContactsUI
 import Flutter
 import Intents
+import Network
 import UIKit
 import flutter_local_notifications
 
@@ -129,6 +130,11 @@ import flutter_local_notifications
     // Saving a person to the address book. Costs nothing until used.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSaveContact") {
       WeftSaveContact.register(with: registrar)
+    }
+    // Whether the network is metered, for "Prefetch media". Starts watching
+    // the path now so the first question has an answer.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftNetwork") {
+      WeftNetwork.register(with: registrar)
     }
   }
 }
@@ -274,6 +280,32 @@ enum WeftSaveContact {
 
     @objc func close() {
       navigation?.dismiss(animated: true)
+    }
+  }
+}
+
+/// `com.bostrot.weft/network`: whether the current network costs the user
+/// per byte — cellular, a hotspot (`isExpensive`) or Low Data Mode
+/// (`isConstrained`) — for the "Prefetch media" setting.
+enum WeftNetwork {
+  private static let monitor = NWPathMonitor()
+  private static var started = false
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    if !started {
+      started = true
+      monitor.start(queue: DispatchQueue(label: "com.bostrot.weft.network"))
+    }
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/network", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "isMetered":
+        let path = monitor.currentPath
+        result(path.status != .satisfied || path.isExpensive || path.isConstrained)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
     }
   }
 }

@@ -37,6 +37,14 @@ int? mediaLimitBytes(SettingsStore settings) {
 bool mediaAutoDownload(SettingsStore settings) =>
     settings.getBool(WeftSettings.mediaAutoDownload, fallback: true);
 
+/// Largest file a bubble downloads by itself when automatic media download
+/// is on.
+///
+/// The same setting that fetches photos fetches documents, but a document has
+/// no preview to justify an unknown cost: a size the sender never announced,
+/// or anything bigger than this, waits for a tap whatever the setting says.
+const int kAutoDownloadFileMaxBytes = 8 * 1024 * 1024;
+
 class LocalMediaStorage {
   LocalMediaStorage({Future<List<Directory>> Function()? directories})
     : _directories = directories ?? _defaultDirectories;

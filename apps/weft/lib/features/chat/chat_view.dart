@@ -58,6 +58,7 @@ import '../../app/stores.dart';
 import '../../app/text_size.dart';
 import '../../app/transcription_service.dart';
 import '../../app/usage_stats_providers.dart';
+import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
@@ -72,6 +73,7 @@ import '../../services/ai/reply_prompt.dart' show replyLanguage;
 import '../../services/ai/voice_transcripts.dart' show heardMessages;
 import '../../services/analytics/usage_stats.dart' show AiUsage;
 import '../../services/attachments/attachment_picker.dart';
+import '../../services/attachments/chat_prefetch.dart';
 import '../../services/transcription/transcription_languages.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/attachments/media_windows.dart';
@@ -851,6 +853,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   Future<void> _open() async {
     final generation = ++_openGeneration;
+    // The user is here now: loading other chats ahead of time stops, and the
+    // network is this one's. What it already fetched for this chat stays.
+    if (!widget.preview) ref.read(chatPrefetcherProvider)?.cancel();
     // Overtaken by a newer open, or gone. Checked after every wait: the rooms
     // of a chat clicked a moment ago can take longer to open than those of
     // the chat clicked after it, and the slow answer landing last put the
@@ -4256,12 +4261,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       return;
     }
 
-    final confirmed = await showAttachmentPreviewSheet(
-      context,
-      chat: chat,
-      sources: images,
-      onPickNetwork: _pickNetwork,
-    );
+    final confirmed = await _confirmAttachments(chat, images);
     if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
     await _sendAttachments(confirmed);
   }
@@ -4335,12 +4335,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (source == AttachmentPickSource.paperless) {
       final staged = await showPaperlessPickerSheet(context, ref);
       if (staged == null || !mounted) return;
-      final confirmed = await showAttachmentPreviewSheet(
-        context,
-        chat: chat,
-        sources: [staged],
-        onPickNetwork: _pickNetwork,
-      );
+      final confirmed = await _confirmAttachments(chat, [staged]);
       if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
       await _sendAttachments(confirmed);
       return;
@@ -4359,12 +4354,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
     if (picked.isEmpty || !mounted) return;
 
-    final confirmed = await showAttachmentPreviewSheet(
-      context,
-      chat: chat,
-      sources: picked,
-      onPickNetwork: _pickNetwork,
-    );
+    final confirmed = await _confirmAttachments(chat, picked);
     if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
 
     await _sendAttachments(confirmed);
@@ -4674,6 +4664,48 @@ class _ChatViewState extends ConsumerState<ChatView> {
           .read(chatRepositoryProvider)
           .endPoll(message.roomId, message.eventId, fallback: fallback),
     );
+  }
+
+  /// The preview sheet, with the upload started underneath it.
+  ///
+  /// The user spends the sheet's time choosing and writing a caption, which is
+  /// often as long as the upload takes, so the files start going up as soon
+  /// as it opens — where "Prefetch media" allows it for this network. What
+  /// the user removes, or the whole lot when they back out, is discarded and
+  /// its event never sent.
+  Future<ConfirmedAttachments?> _confirmAttachments(
+    Chat chat,
+    List<AttachmentSource> sources,
+  ) async {
+    final repository = ref.read(chatRepositoryProvider);
+    final preparer = repository is AttachmentPreparer
+        ? repository as AttachmentPreparer
+        : null;
+    final prefetcher = ref.read(chatPrefetcherProvider);
+    final chatId = _chatId;
+    var open = true;
+    if (preparer != null && prefetcher != null) {
+      unawaited(() async {
+        // Asked after the sheet is up: the network and the battery take a
+        // moment, and the sheet must not wait for them.
+        if (await prefetcher.allowed() && open) {
+          preparer.prepareAttachments(chatId, sources);
+        }
+      }());
+    }
+    final confirmed = await showAttachmentPreviewSheet(
+      context,
+      chat: chat,
+      sources: sources,
+      onPickNetwork: _pickNetwork,
+    );
+    open = false;
+    final kept = confirmed?.sources ?? const <AttachmentSource>[];
+    preparer?.discardPreparedAttachments([
+      for (final source in sources)
+        if (!kept.any((k) => identical(k, source))) source,
+    ]);
+    return confirmed;
   }
 
   Future<void> _sendAttachments(ConfirmedAttachments confirmed) async {

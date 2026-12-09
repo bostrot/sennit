@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -58,6 +59,7 @@ import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
 import 'services/agenda/calendar_mirror_background.dart';
 import 'services/analytics/usage_stats.dart';
+import 'services/attachments/chat_prefetch.dart';
 import 'services/attachments/local_media_storage.dart';
 import 'services/attachments/media_windows.dart' show mediaWindowArgument;
 import 'services/notifications/background_actions.dart';
@@ -969,6 +971,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           ref.read(retentionSweeperProvider)?.start();
           // Downloads past the size limit go, oldest first, once per session.
           unawaited(trimLocalMedia(ref));
+          // The chats most likely to be opened next, loaded with their
+          // pictures before they are, as far as the setting and the network
+          // allow. Not in Sennit Web, whose every fetch goes through the phone.
+          if (!kDemoMode && !kIsWeb) ref.read(chatPrefetcherProvider)?.start();
           // Counts what arrives from the start of the session, and learns
           // only while personal memory and automatic learning are on.
           ref.read(memoryLearnerProvider)?.start();
