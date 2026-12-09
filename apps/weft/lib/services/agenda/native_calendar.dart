@@ -52,11 +52,14 @@ abstract interface class NativeCalendar {
   /// Changes the event [id] to [draft].
   Future<void> update(String id, DeviceEventDraft draft);
 
-  /// Removes the event [id].
+  /// Removes the event [id]: for an occurrence of a repeating series, that
+  /// occurrence alone. On a synced calendar the provider marks it deleted
+  /// for the sync adapter to send on. See `deleteDeviceEvent`, which checks
+  /// that it is gone.
   Future<void> delete(String id);
 
   /// Shows the event [id] in the system's own calendar UI, where it can be
-  /// edited — Sennit's views are read-only.
+  /// edited.
   Future<void> open(String id);
 
   /// Adds a calendar of Sennit's own named [name] and returns its id. On
@@ -157,6 +160,9 @@ class DeviceEvent {
     this.busy = true,
     this.cancelled = false,
     this.tentative = false,
+    this.notes,
+    this.recurring = false,
+    this.reminders = const [],
   });
 
   /// The occurrence's id: for a recurring event it names one instance.
@@ -180,6 +186,31 @@ class DeviceEvent {
 
   /// Marked tentative: not answered yet.
   final bool tentative;
+
+  /// The event's description, kept so a deleted event can be put back.
+  final String? notes;
+
+  /// One occurrence of a repeating series: deleting it removes this
+  /// occurrence only.
+  final bool recurring;
+
+  /// Alerts before the start, kept so a deleted event can be put back.
+  final List<Duration> reminders;
+
+  /// What would write this event again: the way back after deleting it.
+  /// Attendees are not carried; the calendar provider owns them.
+  DeviceEventDraft get draft => DeviceEventDraft(
+    title: title,
+    start: start,
+    end: end,
+    allDay: allDay,
+    location: location,
+    notes: notes,
+    inviteUid: inviteUid,
+    mirrorKey: mirrorKey,
+    tentative: tentative,
+    reminders: reminders,
+  );
 
   /// The invitation uid this event was written for, or null for an event
   /// Sennit did not write.
@@ -363,6 +394,9 @@ class PluginNativeCalendar implements NativeCalendar {
     busy: event.availability != dcp.EventAvailability.free,
     cancelled: event.status == dcp.EventStatus.canceled,
     tentative: event.availability == dcp.EventAvailability.tentative,
+    notes: event.description,
+    recurring: event.isRecurring,
+    reminders: event.reminders ?? const [],
   );
 
   @override
