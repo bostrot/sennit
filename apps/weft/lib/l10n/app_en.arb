@@ -695,6 +695,26 @@
   "@todoHaListField": {
     "description": "Label of the drop-down choosing which Home Assistant to-do list entries go to."
   },
+  "todoExcludedTitle": "Chats left out",
+  "@todoExcludedTitle": {
+    "description": "Section header in the to-do settings above the chats the AI assistant never reads for to-dos."
+  },
+  "todoExcludedSubtitle": "The assistant never reads these chats for to-dos. Their open entries stay on the list.",
+  "@todoExcludedSubtitle": {
+    "description": "Explains the list of chats left out of the AI to-do list."
+  },
+  "todoIncludeAgain": "Read for to-dos again",
+  "@todoIncludeAgain": {
+    "description": "Tooltip and screen-reader label of the button that takes a chat off the to-do excluded list."
+  },
+  "contactTodoTitle": "Include in to-do list",
+  "@contactTodoTitle": {
+    "description": "Switch in a chat's profile: whether the AI to-do assistant reads this chat."
+  },
+  "contactTodoSubtitle": "Let the assistant add and tick off to-dos from this chat",
+  "@contactTodoSubtitle": {
+    "description": "Subtitle of the to-do switch in a chat's profile."
+  },
   "todoHaNoLists": "Home Assistant has no to-do lists yet. Add one, for example with the Local To-do integration.",
   "@todoHaNoLists": {
     "description": "Shown when Home Assistant has no to-do lists to choose from. 'Local To-do' is the name of a Home Assistant integration and stays in English."

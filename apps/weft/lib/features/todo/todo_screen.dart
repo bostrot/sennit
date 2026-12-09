@@ -10,6 +10,7 @@ import '../../services/integrations/home_assistant.dart';
 import '../../services/todo/todo_assistant.dart' show TodoProblem;
 import '../../services/todo/todo_item.dart';
 import '../settings/integrations_screen.dart' show homeAssistantProvider;
+import '../settings/excluded_chats_list.dart';
 import '../settings/settings_section.dart';
 
 /// The to-do list: what is open on top, what is done folded away below.
@@ -440,6 +441,22 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                   ? (v) => writeTodoPreference(ref, TodoSettings.aiEnabled, v)
                   : null,
             ),
+            // Only while the assistant reads chats: leaving a chat out of a
+            // feature that is off would be a list that does nothing.
+            if (prefs.aiEnabled && hasEndpoint) ...[
+              const SizedBox(height: WeftSpace.md),
+              SettingsSectionHeader(
+                title: l10n.todoExcludedTitle,
+                subtitle: l10n.todoExcludedSubtitle,
+              ),
+              ExcludedChatsList(
+                excluded: prefs.excludedChats,
+                onChanged: (chatId, {required excluded}) =>
+                    writeTodoChatExcluded(ref, chatId, excluded: excluded),
+                icon: Icons.playlist_remove_rounded,
+                includeAgainTooltip: l10n.todoIncludeAgain,
+              ),
+            ],
             const Divider(height: WeftSpace.xl),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,

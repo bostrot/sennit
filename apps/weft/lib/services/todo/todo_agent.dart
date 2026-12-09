@@ -39,6 +39,7 @@ class TodoAgent {
     required bool Function(String chatId) isServiceChat,
     required bool Function(Chat chat) isBroadcast,
     required bool Function() enabled,
+    bool Function(String chatId)? isExcluded,
     required AutoReplyEndpoint? Function() endpoint,
     required List<TodoItem> Function(String chatId) openItemsFor,
     required void Function(Chat chat, TodoChanges changes) apply,
@@ -53,6 +54,7 @@ class TodoAgent {
        _isServiceChat = isServiceChat,
        _isBroadcast = isBroadcast,
        _enabled = enabled,
+       _isExcluded = isExcluded ?? _never,
        _endpoint = endpoint,
        _openItemsFor = openItemsFor,
        _apply = apply,
@@ -68,6 +70,11 @@ class TodoAgent {
   final bool Function(String chatId) _isServiceChat;
   final bool Function(Chat chat) _isBroadcast;
   final bool Function() _enabled;
+
+  /// Whether the user left a chat out of the list. Read per message and
+  /// again around the review, so a chat excluded while the model is thinking
+  /// gets nothing applied.
+  final bool Function(String chatId) _isExcluded;
   final AutoReplyEndpoint? Function() _endpoint;
   final List<TodoItem> Function(String chatId) _openItemsFor;
   final void Function(Chat chat, TodoChanges changes) _apply;
@@ -125,6 +132,14 @@ class TodoAgent {
     if (chat == null) return;
     if (_isServiceChat(chat.id) || _isBroadcast(chat)) return;
     if (chat.isPendingRequest) return;
+    if (_isExcluded(chat.id)) {
+      // Before transcribing, so an excluded chat's voice is not heard, and
+      // nothing of it is kept: switched back on, the assistant starts from
+      // what arrives then, not from what came while it was told to look away.
+      _context.forget(chat.id);
+      _timers.remove(chat.id)?.cancel();
+      return;
+    }
     if (message.redacted) return;
     if (message.canTranscribe) {
       final heard = await _heard(message);
@@ -179,6 +194,7 @@ class TodoAgent {
       final chat = _chatForRoom(recent.last.roomId);
       final endpoint = _endpoint();
       if (chat == null || endpoint == null || !_enabled()) return;
+      if (_isExcluded(chat.id)) return;
 
       final open = _openItemsFor(chatId);
       final changes = await _proposer(
@@ -199,7 +215,7 @@ class TodoAgent {
       _onReviewed?.call(null);
       if (changes == null || changes.isEmpty) return;
       // Switched off while the model was thinking: drop the answer.
-      if (!_enabled()) return;
+      if (!_enabled() || _isExcluded(chat.id)) return;
       _apply(chat, changes);
     } on TodoReviewFailed catch (failure) {
       debugPrint('weft: to-do review failed: $failure');
@@ -212,3 +228,5 @@ class TodoAgent {
     }
   }
 }
+
+bool _never(String _) => false;
