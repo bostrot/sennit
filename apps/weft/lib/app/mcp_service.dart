@@ -94,6 +94,7 @@ class AppMcpDataSource implements WeftMcpDataSource {
           timestamp: r.timestamp,
           body: r.body,
           kind: r.kind.name,
+          senderId: r.senderId,
         ),
     ];
   }
@@ -112,6 +113,7 @@ class AppMcpDataSource implements WeftMcpDataSource {
                 network: handle.network.id,
                 displayName: handle.displayName,
                 chatId: handle.roomId,
+                matrixUserId: handle.matrixUserId,
               ),
           ],
         ),
@@ -161,6 +163,7 @@ class AppMcpDataSource implements WeftMcpDataSource {
     body: plainTextOf(m),
     isOwn: m.isOwn,
     kind: m.kind.name,
+    senderId: m.senderId,
   );
 }
 

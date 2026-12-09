@@ -20,6 +20,7 @@ import 'story_reply_transport.dart';
 import 'room_joiner.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
+import 'mention_content.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
 import 'person_blocker.dart';
@@ -638,11 +639,70 @@ class MatrixChatRepository
     }
     final room = _roomFor(source);
     for (final piece in _piecesFor(source.network, body)) {
-      await _trackSend(
-        room.id,
-        (txid) => room.sendTextEvent(piece, txid: txid),
+      await _trackSend(room.id, (txid) => _sendText(room, piece, txid: txid));
+    }
+  }
+
+  /// [Room.sendTextEvent], except that a link to a Matrix user becomes a
+  /// mention of them: a pill named as the room knows them, and an entry in
+  /// `m.mentions`, which is what a bridge turns into the network's own
+  /// mention. This is how a message written by an AI tool over MCP — which
+  /// can only write text — mentions someone.
+  Future<String?> _sendText(
+    sdk.Room room,
+    String body, {
+    String? txid,
+    sdk.Event? inReplyTo,
+    String? editEventId,
+    String? threadRootEventId,
+    String? threadLastEventId,
+  }) async {
+    final ids = linkedUserIds(body);
+    if (ids.isEmpty) {
+      return room.sendTextEvent(
+        body,
+        txid: txid,
+        inReplyTo: inReplyTo,
+        editEventId: editEventId,
+        threadRootEventId: threadRootEventId,
+        threadLastEventId: threadLastEventId,
       );
     }
+    // Members are lazy-loaded; ask for the ones named so the pill carries
+    // their name in this room rather than whatever the link was labelled.
+    final names = <String, String>{};
+    for (final id in ids) {
+      final user = await room.requestUser(id, ignoreErrors: true);
+      final name = user?.displayName?.trim();
+      if (name != null && name.isNotEmpty) names[id] = name;
+    }
+    final content = mentionTextContent(
+      body,
+      displayNameFor: (id) => names[id],
+      getMention: room.getMention,
+      ownUserId: _client.userID,
+      replyTo: inReplyTo?.senderId,
+      convertLinebreaks: _client.convertLinebreaksInFormatting,
+      enableLatex: _client.enableLatexMarkdown,
+    );
+    if (content == null) {
+      return room.sendTextEvent(
+        body,
+        txid: txid,
+        inReplyTo: inReplyTo,
+        editEventId: editEventId,
+        threadRootEventId: threadRootEventId,
+        threadLastEventId: threadLastEventId,
+      );
+    }
+    return room.sendEvent(
+      content,
+      txid: txid,
+      inReplyTo: inReplyTo,
+      editEventId: editEventId,
+      threadRootEventId: threadRootEventId,
+      threadLastEventId: threadLastEventId,
+    );
   }
 
   /// [body] as the messages [network] can carry: itself, unless the network
@@ -1389,7 +1449,8 @@ class MatrixChatRepository
     final pieces = _piecesFor(_networkOf(target.room), body);
     await _trackSend(
       target.room.id,
-      (txid) => target.room.sendTextEvent(
+      (txid) => _sendText(
+        target.room,
         pieces.first,
         inReplyTo: target.event,
         txid: txid,
@@ -1398,7 +1459,7 @@ class MatrixChatRepository
     for (final piece in pieces.skip(1)) {
       await _trackSend(
         target.room.id,
-        (txid) => target.room.sendTextEvent(piece, txid: txid),
+        (txid) => _sendText(target.room, piece, txid: txid),
       );
     }
   }
@@ -1489,7 +1550,8 @@ class MatrixChatRepository
       latest =
           await _trackSend(
             root.room.id,
-            (txid) => root.room.sendTextEvent(
+            (txid) => _sendText(
+              root.room,
               piece,
               threadRootEventId: threadRootId,
               threadLastEventId: threadLast,
@@ -2035,7 +2097,7 @@ class MatrixChatRepository
     if (target == null) {
       throw StateError('Cannot edit $eventId: it is not in $chatId');
     }
-    await target.room.sendTextEvent(newBody, editEventId: eventId);
+    await _sendText(target.room, newBody, editEventId: eventId);
   }
 
   @override

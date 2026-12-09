@@ -81,6 +81,7 @@ class McpMessage {
     this.chatTitle,
     this.isOwn = false,
     this.kind = 'text',
+    this.senderId,
   });
 
   final String eventId;
@@ -93,12 +94,16 @@ class McpMessage {
   final bool isOwn;
   final String kind;
 
+  /// The sender's Matrix user id, when the message came from one.
+  final String? senderId;
+
   Map<String, Object?> toJson() => {
     'event_id': eventId,
     'chat_id': chatId,
     if (chatTitle != null) 'chat': chatTitle,
     'network': network,
     'sender': sender,
+    'sender_mention': ?mentionLink(senderId),
     'timestamp': timestamp.toIso8601String(),
     'body': body,
     'is_own': isOwn,
@@ -135,6 +140,7 @@ class McpHandle {
     required this.network,
     this.displayName,
     this.chatId,
+    this.matrixUserId,
   });
 
   final String id;
@@ -142,11 +148,16 @@ class McpHandle {
   final String? displayName;
   final String? chatId;
 
+  /// The Matrix user behind the handle — the bridge's puppet for a bridged
+  /// network.
+  final String? matrixUserId;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'network': network,
     if (displayName != null) 'display_name': displayName,
     if (chatId != null) 'chat_id': chatId,
+    'mention': ?mentionLink(matrixUserId),
   };
 }
 
@@ -170,4 +181,14 @@ class McpBridgeStatus {
     if (accountName != null) 'account': accountName,
     if (error != null) 'error': error,
   };
+}
+
+/// The matrix.to link `send_message` turns into a mention of [userId], or
+/// null when [userId] is not a Matrix user id (an SMS number, say).
+String? mentionLink(String? userId) {
+  if (userId == null || !userId.startsWith('@')) return null;
+  final colon = userId.indexOf(':');
+  if (colon < 2 || colon == userId.length - 1) return null;
+  if (userId.contains(RegExp(r'\s'))) return null;
+  return 'https://matrix.to/#/$userId';
 }
