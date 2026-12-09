@@ -113,9 +113,11 @@ class DeviceSyncRunner {
   }
 
   /// A round now. [replace] overwrites a shared document this device cannot
-  /// open — only ever on the user's say-so.
-  Future<SyncOutcome> now({bool replace = false}) async {
-    final outcome = await _sync.run(replace: replace);
+  /// open — only ever on the user's say-so. [repair] rewrites one whose parts
+  /// do not fit together right away instead of after a grace period: what
+  /// "Sync now" asks for, so the button always gets sync further.
+  Future<SyncOutcome> now({bool replace = false, bool repair = false}) async {
+    final outcome = await _sync.run(replace: replace, repair: repair);
     if (!_disposed) report(outcome);
     return outcome;
   }

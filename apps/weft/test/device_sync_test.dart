@@ -20,6 +20,9 @@ class _Channel implements SyncChannel {
   Map<String, Object?>? read(String type) => data[type];
 
   @override
+  Future<Map<String, Object?>?> fetch(String type) async => data[type];
+
+  @override
   Future<void> write(String type, Map<String, Object?> content) async =>
       data[type] = jsonDecode(jsonEncode(content)) as Map<String, Object?>;
 }
