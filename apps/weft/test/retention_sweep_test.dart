@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
@@ -249,6 +251,154 @@ void main() {
     expect(stores.search.indexedCount, 0);
   });
 
+  group('a chat opened after its messages came due', () {
+    // Item 296: a 24-hour chat, messages sent at 19:00 the day before, read at
+    // 21:00 — 26 hours later — and still on screen. They had arrived while the
+    // chat was closed, so Sennit's index had never filed them, and the sweep
+    // before drawing read only the index.
+    WeftMessage arrived(
+      String eventId, {
+      required DateTime at,
+      String sender = peer,
+      bool redacted = false,
+    }) => WeftMessage(
+      eventId: eventId,
+      roomId: roomId,
+      network: ChatNetwork.whatsapp,
+      senderId: sender,
+      senderName: 'Peer',
+      timestamp: at,
+      kind: MessageKind.text,
+      isOwn: sender == own,
+      body: 'said something in $eventId',
+      redacted: redacted,
+    );
+
+    Future<SweepResult> open(List<WeftMessage> loaded, {DateTime? at}) =>
+        withClock(
+          Clock.fixed(at ?? now),
+          () => sweeper().sweepChat(chatId, loaded: loaded),
+        );
+
+    setUp(() => policy(const RetentionPolicy(after: Duration(hours: 24))));
+
+    test('deletes what it holds that the index never saw', () async {
+      final result = await open([
+        arrived(r'$old', at: now.subtract(const Duration(hours: 26))),
+        arrived(
+          r'$mine',
+          at: now.subtract(const Duration(hours: 26)),
+          sender: own,
+        ),
+        arrived(r'$new', at: now.subtract(const Duration(hours: 2))),
+      ]);
+
+      expect(result, (redacted: 1, forgotten: 2, deferred: 0));
+      expect(repository.redacted, [r'$mine']);
+      expect(repository.forgotten, unorderedEquals([r'$old', r'$mine']));
+      expect(
+        stores.retention.isPurged(roomId: roomId, eventId: r'$old'),
+        isTrue,
+      );
+      expect(
+        stores.retention.isPurged(roomId: roomId, eventId: r'$new'),
+        isFalse,
+      );
+    });
+
+    test('counts in instants, whatever time zone sent or reads it', () async {
+      // Sent 19:00 on the 8th at UTC-5, read 21:00 on the 9th at UTC-5: 26
+      // hours. The same instants written in another offset, or as local
+      // DateTimes, must give the same answer.
+      final sent = DateTime.utc(2026, 12, 9, 0); // 19:00 the 8th at UTC-5
+      final read = DateTime.utc(2026, 12, 10, 2); // 21:00 the 9th at UTC-5
+      final result = await open([
+        arrived(r'$evening', at: sent.toLocal()),
+        arrived(
+          r'$an_hour_in',
+          at: read.subtract(const Duration(hours: 23)).toLocal(),
+        ),
+      ], at: read.toLocal());
+
+      expect(result.forgotten, 1);
+      expect(repository.forgotten, [r'$evening']);
+    });
+
+    test('forgets an indexed message once, not twice', () async {
+      index(r'$both', ago: const Duration(hours: 30));
+
+      final result = await open([
+        arrived(r'$both', at: now.subtract(const Duration(hours: 30))),
+      ]);
+
+      expect(result.forgotten, 1);
+      expect(repository.forgotten, [r'$both']);
+    });
+
+    test('only forgets a message that was already redacted', () async {
+      final result = await open([
+        arrived(
+          r'$gone',
+          at: now.subtract(const Duration(hours: 30)),
+          sender: own,
+          redacted: true,
+        ),
+      ]);
+
+      expect(repository.redacted, isEmpty);
+      expect(result.forgotten, 1);
+    });
+
+    test('leaves an unread message alone under the read anchor', () async {
+      policy(
+        const RetentionPolicy(
+          after: Duration(hours: 1),
+          anchor: RetentionAnchor.read,
+        ),
+      );
+
+      final result = await open([
+        arrived(r'$unread', at: now.subtract(const Duration(days: 3))),
+      ]);
+
+      expect(result.forgotten, 0);
+    });
+
+    test('a chat with no policy loses nothing it holds', () async {
+      policy(RetentionPolicy.off);
+
+      final result = await open([
+        arrived(r'$ancient', at: now.subtract(const Duration(days: 900))),
+      ]);
+
+      expect(result.forgotten, 0);
+      expect(repository.calls, isEmpty);
+    });
+
+    test('waits for a pass already running instead of skipping', () async {
+      // At launch from a notification the whole-app pass is still running
+      // when the chat opens. Skipping used to draw the due messages.
+      index(r'$indexed', ago: const Duration(days: 2), sender: own);
+      final gate = Completer<void>();
+      repository.redactGate = gate.future;
+      final s = sweeper();
+
+      await withClock(Clock.fixed(now), () async {
+        final all = s.sweepAll();
+        final opened = s.sweepChat(
+          chatId,
+          loaded: [
+            arrived(r'$unindexed', at: now.subtract(const Duration(days: 2))),
+          ],
+        );
+        gate.complete();
+        await all;
+        expect((await opened).forgotten, 1);
+      });
+      expect(repository.forgotten, [r'$indexed', r'$unindexed']);
+    });
+  });
+
   test('sweeping one chat leaves the others alone', () async {
     policy(const RetentionPolicy(after: Duration(hours: 1)));
     stores.search.indexMessage(
@@ -294,9 +444,13 @@ class _StubRepository extends DemoChatRepository {
   /// holds it"; anything else for a failure that might not recur.
   Object? redactFailure;
 
+  /// Held open by a test that needs a pass to be mid-redaction.
+  Future<void>? redactGate;
+
   @override
   Future<void> redact(String chatId, String eventId) async {
     calls.add('redact');
+    if (redactGate case final gate?) await gate;
     final failure = redactFailure;
     if (failure != null) throw failure;
     redacted.add(eventId);

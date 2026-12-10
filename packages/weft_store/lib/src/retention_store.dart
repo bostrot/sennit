@@ -207,6 +207,37 @@ class RetentionStore {
 
   // --------------------------------------------------------------- candidates
 
+  /// The newest send time [policy] has made due in [chatId] at [now]: every
+  /// message sent at or before it is due, every later one is not. Null when
+  /// nothing is due.
+  ///
+  /// Instants throughout, never wall-clock dates: a message sent at 19:00 in
+  /// one time zone and read in another is due at the same moment for both.
+  ///
+  /// The one rule [candidates] applies to the index, exposed so a message the
+  /// index has not seen yet — one that arrived while its chat was closed — is
+  /// judged by exactly the same rule.
+  DateTime? dueCutoff({
+    required String chatId,
+    required RetentionPolicy policy,
+    required DateTime now,
+  }) {
+    if (!policy.isActive) return null;
+
+    // Nothing sent after this can have finished its window, whichever anchor
+    // is in force: the read anchor's stamp is never earlier than the message.
+    var cutoff = now.subtract(policy.after);
+
+    if (policy.anchor == RetentionAnchor.read) {
+      final ripened = readCutoff(chatId: chatId, notAfter: cutoff);
+      // Never read far enough back: nothing is due, and an unbounded query
+      // here would be the whole chat.
+      if (ripened == null) return null;
+      if (ripened.isBefore(cutoff)) cutoff = ripened;
+    }
+    return cutoff.toUtc();
+  }
+
   /// Messages of [chatId] that [policy] has made due by [now].
   ///
   /// Reads Sennit's own message record rather than a Matrix timeline, which is
@@ -225,19 +256,8 @@ class RetentionStore {
     required DateTime now,
     int limit = 200,
   }) {
-    if (!policy.isActive) return const [];
-
-    // Nothing sent after this can have finished its window, whichever anchor
-    // is in force: the read anchor's stamp is never earlier than the message.
-    var cutoff = now.subtract(policy.after);
-
-    if (policy.anchor == RetentionAnchor.read) {
-      final ripened = readCutoff(chatId: chatId, notAfter: cutoff);
-      // Never read far enough back: nothing is due, and an unbounded query
-      // here would be the whole chat.
-      if (ripened == null) return const [];
-      if (ripened.isBefore(cutoff)) cutoff = ripened;
-    }
+    final cutoff = dueCutoff(chatId: chatId, policy: policy, now: now);
+    if (cutoff == null) return const [];
 
     return _raw
         .select(

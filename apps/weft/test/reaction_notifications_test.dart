@@ -64,13 +64,13 @@ void main() {
   late FakeNotificationSession session;
   late MatrixNotificationPipeline pipeline;
   late WeftNotificationService service;
-  late StreamController<String> redactions;
+  late StreamController<MatrixRedaction> redactions;
   late NotificationPolicy policy;
 
   setUp(() async {
     sink = RecordingNotificationSink();
     session = FakeNotificationSession();
-    redactions = StreamController<String>();
+    redactions = StreamController<MatrixRedaction>();
     policy = NotificationPolicy();
     pipeline = MatrixNotificationPipeline(
       session: session,
@@ -142,7 +142,7 @@ void main() {
 
   test('a withdrawn reaction takes its row down', () async {
     await deliver(reaction());
-    redactions.add(r'$r1');
+    redactions.add(MatrixRedaction(eventId: r'$r1'));
     await pumpEventQueue();
     expect(sink.cancelled.map((c) => c.id), contains(reactionId));
   });
@@ -156,7 +156,7 @@ void main() {
         senderName: 'Anna',
       ),
     );
-    redactions.add(r'$r2');
+    redactions.add(MatrixRedaction(eventId: r'$r2'));
     await pumpEventQueue();
     expect(sink.cancelled, isEmpty);
     expect(sink.shown.last.body, 'Grace reacted ❤️ to “See you at eight”');
@@ -165,7 +165,7 @@ void main() {
 
   test('a redaction of anything else leaves the row', () async {
     await deliver(reaction());
-    redactions.add(r'$some_message');
+    redactions.add(MatrixRedaction(eventId: r'$some_message'));
     await pumpEventQueue();
     expect(sink.cancelled, isEmpty);
   });

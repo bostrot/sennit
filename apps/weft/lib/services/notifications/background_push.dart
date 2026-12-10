@@ -373,6 +373,10 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       avatarLoader: await _avatarLoader(session),
       senderAvatarUrl: (roomId, senderId) =>
           repository.avatarUrlFor(senderId, roomId: roomId),
+      // A message deleted while this engine runs — the daemon, or the sync
+      // a push boots — leaves the notification it posted, or one an engine
+      // before it did.
+      redactions: matrixRedactions(session.client),
     );
     // The same chips the UI engine adds, posted the same way — now, then
     // updated — under the same settings and budgets. On a phone without
