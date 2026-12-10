@@ -20,4 +20,19 @@ void main() {
     expect(SyncPolicy.syncsSetting('inbox.last_label'), isFalse);
     expect(SyncPolicy.syncsSetting('inbox.hidden_from_all'), isTrue);
   });
+
+  test('the to-do list travels one row per entry, the old blob does not', () {
+    expect(SyncPolicy.syncsSetting('todo.item.abc'), isTrue);
+    expect(SyncPolicy.syncsSetting('todo.ai_enabled'), isTrue);
+    expect(SyncPolicy.syncsSetting('todo.ha_entity'), isTrue);
+    expect(SyncPolicy.syncsSetting('todo.items'), isFalse);
+    expect(SyncPolicy.syncsSetting('ai.todo_excluded.!room:x'), isTrue);
+  });
+
+  test('labels, reactions and accepted requests travel', () {
+    expect(SyncPolicy.syncsSetting('labels.by_chat'), isTrue);
+    expect(SyncPolicy.syncsSetting('reactions.recent'), isTrue);
+    expect(SyncPolicy.syncsSetting('reactions.skin_tone'), isTrue);
+    expect(SyncPolicy.syncsSetting('requests.accepted'), isTrue);
+  });
 }
