@@ -1024,6 +1024,11 @@ void main() {
         expect(field().maxLines, greaterThan(1));
 
         stores.settings.setBool(WeftSettings.sendWithReturn, value: true);
+        // A fresh app, not a second container swapped under the first one's
+        // scope: that leaves the first container's auto-dispose on a timer
+        // that nothing ever runs.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
         await pumpChat(tester);
         await focusComposer(tester);
         expect(field().textInputAction, TextInputAction.send);
