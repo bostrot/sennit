@@ -198,6 +198,23 @@ class SennitAiGateway {
   /// gateway does not say: offline, an error, or a gateway from before
   /// grants.
   Future<bool?> proGranted(SennitAiProof proof) async {
+    final pro = (await _grants(proof))?['pro'];
+    final granted = pro is Map<String, Object?> ? pro['pro'] : null;
+    return granted is bool ? granted : null;
+  }
+
+  /// The invite-only bridges (network ids, e.g. `kleinanzeigen`) the
+  /// account [proof] names may use: granted by the licence admin, by Matrix
+  /// id. Null when the gateway does not say: offline, an error, or a
+  /// gateway from before invite-only bridges.
+  Future<Set<String>?> networksGranted(SennitAiProof proof) async {
+    final networks = (await _grants(proof))?['networks'];
+    if (networks is! List<Object?>) return null;
+    return {for (final id in networks) ?(id is String ? id : null)};
+  }
+
+  /// What `/account/grants` answers for the account, or null.
+  Future<Map<String, Object?>?> _grants(SennitAiProof proof) async {
     try {
       final response = await _http
           .post(
@@ -211,9 +228,7 @@ class SennitAiGateway {
           .timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) return null;
       final body = jsonDecode(response.body);
-      final pro = body is Map<String, Object?> ? body['pro'] : null;
-      final granted = pro is Map<String, Object?> ? pro['pro'] : null;
-      return granted is bool ? granted : null;
+      return body is Map<String, Object?> ? body : null;
     } on Object {
       return null;
     }

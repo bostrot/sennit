@@ -115,7 +115,6 @@ Set `BRIDGES` in `.env` to a comma-separated list, or `all`:
 | `bluesky` | Bluesky | app password | |
 | `line` | LINE | QR code or e-mail | amd64 only. |
 | `mattermost` | Mattermost | your Mattermost server's sign-in, password or token | amd64 only. |
-| `kleinanzeigen` | Kleinanzeigen | website sign-in or password | |
 
 In Sennit, open **Messengers**: every bridge listed in the well-known file
 shows up with a **Connect** button. iMessage and Google Chat are not part of
