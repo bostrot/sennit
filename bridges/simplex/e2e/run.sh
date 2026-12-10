@@ -44,14 +44,21 @@ mkdir -p "$GEN/appservices" "$GEN/bridge"
 compose up -d smp xftp
 fingerprint() {
   local service=$1 file=$2
-  for _ in $(seq 60); do
-    if fp=$(compose exec -T "$service" cat "$file" 2>/dev/null) && [[ -n "$fp" ]]; then
+  local fp out
+  # Key generation can take a while on a slow runner.
+  for _ in $(seq 180); do
+    if out=$(compose exec -T "$service" cat "$file" 2>&1) && [[ -n "$out" ]]; then
+      fp=$out
       printf '%s' "$fp"
       return
     fi
     sleep 1
   done
-  echo "run.sh: $service did not create its keys" >&2
+  {
+    echo "run.sh: $service did not create its keys; last answer: $out"
+    compose ps -a "$service"
+    compose logs --no-color --tail 40 "$service"
+  } >&2
   return 1
 }
 SMP="smp://$(fingerprint smp /etc/opt/simplex/fingerprint)@smp.test:5223"
