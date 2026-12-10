@@ -41,7 +41,7 @@ and what was noticed but not done.
 
 - 2026-12-09 · User experience · An open chat's menu (phone bar and Mac toolbar) offers Mute… or Unmute, so a busy chat can be silenced without going back to the inbox · https://github.com/bostrot/sennit/pull/217
 
-- 2026-12-10 · Design / polish · A muted chat shows the inbox row's bell-off glyph after its name in the open chat's bar (phone and Mac), for a mute on the server or a timed one, and loses it when the mute ends · PR_LINK
+- 2026-12-10 · Design / polish · A muted chat shows the inbox row's bell-off glyph after its name in the open chat's bar (phone and Mac), for a mute on the server or a timed one, and loses it when the mute ends · https://github.com/bostrot/sennit/pull/228
 
 ## Lessons from reviews
 
