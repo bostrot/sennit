@@ -91,8 +91,10 @@ Two build-time values, both set by `release.yml`:
   of the same name; while it is unset, release-page builds are the community
   edition.
 - `BRAID_LICENSE_API` — the base of the webhooks. Defaults to
-  `https://n8n.aachen.dev/webhook/braid` in
-  `apps/weft/lib/services/billing/license_client.dart`.
+  `https://account.bostrot.com/webhook/braid` in
+  `apps/weft/lib/services/billing/license_client.dart`. The licence server
+  answers the same paths on `https://n8n.aachen.dev/webhook/braid`, which
+  builds before this change call.
 
 ## Day to day
 
