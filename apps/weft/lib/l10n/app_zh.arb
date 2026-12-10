@@ -2596,5 +2596,8 @@
   "chatMembersRemoved": "{actor} 移除了 {count, plural, other{{count} 人}}",
   "chatMembersJoined": "{count, plural, other{{count} 人加入了群组}}",
   "chatMembersLeft": "{count, plural, other{{count} 人退出了群组}}",
-  "chatMembersChanged": "{count, plural, other{群组有 {count} 项变动}}"
+  "chatMembersChanged": "{count, plural, other{群组有 {count} 项变动}}",
+  "unreadThreadsTitle": "未读话题",
+  "unreadThreadsWaiting": "{count, plural, other{{count} 个话题有新回复}}",
+  "unreadThreadsEmpty": "所有话题都已读完。"
 }

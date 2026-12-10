@@ -986,6 +986,37 @@ void main() {
       expect(grouped.threads[r'$root']!.unreadCount, 1);
     });
 
+    test('a thread read on its own leaves the others unread', () {
+      // A threaded receipt covers one topic. Reading "Bugs" must not clear the
+      // forty other topics in the group.
+      final grouped = groupThreads(
+        messages: [
+          _message(eventId: r'$rb1', at: 500, threadRootId: r'$rootB'),
+          _message(eventId: r'$ra1', at: 400, threadRootId: r'$rootA'),
+          _message(eventId: r'$rootB', at: 200),
+          _message(eventId: r'$rootA', at: 100),
+        ],
+        readUpTo: _at(300),
+        readUpToFor: (root) => root.eventId == r'$rootA' ? _at(450) : null,
+      );
+
+      expect(grouped.threads[r'$rootA']!.unreadCount, 0);
+      expect(grouped.threads[r'$rootB']!.unreadCount, 1);
+    });
+
+    test("an older thread read point does not undo the room's", () {
+      final grouped = groupThreads(
+        messages: [
+          _message(eventId: r'$ra1', at: 400, threadRootId: r'$rootA'),
+          _message(eventId: r'$rootA', at: 100),
+        ],
+        readUpTo: _at(500),
+        readUpToFor: (_) => _at(200),
+      );
+
+      expect(grouped.threads[r'$rootA']!.unreadCount, 0);
+    });
+
     test('unreadThreads is newest-activity first', () {
       final grouped = groupThreads(
         messages: [
@@ -1173,6 +1204,41 @@ void main() {
         ).map((m) => m.eventId),
         [r'$reply1'],
       );
+    });
+  });
+
+  group('summariseThread', () {
+    test('counts what the timeline would, without a timeline', () {
+      final root = _message(eventId: r'$root', body: 'the topic', at: 100);
+      final replies = [
+        _message(eventId: r'$r1', at: 200, threadRootId: r'$root'),
+        _message(eventId: r'$r2', at: 300, isOwn: true, threadRootId: r'$root'),
+        _message(eventId: r'$r3', at: 400, threadRootId: r'$root'),
+      ];
+
+      final summary = summariseThread(
+        root: root,
+        replies: replies,
+        readUpTo: _at(150),
+      );
+      final grouped = groupThreads(
+        messages: [...replies.reversed, root],
+        readUpTo: _at(150),
+      );
+
+      expect(summary, grouped.threads[r'$root']);
+      expect(summary.replyCount, 3);
+      expect(summary.unreadCount, 2, reason: 'the own reply is not unread');
+      expect(summary.latestReply?.eventId, r'$r3');
+      expect(summary.title, 'the topic');
+    });
+
+    test('nothing is unread without a read point', () {
+      final summary = summariseThread(
+        root: _message(eventId: r'$root', at: 100),
+        replies: [_message(eventId: r'$r1', at: 200, threadRootId: r'$root')],
+      );
+      expect(summary.hasUnread, isFalse);
     });
   });
 }
