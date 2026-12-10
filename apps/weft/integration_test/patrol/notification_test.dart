@@ -301,4 +301,56 @@ void main() {
     config: kWeftPatrolConfig,
     timeout: kScenarioTimeout,
   );
+
+  patrolTest(
+    'a message deleted after it notified leaves the shade',
+    ($) async {
+      if (!shadeIsReachable) {
+        markTestSkipped(
+          'There is no shade this platform lets a test drive; see skip '
+          'reason ① in docs/quality/e2e-matrix.md.',
+        );
+        return;
+      }
+
+      final scenario = await ChatScenario.start(
+        $,
+        title: 'Deleted message',
+        notifying: true,
+      );
+
+      await backgroundApp($);
+      final kept = await scenario.peerSays('stays in the shade');
+      final doomed = await scenario.peerSays('deleted after it notified');
+      await awaitNotification($, doomed.body);
+
+      // A redaction from the sender, which is also what a bridge sends when
+      // someone deletes a message on the network it bridges.
+      final room = await scenario.bob.awaitRoom(scenario.room.id);
+      await room.redactEvent(doomed.eventId);
+
+      // The conversation stays, redrawn from the line that is left.
+      await openShade($);
+      await pollUntilAsync(
+        () async => !await shadeShows($, doomed.body),
+        reason: 'the deleted "${doomed.body}" to leave the shade',
+        within: kNotificationDeadline,
+      );
+      expect(
+        await shadeShows($, kept.body),
+        isTrue,
+        reason: 'the message that was not deleted stays',
+      );
+
+      // And when it was the only one left, the notification goes.
+      await room.redactEvent(kept.eventId);
+      await pollUntilAsync(
+        () async => !await shadeShows($, kept.body),
+        reason: 'the notification to go with its last message',
+        within: kNotificationDeadline,
+      );
+    },
+    config: kWeftPatrolConfig,
+    timeout: kScenarioTimeout,
+  );
 }

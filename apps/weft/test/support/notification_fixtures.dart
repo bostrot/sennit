@@ -50,6 +50,24 @@ class RecordingNotificationSink implements NotificationSink {
   @override
   Future<NotificationActivation?> launchActivation() async => launch;
 
+  /// Event ids [cancelEvent] was asked to take down.
+  final List<String> cancelledEvents = [];
+
+  /// What [shownEvents] answers: the service extension's notifications.
+  List<ShownEvent> delivered = [];
+
+  @override
+  Future<void> cancelEvent(String eventId) async {
+    cancelledEvents.add(eventId);
+    delivered = [
+      for (final event in delivered)
+        if (event.eventId != eventId) event,
+    ];
+  }
+
+  @override
+  Future<List<ShownEvent>> shownEvents() async => delivered;
+
   @override
   Future<bool> requestPermission() async => true;
 

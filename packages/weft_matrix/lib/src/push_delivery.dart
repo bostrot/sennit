@@ -616,19 +616,88 @@ DateTime? latestReadAt(DateTime? a, DateTime? b) {
   return a.isAfter(b) ? a : b;
 }
 
-/// The ids of events redacted as they arrive on sync.
+/// One event taken away — deleted by its sender, by a moderator, or by a
+/// bridge relaying a delete from the network it bridges.
+@immutable
+class MatrixRedaction {
+  const MatrixRedaction({required this.eventId, this.roomId, this.sentAt});
+
+  /// The event that was redacted, not the redaction itself.
+  final String eventId;
+
+  final String? roomId;
+
+  /// When the redacted event was sent: what matches it to a line of a
+  /// conversation notification another process posted, whose lines carry a
+  /// time and no event id. Null when the event could not be found.
+  final DateTime? sentAt;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MatrixRedaction &&
+      other.eventId == eventId &&
+      other.roomId == roomId &&
+      other.sentAt == sentAt;
+
+  @override
+  int get hashCode => Object.hash(eventId, roomId, sentAt);
+
+  @override
+  String toString() => 'MatrixRedaction($eventId in $roomId)';
+}
+
+/// The events redacted as the redactions arrive on sync.
 ///
-/// What a reaction taken back looks like: an `m.room.redaction` naming it.
-/// The notification layer matches these against the reactions it is showing
-/// and takes a row down — or redraws it without that person — when the
-/// reaction is withdrawn before anyone looked.
-Stream<String> redactedEventIds(sdk.Client client) => client
+/// What a withdrawn reaction and a deleted message both look like: an
+/// `m.room.redaction` naming the event. The notification layer takes the
+/// reaction or the message out of what the shade shows. Bridged networks'
+/// deletes arrive the same way, as the bridge's own redaction.
+Stream<MatrixRedaction> matrixRedactions(sdk.Client client) => client
     .onTimelineEvent
     .stream
     .where((event) => event.type == sdk.EventTypes.Redaction)
-    .map((event) => event.redacts ?? event.content['redacts'])
-    .where((id) => id is String && id.isNotEmpty)
-    .cast<String>();
+    .asyncMap((event) async {
+      final redacts = event.redacts ?? event.content['redacts'];
+      if (redacts is! String || redacts.isEmpty) return null;
+      DateTime? sentAt;
+      try {
+        // The local copy first, the homeserver after: a redacted event keeps
+        // its timestamp either way.
+        sentAt = (await event.room.getEventById(redacts))?.originServerTs;
+      } on Object catch (error) {
+        debugPrint('weft: could not look up a redacted event: $error');
+      }
+      return MatrixRedaction(
+        eventId: redacts,
+        roomId: event.room.id,
+        sentAt: sentAt,
+      );
+    })
+    .where((redaction) => redaction != null)
+    .cast<MatrixRedaction>();
+
+/// Whether [eventId] in [roomId] has been redacted, asked of the homeserver.
+///
+/// For notifications posted while the app was not running — by the iOS
+/// service extension, which never syncs — whose message may have been
+/// deleted before the app came back. The homeserver rather than the local
+/// store, because the store has not seen the redaction yet if the app has not
+/// synced since. False when it cannot tell: a notification is not taken down
+/// on a guess.
+Future<bool> matrixEventRedacted(
+  sdk.Client client,
+  String roomId,
+  String eventId,
+) async {
+  try {
+    final event = await client.getOneRoomEvent(roomId, eventId);
+    return event.unsigned?['redacted_because'] != null;
+  } on Object {
+    // Including a 404: an event the server will not return may be one the
+    // user can no longer see, which is not the same as deleted.
+    return false;
+  }
+}
 
 String? _asString(Object? value) {
   if (value is! String) return null;
