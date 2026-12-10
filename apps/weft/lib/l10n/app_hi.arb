@@ -2595,5 +2595,8 @@
   "chatMembersRemoved": "{actor} ने {count, plural, =1{1 व्यक्ति को} other{{count} लोगों को}} हटाया",
   "chatMembersJoined": "{count, plural, =1{1 व्यक्ति ने ग्रुप जॉइन किया} other{{count} लोगों ने ग्रुप जॉइन किया}}",
   "chatMembersLeft": "{count, plural, =1{1 व्यक्ति ने ग्रुप छोड़ा} other{{count} लोगों ने ग्रुप छोड़ा}}",
-  "chatMembersChanged": "{count, plural, =1{ग्रुप में 1 बदलाव} other{ग्रुप में {count} बदलाव}}"
+  "chatMembersChanged": "{count, plural, =1{ग्रुप में 1 बदलाव} other{ग्रुप में {count} बदलाव}}",
+  "unreadThreadsTitle": "अनपढ़े थ्रेड",
+  "unreadThreadsWaiting": "{count, plural, =1{1 थ्रेड में नए जवाब} other{{count} थ्रेड में नए जवाब}}",
+  "unreadThreadsEmpty": "आपने सभी थ्रेड पढ़ लिए हैं।"
 }

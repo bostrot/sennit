@@ -30,6 +30,8 @@ import 'profile_lookups.dart';
 import 'room_activity.dart';
 import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
+import 'thread_activity.dart';
+import 'thread_reader.dart';
 
 /// Reads the whole of a picked file.
 ///
@@ -71,6 +73,7 @@ class MatrixChatRepository
         AttachmentPreparer,
         StoryReplyTransport,
         SendQueueSource,
+        ThreadReader,
         RoomJoiner,
         PersonBlocker,
         LinkPreviewSender {
@@ -139,6 +142,7 @@ class MatrixChatRepository
       _session.client.onHistoryEvent.stream.listen(_onActivityEvent),
     ];
     unawaited(_seedActivity());
+    unawaited(_seedThreads());
 
     final sms = _sms;
     if (sms != null) {
@@ -274,6 +278,21 @@ class MatrixChatRepository
   /// by room id — the badge [markUnreadFrom] asked for. Read only while the
   /// room's unread flag stands, and dropped when the room is read.
   final Map<String, int> _unreadFrom = {};
+
+  /// Thread replies and room-level messages as sync delivers them, for the
+  /// inbox's unread threads and for deciding whether a room with threads in
+  /// it has been read. See [ThreadActivityLog].
+  final ThreadActivityLog _threads = ThreadActivityLog();
+
+  /// Where this session read each thread up to, by room and then root.
+  ///
+  /// The threaded receipt's twin of [_readUpTo]: the row leaves the inbox's
+  /// list the moment the thread is read, not a server round trip and a sync
+  /// later.
+  final Map<String, Map<String, DateTime>> _threadReadAt = {};
+
+  /// Thread roots already asked of the database or the server.
+  final Set<String> _threadRootLookups = {};
 
   /// Profiles fetched for DM partners whose member event was never loaded.
   final Map<String, sdk.Profile> _profiles = {};
@@ -1330,14 +1349,25 @@ class MatrixChatRepository
       // The bridge *bot* is skipped. It is a member of every bridged room and
       // its receipt is plumbing rather than a person having looked at
       // anything — counted, it would satisfy a two-person group on its own.
-      for (final entry in room.receiptState.global.otherUsers.entries) {
-        if (entry.key == bot) continue;
-        markers.add((
-          roomId: source.roomId,
-          userId: entry.key,
-          eventId: entry.value.eventId,
-          at: DateTime.fromMillisecondsSinceEpoch(entry.value.ts),
-        ));
+      //
+      // A reader whose client keeps threads apart receipts the room's own
+      // timeline as the "main" thread rather than unthreaded, and the SDK files
+      // that separately. It is the same fact about the same messages — the ones
+      // not in a thread, which are the ones a "Seen" line is drawn under in the
+      // room — so both count.
+      for (final receipts in [
+        room.receiptState.global.otherUsers,
+        ?room.receiptState.mainThread?.otherUsers,
+      ]) {
+        for (final entry in receipts.entries) {
+          if (entry.key == bot) continue;
+          markers.add((
+            roomId: source.roomId,
+            userId: entry.key,
+            eventId: entry.value.eventId,
+            at: DateTime.fromMillisecondsSinceEpoch(entry.value.ts),
+          ));
+        }
       }
     }
     return markers;
@@ -3207,7 +3237,20 @@ class MatrixChatRepository
   }
 
   @override
-  Future<void> markRead(String chatId) async {
+  Future<void> markRead(String chatId) => _markRead(chatId, mainOnly: false);
+
+  @override
+  Future<void> markMainTimelineRead(String chatId) =>
+      _markRead(chatId, mainOnly: true);
+
+  /// Marks [chatId] read: all of it, or with [mainOnly] the room's own
+  /// timeline and not the threads under it.
+  ///
+  /// The receipt for [mainOnly] goes on the newest room-level event rather
+  /// than on the newest event of all. An unthreaded receipt covers everything
+  /// before it, thread replies included, so one on a reply that came in a
+  /// second ago would mark every topic read that the user has not opened.
+  Future<void> _markRead(String chatId, {required bool mainOnly}) async {
     final chat = _chatById[chatId];
     if (chat == null) return;
 
@@ -3226,14 +3269,7 @@ class MatrixChatRepository
     // Someone who answers a request and keeps reading is, for the second or
     // so until the next one, still looking at a row that says "pending" — and
     // the receipt for a conversation they have just spoken in went unsent.
-    if (chat.isPendingRequest &&
-        chat.sources.every((source) {
-          final room = _client.getRoomById(source.roomId);
-          return room == null ||
-              _requestStateOf(room) == ChatRequestState.pending;
-        })) {
-      return;
-    }
+    if (_staysUnreadOnWire(chat)) return;
 
     // What a read-anchored retention policy counts from. Recorded per *chat*
     // and not per leg, because that is the granularity the user reads at: they
@@ -3256,13 +3292,16 @@ class MatrixChatRepository
         continue;
       }
       final room = _client.getRoomById(source.roomId);
-      final lastEvent = room?.lastEvent;
-      if (room == null || lastEvent == null) continue;
+      final newest = room?.lastEvent;
+      if (room == null || newest == null) continue;
+      final target = mainOnly
+          ? _mainReceiptTarget(room, newest)
+          : newest.eventId;
       // Recorded before the request: the badge clears the moment the user
       // opens the conversation, not a server round trip and a sync later —
       // and a merged chat summing three legs' stale server counts read as
       // "7 unread" for one new message until every receipt landed.
-      _readUpTo[room.id] = lastEvent.eventId;
+      if (target != null) _readUpTo[room.id] = target;
       _unreadFrom.remove(room.id);
       // Opening is the one thing that clears a deliberate unread flag.
       if (room.markedUnread) {
@@ -3276,15 +3315,12 @@ class MatrixChatRepository
       // devices still clear the unread badge, but the sender is not told.
       // Bridges relay the public receipt to the remote network as its native
       // read marker, so this switch is exactly WhatsApp's blue-ticks toggle.
+      if (target == null) continue;
       final tellSender =
           _settings?.getBool(WeftSettings.sendReadReceipts, fallback: true) ??
           true;
       try {
-        await room.setReadMarker(
-          lastEvent.eventId,
-          mRead: lastEvent.eventId,
-          public: tellSender,
-        );
+        await room.setReadMarker(target, mRead: target, public: tellSender);
       } on Object catch (error) {
         // One leg refusing its receipt (a local-echo id, a server hiccup)
         // must not abandon the other legs — which is exactly how a merged
@@ -3294,6 +3330,303 @@ class MatrixChatRepository
     }
     _scheduleRebuild();
   }
+
+  /// Whether reading [chat] must tell nobody: a request the user has not
+  /// answered stays unread on the wire, however long they look at it.
+  ///
+  /// Asked of the rooms as they are now, not only of [chat]: that is the
+  /// inbox as of the last rebuild, and rebuilds are scheduled, not immediate.
+  bool _staysUnreadOnWire(Chat chat) =>
+      chat.isPendingRequest &&
+      chat.sources.every((source) {
+        final room = _client.getRoomById(source.roomId);
+        return room == null ||
+            _requestStateOf(room) == ChatRequestState.pending;
+      });
+
+  /// The event a receipt for [room]'s own timeline goes on: [newest] unless
+  /// it is a thread reply in a room that keeps threads apart, and then the
+  /// newest room-level event known — or none, when none is or the user's
+  /// receipt is already past it.
+  ///
+  /// None rather than [newest]: the receipt is what says what the user has
+  /// seen, and a room opened on a screen that shows nothing new has nothing
+  /// new to receipt. A thread's replies are receipted by opening the thread.
+  /// And never an older event than the receipt already names: the fully-read
+  /// marker would move back with it, and another client would redraw its
+  /// "new messages" line over messages already read.
+  String? _mainReceiptTarget(sdk.Room room, sdk.Event newest) {
+    if (!_keepsThreads(room) || threadRootEventId(newest.content) == null) {
+      return newest.eventId;
+    }
+    final main = _threads.newestMain(room.id);
+    if (main == null) return null;
+    final read = _receiptAt(room, room.receiptState.global.latestOwnReceipt);
+    if (read != null && !read.isBefore(main.at)) return null;
+    return main.eventId;
+  }
+
+  @override
+  Future<void> markThreadRead(
+    String chatId,
+    String roomId,
+    String rootEventId, {
+    required String eventId,
+  }) async {
+    final chat = _chatById[chatId];
+    if (chat == null || !chat.sources.any((s) => s.roomId == roomId)) return;
+    if (_staysUnreadOnWire(chat)) return;
+    final room = _client.getRoomById(roomId);
+    if (room == null) return;
+    final at =
+        _threads.eventAt(roomId, eventId) ??
+        _threads.newestReply(roomId, rootEventId)?.timestamp ??
+        clock.now();
+    final reads = _threadReadAt.putIfAbsent(roomId, () => {});
+    reads[rootEventId] = threadReadUpTo(room: reads[rootEventId], thread: at)!;
+    _scheduleRebuild();
+    // The root is a room-level message, and a receipt naming it with the
+    // thread's id is one the spec has no meaning for. A thread with nothing in
+    // it yet has nothing to receipt; a local echo has no id the server knows.
+    if (eventId == rootEventId || !eventId.startsWith(r'$')) return;
+    final tellSender =
+        _settings?.getBool(WeftSettings.sendReadReceipts, fallback: true) ??
+        true;
+    try {
+      // Threaded (MSC3771): covers this thread and nothing else, which is the
+      // whole point — the forty other topics in the group stay new.
+      await _client.postReceipt(
+        roomId,
+        tellSender ? sdk.ReceiptType.mRead : sdk.ReceiptType.mReadPrivate,
+        eventId,
+        threadId: rootEventId,
+      );
+    } on Object catch (error) {
+      debugPrint('weft: thread receipt for $roomId failed: $error');
+    }
+  }
+
+  @override
+  List<UnreadThread> unreadThreads() {
+    final out = <UnreadThread>[];
+    for (final roomId in _threads.roomIds) {
+      final chat = _chatByRoomId[roomId];
+      final room = _client.getRoomById(roomId);
+      if (chat == null || room == null || chat.isPendingRequest) continue;
+      for (final summary in _unreadThreadsIn(room)) {
+        out.add(
+          UnreadThread(
+            chatId: chat.id,
+            chatTitle: chat.title,
+            summary: summary,
+            root: _threads.rootOf(roomId, summary.rootEventId),
+          ),
+        );
+      }
+    }
+    return UnreadThread.sorted(out);
+  }
+
+  @override
+  DateTime? threadReadAt(String chatId, String roomId, String rootEventId) {
+    final room = _client.getRoomById(roomId);
+    if (room == null) return null;
+    return _threadReadPoint(room, rootEventId);
+  }
+
+  @override
+  int ownReadFingerprint(String chatId) {
+    var hash = 0;
+    for (final room in _roomsOf(chatId)) {
+      final state = room.receiptState;
+      hash = Object.hash(
+        hash,
+        room.id,
+        state.global.latestOwnReceipt?.eventId,
+        _readUpTo[room.id],
+      );
+      for (final entry in state.byThread.entries) {
+        hash = Object.hash(
+          hash,
+          entry.key,
+          entry.value.latestOwnReceipt?.eventId,
+        );
+      }
+      for (final entry
+          in _threadReadAt[room.id]?.entries ??
+              const <MapEntry<String, DateTime>>[]) {
+        hash = Object.hash(hash, entry.key, entry.value);
+      }
+    }
+    return hash;
+  }
+
+  // ----------------------------------------------------------------- threads
+
+  /// Whether [room]'s network has threads at all. Elsewhere a thread reply is
+  /// an ordinary message in the flat timeline, read when the room is.
+  bool _keepsThreads(sdk.Room room) => networkSupportsThreads(_networkOf(room));
+
+  /// Feeds [event] to the thread log. True when a thread changed.
+  bool _noteThreadEvent(sdk.Event event) {
+    final room = event.room;
+    if (event.status.isSending || event.status.isError) return false;
+    if (event.type == sdk.EventTypes.Redaction) {
+      final redacts = event.redacts ?? event.content.tryGet<String>('redacts');
+      return redacts != null && _threads.forget(room.id, redacts);
+    }
+    final at = event.originServerTs;
+    if (roomActivityOf(event) != RoomActivityKind.message) {
+      _threads.noteEvent(room.id, event.eventId, at);
+      return false;
+    }
+    final rootId = threadRootEventId(event.content);
+    if (rootId == null || !_keepsThreads(room)) {
+      _threads.noteMain(
+        room.id,
+        eventId: event.eventId,
+        senderId: event.senderId,
+        at: at,
+      );
+      return false;
+    }
+    final reply = mapEvent(
+      event,
+      network: _networkOf(room),
+      ownUserId: _client.userID,
+    );
+    if (reply == null) {
+      _threads.noteEvent(room.id, event.eventId, at);
+      return false;
+    }
+    final changed = _threads.noteReply(reply);
+    _loadThreadRoot(room, rootId);
+    return changed;
+  }
+
+  /// Reads the message a thread hangs off back, for the inbox row's words.
+  void _loadThreadRoot(sdk.Room room, String rootId) {
+    if (_threads.rootOf(room.id, rootId) != null) return;
+    if (!_threadRootLookups.add('${room.id}|$rootId')) return;
+    unawaited(() async {
+      try {
+        final event =
+            await _client.database.getEventById(rootId, room) ??
+            await room.getEventById(rootId);
+        if (event == null) return;
+        final root = mapEvent(
+          event,
+          network: _networkOf(room),
+          ownUserId: _client.userID,
+        );
+        if (root != null && _threads.noteRoot(root)) _scheduleRebuild();
+      } on Object catch (error) {
+        debugPrint('weft: reading thread root $rootId failed: $error');
+      }
+    }());
+  }
+
+  /// How far back a room's cached timeline is read for its threads at start.
+  static const int _threadScanDepth = 100;
+
+  /// Reads the cached timelines of the rooms an unread thread could be in.
+  ///
+  /// Only those: a thread with an unread reply makes its room unread on the
+  /// server, or leaves the reply as the room's newest event. Every other room
+  /// is learnt about from sync, as replies arrive — reading every room's cache
+  /// on every start is what the activity log had to stop doing.
+  Future<void> _seedThreads() async {
+    final rooms = [..._client.rooms];
+    _threads.retainOnly({for (final room in rooms) room.id});
+    var any = false;
+    for (final room in rooms) {
+      if (room.isSpace || !_keepsThreads(room)) continue;
+      final last = room.lastEvent;
+      final waiting =
+          room.notificationCount > 0 ||
+          room.markedUnread ||
+          (last != null && threadRootEventId(last.content) != null);
+      if (!waiting) continue;
+      final List<sdk.Event> events;
+      try {
+        events = await _client.database.getEventList(
+          room,
+          limit: _threadScanDepth,
+        );
+      } on Object catch (error) {
+        debugPrint('weft: reading threads for ${room.id} failed: $error');
+        continue;
+      }
+      for (final event in events) {
+        any |= _noteThreadEvent(event);
+      }
+    }
+    if (any) _scheduleRebuild();
+  }
+
+  /// When an own receipt's event was sent, or — for an event too old for the
+  /// log — when the receipt itself was.
+  DateTime? _receiptAt(sdk.Room room, sdk.LatestReceiptStateData? receipt) {
+    if (receipt == null) return null;
+    return _threads.eventAt(room.id, receipt.eventId) ??
+        DateTime.fromMillisecondsSinceEpoch(receipt.ts);
+  }
+
+  /// Where the user has read [room] up to, threads included: the unthreaded
+  /// receipt, or what this session receipted since.
+  DateTime? _roomReadAt(sdk.Room room) {
+    final local = _readUpTo[room.id];
+    return threadReadUpTo(
+      room: _receiptAt(room, room.receiptState.global.latestOwnReceipt),
+      thread: local == null ? null : _threads.eventAt(room.id, local),
+    );
+  }
+
+  /// Where the user has read the thread under [rootId] up to.
+  DateTime? _threadReadPoint(sdk.Room room, String rootId) {
+    final threaded = threadReadUpTo(
+      room: _receiptAt(
+        room,
+        room.receiptState.byThread[rootId]?.latestOwnReceipt,
+      ),
+      thread: _threadReadAt[room.id]?[rootId],
+    );
+    return threadReadUpTo(room: _roomReadAt(room), thread: threaded);
+  }
+
+  /// The threads in [room] with replies the user has not read.
+  List<ThreadSummary> _unreadThreadsIn(sdk.Room room) {
+    if (!_keepsThreads(room)) return const [];
+    final threads = _threads.threadsIn(room.id);
+    if (threads.isEmpty) return const [];
+    final out = <ThreadSummary>[];
+    for (final MapEntry(key: rootId, value: replies) in threads.entries) {
+      final summary = summariseThread(
+        root:
+            _threads.rootOf(room.id, rootId) ??
+            _rootStandIn(room, rootId, replies.first),
+        replies: replies,
+        readUpTo: _threadReadPoint(room, rootId),
+      );
+      if (summary.hasUnread) out.add(summary);
+    }
+    return out;
+  }
+
+  /// What stands for a root not read back yet: its id, and nothing to say.
+  /// The row names the thread from the bridge's topic name, if a reply
+  /// carries one, and otherwise by the chat it is in.
+  WeftMessage _rootStandIn(sdk.Room room, String rootId, WeftMessage reply) =>
+      WeftMessage(
+        eventId: rootId,
+        roomId: room.id,
+        network: reply.network,
+        senderId: '',
+        senderName: '',
+        timestamp: reply.timestamp,
+        kind: MessageKind.text,
+        isOwn: false,
+      );
 
   Future<void> dispose() async {
     await _syncSub?.cancel();
@@ -3998,6 +4331,7 @@ class MatrixChatRepository
   }
 
   void _onActivityEvent(sdk.Event event) {
+    _noteThreadEvent(event);
     final room = event.room;
     if (event.type == sdk.EventTypes.Redaction) {
       final redacts = event.redacts ?? event.content.tryGet<String>('redacts');
@@ -4136,6 +4470,40 @@ class MatrixChatRepository
   bool _isReadLocally(sdk.Room room, sdk.Event? lastEvent) {
     if (lastEvent == null) return true;
     final own = room.receiptState.global.latestOwnReceipt;
+    if (_keepsThreads(room)) {
+      // A room with threads is read when its own timeline is and every thread
+      // in it is. The newest event alone cannot say: a reply that lands in a
+      // topic the user then reads — here, or on another device, by a threaded
+      // receipt — never moves the room's own receipt, and the room stayed
+      // unread for good.
+      MainTimelineMark? main;
+      if (threadRootEventId(lastEvent.content) == null) {
+        main = (
+          eventId: lastEvent.eventId,
+          senderId: lastEvent.senderId,
+          at: lastEvent.originServerTs,
+        );
+      } else {
+        // Known to the log before it is asked about: the newest event may have
+        // come in a sync the log has not been told of yet.
+        if (_threads.eventAt(room.id, lastEvent.eventId) == null) {
+          _noteThreadEvent(lastEvent);
+        }
+        main = _threads.newestMain(room.id);
+      }
+      final mainRead =
+          main == null ||
+          isReadLocally(
+            lastEventId: main.eventId,
+            lastEventSenderId: main.senderId,
+            lastEventTs: main.at.millisecondsSinceEpoch,
+            ownUserId: _client.userID,
+            readUpToEventId: _readUpTo[room.id],
+            receiptEventId: own?.eventId,
+            receiptTs: own?.ts,
+          );
+      return mainRead && _unreadThreadsIn(room).isEmpty;
+    }
     return isReadLocally(
       lastEventId: lastEvent.eventId,
       lastEventSenderId: lastEvent.senderId,

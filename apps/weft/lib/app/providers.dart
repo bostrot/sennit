@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart'
-    show IterableExtension, IterableZip, MapEquality;
+    show IterableExtension, IterableZip, ListEquality, MapEquality;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, immutable, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +17,7 @@ import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
+import '../data/thread_reader.dart';
 import '../services/background/background_work.dart';
 import '../services/sms/sms_platform.dart';
 
@@ -241,6 +242,11 @@ final _visibleChatsMemo = Provider(
 );
 final _pendingRequestsMemo = Provider(
   (ref) => _Unchanging<List<Chat>>(Chat.sameContentList),
+);
+final _unreadThreadsMemo = Provider(
+  (ref) => _Unchanging<List<UnreadThread>>(
+    const ListEquality<UnreadThread>().equals,
+  ),
 );
 final _unreadByNetworkMemo = Provider(
   (ref) => _Unchanging<Map<InboxNetwork, int>>(
@@ -885,6 +891,29 @@ final pendingRequestsProvider = Provider<List<Chat>>((ref) {
       .toList();
   requests.sort(Chat.byActivity);
   return ref.read(_pendingRequestsMemo)(List.unmodifiable(requests));
+});
+
+/// Every thread with replies the user has not read, across every
+/// conversation, newest activity first — the inbox's "Unread threads".
+///
+/// Archived conversations are in it on purpose: archiving a busy group is how
+/// people keep it out of the way, and a reply to them in one of its topics is
+/// exactly what they would otherwise never see. Requests and the bridges'
+/// service rooms are not, for the reasons the inbox leaves them out. Titled
+/// from [chatsProvider], so a nickname the user gave a chat is what the row
+/// says.
+final unreadThreadsProvider = Provider<List<UnreadThread>>((ref) {
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final repository = ref.watch(chatRepositoryProvider);
+  final service = repository.serviceChatIds;
+  final byId = {for (final chat in chats) chat.id: chat};
+  final threads = <UnreadThread>[
+    for (final thread in repository.unreadThreadsOrNone())
+      if (byId[thread.chatId] case final chat?
+          when !chat.isPendingRequest && !service.contains(chat.id))
+        thread.copyWith(chatTitle: chat.title),
+  ];
+  return ref.read(_unreadThreadsMemo)(List.unmodifiable(threads));
 });
 
 /// Unread totals per network, for the rail badges.

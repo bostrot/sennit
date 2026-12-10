@@ -2595,5 +2595,8 @@
   "chatMembersRemoved": "{actor} eliminó a {count, plural, =1{1 persona} other{{count} personas}}",
   "chatMembersJoined": "{count, plural, =1{1 persona se unió} other{{count} personas se unieron}}",
   "chatMembersLeft": "{count, plural, =1{1 persona salió} other{{count} personas salieron}}",
-  "chatMembersChanged": "{count, plural, =1{1 cambio en el grupo} other{{count} cambios en el grupo}}"
+  "chatMembersChanged": "{count, plural, =1{1 cambio en el grupo} other{{count} cambios en el grupo}}",
+  "unreadThreadsTitle": "Hilos no leídos",
+  "unreadThreadsWaiting": "{count, plural, =1{1 hilo con respuestas nuevas} other{{count} hilos con respuestas nuevas}}",
+  "unreadThreadsEmpty": "Has leído todos los hilos."
 }

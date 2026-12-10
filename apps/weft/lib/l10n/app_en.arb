@@ -15010,5 +15010,27 @@
         "example": "5"
       }
     }
+  },
+  "unreadThreadsTitle": "Unread threads",
+  "@unreadThreadsTitle": {
+    "description": "Title of the screen listing every thread with replies the user has not read, across all conversations, and of the row in the inbox that opens it. 'Thread' as in a conversation hanging off one message (a Matrix thread or a bridged forum topic). Keep under ~22 chars.",
+    "maxLength": 44
+  },
+  "unreadThreadsWaiting": "{count, plural, =1{1 thread has new replies} other{{count} threads have new replies}}",
+  "@unreadThreadsWaiting": {
+    "description": "Second line of the inbox row that opens the unread threads screen, saying how many threads have replies the user has not read. Keep under ~30 chars.",
+    "maxLength": 60,
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Threads with unread replies.",
+        "example": "3"
+      }
+    }
+  },
+  "unreadThreadsEmpty": "You’re all caught up on threads.",
+  "@unreadThreadsEmpty": {
+    "description": "Shown on the unread threads screen when every thread has been read. One short friendly sentence.",
+    "maxLength": 80
   }
 }
