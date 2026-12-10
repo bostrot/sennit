@@ -25,6 +25,7 @@ import '../settings/settings_screen.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
 import 'requests_screen.dart';
+import 'unread_threads_screen.dart';
 import 'new_chat_sheet.dart';
 import '../settings/sennit_web_screen.dart' show SennitWebIndicator;
 
@@ -605,7 +606,12 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     // The row's own context is not used below: a remembered row outlives the
     // element that first built it, and its callbacks must not.
     itemBuilder: (_, index) {
-      if (index == 0) return const RequestsEntry();
+      if (index == 0) {
+        return const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [RequestsEntry(), UnreadThreadsEntry()],
+        );
+      }
       final i = index - 1;
       final chat = chats[i];
       final picked = selection.contains(chat.id);

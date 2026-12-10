@@ -150,12 +150,7 @@ class ThreadGrouping {
   /// next unread topic" affordance reads.
   List<ThreadSummary> get unreadThreads {
     final unread = threads.values.where((t) => t.hasUnread).toList()
-      ..sort((a, b) {
-        final at = a.latestReply?.timestamp;
-        final bt = b.latestReply?.timestamp;
-        if (at == null || bt == null) return 0;
-        return bt.compareTo(at);
-      });
+      ..sort(compareThreadActivity);
     return List.unmodifiable(unread);
   }
 
@@ -174,4 +169,111 @@ class ThreadGrouping {
   @override
   String toString() =>
       'ThreadGrouping(${messages.length} messages, ${threads.length} threads)';
+}
+
+/// Newest activity first: the order every list of threads is read in.
+///
+/// A thread's activity is its newest reply. One with no reply known sorts
+/// last rather than comparing equal to everything, and ties fall back to the
+/// room and the root, so two lists of the same threads always come out in the
+/// same order — a list that reshuffles between two syncs with nothing new in
+/// it reads as though something happened.
+int compareThreadActivity(ThreadSummary a, ThreadSummary b) {
+  final at = a.latestReply?.timestamp;
+  final bt = b.latestReply?.timestamp;
+  if (at != null && bt != null) {
+    final byTime = bt.compareTo(at);
+    if (byTime != 0) return byTime;
+  } else if (at != null) {
+    return -1;
+  } else if (bt != null) {
+    return 1;
+  }
+  final byRoom = a.roomId.compareTo(b.roomId);
+  if (byRoom != 0) return byRoom;
+  return a.rootEventId.compareTo(b.rootEventId);
+}
+
+/// Where the user has read a thread up to: the later of the room's own read
+/// point and the thread's.
+///
+/// Matrix has both. An unthreaded receipt covers everything before it, thread
+/// replies included; a threaded one (`thread_id` naming the root) covers that
+/// thread and nothing else. Reading one topic must clear that topic and leave
+/// the forty others as new as they were, and reading the room on a client that
+/// knows nothing of threads must still count. Null when neither is known,
+/// which callers read as "nothing unread" — see `groupThreads`.
+DateTime? threadReadUpTo({DateTime? room, DateTime? thread}) {
+  if (room == null) return thread;
+  if (thread == null) return room;
+  return thread.isAfter(room) ? thread : room;
+}
+
+/// One thread with replies the user has not read, as the inbox lists it.
+///
+/// The inbox's question is not the timeline's. The timeline asks "what hangs
+/// off this message?" and already has the message; the inbox asks "where is
+/// something new waiting?" across every conversation, so a row has to carry
+/// which conversation it is in, what the thread is about, and who said what
+/// last — without opening a timeline for any of them.
+@immutable
+class UnreadThread {
+  const UnreadThread({
+    required this.chatId,
+    required this.chatTitle,
+    required this.summary,
+    this.root,
+  });
+
+  /// The conversation the thread is in — the one a tap opens it inside.
+  final String chatId;
+
+  /// What the inbox calls that conversation.
+  final String chatTitle;
+
+  /// The thread itself: its room, root, name, newest reply and unread count.
+  final ThreadSummary summary;
+
+  /// The message the thread hangs off, once it has been read back. Null until
+  /// then; the row says what it can without it.
+  final WeftMessage? root;
+
+  String get roomId => summary.roomId;
+
+  String get rootEventId => summary.rootEventId;
+
+  int get unreadCount => summary.unreadCount;
+
+  WeftMessage? get latestReply => summary.latestReply;
+
+  /// When something last happened in the thread.
+  DateTime? get activityAt => summary.latestReply?.timestamp;
+
+  UnreadThread copyWith({String? chatTitle, WeftMessage? root}) => UnreadThread(
+    chatId: chatId,
+    chatTitle: chatTitle ?? this.chatTitle,
+    summary: summary,
+    root: root ?? this.root,
+  );
+
+  /// [threads] newest activity first; see [compareThreadActivity].
+  static List<UnreadThread> sorted(Iterable<UnreadThread> threads) =>
+      List.unmodifiable(
+        threads.toList()
+          ..sort((a, b) => compareThreadActivity(a.summary, b.summary)),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is UnreadThread &&
+      other.chatId == chatId &&
+      other.chatTitle == chatTitle &&
+      other.summary == summary &&
+      other.root == root;
+
+  @override
+  int get hashCode => Object.hash(chatId, chatTitle, summary, root);
+
+  @override
+  String toString() => 'UnreadThread($chatId, $summary)';
 }

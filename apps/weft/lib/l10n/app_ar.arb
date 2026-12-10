@@ -2595,5 +2595,8 @@
   "chatMembersRemoved": "أزال {actor} {count, plural, =1{شخصًا واحدًا} =2{شخصين} few{{count} أشخاص} other{{count} شخصًا}}",
   "chatMembersJoined": "{count, plural, =1{انضم شخص واحد} =2{انضم شخصان} few{انضم {count} أشخاص} other{انضم {count} شخصًا}}",
   "chatMembersLeft": "{count, plural, =1{غادر شخص واحد} =2{غادر شخصان} few{غادر {count} أشخاص} other{غادر {count} شخصًا}}",
-  "chatMembersChanged": "{count, plural, =1{تغيير واحد في المجموعة} =2{تغييران في المجموعة} few{{count} تغييرات في المجموعة} other{{count} تغييرًا في المجموعة}}"
+  "chatMembersChanged": "{count, plural, =1{تغيير واحد في المجموعة} =2{تغييران في المجموعة} few{{count} تغييرات في المجموعة} other{{count} تغييرًا في المجموعة}}",
+  "unreadThreadsTitle": "سلاسل غير مقروءة",
+  "unreadThreadsWaiting": "{count, plural, =1{سلسلة واحدة فيها ردود جديدة} =2{سلسلتان فيهما ردود جديدة} few{{count} سلاسل فيها ردود جديدة} other{{count} سلسلةً فيها ردود جديدة}}",
+  "unreadThreadsEmpty": "قرأت كل السلاسل."
 }

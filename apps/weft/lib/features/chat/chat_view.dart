@@ -62,6 +62,7 @@ import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
 import '../../data/link_preview_sender.dart';
+import '../../data/thread_reader.dart';
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
 import '../../services/ai/translate_message.dart';
@@ -735,6 +736,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (_viewFingerprint(next) == _viewFingerprint(_view)) return;
     setState(() => _view = next);
     _indexNewMessages(next.messages);
+    // A reply that lands in the thread the user is reading is read.
+    _readThread();
   }
 
   /// Where everyone else has read up to, as one number; what the user's own
@@ -752,13 +755,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     return hash;
   }
 
-  int _ownReceiptFingerprint(ChatRepository repository) {
-    var hash = 0;
-    for (final marker in repository.ownReadUpTo(_chatId)) {
-      hash = Object.hash(hash, marker.roomId, marker.eventId, marker.at);
-    }
-    return hash;
-  }
+  /// Threaded receipts included: a topic read on another device has to
+  /// lose its badge here too.
+  int _ownReceiptFingerprint(ChatRepository repository) =>
+      repository.ownReadFingerprintOf(_chatId);
 
   @override
   void didUpdateWidget(ChatView oldWidget) {
@@ -920,7 +920,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
       _startAtNewest = false;
       // The one thing a preview must not do. Everything else about this
       // screen is the same in both modes, which is the point of the flag.
-      if (!widget.preview) _readConversation(chatId);
+      // A thread is read once its root is in, below — reading the room here
+      // would mark every other topic in it read as well. A repository with
+      // no threaded receipts has only the room to mark, and marks it.
+      if (!widget.preview) {
+        if (widget.threadRootId == null || !repository.readsThreads) {
+          _readConversation(chatId);
+        } else {
+          unawaited(ref.read(conversationClearerProvider).clear(chatId));
+        }
+      }
       _indexNewMessages(_view.messages);
       // Only what the screen is short of. This used to fetch a page on every
       // open, and the repository keeps a timeline between visits — so each
@@ -932,6 +941,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       if (overtaken()) return;
       await _reachThreadRoot();
       if (overtaken()) return;
+      _readThread();
       _topUpHistory();
     } on ArgumentError {
       if (overtaken()) return;
@@ -1099,12 +1109,51 @@ class _ChatViewState extends ConsumerState<ChatView> {
     unawaited(
       ref
           .read(chatRepositoryProvider)
-          .markRead(chatId)
+          // The room's own timeline: the threads under it are read by opening
+          // them, and a reply waiting in one stays waiting — in the inbox's
+          // list of unread threads and on the topic's indicator.
+          .markMainTimelineReadOf(chatId)
           .catchError(
             (Object error) =>
                 debugPrint('weft: could not mark $chatId read: $error'),
           )
           .whenComplete(() => clearer.clear(chatId)),
+    );
+  }
+
+  /// The newest event of the open thread already receipted, so a rebuild
+  /// with nothing new in the thread sends nothing.
+  String? _threadReadTo;
+
+  /// Marks the open thread read up to its newest message — that thread and
+  /// no other.
+  ///
+  /// Nothing until the root is loaded: the root is what says which room of
+  /// a merged conversation the thread is in.
+  void _readThread() {
+    final rootId = widget.threadRootId;
+    if (rootId == null || widget.preview) return;
+    final messages = threadMessages(
+      messages: _view.messages,
+      rootEventId: rootId,
+    );
+    if (messages.isEmpty || messages.first.eventId != rootId) return;
+    final newest = messages.last;
+    if (newest.eventId == _threadReadTo) return;
+    _threadReadTo = newest.eventId;
+    unawaited(
+      ref
+          .read(chatRepositoryProvider)
+          .markThreadReadIn(
+            _chatId,
+            messages.first.roomId,
+            rootId,
+            eventId: newest.eventId,
+          )
+          .catchError(
+            (Object error) =>
+                debugPrint('weft: could not mark thread $rootId read: $error'),
+          ),
     );
   }
 
@@ -1622,21 +1671,29 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// network can reach.
   ThreadGrouping _threadGrouping(Chat chat) {
     final threaded = chat.networks.any(networkSupportsThreads);
-    final readUpTo = threaded ? _ownReadAt() : null;
+    // Kept per receipt fingerprint rather than per read time: each thread has
+    // a read point of its own — a topic read here or on another device by a
+    // threaded receipt — and the fingerprint is what moves when any does.
+    final receipts = _ownReceipts;
     final cached = _grouping;
     if (cached != null &&
         identical(cached.messages, _view.messages) &&
         cached.threaded == threaded &&
-        cached.readUpTo == readUpTo) {
+        cached.receipts == receipts) {
       return cached.grouping;
     }
+    final repository = ref.read(chatRepositoryProvider);
     final grouping = threaded
-        ? groupThreads(messages: _view.messages, readUpTo: readUpTo)
+        ? groupThreads(
+            messages: _view.messages,
+            readUpToFor: (root) =>
+                repository.threadReadAtOf(_chatId, root.roomId, root.eventId),
+          )
         : ThreadGrouping.flatten(_view.messages);
     _grouping = (
       messages: _view.messages,
       threaded: threaded,
-      readUpTo: readUpTo,
+      receipts: receipts,
       grouping: grouping,
     );
     return grouping;
@@ -1645,7 +1702,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   ({
     List<WeftMessage> messages,
     bool threaded,
-    DateTime? readUpTo,
+    int receipts,
     ThreadGrouping grouping,
   })?
   _grouping;
@@ -1759,24 +1816,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
     DeletedRunLayout layout,
   })?
   _deletedRuns;
-
-  /// The newest point this account has read to, across every leg.
-  ///
-  /// One timestamp for a merged chat rather than one per room: a thread lives
-  /// in exactly one room, so the marker for its own room is the one that
-  /// matters, and taking the newest of them is wrong only in the case where the
-  /// user has read one leg and not another — which understates the unread
-  /// count rather than inventing one. Overstating it is the failure that
-  /// matters: a topic badged as new that the user has already read is a badge
-  /// they learn to ignore.
-  DateTime? _ownReadAt() {
-    DateTime? newest;
-    for (final marker
-        in ref.read(chatRepositoryProvider).ownReadUpTo(_chatId)) {
-      if (newest == null || marker.at.isAfter(newest)) newest = marker.at;
-    }
-    return newest;
-  }
 
   /// Whether [message] quotes an event outside this conversation: a reply to
   /// a story, whose preview the mapper read from the reply itself.
@@ -2536,8 +2575,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   DateTime? _seenAt(WeftMessage message) {
     if (!message.isOwn) return null;
+    // The newest of the user's messages *on this screen*: in the room, the
+    // newest one not folded into a thread. Taken from everything loaded, a
+    // reply the user wrote in a thread took the line away from their last
+    // message in the room, under a bubble the room does not show.
+    if (_rowIndexFor(_drawn).newestOwnEventId != message.eventId) return null;
     final loaded = _loaded;
-    if (loaded.newestOwnEventId != message.eventId) return null;
     for (final marker in _peerMarkers) {
       if (marker.roomId != message.roomId) continue;
       if (marker.eventId == message.eventId) return marker.at;
@@ -8997,10 +9040,18 @@ class _RowIndex {
   _RowIndex(this.messages)
     : _byEventId = {
         for (var i = 0; i < messages.length; i++) messages[i].eventId: i,
-      };
+      },
+      newestOwnEventId = messages
+          .where((message) => message.isOwn)
+          .firstOrNull
+          ?.eventId;
 
   final List<WeftMessage> messages;
   final Map<String, int> _byEventId;
+
+  /// The newest message the local user sent among the rows drawn, which is
+  /// the only one a "Seen" line is drawn under. The list is newest-first.
+  final String? newestOwnEventId;
 
   int? indexOf(String eventId) => _byEventId[eventId];
 }
@@ -9014,9 +9065,6 @@ class _LoadedIndex {
         message.eventId,
         () => message,
       );
-      if (newestOwnEventId == null && message.isOwn) {
-        newestOwnEventId = message.eventId;
-      }
     }
   }
 
@@ -9027,10 +9075,6 @@ class _LoadedIndex {
   final Map<String, WeftMessage> byEventId = {};
 
   final Map<String, Map<String, WeftMessage>> _byRoom = {};
-
-  /// The newest message the local user sent, which is the only one a "Seen"
-  /// line is drawn under. The list is newest-first.
-  String? newestOwnEventId;
 
   /// [eventId] as loaded in [roomId] specifically — a receipt belongs to the
   /// room it was sent in, and a merged chat's other legs do not count.

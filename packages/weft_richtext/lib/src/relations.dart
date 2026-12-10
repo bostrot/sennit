@@ -449,6 +449,11 @@ const int kThreadTitleLength = 48;
 /// freshly-opened chat whose receipt has not synced would otherwise light up
 /// every topic at once, which is indistinguishable from noise.
 ///
+/// [readUpToFor] gives a thread a read point of its own, when the user has
+/// read that thread separately from the room — a threaded receipt. It is
+/// combined with [readUpTo] by [threadReadUpTo], the later of the two winning,
+/// so reading one topic clears that topic and no other.
+///
 /// [titleFor] overrides how a thread is named. The default is
 /// [threadTitleFromRoot] with the bridge's announced name preferred over it —
 /// see [ThreadSummary.title] — and takes the replies as well as the root,
@@ -457,6 +462,7 @@ const int kThreadTitleLength = 48;
 ThreadGrouping groupThreads({
   required Iterable<WeftMessage> messages,
   DateTime? readUpTo,
+  DateTime? Function(WeftMessage root)? readUpToFor,
   String? Function(WeftMessage root, List<WeftMessage> replies)? titleFor,
   bool Function(WeftMessage message)? isOwn,
 }) {
@@ -483,36 +489,12 @@ ThreadGrouping groupThreads({
     final root = roots[entry.key];
     if (root == null) continue;
 
-    final replies = entry.value;
-    WeftMessage? latest;
-    var unread = 0;
-    for (final reply in replies) {
-      if (latest == null ||
-          _compareRelation(
-                latest.timestamp,
-                latest.eventId,
-                reply.timestamp,
-                reply.eventId,
-              ) <
-              0) {
-        latest = reply;
-      }
-      // The user's own reply is never unread to them, whichever device it was
-      // sent from — and in a thread the user is participating in, that is most
-      // of the traffic.
-      final own = isOwn?.call(reply) ?? reply.isOwn;
-      if (!own && readUpTo != null && reply.timestamp.isAfter(readUpTo)) {
-        unread++;
-      }
-    }
-
-    summaries[root.eventId] = ThreadSummary(
-      rootEventId: root.eventId,
-      roomId: root.roomId,
-      title: (titleFor ?? threadTitle)(root, replies),
-      replyCount: replies.length,
-      latestReply: latest,
-      unreadCount: unread,
+    summaries[root.eventId] = summariseThread(
+      root: root,
+      replies: entry.value,
+      readUpTo: threadReadUpTo(room: readUpTo, thread: readUpToFor?.call(root)),
+      titleFor: titleFor,
+      isOwn: isOwn,
     );
   }
 
@@ -542,6 +524,56 @@ ThreadGrouping groupThreads({
   return ThreadGrouping(
     messages: List.unmodifiable(restored),
     threads: Map.unmodifiable(summaries),
+  );
+}
+
+/// One thread's summary from its root and the replies known for it.
+///
+/// What [groupThreads] builds per root, lifted out for the places that have a
+/// thread's replies without a timeline to group — the inbox's list of unread
+/// threads, which collects them from sync across every room. One function, so
+/// the indicator under a root and the inbox row for the same thread cannot
+/// disagree about how many replies are new.
+///
+/// [readUpTo] is where the user has read this thread up to (see
+/// [threadReadUpTo]); null counts nothing as unread. The user's own replies
+/// are never unread, whichever device sent them.
+ThreadSummary summariseThread({
+  required WeftMessage root,
+  required Iterable<WeftMessage> replies,
+  DateTime? readUpTo,
+  String? Function(WeftMessage root, List<WeftMessage> replies)? titleFor,
+  bool Function(WeftMessage message)? isOwn,
+}) {
+  final list = replies.toList();
+  WeftMessage? latest;
+  var unread = 0;
+  for (final reply in list) {
+    if (latest == null ||
+        _compareRelation(
+              latest.timestamp,
+              latest.eventId,
+              reply.timestamp,
+              reply.eventId,
+            ) <
+            0) {
+      latest = reply;
+    }
+    // The user's own reply is never unread to them, whichever device it was
+    // sent from — and in a thread the user is participating in, that is most
+    // of the traffic.
+    final own = isOwn?.call(reply) ?? reply.isOwn;
+    if (!own && readUpTo != null && reply.timestamp.isAfter(readUpTo)) {
+      unread++;
+    }
+  }
+  return ThreadSummary(
+    rootEventId: root.eventId,
+    roomId: root.roomId,
+    title: (titleFor ?? threadTitle)(root, list),
+    replyCount: list.length,
+    latestReply: latest,
+    unreadCount: unread,
   );
 }
 

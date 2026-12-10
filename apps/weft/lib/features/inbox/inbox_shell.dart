@@ -31,6 +31,7 @@ import 'mac_shell.dart';
 import 'mute_sheet.dart';
 import 'new_chat_sheet.dart';
 import 'requests_screen.dart';
+import 'unread_threads_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
 import '../settings/sennit_web_screen.dart' show SennitWebIndicator;
@@ -542,6 +543,8 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                     // header — and so a request cannot be filtered away by a
                     // rail selection the user made for another purpose.
                     const SliverToBoxAdapter(child: RequestsEntry()),
+                    // Replies waiting in threads, which the rows below do not show.
+                    const SliverToBoxAdapter(child: UnreadThreadsEntry()),
                   ],
                   if (chats.isEmpty)
                     const SliverFillRemaining(

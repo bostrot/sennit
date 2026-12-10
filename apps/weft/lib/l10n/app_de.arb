@@ -2595,5 +2595,8 @@
   "chatMembersRemoved": "{actor} hat {count, plural, =1{1 Person} other{{count} Personen}} entfernt",
   "chatMembersJoined": "{count, plural, =1{1 Person ist beigetreten} other{{count} Personen sind beigetreten}}",
   "chatMembersLeft": "{count, plural, =1{1 Person hat die Gruppe verlassen} other{{count} Personen haben die Gruppe verlassen}}",
-  "chatMembersChanged": "{count, plural, =1{1 Änderung an der Gruppe} other{{count} Änderungen an der Gruppe}}"
+  "chatMembersChanged": "{count, plural, =1{1 Änderung an der Gruppe} other{{count} Änderungen an der Gruppe}}",
+  "unreadThreadsTitle": "Ungelesene Threads",
+  "unreadThreadsWaiting": "{count, plural, =1{1 Thread mit neuen Antworten} other{{count} Threads mit neuen Antworten}}",
+  "unreadThreadsEmpty": "Alle Threads sind gelesen."
 }
