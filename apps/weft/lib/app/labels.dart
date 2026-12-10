@@ -10,10 +10,13 @@ const String _labelsKey = 'labels.by_chat';
 ///
 /// Stored as one JSON blob under settings rather than a table: the whole map
 /// is read at startup, written on every change, and it is inbox metadata a
-/// few hundred entries large at the very most.
+/// few hundred entries large at the very most. Device sync carries it whole,
+/// so labels changed on two devices at once keep the later device's set.
 class ChatLabels extends Notifier<Map<String, Set<String>>> {
   @override
   Map<String, Set<String>> build() {
+    // Device sync brings labels set on another device.
+    ref.watch(settingsRevisionProvider);
     final json = storesOrNull(ref)?.settings.getJson(_labelsKey);
     final byChat = json?['chats'];
     if (byChat is! Map) return const {};

@@ -2070,7 +2070,7 @@
   "deviceSyncSecretsWarning": "Vos clés d’API, jetons, adresse d’agenda et notes sur les personnes sont aussi partagés, toujours chiffrés.",
   "deviceSyncSecretsSubtitle": "Le changement s’applique à tous vos appareils",
   "deviceSyncSharedTitle": "Ce qui est partagé",
-  "deviceSyncSharedBody": "Discussions fusionnées et séparées, le réseau d’envoi de chaque discussion, et vos réglages d’apparence, d’IA, de notifications, de confidentialité, de recherche et de transcription.",
+  "deviceSyncSharedBody": "Discussions fusionnées et séparées, le réseau d’envoi de chaque discussion, votre liste de tâches, les étiquettes des discussions, et vos réglages d’apparence, d’IA, de notifications, de confidentialité, de recherche et de transcription.",
   "deviceSyncLocalBody": "Reste sur cet appareil : modèles téléchargés, autorisation de notification et inscription push, widgets et montre, et le serveur MCP.",
   "deviceSyncStatusNever": "Pas encore synchronisé",
   "deviceSyncStatusSynced": "Synchronisé à {time}",

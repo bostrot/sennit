@@ -14,6 +14,7 @@ import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/todo/todo_agent.dart';
 import '../services/todo/todo_assistant.dart';
 import '../services/todo/todo_item.dart';
+import '../services/todo/todo_store.dart';
 import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'person_memory_providers.dart' show aiMemoryForPromptProvider;
@@ -27,8 +28,8 @@ import 'transcription_service.dart';
 /// Kept beside the feature rather than in `WeftSettings`: nothing outside the
 /// list reads them, and the store takes any key.
 abstract final class TodoSettings {
-  /// `{"items": [...]}` — see [TodoItem.toJson].
-  static const String items = 'todo.items';
+  /// One row per entry under this prefix — see [TodoStore].
+  static const String itemPrefix = TodoStore.itemPrefix;
 
   /// Whether the assistant may read conversations to keep the list. Unset,
   /// on whenever an AI is set up — see [AiFeatureSwitch.todo].
@@ -40,12 +41,9 @@ abstract final class TodoSettings {
   /// The `todo.*` entity they are added to.
   static const String homeAssistantEntity = 'todo.ha_entity';
 
-  /// `{"chats": [...]}` — the chats the assistant never reads for to-dos.
-  ///
-  /// Under `ai.` rather than `todo.`, with the other AI choices, so it travels
-  /// between devices: a chat kept away from the model on the phone has to be
-  /// kept away from it on the desktop too.
-  static const String excludedChats = 'ai.todo_excluded_chats';
+  /// The chats the assistant never reads for to-dos, one row each — see
+  /// [TodoStore.readExcluded]. Under `ai.`, with the other AI choices.
+  static const String excludedPrefix = TodoStore.excludedPrefix;
 }
 
 /// The switches, read together.
@@ -91,13 +89,9 @@ final todoPreferencesProvider = Provider<TodoPreferences>((ref) {
   );
 });
 
-/// The excluded chats as stored; empty when unset or unreadable.
-Set<String> readTodoExcludedChats(SettingsStore settings) {
-  final chats = settings.getJson(TodoSettings.excludedChats)?['chats'];
-  return chats is List
-      ? Set.unmodifiable(chats.whereType<String>())
-      : const <String>{};
-}
+/// The excluded chats as stored; empty when none.
+Set<String> readTodoExcludedChats(SettingsStore settings) =>
+    TodoStore.readExcluded(settings);
 
 /// Excludes [chatId] from the assistant, or includes it again when
 /// [excluded] is false. Read and written in one go, so two toggles before a
@@ -106,13 +100,7 @@ void setTodoChatExcluded(
   SettingsStore settings,
   String chatId, {
   required bool excluded,
-}) {
-  final next = Set<String>.of(readTodoExcludedChats(settings));
-  excluded ? next.add(chatId) : next.remove(chatId);
-  settings.setJson(TodoSettings.excludedChats, {
-    'chats': next.toList()..sort(),
-  });
-}
+}) => TodoStore.setExcluded(settings, chatId, excluded: excluded);
 
 /// [setTodoChatExcluded] from a widget, telling the providers that read it.
 void writeTodoChatExcluded(
@@ -142,36 +130,58 @@ void writeTodoPreference(WidgetRef ref, String key, Object value) {
 
 /// The list itself, newest first.
 ///
-/// One JSON blob, like the auto-reply rules: a personal list is tens of rows,
-/// not thousands, and the blob rides along in the settings backup for free.
-/// Every change is written before it is published, and mirrored into Home
-/// Assistant afterwards — fire and forget, because a wall tablet being offline
-/// is no reason to refuse a tick on the phone.
+/// One settings row per entry (see [TodoStore]), so device sync carries each
+/// add, edit, tick and removal to the other devices on its own. Every change
+/// is written before it is published, and mirrored into Home Assistant
+/// afterwards — fire and forget, because a wall tablet being offline is no
+/// reason to refuse a tick on the phone. What sync brings in from another
+/// device is not mirrored again: that device already did.
 class TodoList extends Notifier<List<TodoItem>> {
   final Random _random = Random();
 
   @override
   List<TodoItem> build() {
+    // Re-read when device sync writes rows from another device.
+    ref.watch(settingsRevisionProvider);
     try {
-      return TodoItem.listFromJson(
-        ref.read(storesProvider).settings.getJson(TodoSettings.items)?['items'],
-      );
+      final settings = ref.read(storesProvider).settings;
+      TodoStore.migrate(settings);
+      return List.unmodifiable(TodoStore.read(settings));
     } on Object {
       // Stores not bootstrapped — a widget test or a launch still starting.
       return const [];
     }
   }
 
-  void _replaceAll(List<TodoItem> items) {
-    final next = List<TodoItem>.unmodifiable(items);
+  /// Writes [changed] and removes [removed], then publishes the list.
+  void _write({
+    Iterable<TodoItem> changed = const [],
+    Iterable<String> removed = const [],
+  }) {
+    final byId = {for (final i in state) i.id: i};
+    for (final item in changed) {
+      byId[item.id] = item;
+    }
+    removed.forEach(byId.remove);
+    var stored = false;
     try {
-      ref.read(storesProvider).settings.setJson(TodoSettings.items, {
-        'items': TodoItem.listToJson(next),
-      });
+      final settings = ref.read(storesProvider).settings;
+      for (final item in changed) {
+        TodoStore.put(settings, item);
+      }
+      for (final id in removed) {
+        TodoStore.remove(settings, id);
+      }
+      stored = true;
     } on Object {
       // In memory only.
     }
-    state = next;
+    state = List.unmodifiable(
+      byId.values.toList()..sort(TodoStore.newestFirst),
+    );
+    // Tells device sync, which shares it a few seconds later. Not without a
+    // store: the rebuild that follows would read an empty list.
+    if (stored) ref.read(settingsRevisionProvider.notifier).bump();
   }
 
   String _newId() =>
@@ -189,7 +199,11 @@ class TodoList extends Notifier<List<TodoItem>> {
     final trimmed = title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (trimmed.isEmpty) return null;
     final item = TodoItem(
-      id: _newId(),
+      // An entry the assistant found in a chat gets the id every other
+      // device's assistant would give it, so both adds land on one row.
+      id: fromAi && chatId != null
+          ? TodoStore.stableId(chatId, trimmed)
+          : _newId(),
       title: trimmed,
       createdAt: DateTime.now(),
       due: due,
@@ -197,7 +211,7 @@ class TodoList extends Notifier<List<TodoItem>> {
       chatTitle: chatTitle,
       fromAi: fromAi,
     );
-    _replaceAll([item, ...state]);
+    _write(changed: [item]);
     _mirror((ha, entity) => ha.addTodoItem(entity, item.title, due: item.due));
     return item;
   }
@@ -205,36 +219,29 @@ class TodoList extends Notifier<List<TodoItem>> {
   void setDone(String id, {required bool done}) {
     final item = state.where((i) => i.id == id).firstOrNull;
     if (item == null || item.done == done) return;
-    _replaceAll([
-      for (final i in state) i.id == id ? i.copyWith(done: done) : i,
-    ]);
+    _write(changed: [item.copyWith(done: done)]);
     _mirror((ha, entity) => ha.setTodoItemDone(entity, item.title, done: done));
   }
 
   void edit(String id, {required String title, DateTime? due}) {
     final trimmed = title.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (trimmed.isEmpty) return;
-    _replaceAll([
-      for (final i in state)
-        i.id == id
-            ? i.copyWith(title: trimmed, due: due, clearDue: due == null)
-            : i,
-    ]);
+    final item = state.where((i) => i.id == id).firstOrNull;
+    if (trimmed.isEmpty || item == null) return;
+    _write(
+      changed: [item.copyWith(title: trimmed, due: due, clearDue: due == null)],
+    );
   }
 
-  void remove(String id) => _replaceAll([
-    for (final i in state)
-      if (i.id != id) i,
-  ]);
+  void remove(String id) => _write(removed: [id]);
 
   /// Drops every finished entry; returns how many went.
   int clearDone() {
-    final before = state.length;
-    _replaceAll([
+    final done = [
       for (final i in state)
-        if (!i.done) i,
-    ]);
-    return before - state.length;
+        if (i.done) i.id,
+    ];
+    if (done.isNotEmpty) _write(removed: done);
+    return done.length;
   }
 
   /// The open entries the assistant wrote for [chatId], oldest first — the

@@ -50,6 +50,14 @@ abstract final class SyncPolicy {
     'saved.',
     // Broadcast lists and what was sent to them, one row each.
     'broadcast.',
+    // The to-do list, one row per entry, and its switches.
+    'todo.',
+    // Labels on chats.
+    'labels.',
+    // The reactions sent lately and the skin tone the picker uses.
+    'reactions.',
+    // Message requests the user accepted on a bridged network.
+    'requests.',
   ];
 
   static const Set<String> _localPrefixes = {
@@ -84,6 +92,10 @@ abstract final class SyncPolicy {
     // What this device saw of the user's own reactions; the reactions
     // themselves sync through Matrix.
     'notify.own_reactions',
+    // The to-do list as one blob, from before it was one row per entry. Each
+    // device splits its own into rows; shared whole, two devices' lists would
+    // overwrite each other.
+    'todo.items',
   };
 
   /// Whether the `settings` row [key] is shared between devices.
