@@ -168,6 +168,17 @@ abstract interface class NotificationSink {
     required String tag,
   });
 
+  /// Removes every delivered notification that is for [eventId] and was not
+  /// posted under an id of this app's choosing: on iOS, the ones the
+  /// notification service extension posted while Sennit was not running, one
+  /// per message. A no-op on every other platform, where Sennit posts each
+  /// notification itself and [cancel] reaches it.
+  Future<void> cancelEvent(String eventId);
+
+  /// The messages delivered notifications are showing, newest first: iOS only,
+  /// where the service extension posts them without the app. Empty elsewhere.
+  Future<List<ShownEvent>> shownEvents();
+
   /// The notification that launched the app, if it was launched by one.
   ///
   /// This is the cold-start half of tap routing: a notification tapped while
@@ -177,12 +188,23 @@ abstract interface class NotificationSink {
   Future<NotificationActivation?> launchActivation();
 }
 
+/// One message a delivered notification is showing; see
+/// [NotificationSink.shownEvents].
+typedef ShownEvent = ({String roomId, String eventId});
+
 /// [NotificationSink] over `flutter_local_notifications`.
 class LocalNotificationSink implements NotificationSink {
   LocalNotificationSink({FlutterLocalNotificationsPlugin? plugin})
     : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
+
+  /// `ios/Runner/NotificationShareChannel.swift`, whose `deliveredEvents` and
+  /// `removeDelivered` reach the notifications the service extension posted:
+  /// the plugin knows only the ones it posted itself.
+  static const MethodChannel _delivered = MethodChannel(
+    'com.bostrot.weft/notification_share',
+  );
 
   static const MethodChannel _platform = MethodChannel(
     'com.bostrot.weft/intents',
@@ -386,6 +408,43 @@ class LocalNotificationSink implements NotificationSink {
   }
 
   @override
+  Future<void> cancelEvent(String eventId) async {
+    if (!NotificationPlatform.isIOS) return;
+    try {
+      await _delivered.invokeMethod<int>('removeDelivered', {
+        'eventIds': [eventId],
+      });
+    } on MissingPluginException {
+      // A build without the channel: nothing the extension posted to reach.
+    } on PlatformException catch (error) {
+      debugPrint('weft: could not remove a delivered notification: $error');
+    }
+  }
+
+  @override
+  Future<List<ShownEvent>> shownEvents() async {
+    if (!NotificationPlatform.isIOS) return const [];
+    try {
+      final rows = await _delivered.invokeListMethod<Object?>(
+        'deliveredEvents',
+      );
+      return [
+        for (final row in rows ?? const <Object?>[])
+          if (row is Map && row['roomId'] is String && row['eventId'] is String)
+            (
+              roomId: row['roomId'] as String,
+              eventId: row['eventId'] as String,
+            ),
+      ];
+    } on MissingPluginException {
+      return const [];
+    } on PlatformException catch (error) {
+      debugPrint('weft: could not list delivered notifications: $error');
+      return const [];
+    }
+  }
+
+  @override
   Future<NotificationActivation?> launchActivation() async {
     final details = await _plugin.getNotificationAppLaunchDetails();
     if (details == null || !details.didNotificationLaunchApp) return null;
@@ -521,7 +580,8 @@ class WeftNotificationService {
     SenderAvatarLookup? senderAvatarUrl,
     PushTransport? push,
     Stream<WeftMessage>? conversations,
-    Stream<String>? redactions,
+    Stream<MatrixRedaction>? redactions,
+    RedactedEventCheck? isRedacted,
   }) : _sink = sink,
        _pipeline = pipeline,
        _chatForRoom = chatForRoom,
@@ -529,7 +589,8 @@ class WeftNotificationService {
        _senderAvatarUrl = senderAvatarUrl,
        _push = push,
        _conversations = conversations,
-       _redactions = redactions;
+       _redactions = redactions,
+       _isRedacted = isRedacted;
 
   final NotificationSink _sink;
   final MatrixNotificationPipeline _pipeline;
@@ -552,10 +613,15 @@ class WeftNotificationService {
   /// features configured, and the tests that are about the shade.
   final Stream<WeftMessage>? _conversations;
 
-  /// Ids of events redacted on sync — `redactedEventIds`. A reaction taken
-  /// back before it was seen takes its notification down with it. Null where
-  /// nothing syncs: the headless push engine and most tests.
-  final Stream<String>? _redactions;
+  /// Events redacted on sync — `matrixRedactions`. A reaction taken back, or
+  /// a message deleted, before it was seen takes its line or its notification
+  /// down with it. Null in most tests.
+  final Stream<MatrixRedaction>? _redactions;
+
+  /// Asks the homeserver whether a message was deleted; see
+  /// [sweepRedacted]. Null where nothing is asked: the tests that are not
+  /// about it.
+  final RedactedEventCheck? _isRedacted;
 
   /// The reaction notifications showing, grouped by the message reacted to,
   /// and the messages notified beside them; see [ReactionLedger].
@@ -622,7 +688,7 @@ class WeftNotificationService {
   StreamSubscription<MatrixNotification>? _notificationSub;
   StreamSubscription<Map<String, Object?>>? _pushSub;
   StreamSubscription<WeftMessage>? _conversationSub;
-  StreamSubscription<String>? _redactionSub;
+  StreamSubscription<MatrixRedaction>? _redactionSub;
 
   /// Where a tapped notification goes.
   ///
@@ -738,7 +804,7 @@ class WeftNotificationService {
     final redactions = _redactions;
     if (redactions != null) {
       _redactionSub ??= redactions.listen(
-        (eventId) => _enqueueTask(() => _withdrawReaction(eventId)),
+        (redaction) => _enqueueTask(() => _withdraw(redaction)),
         onError: (Object error) =>
             debugPrint('weft: redaction stream failed: $error'),
       );
@@ -833,6 +899,16 @@ class WeftNotificationService {
   /// has no record of. The ids are stable precisely so it can be cancelled
   /// anyway, and cancelling one that was never posted costs nothing.
   Future<void> dismissChat(String groupKey) async {
+    await _takeDown(groupKey);
+    // Reading the chat is seeing its reactions too.
+    for (final group in _reactions.clearChat(groupKey)) {
+      await _cancelReactions(group.targetEventId);
+    }
+  }
+
+  /// Takes [groupKey]'s conversation notification down and forgets its
+  /// thread; its reaction rows stay.
+  Future<void> _takeDown(String groupKey) async {
     _answered.remove(groupKey);
     _groupAvatars.remove(groupKey);
     final contents = _posted.remove(groupKey) ?? const <NotificationContent>[];
@@ -853,10 +929,6 @@ class WeftNotificationService {
       id: stableNotificationId('summary:$groupKey'),
       tag: 'summary:$groupKey',
     );
-    // Reading the chat is seeing its reactions too.
-    for (final group in _reactions.clearChat(groupKey)) {
-      await _cancelReactions(group.targetEventId);
-    }
   }
 
   /// Clears [groupKey] because it became read — on another device, or by the
@@ -1245,6 +1317,161 @@ class WeftNotificationService {
     await _sink.cancel(id: stableNotificationId(key), tag: key);
   }
 
+  /// A redaction arrived: whatever the event was — a reaction, a message —
+  /// it is taken out of the shade.
+  Future<void> _withdraw(MatrixRedaction redaction) async {
+    await _withdrawReaction(redaction.eventId);
+    await _withdrawMessage(redaction);
+  }
+
+  /// A redaction arrived for a message: it leaves the conversation's
+  /// notification, which is redrawn quietly from the lines left, or taken
+  /// down when nothing someone else wrote is left in it.
+  ///
+  /// The thread this process posted is the first place to look. Failing that
+  /// the shade itself: a notification posted by the background engine before
+  /// the app started — read back on Android, where its lines carry the time
+  /// they were sent and the redaction says when the deleted message was — and,
+  /// on iOS, the service extension's notification of that one message.
+  Future<void> _withdrawMessage(MatrixRedaction redaction) async {
+    final eventId = redaction.eventId;
+    _chipsByEvent.remove(eventId);
+    _aiContext.removeWhere((message) => message.eventId == eventId);
+
+    for (final MapEntry(key: group, value: thread)
+        in _posted.entries.toList()) {
+      final index = thread.indexWhere((line) => line.eventId == eventId);
+      if (index < 0) continue;
+      final wasLast = index == thread.length - 1;
+      thread.removeAt(index);
+      _avatars.remove(eventId);
+      _ownLines.remove(eventId);
+      // Chips being written for the deleted message answer nothing now.
+      if (wasLast) _cancelChipWait(group);
+      await _redraw(group);
+      await _sink.cancelEvent(eventId);
+      return;
+    }
+    await _withdrawShown(redaction);
+    await _sink.cancelEvent(eventId);
+  }
+
+  /// [_withdrawMessage] for a conversation this process has no thread of:
+  /// rebuilt from what the shade shows, without the deleted line.
+  Future<void> _withdrawShown(MatrixRedaction redaction) async {
+    final roomId = redaction.roomId;
+    final sentAt = redaction.sentAt;
+    if (roomId == null || sentAt == null) return;
+    final chat = _chatForRoom?.call(roomId);
+    if (chat == null) return;
+    final group = chat.id;
+    // A thread here that does not have the message: this process has posted
+    // the conversation since, over whatever the shade held before.
+    if (_posted[group]?.isNotEmpty ?? false) return;
+    final shown = await _sink.shownConversation(
+      id: stableNotificationId(group),
+      tag: group,
+    );
+    if (shown == null) return;
+    final index = shownLineFor(shown.lines, sentAt);
+    if (index == null) return;
+    final network = chat.sources
+        .firstWhere(
+          (source) => source.roomId == roomId,
+          orElse: () => chat.sources.isEmpty
+              ? ChatSource(roomId: roomId, network: ChatNetwork.matrix)
+              : chat.sources.first,
+        )
+        .network;
+    final thread = _posted[group] = [
+      for (final (i, line) in shown.lines.indexed)
+        if (i != index)
+          NotificationContent(
+            eventId: 'shown:$group:$i',
+            roomId: roomId,
+            groupKey: group,
+            title: shown.title,
+            body: line.text,
+            senderName: line.senderName ?? weftPlatformL10n().commonYou,
+            timestamp: line.timestamp,
+            network: network,
+            deepLink: notificationLinkFor(group),
+          ),
+    ];
+    for (final (i, line) in shown.lines.indexed) {
+      if (line.isOwn) _ownLines.add('shown:$group:$i');
+    }
+    if (chat.isGroup) {
+      final url = chat.avatarUrl;
+      final path = url == null || url.isEmpty
+          ? null
+          : await _avatarLoader?.call(url);
+      if (path != null) _groupAvatars[group] = path;
+    }
+    if (thread.isEmpty) {
+      await _takeDown(group);
+      return;
+    }
+    await _redraw(group, isGroup: chat.isGroup || shown.isGroup);
+  }
+
+  /// Posts [group]'s notification again, quietly, as its thread now stands —
+  /// or takes it down when no line in it is from someone else.
+  Future<void> _redraw(String group, {bool? isGroup}) async {
+    final thread = _posted[group];
+    if (thread == null ||
+        thread.every((line) => _ownLines.contains(line.eventId))) {
+      await _takeDown(group);
+      return;
+    }
+    final last = thread.last;
+    await _sink.show(
+      _presentationFor(
+        last,
+        silent: true,
+        update: true,
+        isGroup: isGroup,
+        aiReplies: _chipsByEvent[last.eventId] ?? const [],
+      ),
+    );
+  }
+
+  void _cancelChipWait(String group) {
+    final wait = _chipWaits.remove(group);
+    if (wait == null) return;
+    wait.timer.cancel();
+    wait.done.complete();
+  }
+
+  /// Takes down the notifications of messages deleted while Sennit was not
+  /// running to hear it: on iOS, those the service extension posted, asked of
+  /// the homeserver one by one. The newest [limit] only — this runs at every
+  /// start and return to the app, and a shade of fifty old notifications is
+  /// fifty requests.
+  ///
+  /// Android needs no sweep: its notifications are posted by an engine that
+  /// syncs, and the redaction reaches it — or the app, when it next syncs — on
+  /// the stream like any other.
+  Future<void> sweepRedacted({int limit = 20}) async {
+    final isRedacted = _isRedacted;
+    if (isRedacted == null) return;
+    final shown = await _sink.shownEvents();
+    for (final event in shown.take(limit)) {
+      if (!await isRedacted(event.roomId, event.eventId)) continue;
+      final done = Completer<void>();
+      _enqueueTask(() async {
+        try {
+          await _withdraw(
+            MatrixRedaction(eventId: event.eventId, roomId: event.roomId),
+          );
+        } finally {
+          done.complete();
+        }
+      });
+      await done.future;
+    }
+  }
+
   /// A redaction arrived: when it names a reaction showing in the shade, that
   /// reaction is taken out of its row, and the row goes when it was the last.
   Future<void> _withdrawReaction(String eventId) async {
@@ -1399,6 +1626,28 @@ class WeftNotificationService {
     }
     onOpenLink?.call(activation.payload.link);
   }
+}
+
+/// Whether the message [eventId] in [roomId] has been deleted;
+/// `matrixEventRedacted`, as a function.
+typedef RedactedEventCheck =
+    Future<bool> Function(String roomId, String eventId);
+
+/// The line of [lines] that is the message sent at [sentAt], or null.
+///
+/// What a conversation notification read back from the shade can be matched
+/// on: its lines carry the text, the sender's name and the time, and the time
+/// is the message's own, to the millisecond. The user's own lines never match
+/// — a deleted message of theirs was never news.
+@visibleForTesting
+int? shownLineFor(List<ShownLine> lines, DateTime sentAt) {
+  final at = sentAt.millisecondsSinceEpoch;
+  for (final (index, line) in lines.indexed) {
+    if (!line.isOwn && line.timestamp.millisecondsSinceEpoch == at) {
+      return index;
+    }
+  }
+  return null;
 }
 
 /// How many messages' chips are kept for a second post of the same message.
