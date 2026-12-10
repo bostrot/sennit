@@ -87,6 +87,14 @@ class ConversationContext<T> {
   /// change under them on the next message, and could trim it.
   List<T> of(String key) => List.unmodifiable(_entries[key] ?? const []);
 
+  /// Drops every entry [test] is true for, in every conversation: a message
+  /// deleted by its sender is not context for anything any more.
+  void removeWhere(bool Function(T entry) test) {
+    for (final entries in _entries.values) {
+      entries.removeWhere(test);
+    }
+  }
+
   /// Drops one conversation's buffer.
   void forget(String key) => _entries.remove(key);
 

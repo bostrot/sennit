@@ -208,6 +208,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // backgrounded, so the share is already staged by the time the user comes
     // back to it — often by tapping Weft immediately afterwards.
     unawaited(_drainStagedShares());
+    // Messages deleted while away, still showing in the shade.
+    unawaited(_sweepRedacted?.call());
     // Sennit AI given to the account, or bought elsewhere, shows up without
     // a relaunch. Throttled inside.
     unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
@@ -267,6 +269,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
 
   /// `WeftNotificationService.dismissRead`, once the service is up.
   NotificationDismisser? _dismissRead;
+
+  /// [WeftNotificationService.sweepRedacted], once notifications are up.
+  Future<void> Function()? _sweepRedacted;
 
   /// Follows the inbox for as long as there is one.
   ///
@@ -629,8 +634,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // that dependency one-way.
     ref.read(notificationDismisserProvider.notifier).use(service.dismissChat);
     _dismissRead = service.dismissRead;
+    _sweepRedacted = service.sweepRedacted;
 
     await service.start();
+    // Messages deleted while Sennit was closed, whose notifications the iOS
+    // service extension posted; again on every return to the app.
+    unawaited(service.sweepRedacted());
 
     // Started alongside notifications rather than in a step of its own,
     // because they subscribe to the same stream for the same reason: a message

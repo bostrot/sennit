@@ -327,8 +327,11 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     // replies, and the ones a mute or a read on the laptop kept out of the
     // shade, are the half of a conversation a suggestion needs most.
     conversations: matrixSession.incomingMessages,
-    // A reaction taken back before it was seen takes its row with it.
-    redactions: redactedEventIds(session.client),
+    // A reaction taken back, or a message deleted, before it was seen takes
+    // its line — or its whole notification — with it.
+    redactions: matrixRedactions(session.client),
+    isRedacted: (roomId, eventId) =>
+        matrixEventRedacted(session.client, roomId, eventId),
   );
 
   // AI answer chips on message notifications.
