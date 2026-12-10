@@ -21,7 +21,7 @@ import 'support/golden_harness.dart';
 /// like everywhere else) or "Unmute", wherever the mute was set.
 void main() {
   const person = 'merged:anna';
-  const group = '!design_room:example.org';
+  const groupChat = '!design_room:example.org';
 
   setUp(clearMessageDocumentCache);
 
@@ -144,7 +144,7 @@ void main() {
   testWidgets(
     'a group on a wide bar, with nothing to block or fold, has the menu too',
     (tester) async {
-      await pumpChat(tester, group, size: const Size(700, 800));
+      await pumpChat(tester, groupChat, size: const Size(700, 800));
       // Every verb fits as a button…
       expect(find.byIcon(Icons.search_rounded), findsOneWidget);
       // …and the menu is still there, because Mute lives in it.
@@ -157,16 +157,16 @@ void main() {
   testWidgets('on the Mac toolbar, too', (tester) async {
     await pumpChat(
       tester,
-      group,
+      groupChat,
       size: const Size(1100, 800),
       surface: WeftSurface.mac,
-      stores: mutedForAnHour(group),
+      stores: mutedForAnHour(groupChat),
     );
 
     await openMenu(tester, mac: true);
     await tester.tap(find.byKey(const ValueKey('chat-menu-unmute')));
     await tester.pumpAndSettle();
-    expect(policyMuted(tester, group), isFalse);
+    expect(policyMuted(tester, groupChat), isFalse);
   });
 
   testWidgets('in German at 2x text on a small phone, the item fits', (
@@ -186,5 +186,107 @@ void main() {
     await openMenu(tester);
     expect(find.byKey(const ValueKey('chat-menu-mute')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('the bar shows that the chat is muted', () {
+    final glyph = find.byKey(const ValueKey('chat-bar-muted'));
+
+    testWidgets('appears when muted from the bar and goes on Unmute', (
+      tester,
+    ) async {
+      await pumpChat(tester, person);
+      expect(glyph, findsNothing);
+
+      await openMenu(tester);
+      await tester.tap(find.byKey(const ValueKey('chat-menu-mute')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('For 1 hour'));
+      await tester.pumpAndSettle();
+      expect(glyph, findsOneWidget);
+
+      await openMenu(tester);
+      await tester.tap(find.byKey(const ValueKey('chat-menu-unmute')));
+      await tester.pumpAndSettle();
+      expect(glyph, findsNothing);
+    });
+
+    testWidgets('for a mute on the server too', (tester) async {
+      await pumpChat(tester, person);
+
+      await openMenu(tester);
+      await tester.tap(find.text('Mute…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Until I turn it back on'));
+      await tester.pumpAndSettle();
+
+      expect(glyph, findsOneWidget);
+    });
+
+    testWidgets('and leaves when a timed mute runs out', (tester) async {
+      await pumpChat(tester, person, stores: mutedForAnHour(person));
+      expect(glyph, findsOneWidget);
+
+      await tester.pump(const Duration(hours: 1, seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(glyph, findsNothing);
+    });
+
+    testWidgets('a screen reader hears it with the name', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpChat(tester, person, stores: mutedForAnHour(person));
+
+      final node = tester.getSemantics(
+        find.byKey(const ValueKey('chat-bar-title')),
+      );
+      expect(node.flagsCollection.isHeader, isTrue);
+      expect(node.label, allOf(contains('Anna'), contains('muted')));
+      semantics.dispose();
+    });
+
+    testWidgets('on the Mac toolbar', (tester) async {
+      await pumpChat(
+        tester,
+        groupChat,
+        size: const Size(1100, 800),
+        surface: WeftSurface.mac,
+        stores: mutedForAnHour(groupChat),
+      );
+
+      expect(
+        find.descendant(of: find.byType(MacToolbar), matching: glyph),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('in German at 2x text on a small phone, the name gives way', (
+      tester,
+    ) async {
+      await pumpChat(
+        tester,
+        groupChat,
+        size: const Size(360, 760),
+        stores: mutedForAnHour(groupChat),
+        variant: const WeftGoldenVariant(
+          name: 'large-de',
+          locale: Locale('de'),
+          textScale: 2,
+        ),
+      );
+
+      expect(glyph, findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final name = tester.getRect(find.byKey(const ValueKey('chat-bar-title')));
+      final icon = tester.getRect(
+        find.descendant(
+          of: glyph,
+          matching: find.byIcon(Icons.notifications_off_rounded),
+        ),
+      );
+      // The glyph sits after the name, on the same line, inside the bar.
+      expect(icon.left, greaterThanOrEqualTo(name.right));
+      expect(icon.center.dy, closeTo(name.center.dy, 4));
+      expect(icon.right, lessThanOrEqualTo(360));
+    });
   });
 }

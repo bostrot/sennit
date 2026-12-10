@@ -41,6 +41,8 @@ and what was noticed but not done.
 
 - 2026-12-09 · User experience · An open chat's menu (phone bar and Mac toolbar) offers Mute… or Unmute, so a busy chat can be silenced without going back to the inbox · https://github.com/bostrot/sennit/pull/217
 
+- 2026-12-10 · Design / polish · A muted chat shows the inbox row's bell-off glyph after its name in the open chat's bar (phone and Mac), for a mute on the server or a timed one, and loses it when the mute ends · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -159,6 +161,14 @@ and what was noticed but not done.
   `find.descendant(of: find.byType(MacToolbar), …)`. Before blaming a local
   golden diff on the change, run the same golden on `main`; the Mac renders
   `chat_bar_narrow_360_de.png` 1.64% off either way.
+
+- 2026-12-10 · #217 merged with no review comments; nothing closed
+  unmerged, no PRs or issues open. A local `const group = …` in a test file
+  shadows `group()` from flutter_test ("The method 'call' isn't defined for
+  the type 'String'"). The Homebrew Flutter is newer than CI's; put
+  `~/.cache/flutter-sdks/<.flutter-version>/bin` first on PATH in every
+  shell, or pub resolution fails, and restore the `Package.resolved` that a
+  different Flutter deletes.
 
 ## Ideas backlog
 
@@ -337,6 +347,10 @@ and what was noticed but not done.
   release opens the avatar preview from the moderation sheet; Sennit's
   viewer (#48) exists but there is no member sheet to open it from yet.
 - ~~**Mute from inside an open chat.**~~ Done 2026-12-09 (the bar's menu,
-  which is now always shown). Left out: the open chat's bar shows no sign
-  that the chat is muted; a small bell-off glyph beside the name, like the
-  inbox row's, would tell a reader why it has gone quiet.
+  which is now always shown); the bar's bell-off glyph followed 2026-12-10.
+  Left out: the glyph does not say *until when* a timed mute lasts; its
+  tooltip could read "muted until 15:30" with a new string.
+- **A muted chat's profile could say until when.** `contact_profile.dart`
+  shows Mute/Unmute but not the end of a timed mute (`mutedUntil` on the
+  policy override). Telegram and WhatsApp show "Muted until …"; one string
+  with a time placeholder in all locales.
