@@ -101,6 +101,7 @@ class BridgeLogin {
     required this.state,
     this.name,
     this.remoteProfileName,
+    this.remoteUsername,
     this.errorMessage,
   });
 
@@ -110,6 +111,11 @@ class BridgeLogin {
   /// Display name of the remote account — the phone number or handle.
   final String? name;
   final String? remoteProfileName;
+
+  /// The account's handle on the network, as the bridge reports it. For
+  /// SimpleX, which has no handles, the bridge puts the profile's address
+  /// (a link) here.
+  final String? remoteUsername;
 
   /// Why the bridge is unhappy, when it says.
   final String? errorMessage;
@@ -147,6 +153,9 @@ class BridgeLogin {
           ? (profile['name'] as String?)?.nonEmpty ??
                 (profile['username'] as String?)?.nonEmpty ??
                 (profile['phone'] as String?)?.nonEmpty
+          : null,
+      remoteUsername: profile is Map
+          ? (profile['username'] as String?)?.nonEmpty
           : null,
       errorMessage: error?.nonEmpty,
     );

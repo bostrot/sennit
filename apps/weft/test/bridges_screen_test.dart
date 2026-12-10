@@ -336,6 +336,71 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Reconnect'), findsNothing);
   });
 
+  testWidgets('SimpleX is marked experimental and shows its address', (
+    tester,
+  ) async {
+    const address = 'https://smp.example.org/a#abc?p=5223&c=xyz';
+    await _pump(
+      tester,
+      detected: const [
+        DetectedBridge(
+          network: ChatNetwork.simplex,
+          botUserId: '@simplexbot:example.org',
+        ),
+      ],
+      bridges: {
+        ChatNetwork.simplex: _StatusBridge(
+          logins: const [
+            BridgeLogin(
+              id: 'sx0a1b2c3d4e',
+              state: BridgeLoginState.connected,
+              remoteProfileName: 'Ada',
+              remoteUsername: address,
+            ),
+          ],
+        ),
+      },
+    );
+
+    expect(find.text('Experimental'), findsOneWidget);
+    expect(find.text('Connected as Ada'), findsOneWidget);
+    await tester.tap(find.text('Your address'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Your SimpleX address'), findsOneWidget);
+    expect(find.text(address), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Copy'), findsOneWidget);
+  });
+
+  testWidgets('no experimental tag or address for other messengers', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      detected: const [
+        DetectedBridge(
+          network: ChatNetwork.telegram,
+          botUserId: '@telegrambot:example.org',
+        ),
+      ],
+      bridges: {
+        ChatNetwork.telegram: _StatusBridge(
+          logins: const [
+            BridgeLogin(
+              id: '1',
+              state: BridgeLoginState.connected,
+              remoteProfileName: 'Ada',
+              remoteUsername: 'ada',
+            ),
+          ],
+        ),
+      },
+    );
+
+    expect(find.text('Experimental'), findsNothing);
+    expect(find.text('Your address'), findsNothing);
+  });
+
   testWidgets('disconnecting asks first, then signs the account out', (
     tester,
   ) async {

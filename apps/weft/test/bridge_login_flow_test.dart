@@ -239,6 +239,52 @@ Future<void> _type(WidgetTester tester, String text) async {
 }
 
 void main() {
+  group('SimpleX', () {
+    // As the SimpleX bridge lists its one flow and asks for a display name.
+    const sxFlows = [
+      BridgeLoginFlow(
+        id: 'new-profile',
+        name: 'New SimpleX profile',
+        description: 'Create a SimpleX profile on this server.',
+      ),
+    ];
+    final nameStep = _input(
+      'com.bostrot.sennit.simplex.profile',
+      const [
+        LoginInputField(
+          id: 'display_name',
+          type: 'username',
+          name: 'Display name',
+        ),
+      ],
+      instructions: 'Choose the name your SimpleX contacts will see.',
+    );
+
+    testWidgets('says where messages are decrypted before anything exists', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([nameStep, _complete], flows: sxFlows);
+      await _pump(tester, bridge, ChatNetwork.simplex);
+
+      // One way in, so no chooser: straight to the name, with both notes.
+      expect(bridge.calls, ['flows', 'start new-profile']);
+      expect(find.text('Your SimpleX name'), findsOneWidget);
+      expect(
+        find.textContaining('decrypted on your server, not on this device'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('creates a new SimpleX profile'),
+        findsOneWidget,
+      );
+
+      await _type(tester, 'Ada');
+      expect(bridge.bodies.single, {'display_name': 'Ada'});
+      expect(find.text('SimpleX is connected'), findsOneWidget);
+      expect(find.textContaining('Share your address'), findsOneWidget);
+    });
+  });
+
   group('WhatsApp', () {
     testWidgets('leads with the QR code and offers the pairing code', (
       tester,

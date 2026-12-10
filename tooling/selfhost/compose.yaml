@@ -262,6 +262,20 @@ services:
     environment: { BRIDGE_BIN: /app/mautrix-kleinanzeigen, BRIDGE_PORT: "29346" }
     volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/kleinanzeigen:/config:ro, kleinanzeigen-data:/data]
 
+  # Experimental, off unless BRIDGES names it ("all" does not). Built here
+  # from bridges/simplex rather than pulled: it bundles the simplex-chat CLI,
+  # one process per profile. Messages are decrypted on this server; see
+  # README.md, "SimpleX".
+  mautrix-simplex:
+    <<: *bridge
+    build: ../../bridges/simplex
+    image: sennit/mautrix-simplex:local
+    # Never pulled from a registry, only built from this checkout.
+    pull_policy: build
+    profiles: [simplex]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-simplex, BRIDGE_PORT: "29347" }
+    volumes: [./bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro, ./generated/bridges/simplex:/config:ro, simplex-data:/data]
+
 volumes:
   tuwunel-db:
   caddy-data:
@@ -281,3 +295,4 @@ volumes:
   line-data:
   mattermost-data:
   kleinanzeigen-data:
+  simplex-data:

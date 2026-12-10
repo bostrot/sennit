@@ -280,7 +280,11 @@ Future<void> _newDirectChat(BuildContext context, WidgetRef ref) async {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: dialog.l10n.newChatIdentifierLabel,
-                  hintText: dialog.l10n.newChatIdentifierHint,
+                  // SimpleX has no ids or numbers; only a link reaches
+                  // anyone there.
+                  hintText: network == ChatNetwork.simplex && !isMatrixId
+                      ? dialog.l10n.newChatSimplexLinkHint
+                      : dialog.l10n.newChatIdentifierHint,
                 ),
               ),
               if (!isMatrixId && bridged.isNotEmpty) ...[
@@ -295,7 +299,11 @@ Future<void> _newDirectChat(BuildContext context, WidgetRef ref) async {
                   children: [
                     for (final n in bridged)
                       ChoiceChip(
-                        label: Text(n.label),
+                        label: Text(
+                          n.isExperimental
+                              ? dialog.l10n.networkExperimentalLabel(n.label)
+                              : n.label,
+                        ),
                         selected: network == n,
                         onSelected: (_) => setState(() => network = n),
                       ),

@@ -221,6 +221,27 @@ void main() {
       }
     });
 
+    test('SimpleX by its network id and bridge repository', () {
+      for (final raw in [
+        'simplex',
+        'mautrix-simplex',
+        'github.com/bostrot/sennit/bridges/simplex',
+        'simplex-chat',
+        'SimpleX',
+      ]) {
+        expect(
+          ChatNetwork.fromBridgeProtocol(raw),
+          ChatNetwork.simplex,
+          reason: raw,
+        );
+      }
+      expect(ChatNetwork.simplex.isExperimental, isTrue);
+      expect(ChatNetwork.simplex.allowsAutoMerge, isFalse);
+      expect(ChatNetwork.simplex.supportsEdits, isTrue);
+      expect(ChatNetwork.whatsapp.isExperimental, isFalse);
+      expect(textLimitFor(ChatNetwork.simplex), 3800);
+    });
+
     test('unknown protocols still surface rather than throwing', () {
       expect(
         ChatNetwork.fromBridgeProtocol('fancynewapp'),

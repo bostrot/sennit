@@ -2598,5 +2598,21 @@
   "chatMembersChanged": "{count, plural, =1{ग्रुप में 1 बदलाव} other{ग्रुप में {count} बदलाव}}",
   "unreadThreadsTitle": "अनपढ़े थ्रेड",
   "unreadThreadsWaiting": "{count, plural, =1{1 थ्रेड में नए जवाब} other{{count} थ्रेड में नए जवाब}}",
-  "unreadThreadsEmpty": "आपने सभी थ्रेड पढ़ लिए हैं।"
+  "unreadThreadsEmpty": "आपने सभी थ्रेड पढ़ लिए हैं।",
+  "networkExperimental": "प्रायोगिक",
+  "networkExperimentalLabel": "{network} (प्रायोगिक)",
+  "bridgeMethodNewProfileTitle": "नई {network} प्रोफ़ाइल",
+  "bridgeMethodNewProfileSubtitle": "आपके सर्वर पर बनती है। लोग इसके लिंक से आप तक पहुँचते हैं।",
+  "bridgeInputSimplexHeading": "आपका SimpleX नाम",
+  "bridgeHintSimplexName": "वह नाम जो आपके SimpleX संपर्क देखेंगे।",
+  "bridgeSimplexPrivacyNote": "मैसेज आपके सर्वर पर डिक्रिप्ट होते हैं, इस डिवाइस पर नहीं, इसलिए SimpleX की मेटाडेटा सुरक्षा वहीं खत्म हो जाती है। इसे तभी चुनें जब सर्वर आपके नियंत्रण में हो।",
+  "bridgeSimplexNewProfileNote": "इससे एक नई SimpleX प्रोफ़ाइल बनती है। आपके फ़ोन के SimpleX ऐप के संपर्कों को इसका लिंक फिर से जोड़ना होगा।",
+  "bridgeFlowSimplexConnectedBody": "अपना पता उन लोगों के साथ शेयर करें जिनसे आप यहाँ बात करना चाहते हैं। यह मैसेंजर में SimpleX के नीचे मिलता है।",
+  "simplexAddressTitle": "आपका SimpleX पता",
+  "simplexAddressBody": "जिसके पास भी यह लिंक है, वह आपको यहाँ मैसेज कर सकता है। आपके फ़ोन के SimpleX ऐप के संपर्कों को भी इसकी ज़रूरत है: यह एक नई प्रोफ़ाइल है।",
+  "simplexAddressQrLabel": "आपके SimpleX पते का QR कोड। वही लिंक नीचे टेक्स्ट में है।",
+  "simplexAddressCopied": "पता कॉपी हो गया",
+  "simplexAddressButton": "आपका पता",
+  "simplexAddressButtonFor": "{account} का पता",
+  "newChatSimplexLinkHint": "SimpleX लिंक पेस्ट करें"
 }

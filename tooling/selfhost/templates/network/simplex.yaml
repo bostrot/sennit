@@ -1,0 +1,14 @@
+
+network:
+  # The bridge starts one simplex-chat per profile; both live in this image.
+  simplex_chat_path: /usr/bin/simplex-chat
+  data_dir: /data/simplex
+  # SIMPLEX_SMP_SERVERS / SIMPLEX_XFTP_SERVERS in .env; empty uses the
+  # servers simplex-chat ships with.
+  smp_servers: @@SIMPLEX_SMP_SERVERS@@
+  xftp_servers: @@SIMPLEX_XFTP_SERVERS@@
+  extra_args: []
+  auto_accept_contacts: true
+  auto_join_groups: true
+  profile_note: "Messages to this profile are relayed to Matrix by a self-hosted bridge."
+  max_file_size: 104857600

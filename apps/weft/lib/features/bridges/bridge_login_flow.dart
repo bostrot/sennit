@@ -772,6 +772,7 @@ class _InputStep extends StatelessWidget {
   /// The heading, from what is being asked for.
   String _heading(BuildContext context) {
     final l10n = context.l10n;
+    if (network == ChatNetwork.simplex) return l10n.bridgeInputSimplexHeading;
     if (step.fields.length == 1) {
       if (step.fields.single.isPin) return l10n.bridgeInputPinHeading;
       return switch (step.fields.single.type) {
@@ -818,6 +819,15 @@ class _InputStep extends StatelessWidget {
       shrinkWrap: true,
       children: [
         _Header(network: network, title: _heading(context), subtitle: subtitle),
+        // Said before anything is created, in Sennit's words rather than the
+        // bridge's: where the messages are decrypted, and that this is not
+        // the profile on the person's phone.
+        if (network == ChatNetwork.simplex) ...[
+          const SizedBox(height: WeftSpace.md),
+          _Notice(text: context.l10n.bridgeSimplexPrivacyNote, info: true),
+          const SizedBox(height: WeftSpace.sm),
+          _Notice(text: context.l10n.bridgeSimplexNewProfileNote, info: true),
+        ],
         if (warning != null) ...[
           const SizedBox(height: WeftSpace.md),
           _Notice(text: warning),
@@ -1591,6 +1601,10 @@ class _Done extends StatelessWidget {
           Text(
             alreadyConnected
                 ? context.l10n.bridgeFlowAlreadyConnectedBody(network.label)
+                // A new SimpleX profile has no contacts yet: the next step is
+                // handing out its address, which Messengers shows.
+                : network == ChatNetwork.simplex
+                ? context.l10n.bridgeFlowSimplexConnectedBody
                 : context.l10n.bridgeFlowConnectedBody,
             textAlign: TextAlign.center,
             style: context.text.bodySmall?.copyWith(

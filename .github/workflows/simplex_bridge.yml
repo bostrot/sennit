@@ -1,0 +1,54 @@
+name: SimpleX bridge
+
+# The experimental SimpleX bridge for self-hosted servers (bridges/simplex).
+# Go runs in a pinned container, so tool/ci_local.sh runs the same thing on a
+# Mac without a Go install. The end-to-end job starts local SimpleX relays, a
+# homeserver, the bridge and a second simplex-chat in Docker; nothing in it
+# talks to a public server.
+on:
+  pull_request:
+    paths:
+      - 'bridges/simplex/**'
+      - 'tooling/selfhost/**'
+      - '.github/workflows/simplex_bridge.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'bridges/simplex/**'
+      - 'tooling/selfhost/**'
+      - '.github/workflows/simplex_bridge.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  simplex-unit:
+    name: Format, vet and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Format, vet and test in Go's container
+        run: |
+          docker run --rm -v "$PWD/bridges/simplex:/src" -w /src \
+            -v sennit-go-mod:/go/pkg/mod -v sennit-go-build:/root/.cache/go-build \
+            golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f \
+            sh -ec 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+                    go vet -tags goolm ./...
+                    go vet -tags "goolm e2e" ./e2e/
+                    go test -tags goolm -count=1 ./...'
+
+  simplex-e2e:
+    name: End to end (local relays)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run the bridge against two simplex-chat instances
+        run: bridges/simplex/e2e/run.sh

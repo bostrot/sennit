@@ -70,7 +70,9 @@
     "verifyNoItIsNot": "'No' is the Spanish answer.",
     "blockReportReasonSpam": "'Spam' is standard Spanish (RAE lists 'espam', which nobody uses in apps).",
     "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too.",
-    "calendarAgenda": "“Agenda” is the ordinary Spanish word for a list of appointments."
+    "calendarAgenda": "“Agenda” is the ordinary Spanish word for a list of appointments.",
+    "networkExperimental": "'Experimental' is the ordinary word in this language too.",
+    "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies."
   },
   "fr": {
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
@@ -122,7 +124,9 @@
     "linkPreviewSemanticsRole": "Brazilian Portuguese says 'link'; 'ligação' is a phone call.",
     "richSpoiler": "Brazilian messengers say 'Spoiler'.",
     "blockReportReasonSpam": "'Spam' is the Portuguese word used by every mail and chat app.",
-    "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too."
+    "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too.",
+    "networkExperimental": "'Experimental' is the ordinary word in this language too.",
+    "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies."
   },
   "zh": {},
   "ar": {},

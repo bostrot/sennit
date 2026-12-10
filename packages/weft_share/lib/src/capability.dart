@@ -168,6 +168,12 @@ class NetworkShareCapabilities {
       kinds: {MessageKind.image},
       maxAttachmentBytes: 20 * 1024 * 1024,
     ),
+    // SimpleX sends files through its own file servers (XFTP), up to 1 GB;
+    // the bridge fetches incoming ones up to 100 MB.
+    ChatNetwork.simplex: NetworkShareCapability(
+      network: ChatNetwork.simplex,
+      maxAttachmentBytes: 1024 * 1024 * 1024,
+    ),
     // MMS. No documents, and a payload ceiling set by the carrier rather than
     // by anyone the user can appeal to.
     ChatNetwork.sms: NetworkShareCapability(

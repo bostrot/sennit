@@ -128,10 +128,12 @@ bluesky|bluesky|blueskybot|!bsky|Bluesky|29340|yes
 linkedin|linkedin|linkedinbot|!li|LinkedIn|29341|yes
 mattermost|mattermost|mattermostbot|!mm|Mattermost|29345|yes
 kleinanzeigen|kleinanzeigen|kleinanzeigenbot|!ka|Kleinanzeigen|29346|yes
+simplex|simplex|simplexbot|!sx|SimpleX|29347|yes
 '
 ALL_BRIDGES=$(awk -F'|' 'NF { print $1 }' <<<"$BRIDGE_TABLE")
-# Off unless named in BRIDGES on its own: "all" leaves these out.
-OPT_IN_BRIDGES='kleinanzeigen'
+# Off unless named in BRIDGES on its own: "all" leaves these out. SimpleX
+# decrypts messages on this server (README.md, "SimpleX (experimental)").
+OPT_IN_BRIDGES='kleinanzeigen simplex'
 
 requested=$(tr ',;' '  ' <<<"${BRIDGES:-}" | tr 'A-Z' 'a-z')
 expanded=
@@ -156,6 +158,19 @@ if [[ " $ENABLED " == *" telegram "* ]]; then
   [[ -n "${TELEGRAM_API_ID:-}" && -n "${TELEGRAM_API_HASH:-}" ]] ||
     die "the Telegram bridge needs TELEGRAM_API_ID and TELEGRAM_API_HASH from https://my.telegram.org."
 fi
+
+# SimpleX relays, as a YAML list for the bridge config: empty uses the
+# servers simplex-chat ships with.
+yaml_list() {
+  local item out=
+  for item in $(tr ',' ' ' <<<"${1:-}"); do
+    [[ "$item" =~ ^(smp|xftp)://[^\"[:space:]]+$ ]] || die "not a SimpleX server address: $item"
+    out="$out, \"$item\""
+  done
+  printf '[%s]' "${out#, }"
+}
+SIMPLEX_SMP_SERVERS_YAML=$(yaml_list "${SIMPLEX_SMP_SERVERS:-}")
+SIMPLEX_XFTP_SERVERS_YAML=$(yaml_list "${SIMPLEX_XFTP_SERVERS:-}")
 
 # --- rendering ----------------------------------------------------------------
 
@@ -213,6 +228,7 @@ for name in $ENABLED; do
     DOUBLEPUPPET_AS_TOKEN="$DOUBLEPUPPET_AS_TOKEN"
     ADMIN_PERMISSION="$ADMIN_PERMISSION"
     TELEGRAM_API_ID="${TELEGRAM_API_ID:-}" TELEGRAM_API_HASH="${TELEGRAM_API_HASH:-}"
+    SIMPLEX_SMP_SERVERS="$SIMPLEX_SMP_SERVERS_YAML" SIMPLEX_XFTP_SERVERS="$SIMPLEX_XFTP_SERVERS_YAML"
   )
 
   mkdir -p "$GEN/bridges/$name"
@@ -282,6 +298,9 @@ chmod 600 .env
 
 echo "Rendered generated/ for $MATRIX_HOST (Matrix ids @name:$SERVER_NAME)."
 note "bridges: ${ENABLED:-none}"
+if [[ " $ENABLED " == *" simplex "* ]]; then
+  note "SimpleX (experimental): decrypts messages on this server; build it with: docker compose build mautrix-simplex"
+fi
 [[ -n "${NTFY_HOST:-}" ]] && note "UnifiedPush: https://$NTFY_HOST"
 note "TURN: $TURN_HOST ($TURN_EXTERNAL_IP), relay ports ${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
 if [[ -n "${REGISTRATION_TOKEN:-}" ]]; then

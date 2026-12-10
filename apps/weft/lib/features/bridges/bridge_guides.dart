@@ -35,6 +35,10 @@ enum LoginMethodKind {
   /// A raw session token.
   token,
 
+  /// A new account the bridge creates on the user's server, for a network
+  /// whose accounts cannot be shared with another device (SimpleX).
+  newProfile,
+
   other,
 }
 
@@ -83,6 +87,7 @@ class LoginMethod {
     LoginMethodKind.browser => Icons.public_rounded,
     LoginMethodKind.bot => Icons.smart_toy_outlined,
     LoginMethodKind.token => Icons.key_rounded,
+    LoginMethodKind.newProfile => Icons.person_add_alt_1_rounded,
     LoginMethodKind.other => Icons.login_rounded,
   };
 }
@@ -225,6 +230,12 @@ const Map<ChatNetwork, NetworkLoginGuide> networkLoginGuides = {
       'password': LoginMethodKind.password,
       'cookie': LoginMethodKind.other,
     },
+  ),
+  // The only way in: the bridge creates a profile on the server. SimpleX
+  // has no multi-device, so there is no account to sign in to.
+  ChatNetwork.simplex: NetworkLoginGuide(
+    order: ['new-profile'],
+    kinds: {'new-profile': LoginMethodKind.newProfile},
   ),
   // LinkedIn's own page signs in past its captchas, e-mailed codes and app
   // approvals; the password flow knows some of those, not all.
@@ -385,6 +396,9 @@ String methodTitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
       LoginMethodKind.browser => l10n.bridgeMethodBrowserTitle(network.label),
       LoginMethodKind.bot => l10n.bridgeMethodBotTitle,
       LoginMethodKind.token => l10n.bridgeMethodTokenTitle,
+      LoginMethodKind.newProfile => l10n.bridgeMethodNewProfileTitle(
+        network.label,
+      ),
       LoginMethodKind.other => method.flow.name,
     };
 
@@ -413,6 +427,7 @@ String? methodSubtitle(AppL10n l10n, ChatNetwork network, LoginMethod method) =>
             : l10n.bridgeMethodBrowserSubtitle,
       LoginMethodKind.bot => l10n.bridgeMethodBotSubtitle,
       LoginMethodKind.token => l10n.bridgeMethodTokenSubtitle,
+      LoginMethodKind.newProfile => l10n.bridgeMethodNewProfileSubtitle,
       LoginMethodKind.other => method.flow.description,
     };
 
@@ -482,6 +497,7 @@ String? fieldHint(AppL10n l10n, ChatNetwork network, LoginInputField field) =>
         network.label,
       ),
       (ChatNetwork.bluesky, 'password') => l10n.bridgeHintBlueskyPassword,
+      (ChatNetwork.simplex, 'username') => l10n.bridgeHintSimplexName,
       (_, '2fa_code') => l10n.bridgeHintCode(network.label),
       _ => null,
     };

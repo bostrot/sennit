@@ -1,0 +1,302 @@
+{
+ "resp": {
+  "type": "chatItemReaction",
+  "user": {
+   "userId": 1,
+   "agentUserId": "1",
+   "userContactId": 1,
+   "localDisplayName": "userb",
+   "profile": {
+    "profileId": 1,
+    "displayName": "userb",
+    "fullName": "",
+    "localAlias": ""
+   },
+   "fullPreferences": {
+    "timedMessages": {
+     "allow": "yes"
+    },
+    "fullDelete": {
+     "allow": "no"
+    },
+    "reactions": {
+     "allow": "yes"
+    },
+    "voice": {
+     "allow": "yes"
+    },
+    "files": {
+     "allow": "always"
+    },
+    "calls": {
+     "allow": "yes"
+    },
+    "sessions": {
+     "allow": "no"
+    },
+    "commands": []
+   },
+   "activeUser": true,
+   "activeOrder": 1,
+   "showNtfs": true,
+   "sendRcptsContacts": true,
+   "sendRcptsSmallGroups": true,
+   "autoAcceptMemberContacts": false,
+   "autoAcceptGroupInvitations": false,
+   "userChatRelay": false,
+   "clientService": false
+  },
+  "added": true,
+  "reaction": {
+   "chatInfo": {
+    "type": "direct",
+    "contact": {
+     "contactId": 3,
+     "localDisplayName": "usera",
+     "profile": {
+      "profileId": 3,
+      "displayName": "usera",
+      "fullName": "",
+      "preferences": {
+       "timedMessages": {
+        "allow": "yes"
+       },
+       "fullDelete": {
+        "allow": "no"
+       },
+       "reactions": {
+        "allow": "yes"
+       },
+       "voice": {
+        "allow": "yes"
+       },
+       "files": {
+        "allow": "always"
+       },
+       "calls": {
+        "allow": "yes"
+       },
+       "sessions": {
+        "allow": "no"
+       },
+       "commands": []
+      },
+      "localAlias": ""
+     },
+     "activeConn": {
+      "connId": 1,
+      "agentConnId": "ZEhaaWJEeWxnTmpHTlZFUg==",
+      "connChatVersion": 22,
+      "peerChatVRange": {
+       "minVersion": 9,
+       "maxVersion": 22
+      },
+      "connLevel": 0,
+      "viaGroupLink": false,
+      "xContactId": "e1Nvje-Lfd08-_kS1kiVRw==",
+      "connType": "contact",
+      "connStatus": {
+       "type": "ready"
+      },
+      "contactConnInitiated": false,
+      "localAlias": "",
+      "entityId": 3,
+      "pqSupport": true,
+      "pqEncryption": true,
+      "pqSndEnabled": true,
+      "pqRcvEnabled": true,
+      "authErrCounter": 0,
+      "quotaErrCounter": 0,
+      "createdAt": "2026-12-10T14:43:27.928065901Z"
+     },
+     "contactUsed": true,
+     "contactStatus": "active",
+     "chatSettings": {
+      "enableNtfs": "all",
+      "favorite": false
+     },
+     "userPreferences": {},
+     "mergedPreferences": {
+      "timedMessages": {
+       "enabled": {
+        "forUser": true,
+        "forContact": true
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "yes"
+        }
+       },
+       "contactPreference": {
+        "allow": "yes"
+       }
+      },
+      "fullDelete": {
+       "enabled": {
+        "forUser": false,
+        "forContact": false
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "no"
+        }
+       },
+       "contactPreference": {
+        "allow": "no"
+       }
+      },
+      "reactions": {
+       "enabled": {
+        "forUser": true,
+        "forContact": true
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "yes"
+        }
+       },
+       "contactPreference": {
+        "allow": "yes"
+       }
+      },
+      "voice": {
+       "enabled": {
+        "forUser": true,
+        "forContact": true
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "yes"
+        }
+       },
+       "contactPreference": {
+        "allow": "yes"
+       }
+      },
+      "files": {
+       "enabled": {
+        "forUser": true,
+        "forContact": true
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "always"
+        }
+       },
+       "contactPreference": {
+        "allow": "always"
+       }
+      },
+      "calls": {
+       "enabled": {
+        "forUser": true,
+        "forContact": true
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "yes"
+        }
+       },
+       "contactPreference": {
+        "allow": "yes"
+       }
+      },
+      "sessions": {
+       "enabled": {
+        "forUser": false,
+        "forContact": false
+       },
+       "userPreference": {
+        "type": "user",
+        "preference": {
+         "allow": "no"
+        }
+       },
+       "contactPreference": {
+        "allow": "no"
+       }
+      },
+      "commands": []
+     },
+     "createdAt": "2026-12-10T14:43:28.346574547Z",
+     "updatedAt": "2026-12-10T14:43:28.346574547Z",
+     "chatTs": "2026-12-10T14:44:00.237700473Z",
+     "contactGrpInvSent": false,
+     "chatTags": [],
+     "chatDeleted": false
+    }
+   },
+   "chatReaction": {
+    "chatDir": {
+     "type": "directRcv"
+    },
+    "chatItem": {
+     "chatDir": {
+      "type": "directSnd"
+     },
+     "meta": {
+      "itemId": 8,
+      "itemTs": "2026-12-10T14:44:00Z",
+      "itemText": "hello *bold*",
+      "itemStatus": {
+       "type": "sndRcvd",
+       "msgRcptStatus": "ok",
+       "sndProgress": "complete"
+      },
+      "sentViaProxy": false,
+      "itemSharedMsgId": "c1c1bWZBMTV4LzFpam96Ng==",
+      "itemEdited": false,
+      "userMention": false,
+      "hasLink": false,
+      "deletable": true,
+      "editable": true,
+      "showGroupAsSender": false,
+      "createdAt": "2026-12-10T14:44:00.237700473Z",
+      "updatedAt": "2026-12-10T14:44:00.635713388Z"
+     },
+     "content": {
+      "type": "sndMsgContent",
+      "msgContent": {
+       "type": "text",
+       "text": "hello *bold*"
+      }
+     },
+     "mentions": {},
+     "formattedText": [
+      {
+       "text": "hello "
+      },
+      {
+       "format": {
+        "type": "bold",
+        "singleStar": true
+       },
+       "text": "bold"
+      }
+     ],
+     "reactions": [
+      {
+       "reaction": {
+        "type": "emoji",
+        "emoji": "👍"
+       },
+       "userReacted": false,
+       "totalReacted": 1
+      }
+     ]
+    },
+    "sentAt": "2026-12-10T14:44:26Z",
+    "reaction": {
+     "type": "emoji",
+     "emoji": "👍"
+    }
+   }
+  }
+ }
+}

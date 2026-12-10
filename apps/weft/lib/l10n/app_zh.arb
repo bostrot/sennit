@@ -2599,5 +2599,21 @@
   "chatMembersChanged": "{count, plural, other{群组有 {count} 项变动}}",
   "unreadThreadsTitle": "未读话题",
   "unreadThreadsWaiting": "{count, plural, other{{count} 个话题有新回复}}",
-  "unreadThreadsEmpty": "所有话题都已读完。"
+  "unreadThreadsEmpty": "所有话题都已读完。",
+  "networkExperimental": "实验性",
+  "networkExperimentalLabel": "{network}（实验性）",
+  "bridgeMethodNewProfileTitle": "新建 {network} 资料",
+  "bridgeMethodNewProfileSubtitle": "在你的服务器上创建。别人通过它的链接联系你。",
+  "bridgeInputSimplexHeading": "你的 SimpleX 名称",
+  "bridgeHintSimplexName": "你的 SimpleX 联系人看到的名称。",
+  "bridgeSimplexPrivacyNote": "消息在你的服务器上解密，而不是在这台设备上，因此 SimpleX 的元数据保护到此为止。仅在服务器由你掌控时选择此项。",
+  "bridgeSimplexNewProfileNote": "这会创建一个新的 SimpleX 资料。手机上 SimpleX 应用里的联系人需要重新添加它的链接。",
+  "bridgeFlowSimplexConnectedBody": "把你的地址分享给想在这里联系的人。地址在“聊天应用”中的 SimpleX 下。",
+  "simplexAddressTitle": "你的 SimpleX 地址",
+  "simplexAddressBody": "任何拿到此链接的人都能在这里给你发消息。手机上 SimpleX 应用里的联系人也需要它：这是一个新资料。",
+  "simplexAddressQrLabel": "你的 SimpleX 地址的二维码。下方以文字形式显示同一链接。",
+  "simplexAddressCopied": "地址已复制",
+  "simplexAddressButton": "你的地址",
+  "simplexAddressButtonFor": "{account} 的地址",
+  "newChatSimplexLinkHint": "粘贴 SimpleX 链接"
 }

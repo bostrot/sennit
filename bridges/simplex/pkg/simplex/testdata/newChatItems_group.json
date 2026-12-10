@@ -1,0 +1,266 @@
+{
+ "resp": {
+  "type": "newChatItems",
+  "user": {
+   "userId": 1,
+   "agentUserId": "1",
+   "userContactId": 1,
+   "localDisplayName": "userb",
+   "profile": {
+    "profileId": 1,
+    "displayName": "userb",
+    "fullName": "",
+    "localAlias": ""
+   },
+   "fullPreferences": {
+    "timedMessages": {
+     "allow": "yes"
+    },
+    "fullDelete": {
+     "allow": "no"
+    },
+    "reactions": {
+     "allow": "yes"
+    },
+    "voice": {
+     "allow": "yes"
+    },
+    "files": {
+     "allow": "always"
+    },
+    "calls": {
+     "allow": "yes"
+    },
+    "sessions": {
+     "allow": "no"
+    },
+    "commands": []
+   },
+   "activeUser": true,
+   "activeOrder": 1,
+   "showNtfs": true,
+   "sendRcptsContacts": true,
+   "sendRcptsSmallGroups": true,
+   "autoAcceptMemberContacts": false,
+   "autoAcceptGroupInvitations": false,
+   "userChatRelay": false,
+   "clientService": false
+  },
+  "chatItems": [
+   {
+    "chatInfo": {
+     "type": "group",
+     "groupInfo": {
+      "groupId": 1,
+      "useRelays": false,
+      "localDisplayName": "testgrp",
+      "groupProfile": {
+       "displayName": "testgrp",
+       "fullName": ""
+      },
+      "localAlias": "",
+      "fullGroupPreferences": {
+       "timedMessages": {
+        "enable": "off",
+        "ttl": 86400
+       },
+       "directMessages": {
+        "enable": "off"
+       },
+       "fullDelete": {
+        "enable": "off"
+       },
+       "reactions": {
+        "enable": "on"
+       },
+       "voice": {
+        "enable": "on"
+       },
+       "files": {
+        "enable": "on"
+       },
+       "simplexLinks": {
+        "enable": "on"
+       },
+       "reports": {
+        "enable": "on"
+       },
+       "history": {
+        "enable": "off"
+       },
+       "support": {
+        "enable": "on"
+       },
+       "sessions": {
+        "enable": "off"
+       },
+       "comments": {
+        "enable": "off"
+       },
+       "signMessages": {
+        "enable": "off"
+       },
+       "commands": []
+      },
+      "membership": {
+       "groupMemberId": 1,
+       "groupId": 1,
+       "indexInGroup": 0,
+       "memberId": "eTJXaU9LWDFaZzRQVk9xTw==",
+       "memberRole": "owner",
+       "memberCategory": "user",
+       "memberStatus": "creator",
+       "memberSettings": {
+        "showMessages": true
+       },
+       "blockedByAdmin": false,
+       "invitedBy": {
+        "type": "user"
+       },
+       "localDisplayName": "userb",
+       "memberProfile": {
+        "profileId": 1,
+        "displayName": "userb",
+        "fullName": "",
+        "localAlias": ""
+       },
+       "memberContactId": 1,
+       "memberContactProfileId": 1,
+       "memberChatVRange": {
+        "minVersion": 9,
+        "maxVersion": 22
+       },
+       "createdAt": "2026-12-10T14:45:16.564439891Z",
+       "updatedAt": "2026-12-10T14:45:16.564439891Z",
+       "memberPubKey": "MCowBQYDK2VwAyEA3p_iaaHysFl7bxdWTDH3pJIZNUr5-87YoljTKntwlf0="
+      },
+      "chatSettings": {
+       "enableNtfs": "all",
+       "favorite": false
+      },
+      "createdAt": "2026-12-10T14:45:16.564439891Z",
+      "updatedAt": "2026-12-10T14:45:16.564439891Z",
+      "chatTs": "2026-12-10T14:45:46.669812266Z",
+      "userMemberProfileSentAt": "2026-12-10T14:45:16.564439891Z",
+      "chatTags": [],
+      "groupSummary": {
+       "currentMembers": 2
+      },
+      "membersRequireAttention": 0
+     }
+    },
+    "chatItem": {
+     "chatDir": {
+      "type": "groupRcv",
+      "groupMember": {
+       "groupMemberId": 2,
+       "groupId": 1,
+       "indexInGroup": 1,
+       "memberId": "YkxGZVNYWXRYMFFLc3Ivaw==",
+       "memberRole": "member",
+       "memberCategory": "invitee",
+       "memberStatus": "connected",
+       "memberSettings": {
+        "showMessages": true
+       },
+       "blockedByAdmin": false,
+       "invitedBy": {
+        "type": "user"
+       },
+       "invitedByGroupMemberId": 1,
+       "localDisplayName": "usera",
+       "memberProfile": {
+        "profileId": 3,
+        "displayName": "usera",
+        "fullName": "",
+        "preferences": {
+         "timedMessages": {
+          "allow": "yes"
+         },
+         "fullDelete": {
+          "allow": "no"
+         },
+         "reactions": {
+          "allow": "yes"
+         },
+         "voice": {
+          "allow": "yes"
+         },
+         "files": {
+          "allow": "always"
+         },
+         "calls": {
+          "allow": "yes"
+         },
+         "sessions": {
+          "allow": "no"
+         },
+         "commands": []
+        },
+        "localAlias": ""
+       },
+       "memberContactId": 3,
+       "memberContactProfileId": 3,
+       "activeConn": {
+        "connId": 2,
+        "agentConnId": "OVVvc054ZHptVW1XWUFadw==",
+        "connChatVersion": 22,
+        "peerChatVRange": {
+         "minVersion": 9,
+         "maxVersion": 22
+        },
+        "connLevel": 0,
+        "viaGroupLink": false,
+        "connType": "member",
+        "connStatus": {
+         "type": "ready"
+        },
+        "contactConnInitiated": false,
+        "localAlias": "",
+        "entityId": 2,
+        "pqSupport": false,
+        "pqEncryption": false,
+        "authErrCounter": 0,
+        "quotaErrCounter": 0,
+        "createdAt": "2026-12-10T14:45:20.121214425Z"
+       },
+       "memberChatVRange": {
+        "minVersion": 9,
+        "maxVersion": 22
+       },
+       "createdAt": "2026-12-10T14:45:20.121214425Z",
+       "updatedAt": "2026-12-10T14:45:38.280654503Z",
+       "memberPubKey": "MCowBQYDK2VwAyEA9tSnsjmN-AfbWskU7uuUG_z_RfX1f5xRi055F1hes2c="
+      }
+     },
+     "meta": {
+      "itemId": 33,
+      "itemTs": "2026-12-10T14:45:46Z",
+      "itemText": "hi group",
+      "itemStatus": {
+       "type": "rcvNew"
+      },
+      "itemSharedMsgId": "a3kzSlFyOCtzcWYzY1EzZQ==",
+      "itemEdited": false,
+      "userMention": false,
+      "hasLink": false,
+      "deletable": false,
+      "editable": false,
+      "showGroupAsSender": false,
+      "createdAt": "2026-12-10T14:45:46.669812266Z",
+      "updatedAt": "2026-12-10T14:45:46.669812266Z"
+     },
+     "content": {
+      "type": "rcvMsgContent",
+      "msgContent": {
+       "type": "text",
+       "text": "hi group"
+      }
+     },
+     "mentions": {},
+     "reactions": []
+    }
+   }
+  ]
+ }
+}

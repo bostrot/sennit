@@ -19,6 +19,9 @@ int? textLimitFor(ChatNetwork network) => switch (network) {
   ChatNetwork.mattermost => 16383,
   // mautrix-kleinanzeigen's cap; the website documents none.
   ChatNetwork.kleinanzeigen => 4000,
+  // simplex-chat refuses messages over about 15 kB; 3800 code units stay
+  // under it even when every character takes four bytes.
+  ChatNetwork.simplex => 3800,
   ChatNetwork.messenger => 20000,
   ChatNetwork.linkedin => 8000,
   ChatNetwork.slack => 40000,
