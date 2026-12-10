@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
 import 'package:weft_store/weft_store.dart' show SecretStore;
 
@@ -97,6 +98,28 @@ final sennitAiProverProvider = Provider<SennitAiProver>(
     }
   },
 );
+
+/// Bridges the hosted server keeps invite-only: the Bridges screen offers
+/// one only to an account it was opened to, or that already uses it.
+const kInviteOnlyNetworks = {ChatNetwork.kleinanzeigen};
+
+/// The invite-only bridges ([kInviteOnlyNetworks]) the signed-in account
+/// may add, as the gateway says from the licence admin's grants. Empty when
+/// it does not say: no gateway in this build, no account, offline.
+final invitedNetworksProvider = FutureProvider.autoDispose<Set<ChatNetwork>>((
+  ref,
+) async {
+  final gateway = ref.watch(sennitAiGatewayProvider);
+  if (gateway == null) return const {};
+  final proof = await ref.read(sennitAiProverProvider)();
+  if (proof == null) return const {};
+  final ids = await gateway.networksGranted(proof);
+  if (ids == null) return const {};
+  return {
+    for (final network in kInviteOnlyNetworks)
+      if (ids.contains(network.id)) network,
+  };
+});
 
 /// This month's Sennit AI use, for the settings and the Pro screen. Null
 /// while Sennit AI is off, there is no key yet, or the gateway does not say.
