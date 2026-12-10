@@ -9,6 +9,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
+import '../../app/billing_providers.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
@@ -188,8 +189,22 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   Future<void> _discover() async {
     final endpoints = ref.read(bridgeEndpointsProvider.future);
     final probed = _probeBots();
-    var (found, bots) = await (endpoints, probed).wait;
+    final invitedTo = _invitedNetworks();
+    var (found, bots, invited) = await (endpoints, probed, invitedTo).wait;
     if (!mounted) return;
+    // An invite-only bridge the server runs is offered only to an account it
+    // was opened to. One the account already uses shows up through its rooms
+    // instead, which this leaves alone.
+    bool closed(ChatNetwork network) =>
+        kInviteOnlyNetworks.contains(network) && !invited.contains(network);
+    bots = [
+      for (final bot in bots)
+        if (!closed(bot.network)) bot,
+    ];
+    found = {
+      for (final MapEntry(:key, :value) in found.entries)
+        if (!closed(ChatNetwork.fromBridgeProtocol(key))) key: value,
+    };
     // A server that publishes its bridges but not one whose bot answers has
     // most likely just added it, after the copy here was cached. Without the
     // fresh copy that bridge would go through its bot's chat, which cannot
@@ -201,7 +216,10 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       final fresh = await ref.read(freshBridgeEndpointsProvider.future);
       if (!mounted) return;
       if (fresh.isNotEmpty) {
-        found = fresh;
+        found = {
+          for (final MapEntry(:key, :value) in fresh.entries)
+            if (!closed(ChatNetwork.fromBridgeProtocol(key))) key: value,
+        };
         ref.invalidate(bridgeEndpointsProvider);
       }
     }
@@ -225,6 +243,16 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     final bridge = BridgeIdentity.fromProtocol(key);
     if (bridge == null) return null;
     return DetectedBridge(network: network, bridge: bridge);
+  }
+
+  /// The invite-only bridges this account may add; none when that cannot be
+  /// told.
+  Future<Set<ChatNetwork>> _invitedNetworks() async {
+    try {
+      return await ref.read(invitedNetworksProvider.future);
+    } on Object {
+      return const {};
+    }
   }
 
   Future<List<DetectedBridge>> _probeBots() => ref.read(bridgeBotProbeProvider)(
