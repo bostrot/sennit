@@ -34,7 +34,8 @@ import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
-import '../../app/chat_mute.dart' show isChatMuted, unmuteChatEverywhere;
+import '../../app/chat_mute.dart'
+    show isChatMuted, policyMutedProvider, unmuteChatEverywhere;
 import '../../app/quick_message_providers.dart';
 import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
@@ -5509,14 +5510,12 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        chat.title,
-                        key: const ValueKey('chat-bar-title'),
+                      _ChatBarName(
+                        chat: chat,
+                        nameKey: const ValueKey('chat-bar-title'),
                         style: context.text.titleMedium?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       if (typing.isNotEmpty)
                         Text(
@@ -5845,12 +5844,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    chat.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.titleSmall,
-                  ),
+                  _ChatBarName(chat: chat, style: context.text.titleSmall),
                   if (subtitle.isNotEmpty)
                     Text(
                       subtitle,
@@ -5867,6 +5861,64 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         actions: [MacToolbarGroup(children: _actions(context))],
       ),
+    );
+  }
+}
+
+/// The conversation's name in its bar, followed by the inbox row's bell-off
+/// glyph while the chat is muted.
+///
+/// Muting from inside a chat left no trace in it: the menu was the only place
+/// that knew, so a reader who came back to a group that had gone quiet could
+/// not tell from the screen they were on why. Watches both places a mute can
+/// live — the homeserver's push rule and a timed mute on this device — and
+/// drops the glyph the moment a timed mute lapses.
+class _ChatBarName extends ConsumerWidget {
+  const _ChatBarName({required this.chat, required this.style, this.nameKey});
+
+  final Chat chat;
+  final TextStyle? style;
+
+  /// The key on the name's own [Text], for tests that measure it.
+  final Key? nameKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = Text(
+      chat.title,
+      key: nameKey,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    final muted = chat.muted || ref.watch(policyMutedProvider(chat.id));
+    if (!muted) return name;
+    final label = context.l10n.chatTileMuted;
+    // Grows with the name, as far as the bar lets the name grow, so the glyph
+    // still reads as part of the title line at a large text size.
+    final size = MediaQuery.textScalerOf(context)
+        .clamp(maxScaleFactor: chatBarTitleMaxScale)
+        .scale((style?.fontSize ?? 16) * 0.9);
+    return Row(
+      key: const ValueKey('chat-bar-muted'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // The name gives way first: it ellipsises, the glyph stays whole.
+        Flexible(child: name),
+        const SizedBox(width: WeftSpace.xs),
+        // The heading says "muted" through the icon's label; the tooltip is
+        // for a sighted reader who does not know the pictogram.
+        Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: Icon(
+            Icons.notifications_off_rounded,
+            size: size,
+            color: context.colors.onSurfaceVariant,
+            semanticLabel: label,
+          ),
+        ),
+      ],
     );
   }
 }
