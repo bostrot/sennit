@@ -1,0 +1,323 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart';
+
+/// Unread threads, as the Matrix repository keeps them across every room.
+///
+/// What is under test is the bookkeeping only a live account has: thread
+/// replies collected from sync, the room's own receipt and the threaded ones,
+/// and the room's badge, which has to agree with both.
+class _OfflineSession extends WeftMatrixSession {
+  _OfflineSession(this._client);
+
+  final sdk.Client _client;
+
+  @override
+  sdk.Client get client => _client;
+
+  @override
+  bool get isInitialized => true;
+}
+
+class _SignedInClient extends sdk.Client {
+  _SignedInClient(super.clientName, {required super.database});
+
+  @override
+  String? get userID => me;
+}
+
+const me = '@me:example.org';
+const anna = '@anna:example.org';
+const ben = '@ben:example.org';
+const forumId = '!forum:example.org';
+
+DateTime at(int hour, [int minute = 0]) => DateTime(2026, 12, 10, hour, minute);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late sdk.Client client;
+  late MatrixChatRepository repository;
+  late WeftDatabase weftDb;
+  late SettingsStore settings;
+
+  Future<sdk.Client> account(String name) async => _SignedInClient(
+    name,
+    database: await sdk.MatrixSdkDatabase.init(
+      name,
+      database: await openWeftSqfliteDatabase(
+        '${Directory.systemTemp.createTempSync('threads').path}/sdk.sqlite',
+      ),
+    ),
+  );
+
+  sdk.Room group(String roomId, {String name = 'Forum'}) {
+    final room = sdk.Room(
+      id: roomId,
+      client: client,
+      summary: sdk.RoomSummary.fromJson({
+        'm.joined_member_count': 3,
+        'm.invited_member_count': 0,
+      }),
+    );
+    room.setState(
+      sdk.Event(
+        type: sdk.EventTypes.RoomName,
+        stateKey: '',
+        content: {'name': name},
+        eventId: '\$name_$roomId',
+        senderId: anna,
+        originServerTs: at(8),
+        room: room,
+      ),
+    );
+    for (final user in [me, anna, ben]) {
+      room.setState(
+        sdk.Event(
+          type: sdk.EventTypes.RoomMember,
+          stateKey: user,
+          content: const {'membership': 'join'},
+          eventId: '\$member_${roomId}_$user',
+          senderId: user,
+          originServerTs: at(8),
+          room: room,
+        ),
+      );
+    }
+    client.rooms.add(room);
+    return room;
+  }
+
+  sdk.Event message(
+    sdk.Room room,
+    String id,
+    String body,
+    DateTime ts, {
+    String sender = anna,
+    String? thread,
+  }) => sdk.Event(
+    type: sdk.EventTypes.Message,
+    content: {
+      'msgtype': 'm.text',
+      'body': body,
+      if (thread != null)
+        'm.relates_to': {
+          'rel_type': 'm.thread',
+          'event_id': thread,
+          'is_falling_back': true,
+          'm.in_reply_to': {'event_id': thread},
+        },
+    },
+    eventId: id,
+    senderId: sender,
+    originServerTs: ts,
+    room: room,
+  );
+
+  Future<void> arrive(sdk.Event event) async {
+    await client.database.storeEventUpdate(
+      event.room.id,
+      event,
+      sdk.EventUpdateType.timeline,
+      client,
+    );
+    event.room.lastEvent = event;
+    client.onTimelineEvent.add(event);
+    await settle();
+  }
+
+  /// The user read [room] up to [eventId], unthreaded, at [when].
+  void readRoom(sdk.Room room, String eventId, DateTime when) {
+    room.receiptState = sdk.LatestReceiptState(
+      global: sdk.LatestReceiptStateForTimeline(
+        ownPrivate: null,
+        ownPublic: null,
+        latestOwnReceipt: sdk.LatestReceiptStateData(
+          eventId,
+          when.millisecondsSinceEpoch,
+        ),
+        otherUsers: {},
+      ),
+      byThread: {...room.receiptState.byThread},
+    );
+  }
+
+  /// Another device read the thread under [root] up to [eventId].
+  void readThreadElsewhere(sdk.Room room, String root, String eventId) {
+    room.receiptState = sdk.LatestReceiptState(
+      global: room.receiptState.global,
+      byThread: {
+        ...room.receiptState.byThread,
+        root: sdk.LatestReceiptStateForTimeline(
+          ownPrivate: null,
+          ownPublic: null,
+          latestOwnReceipt: sdk.LatestReceiptStateData(
+            eventId,
+            at(20).millisecondsSinceEpoch,
+          ),
+          otherUsers: {},
+        ),
+      },
+    );
+  }
+
+  Future<void> start() async {
+    repository = MatrixChatRepository(
+      _OfflineSession(client),
+      settings: settings,
+    );
+    await settle();
+    repository.debugRebuild();
+  }
+
+  setUp(() async {
+    weftDb = WeftDatabase.openAt(':memory:');
+    settings = SettingsStore(weftDb);
+    client = await account('threads-${DateTime.now().microsecondsSinceEpoch}');
+  });
+
+  tearDown(() async {
+    await repository.dispose();
+    weftDb.dispose();
+  });
+
+  /// A forum the user has read up to its topic, and then a reply in it.
+  Future<sdk.Room> forumWithReply() async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$root', 'release on friday?', at(9)));
+    readRoom(room, r'$root', at(9, 30));
+    await arrive(
+      message(room, r'$r1', 'only if CI is green', at(10), thread: r'$root'),
+    );
+    await arrive(
+      message(room, r'$r2', 'it is now', at(11), sender: ben, thread: r'$root'),
+    );
+    room.notificationCount = 2;
+    await settle();
+    repository.debugRebuild();
+    return room;
+  }
+
+  test('a reply in a thread lists the thread, with what was said', () async {
+    await forumWithReply();
+
+    final threads = repository.unreadThreads();
+    expect(threads, hasLength(1));
+    final thread = threads.single;
+    expect(thread.chatId, repository.chatForRoom(forumId)!.id);
+    expect(thread.chatTitle, 'Forum');
+    expect(thread.rootEventId, r'$root');
+    expect(thread.unreadCount, 2);
+    expect(thread.latestReply?.eventId, r'$r2');
+    expect(thread.latestReply?.body, 'it is now');
+    expect(thread.root?.body, 'release on friday?');
+    expect(thread.summary.title, 'release on friday?');
+    expect(repository.chatForRoom(forumId)!.unreadCount, greaterThan(0));
+  });
+
+  test('reading the thread clears it and the chat with it', () async {
+    final room = await forumWithReply();
+    final chatId = repository.chatForRoom(forumId)!.id;
+
+    await repository.markThreadRead(chatId, forumId, r'$root', eventId: r'$r2');
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads(), isEmpty);
+    // The server's count is still the old one until a sync; the chat must
+    // not stay unread on the strength of it.
+    expect(room.notificationCount, 2);
+    expect(repository.chatForRoom(forumId)!.unreadCount, 0);
+  });
+
+  test('a thread read on another device leaves the list', () async {
+    final room = await forumWithReply();
+
+    readThreadElsewhere(room, r'$root', r'$r2');
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads(), isEmpty);
+    expect(repository.chatForRoom(forumId)!.unreadCount, 0);
+  });
+
+  test('a reply after the thread was read brings it back', () async {
+    final room = await forumWithReply();
+    readThreadElsewhere(room, r'$root', r'$r2');
+    await arrive(
+      message(room, r'$r3', 'shipping it', at(12), thread: r'$root'),
+    );
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads().single.unreadCount, 1);
+    expect(repository.unreadThreads().single.latestReply?.eventId, r'$r3');
+  });
+
+  test('opening the room leaves its threads unread', () async {
+    await forumWithReply();
+    final chatId = repository.chatForRoom(forumId)!.id;
+
+    await repository.markMainTimelineRead(chatId);
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads().single.unreadCount, 2);
+  });
+
+  test('marking the whole chat read clears its threads too', () async {
+    await forumWithReply();
+    final chatId = repository.chatForRoom(forumId)!.id;
+
+    await repository.markRead(chatId);
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads(), isEmpty);
+    expect(repository.chatForRoom(forumId)!.unreadCount, 0);
+  });
+
+  test('threads are newest first across chats', () async {
+    final other = group('!other:example.org', name: 'Other');
+    await forumWithReply();
+    await arrive(message(other, r'$o-root', 'lunch?', at(9)));
+    readRoom(other, r'$o-root', at(9, 30));
+    await arrive(message(other, r'$o1', 'yes', at(13), thread: r'$o-root'));
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads().map((t) => t.chatTitle), [
+      'Other',
+      'Forum',
+    ]);
+  });
+
+  test('an archived chat\'s threads are listed too', () async {
+    final room = await forumWithReply();
+    room.membership = sdk.Membership.leave;
+    repository.debugRebuild();
+
+    expect(repository.chatForRoom(forumId)!.archived, isTrue);
+    expect(repository.unreadThreads().single.rootEventId, r'$root');
+  });
+
+  test('my own replies are never unread', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$root', 'topic', at(9)));
+    readRoom(room, r'$root', at(9, 30));
+    await arrive(
+      message(room, r'$mine', 'answer', at(10), sender: me, thread: r'$root'),
+    );
+    repository.debugRebuild();
+
+    expect(repository.unreadThreads(), isEmpty);
+    expect(repository.chatForRoom(forumId)!.unreadCount, 0);
+  });
+}
+
+/// Lets the stream listeners and the database reads they start finish.
+Future<void> settle() async {
+  for (var i = 0; i < 5; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
