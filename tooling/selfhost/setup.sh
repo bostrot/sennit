@@ -130,9 +130,21 @@ mattermost|mattermost|mattermostbot|!mm|Mattermost|29345|yes
 kleinanzeigen|kleinanzeigen|kleinanzeigenbot|!ka|Kleinanzeigen|29346|yes
 '
 ALL_BRIDGES=$(awk -F'|' 'NF { print $1 }' <<<"$BRIDGE_TABLE")
+# Off unless named in BRIDGES on its own: "all" leaves these out.
+OPT_IN_BRIDGES='kleinanzeigen'
 
 requested=$(tr ',;' '  ' <<<"${BRIDGES:-}" | tr 'A-Z' 'a-z')
-if [[ " $requested " == *" all "* ]]; then requested=$ALL_BRIDGES; fi
+expanded=
+for name in $requested; do
+  if [[ "$name" == all ]]; then
+    for bridge in $ALL_BRIDGES; do
+      [[ " $OPT_IN_BRIDGES " == *" $bridge "* ]] || expanded="$expanded $bridge"
+    done
+  else
+    expanded="$expanded $name"
+  fi
+done
+requested=$expanded
 ENABLED=
 for name in $requested; do
   grep -qx "$name" <<<"$ALL_BRIDGES" || die "unknown bridge '$name' in BRIDGES. Known: $(tr '\n' ' ' <<<"$ALL_BRIDGES")"

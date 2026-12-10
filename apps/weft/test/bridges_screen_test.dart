@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/billing_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/bridges/bridge_login_flow.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
@@ -154,6 +155,82 @@ void main() {
 
     // Its published API, not its bot's chat, which has no browser sign-in.
     expect(asked[ChatNetwork.linkedin], linkedin);
+  });
+
+  group('an invite-only bridge', () {
+    Future<Set<ChatNetwork>> offered(
+      WidgetTester tester, {
+      Set<ChatNetwork> invited = const {},
+      List<DetectedBridge> detected = const [],
+    }) async {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      final asked = <ChatNetwork>{};
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            storesProvider.overrideWithValue(stores),
+            detectedBridgesProvider.overrideWithValue(detected),
+            invitedNetworksProvider.overrideWith((ref) async => invited),
+            bridgeEndpointsProvider.overrideWith(
+              (ref) async => {
+                'whatsapp': Uri.parse('https://hs.example/_sennit/bridges/wa'),
+                'kleinanzeigen': Uri.parse(
+                  'https://hs.example/_sennit/bridges/kleinanzeigen',
+                ),
+              },
+            ),
+            bridgeBotProbeProvider.overrideWithValue(
+              (_) async => const [
+                DetectedBridge(
+                  network: ChatNetwork.kleinanzeigen,
+                  botUserId: '@kleinanzeigenbot:hs.example',
+                ),
+              ],
+            ),
+            bridgeBackendFactoryProvider.overrideWithValue((
+              network, {
+              botUserId,
+              provisioningUrl,
+            }) {
+              asked.add(network);
+              return _StatusBridge();
+            }),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: weftLocalizationsDelegates,
+            theme: WeftTheme.build(),
+            home: const BridgesScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return asked;
+    }
+
+    testWidgets('is not offered to an account without an invitation', (
+      tester,
+    ) async {
+      expect(await offered(tester), {ChatNetwork.whatsapp});
+      expect(find.text('Kleinanzeigen'), findsNothing);
+    });
+
+    testWidgets('is offered to an invited account', (tester) async {
+      expect(await offered(tester, invited: {ChatNetwork.kleinanzeigen}), {
+        ChatNetwork.whatsapp,
+        ChatNetwork.kleinanzeigen,
+      });
+    });
+
+    testWidgets('stays for an account that already uses it', (tester) async {
+      final asked = await offered(
+        tester,
+        detected: const [
+          DetectedBridge(network: ChatNetwork.kleinanzeigen, roomCount: 3),
+        ],
+      );
+      expect(asked, contains(ChatNetwork.kleinanzeigen));
+    });
   });
 
   // Regression hunt for the on-device crash: popping the bridges screen threw
