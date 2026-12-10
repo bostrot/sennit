@@ -38,6 +38,9 @@ trap cleanup EXIT
 compose --profile look down -v --remove-orphans >/dev/null 2>&1 || true
 rm -rf "$GEN"
 mkdir -p "$GEN/appservices" "$GEN/bridge"
+# The peer's env file, filled in below; newer Compose versions want it to
+# exist for every command on this project, before the relays have keys.
+: >"$GEN/servers.env"
 
 # The relays make their keys on first start; their addresses carry the
 # key fingerprints.
