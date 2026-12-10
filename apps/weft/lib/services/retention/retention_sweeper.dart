@@ -82,7 +82,13 @@ class RetentionSweeper {
   static const Duration interval = Duration(minutes: 1);
 
   Timer? _timer;
-  bool _running = false;
+
+  /// The pass under way, if any. Two passes never run at once: a sweep is
+  /// mostly awaiting the network, and a second one entering mid-redaction
+  /// would ask for the same deletions again.
+  Future<SweepResult>? _current;
+
+  static const SweepResult _nothing = (redacted: 0, forgotten: 0, deferred: 0);
 
   /// Starts the periodic pass, beginning with one now. Idempotent.
   ///
@@ -102,16 +108,13 @@ class RetentionSweeper {
 
   /// One pass over every chat that self-deletes.
   ///
-  /// Never runs twice at once: a sweep is mostly awaiting the network, and a
-  /// second pass entering while the first is mid-redaction would ask for the
-  /// same deletions again.
+  /// A tick that finds the previous pass still running skips: the next tick is
+  /// a minute away, and queueing behind a slow network would only pile up.
   Future<SweepResult> sweepAll() async {
-    if (_running) return (redacted: 0, forgotten: 0, deferred: 0);
+    if (_current != null) return _nothing;
     final settings = _retention.load();
-    if (settings.isDormant) return (redacted: 0, forgotten: 0, deferred: 0);
-
-    _running = true;
-    try {
+    if (settings.isDormant) return _nothing;
+    return _exclusive(() async {
       var redacted = 0;
       var forgotten = 0;
       var deferred = 0;
@@ -122,36 +125,62 @@ class RetentionSweeper {
         deferred += result.deferred;
       }
       return (redacted: redacted, forgotten: forgotten, deferred: deferred);
-    } finally {
-      _running = false;
-    }
+    });
   }
 
   /// One pass over a single chat — what opening a conversation runs, so a chat
-  /// that was due while the app was closed is already clean by the time its
-  /// first bubble draws.
-  Future<SweepResult> sweepChat(String chatId) async {
-    if (_running) return (redacted: 0, forgotten: 0, deferred: 0);
+  /// that was due while the app was closed is clean by the time its first
+  /// bubble draws.
+  ///
+  /// [loaded] is what the open conversation holds. It matters because the
+  /// sweep otherwise reads Sennit's message record, and a message is filed
+  /// there only once its chat has been on screen: one that arrived while the
+  /// chat was closed — overnight, on a phone in a pocket — is not in it yet,
+  /// and without [loaded] it was drawn a day past its deletion.
+  ///
+  /// Waits for a pass already under way rather than skipping it, unlike a
+  /// tick: the caller is about to draw the conversation, and the pass it
+  /// would skip is a sweep of every chat that started at launch.
+  Future<SweepResult> sweepChat(
+    String chatId, {
+    Iterable<WeftMessage> loaded = const [],
+  }) async {
+    if (!_retention.load().forChat(chatId).isActive) return _nothing;
+    for (var running = _current; running != null; running = _current) {
+      await running;
+    }
+    // Read again after the wait: the policy may have changed under it.
     final policy = _retention.load().forChat(chatId);
-    if (!policy.isActive) return (redacted: 0, forgotten: 0, deferred: 0);
+    if (!policy.isActive) return _nothing;
+    return _exclusive(() => _sweep(chatId, policy, loaded: loaded));
+  }
 
-    _running = true;
+  Future<SweepResult> _exclusive(Future<SweepResult> Function() body) async {
+    final run = body();
+    _current = run;
     try {
-      return await _sweep(chatId, policy);
+      return await run;
     } finally {
-      _running = false;
+      if (identical(_current, run)) _current = null;
     }
   }
 
-  Future<SweepResult> _sweep(String chatId, RetentionPolicy policy) async {
+  Future<SweepResult> _sweep(
+    String chatId,
+    RetentionPolicy policy, {
+    Iterable<WeftMessage> loaded = const [],
+  }) async {
     final now = clock.now().toUtc();
-    final due = _retention.candidates(
-      chatId: chatId,
-      policy: policy,
-      now: now,
-      limit: batchSize,
-    );
-    if (due.isEmpty) return (redacted: 0, forgotten: 0, deferred: 0);
+    final due = [
+      ..._retention.candidates(
+        chatId: chatId,
+        policy: policy,
+        now: now,
+        limit: batchSize,
+      ),
+    ];
+    _addLoaded(due, chatId: chatId, policy: policy, now: now, loaded: loaded);
+    if (due.isEmpty) return _nothing;
 
     var redacted = 0;
     var forgotten = 0;
@@ -185,6 +214,43 @@ class RetentionSweeper {
     }
 
     return (redacted: redacted, forgotten: forgotten, deferred: deferred);
+  }
+
+  /// Adds the due messages of [loaded] that the index did not already name.
+  ///
+  /// Judged by the store's own cutoff, so a loaded message and an indexed one
+  /// fall due at the same instant. Membership lines are left alone: the index
+  /// never holds them either, and they are the room's state, not anybody's
+  /// words. A redacted message has nothing left to redact, so it is only
+  /// forgotten — its sender is dropped to keep it out of the redaction branch.
+  void _addLoaded(
+    List<RetentionCandidate> due, {
+    required String chatId,
+    required RetentionPolicy policy,
+    required DateTime now,
+    required Iterable<WeftMessage> loaded,
+  }) {
+    if (loaded.isEmpty) return;
+    final cutoff = _retention.dueCutoff(
+      chatId: chatId,
+      policy: policy,
+      now: now,
+    );
+    if (cutoff == null) return;
+    final seen = {for (final c in due) c.eventId};
+    for (final m in loaded) {
+      if (m.isMembershipChange) continue;
+      if (m.timestamp.isAfter(cutoff)) continue;
+      if (!seen.add(m.eventId)) continue;
+      if (_retention.isPurged(roomId: m.roomId, eventId: m.eventId)) continue;
+      due.add((
+        eventId: m.eventId,
+        roomId: m.roomId,
+        senderId: m.redacted ? '' : m.senderId,
+        sentAt: m.timestamp.toUtc(),
+        hasMedia: m.attachmentUrl != null,
+      ));
+    }
   }
 
   Future<_RedactOutcome> _redact(String chatId, String eventId) async {
