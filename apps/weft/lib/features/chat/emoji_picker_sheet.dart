@@ -60,6 +60,8 @@ const kReactionSkinToneSetting = 'reactions.skin_tone';
 class ReactionRecents extends Notifier<List<String>> {
   @override
   List<String> build() {
+    // Device sync brings what was sent from another device.
+    ref.watch(settingsRevisionProvider);
     final saved = storesOrNull(
       ref,
     )?.settings.getJson(kReactionRecentsSetting)?['keys'];
@@ -94,6 +96,7 @@ final reactionRecentsProvider = NotifierProvider<ReactionRecents, List<String>>(
 class ReactionSkinTone extends Notifier<String?> {
   @override
   String? build() {
+    ref.watch(settingsRevisionProvider);
     final saved = storesOrNull(
       ref,
     )?.settings.getString(kReactionSkinToneSetting);

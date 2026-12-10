@@ -2071,7 +2071,7 @@
   "deviceSyncSecretsWarning": "As suas chaves de API, tokens, endereço do calendário e notas sobre pessoas também são partilhados, sempre cifrados.",
   "deviceSyncSecretsSubtitle": "A alteração aplica-se a todos os dispositivos",
   "deviceSyncSharedTitle": "O que é partilhado",
-  "deviceSyncSharedBody": "Conversas mescladas e separadas, a rede por onde cada conversa envia e as definições de aparência, IA, notificações, privacidade, pesquisa e transcrição.",
+  "deviceSyncSharedBody": "Conversas mescladas e separadas, a rede por onde cada conversa envia, a sua lista de tarefas, as etiquetas das conversas e as definições de aparência, IA, notificações, privacidade, pesquisa e transcrição.",
   "deviceSyncLocalBody": "Fica neste dispositivo: modelos transferidos, a permissão de notificações e o registo push, widgets e relógio, e o servidor MCP.",
   "deviceSyncStatusNever": "Ainda não sincronizado",
   "deviceSyncStatusSynced": "Sincronizado às {time}",

@@ -2070,7 +2070,7 @@
   "deviceSyncSecretsWarning": "También se comparten tus claves de API, tokens, dirección de calendario y notas sobre personas, siempre cifrados.",
   "deviceSyncSecretsSubtitle": "El cambio se aplica a todos tus dispositivos",
   "deviceSyncSharedTitle": "Qué se comparte",
-  "deviceSyncSharedBody": "Chats combinados y separados, por qué red envía cada chat y tus ajustes de apariencia, IA, notificaciones, privacidad, búsqueda y transcripción.",
+  "deviceSyncSharedBody": "Chats combinados y separados, por qué red envía cada chat, tu lista de tareas, las etiquetas de los chats y tus ajustes de apariencia, IA, notificaciones, privacidad, búsqueda y transcripción.",
   "deviceSyncLocalBody": "Se queda en este dispositivo: modelos descargados, el permiso de notificaciones y el registro push, widgets y reloj, y el servidor MCP.",
   "deviceSyncStatusNever": "Aún no sincronizado",
   "deviceSyncStatusSynced": "Sincronizado a las {time}",

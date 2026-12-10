@@ -2070,7 +2070,7 @@
   "deviceSyncSecretsWarning": "Auch deine API-Schlüssel, Tokens, Kalenderadresse und Notizen zu Personen werden geteilt — weiterhin verschlüsselt.",
   "deviceSyncSecretsSubtitle": "Gilt für alle deine Geräte",
   "deviceSyncSharedTitle": "Was geteilt wird",
-  "deviceSyncSharedBody": "Zusammengeführte und getrennte Chats, über welches Netzwerk ein Chat sendet, sowie deine Einstellungen für Darstellung, KI, Benachrichtigungen, Datenschutz, Suche und Transkription.",
+  "deviceSyncSharedBody": "Zusammengeführte und getrennte Chats, über welches Netzwerk ein Chat sendet, deine To-do-Liste, Chat-Labels sowie deine Einstellungen für Darstellung, KI, Benachrichtigungen, Datenschutz, Suche und Transkription.",
   "deviceSyncLocalBody": "Bleibt auf diesem Gerät: heruntergeladene Modelle, Benachrichtigungsberechtigung und Push-Registrierung, Widgets und Uhr sowie der MCP-Server.",
   "deviceSyncStatusNever": "Noch nicht abgeglichen",
   "deviceSyncStatusSynced": "Abgeglichen um {time}",

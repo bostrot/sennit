@@ -25,7 +25,7 @@ import 'package:weft/services/ai/auto_reply_service.dart'
     show AutoReplyEndpoint;
 import 'package:weft/services/integrations/home_assistant.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
-import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft/services/todo/todo_store.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_sync/weft_sync.dart' show SyncPolicy;
@@ -115,7 +115,10 @@ void main() {
         'again', () {
       final stores = WeftStores.inMemory();
       addTearDown(stores.dispose);
-      expect(SyncPolicy.syncsSetting(TodoSettings.excludedChats), isTrue);
+      expect(
+        SyncPolicy.syncsSetting('${TodoSettings.excludedPrefix}${chat.id}'),
+        isTrue,
+      );
 
       setTodoChatExcluded(stores.settings, chat.id, excluded: true);
       setTodoChatExcluded(stores.settings, '!bob:example.org', excluded: true);
@@ -294,9 +297,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Buy milk'), findsOneWidget);
 
-      final saved = TodoItem.listFromJson(
-        stores.settings.getJson(TodoSettings.items)?['items'],
-      );
+      final saved = TodoStore.read(stores.settings);
       expect(saved.single.done, isTrue);
     });
 
