@@ -456,6 +456,7 @@ class MatrixChatRepository
     _sendNetworks
       ..clear()
       ..addAll(store.loadSendNetworks());
+    _reloadAccepted();
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -4379,6 +4380,23 @@ class MatrixChatRepository
     _settings?.setJson(WeftSettings.acceptedRequests, {
       'rooms': _acceptedRequests.toList()..sort(),
     });
+  }
+
+  /// Takes in requests accepted on another device. Accepting is never
+  /// undone, so the two lists are joined; when another device's list
+  /// replaced one holding requests accepted here, the joined one is written
+  /// back and travels again.
+  void _reloadAccepted() {
+    final stored = _settings?.getJson(WeftSettings.acceptedRequests)?['rooms'];
+    final rooms = stored is List
+        ? stored.whereType<String>().toSet()
+        : <String>{};
+    _acceptedRequests.addAll(rooms);
+    if (_acceptedRequests.length != rooms.length) {
+      _settings?.setJson(WeftSettings.acceptedRequests, {
+        'rooms': _acceptedRequests.toList()..sort(),
+      });
+    }
   }
 
   bool _isStatusRoom(String roomId) {

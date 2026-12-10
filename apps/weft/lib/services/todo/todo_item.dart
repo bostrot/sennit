@@ -59,6 +59,19 @@ class TodoItem {
     );
   }
 
+  /// The same entry under [newId].
+  TodoItem withId(String newId) => TodoItem(
+    id: newId,
+    title: title,
+    createdAt: createdAt,
+    due: due,
+    done: done,
+    doneAt: doneAt,
+    chatId: chatId,
+    chatTitle: chatTitle,
+    fromAi: fromAi,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,

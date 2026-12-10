@@ -3,8 +3,10 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_sync/weft_sync.dart';
 
 import '../../app/stores.dart';
+import '../todo/todo_store.dart';
 
-/// Device sync's view of this device: the settings table, the merge verdicts,
+/// Device sync's view of this device: the settings table (the to-do list
+/// among it, one row per entry), the merge verdicts,
 /// the per-chat send network, unsent drafts and — while their switch is on —
 /// the keychain.
 ///
@@ -68,6 +70,9 @@ class StoreSyncLocal implements SyncLocal {
 
   @override
   Map<String, String> collect() {
+    // The to-do list in rows before it is first shared, so it never leaves
+    // in the old one-blob shape.
+    if (TodoStore.migrate(_stores.settings)) onSettingsChanged();
     final out = <String, String>{};
     for (final MapEntry(:key, :value) in _stores.settings.all().entries) {
       if (SyncPolicy.syncsSetting(key)) out[SyncKeys.setting + key] = value;
@@ -141,6 +146,8 @@ class StoreSyncLocal implements SyncLocal {
           _stores.settings.setString(name, value);
         }
         settings = true;
+        // The repository holds the accepted requests in memory.
+        if (name == WeftSettings.acceptedRequests) merges = true;
       } else if (key.startsWith(SyncKeys.merge)) {
         // Verdicts are never deleted, only overruled; a null is ignored.
         final parts = value?.split('|');

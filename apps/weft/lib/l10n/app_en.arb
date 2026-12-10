@@ -12174,7 +12174,7 @@
   "@deviceSyncSharedTitle": {
     "description": "Section header: what device sync shares."
   },
-  "deviceSyncSharedBody": "Merged and unmerged chats, which network a chat sends on, and your appearance, AI, notification, privacy, search and transcription settings.",
+  "deviceSyncSharedBody": "Merged and unmerged chats, which network a chat sends on, your to-do list, chat labels, and your appearance, AI, notification, privacy, search and transcription settings.",
   "@deviceSyncSharedBody": {
     "description": "List of what device sync shares."
   },
