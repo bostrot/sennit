@@ -892,15 +892,25 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _timelineRepository = repository;
     _reportOnScreen(chatId);
     try {
-      // Before the timeline is built, not after: a self-deleting chat that
-      // came due while the app was closed would otherwise draw the messages
-      // first and blink them away a frame later. The sweeper returns
-      // immediately for a chat with no policy, which is nearly every chat.
-      await ref.read(retentionSweeperProvider)?.sweepChat(chatId);
-      if (overtaken()) return;
       _timelineEpoch = repository.timelineEpoch;
-      final timeline = await repository.timelineFor(chatId);
+      var timeline = await repository.timelineFor(chatId);
       if (overtaken()) return;
+      // Before anything is drawn, and over what the timeline holds as well as
+      // what the index does: a message that arrived while this chat was closed
+      // has never been indexed, and a sweep of the index alone drew it a day
+      // past its deletion. The sweeper returns immediately for a chat with no
+      // policy, which is nearly every chat.
+      final swept = await ref
+          .read(retentionSweeperProvider)
+          ?.sweepChat(chatId, loaded: timeline.view().messages);
+      if (overtaken()) return;
+      if (swept != null && swept.forgotten > 0) {
+        // Forgetting invalidated the timeline; the reopened one leaves the
+        // deleted messages out.
+        _timelineEpoch = repository.timelineEpoch;
+        timeline = await repository.timelineFor(chatId);
+        if (overtaken()) return;
+      }
       setState(() {
         _timeline = timeline;
         _unavailable = null;
@@ -1555,6 +1565,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // Taken now rather than when the write runs: by then the pane may show
     // another conversation, and these rows are this one's.
     final chatId = _chatId;
+
+    // Older pages scrolled into view were never indexed either; anything in
+    // them already past a self-deleting chat's window goes now rather than on
+    // the next visit. Free for a chat with no policy.
+    final sweep = ref
+        .read(retentionSweeperProvider)
+        ?.sweepChat(chatId, loaded: fresh);
+    if (sweep != null) unawaited(sweep);
 
     // Auto-transcription rides the same "something new is on screen" moment.
     // The service applies its own gates — the setting, a configured or local
