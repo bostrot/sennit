@@ -3,7 +3,8 @@
 A complete Matrix server for Sennit in one Docker Compose file: the
 homeserver, TLS, calls, push and the bridges to the other networks. It is the
 same set of programs, versions and bridge settings the public Sennit server
-runs, without anything specific to it.
+runs, without anything specific to it, plus one experimental bridge
+([SimpleX](#simplex-experimental)) that runs only on servers like this one.
 
 | Service | What it does |
 | --- | --- |
@@ -115,6 +116,7 @@ Set `BRIDGES` in `.env` to a comma-separated list, or `all`:
 | `bluesky` | Bluesky | app password | |
 | `line` | LINE | QR code or e-mail | amd64 only. |
 | `mattermost` | Mattermost | your Mattermost server's sign-in, password or token | amd64 only. |
+| `simplex` | SimpleX Chat (experimental) | a new SimpleX profile, created on this server | Only when named; `all` leaves it out. Read [SimpleX](#simplex-experimental) first. |
 
 In Sennit, open **Messengers**: every bridge listed in the well-known file
 shows up with a **Connect** button. iMessage and Google Chat are not part of
@@ -141,6 +143,63 @@ To change a bridge's settings, edit `templates/bridgev2.yaml` (all bridges),
 `templates/discord.yaml`, then `./setup.sh` and
 `docker compose up -d --force-recreate`. Each bridge's own documentation
 lists its options.
+
+### SimpleX (experimental)
+
+**With this bridge, SimpleX messages are decrypted on your own server, not on
+your phone, and your existing SimpleX contacts do not come along: they have
+to add your new profile again by its link.**
+
+It exists only for people who run their own server, is off unless `BRIDGES`
+names `simplex`, and never runs on the public Sennit server. What that means
+in practice:
+
+- SimpleX's end-to-end encryption ends at this server. It holds the
+  profile's keys, its contact list and every message, so SimpleX's metadata
+  protection ends here too, for you and for the people you talk to. Choose it
+  only if you control the machine.
+- Signing in creates a **new SimpleX profile** on the server. SimpleX has no
+  multi-device, so the profile in the SimpleX app on your phone cannot be
+  shared or imported. Sennit shows the new profile's address as a link and QR
+  code under **Messengers → SimpleX**; anyone who opens it is connected (the
+  bridge accepts requests at the address on its own).
+- To reach someone, paste their SimpleX link (contact address, one-time
+  invitation or group link) under **New chat → By ID or number** and choose
+  SimpleX. There are no user names or phone numbers to look up.
+- The profile's bio says that it is relayed by a bridge, so contacts can see
+  it (`profile_note` in `templates/network/simplex.yaml`).
+- Works: direct chats and groups, text with formatting, replies, edits,
+  deletions, images and files both ways, and SimpleX's eight reactions
+  (👍 👎 😀 😂 😢 ❤️ 🚀 ✅; other emoji are refused with a notice). SimpleX
+  reports delivery but never reading, so Sennit shows "delivered" at most.
+- Not bridged: calls, typing, disappearing messages, history from before the
+  profile existed.
+
+Turn it on:
+
+```sh
+$EDITOR .env                            # BRIDGES=whatsapp,signal,simplex
+./setup.sh
+docker compose build mautrix-simplex    # built here, never pulled
+docker compose up -d --force-recreate
+```
+
+The image is built from `bridges/simplex` in this checkout and bundles the
+unmodified `simplex-chat` command-line client (AGPL-3.0, source at
+[simplex-chat/simplex-chat](https://github.com/simplex-chat/simplex-chat),
+release pinned in `bridges/simplex/Dockerfile`). The bridge starts one
+`simplex-chat` per profile inside the container; its API listens only on the
+container's localhost and is never exposed. Each profile's databases are
+encrypted with a key kept in the bridge's database, in the
+`sennit_simplex-data` volume; back both up together.
+
+By default the profile uses the relay servers `simplex-chat` ships with. To
+use your own SMP and XFTP servers, set `SIMPLEX_SMP_SERVERS` and
+`SIMPLEX_XFTP_SERVERS` in `.env` (comma separated, `smp://<fingerprint>@host`
+and `xftp://<fingerprint>@host`) and run `./setup.sh` again.
+
+Disconnecting SimpleX in Sennit deletes the profile and its databases from
+the server; the people you talked to see you stop answering.
 
 ### Adding or removing a bridge
 

@@ -29,6 +29,23 @@ void main() {
     ]);
   });
 
+  test('SimpleX: the new profile is the only way in, named in words', () {
+    expect(methods(ChatNetwork.simplex, ['new-profile']), [
+      ('new-profile', LoginMethodKind.newProfile, false, false),
+    ]);
+    final method = loginMethodsFor(ChatNetwork.simplex, const [
+      BridgeLoginFlow(id: 'new-profile', name: 'New SimpleX profile'),
+    ]).single;
+    expect(
+      methodTitle(l10n, ChatNetwork.simplex, method),
+      'New SimpleX profile',
+    );
+    expect(
+      methodSubtitle(l10n, ChatNetwork.simplex, method),
+      l10n.bridgeMethodNewProfileSubtitle,
+    );
+  });
+
   group('on a phone', () {
     List<(String, bool, bool, bool)> onPhone(
       ChatNetwork network,

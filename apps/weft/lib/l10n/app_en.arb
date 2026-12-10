@@ -15032,5 +15032,87 @@
   "@unreadThreadsEmpty": {
     "description": "Shown on the unread threads screen when every thread has been read. One short friendly sentence.",
     "maxLength": 80
+  },
+  "networkExperimental": "Experimental",
+  "@networkExperimental": {
+    "description": "Small tag next to a messenger's name on the Messengers screen for a network Sennit offers only as an experiment (SimpleX). One word, under ~14 chars."
+  },
+  "networkExperimentalLabel": "{network} (experimental)",
+  "@networkExperimentalLabel": {
+    "description": "A messenger's name with the experimental marker, on the network chips of 'New chat'. {network} is the messenger (SimpleX). Under ~28 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "SimpleX"
+      }
+    }
+  },
+  "bridgeMethodNewProfileTitle": "New {network} profile",
+  "@bridgeMethodNewProfileTitle": {
+    "description": "Title of the only sign-in method for SimpleX: the bridge creates a new profile on the user's own server. {network} is the messenger. Under ~36 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "SimpleX"
+      }
+    }
+  },
+  "bridgeMethodNewProfileSubtitle": "Created on your server. People reach it through its link.",
+  "@bridgeMethodNewProfileSubtitle": {
+    "description": "Line under 'New SimpleX profile' on the sign-in method list. One short sentence or two."
+  },
+  "bridgeInputSimplexHeading": "Your SimpleX name",
+  "@bridgeInputSimplexHeading": {
+    "description": "Heading of the SimpleX sign-in step that asks for the display name of the new profile. 'SimpleX' stays. Under ~30 chars."
+  },
+  "bridgeHintSimplexName": "The name your SimpleX contacts will see.",
+  "@bridgeHintSimplexName": {
+    "description": "Line under the SimpleX sign-in heading, about the display name field. 'SimpleX' stays."
+  },
+  "bridgeSimplexPrivacyNote": "Messages are decrypted on your server, not on this device, so SimpleX’s metadata protection ends there. Choose this only if you control the server.",
+  "@bridgeSimplexPrivacyNote": {
+    "description": "Notice on the SimpleX sign-in step, shown before anything is created. Plain and honest: the bridge decrypts SimpleX messages on the user's own server, not on the device, so SimpleX's metadata protection ends there. 'SimpleX' stays."
+  },
+  "bridgeSimplexNewProfileNote": "This creates a new SimpleX profile. Contacts from the SimpleX app on your phone have to add its link again.",
+  "@bridgeSimplexNewProfileNote": {
+    "description": "Second notice on the SimpleX sign-in step: signing in creates a NEW SimpleX profile; contacts from the SimpleX app on the phone do not come along and must add the new profile's link. 'SimpleX' stays."
+  },
+  "bridgeFlowSimplexConnectedBody": "Share your address with the people you want to reach here. You find it under Messengers, SimpleX.",
+  "@bridgeFlowSimplexConnectedBody": {
+    "description": "Body of the 'connected' screen after a SimpleX profile was created. Says where to find the profile's address (the Messengers screen, then SimpleX). Use the same word for the Messengers screen as commonBridges. 'SimpleX' stays."
+  },
+  "simplexAddressTitle": "Your SimpleX address",
+  "@simplexAddressTitle": {
+    "description": "Title of the sheet showing the user's SimpleX address (a link and QR code people use to contact them). 'SimpleX' stays. Under ~30 chars."
+  },
+  "simplexAddressBody": "Anyone with this link can message you here. Contacts from the SimpleX app on your phone need it too: this is a new profile.",
+  "@simplexAddressBody": {
+    "description": "Explanation under 'Your SimpleX address': anyone with the link can message the user here; contacts from the SimpleX app on their phone have to use it too, since this is a new profile. 'SimpleX' stays."
+  },
+  "simplexAddressQrLabel": "QR code of your SimpleX address. The same link is below as text.",
+  "@simplexAddressQrLabel": {
+    "description": "Screen-reader label of the QR code of the SimpleX address; says the same link is shown as text below it. 'SimpleX' stays."
+  },
+  "simplexAddressCopied": "Address copied",
+  "@simplexAddressCopied": {
+    "description": "Snackbar after copying the SimpleX address. Under ~30 chars."
+  },
+  "simplexAddressButton": "Your address",
+  "@simplexAddressButton": {
+    "description": "Small text button under SimpleX on the Messengers screen that opens the profile's address (link and QR code). Under ~20 chars."
+  },
+  "simplexAddressButtonFor": "Address of {account}",
+  "@simplexAddressButtonFor": {
+    "description": "Same button as simplexAddressButton when several SimpleX profiles are connected. {account} is the profile's display name. Under ~30 chars.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "Anna"
+      }
+    }
+  },
+  "newChatSimplexLinkHint": "Paste a SimpleX link",
+  "@newChatSimplexLinkHint": {
+    "description": "Hint in the 'By ID or number' field of New chat when SimpleX is the chosen network: SimpleX has no ids or numbers, only links. 'SimpleX' stays. Under ~30 chars."
   }
 }

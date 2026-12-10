@@ -1,0 +1,22 @@
+# The simplex-chat executable. The bridge starts one simplex-chat process per
+# signed-in profile and talks to it over its local WebSocket API.
+simplex_chat_path: simplex-chat
+# One folder per SimpleX profile: its encrypted databases and file transfers.
+data_dir: ./simplex
+# SimpleX relay servers. Empty uses the servers simplex-chat ships with.
+# Example: ["smp://<fingerprint>@smp.example.com"]
+smp_servers: []
+xftp_servers: []
+# Extra simplex-chat command-line arguments, e.g. ["--socks-proxy", ":9050"].
+extra_args: []
+
+# Accept everyone who connects through the profile's address. When off,
+# contact requests stay pending in simplex-chat.
+auto_accept_contacts: true
+# Join groups that contacts invite the profile to.
+auto_join_groups: true
+# Written into a new profile's bio, so contacts can see where their messages
+# go. Empty for none.
+profile_note: "Messages to this profile are relayed to Matrix by a self-hosted bridge."
+# The largest file the bridge fetches from SimpleX, in bytes.
+max_file_size: 104857600

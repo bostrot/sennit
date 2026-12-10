@@ -43,6 +43,10 @@ const _plan = <String, Map<String, String?>>{
     'route-walk': 'drives the Linux desktop app under xvfb',
     'integration': 'needs Synapse in Docker and the Linux desktop app',
   },
+  '.github/workflows/simplex_bridge.yml': {
+    'simplex-unit': null,
+    'simplex-e2e': null,
+  },
   '.github/workflows/android_build.yml': {
     'build': 'a release Android build, only for Android or dependency changes',
   },

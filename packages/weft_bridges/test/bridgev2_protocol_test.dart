@@ -120,6 +120,32 @@ void main() {
       expect(whoami.hasActiveLogin, isFalse);
     });
 
+    test('the SimpleX address arrives as the profile username', () {
+      // As the SimpleX bridge reports a login: the display name, and the
+      // profile's address where other networks put a handle.
+      final login = BridgeLogin.fromJson({
+        'id': 'sx0a1b2c3d4e',
+        'state': {'state_event': 'CONNECTED'},
+        'profile': {
+          'name': 'Alice',
+          'username': 'https://smp.example.org/a#abc?p=5223&c=xyz',
+        },
+      });
+
+      expect(login.label, 'Alice');
+      expect(
+        login.remoteUsername,
+        'https://smp.example.org/a#abc?p=5223&c=xyz',
+      );
+      expect(
+        BridgeLogin.fromJson({
+          'id': 'x',
+          'profile': {'name': 'A'},
+        }).remoteUsername,
+        isNull,
+      );
+    });
+
     test('a 200 that is not JSON reads as "nothing here"', () async {
       // What a single-page app's catch-all answers for a path nobody routes.
       final client = BridgeProvisioningClient(

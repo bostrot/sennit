@@ -2598,5 +2598,21 @@
   "chatMembersChanged": "{count, plural, =1{تغيير واحد في المجموعة} =2{تغييران في المجموعة} few{{count} تغييرات في المجموعة} other{{count} تغييرًا في المجموعة}}",
   "unreadThreadsTitle": "سلاسل غير مقروءة",
   "unreadThreadsWaiting": "{count, plural, =1{سلسلة واحدة فيها ردود جديدة} =2{سلسلتان فيهما ردود جديدة} few{{count} سلاسل فيها ردود جديدة} other{{count} سلسلةً فيها ردود جديدة}}",
-  "unreadThreadsEmpty": "قرأت كل السلاسل."
+  "unreadThreadsEmpty": "قرأت كل السلاسل.",
+  "networkExperimental": "تجريبي",
+  "networkExperimentalLabel": "{network} (تجريبي)",
+  "bridgeMethodNewProfileTitle": "ملف {network} جديد",
+  "bridgeMethodNewProfileSubtitle": "يُنشأ على خادمك. يصل إليه الآخرون عبر رابطه.",
+  "bridgeInputSimplexHeading": "اسمك في SimpleX",
+  "bridgeHintSimplexName": "الاسم الذي ستراه جهات اتصالك في SimpleX.",
+  "bridgeSimplexPrivacyNote": "تُفك تشفير الرسائل على خادمك لا على هذا الجهاز، لذا تنتهي حماية SimpleX للبيانات الوصفية هناك. اختر هذا فقط إن كان الخادم تحت سيطرتك.",
+  "bridgeSimplexNewProfileNote": "ينشئ هذا ملف SimpleX جديدًا. على جهات الاتصال في تطبيق SimpleX على هاتفك إضافة رابطه من جديد.",
+  "bridgeFlowSimplexConnectedBody": "شارك عنوانك مع من تريد التواصل معهم هنا. تجده في تطبيقات المراسلة، SimpleX.",
+  "simplexAddressTitle": "عنوانك في SimpleX",
+  "simplexAddressBody": "يستطيع أي شخص لديه هذا الرابط مراسلتك هنا. تحتاجه أيضًا جهات الاتصال في تطبيق SimpleX على هاتفك، فهذا ملف جديد.",
+  "simplexAddressQrLabel": "رمز QR لعنوانك في SimpleX. الرابط نفسه مكتوب أدناه نصًّا.",
+  "simplexAddressCopied": "تم نسخ العنوان",
+  "simplexAddressButton": "عنوانك",
+  "simplexAddressButtonFor": "عنوان {account}",
+  "newChatSimplexLinkHint": "الصق رابط SimpleX"
 }

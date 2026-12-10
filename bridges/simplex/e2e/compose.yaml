@@ -1,0 +1,99 @@
+# End-to-end test of the SimpleX bridge, entirely local: a SimpleX relay
+# (SMP) and file server (XFTP), a homeserver, the bridge, and a second
+# simplex-chat ("peer") that plays the other person. No public SimpleX
+# server and no real account is involved. Run it with ./run.sh.
+
+name: sennit-simplex-e2e
+
+services:
+  smp:
+    image: simplexchat/smp-server:latest@sha256:d84f2cca92fc0ce68028cd9a9f67c3176d06e35f7c3a2a3f2911be9428f82434
+    environment: { ADDR: smp.test, WEB_MANUAL: "1" }
+    networks: { default: { aliases: [smp.test] } }
+
+  xftp:
+    image: simplexchat/xftp-server:latest@sha256:9096b5b6ebb5542dab3bc9762682df21c8bf6143473c4ac9499320361c6e45b8
+    environment: { ADDR: xftp.test, QUOTA: 1gb, PASS: "" }
+    networks: { default: { aliases: [xftp.test] } }
+    # Uploaded files; the image does not create the folder itself.
+    volumes: [xftp-files:/srv/xftp]
+
+  tuwunel:
+    image: jevolk/tuwunel:v1.9.0@sha256:295a1ceedbfd7afce05c69a38efb246dd31fa810e5d352fc7a09b261853800ee
+    environment:
+      TUWUNEL_SERVER_NAME: e2e.test
+      TUWUNEL_ADDRESS: 0.0.0.0
+      TUWUNEL_PORT: "6167"
+      TUWUNEL_DATABASE_PATH: /var/lib/tuwunel
+      TUWUNEL_APPSERVICE_DIR: /etc/tuwunel/appservices
+      TUWUNEL_ALLOW_FEDERATION: "false"
+      TUWUNEL_ALLOW_REGISTRATION: "true"
+      TUWUNEL_REGISTRATION_TOKEN: e2e-registration-token
+      TUWUNEL_NEW_USER_DISPLAYNAME_SUFFIX: ""
+    volumes:
+      - ./generated/appservices:/etc/tuwunel/appservices:ro
+    # A free port on localhost, for a look with a Matrix client (run.sh --up).
+    ports: ["127.0.0.1::6167"]
+
+  mautrix-simplex:
+    build: ..
+    image: sennit/mautrix-simplex:local
+    depends_on: [tuwunel, smp, xftp]
+    entrypoint: ["/bin/sh", "/sennit/bridge-entrypoint.sh"]
+    environment: { BRIDGE_BIN: /usr/bin/mautrix-simplex, BRIDGE_PORT: "29347" }
+    ports: ["127.0.0.1::29347"]
+    volumes:
+      - ../../../tooling/selfhost/bridge-entrypoint.sh:/sennit/bridge-entrypoint.sh:ro
+      - ./generated/bridge:/config:ro
+
+  # The other person: a plain simplex-chat on the same relays. Its API
+  # listens on localhost only, so the test driver shares its network.
+  peer:
+    image: sennit/mautrix-simplex:local
+    depends_on: [smp, xftp]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mkdir -p /shared/peer /shared/tmp && exec simplex-chat -d /peer/simplex -p 5225 --user-display-name "Peer"
+        --server "$$SMP" --xftp-server "$$XFTP" --files-folder /shared/peer
+        --temp-folder /shared/tmp --yes-migrate
+    env_file: ./generated/servers.env
+    volumes:
+      - shared:/shared
+    # Reached through peer-api (run.sh --up), on a free port on localhost.
+    ports: ["127.0.0.1::5226"]
+
+  # The peer's API for a client outside Docker (run.sh --up): simplex-chat
+  # listens on its own localhost only, so this forwards from the peer's
+  # network to it.
+  peer-api:
+    image: alpine/socat:latest@sha256:0e7fa20211dba39c1759e602901c4b0121a17ab626cdce7f2c001ad73a5f6771
+    profiles: [look]
+    network_mode: service:peer
+    depends_on: [peer]
+    command: ["TCP-LISTEN:5226,fork,reuseaddr", "TCP:127.0.0.1:5225"]
+
+  driver:
+    image: golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+    network_mode: service:peer
+    depends_on: [peer, mautrix-simplex]
+    working_dir: /src
+    environment:
+      SX_E2E_HOMESERVER: http://tuwunel:6167
+      SX_E2E_BRIDGE: http://mautrix-simplex:29347
+      SX_E2E_PEER: ws://127.0.0.1:5225
+      SX_E2E_SHARED: /shared
+      SX_E2E_REGISTRATION_TOKEN: e2e-registration-token
+      GOFLAGS: -mod=mod
+    volumes:
+      - ..:/src
+      - shared:/shared
+      - go-cache:/root/.cache/go-build
+      - go-mod:/go/pkg/mod
+    command: ["go", "test", "-tags", "e2e goolm", "-count=1", "-v", "-timeout", "15m", "./e2e/"]
+
+volumes:
+  xftp-files:
+  shared:
+  go-cache:
+  go-mod:

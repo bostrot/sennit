@@ -79,11 +79,17 @@ class MergeCandidate {
   /// auto-merges — a phone or email match still only suggests, because those
   /// can be shared devices and family addresses.
   ///
+  /// A network that opts out ([ChatNetwork.allowsAutoMerge], SimpleX) is
+  /// only ever suggested: its names are self-chosen per profile, and the
+  /// person kept that identity apart on purpose.
+  ///
   /// The pair is not the whole check: [IdentityGraph.applyAutoMerges] also
   /// refuses two *contacts* that each already reach someone on the same
   /// network, and an unmerge is remembered so it does not happen again.
   bool get qualifiesForAutoMerge =>
       a.network != b.network &&
+      a.network.allowsAutoMerge &&
+      b.network.allowsAutoMerge &&
       (signals.contains(MergeSignal.nameExact) ||
           signals.contains(MergeSignal.nameMiddleDropped));
 

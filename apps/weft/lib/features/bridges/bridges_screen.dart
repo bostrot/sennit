@@ -20,6 +20,7 @@ import '../chat/chat_view.dart';
 import 'bridge_login_flow.dart';
 import 'matrix_bot_channel.dart';
 import 'network_connection.dart';
+import 'simplex_address_sheet.dart';
 
 /// One configured bridge, as stored in settings.
 typedef _StoredBridge = ({String id, String url, String networkId});
@@ -1071,45 +1072,87 @@ class _NetworkRow extends StatelessWidget {
           ),
           const SizedBox(width: WeftSpace.md),
           Expanded(
-            child: MergeSemantics(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(name, style: context.text.titleSmall),
-                  const SizedBox(height: 2),
-                  Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MergeSemantics(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (dotColor != null) ...[
-                        // The colour half of what the sentence already says.
-                        ExcludeSemantics(
-                          child: Container(
-                            width: 7,
-                            height: 7,
-                            margin: const EdgeInsets.only(top: 5),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: dotColor,
+                      if (found.network.isExperimental)
+                        Wrap(
+                          spacing: WeftSpace.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(name, style: context.text.titleSmall),
+                            const ExperimentalTag(),
+                          ],
+                        )
+                      else
+                        Text(name, style: context.text.titleSmall),
+                      const SizedBox(height: 2),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (dotColor != null) ...[
+                            // The colour half of what the sentence already says.
+                            ExcludeSemantics(
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                margin: const EdgeInsets.only(top: 5),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: dotColor,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: WeftSpace.xs),
+                          ],
+                          Flexible(
+                            child: Text(
+                              _statusLine(l10n, found, status),
+                              style: context.text.bodySmall?.copyWith(
+                                color: failed || broken != null
+                                    ? context.colors.error
+                                    : context.colors.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: WeftSpace.xs),
-                      ],
-                      Flexible(
-                        child: Text(
-                          _statusLine(l10n, found, status),
-                          style: context.text.bodySmall?.copyWith(
-                            color: failed || broken != null
-                                ? context.colors.error
-                                : context.colors.onSurfaceVariant,
-                          ),
-                        ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                // SimpleX has no user names: the address is how anyone
+                // reaches the bridged profile, so it stays one tap away.
+                for (final login in logins)
+                  if (found.network == ChatNetwork.simplex &&
+                      login.remoteUsername != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => unawaited(
+                          showSimplexAddressSheet(
+                            context,
+                            login.remoteUsername!,
+                          ),
+                        ),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                        label: Text(
+                          logins.length == 1
+                              ? l10n.simplexAddressButton
+                              : l10n.simplexAddressButtonFor(login.label),
+                        ),
+                      ),
+                    ),
+              ],
             ),
           ),
           const SizedBox(width: WeftSpace.sm),

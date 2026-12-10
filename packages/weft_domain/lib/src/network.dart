@@ -23,6 +23,10 @@ enum ChatNetwork {
   // Matrix's brighter greens.
   kleinanzeigen('kleinanzeigen', 'Kleinanzeigen', 0xFF1D4B00),
   line('line', 'LINE', 0xFF06C755),
+  // SimpleX's own deep navy, darker than every other blue in the list
+  // (Signal, Messenger, Bluesky, LinkedIn). Only reachable through the
+  // experimental bridge on a self-hosted server; see [isExperimental].
+  simplex('simplex', 'SimpleX', 0xFF062D56),
   // SMS has no brand to borrow a colour from, so this one is chosen rather
   // than copied. It used to be the same grey as [unknown], which made a chat
   // whose network could not be resolved and a chat that is genuinely SMS the
@@ -76,6 +80,7 @@ enum ChatNetwork {
     'ebaykleinanzeigen': ChatNetwork.kleinanzeigen,
     // The LINE bridge's own repository, `matrix-line-messenger`.
     'linemessenger': ChatNetwork.line,
+    'simplexchat': ChatNetwork.simplex,
   };
 
   /// Resolves a bridge protocol identifier to a network.
@@ -115,6 +120,16 @@ enum ChatNetwork {
   /// SMS, RCS and email have no edit at all, and the bridges for the rest of
   /// the list cannot send one. An unknown bridge is given the benefit of the
   /// doubt: it is a Matrix room first, and Matrix can.
+  /// Whether Sennit offers this network only as an experiment: shown with a
+  /// label, and only when the user's own server runs its bridge.
+  bool get isExperimental => this == simplex;
+
+  /// Whether contacts on this network may be merged with other networks'
+  /// contacts automatically. SimpleX names are chosen per profile, often
+  /// pseudonyms, and the bridged profile is a separate identity on purpose;
+  /// folding it into someone's WhatsApp contact would undo that.
+  bool get allowsAutoMerge => this != simplex;
+
   bool get supportsEdits => switch (this) {
     sms || email || gmessages || twitter || bluesky || kleinanzeigen => false,
     _ => true,

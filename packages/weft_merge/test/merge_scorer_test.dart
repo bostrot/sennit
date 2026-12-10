@@ -79,6 +79,19 @@ void main() {
       expect(candidate.qualifiesForAutoMerge, isTrue);
     });
 
+    test('a SimpleX contact is suggested but never merged unattended', () {
+      // The bridged SimpleX profile is a separate identity on purpose, and
+      // its names are self-chosen: the same name is a hint, not a person.
+      final candidate = scorer.score(
+        handle('a', ChatNetwork.whatsapp, displayName: 'Anna Maven'),
+        handle('b', ChatNetwork.simplex, displayName: 'Anna Maven'),
+      );
+
+      expect(candidate, isNotNull);
+      expect(candidate!.signals, contains(MergeSignal.nameExact));
+      expect(candidate.qualifiesForAutoMerge, isFalse);
+    });
+
     test('a different first or last name is not a dropped middle name', () {
       for (final (x, y) in [
         ('Joanne Trenkel', 'Joanne Kristina Meyer'),

@@ -2599,5 +2599,21 @@
   "chatMembersChanged": "{count, plural, =1{1 alteração no grupo} other{{count} alterações no grupo}}",
   "unreadThreadsTitle": "Tópicos não lidos",
   "unreadThreadsWaiting": "{count, plural, =1{1 tópico com novas respostas} other{{count} tópicos com novas respostas}}",
-  "unreadThreadsEmpty": "Você leu todos os tópicos."
+  "unreadThreadsEmpty": "Você leu todos os tópicos.",
+  "networkExperimental": "Experimental",
+  "networkExperimentalLabel": "{network} (experimental)",
+  "bridgeMethodNewProfileTitle": "Novo perfil do {network}",
+  "bridgeMethodNewProfileSubtitle": "Criado no seu servidor. As pessoas chegam até ele pelo link.",
+  "bridgeInputSimplexHeading": "Seu nome no SimpleX",
+  "bridgeHintSimplexName": "O nome que seus contatos do SimpleX vão ver.",
+  "bridgeSimplexPrivacyNote": "As mensagens são descriptografadas no seu servidor, não neste aparelho, então a proteção de metadados do SimpleX termina ali. Escolha isto só se o servidor for seu.",
+  "bridgeSimplexNewProfileNote": "Isto cria um novo perfil do SimpleX. Os contatos do app SimpleX no seu celular precisam adicionar o link dele de novo.",
+  "bridgeFlowSimplexConnectedBody": "Compartilhe seu endereço com quem você quer encontrar aqui. Ele fica em Mensageiros, SimpleX.",
+  "simplexAddressTitle": "Seu endereço do SimpleX",
+  "simplexAddressBody": "Quem tiver este link pode mandar mensagem para você aqui. Os contatos do app SimpleX no seu celular também precisam dele: é um perfil novo.",
+  "simplexAddressQrLabel": "Código QR do seu endereço do SimpleX. O mesmo link aparece abaixo como texto.",
+  "simplexAddressCopied": "Endereço copiado",
+  "simplexAddressButton": "Seu endereço",
+  "simplexAddressButtonFor": "Endereço de {account}",
+  "newChatSimplexLinkHint": "Cole um link do SimpleX"
 }
