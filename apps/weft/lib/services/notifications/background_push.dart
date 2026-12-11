@@ -27,6 +27,7 @@ import '../../app/localisation.dart';
 
 import '../../app/stores.dart';
 import '../../data/matrix_chat_repository.dart';
+import '../../data/own_presence.dart' show ownPresenceFor;
 import '../ai/voice_transcripts.dart' show StoredVoiceTranscripts;
 import '../ai/on_device/on_device_llm.dart' show OnDeviceLlm;
 import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
@@ -337,6 +338,14 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
     final stores = await _openStores();
     final session = WeftMatrixSession();
+    // A sync to post a notification is not the user opening Sennit.
+    session.syncPresence = ownPresenceFor(
+      share: stores.settings.getBool(
+        WeftSettings.sharePresence,
+        fallback: true,
+      ),
+      inFront: false,
+    );
     _bootedSession = session;
     final state = await session.initialize();
     if (state == WeftSessionState.loggedOut) return null;

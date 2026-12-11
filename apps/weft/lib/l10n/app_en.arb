@@ -308,6 +308,14 @@
   "@settingsReadReceiptsSubtitle": {
     "description": "Two-to-three-line subtitle under the 'Send read receipts' switch. 'Off, ...' means 'when this is off'. 'WhatsApp and friends' means WhatsApp and similar messengers. The last sentence reassures that the reader's own phones and laptops still agree on what is unread. 'WhatsApp' is a product name and stays."
   },
+  "settingsSharePresenceTitle": "Share online status",
+  "@settingsSharePresenceTitle": {
+    "description": "Title of a switch row in privacy settings. Online status is the green dot and 'last seen' others see for you. Keep under ~30 chars."
+  },
+  "settingsSharePresenceSubtitle": "Others see you online while Sennit is open, and away once it is in the background. Off, you always appear offline.",
+  "@settingsSharePresenceSubtitle": {
+    "description": "Two-line subtitle under the 'Share online status' switch. 'Away' is the idle status shown while the app is in the background. 'Off, ...' means 'when this is off'. 'Sennit' is the product name and stays."
+  },
   "settingsContactNamesTitle": "Use address book names",
   "@settingsContactNamesTitle": {
     "description": "Title of a switch row. 'Address book' = the phone's contacts app. Keep under ~30 chars."

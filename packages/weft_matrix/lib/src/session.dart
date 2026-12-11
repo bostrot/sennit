@@ -79,6 +79,36 @@ class WeftMatrixSession {
 
   bool get isInitialized => _client != null;
 
+  /// What every sync tells the homeserver about this user's own presence.
+  ///
+  /// Null is the SDK's default, which marks the user online on every sync —
+  /// a background sync included. Set before [initialize] so the first sync
+  /// already carries it; see [announcePresence] for a change later on.
+  sdk.PresenceType? get syncPresence => _syncPresence;
+  sdk.PresenceType? _syncPresence;
+  set syncPresence(sdk.PresenceType? value) {
+    _syncPresence = value;
+    _client?.syncPresence = value;
+  }
+
+  /// Sets this user's own presence now and on every sync after.
+  ///
+  /// The sync parameter alone would wait for the long-poll in flight to end,
+  /// and `offline` there only means "do not mark me online" — so the status is
+  /// also set outright. A server with presence switched off refuses that; the
+  /// sync parameter still applies.
+  Future<void> announcePresence(sdk.PresenceType presence) async {
+    syncPresence = presence;
+    final client = _client;
+    final userId = client?.userID;
+    if (client == null || userId == null || !client.isLogged()) return;
+    try {
+      await client.setPresence(userId, presence);
+    } on Object catch (error) {
+      debugPrint('weft: set presence: $error');
+    }
+  }
+
   WeftSessionState get state => _state;
 
   Stream<WeftSessionState> get states => _stateController.stream;
@@ -140,6 +170,7 @@ class WeftMatrixSession {
       },
     );
     _client = client;
+    client.syncPresence = _syncPresence;
 
     client.onLoginStateChanged.stream.listen(_onLoginStateChanged);
     client.onUiaRequest.stream.listen(_onUiaRequest);
