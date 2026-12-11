@@ -1092,20 +1092,26 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // `MediaQuery.fromView`, which would rebuild its data from the view
         // and drop a scaler set above it — so every route, sheet and dialog
         // gets it without asking.
+        //
+        // "Autoplay GIFs" goes down the same way, so a sticker, a GIF and an
+        // avatar in `weft_design` all hold still by the same switch.
         return AppTextScale(
-          child: WeftDesignStringsScope(
-            strings: weftDesignStringsFrom(context.l10n),
-            // Outermost, so nothing below it shows or takes a key while locked.
-            child: AppLockGate(
-              child: ScreenShieldGate(
-                child: WeftMenuBar(
-                  navigatorKey: _navigatorKey,
-                  child: WeftShortcuts(
+          child: WeftAutoplay(
+            enabled: ref.watch(mediaAutoplayProvider),
+            child: WeftDesignStringsScope(
+              strings: weftDesignStringsFrom(context.l10n),
+              // Outermost, so nothing below it shows or takes a key while locked.
+              child: AppLockGate(
+                child: ScreenShieldGate(
+                  child: WeftMenuBar(
                     navigatorKey: _navigatorKey,
-                    child: CallOverlay(
+                    child: WeftShortcuts(
                       navigatorKey: _navigatorKey,
-                      child: SennitAiLimitNotice(
-                        child: child ?? const SizedBox.shrink(),
+                      child: CallOverlay(
+                        navigatorKey: _navigatorKey,
+                        child: SennitAiLimitNotice(
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),

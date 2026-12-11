@@ -37,6 +37,10 @@ int? mediaLimitBytes(SettingsStore settings) {
 bool mediaAutoDownload(SettingsStore settings) =>
     settings.getBool(WeftSettings.mediaAutoDownload, fallback: true);
 
+/// Whether GIFs and other moving pictures play by themselves.
+bool mediaAutoplay(SettingsStore settings) =>
+    settings.getBool(WeftSettings.mediaAutoplay, fallback: true);
+
 /// Largest file a bubble downloads by itself when automatic media download
 /// is on.
 ///
@@ -139,6 +143,13 @@ final mediaAutoDownloadProvider = Provider<bool>((ref) {
   ref.watch(settingsRevisionProvider);
   final stores = storesOrNull(ref);
   return stores == null || mediaAutoDownload(stores.settings);
+});
+
+/// [mediaAutoplay] for the whole app, true until the stores are open.
+final mediaAutoplayProvider = Provider<bool>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final stores = storesOrNull(ref);
+  return stores == null || mediaAutoplay(stores.settings);
 });
 
 /// Brings the cache under the configured limit; run once a session starts.

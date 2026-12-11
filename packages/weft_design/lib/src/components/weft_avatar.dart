@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../motion_gate.dart';
 import '../semantics.dart';
 import '../strings.dart';
 import '../theme.dart';
@@ -389,6 +390,13 @@ class _AvatarPictureState extends State<_AvatarPicture>
 
   @override
   Widget build(BuildContext context) {
+    // An animated avatar holds its first frame when autoplay is off. No badge
+    // and no tap of its own: an avatar is a few dozen pixels and its tap
+    // already opens the person — the full picture moves in the viewer.
+    return WeftMotionGate(child: _image());
+  }
+
+  Widget _image() {
     return Image(
       key: ValueKey(_attempt),
       image: widget.image,

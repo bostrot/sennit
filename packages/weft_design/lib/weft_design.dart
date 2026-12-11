@@ -19,6 +19,7 @@ export 'src/mac/mac_glass.dart';
 export 'src/mac/mac_panels.dart';
 export 'src/mac/mac_sidebar.dart';
 export 'src/mac/mac_toolbar.dart';
+export 'src/motion_gate.dart';
 export 'src/labelled_field.dart';
 export 'src/reading_pane.dart';
 export 'src/selection.dart';

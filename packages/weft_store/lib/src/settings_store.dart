@@ -262,6 +262,12 @@ abstract final class WeftSettings {
   /// desktop on fibre want different answers.
   static const String mediaAutoDownload = 'media.auto_download';
 
+  /// Whether GIFs, animated stickers and animated avatars move by
+  /// themselves. On by default; off, each holds its first frame until
+  /// tapped. Per device, like the switch above. The system's reduce-motion
+  /// setting holds them still whatever this says.
+  static const String mediaAutoplay = 'media.autoplay';
+
   /// How many megabytes of downloaded attachments this device keeps before
   /// the oldest go; 0 is no limit.
   static const String mediaLimitMb = 'media.limit_mb';

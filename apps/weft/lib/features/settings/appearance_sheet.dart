@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft_store/weft_store.dart';
+
 import '../../app/app_icon.dart';
 import '../../app/emoji_only.dart';
 import '../../app/hidden_messages.dart';
@@ -14,6 +15,7 @@ import '../../app/localisation.dart';
 import '../../app/settings.dart';
 import '../../app/stores.dart';
 import '../../app/text_size.dart';
+import '../../services/attachments/local_media_storage.dart';
 
 /// Live theme controls: mode, accent and density.
 ///
@@ -171,6 +173,19 @@ class _AppearanceSheet extends ConsumerWidget {
                       .read(storesProvider)
                       .settings
                       .setBool(WeftSettings.emojiOnlyBubble, value: value);
+                  ref.read(settingsRevisionProvider.notifier).bump();
+                },
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.l10n.appearanceAutoplayTitle),
+                subtitle: Text(context.l10n.appearanceAutoplaySubtitle),
+                value: ref.watch(mediaAutoplayProvider),
+                onChanged: (value) {
+                  ref
+                      .read(storesProvider)
+                      .settings
+                      .setBool(WeftSettings.mediaAutoplay, value: value);
                   ref.read(settingsRevisionProvider.notifier).bump();
                 },
               ),

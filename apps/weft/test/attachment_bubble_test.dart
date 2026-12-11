@@ -107,6 +107,7 @@ void main() {
     VideoPreviewLoader? previewLoader,
     InlineVideoBuilder? inlineVideo,
     bool reduceMotion = false,
+    bool autoplay = true,
     Locale? locale,
   }) {
     return tester.pumpWidget(
@@ -130,7 +131,10 @@ void main() {
           theme: WeftTheme.build(),
           home: MediaQuery(
             data: MediaQueryData(disableAnimations: reduceMotion),
-            child: Scaffold(body: Center(child: child)),
+            child: WeftAutoplay(
+              enabled: autoplay,
+              child: Scaffold(body: Center(child: child)),
+            ),
           ),
         ),
       ),
@@ -605,6 +609,128 @@ void main() {
         expect(find.byKey(const ValueKey('loop')), findsNothing);
         expect(find.byType(Image), findsOneWidget);
         expect(find.byType(PlayBadge), findsOneWidget);
+      });
+
+      group('with autoplay off', () {
+        testWidgets('a GIF holds still and its loop is not fetched', (
+          tester,
+        ) async {
+          final calls = <String>[];
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: bridgedVideo(gif: true),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kPixel,
+            autoplay: false,
+            previewLoader: loader(calls),
+            inlineVideo: loopStub,
+          );
+          await tester.pumpAndSettle();
+
+          expect(calls, isEmpty);
+          expect(find.byKey(const ValueKey('loop')), findsNothing);
+          expect(find.byType(PlayBadge), findsOneWidget);
+        });
+
+        testWidgets('a tap plays the GIF in place, a second opens it', (
+          tester,
+        ) async {
+          final calls = <String>[];
+          var opened = 0;
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: bridgedVideo(gif: true),
+              own: false,
+              onOpen: () => opened++,
+            ),
+            bytes: kPixel,
+            autoplay: false,
+            previewLoader: loader(calls),
+            inlineVideo: loopStub,
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byType(PlayBadge));
+          await tester.pumpAndSettle();
+          expect(opened, 0);
+          expect(calls, ['\$event']);
+          expect(find.byKey(const ValueKey('loop')), findsOneWidget);
+          expect(find.byType(PlayBadge), findsNothing);
+
+          await tester.tap(find.byKey(const ValueKey('loop')));
+          expect(opened, 1);
+        });
+
+        testWidgets('an animated image/gif shows its first frame and a badge', (
+          tester,
+        ) async {
+          var opened = false;
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/gif'),
+              own: false,
+              onOpen: () => opened = true,
+            ),
+            bytes: kTwoFrameGif,
+            autoplay: false,
+          );
+          await tester.pumpAndSettle();
+
+          TickerMode ticker() => tester.widget<TickerMode>(
+            find
+                .ancestor(
+                  of: find.byType(Image),
+                  matching: find.byType(TickerMode),
+                )
+                .first,
+          );
+          expect(ticker().enabled, isFalse);
+          expect(find.byType(PlayBadge), findsOneWidget);
+          expect(
+            tester.getSemantics(find.byType(AttachmentBubble)).label,
+            contains(lookupAppL10n(const Locale('en')).attachmentTapToPlay),
+          );
+
+          await tester.tap(find.byType(PlayBadge));
+          await tester.pumpAndSettle();
+          expect(opened, isFalse);
+          expect(find.byType(PlayBadge), findsNothing);
+          expect(
+            find.ancestor(
+              of: find.byType(Image),
+              matching: find.byWidgetPredicate(
+                (w) => w is TickerMode && !w.enabled,
+              ),
+            ),
+            findsNothing,
+          );
+        });
+
+        testWidgets('a still photo gets no badge and opens on tap', (
+          tester,
+        ) async {
+          var opened = false;
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/jpeg'),
+              own: false,
+              onOpen: () => opened = true,
+            ),
+            bytes: kPixel,
+            autoplay: false,
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.byType(PlayBadge), findsNothing);
+          await tester.tap(find.byType(Image));
+          expect(opened, isTrue);
+        });
       });
 
       testWidgets('an image/gif is fetched whole, not as its still thumbnail', (
