@@ -444,13 +444,12 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
             // Only while the assistant reads chats: leaving a chat out of a
             // feature that is off would be a list that does nothing.
             if (prefs.aiEnabled && hasEndpoint) ...[
-              const SizedBox(height: WeftSpace.md),
-              SettingsSectionHeader(
+              ExcludedChatsRow(
                 title: l10n.todoExcludedTitle,
-                subtitle: l10n.todoExcludedSubtitle,
-              ),
-              ExcludedChatsList(
-                excluded: prefs.excludedChats,
+                explanation: l10n.todoExcludedSubtitle,
+                excluded: todoPreferencesProvider.select(
+                  (p) => p.excludedChats,
+                ),
                 onChanged: (chatId, {required excluded}) =>
                     writeTodoChatExcluded(ref, chatId, excluded: excluded),
                 icon: Icons.playlist_remove_rounded,

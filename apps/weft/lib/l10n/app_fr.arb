@@ -2620,5 +2620,8 @@
   "simplexAddressCopied": "Adresse copiée",
   "simplexAddressButton": "Ton adresse",
   "simplexAddressButtonFor": "Adresse de {account}",
-  "newChatSimplexLinkHint": "Colle un lien SimpleX"
+  "newChatSimplexLinkHint": "Colle un lien SimpleX",
+  "settingsChatsCount": "{count, plural, =0{Aucune} =1{1 discussion} other{{count} discussions}}",
+  "settingsChatsSearchHint": "Rechercher des discussions",
+  "settingsChatsNoMatch": "Aucune discussion ne correspond"
 }

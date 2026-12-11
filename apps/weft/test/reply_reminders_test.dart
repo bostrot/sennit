@@ -570,6 +570,10 @@ void main() {
       final stores = await pump(tester);
       await tester.tap(find.text('Remind me to reply'));
       await tester.pumpAndSettle();
+      // A row with a count, and the list on a page of its own.
+      expect(find.text('None'), findsOneWidget);
+      await tester.tap(find.text('Never remind me about'));
+      await tester.pumpAndSettle();
       expect(find.text('No chats excluded.'), findsOneWidget);
 
       await tester.tap(find.text('Exclude a chat'));
@@ -584,6 +588,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(persisted(stores).excludedChats, isEmpty);
       expect(find.text('No chats excluded.'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('None'), findsOneWidget);
     });
   });
 }

@@ -2620,5 +2620,8 @@
   "simplexAddressCopied": "تم نسخ العنوان",
   "simplexAddressButton": "عنوانك",
   "simplexAddressButtonFor": "عنوان {account}",
-  "newChatSimplexLinkHint": "الصق رابط SimpleX"
+  "newChatSimplexLinkHint": "الصق رابط SimpleX",
+  "settingsChatsCount": "{count, plural, =0{لا شيء} =1{محادثة واحدة} =2{محادثتان} few{{count} محادثات} other{{count} محادثة}}",
+  "settingsChatsSearchHint": "البحث في المحادثات",
+  "settingsChatsNoMatch": "لا توجد محادثة مطابقة"
 }

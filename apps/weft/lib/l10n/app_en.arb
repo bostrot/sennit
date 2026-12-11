@@ -5609,12 +5609,12 @@
   },
   "notificationsMutedChatsTitle": "Muted chats",
   "@notificationsMutedChatsTitle": {
-    "description": "Section heading listing every silenced conversation. Keep under ~20 chars.",
+    "description": "Settings row that opens the list of every silenced conversation, and that page's title. Keep under ~20 chars.",
     "maxLength": 40
   },
   "notificationsMutedChatsSubtitle": "Everything currently silenced, whichever way it was muted. A timed mute is Sennit''s own — Matrix push rules cannot express an expiry.",
   "@notificationsMutedChatsSubtitle": {
-    "description": "Subtitle under 'Muted chats'. A mute can live in two places, and only one of them can expire. 'Sennit' is the app's name and 'Matrix' the protocol."
+    "description": "Explanation at the top of the 'Muted chats' page. A mute can live in two places, and only one of them can expire. 'Sennit' is the app's name and 'Matrix' the protocol."
   },
   "notificationsNothingMuted": "Nothing is muted.",
   "@notificationsNothingMuted": {
@@ -15141,5 +15141,23 @@
   "newChatSimplexLinkHint": "Paste a SimpleX link",
   "@newChatSimplexLinkHint": {
     "description": "Hint in the 'By ID or number' field of New chat when SimpleX is the chosen network: SimpleX has no ids or numbers, only links. 'SimpleX' stays. Under ~30 chars."
+  },
+  "settingsChatsCount": "{count, plural, =0{None} =1{1 chat} other{{count} chats}}",
+  "@settingsChatsCount": {
+    "description": "Subtitle of a settings row that opens a list of chats (muted chats, chats left out of reminders or to-dos): how many there are. Keep short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "12"
+      }
+    }
+  },
+  "settingsChatsSearchHint": "Search chats",
+  "@settingsChatsSearchHint": {
+    "description": "Hint in the search field above a long list of chats in settings (muted chats, chats left out). Under ~30 chars."
+  },
+  "settingsChatsNoMatch": "No chat matches",
+  "@settingsChatsNoMatch": {
+    "description": "Shown in place of a settings chat list when the search matches none of its chats. Under ~30 chars."
   }
 }

@@ -2620,5 +2620,8 @@
   "simplexAddressCopied": "Adresse kopiert",
   "simplexAddressButton": "Deine Adresse",
   "simplexAddressButtonFor": "Adresse von {account}",
-  "newChatSimplexLinkHint": "SimpleX-Link einfügen"
+  "newChatSimplexLinkHint": "SimpleX-Link einfügen",
+  "settingsChatsCount": "{count, plural, =0{Keine} =1{1 Chat} other{{count} Chats}}",
+  "settingsChatsSearchHint": "Chats durchsuchen",
+  "settingsChatsNoMatch": "Kein Chat passt"
 }
