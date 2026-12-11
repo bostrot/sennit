@@ -424,12 +424,15 @@ abstract class ChatRepository {
   /// there is no such place.
   ///
   /// The complement of [attachmentBytes], and deliberately allowed to answer
-  /// "nowhere": an *encrypted* attachment's mxc URI serves ciphertext, so a
-  /// caller that fetched it would write an unopenable file to the user's disk
-  /// with nothing to say it had gone wrong. Null is therefore the correct answer
-  /// for every encrypted room, for a redacted or unmapped event, and for demo
-  /// mode — and the contract is that a null sends the caller to
-  /// [attachmentBytes], which is the one path that works for both room types.
+  /// "nowhere": null for an event this device cannot decrypt, a redacted or
+  /// unmapped event, and demo mode — and the contract is that a null sends the
+  /// caller to [attachmentBytes], which is the one path that works for all.
+  ///
+  /// An *encrypted* attachment's URL serves ciphertext, so its location comes
+  /// with [AttachmentLocation.decrypt], and the caller must run the whole
+  /// download through it before anything is written where the user can see
+  /// it: the hash covers the complete ciphertext, so there is nothing to check
+  /// a partial one against.
   ///
   /// It exists at all because [attachmentBytes] returns a `Uint8List`: holding a
   /// 200 MB video in memory to write it straight back out is the difference
@@ -504,10 +507,21 @@ abstract class ChatRepository {
 /// 401 — and the two travel together here precisely so a caller cannot hold one
 /// without the other.
 class AttachmentLocation {
-  const AttachmentLocation({required this.url, this.headers = const {}});
+  const AttachmentLocation({
+    required this.url,
+    this.headers = const {},
+    this.decrypt,
+  });
 
   final Uri url;
   final Map<String, String> headers;
+
+  /// Turns the complete download into the file, for an end-to-end encrypted
+  /// attachment; null for a plain one, whose download already is the file.
+  ///
+  /// Answers null when the bytes do not match the hash the sender published —
+  /// a truncated or tampered download, never something to show.
+  final Future<Uint8List?> Function(Uint8List ciphertext)? decrypt;
 
   @override
   String toString() => 'AttachmentLocation($url)';

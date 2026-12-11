@@ -180,6 +180,123 @@ void main() {
     });
   });
 
+  group('MatrixAttachmentTransport with a background uploader', () {
+    test('hands large bodies to it with the same URL and headers', () async {
+      final background = _FakeBackgroundUploader(
+        threshold: 1000,
+        answer: (
+          statusCode: 200,
+          body: '{"content_uri":"mxc://example.org/big"}',
+        ),
+      );
+      final transport = _transportWith(
+        MockClient((request) async => fail('streamed in process')),
+        background: background,
+      );
+      final progress = <int>[];
+
+      final uri = await transport.upload(
+        _bytes(4096),
+        mimeType: 'video/mp4',
+        uploadId: 'task-1',
+        onProgress: (sent, total) => progress.add(sent),
+      );
+
+      expect(uri, 'mxc://example.org/big');
+      expect(background.url!.path, '/_matrix/media/v3/upload');
+      expect(background.url!.hasQuery, isFalse);
+      expect(background.headers!['authorization'], 'Bearer token-1');
+      expect(background.headers!['content-type'], 'video/mp4');
+      expect(background.length, 4096);
+      expect(progress, [4096]);
+    });
+
+    test('keeps small bodies in process', () async {
+      final background = _FakeBackgroundUploader(threshold: 1000);
+      final transport = _transportWith(
+        MockClient((request) async => _uriResponse('mxc://example.org/s')),
+        background: background,
+      );
+
+      final uri = await transport.upload(
+        _bytes(10),
+        mimeType: 'image/jpeg',
+        uploadId: 'task-1',
+      );
+
+      expect(uri, 'mxc://example.org/s');
+      expect(background.url, isNull);
+    });
+
+    test('reads a refusal by the same rules as a streamed upload', () async {
+      final transport = _transportWith(
+        MockClient((request) async => fail('streamed in process')),
+        background: _FakeBackgroundUploader(
+          threshold: 0,
+          answer: (statusCode: 413, body: '{"errcode":"M_TOO_LARGE"}'),
+        ),
+      );
+
+      await expectLater(
+        transport.upload(_bytes(10), mimeType: 'video/mp4', uploadId: 't'),
+        throwsA(
+          isA<AttachmentTransportException>()
+              .having((e) => e.statusCode, 'statusCode', 413)
+              .having((e) => e.retryable, 'retryable', isFalse),
+        ),
+      );
+    });
+
+    test('a lost connection is worth a retry', () async {
+      final transport = _transportWith(
+        MockClient((request) async => fail('streamed in process')),
+        background: _FakeBackgroundUploader(
+          threshold: 0,
+          failure: StateError('offline'),
+        ),
+      );
+
+      await expectLater(
+        transport.upload(_bytes(10), mimeType: 'video/mp4', uploadId: 't'),
+        throwsA(
+          isA<AttachmentTransportException>().having(
+            (e) => e.retryable,
+            'retryable',
+            isTrue,
+          ),
+        ),
+      );
+    });
+
+    test('cancel reaches the uploader and is not retried', () async {
+      final background = _FakeBackgroundUploader(threshold: 0)
+        ..failure = StateError('cancelled');
+      final transport = _transportWith(
+        MockClient((request) async => fail('streamed in process')),
+        background: background,
+      );
+      background.onPost = () => transport.cancel('task-1');
+
+      await expectLater(
+        transport.upload(_bytes(10), mimeType: 'video/mp4', uploadId: 'task-1'),
+        throwsA(
+          isA<AttachmentTransportException>().having(
+            (e) => e.retryable,
+            'retryable',
+            isFalse,
+          ),
+        ),
+      );
+      expect(
+        background.cancelled,
+        containsAll([
+          'task-1',
+          MatrixAttachmentTransport.thumbnailUploadId('task-1'),
+        ]),
+      );
+    });
+  });
+
   group('MatrixAttachmentTransport failures', () {
     test('413 is terminal — three attempts get the same refusal', () async {
       await expectLater(
@@ -812,12 +929,14 @@ MatrixAttachmentTransport _transportWith(
   http.Client client, {
   AttachmentEncryptor? encryptor,
   ThumbnailRasteriser? rasteriser,
+  BackgroundUploader? background,
 }) {
   final session = _FakeSession(client);
   return MatrixAttachmentTransport(
     session: session,
     encryptor: encryptor ?? _unusedEncryptor,
     rasteriser: rasteriser ?? _unusedRasteriser,
+    backgroundUploader: background,
   );
 }
 
@@ -907,4 +1026,51 @@ class _RecordingClient extends http.BaseClient {
     lastAuthorization = request.headers['authorization'];
     return _inner.send(request);
   }
+}
+
+/// Records what a background upload was asked to do and answers as told.
+class _FakeBackgroundUploader implements BackgroundUploader {
+  _FakeBackgroundUploader({
+    required this.threshold,
+    this.answer = (
+      statusCode: 200,
+      body: '{"content_uri":"mxc://example.org/x"}',
+    ),
+    this.failure,
+  });
+
+  final int threshold;
+  final BackgroundUploadResponse answer;
+  Object? failure;
+  void Function()? onPost;
+
+  Uri? url;
+  Map<String, String>? headers;
+  int? length;
+  final List<String> cancelled = [];
+
+  @override
+  bool handles(int length) => length >= threshold;
+
+  @override
+  Future<BackgroundUploadResponse> post(
+    Uri url,
+    List<int> bytes, {
+    required Map<String, String> headers,
+    required String mimeType,
+    required String uploadId,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    this.url = url;
+    this.headers = headers;
+    length = bytes.length;
+    onPost?.call();
+    final failure = this.failure;
+    if (failure != null) throw failure;
+    onProgress?.call(bytes.length, bytes.length);
+    return answer;
+  }
+
+  @override
+  void cancel(String uploadId) => cancelled.add(uploadId);
 }

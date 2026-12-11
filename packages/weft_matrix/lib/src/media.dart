@@ -175,3 +175,40 @@ bool attachmentServesAsThumbnail({
     _ => false,
   };
 }
+
+/// Where an end-to-end encrypted attachment's ciphertext is, and the key to
+/// open it.
+typedef EncryptedAttachment = ({
+  String mxc,
+  String key,
+  String iv,
+  String sha256,
+});
+
+/// The `file` block of an attachment event's [content], or null when the
+/// attachment is not encrypted or its key material is incomplete.
+///
+/// Read here rather than by the SDK's download because that one holds the
+/// whole file in memory and starts again from the first byte after every
+/// dropped connection. With the key in hand the ciphertext can be fetched like
+/// any other file — to disk, resuming where it stopped — and decrypted once it
+/// is all there.
+///
+/// A key whose `key_ops` does not allow decrypting is refused, as the SDK
+/// refuses it: the sender said what the key is for.
+EncryptedAttachment? encryptedAttachmentOf(Map<String, Object?> content) {
+  final file = content['file'];
+  if (file is! Map) return null;
+  final url = file['url'];
+  final iv = file['iv'];
+  final key = file['key'];
+  final hashes = file['hashes'];
+  if (url is! String || !url.startsWith('mxc://')) return null;
+  if (iv is! String || key is! Map || hashes is! Map) return null;
+  final k = key['k'];
+  final ops = key['key_ops'];
+  final sha256 = hashes['sha256'];
+  if (k is! String || sha256 is! String) return null;
+  if (ops is! List || !ops.contains('decrypt')) return null;
+  return (mxc: url, key: k, iv: iv, sha256: sha256);
+}

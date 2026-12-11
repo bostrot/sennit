@@ -46,6 +46,41 @@ typedef AttachmentEncryptor =
 typedef ThumbnailRasteriser =
     Future<RasterisedThumbnail?> Function(Uint8List bytes, ThumbnailSpec spec);
 
+/// The server's answer to an upload that went through a [BackgroundUploader].
+typedef BackgroundUploadResponse = ({int statusCode, String body});
+
+/// Hands an upload's body to the operating system, so it carries on while the
+/// app is suspended.
+///
+/// The transport's own path streams the body from this process, which is
+/// exactly what stops when iOS suspends a backgrounded app — a few dozen
+/// seconds of grace, then a 200 MB video frozen at 40%. A background transfer
+/// session keeps going outside the process and wakes the app when it is done.
+///
+/// Only the moving of bytes is delegated: the URL, the headers and what the
+/// status code means stay with [MatrixAttachmentTransport], so an upload reads
+/// the same whichever way it went.
+abstract interface class BackgroundUploader {
+  /// Whether an upload of [length] bytes should go this way. Small ones are
+  /// done before suspension matters, and are quicker in process.
+  bool handles(int length);
+
+  /// POSTs [bytes] to [url] and returns the server's answer, whatever its
+  /// status. Throws when no answer came back at all — no connection, or a
+  /// cancel through [cancel].
+  Future<BackgroundUploadResponse> post(
+    Uri url,
+    List<int> bytes, {
+    required Map<String, String> headers,
+    required String mimeType,
+    required String uploadId,
+    void Function(int sent, int total)? onProgress,
+  });
+
+  /// Stops [uploadId] if it is running. Best-effort, like the transport's.
+  void cancel(String uploadId);
+}
+
 /// A generated preview: the JPEG bytes and the size they actually came out at.
 ///
 /// The *actual* size matters and is not the spec's. `ThumbnailSpec` falls back
@@ -120,17 +155,25 @@ class MatrixAttachmentTransport implements AttachmentTransport {
     required MatrixApiSession session,
     AttachmentEncryptor encryptor = sdk.encryptFile,
     ThumbnailRasteriser rasteriser = rasteriseThumbnail,
+    BackgroundUploader? backgroundUploader,
   }) : _session = session,
        _encryptor = encryptor,
-       _rasteriser = rasteriser;
+       _rasteriser = rasteriser,
+       _background = backgroundUploader;
 
   /// Convenience for the common case: transport over a live SDK client.
-  factory MatrixAttachmentTransport.forClient(sdk.Client client) =>
-      MatrixAttachmentTransport(session: MatrixApiSession.forClient(client));
+  factory MatrixAttachmentTransport.forClient(
+    sdk.Client client, {
+    BackgroundUploader? backgroundUploader,
+  }) => MatrixAttachmentTransport(
+    session: MatrixApiSession.forClient(client),
+    backgroundUploader: backgroundUploader,
+  );
 
   final MatrixApiSession _session;
   final AttachmentEncryptor _encryptor;
   final ThumbnailRasteriser _rasteriser;
+  final BackgroundUploader? _background;
 
   /// Ids the user has abandoned. Checked between chunks, which is what makes a
   /// cancel during a 200 MB video actually stop the upstream rather than merely
@@ -282,10 +325,24 @@ class MatrixAttachmentTransport implements AttachmentTransport {
       );
     }
 
+    final url = baseUrl.resolveUri(Uri(path: kMatrixUploadPath));
+    final background = _background;
+    if (background != null && background.handles(bytes.length)) {
+      return _uploadInBackground(
+        background,
+        url,
+        bytes,
+        token: token,
+        mimeType: mimeType,
+        uploadId: uploadId,
+        onProgress: onProgress,
+      );
+    }
+
     final request =
         _ProgressRequest(
             'POST',
-            baseUrl.resolveUri(Uri(path: kMatrixUploadPath)),
+            url,
             bytes,
             onChunk: onProgress == null
                 ? null
@@ -323,12 +380,63 @@ class MatrixAttachmentTransport implements AttachmentTransport {
     return _contentUriFrom(response);
   }
 
+  /// [upload] through [background]: same URL, same headers, and the answer
+  /// read by the same rules, so a refusal says the same thing either way.
+  Future<String> _uploadInBackground(
+    BackgroundUploader background,
+    Uri url,
+    List<int> bytes, {
+    required String token,
+    required String mimeType,
+    required String uploadId,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final BackgroundUploadResponse response;
+    try {
+      response = await background.post(
+        url,
+        bytes,
+        headers: {'authorization': 'Bearer $token', 'content-type': mimeType},
+        mimeType: mimeType,
+        uploadId: uploadId,
+        onProgress: onProgress,
+      );
+    } on Object catch (error) {
+      if (_isCancelled(uploadId)) {
+        throw const AttachmentTransportException(
+          'This upload was cancelled.',
+          retryable: false,
+        );
+      }
+      throw AttachmentTransportException(
+        'Could not reach the server: $error',
+        retryable: true,
+      );
+    }
+    // A cancel that lost the race with the last byte: the queue has moved on,
+    // and the bytes on the server are as orphaned as a streamed upload's.
+    if (_isCancelled(uploadId)) {
+      throw const AttachmentTransportException(
+        'This upload was cancelled.',
+        retryable: false,
+      );
+    }
+    final answer = http.Response(response.body, response.statusCode);
+    if (answer.statusCode != 200) throw _failureFor(answer);
+    return _contentUriFrom(answer);
+  }
+
   /// Marks [uploadId] abandoned. The body stream notices before its next chunk.
   ///
   /// Best-effort by contract: bytes already in the socket buffer are gone
   /// whatever happens here.
   @override
-  void cancel(String uploadId) => _cancelled.add(uploadId);
+  void cancel(String uploadId) {
+    _cancelled.add(uploadId);
+    _background
+      ?..cancel(uploadId)
+      ..cancel(thumbnailUploadId(uploadId));
+  }
 
   @override
   void dispose() {
