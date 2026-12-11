@@ -63,6 +63,7 @@ import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
 import '../../data/link_preview_sender.dart';
 import '../../data/thread_reader.dart';
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
 import '../../services/ai/translate_message.dart';
@@ -136,6 +137,7 @@ import 'media_viewer.dart';
 import 'membership_lines.dart';
 import 'mention_autocomplete.dart';
 import 'message_actions_sheet.dart';
+import 'message_link.dart';
 import 'reaction_bar.dart';
 import 'reply_chip.dart';
 import 'reply_network.dart';
@@ -1901,6 +1903,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
         (stickers?.offeredBy(message.roomId).any((p) => !p.enabled) ?? false);
     final chat = _currentChat();
     final canReply = chat == null || !isStatusBroadcastChat(chat);
+    final link = messageLinkFor(
+      message,
+      ownUserId: ref.read(ownUserIdProvider),
+    );
     final choice = context.hasPointer && at != null
         ? await showDesktopMessageMenu(
             context,
@@ -1926,6 +1932,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             stickers: stickers != null,
             stickerPacksOffered: packsOffered,
             canReply: canReply,
+            canCopyLink: link != null,
           )
         : await showMessageActionsSheet(
             context,
@@ -1953,6 +1960,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             stickers: stickers != null,
             stickerPacksOffered: packsOffered,
             canReply: canReply,
+            canCopyLink: link != null,
           );
     if (choice == null || !mounted) return;
 
@@ -1975,6 +1983,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
         await _selectText(message);
       case MessageAction.translate:
         await _translate(message);
+      case MessageAction.copyLink:
+        final copied = context.l10n.chatCopiedToClipboard;
+        await Clipboard.setData(ClipboardData(text: link!));
+        _showMessage(copied);
       case MessageAction.retrySend:
         await _run(
           () => ref

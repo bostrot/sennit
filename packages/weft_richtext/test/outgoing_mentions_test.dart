@@ -104,4 +104,52 @@ void main() {
       'https://matrix.to/#/@alice:example.org',
     );
   });
+
+  group('messagePermalink', () {
+    test('names the room and the message, with the servers to ask', () {
+      expect(
+        messagePermalink(
+          '!abc:example.org',
+          r'$ev1',
+          via: ['example.org', 'matrix.org'],
+        ),
+        r'https://matrix.to/#/!abc:example.org/$ev1'
+        '?via=example.org&via=matrix.org',
+      );
+    });
+
+    test('drops blank and repeated servers and keeps three', () {
+      expect(
+        messagePermalink(
+          '!abc',
+          r'$ev1',
+          via: ['a.org', '', 'a.org', ' b.org ', 'c.org', 'd.org'],
+        ),
+        r'https://matrix.to/#/!abc/$ev1?via=a.org&via=b.org&via=c.org',
+      );
+    });
+
+    test('has no query without a server', () {
+      expect(
+        messagePermalink('!abc:example.org', r'$ev1'),
+        r'https://matrix.to/#/!abc:example.org/$ev1',
+      );
+    });
+
+    test('reads back as the same message', () {
+      final link = messagePermalink(
+        '!abc:example.org',
+        r'$ev1',
+        via: ['example.org:8448'],
+      );
+      expect(
+        mentionTargetFromUrl(link),
+        const MentionTarget(
+          '!abc:example.org',
+          MentionKind.roomId,
+          eventId: r'$ev1',
+        ),
+      );
+    });
+  });
 }

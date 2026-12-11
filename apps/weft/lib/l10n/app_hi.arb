@@ -449,6 +449,7 @@
   "messageActionEdit": "बदलें",
   "messageActionEditInvite": "समय बदलें",
   "messageActionCopy": "टेक्स्ट कॉपी करें",
+  "messageActionCopyLink": "मैसेज का लिंक कॉपी करें",
   "messageActionSelectText": "टेक्स्ट चुनें",
   "messageActionForward": "फ़ॉरवर्ड",
   "messageActionRemind": "मुझे याद दिलाएँ",

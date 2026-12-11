@@ -44,6 +44,8 @@ Future<void> _open(
   Locale locale = const Locale('de'),
   double textScale = 1,
   List<String> quickReactions = kQuickReactions,
+  bool canCopyLink = false,
+  void Function(MessageActionChoice?)? onChoice,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -63,11 +65,15 @@ Future<void> _open(
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showMessageActionsSheet(
-              context,
-              message: message,
-              quickReactions: quickReactions,
-            ),
+            onPressed: () async {
+              final choice = await showMessageActionsSheet(
+                context,
+                message: message,
+                quickReactions: quickReactions,
+                canCopyLink: canCopyLink,
+              );
+              onChoice?.call(choice);
+            },
             child: const Text('open'),
           ),
         ),
@@ -242,6 +248,83 @@ void main() {
       expect(find.byIcon(Icons.emoji_emotions_outlined), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^Eigenes Emoji')), findsOneWidget);
       semantics.dispose();
+    });
+  });
+
+  group('copy message link', () {
+    testWidgets('is offered when the message has a link', (tester) async {
+      MessageActionChoice? chosen;
+      await _open(
+        tester,
+        _message(),
+        canCopyLink: true,
+        onChoice: (choice) => chosen = choice,
+      );
+      expect(find.text('Link zur Nachricht kopieren'), findsOneWidget);
+      await tester.tap(find.text('Link zur Nachricht kopieren'));
+      await tester.pumpAndSettle();
+      expect(chosen?.action, MessageAction.copyLink);
+    });
+
+    testWidgets('is not offered otherwise', (tester) async {
+      await _open(tester, _message());
+      expect(find.text('Link zur Nachricht kopieren'), findsNothing);
+      expect(find.byIcon(Icons.link_rounded), findsNothing);
+    });
+
+    for (final (name, size, scale) in const [
+      ('a small phone at 2× text', Size(360, 640), 2.0),
+      ('a desktop window', Size(1280, 800), 1.0),
+    ]) {
+      testWidgets('fits on $name', (tester) async {
+        await _open(
+          tester,
+          _message(),
+          canCopyLink: true,
+          size: size,
+          textScale: scale,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.scrollUntilVisible(
+          find.text('Link zur Nachricht kopieren'),
+          100,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(
+          find.text('Link zur Nachricht kopieren').hitTestable(),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('is in the desktop menu too', (tester) async {
+      MessageActionChoice? chosen;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: AppL10n.supportedLocales,
+          localizationsDelegates: weftLocalizationsDelegates,
+          theme: WeftTheme.build(),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async => chosen = await showDesktopMessageMenu(
+                  context,
+                  position: const Offset(100, 100),
+                  message: _message(),
+                  canCopyLink: true,
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy message link'));
+      await tester.pumpAndSettle();
+      expect(chosen?.action, MessageAction.copyLink);
     });
   });
 }

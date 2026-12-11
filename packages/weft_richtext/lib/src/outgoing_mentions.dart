@@ -133,6 +133,30 @@ LinkedMentions linkMentions(
 /// bridges write a pill's link: the id as it is, not percent-encoded.
 String permalinkFor(String id) => 'https://matrix.to/#/$id';
 
+/// The matrix.to link to one message: event [eventId] in room [roomId].
+///
+/// [via] names servers that can find the room for someone who is not in it
+/// yet — a room id says nothing about where the room lives. Blank and
+/// repeated names are dropped and at most three are kept, which keeps the
+/// link short and still gives a joining server more than one to ask. Ids stay
+/// as they are,
+/// like [permalinkFor]; a via server is percent-encoded, because it sits in
+/// a query.
+String messagePermalink(
+  String roomId,
+  String eventId, {
+  Iterable<String> via = const [],
+}) {
+  final servers = <String>{
+    for (final server in via)
+      if (server.trim().isNotEmpty) server.trim(),
+  }.take(3);
+  final query = servers
+      .map((server) => 'via=${Uri.encodeQueryComponent(server)}')
+      .join('&');
+  return 'https://matrix.to/#/$roomId/$eventId${query.isEmpty ? '' : '?$query'}';
+}
+
 String _nameFor(
   String userId,
   String? label,

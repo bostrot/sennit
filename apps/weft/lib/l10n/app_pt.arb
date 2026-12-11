@@ -450,6 +450,7 @@
   "messageActionEdit": "Editar",
   "messageActionEditInvite": "Mudar o horário",
   "messageActionCopy": "Copiar o texto",
+  "messageActionCopyLink": "Copiar o link da mensagem",
   "messageActionSelectText": "Selecionar texto",
   "messageActionForward": "Encaminhar",
   "messageActionRemind": "Lembrar-me",

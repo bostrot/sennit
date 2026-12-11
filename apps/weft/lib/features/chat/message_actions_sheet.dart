@@ -26,6 +26,9 @@ enum MessageAction {
 
   /// Translate the message with the user's own AI model.
   translate,
+
+  /// Put the message's matrix.to link on the clipboard; Matrix rooms only.
+  copyLink,
   forward,
 
   /// Save the message to the saved list, or take it off when it is on it.
@@ -139,6 +142,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool stickers = false,
   bool stickerPacksOffered = false,
   bool canReply = true,
+  bool canCopyLink = false,
 }) {
   return showWeftPanel<MessageActionChoice>(
     context: context,
@@ -162,6 +166,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       stickers: stickers,
       stickerPacksOffered: stickerPacksOffered,
       canReply: canReply,
+      canCopyLink: canCopyLink,
     ),
   );
 }
@@ -180,6 +185,7 @@ class _MessageActionsSheet extends StatelessWidget {
     this.stickers = false,
     this.stickerPacksOffered = false,
     this.canReply = true,
+    this.canCopyLink = false,
   });
 
   final WeftMessage message;
@@ -213,6 +219,10 @@ class _MessageActionsSheet extends StatelessWidget {
   /// False where the bridge refuses whatever is sent, as in a status
   /// broadcast: a reply offered there is a message that fails.
   final bool canReply;
+
+  /// Whether the message has a link of its own to copy: a sent message in a
+  /// plain Matrix room. See `messageLinkFor`.
+  final bool canCopyLink;
 
   @override
   Widget build(BuildContext context) {
@@ -369,6 +379,12 @@ class _MessageActionsSheet extends StatelessWidget {
                       onTap: () => choose(MessageAction.translate),
                     ),
                 ],
+                if (canCopyLink)
+                  ListTile(
+                    leading: const Icon(Icons.link_rounded),
+                    title: Text(context.l10n.messageActionCopyLink),
+                    onTap: () => choose(MessageAction.copyLink),
+                  ),
                 if (canOpenInWindow)
                   ListTile(
                     leading: const Icon(Icons.open_in_new_rounded),
@@ -485,6 +501,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   bool stickers = false,
   bool stickerPacksOffered = false,
   bool canReply = true,
+  bool canCopyLink = false,
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final l10n = context.l10n;
@@ -502,7 +519,15 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: WeftSpace.sm),
-        Text(label, style: color == null ? null : TextStyle(color: color)),
+        // Flexible: a menu is at most 280 wide, and a long label in a long
+        // language at a large text size is wider than that.
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: color == null ? null : TextStyle(color: color),
+          ),
+        ),
       ],
     ),
   );
@@ -576,6 +601,12 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
               l10n.messageActionTranslate,
             ),
         ],
+        if (canCopyLink)
+          item(
+            MessageAction.copyLink,
+            Icons.link_rounded,
+            l10n.messageActionCopyLink,
+          ),
         if (canOpenInWindow)
           item(
             MessageAction.openInWindow,

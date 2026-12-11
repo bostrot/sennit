@@ -449,6 +449,7 @@
   "messageActionEdit": "Bearbeiten",
   "messageActionEditInvite": "Zeit ändern",
   "messageActionCopy": "Text kopieren",
+  "messageActionCopyLink": "Link zur Nachricht kopieren",
   "messageActionSelectText": "Text auswählen",
   "messageActionForward": "Weiterleiten",
   "messageActionRemind": "Erinnere mich",
