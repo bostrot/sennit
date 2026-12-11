@@ -10,6 +10,8 @@ import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/chat_repository.dart';
+import 'package:weft/features/settings/chat_list_page.dart';
+import 'package:weft/features/settings/muted_chats_screen.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft/services/notifications/push_registration.dart';
@@ -424,6 +426,14 @@ void main() {
   });
 
   group('muted chats', () {
+    /// The list is a page of its own behind one row, so the settings after it
+    /// stay in reach however many chats are muted.
+    Future<void> openMuted(WidgetTester tester) async {
+      await tester.tap(find.text('Muted chats'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MutedChatsScreen), findsOneWidget);
+    }
+
     const chat = Chat(
       id: 'merged:contact_1',
       title: 'Grace',
@@ -437,6 +447,7 @@ void main() {
       tester,
     ) async {
       await pump(tester, chats: const [chat]);
+      await openMuted(tester);
       expect(find.text('Nothing is muted.'), findsOneWidget);
     });
 
@@ -450,6 +461,7 @@ void main() {
             until: now.add(const Duration(minutes: 47)),
           ),
         );
+        await openMuted(tester);
 
         // The title, not the id: the list is about conversations.
         expect(find.text('Grace'), findsOneWidget);
@@ -479,6 +491,7 @@ void main() {
       );
       final repository = _FakeChatRepository(chats: const [muted]);
       await pump(tester, repository: repository);
+      await openMuted(tester);
 
       expect(find.text('Standup'), findsOneWidget);
       expect(find.text('Muted on the homeserver'), findsOneWidget);
@@ -499,6 +512,7 @@ void main() {
           chats: const [chat],
           policy: NotificationPolicy().muteChat(chat.id),
         );
+        await openMuted(tester);
 
         expect(find.text('Muted in Sennit'), findsOneWidget);
         expect(find.textContaining('for another'), findsNothing);
@@ -533,6 +547,7 @@ void main() {
             until: now.add(const Duration(hours: 3)),
           ),
         );
+        await openMuted(tester);
 
         expect(find.text('Standup'), findsOneWidget);
         expect(
@@ -559,6 +574,7 @@ void main() {
           tester,
           policy: NotificationPolicy().muteChat('merged:contact_9'),
         );
+        await openMuted(tester);
 
         expect(find.text('merged:contact_9'), findsOneWidget);
       });
@@ -573,12 +589,69 @@ void main() {
               .muteChat(chat.id, until: now.subtract(const Duration(hours: 2)))
               .muteChat('merged:contact_2'),
         );
+        await openMuted(tester);
 
         // Gone from the blob, not merely filtered out of the list — nothing
         // else ever removes it, so an hour's mute would otherwise be a key
         // that outlived the app.
         expect(persisted(stores).chats.keys, ['merged:contact_2']);
         expect(find.text('Grace'), findsNothing);
+      });
+    });
+
+    testWidgets('the row counts the muted chats and push stays close', (
+      tester,
+    ) async {
+      await withClock(Clock.fixed(now), () async {
+        await pump(
+          tester,
+          chats: const [chat],
+          policy: NotificationPolicy()
+              .muteChat(chat.id)
+              .muteChat('merged:contact_2')
+              .muteChat('merged:contact_3'),
+        );
+
+        expect(find.text('3 chats'), findsOneWidget);
+        // None of the muted chats is on the settings screen itself.
+        expect(find.text('Grace'), findsNothing);
+        expect(find.text('Unmute'), findsNothing);
+        // Push follows the row directly rather than a list of every mute.
+        final row = tester.getRect(find.text('Muted chats'));
+        final push = tester.getRect(find.text('Push'));
+        expect(push.top - row.bottom, lessThan(200));
+      });
+    });
+
+    testWidgets('a long list can be searched', (tester) async {
+      await withClock(Clock.fixed(now), () async {
+        var policy = NotificationPolicy().muteChat(chat.id);
+        for (var i = 0; i < kChatListSearchThreshold; i++) {
+          policy = policy.muteChat('merged:contact_n$i');
+        }
+        await pump(tester, chats: const [chat], policy: policy);
+        await openMuted(tester);
+
+        await tester.enterText(find.byType(TextField), 'gra');
+        await tester.pumpAndSettle();
+        expect(find.text('Grace'), findsOneWidget);
+        expect(find.text('merged:contact_n0'), findsNothing);
+
+        await tester.enterText(find.byType(TextField), 'nobody');
+        await tester.pumpAndSettle();
+        expect(find.text('No chat matches'), findsOneWidget);
+      });
+    });
+
+    testWidgets('a short list has no search field', (tester) async {
+      await withClock(Clock.fixed(now), () async {
+        await pump(
+          tester,
+          chats: const [chat],
+          policy: NotificationPolicy().muteChat(chat.id),
+        );
+        await openMuted(tester);
+        expect(find.byType(TextField), findsNothing);
       });
     });
   });

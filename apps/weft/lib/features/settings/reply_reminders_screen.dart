@@ -125,12 +125,12 @@ class ReplyRemindersScreen extends ConsumerWidget {
               ),
 
               const Divider(height: WeftSpace.xl),
-              SettingsSectionHeader(
+              ExcludedChatsRow(
                 title: context.l10n.replyRemindersExcludedTitle,
-                subtitle: context.l10n.replyRemindersExcludedSubtitle,
-              ),
-              ExcludedChatsList(
-                excluded: settings.excludedChats,
+                explanation: context.l10n.replyRemindersExcludedSubtitle,
+                excluded: replyReminderSettingsProvider.select(
+                  (s) => s.excludedChats,
+                ),
                 onChanged: notifier.setChatExcluded,
                 icon: Icons.notifications_paused_outlined,
                 includeAgainTooltip: context.l10n.replyRemindersIncludeAgain,

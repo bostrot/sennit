@@ -356,7 +356,11 @@ void main() {
       );
       await tester.tap(find.byTooltip(en.todoSettingsTooltip));
       await tester.pumpAndSettle();
-      expect(find.text(en.todoExcludedTitle), findsOneWidget);
+      // A row with a count; the list is on a page of its own, so the Home
+      // Assistant settings below it stay in reach.
+      expect(find.text(en.settingsChatsCount(0)), findsOneWidget);
+      await tester.tap(find.text(en.todoExcludedTitle));
+      await tester.pumpAndSettle();
       expect(find.text(en.replyRemindersNoneExcluded), findsOneWidget);
 
       await tester.tap(find.text(en.replyRemindersExcludeChat));
@@ -369,6 +373,10 @@ void main() {
       await tester.tap(find.byTooltip(en.todoIncludeAgain));
       await tester.pumpAndSettle();
       expect(readTodoExcludedChats(stores.settings), isEmpty);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text(en.settingsChatsCount(0)), findsOneWidget);
     });
 
     testWidgets('with Home Assistant connected, its lists can be picked', (

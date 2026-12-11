@@ -13,7 +13,6 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
-import '../../app/chat_mute.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
@@ -25,6 +24,7 @@ import '../../services/notifications/chat_sound_settings.dart';
 import '../../services/notifications/push_registration.dart';
 import '../notifications/push_explanation_screen.dart';
 import '../../services/notifications/unified_push.dart';
+import 'muted_chats_screen.dart';
 import 'reply_reminders_screen.dart';
 import 'settings_section.dart';
 
@@ -222,7 +222,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     final policy = ref.watch(notificationPolicyProvider);
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final networks = ref.watch(chatRepositoryProvider).availableNetworks;
     final quiet = policy.quietHours;
     final pushMode = ref.watch(pushModeProvider);
@@ -390,11 +389,9 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               ],
 
               const Divider(height: WeftSpace.xl),
-              SettingsSectionHeader(
-                title: context.l10n.notificationsMutedChatsTitle,
-                subtitle: context.l10n.notificationsMutedChatsSubtitle,
-              ),
-              _MutedChats(policy: policy, chats: chats),
+              // A row, not the list: people mute dozens of chats, and inline
+              // they pushed push and every setting after it out of reach.
+              const MutedChatsRow(),
             ],
 
             const Divider(height: WeftSpace.xl),
@@ -646,78 +643,6 @@ class _ReactionsRow extends StatelessWidget {
   }
 }
 
-/// Every chat currently silenced, from both places a mute can live.
-///
-/// The policy's own overrides *and* `Chat.muted`, which is the homeserver's
-/// push rule as written by `ChatRepository.setMuted` from the chat screen.
-/// Listing only the first would leave a user who muted a chat the ordinary way
-/// looking at an empty list while their phone stayed quiet — which reads as a
-/// bug in the mute, not as a gap in this screen.
-class _MutedChats extends ConsumerWidget {
-  const _MutedChats({required this.policy, required this.chats});
-
-  final NotificationPolicy policy;
-  final List<Chat> chats;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final now = clock.now();
-    final titles = {for (final chat in chats) chat.id: chat.title};
-    final serverMuted = {
-      for (final chat in chats)
-        if (chat.muted) chat.id,
-    };
-
-    final ids = <String>{
-      ...policy.chats.entries
-          .where((e) => e.value.isMutedAt(now))
-          .map((e) => e.key),
-      ...serverMuted,
-    }.toList()..sort((a, b) => (titles[a] ?? a).compareTo(titles[b] ?? b));
-
-    if (ids.isEmpty) {
-      return Text(
-        context.l10n.notificationsNothingMuted,
-        style: context.text.bodySmall?.copyWith(
-          color: context.colors.onSurfaceVariant,
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        for (final id in ids)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.notifications_off_outlined),
-            // A chat the inbox has not resolved — archived, or not yet synced —
-            // shows its id rather than vanishing from a list of things that are
-            // silencing it.
-            title: Text(titles[id] ?? id),
-            subtitle: Text(
-              _muteDetail(
-                context.l10n,
-                policy.overrideFor(id),
-                onServer: serverMuted.contains(id),
-                now: now,
-              ),
-            ),
-            trailing: TextButton(
-              onPressed: () => unawaited(
-                unmuteChatEverywhere(
-                  ref,
-                  id,
-                  onServer: serverMuted.contains(id),
-                ),
-              ),
-              child: Text(context.l10n.commonUnmute),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 /// The way into reply reminders, saying whether they are on.
 class _ReplyRemindersTile extends ConsumerWidget {
   const _ReplyRemindersTile();
@@ -852,33 +777,6 @@ QuietHours _defaultQuietHours() => QuietHours(
 
 String _formatMinute(BuildContext context, int minute) =>
     TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context);
-
-/// Why one chat is silent, said once however many mutes are on it.
-String _muteDetail(
-  AppL10n l10n,
-  ChatNotificationOverride override, {
-  required bool onServer,
-  required DateTime now,
-}) {
-  final parts = <String>[];
-  if (override.muted) {
-    parts.add(l10n.notificationsMutedInApp);
-  } else if (override.mutedUntil case final until?) {
-    parts.add(
-      l10n.notificationsMutedFor(_remaining(l10n, until.difference(now))),
-    );
-  }
-  if (onServer) parts.add(l10n.notificationsMutedOnServer);
-  return parts.isEmpty ? l10n.notificationsMuted : parts.join(' · ');
-}
-
-/// Rounded up, never down: "for another 0 minutes" on a mute that is still in
-/// force reads as a bug in the mute.
-String _remaining(AppL10n l10n, Duration left) {
-  if (left.inHours >= 1) return l10n.notificationsRemainingHours(left.inHours);
-  final minutes = left.inMinutes + (left.inSeconds % 60 == 0 ? 0 : 1);
-  return l10n.notificationsRemainingMinutes(minutes < 1 ? 1 : minutes);
-}
 
 String _pushStatusLabel(AppL10n l10n, PushRegistrationStatus status) =>
     switch (status) {

@@ -2620,5 +2620,8 @@
   "simplexAddressCopied": "Dirección copiada",
   "simplexAddressButton": "Tu dirección",
   "simplexAddressButtonFor": "Dirección de {account}",
-  "newChatSimplexLinkHint": "Pega un enlace de SimpleX"
+  "newChatSimplexLinkHint": "Pega un enlace de SimpleX",
+  "settingsChatsCount": "{count, plural, =0{Ninguno} =1{1 chat} other{{count} chats}}",
+  "settingsChatsSearchHint": "Buscar chats",
+  "settingsChatsNoMatch": "Ningún chat coincide"
 }

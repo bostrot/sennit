@@ -2621,5 +2621,8 @@
   "simplexAddressCopied": "地址已复制",
   "simplexAddressButton": "你的地址",
   "simplexAddressButtonFor": "{account} 的地址",
-  "newChatSimplexLinkHint": "粘贴 SimpleX 链接"
+  "newChatSimplexLinkHint": "粘贴 SimpleX 链接",
+  "settingsChatsCount": "{count, plural, other{{count} 个聊天}}",
+  "settingsChatsSearchHint": "搜索聊天",
+  "settingsChatsNoMatch": "没有匹配的聊天"
 }
