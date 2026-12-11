@@ -43,7 +43,7 @@ and what was noticed but not done.
 
 - 2026-12-10 · Design / polish · A muted chat shows the inbox row's bell-off glyph after its name in the open chat's bar (phone and Mac), for a mute on the server or a timed one, and loses it when the mute ends · https://github.com/bostrot/sennit/pull/228
 
-- 2026-12-11 · Feature · Copy message link: a message in a plain Matrix room offers its matrix.to link (with via servers) in the long-press sheet and the desktop menu; bridged, unsent and deleted messages do not · PR_LINK
+- 2026-12-11 · Feature · Copy message link: a message in a plain Matrix room offers its matrix.to link (with via servers) in the long-press sheet and the desktop menu; bridged, unsent and deleted messages do not · https://github.com/bostrot/sennit/pull/240
 
 ## Lessons from reviews
 
