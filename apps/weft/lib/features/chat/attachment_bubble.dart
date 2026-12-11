@@ -332,6 +332,9 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
   /// waits for a tap instead of a download.
   bool _onDemand = false;
 
+  /// The reader tapped a held-still GIF or animated sticker to see it move.
+  bool _playing = false;
+
   String get _cacheKey =>
       AttachmentByteCache.keyFor(widget.message.roomId, widget.message.eventId);
 
@@ -349,7 +352,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
       if (widget.message.loopsInline && previewDownloadsVideo(widget.message)) {
         _videoPending = true;
         _loadWhenSettled(() async {
-          if (!_reduceMotion) return _loadVideo();
+          if (_moves) return _loadVideo();
           setState(() => _videoPending = false);
         });
       }
@@ -388,8 +391,33 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     });
   }
 
-  bool get _reduceMotion =>
-      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+  /// Whether this picture may move: autoplay is on and the system asks for
+  /// no reduced motion, or the reader tapped it. A loop that may not move is
+  /// not downloaded either — holding a GIF still is also a data saver.
+  bool get _moves => _playing || WeftAutoplay.of(context);
+
+  /// What [isAnimatedImageBytes] said about the bytes last asked about.
+  /// A GIF is scanned once, not on every rebuild of the row.
+  (Uint8List, bool)? _sniffed;
+
+  bool _animatedBytes(Uint8List? bytes) {
+    if (bytes == null) return false;
+    final sniffed = _sniffed;
+    if (sniffed != null && identical(sniffed.$1, bytes)) return sniffed.$2;
+    final animated = isAnimatedImageBytes(bytes);
+    _sniffed = (bytes, animated);
+    return animated;
+  }
+
+  /// Plays a held-still GIF in place; its loop is fetched now if it was not.
+  void _play() {
+    setState(() => _playing = true);
+    final message = widget.message;
+    if (message.loopsInline && _video == null && !_videoPending) {
+      setState(() => _videoPending = true);
+      unawaited(_loadVideo());
+    }
+  }
 
   Future<void> _load() async {
     final message = widget.message;
@@ -412,7 +440,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     // because the file is what loops.
     final wantsVideo =
         previewDownloadsVideo(message) &&
-        (bytes == null || (message.loopsInline && !_reduceMotion));
+        (bytes == null || (message.loopsInline && _moves));
     setState(() {
       _bytes = bytes;
       _failed = bytes == null;
@@ -447,7 +475,16 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     final isVideo = widget.message.kind == MessageKind.video;
     final isSticker = widget.message.kind == MessageKind.sticker;
     final video = _video;
-    final loops = video != null && widget.message.loopsInline && !_reduceMotion;
+    final loops = video != null && widget.message.loopsInline && _moves;
+    // A GIF or animated sticker held on its first frame: a play badge over it,
+    // and a tap that starts it here rather than opening the viewer.
+    final bytes = _bytes;
+    final heldStill =
+        !_onDemand &&
+        !_moves &&
+        (widget.message.loopsInline ||
+            ((widget.message.isAnimatedImage || isSticker) &&
+                _animatedBytes(bytes)));
     // A video opens whether or not it has a poster: the poster is the sending
     // client's courtesy, not the video. Bridged videos never have one, and
     // gating the tap on it left every WhatsApp video in the timeline unplayable.
@@ -461,13 +498,19 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     // no semantics of its own — and the caption was a second, unattached node.
     return WeftFocusable(
       image: true,
-      button: openable || _onDemand,
-      onTap: _onDemand ? _loadOnDemand : (openable ? widget.onOpen : null),
+      button: openable || _onDemand || heldStill,
+      onTap: _onDemand
+          ? _loadOnDemand
+          : heldStill
+          ? _play
+          : (openable ? widget.onOpen : null),
       label: semanticsSentence([
         context.l10n.messageKind(widget.message.kind),
         caption,
         if (_onDemand)
           context.l10n.attachmentTapToLoad
+        else if (heldStill)
+          context.l10n.attachmentTapToPlay
         else if (_failed && !_videoPending)
           context.l10n.attachmentCouldNotLoad
         else if (_bytes == null)
@@ -510,21 +553,27 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                         height: _boxHeight,
                         child: _loopOver(
                           loops ? video : null,
-                          Image.memory(
-                            bytes,
-                            // A photo fills its box; a sticker is a transparent
-                            // cutout and has to fit inside one. Cropping a photo
-                            // to the bubble's shape is the intended look, but
-                            // doing it to a sticker slices the parrot's head off
-                            // whenever the bridge sent no dimensions and the box
-                            // fell back to a landscape default.
-                            fit: isSticker ? BoxFit.contain : BoxFit.cover,
-                            cacheWidth:
-                                (_boxWidth *
-                                        MediaQuery.devicePixelRatioOf(context))
-                                    .round(),
-                            errorBuilder: (_, _, _) =>
-                                _placeholder(context, broken: true),
+                          WeftMotionGate(
+                            playing: _playing,
+                            child: Image.memory(
+                              bytes,
+                              // A photo fills its box; a sticker is a
+                              // transparent cutout and has to fit inside one.
+                              // Cropping a photo to the bubble's shape is the
+                              // intended look, but doing it to a sticker
+                              // slices the parrot's head off whenever the
+                              // bridge sent no dimensions and the box fell
+                              // back to a landscape default.
+                              fit: isSticker ? BoxFit.contain : BoxFit.cover,
+                              cacheWidth:
+                                  (_boxWidth *
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ))
+                                      .round(),
+                              errorBuilder: (_, _, _) =>
+                                  _placeholder(context, broken: true),
+                            ),
                           ),
                         ),
                       ),
@@ -539,7 +588,8 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                   // still at a glance, which is the one thing the badge exists to
                   // prevent. A GIF that is already moving needs no badge to say
                   // so, and every bridge flags it `hide_controls` besides.
-                  if (isVideo && !loops && !_onDemand) const PlayBadge(),
+                  if ((isVideo && !loops && !_onDemand) || heldStill)
+                    const PlayBadge(),
                 ],
               ),
             ),

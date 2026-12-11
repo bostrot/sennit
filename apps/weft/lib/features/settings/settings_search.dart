@@ -226,6 +226,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.appearanceRailMultiSelectSubtitle,
         ),
         (l10n.appearanceEmojiBubbleTitle, l10n.appearanceEmojiBubbleSubtitle),
+        (l10n.appearanceAutoplayTitle, l10n.appearanceAutoplaySubtitle),
         if (appIconSupported) (l10n.appearanceAppIcon, null),
       ],
     ),

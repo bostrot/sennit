@@ -2246,6 +2246,10 @@
   "@attachmentTapToLoad": {
     "description": "Screen-reader-only clause appended to a picture bubble's label when automatic media download is off and the picture waits for a tap. Lower case, no full stop — one clause in a comma-joined sentence."
   },
+  "attachmentTapToPlay": "tap to play",
+  "@attachmentTapToPlay": {
+    "description": "Screen-reader-only clause appended to a GIF or animated sticker's label when autoplay is off and it waits for a tap to move. Lower case, no full stop — one clause in a comma-joined sentence."
+  },
   "attachmentAudioLoading": "Loading audio",
   "@attachmentAudioLoading": {
     "description": "Screen-reader-only label for the play button on an audio bubble while the file is being fetched. Keep under ~20 chars.",
@@ -3901,6 +3905,16 @@
   "appearanceEmojiBubbleSubtitle": "Off: a message of only emoji has no bubble.",
   "@appearanceEmojiBubbleSubtitle": {
     "description": "One-line subtitle under the big-emoji bubble toggle, saying what 'off' means. Keep under ~46 chars."
+  },
+  "appearanceAutoplayTitle": "Autoplay GIFs",
+  "@appearanceAutoplayTitle": {
+    "description": "Toggle in the appearance sheet: whether GIFs, GIF-like looping videos, animated stickers and animated avatars move by themselves. Keep under ~40 chars.",
+    "maxLength": 64
+  },
+  "appearanceAutoplaySubtitle": "Off: moving pictures stay still until tapped.",
+  "@appearanceAutoplaySubtitle": {
+    "description": "One-line subtitle under the autoplay GIFs toggle, saying what 'off' means: animated pictures show their first frame and play when tapped. Keep under ~50 chars.",
+    "maxLength": 80
   },
   "appearanceTextSize": "Text size",
   "@appearanceTextSize": {

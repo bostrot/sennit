@@ -189,6 +189,20 @@ void main() {
       expect(mediaLimitBytes(settings), isNull);
       expect(mediaAutoDownload(settings), isTrue);
     });
+
+    test('GIFs autoplay until the switch is turned off, per device', () {
+      final stores = WeftStores.inMemory();
+      final container = ProviderContainer(
+        overrides: [storesProvider.overrideWithValue(stores)],
+      );
+      addTearDown(container.dispose);
+      expect(mediaAutoplay(stores.settings), isTrue);
+      expect(container.read(mediaAutoplayProvider), isTrue);
+
+      stores.settings.setBool(WeftSettings.mediaAutoplay, value: false);
+      container.read(settingsRevisionProvider.notifier).bump();
+      expect(container.read(mediaAutoplayProvider), isFalse);
+    });
   });
 
   group('storage screen', () {
