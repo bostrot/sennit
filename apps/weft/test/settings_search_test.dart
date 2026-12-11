@@ -118,6 +118,23 @@ void main() {
       expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     });
 
+    testWidgets('the online-status switch is on until turned off', (
+      tester,
+    ) async {
+      await pump(tester);
+      await type(tester, en.settingsSharePresenceTitle);
+
+      final toggle = find.widgetWithText(
+        SwitchListTile,
+        en.settingsSharePresenceTitle,
+      );
+      expect(toggle, findsOneWidget);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    });
+
     testWidgets('says so when nothing matches, and clears back', (
       tester,
     ) async {

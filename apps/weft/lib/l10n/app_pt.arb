@@ -67,6 +67,8 @@
   "settingsAboutSubtitle": "Versão, detalhes da compilação e licenças",
   "settingsReadReceiptsTitle": "Enviar confirmações de leitura",
   "settingsReadReceiptsSubtitle": "Desligado, quem escreve não fica sabendo que você leu as mensagens — nem no WhatsApp e afins, pela ponte. Seus próprios dispositivos continuam sincronizando.",
+  "settingsSharePresenceTitle": "Compartilhar status online",
+  "settingsSharePresenceSubtitle": "Os outros veem você online enquanto o Sennit está aberto, e ausente quando ele vai para segundo plano. Desligado, você sempre aparece offline.",
   "settingsContactNamesTitle": "Usar nomes da agenda",
   "settingsContactNamesSubtitle": "Mostra nomes e fotos dos seus contatos quando um número coincide, também no SMS. Só neste dispositivo.",
   "settingsContactsDenied": "O Sennit não teve permissão para ler seus contatos.",

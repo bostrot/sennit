@@ -66,6 +66,8 @@
   "settingsAboutSubtitle": "वर्शन, बिल्ड जानकारी और लाइसेंस",
   "settingsReadReceiptsTitle": "रीड रिसीट भेजें",
   "settingsReadReceiptsSubtitle": "बंद होने पर भेजने वालों को पता नहीं चलता कि आपने उनका मैसेज पढ़ लिया — ब्रिज के ज़रिए WhatsApp वगैरह पर भी। आपके अपने डिवाइस फिर भी सिंक रहते हैं।",
+  "settingsSharePresenceTitle": "ऑनलाइन स्टेटस शेयर करें",
+  "settingsSharePresenceSubtitle": "Sennit खुला होने पर दूसरों को आप ऑनलाइन दिखते हैं, और बैकग्राउंड में जाते ही दूर। बंद होने पर आप हमेशा ऑफ़लाइन दिखते हैं।",
   "settingsContactNamesTitle": "एड्रेस बुक के नाम इस्तेमाल करें",
   "settingsContactNamesSubtitle": "नंबर मिलने पर आपके कॉन्टैक्ट के नाम और फ़ोटो दिखाएँ, SMS में भी। मिलान सिर्फ़ इसी डिवाइस पर।",
   "settingsContactsDenied": "Sennit को आपके कॉन्टैक्ट पढ़ने की अनुमति नहीं मिली।",

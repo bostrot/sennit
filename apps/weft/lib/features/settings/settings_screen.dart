@@ -356,6 +356,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               l10n.settingsReadReceiptsTitle,
               l10n.settingsReadReceiptsSubtitle,
             ),
+            if (!kNoMatrix)
+              row(
+                const _SharePresenceToggle(),
+                l10n.settingsSharePresenceTitle,
+                l10n.settingsSharePresenceSubtitle,
+              ),
             row(
               const _ContactNamesToggle(),
               l10n.settingsContactNamesTitle,
@@ -675,6 +681,38 @@ class _ReadReceiptsToggle extends ConsumerWidget {
       ),
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.sendReadReceipts, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// The online-status switch. Off shows the user offline always; on, the
+/// status still turns to away while Sennit is in the background (see
+/// [ownPresenceProvider]).
+class _SharePresenceToggle extends ConsumerWidget {
+  const _SharePresenceToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(settingsRevisionProvider);
+    final WeftStores stores;
+    try {
+      stores = ref.watch(storesProvider);
+    } on Object {
+      return const SizedBox.shrink();
+    }
+
+    return SwitchListTile(
+      secondary: const Icon(Icons.circle_outlined),
+      title: Text(context.l10n.settingsSharePresenceTitle),
+      subtitle: Text(context.l10n.settingsSharePresenceSubtitle),
+      value: stores.settings.getBool(
+        WeftSettings.sharePresence,
+        fallback: true,
+      ),
+      onChanged: (value) {
+        stores.settings.setBool(WeftSettings.sharePresence, value: value);
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );

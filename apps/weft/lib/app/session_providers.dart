@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart' show weftAvatarImageOverride;
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import '../data/demo_account.dart';
+import '../data/own_presence.dart';
 import '../data/remote_chat_repository.dart';
 import '../features/components/qr_scanner.dart';
 import '../services/notifications/client_lease.dart';
@@ -82,6 +85,38 @@ final matrixSessionProvider = Provider<WeftMatrixSession>((ref) {
   return session;
 });
 
+/// This user's own presence, following the app in and out of the background
+/// and the "Share online status" switch.
+///
+/// A desktop window hidden or minimised for a minute counts as away; a phone
+/// is away as soon as Sennit leaves the screen.
+final ownPresenceProvider = Provider<OwnPresence>((ref) {
+  final session = ref.watch(matrixSessionProvider);
+  final desktop = switch (defaultTargetPlatform) {
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    _ => false,
+  };
+  final presence = OwnPresence(
+    announce: session.announcePresence,
+    share: () =>
+        ref
+            .read(storesBootstrapProvider)
+            .value
+            ?.settings
+            .getBool(WeftSettings.sharePresence, fallback: true) ??
+        true,
+    awayAfter: desktop ? const Duration(minutes: 1) : Duration.zero,
+    initialState: WidgetsBinding.instance.lifecycleState,
+  );
+  ref.listen(settingsRevisionProvider, (_, _) => presence.refresh());
+  // Until the stores open the switch reads as on, its default.
+  ref.listen(storesBootstrapProvider, (_, _) => presence.refresh());
+  ref.onDispose(presence.dispose);
+  return presence;
+});
+
 /// Creates the client and restores a stored session. The app waits on this once
 /// at startup; everything downstream reads [sessionStateProvider].
 final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
@@ -93,6 +128,8 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
       return WeftSessionState.ready;
     }
     final session = ref.watch(matrixSessionProvider);
+    // Before the first sync, which would otherwise mark the user online.
+    ref.read(ownPresenceProvider).start();
     // Claimed first, so a poke arriving now does not boot a client of its
     // own; then any headless one already open closes before this one opens.
     // See [kAppClientPortName].
