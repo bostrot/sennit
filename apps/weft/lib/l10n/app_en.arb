@@ -2673,6 +2673,11 @@
     "description": "Row in the message actions sheet: put the message's words on the clipboard. Keep under ~16 chars.",
     "maxLength": 32
   },
+  "messageActionCopyLink": "Copy message link",
+  "@messageActionCopyLink": {
+    "description": "Row in the message actions sheet and the desktop message menu, offered on messages in plain Matrix rooms: put a matrix.to link to this message on the clipboard. Keep under ~24 chars.",
+    "maxLength": 40
+  },
   "messageActionSelectText": "Select text",
   "@messageActionSelectText": {
     "description": "Row in the message actions sheet, and a button on desktop: turn the bubble into selectable text so part of it can be copied. Keep under ~18 chars.",

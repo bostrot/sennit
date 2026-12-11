@@ -449,6 +449,7 @@
   "messageActionEdit": "تعديل",
   "messageActionEditInvite": "تغيير الموعد",
   "messageActionCopy": "نسخ النص",
+  "messageActionCopyLink": "نسخ رابط الرسالة",
   "messageActionSelectText": "تحديد النص",
   "messageActionForward": "إعادة توجيه",
   "messageActionRemind": "ذكّرني",

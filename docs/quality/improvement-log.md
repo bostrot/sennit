@@ -41,7 +41,9 @@ and what was noticed but not done.
 
 - 2026-12-09 · User experience · An open chat's menu (phone bar and Mac toolbar) offers Mute… or Unmute, so a busy chat can be silenced without going back to the inbox · https://github.com/bostrot/sennit/pull/217
 
-- 2026-12-10 · Design / polish · A muted chat shows the inbox row's bell-off glyph after its name in the open chat's bar (phone and Mac), for a mute on the server or a timed one, and loses it when the mute ends · PR_LINK
+- 2026-12-10 · Design / polish · A muted chat shows the inbox row's bell-off glyph after its name in the open chat's bar (phone and Mac), for a mute on the server or a timed one, and loses it when the mute ends · https://github.com/bostrot/sennit/pull/228
+
+- 2026-12-11 · Feature · Copy message link: a message in a plain Matrix room offers its matrix.to link (with via servers) in the long-press sheet and the desktop menu; bridged, unsent and deleted messages do not · PR_LINK
 
 ## Lessons from reviews
 
@@ -170,6 +172,14 @@ and what was noticed but not done.
   shell, or pub resolution fails, and restore the `Package.resolved` that a
   different Flutter deletes.
 
+- 2026-12-11 · #228 merged with no review comments; nothing closed
+  unmerged, no issues open. Check before writing a new test file that the
+  name is free: `message_link_test.dart` already existed (the inbound-link
+  tests) and a heredoc overwrote it silently — `git status` showing it as
+  `M` rather than `??` is the tell. In `LoadChatRepository`, chat *i*'s
+  network is `[whatsapp, signal, telegram, matrix][i % 4]`, so
+  `!load_3:example.org` is a plain Matrix room for a chat-level test.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -218,7 +228,7 @@ and what was noticed but not done.
 - **An unread divider.** Opening a chat with unread messages lands at the
   bottom with no mark of where the new ones begin. Needs the read marker at
   open time, before `_open` marks the chat read. Probably more than one run.
-- **Copy a link to a message.** There is no `matrix.to` permalink anywhere in
+- ~~**Copy a link to a message.**~~ Done 2026-12-11 (see below). Was: There is no `matrix.to` permalink anywhere in
   the app. Only meaningful for unbridged Matrix rooms, so the action would
   have to hide itself on a bridged leg.
 - ~~**Switching chats on the two-pane desktop keeps the old scroll offset?**~~
@@ -271,11 +281,13 @@ and what was noticed but not done.
 - ~~**Tap an avatar to see it full size.**~~ Done 2026-11-25 for the
   contact profile. Left out: a member's avatar in a group (there is no member
   sheet yet) and the avatar in a chat's app bar, which opens the profile.
-- **Copy a link to a message — the other half is done.** ~~Inbound event
+- ~~**Copy a link to a message — the other half is done.**~~ Done
+  2026-12-11 (`messageLinkFor`, `messagePermalink`). Left out: the via list
+  is the reader's server and the sender's, not the room's most-joined
+  servers as Element picks them; and there is no "Share" next to it on the
+  phone. ~~Inbound event
   links scroll to the message~~ since 2026-12-03 (`RichMention.eventId`,
-  `OpenRoomLink.eventId`). What is left is the copy action itself in the
-  message sheet, hidden on bridged legs, building
-  `https://matrix.to/#/<room>/<event>?via=<server>`. Also left: a bare
+  `OpenRoomLink.eventId`). Also left: a bare
   matrix.to url in a plain body still shows the whole url as its pill text
   (linkify makes it a `RichLink` before `parseMentions` sees it); a message
   link could read "message in <room name>" instead.
@@ -354,3 +366,8 @@ and what was noticed but not done.
   shows Mute/Unmute but not the end of a timed mute (`mutedUntil` on the
   policy override). Telegram and WhatsApp show "Muted until …"; one string
   with a time placeholder in all locales.
+- **Desktop message menu labels could be cut, not overflow.** Fixed in
+  passing 2026-12-11: `showDesktopMessageMenu`'s rows now ellipsize a label
+  wider than the 280pt menu. The phone sheet's `ListTile`s already wrap.
+  Worth a look whether other `PopupMenuItem` rows built as a bare
+  `Row(Icon, Text)` (inbox menu, Mac toolbar menus) have the same edge.

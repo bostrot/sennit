@@ -450,6 +450,7 @@
   "messageActionEdit": "编辑",
   "messageActionEditInvite": "更改时间",
   "messageActionCopy": "复制文本",
+  "messageActionCopyLink": "复制消息链接",
   "messageActionSelectText": "选择文本",
   "messageActionForward": "转发",
   "messageActionRemind": "提醒我",
