@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -168,31 +170,60 @@ class _ChatTileState extends State<ChatTile> {
             },
             borderRadius: radius,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              widget.leading ??
-                  WeftAvatar(
-                    label: chat.title,
-                    imageUrl: chat.avatarUrl,
-                    imageHeaders: widget.avatarHeaders,
-                    networks: chat.networks,
-                    online: widget.online,
-                    size: mac ? 32 : 46,
+          // The trailing column is capped at a share of the row, and the
+          // badges in it shrink to fit that share rather than push the row
+          // past its edge. Without the cap a pinned, muted row with a mention
+          // and "99+" at large text on a narrow pane asked for more width than
+          // the pane had: the badges took their natural size, the body got
+          // less than the pin and mute glyphs need, and the title line
+          // overflowed.
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                widget.leading ??
+                    WeftAvatar(
+                      label: chat.title,
+                      imageUrl: chat.avatarUrl,
+                      imageHeaders: widget.avatarHeaders,
+                      networks: chat.networks,
+                      online: widget.online,
+                      size: mac ? 32 : 46,
+                    ),
+                SizedBox(width: mac ? WeftSpace.sm : WeftSpace.md),
+                Expanded(
+                  child: _body(
+                    context,
+                    words: words,
+                    ink: ink,
+                    quiet: quiet,
+                    mac: mac,
                   ),
-              SizedBox(width: mac ? WeftSpace.sm : WeftSpace.md),
-              Expanded(
-                child: _body(
-                  context,
-                  words: words,
-                  ink: ink,
-                  quiet: quiet,
-                  mac: mac,
                 ),
-              ),
-              const SizedBox(width: WeftSpace.sm),
-              _trailing(context, quiet: quiet, mac: mac, inverted: inverted),
-            ],
+                const SizedBox(width: WeftSpace.sm),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(
+                      constraints.maxWidth * _trailingShare,
+                      constraints.maxWidth -
+                          (mac ? 32 + WeftSpace.sm : 46 + WeftSpace.md) -
+                          WeftSpace.sm -
+                          _minimumBody,
+                    ),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.topEnd,
+                    child: _trailing(
+                      context,
+                      quiet: quiet,
+                      mac: mac,
+                      inverted: inverted,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -239,6 +270,13 @@ class _ChatTileState extends State<ChatTile> {
     ]);
   }
 
+  /// The time and badges take their natural width while the body keeps at
+  /// least [_minimumBody] — room for the pin and mute glyphs and a few letters
+  /// of the title. Past that they may still have [_trailingShare] of the row,
+  /// and beyond that they shrink.
+  static const double _minimumBody = 96;
+  static const double _trailingShare = 0.4;
+
   bool get _mentioned =>
       widget.chat.unreadCount > 0 && widget.chat.unreadMention;
 
@@ -278,6 +316,34 @@ class _ChatTileState extends State<ChatTile> {
     final last = chat.lastActivity;
     final draft = widget.typing ? null : _draft;
 
+    return LayoutBuilder(
+      builder: (context, constraints) => _bodyColumn(
+        context,
+        words: words,
+        ink: ink,
+        quiet: quiet,
+        mac: mac,
+        chat: chat,
+        unread: unread,
+        last: last,
+        draft: draft,
+        bodyWidth: constraints.maxWidth,
+      ),
+    );
+  }
+
+  Widget _bodyColumn(
+    BuildContext context, {
+    required WeftDesignStrings words,
+    required Color ink,
+    required Color quiet,
+    required bool mac,
+    required Chat chat,
+    required bool unread,
+    required WeftMessage? last,
+    required String? draft,
+    required double bodyWidth,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -328,9 +394,17 @@ class _ChatTileState extends State<ChatTile> {
             // no unread does not leave a hole where a badge would have been.
             if (mac && widget.timeLabel != null) ...[
               const SizedBox(width: WeftSpace.sm),
-              Text(
-                widget.timeLabel!,
-                style: context.text.labelSmall?.copyWith(color: quiet),
+              // Capped like the trailing column, for the same reason: a long
+              // date at large text must give way before the title's glyphs do.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: bodyWidth * 0.4),
+                child: Text(
+                  widget.timeLabel!,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.labelSmall?.copyWith(color: quiet),
+                ),
               ),
             ],
           ],

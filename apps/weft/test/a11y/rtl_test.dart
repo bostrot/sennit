@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' show DateFormat, Intl;
@@ -422,6 +423,174 @@ void main() {
         }
       }
       expect(offences, isEmpty);
+    });
+  });
+
+  group('the composer takes the direction of what is typed', () {
+    Future<void> pumpComposer(WidgetTester tester, Locale locale) async {
+      final repository = SeededChatRepository(
+        demo,
+        messages: [seededMessage(eventId: r'$one', body: 'hello')],
+      );
+      await pumpIn(
+        tester,
+        ChatView(chatId: repository.chatId),
+        locale: locale,
+        repository: repository,
+      );
+    }
+
+    RenderEditable editable(WidgetTester tester) =>
+        tester.renderObject<RenderEditable>(
+          find.descendant(
+            of: find.byType(EditableText),
+            matching: find.byWidgetPredicate(
+              (w) => w.runtimeType.toString() == '_Editable',
+            ),
+          ),
+        );
+
+    for (final (name, locale, text, expected) in [
+      (
+        'Arabic in an English UI',
+        const Locale('en'),
+        'مرحبا بك',
+        TextDirection.rtl,
+      ),
+      (
+        'Hebrew in an English UI',
+        const Locale('en'),
+        hebrew,
+        TextDirection.rtl,
+      ),
+      (
+        'English in an Arabic UI',
+        const Locale('ar'),
+        'see you at six',
+        TextDirection.ltr,
+      ),
+      (
+        'Arabic after an emoji',
+        const Locale('en'),
+        '👍 مرحبا',
+        TextDirection.rtl,
+      ),
+      (
+        'Arabic after digits',
+        const Locale('en'),
+        '12 مرحبا',
+        TextDirection.rtl,
+      ),
+    ]) {
+      testWidgets(name, (tester) async {
+        await pumpComposer(tester, locale);
+        await tester.enterText(find.byType(EditableText), text);
+        await tester.pump();
+
+        final render = editable(tester);
+        expect(render.textDirection, expected);
+
+        // The caret after the last character sits at the paragraph's end,
+        // which is the left edge for right-to-left text and the right edge
+        // for left-to-right — and the text hugs the start side.
+        final box = render.size;
+        final caret = render.getLocalRectForCaret(
+          TextPosition(offset: text.length),
+        );
+        final start = render.getLocalRectForCaret(
+          const TextPosition(offset: 0),
+        );
+        if (expected == TextDirection.rtl) {
+          expect(caret.left, lessThan(start.left));
+          expect(start.left, greaterThan(box.width / 2));
+        } else {
+          expect(caret.left, greaterThan(start.left));
+          expect(start.left, lessThan(box.width / 2));
+        }
+
+        // A full selection is drawn over the words, not beside them.
+        final boxes = render.getBoxesForSelection(
+          TextSelection(baseOffset: 0, extentOffset: text.length),
+        );
+        expect(boxes, isNotEmpty);
+        for (final b in boxes) {
+          expect(b.left, greaterThanOrEqualTo(-0.5));
+          expect(b.right, lessThanOrEqualTo(box.width + 0.5));
+        }
+      });
+    }
+
+    testWidgets(
+      'the arrow keys move the caret the way they point',
+      (tester) async {
+        await pumpComposer(tester, const Locale('en'));
+        const text = 'مرحبا بك';
+        await tester.enterText(find.byType(EditableText), text);
+        await tester.pump();
+        final field = tester.state<EditableTextState>(
+          find.byType(EditableText),
+        );
+        field.userUpdateTextEditingValue(
+          const TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: 0),
+          ),
+          SelectionChangedCause.keyboard,
+        );
+        await tester.pump();
+
+        // Offset 0 is the right-hand end of a right-to-left line, so Left
+        // walks into the word and Right walks back out of it.
+        final render = editable(tester);
+        double caretX() => render
+            .getLocalRectForCaret(field.textEditingValue.selection.extent)
+            .left;
+        final before = caretX();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.pump();
+        expect(field.textEditingValue.selection.extentOffset, 1);
+        expect(caretX(), lessThan(before));
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+        expect(field.textEditingValue.selection.extentOffset, 0);
+
+        // Shift extends the same way.
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pump();
+        expect(
+          field.textEditingValue.selection,
+          const TextSelection(baseOffset: 0, extentOffset: 2),
+        );
+      },
+      variant: TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+      }),
+    );
+
+    testWidgets('left-to-right text keeps the arrows as they were', (
+      tester,
+    ) async {
+      await pumpComposer(tester, const Locale('ar'));
+      const text = 'see you';
+      await tester.enterText(find.byType(EditableText), text);
+      await tester.pump();
+      final field = tester.state<EditableTextState>(find.byType(EditableText));
+      field.userUpdateTextEditingValue(
+        const TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: 0),
+        ),
+        SelectionChangedCause.keyboard,
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(field.textEditingValue.selection.extentOffset, 1);
     });
   });
 }

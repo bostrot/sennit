@@ -164,7 +164,13 @@ class _MentionAutocompleteState extends State<MentionAutocomplete> {
         ? box.size.width
         : _popupWidth;
     final popupWidth = width < _popupWidth ? width : _popupWidth;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
+    // The direction of what is being typed rather than of the app: Arabic in
+    // an English UI puts the caret on the right and the list has to open from
+    // there, towards the words.
+    final rtl =
+        (textDirectionOf(widget.controller.text) ??
+            Directionality.of(context)) ==
+        TextDirection.rtl;
     final colors = context.colors;
     final l10n = context.l10n;
 

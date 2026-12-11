@@ -2153,3 +2153,51 @@ the twelve pure packages, 278 in `weft_matrix`, 44 in `weft_store`, 262 in
 `weft_design` (+3) and 915 in `apps/weft` (+8), against task 9's 2 514. Sixty
 golden images, eighteen of them regenerated for DEV-3 and inspected; the rest
 byte-identical.
+
+---
+
+## Keyboard, D-pad and assistive actions — December 2026
+
+A pass over the app as someone uses it without touch: a hardware keyboard or a
+TV-style remote on Android, TalkBack and VoiceOver, Switch Access and Voice
+Access. Most of it held, and the parts that held are now pinned by tests so
+they keep holding. Four things did not.
+
+### What was fixed
+
+| ID | Finding | Fix |
+|---|---|---|
+| AT-1 | A message's verbs — reply, react, copy, edit, delete — were reachable by a screen reader only through the long-press action and then the sheet it opens. Switch Access and Voice Access users paid the same round trip for every reply. | `WeftFocusable` takes `customSemanticsActions`, and the message bubble offers the sheet's everyday verbs on its own node: TalkBack's actions menu, VoiceOver's rotor, Switch Access's menu. Each only where the bubble already allows it — no Edit or Delete on someone else's message. The labels are the sheet's own, already translated. |
+| RTL-43 | Left and Right moved the composer's caret the wrong way in Arabic or Hebrew text. Flutter's text keys are logical (Left is "one character back"), so at the start of a right-to-left line Left did nothing, Right jumped away from the words, and Shift+Left selected in the opposite direction from the arrow. | `rtlCaretShortcuts` swaps the two keys — plain, Shift, word and line variants per platform — while the draft reads right to left. Left-to-right drafts keep the framework's bindings untouched. |
+| RTL-44 | The `@room` and `:emoji:` suggestion lists placed themselves by the app's direction rather than the draft's, so Arabic typed in an English UI opened the list at the far (left) end of the field, away from the caret. | Both resolve the direction from the draft, falling back to the app's. |
+| SCALE-17 | A pinned, muted row with a mention and "99+" overflowed on a narrow pane: the pin and mute glyphs cannot shrink, nor could the badges, so at 1.3× and above (and at 1.0× under 280dp) the title line ran past the row's edge. | The trailing column takes its natural width while the body keeps at least 96dp, may still take 40% of the row past that, and shrinks to fit beyond it. The Mac row's time is capped and ellipsised the same way. A roomy row is unchanged. |
+
+### Verified, and now tested
+
+- **D-pad and arrow keys.** The framework's default shortcuts already map the
+  arrows to directional focus and the D-pad centre (`select`) and game-pad A
+  to activate, and `WeftFocusable` answers `ActivateIntent`. In the inbox ↓
+  and ↑ move between conversations and `select` opens one; in a conversation
+  the arrows move between messages, Enter opens the action sheet and Escape
+  closes it. `keyboard_test.dart` covers both.
+- **Unlabelled icon buttons.** A sweep of every `IconButton` and
+  `FloatingActionButton` in `apps/weft/lib` and `packages/*/lib` found none
+  without a tooltip or an enclosing `Tooltip`/`NamedButton`/`Semantics`, which
+  is what gives Voice Access a name to say and Switch Access a name to show.
+  `unnamedControlsIn` keeps checking the rendered tree.
+- **The composer's direction.** Arabic and Hebrew in an English UI, English in
+  an Arabic UI, Arabic after an emoji or digits: the field resolves the right
+  base direction, the caret sits at the paragraph's end and selection boxes
+  stay inside the field (`rtl_test.dart`).
+
+### Still open
+
+- **DEV-6** (above) is unchanged: semantics sort order across the rail and the
+  header wants a device pass of its own.
+- **A paragraph's direction is the draft's, not the line's.** A draft whose
+  first line is English and second is Arabic lays both out left to right,
+  because Flutter gives an editable field one base direction. Per-paragraph
+  direction in the composer needs framework support.
+- **Not re-run on a device.** This pass is widget tests. The custom actions in
+  particular should be heard once in TalkBack's actions menu and on
+  VoiceOver's rotor.
