@@ -305,6 +305,65 @@ void main() {
       expect(container.read(selectedChatProvider), isNotNull);
     });
 
+    testWidgets('a D-pad walks the inbox with the arrows and opens with '
+        'its centre key', (tester) async {
+      final container = await pumpApp(tester);
+      for (var i = 0; i < 60; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        if (focusedLabel()?.startsWith('Anna Maven') ?? false) break;
+      }
+      final first = focusedLabel();
+      expect(first, startsWith('Anna Maven'));
+
+      // Down moves to the next conversation and Up comes back — a remote or
+      // a keyboard without Tab has nothing else to move with.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final second = focusedLabel();
+      expect(second, isNotNull);
+      expect(second, isNot(first));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(focusedLabel(), first);
+
+      // The D-pad's centre key is `select`, not Enter.
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(container.read(selectedChatProvider), isNotNull);
+    });
+
+    testWidgets('the arrows walk the timeline, Enter opens a message\'s '
+        'actions and Escape closes them', (tester) async {
+      await pumpApp(tester, home: const ChatView(chatId: 'merged:anna'));
+      String? bubble;
+      for (var i = 0; i < 80; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        final label = focusedLabel();
+        if (label != null && label.startsWith('Anna Maven, on')) {
+          bubble = label;
+          break;
+        }
+      }
+      expect(bubble, isNotNull, reason: 'Tab never reached a message');
+
+      final before = FocusManager.instance.primaryFocus;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final after = FocusManager.instance.primaryFocus;
+      expect(after, isNot(same(before)), reason: 'Down did not move');
+      expect(focusedLabel(), isNotNull, reason: 'Down left the timeline');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+
     testWidgets('the focused row wears a ring in the focus-ring colour', (
       tester,
     ) async {

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 // `SelectionArea` reports what it holds as a `SelectedContent`, which lives in
 // the rendering layer and is not re-exported by `material.dart`.
 import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6545,6 +6546,30 @@ class _MessageBubble extends ConsumerWidget {
   /// The pointer arriving on the bubble (true) or leaving it (false).
   final ValueChanged<bool>? onHover;
 
+  /// The sheet's everyday verbs, offered on the bubble itself.
+  ///
+  /// A screen reader reaches the action sheet through the long-press action,
+  /// but that is a gesture to know about and a sheet to walk through for every
+  /// reply. As custom actions the same verbs are in TalkBack's actions menu, on
+  /// VoiceOver's rotor and in Switch Access's menu, one step from the message.
+  /// Each one only where the bubble already offers it — a message that cannot
+  /// be edited has no Edit here either.
+  Map<CustomSemanticsAction, VoidCallback> _semanticsActions(AppL10n l10n) {
+    final react = onReact;
+    final hasText =
+        message.kind == MessageKind.text && message.body.trim().isNotEmpty;
+    return {
+      if (onQuickReply case final reply? when !message.redacted)
+        CustomSemanticsAction(label: l10n.messageActionReply): reply,
+      if (react != null && !message.redacted)
+        CustomSemanticsAction(label: l10n.chatQuickReact): react,
+      if (onCopy case final copy? when hasText && !message.redacted)
+        CustomSemanticsAction(label: l10n.messageActionCopy): copy,
+      CustomSemanticsAction(label: l10n.messageActionEdit): ?onEdit,
+      CustomSemanticsAction(label: l10n.commonDelete): ?onDelete,
+    };
+  }
+
   /// Reply-chip tap. Takes the target's event id rather than closing over it,
   /// so the bubble does not need to know how the list scrolls.
   final ValueChanged<String>? onJumpToReply;
@@ -6923,6 +6948,7 @@ class _MessageBubble extends ConsumerWidget {
                       onActivate: onActions,
                       onLongPress: context.hasPointer ? null : onActions,
                       onLongPressHint: context.l10n.chatShowActionsHint,
+                      customSemanticsActions: _semanticsActions(context.l10n),
                       borderRadius: WeftRadius.allLg,
                       child: Container(
                         // Never shorter than a finger. With the time on
@@ -7975,106 +8001,116 @@ class _Composer extends StatelessWidget {
                                           chat.canMentionEveryone,
                                       child: ValueListenableBuilder<TextEditingValue>(
                                         valueListenable: controller,
-                                        builder: (context, value, _) => TextField(
-                                          controller: controller,
-                                          focusNode: focusNode,
-                                          inputFormatters: const [
-                                            TabMovesFocusFormatter(),
-                                          ],
-                                          minLines: 1,
-                                          maxLines: 5,
-                                          textDirection: textDirectionOf(
-                                            value.text,
-                                          ),
-                                          // Centred in the taller Mac line rather than
-                                          // stuck to its top, where a multi-line field
-                                          // puts the caret by default.
-                                          textAlignVertical: mac
-                                              ? TextAlignVertical.center
-                                              : null,
-                                          // For a soft keyboard, which sends no key
-                                          // events at all: on a phone this is what
-                                          // puts a send glyph on the return key and
-                                          // fires `onSend` — or, with "Send with
-                                          // Return" off, a plain Return that breaks
-                                          // the line.
-                                          textInputAction: softReturn,
-                                          onSubmitted: (_) => onSend(),
-                                          decoration: InputDecoration(
-                                            hintText: _fieldHint(context.l10n),
-                                            // One line, whatever the text size: a
-                                            // hint that wraps pushes the field up.
-                                            hintMaxLines: 1,
-                                            isDense: true,
-                                            prefixIcon:
-                                                compact &&
-                                                    chat.isMerged &&
-                                                    sendNetwork != null
-                                                ? SendNetworkChip(
-                                                    chat: chat,
-                                                    current: sendNetwork,
-                                                    onPick: onPickNetwork,
-                                                    compact: true,
-                                                  )
+                                        builder: (context, value, _) => _RtlCaretKeys(
+                                          text: value.text,
+                                          child: TextField(
+                                            controller: controller,
+                                            focusNode: focusNode,
+                                            inputFormatters: const [
+                                              TabMovesFocusFormatter(),
+                                            ],
+                                            minLines: 1,
+                                            maxLines: 5,
+                                            textDirection: textDirectionOf(
+                                              value.text,
+                                            ),
+                                            // Centred in the taller Mac line rather than
+                                            // stuck to its top, where a multi-line field
+                                            // puts the caret by default.
+                                            textAlignVertical: mac
+                                                ? TextAlignVertical.center
                                                 : null,
-                                            // Inside the field, where every messenger
-                                            // keeps it: the row beside it is full.
-                                            suffixIcon: aiInField
-                                                ? aiButton
-                                                : onOpenPicker == null
-                                                ? null
-                                                : Builder(
-                                                    builder: (button) => IconButton(
-                                                      icon: const Icon(
-                                                        Icons
-                                                            .emoji_emotions_outlined,
+                                            // For a soft keyboard, which sends no key
+                                            // events at all: on a phone this is what
+                                            // puts a send glyph on the return key and
+                                            // fires `onSend` — or, with "Send with
+                                            // Return" off, a plain Return that breaks
+                                            // the line.
+                                            textInputAction: softReturn,
+                                            onSubmitted: (_) => onSend(),
+                                            decoration: InputDecoration(
+                                              hintText: _fieldHint(
+                                                context.l10n,
+                                              ),
+                                              // One line, whatever the text size: a
+                                              // hint that wraps pushes the field up.
+                                              hintMaxLines: 1,
+                                              isDense: true,
+                                              prefixIcon:
+                                                  compact &&
+                                                      chat.isMerged &&
+                                                      sendNetwork != null
+                                                  ? SendNetworkChip(
+                                                      chat: chat,
+                                                      current: sendNetwork,
+                                                      onPick: onPickNetwork,
+                                                      compact: true,
+                                                    )
+                                                  : null,
+                                              // Inside the field, where every messenger
+                                              // keeps it: the row beside it is full.
+                                              suffixIcon: aiInField
+                                                  ? aiButton
+                                                  : onOpenPicker == null
+                                                  ? null
+                                                  : Builder(
+                                                      builder: (button) => IconButton(
+                                                        icon: const Icon(
+                                                          Icons
+                                                              .emoji_emotions_outlined,
+                                                        ),
+                                                        iconSize: mac
+                                                            ? 17
+                                                            : null,
+                                                        visualDensity: mac
+                                                            ? VisualDensity
+                                                                  .compact
+                                                            : null,
+                                                        // As small as the attach button
+                                                        // on a Mac, so the field stays
+                                                        // one line tall.
+                                                        constraints: mac
+                                                            ? const BoxConstraints.tightFor(
+                                                                width: 28,
+                                                                height: 28,
+                                                              )
+                                                            : null,
+                                                        padding: mac
+                                                            ? EdgeInsets.zero
+                                                            : null,
+                                                        tooltip: context
+                                                            .l10n
+                                                            .composerPickerTooltip,
+                                                        onPressed: () =>
+                                                            onOpenPicker!(
+                                                              button,
+                                                            ),
                                                       ),
-                                                      iconSize: mac ? 17 : null,
-                                                      visualDensity: mac
-                                                          ? VisualDensity
-                                                                .compact
-                                                          : null,
-                                                      // As small as the attach button
-                                                      // on a Mac, so the field stays
-                                                      // one line tall.
-                                                      constraints: mac
-                                                          ? const BoxConstraints.tightFor(
-                                                              width: 28,
-                                                              height: 28,
-                                                            )
-                                                          : null,
-                                                      padding: mac
-                                                          ? EdgeInsets.zero
-                                                          : null,
-                                                      tooltip: context
-                                                          .l10n
-                                                          .composerPickerTooltip,
-                                                      onPressed: () =>
-                                                          onOpenPicker!(button),
                                                     ),
-                                                  ),
-                                            suffixIconConstraints: mac
-                                                ? const BoxConstraints.tightFor(
-                                                    width: 32,
-                                                    height: 28,
-                                                  )
-                                                : null,
-                                            // The Mac theme's 6-point padding is a form
-                                            // field's, and left the one place a message
-                                            // is written 23 points tall — a search box,
-                                            // not a composer. One line is
-                                            // [_macComposerLine] tall, like Messages.
-                                            contentPadding: mac
-                                                ? const EdgeInsets.symmetric(
-                                                    horizontal: WeftSpace.md,
-                                                    vertical: WeftSpace.sm,
-                                                  )
-                                                : null,
-                                            constraints: mac
-                                                ? const BoxConstraints(
-                                                    minHeight: _macComposerLine,
-                                                  )
-                                                : null,
+                                              suffixIconConstraints: mac
+                                                  ? const BoxConstraints.tightFor(
+                                                      width: 32,
+                                                      height: 28,
+                                                    )
+                                                  : null,
+                                              // The Mac theme's 6-point padding is a form
+                                              // field's, and left the one place a message
+                                              // is written 23 points tall — a search box,
+                                              // not a composer. One line is
+                                              // [_macComposerLine] tall, like Messages.
+                                              contentPadding: mac
+                                                  ? const EdgeInsets.symmetric(
+                                                      horizontal: WeftSpace.md,
+                                                      vertical: WeftSpace.sm,
+                                                    )
+                                                  : null,
+                                              constraints: mac
+                                                  ? const BoxConstraints(
+                                                      minHeight:
+                                                          _macComposerLine,
+                                                    )
+                                                  : null,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -9135,6 +9171,26 @@ class _UndecryptableContent extends StatelessWidget {
           style: context.text.bodySmall?.copyWith(color: muted),
         ),
       ],
+    );
+  }
+}
+
+/// Mirrors Left and Right while [text] runs right to left — see
+/// [rtlCaretShortcuts]. Nothing is bound for left-to-right text, so the
+/// framework's own keys apply unchanged.
+class _RtlCaretKeys extends StatelessWidget {
+  const _RtlCaretKeys({required this.text, required this.child});
+
+  final String text;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = textDirectionOf(text) ?? Directionality.of(context);
+    if (direction != TextDirection.rtl) return child;
+    return Shortcuts(
+      shortcuts: rtlCaretShortcuts(Theme.of(context).platform),
+      child: child,
     );
   }
 }

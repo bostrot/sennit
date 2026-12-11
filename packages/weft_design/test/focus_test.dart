@@ -199,4 +199,63 @@ void main() {
     expect(data.label, 'Anna Maven');
     handle.dispose();
   });
+
+  testWidgets('custom actions reach assistive tech and run their verb', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final ran = <String>[];
+    const reply = CustomSemanticsAction(label: 'Reply');
+    const delete = CustomSemanticsAction(label: 'Delete');
+    await pump(
+      tester,
+      WeftFocusable(
+        label: 'Anna Maven',
+        button: false,
+        excludeSemantics: false,
+        onActivate: () {},
+        customSemanticsActions: {
+          reply: () => ran.add('reply'),
+          delete: () => ran.add('delete'),
+        },
+        child: const SizedBox(width: 200, height: 60),
+      ),
+    );
+
+    final node = tester.getSemantics(find.byType(WeftFocusable));
+    final data = node.getSemanticsData();
+    expect(data.hasAction(SemanticsAction.customAction), isTrue);
+    expect(
+      data.customSemanticsActionIds!.map(
+        (id) => CustomSemanticsAction.getAction(id)!.label,
+      ),
+      containsAll(['Reply', 'Delete']),
+    );
+
+    node.owner!.performAction(
+      node.id,
+      SemanticsAction.customAction,
+      CustomSemanticsAction.getIdentifier(delete),
+    );
+    expect(ran, ['delete']);
+    handle.dispose();
+  });
+
+  testWidgets('no custom actions means no custom-action node', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pump(
+      tester,
+      WeftFocusable(
+        label: 'Anna Maven',
+        onTap: () {},
+        customSemanticsActions: const {},
+        child: const SizedBox(width: 200, height: 60),
+      ),
+    );
+    final data = tester
+        .getSemantics(find.byType(WeftFocusable))
+        .getSemanticsData();
+    expect(data.hasAction(SemanticsAction.customAction), isFalse);
+    handle.dispose();
+  });
 }

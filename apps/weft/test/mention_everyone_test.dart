@@ -144,6 +144,17 @@ void main() {
       );
     });
 
+    testWidgets('Arabic in an English UI opens from the right', (tester) async {
+      // The caret of a right-to-left draft is at the field's right-hand end,
+      // so that is where the list belongs — not across the field at the left.
+      await pump(tester);
+      await type(tester, 'مرحبا @');
+      final field = tester.getRect(find.byType(TextField));
+      final entry = tester.getRect(find.text('Everyone'));
+      expect(entry.center.dx, greaterThan(field.center.dx));
+      expect(entry.right, lessThanOrEqualTo(field.right));
+    });
+
     testWidgets('closes for a name that is not everyone', (tester) async {
       await pump(tester);
       await type(tester, '@anna');

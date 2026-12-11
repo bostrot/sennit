@@ -658,6 +658,110 @@ Map<ShortcutActivator, Intent> composerShortcutsFor({
       const PasteIntoComposerIntent(),
 };
 
+/// Left and Right for a text field whose words run right to left.
+///
+/// Flutter's text-editing keys are logical: Left is "one character back" and
+/// Right is "one character on", whatever the paragraph's direction. In Arabic
+/// or Hebrew back is to the *right*, so with the caret at the start of a line
+/// Left did nothing and Right jumped the wrong way — and Shift+Left selected
+/// away from the words the arrow pointed at. Every native text field moves the
+/// caret the way the key points, and a hardware keyboard or a D-pad on a
+/// phone set to Arabic is where this was met.
+///
+/// The same intents the framework binds on [platform], with the two keys
+/// swapped. Up and Down need nothing: lines run top to bottom in every script.
+Map<ShortcutActivator, Intent> rtlCaretShortcuts(TargetPlatform platform) {
+  final apple =
+      platform == TargetPlatform.macOS || platform == TargetPlatform.iOS;
+  Map<ShortcutActivator, Intent> pair(
+    Intent Function(bool forward) intent, {
+    bool shift = false,
+    bool alt = false,
+    bool control = false,
+    bool meta = false,
+  }) => {
+    // Left goes on, Right goes back.
+    SingleActivator(
+      LogicalKeyboardKey.arrowLeft,
+      shift: shift,
+      alt: alt,
+      control: control,
+      meta: meta,
+    ): intent(
+      true,
+    ),
+    SingleActivator(
+      LogicalKeyboardKey.arrowRight,
+      shift: shift,
+      alt: alt,
+      control: control,
+      meta: meta,
+    ): intent(
+      false,
+    ),
+  };
+
+  return {
+    ...pair(
+      (forward) => ExtendSelectionByCharacterIntent(
+        forward: forward,
+        collapseSelection: true,
+      ),
+    ),
+    ...pair(
+      (forward) => ExtendSelectionByCharacterIntent(
+        forward: forward,
+        collapseSelection: false,
+      ),
+      shift: true,
+    ),
+    if (apple) ...{
+      ...pair(
+        (forward) => ExtendSelectionToNextWordBoundaryIntent(
+          forward: forward,
+          collapseSelection: true,
+        ),
+        alt: true,
+      ),
+      ...pair(
+        (forward) => ExtendSelectionToNextWordBoundaryOrCaretLocationIntent(
+          forward: forward,
+        ),
+        shift: true,
+        alt: true,
+      ),
+      ...pair(
+        (forward) => ExtendSelectionToLineBreakIntent(
+          forward: forward,
+          collapseSelection: true,
+        ),
+        meta: true,
+      ),
+      ...pair(
+        (forward) => ExpandSelectionToLineBreakIntent(forward: forward),
+        shift: true,
+        meta: true,
+      ),
+    } else ...{
+      ...pair(
+        (forward) => ExtendSelectionToNextWordBoundaryIntent(
+          forward: forward,
+          collapseSelection: true,
+        ),
+        control: true,
+      ),
+      ...pair(
+        (forward) => ExtendSelectionToNextWordBoundaryIntent(
+          forward: forward,
+          collapseSelection: false,
+        ),
+        shift: true,
+        control: true,
+      ),
+    },
+  };
+}
+
 /// [composerShortcutsFor] in a browser — see [browserComposerShortcuts].
 Map<ShortcutActivator, Intent> browserComposerShortcutsFor({
   required bool sendOnEnter,

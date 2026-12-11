@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 
 import 'theme.dart';
 
@@ -57,6 +58,7 @@ class WeftFocusable extends StatefulWidget {
     this.autofocus = false,
     this.onHoverChanged,
     this.canRequestFocus = true,
+    this.customSemanticsActions,
   });
 
   /// The whole control as one sentence — what [Semantics.label] gets.
@@ -128,6 +130,16 @@ class WeftFocusable extends StatefulWidget {
   /// it. Rare, and never the answer to "this list is long".
   final bool canRequestFocus;
 
+  /// The verbs a screen reader offers on this node beside tap and long-press —
+  /// TalkBack's actions menu, VoiceOver's rotor, and the action list Switch
+  /// Access and Voice Access read out.
+  ///
+  /// For a control whose verbs otherwise live behind a gesture: a message's
+  /// reply, react, copy, edit and delete sit in a sheet opened by long-press,
+  /// which a reader can reach but only by knowing it is there and paying a
+  /// round-trip through the sheet for each one.
+  final Map<CustomSemanticsAction, VoidCallback>? customSemanticsActions;
+
   @override
   State<WeftFocusable> createState() => _WeftFocusableState();
 }
@@ -182,6 +194,11 @@ class _WeftFocusableState extends State<WeftFocusable> {
       onLongPressHint: widget.onLongPress == null
           ? null
           : widget.onLongPressHint,
+      customSemanticsActions:
+          widget.customSemanticsActions == null ||
+              widget.customSemanticsActions!.isEmpty
+          ? null
+          : widget.customSemanticsActions,
       label: widget.label,
       child: FocusableActionDetector(
         enabled: _enabled && widget.canRequestFocus,

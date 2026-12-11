@@ -108,6 +108,60 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('offer the sheet\'s verbs as custom actions', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpChat(tester, [
+        seededMessage(
+          eventId: r'$theirs',
+          body: 'Where are we meeting?',
+          roomId: '!tg:example.org',
+        ),
+        seededMessage(
+          eventId: r'$mine',
+          body: 'the usual place',
+          isOwn: true,
+          network: ChatNetwork.signal,
+          roomId: '!sig:example.org',
+          minutesAgo: 2,
+        ),
+      ]);
+
+      // Reply and react on anyone's message, edit and delete only on one's
+      // own — the same verbs the long-press sheet offers, one step closer.
+      final theirs = nodeLabelledIn(tester, 'Anna Maven, on Telegram')!;
+      expect(
+        customActionsOf(theirs),
+        containsAll(['Reply', 'React', 'Copy text']),
+      );
+      expect(customActionsOf(theirs), isNot(contains('Edit')));
+
+      final mine = nodeLabelledIn(tester, 'You, on Signal')!;
+      expect(
+        customActionsOf(mine),
+        containsAll(['Reply', 'React', 'Copy text', 'Edit', 'Delete']),
+      );
+
+      // Running one is the same as choosing it in the sheet: Reply puts the
+      // message in the composer's reply bar.
+      final reply = CustomSemanticsAction.getIdentifier(
+        const CustomSemanticsAction(label: 'Reply'),
+      );
+      theirs.owner!.performAction(
+        theirs.id,
+        SemanticsAction.customAction,
+        reply,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EditableText), findsOneWidget);
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>(),
+        isNotNull,
+        reason: 'replying puts the caret in the composer',
+      );
+      handle.dispose();
+    });
+
     testWidgets('say the time and the delivery state as one clause', (
       tester,
     ) async {

@@ -210,7 +210,33 @@ List<String> oversizedControlsIn(
   return found;
 }
 
-/// The node tree's root, or a failure saying why there isn't one.
+/// The first node, in traversal order, whose label starts with [prefix].
+SemanticsNode? nodeLabelledIn(WidgetTester tester, String prefix) {
+  SemanticsNode? found;
+  void walk(SemanticsNode node) {
+    if (found != null) return;
+    if (node.label.startsWith(prefix)) {
+      found = node;
+      return;
+    }
+    node.visitChildren((child) {
+      walk(child);
+      return found == null;
+    });
+  }
+
+  walk(_root(tester));
+  return found;
+}
+
+/// The labels of the custom actions [node] offers a screen reader — what
+/// TalkBack lists under "Actions" and VoiceOver puts on its rotor.
+List<String> customActionsOf(SemanticsNode node) => [
+  for (final id
+      in node.getSemanticsData().customSemanticsActionIds ?? const <int>[])
+    CustomSemanticsAction.getAction(id)!.label ?? '',
+];
+
 SemanticsNode _root(WidgetTester tester) {
   // The root owner holds no nodes of its own — the view's owner does, and it is
   // a child of it. Walking the children is what replaces the deprecated
