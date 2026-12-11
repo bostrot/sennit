@@ -20,7 +20,7 @@ abstract final class LicenseEndpoints {
   /// are appended.
   static const api = String.fromEnvironment(
     'BRAID_LICENSE_API',
-    defaultValue: 'https://n8n.aachen.dev/webhook/braid',
+    defaultValue: 'https://account.bostrot.com/webhook/braid',
   );
 }
 
