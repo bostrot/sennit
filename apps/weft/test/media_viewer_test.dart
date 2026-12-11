@@ -56,6 +56,33 @@ class _FakeTransport implements ModelDownloadTransport {
   void dispose() {}
 }
 
+/// Appends whatever of [whole] is not on disk yet, as a Range request would.
+class _ResumingTransport implements ModelDownloadTransport {
+  _ResumingTransport(this.whole);
+
+  final Uint8List whole;
+  int? resumedFrom;
+
+  @override
+  Future<void> download({
+    required Uri url,
+    required File target,
+    required int expectedBytes,
+    required String displayName,
+    Map<String, String> headers = const {},
+    void Function(int totalOnDisk)? onBytes,
+    Future<bool> Function()? shouldContinue,
+    bool requiresWiFi = false,
+  }) async {
+    final have = target.existsSync() ? target.lengthSync() : 0;
+    resumedFrom = have;
+    await target.writeAsBytes(whole.sublist(have), mode: FileMode.append);
+  }
+
+  @override
+  void dispose() {}
+}
+
 /// A store that hands back a file already on disk, with no I/O of its own.
 ///
 /// Real staging awaits a real read, and a `testWidgets` body runs in a fake-async
@@ -419,6 +446,107 @@ void main() {
       expect(transport.target!.existsSync(), isFalse);
       expect(file.path, isNot(endsWith('.part')));
       expect(file.existsSync(), isTrue);
+    });
+
+    // End-to-end encrypted media takes the same resumable route as plain
+    // media: the ciphertext is fetched to disk, and only decrypted once it is
+    // all there.
+    test(
+      'an encrypted attachment is fetched as ciphertext, then decrypted',
+      () async {
+        Uint8List? decrypted;
+        final repository = StubChatRepository(
+          bytes: Uint8List.fromList([9, 9, 9]),
+          location: AttachmentLocation(
+            url: Uri.parse('https://hs.example.org/_matrix/client/v1/media/c'),
+            headers: const {'authorization': 'Bearer tok'},
+            decrypt: (ciphertext) async {
+              decrypted = ciphertext;
+              return Uint8List.fromList(ciphertext.reversed.toList());
+            },
+          ),
+        );
+        final transport = _FakeTransport();
+
+        final file = await stageAttachment(
+          media(kind: MessageKind.image),
+          repository: repository,
+          transport: transport,
+          directory: dir,
+        );
+
+        expect(transport.calls, 1);
+        expect(transport.headers, {'authorization': 'Bearer tok'});
+        expect(transport.target!.path, endsWith('.enc'));
+        expect(transport.target!.existsSync(), isFalse, reason: 'tidied away');
+        expect(decrypted, kPixel);
+        expect(file.readAsBytesSync(), kPixel.reversed.toList());
+        expect(repository.byteCalls, 0, reason: 'never held by the SDK');
+      },
+    );
+
+    test(
+      'an interrupted encrypted download resumes from its partial file',
+      () async {
+        final message = media(kind: MessageKind.video, body: 'film.mp4');
+        final ciphertext = Uint8List.fromList(List.generate(64, (i) => i));
+        // Where the file goes, found by staging it once and taking it away.
+        // Half of it, left behind by the attempt the network dropped.
+        final staged = await stageAttachment(
+          message,
+          repository: StubChatRepository(bytes: kPixel),
+          transport: _FakeTransport(),
+          directory: dir,
+          viaRepository: true,
+        );
+        staged.deleteSync();
+        final partial = File('${staged.path}.enc')
+          ..writeAsBytesSync(ciphertext.sublist(0, 32));
+        final transport = _ResumingTransport(ciphertext);
+        Uint8List? decrypted;
+
+        await stageAttachment(
+          message,
+          repository: StubChatRepository(
+            location: AttachmentLocation(
+              url: Uri.parse('https://hs/c'),
+              decrypt: (bytes) async => decrypted = bytes,
+            ),
+          ),
+          transport: transport,
+          directory: dir,
+        );
+
+        expect(transport.resumedFrom, 32);
+        expect(decrypted, ciphertext);
+        expect(partial.existsSync(), isFalse);
+      },
+    );
+
+    test('a ciphertext that fails its hash is dropped, not saved', () async {
+      final repository = StubChatRepository(
+        location: AttachmentLocation(
+          url: Uri.parse('https://hs/c'),
+          decrypt: (ciphertext) async => null,
+        ),
+      );
+      final transport = _FakeTransport();
+      final message = media(kind: MessageKind.image);
+
+      await expectLater(
+        stageAttachment(
+          message,
+          repository: repository,
+          transport: transport,
+          directory: dir,
+        ),
+        throwsA(isA<MediaUnavailableException>()),
+      );
+      expect(transport.target!.existsSync(), isFalse);
+      expect(
+        File(transport.target!.path.replaceAll('.enc', '')).existsSync(),
+        isFalse,
+      );
     });
 
     test('an attachment with no bytes says so rather than writing nothing', () {

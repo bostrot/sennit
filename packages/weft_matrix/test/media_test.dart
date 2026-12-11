@@ -271,6 +271,48 @@ void main() {
     });
   });
 
+  group('encryptedAttachmentOf', () {
+    Map<String, Object?> content({
+      List<String> ops = const ['encrypt', 'decrypt'],
+    }) => {
+      'msgtype': 'm.video',
+      'body': 'film.mp4',
+      'file': {
+        'v': 'v2',
+        'url': 'mxc://example.org/cipher',
+        'iv': 'the-iv',
+        'key': {'kty': 'oct', 'alg': 'A256CTR', 'k': 'the-key', 'key_ops': ops},
+        'hashes': {'sha256': 'the-hash'},
+      },
+    };
+
+    test('reads the ciphertext URI and the key material', () {
+      final cipher = encryptedAttachmentOf(content());
+      expect(cipher, isNotNull);
+      expect(cipher!.mxc, 'mxc://example.org/cipher');
+      expect(cipher.key, 'the-key');
+      expect(cipher.iv, 'the-iv');
+      expect(cipher.sha256, 'the-hash');
+    });
+
+    test('is null for a plain attachment', () {
+      expect(
+        encryptedAttachmentOf({'msgtype': 'm.image', 'url': 'mxc://a/b'}),
+        isNull,
+      );
+    });
+
+    test('refuses a key that may not decrypt', () {
+      expect(encryptedAttachmentOf(content(ops: ['encrypt'])), isNull);
+    });
+
+    test('refuses incomplete key material', () {
+      final broken = content();
+      (broken['file']! as Map).remove('hashes');
+      expect(encryptedAttachmentOf(broken), isNull);
+    });
+  });
+
   group('mediaAuthHeaders', () {
     test('is a bearer header when there is a token', () {
       expect(

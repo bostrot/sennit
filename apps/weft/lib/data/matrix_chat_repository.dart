@@ -14,6 +14,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/attachments/background_upload.dart';
 import '../services/attachments/video_poster.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
@@ -2485,14 +2486,39 @@ class MatrixChatRepository
   ) async {
     final room = _client.getRoomById(roomId);
     if (room == null) return null;
-    // The whole point of the check: in an encrypted room the mxc URI addresses
-    // ciphertext, and only `downloadAndDecryptAttachment` — i.e.
-    // [attachmentBytes] — can turn that into the file the user asked for.
-    if (room.encrypted) return null;
 
     try {
       final event = await room.getEventById(eventId);
-      final mxc = event?.content['url'];
+      if (event == null) return null;
+      // An encrypted attachment's mxc URI addresses ciphertext. It is still
+      // fetched like any other file — to disk, resumably — and the location
+      // carries the key to open it once every byte is there.
+      final cipher = encryptedAttachmentOf(event.content);
+      if (cipher != null) {
+        final url = mxcToDownloadUrl(
+          _client,
+          cipher.mxc,
+          authenticatedMedia: _authenticatedMedia,
+        );
+        final parsed = url == null ? null : Uri.tryParse(url);
+        if (parsed == null) return null;
+        final native = _client.nativeImplementations;
+        return AttachmentLocation(
+          url: parsed,
+          headers: mediaAuthHeaders(_client) ?? const {},
+          decrypt: (ciphertext) async => native.decryptFile(
+            sdk.EncryptedFile(
+              data: ciphertext,
+              k: cipher.key,
+              iv: cipher.iv,
+              sha256: cipher.sha256,
+            ),
+          ),
+        );
+      }
+      // In an encrypted room, an event with neither key material nor a plain
+      // `url` is one this device could not decrypt; the bytes path says so.
+      final mxc = event.content['url'];
       if (mxc is! String) return null;
 
       final url = mxcToDownloadUrl(
@@ -2549,7 +2575,12 @@ class MatrixChatRepository
   int _nextUploadId = 0;
 
   MatrixAttachmentTransport get _transport =>
-      _transportOverride ??= MatrixAttachmentTransport.forClient(_client);
+      _transportOverride ??= MatrixAttachmentTransport.forClient(
+        _client,
+        backgroundUploader: NativeBackgroundUploader.isSupportedHere
+            ? NativeBackgroundUploader()
+            : null,
+      );
 
   UploadQueue get _uploads {
     final existing = _queue;

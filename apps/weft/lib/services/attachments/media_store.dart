@@ -85,14 +85,14 @@ String _sanitise(String value) {
 
 /// Copies [message]'s attachment into [directory] and returns the file.
 ///
-/// **The fork is the point.** A plain-room attachment has a fetchable URL, so it
+/// **The fork is the point.** A plain attachment has a fetchable URL, so it
 /// goes through [transport] — the background download service on mobile,
-/// streaming HTTP elsewhere — and never exists in memory as a whole. An
-/// encrypted one has no such URL at all: the bytes behind its mxc URI are
-/// ciphertext, so it must come back through [ChatRepository.attachmentBytes],
-/// which downloads and decrypts it. That path *does* hold the file in memory,
-/// which is the honest cost of end-to-end encryption and not something a
-/// transport can be talked into avoiding.
+/// streaming HTTP with range-resume elsewhere — and never exists in memory as
+/// a whole. An encrypted one goes through the same transport as ciphertext,
+/// into a `.enc` file that survives an interrupted attempt, and is decrypted
+/// only once complete; that one step holds the file in memory, which is the
+/// honest cost of a hash over the whole file. Only when the repository has no
+/// location at all does it come back through [ChatRepository.attachmentBytes].
 ///
 /// Downloads land on a `.part` file and are renamed on success, so the presence
 /// of the final name means the bytes are all there. Without that a cancelled
@@ -125,7 +125,35 @@ Future<File> stageAttachment(
       ? null
       : await repository.attachmentLocation(message.roomId, message.eventId);
 
-  if (location != null) {
+  final decrypt = location?.decrypt;
+  if (location != null && decrypt != null) {
+    // The ciphertext goes to a file of its own and stays there between
+    // attempts, so a dropped connection resumes from the last byte (a Range
+    // request) rather than from zero. Nothing is decrypted until all of it is
+    // there: the hash covers the whole file, and a partial one cannot be
+    // checked.
+    final cipher = File('${target.path}.enc');
+    await transport.download(
+      url: location.url,
+      target: cipher,
+      // AES-CTR keeps the length, so the plaintext size is the ciphertext's.
+      expectedBytes: message.mediaSizeBytes ?? 0,
+      displayName: name,
+      headers: location.headers,
+      onBytes: onBytes,
+      shouldContinue: shouldContinue,
+    );
+    final plain = await decrypt(await cipher.readAsBytes());
+    // Either way the ciphertext has done its job: a match is written out, and
+    // a mismatch is a bad download that resuming would only extend.
+    await cipher.delete();
+    if (plain == null) {
+      throw const MediaUnavailableException(
+        'This attachment could not be downloaded.',
+      );
+    }
+    await part.writeAsBytes(plain, flush: true);
+  } else if (location != null) {
     await transport.download(
       url: location.url,
       target: part,

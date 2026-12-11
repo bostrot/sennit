@@ -90,6 +90,14 @@ class HttpModelDownloadTransport implements ModelDownloadTransport {
       throw DownloadFailure('Could not reach the download server: $e');
     }
 
+    if (response.statusCode == 416 && have > 0) {
+      // Nothing after the bytes already here: an earlier attempt got all of
+      // them and stopped before it could say so. Whoever checks the file next
+      // (a hash, for an encrypted attachment) decides whether it is whole.
+      await response.stream.drain<void>();
+      onBytes?.call(have);
+      return;
+    }
     if (response.statusCode == 200 && have > 0) {
       // Server ignored the range; it is sending the whole file again.
       await target.delete();
