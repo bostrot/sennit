@@ -241,6 +241,11 @@ abstract final class WeftSettings {
   /// but the other side sees no blue-tick equivalent.
   static const String sendReadReceipts = 'privacy.read_receipts';
 
+  /// Whether others see this user as online while Sennit is open. Off shows
+  /// them as offline always; on, the status still turns to away once Sennit
+  /// goes to the background. On unless set.
+  static const String sharePresence = 'privacy.share_presence';
+
   /// Whether Sennit's window is kept out of screen capture — screenshots,
   /// recordings, screen sharing, Windows Recall and the assistants that read
   /// the screen. On unless set, as in Signal; synced, so a device added later
