@@ -45,6 +45,8 @@ import 'notification_service.dart';
 import 'reply_reminders.dart';
 import 'reply_suggester.dart';
 import '../schedule/scheduled_actions.dart';
+import '../backup/backup_service.dart' show kSennitVersion;
+import '../diagnostics/debug_log.dart';
 
 /// The headless half of push.
 ///
@@ -89,6 +91,7 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
   final data = Map<String, Object?>.from(message.data);
   if (data.isEmpty) return;
   if (await forwardPush(data)) return;
+  DebugLog.install(DebugLogRole.push, version: kSennitVersion);
 
   final service = await _service();
   if (service == null) return;
@@ -219,6 +222,7 @@ Future<void> runBackgroundNotificationAction(
 ) async {
   final activation = LocalNotificationSink.activationFor(response);
   if (activation == null || activation.isTap) return;
+  DebugLog.install(DebugLogRole.push, version: kSennitVersion);
 
   final l10n = weftPlatformL10n();
   final title = switch (activation.actionId) {

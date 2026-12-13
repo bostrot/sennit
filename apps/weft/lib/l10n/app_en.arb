@@ -15212,5 +15212,25 @@
   "settingsChatsNoMatch": "No chat matches",
   "@settingsChatsNoMatch": {
     "description": "Shown in place of a settings chat list when the search matches none of its chats. Under ~30 chars."
+  },
+  "debugLogTitle": "Send debug log",
+  "@debugLogTitle": {
+    "description": "Settings row under About, and the title of its screen: opens the scrubbed debug log the user can share to report a problem. Short."
+  },
+  "debugLogSubtitle": "Share a log of recent errors to report a problem",
+  "@debugLogSubtitle": {
+    "description": "Subtitle of the Send debug log settings row."
+  },
+  "debugLogExplanation": "The log lists recent errors and what the app was doing, with the app version, your device model and system version. Messages, names, numbers, chat IDs, tokens and keys are removed before anything is written. Nothing is sent until you share it.",
+  "@debugLogExplanation": {
+    "description": "Paragraph at the top of the debug log screen: what the log contains, what is removed from it, and that nothing is sent automatically."
+  },
+  "debugLogShare": "Share log",
+  "@debugLogShare": {
+    "description": "Button on the debug log screen that opens the system share sheet with the log file."
+  },
+  "debugLogLoadFailed": "The log could not be read.",
+  "@debugLogLoadFailed": {
+    "description": "Shown on the debug log screen when the log files cannot be read."
   }
 }

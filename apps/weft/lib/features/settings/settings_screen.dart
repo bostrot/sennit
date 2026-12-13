@@ -41,6 +41,7 @@ import 'delete_account_screen.dart';
 import 'device_calendar_screen.dart';
 import 'device_sync_screen.dart';
 import 'integrations_screen.dart';
+import 'debug_log_screen.dart';
 import 'devices_screen.dart';
 import 'link_previews_screen.dart';
 import 'mcp_screen.dart';
@@ -549,6 +550,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             subtitle: l10n.settingsAboutSubtitle,
             onTap: () => SettingsScreen._showAbout(context),
           ),
+          // The browser has no log of its own to send.
+          if (!kIsWeb)
+            tile(
+              icon: Icons.bug_report_outlined,
+              title: l10n.debugLogTitle,
+              subtitle: l10n.debugLogSubtitle,
+              onTap: () => push(const DebugLogScreen()),
+            ),
           if (!kRemoteClient)
             tile(
               icon: Icons.explore_outlined,

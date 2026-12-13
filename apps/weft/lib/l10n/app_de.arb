@@ -2632,5 +2632,10 @@
   "newChatSimplexLinkHint": "SimpleX-Link einfügen",
   "settingsChatsCount": "{count, plural, =0{Keine} =1{1 Chat} other{{count} Chats}}",
   "settingsChatsSearchHint": "Chats durchsuchen",
-  "settingsChatsNoMatch": "Kein Chat passt"
+  "settingsChatsNoMatch": "Kein Chat passt",
+  "debugLogTitle": "Fehlerprotokoll senden",
+  "debugLogSubtitle": "Ein Protokoll der letzten Fehler teilen, um ein Problem zu melden",
+  "debugLogExplanation": "Das Protokoll zeigt die letzten Fehler und was die App gerade tat, dazu App-Version, Gerätemodell und Systemversion. Nachrichten, Namen, Nummern, Chat-IDs, Tokens und Schlüssel werden entfernt, bevor etwas gespeichert wird. Es wird nichts gesendet, bis du es teilst.",
+  "debugLogShare": "Protokoll teilen",
+  "debugLogLoadFailed": "Das Protokoll konnte nicht gelesen werden."
 }

@@ -2632,5 +2632,10 @@
   "newChatSimplexLinkHint": "SimpleX लिंक पेस्ट करें",
   "settingsChatsCount": "{count, plural, =0{कोई नहीं} =1{1 चैट} other{{count} चैट}}",
   "settingsChatsSearchHint": "चैट खोजें",
-  "settingsChatsNoMatch": "कोई चैट मेल नहीं खाती"
+  "settingsChatsNoMatch": "कोई चैट मेल नहीं खाती",
+  "debugLogTitle": "डीबग लॉग भेजें",
+  "debugLogSubtitle": "समस्या बताने के लिए हाल की त्रुटियों का लॉग शेयर करें",
+  "debugLogExplanation": "लॉग में हाल की त्रुटियाँ और ऐप उस समय क्या कर रहा था, साथ में ऐप का वर्शन, आपके डिवाइस का मॉडल और सिस्टम वर्शन होता है। संदेश, नाम, नंबर, चैट ID, टोकन और कुंजियाँ कुछ भी लिखने से पहले हटा दी जाती हैं। जब तक आप इसे शेयर नहीं करते, कुछ नहीं भेजा जाता।",
+  "debugLogShare": "लॉग शेयर करें",
+  "debugLogLoadFailed": "लॉग पढ़ा नहीं जा सका।"
 }
