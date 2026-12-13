@@ -1,6 +1,7 @@
 /// The calendar screen: the agenda, the month strip and the day view over the
 /// device calendar — a tap shows the event, with "Open in calendar app" and
-/// "Delete", and a swipe deletes.
+/// "Delete", and a swipe deletes. The month grid has its own tests in
+/// `month_grid_test.dart`.
 library;
 
 import 'package:flutter/material.dart';
@@ -66,13 +67,25 @@ void main() {
     );
   });
 
-  Future<void> pump(WidgetTester tester) => pumpWeft(
-    tester,
-    CalendarScreen(initialDay: day),
-    size: const Size(420, 900),
-    stores: WeftStores.inMemory(),
-    nativeCalendar: device,
-  );
+  /// Switches the screen to [label]'s view through its menu.
+  Future<void> view(WidgetTester tester, String label) async {
+    await tester.tap(find.byTooltip(en.calendarView));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(label).last);
+    await tester.pumpAndSettle();
+  }
+
+  /// The screen in the agenda, where most of these tests start.
+  Future<void> pump(WidgetTester tester) async {
+    await pumpWeft(
+      tester,
+      CalendarScreen(initialDay: day),
+      size: const Size(420, 900),
+      stores: WeftStores.inMemory(),
+      nativeCalendar: device,
+    );
+    await view(tester, en.calendarAgenda);
+  }
 
   testWidgets('the agenda lists what is coming, by day', (tester) async {
     await pump(tester);
@@ -97,6 +110,7 @@ void main() {
       stores: stores,
       nativeCalendar: device,
     );
+    await view(tester, en.calendarAgenda);
     expect(find.text('Zahnarzt'), findsNothing);
     expect(find.text('Konferenz'), findsOneWidget);
   });
@@ -178,6 +192,10 @@ void main() {
       stores: WeftStores.inMemory(),
       nativeCalendar: device,
     );
+    await tester.tap(find.byTooltip(ar.calendarView));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(ar.calendarAgenda).last);
+    await tester.pumpAndSettle();
     // Right to left, "end to start" is a drag to the right.
     await tester.drag(find.text('Konferenz'), const Offset(500, 0));
     await tester.pumpAndSettle();
@@ -262,8 +280,7 @@ void main() {
 
   testWidgets('the day view draws the day without editing', (tester) async {
     await pump(tester);
-    await tester.tap(find.text(en.calendarDay));
-    await tester.pumpAndSettle();
+    await view(tester, en.calendarDay);
     expect(find.byType(KalenderView), findsOneWidget);
     expect(find.textContaining('Zahnarzt'), findsWidgets);
   });

@@ -14106,7 +14106,7 @@
   },
   "calendarTitle": "Calendar",
   "@calendarTitle": {
-    "description": "Title of the calendar screen (agenda, month strip, day view) and its menu entry. Keep under ~20 chars.",
+    "description": "Title of the calendar screen (agenda, day view) and its menu entry. Keep under ~20 chars.",
     "maxLength": 20
   },
   "calendarToday": "Today",
@@ -14116,12 +14116,12 @@
   },
   "calendarAgenda": "Agenda",
   "@calendarAgenda": {
-    "description": "Segment on the calendar screen: the list of upcoming events. Keep under ~12 chars.",
+    "description": "Entry in the calendar screen's view menu: the list of upcoming events. Keep under ~12 chars.",
     "maxLength": 12
   },
   "calendarDay": "Day",
   "@calendarDay": {
-    "description": "Segment on the calendar screen: the hour-by-hour view of one day. Keep under ~12 chars.",
+    "description": "Entry in the calendar screen's view menu: the hour-by-hour view of one day. Keep under ~12 chars.",
     "maxLength": 12
   },
   "calendarNothing": "Nothing planned",
@@ -14138,7 +14138,7 @@
   },
   "calendarDaySemantics": "{date}, {count, plural, =0{no events} =1{1 event} other{{count} events}}",
   "@calendarDaySemantics": {
-    "description": "Screen-reader label for one day in the month strip: the date and how many events it has.",
+    "description": "Screen-reader label for one day in the month grid and the month strip: the date and how many events it has.",
     "placeholders": {
       "date": {
         "type": "String",
@@ -14202,6 +14202,41 @@
   "calendarReadOnly": "This calendar is read only, so the event cannot be deleted here. Open it in your calendar app to change it.",
   "@calendarReadOnly": {
     "description": "Shown in the event sheet, and as a snack bar, for an event in a read-only calendar (a subscription, birthdays, a shared calendar without write rights): Sennit cannot delete it. An 'Open in calendar app' button is next to it."
+  },
+  "calendarMonth": "Month",
+  "@calendarMonth": {
+    "description": "Entry in the calendar screen's view menu: the month as a full-height grid of weeks with the events on their days. Keep under ~12 chars.",
+    "maxLength": 12
+  },
+  "calendarView": "Calendar view",
+  "@calendarView": {
+    "description": "Tooltip of the calendar screen's menu that switches between the month grid, the agenda and the day view. Keep under ~24 chars.",
+    "maxLength": 24
+  },
+  "calendarNewEvent": "New event",
+  "@calendarNewEvent": {
+    "description": "Tooltip of the + button on the calendar screen, and a button in the sheet listing one day's events: opens the calendar app's editor for a new event. Keep under ~20 chars.",
+    "maxLength": 20
+  },
+  "calendarWeekNumber": "Week {week}",
+  "@calendarWeekNumber": {
+    "description": "Screen-reader label for the week number (ISO 8601) shown beside each week of the month grid.",
+    "placeholders": {
+      "week": {
+        "type": "int",
+        "example": "50"
+      }
+    }
+  },
+  "calendarMoreEvents": "+{count}",
+  "@calendarMoreEvents": {
+    "description": "Shown in a day of the month grid when more events fall on it than fit: how many are not shown. A tap lists them all.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
   },
   "groupCalendarTitle": "Group calendar",
   "@groupCalendarTitle": {

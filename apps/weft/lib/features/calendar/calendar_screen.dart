@@ -3,52 +3,68 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:kalender/kalender.dart';
+import 'package:kalender/kalender.dart' hide MonthGrid;
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/calendar_labels.dart';
 import '../../app/native_calendar_providers.dart';
+import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_deletion.dart';
 import '../../services/agenda/native_calendar.dart';
 import '../settings/device_calendar_screen.dart';
+import 'month_grid.dart';
 
 /// How far ahead the agenda lists from the chosen day.
 const Duration kAgendaSpan = Duration(days: 30);
 
-/// The phone's calendar next to the chats: a month strip, the agenda from the
-/// chosen day, and that day hour by hour.
+/// The phone's calendar next to the chats: the month as a full-height grid
+/// that scrolls on through the weeks, or the agenda from a chosen day, or that
+/// day hour by hour.
 ///
-/// A tap shows the event with "Open in calendar app", which edits it, and
-/// "Delete"; a swipe in the agenda deletes too. Events in a read-only
-/// calendar say why they cannot be deleted here. Events that came from a
-/// chat invitation carry a chat mark. Phones only: there is no device
-/// calendar on desktop or the web, and the entry to this screen is not
-/// offered there (see `docs/architecture/calendar.md`).
+/// A tap on an event shows it with "Open in calendar app", which edits it,
+/// and "Delete"; a tap on a day lists that day's events, with "New event".
+/// A swipe in the agenda deletes too. Events in a read-only calendar say why
+/// they cannot be deleted here. Events that came from a chat invitation carry
+/// a chat mark. Phones only: there is no device calendar on desktop or the
+/// web, and the entry to this screen is not offered there (see
+/// `docs/architecture/calendar.md`).
 class CalendarScreen extends ConsumerStatefulWidget {
-  const CalendarScreen({super.key, this.initialDay});
+  const CalendarScreen({super.key, this.initialDay, this.today});
 
   /// The day selected when the screen opens; today when null.
   final DateTime? initialDay;
+
+  /// Today, for tests and goldens; the clock's when null.
+  @visibleForTesting
+  final DateTime? today;
 
   @override
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-enum _Mode { agenda, day }
+enum _Mode { month, agenda, day }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _day;
   late DateTime _month;
-  var _mode = _Mode.agenda;
+
+  /// The month the grid shows, which follows its scrolling.
+  late DateTime _gridMonth;
+  var _mode = _Mode.month;
+  final _grid = GlobalKey<MonthGridState>();
   late final AppLifecycleListener _lifecycle;
+
+  DateTime get _today => widget.today ?? DateTime.now();
 
   @override
   void initState() {
     super.initState();
-    _select(widget.initialDay ?? DateTime.now());
-    // An event added in the system calendar meanwhile shows on return.
+    _select(widget.initialDay ?? _today);
+    _gridMonth = _month;
+    // An event added or changed in the calendar app meanwhile shows on
+    // return.
     _lifecycle = AppLifecycleListener(onResume: _reload);
   }
 
@@ -68,18 +84,110 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     _month = DateTime(day.year, day.month);
   }
 
+  void _showToday() {
+    final today = _today;
+    setState(() => _select(today));
+    _grid.currentState?.showMonth(today);
+  }
+
+  /// Opens the calendar app's editor for a new event on [day]: at the next
+  /// full hour today, at nine on another day. It shows here on return.
+  Future<void> _newEvent(DateTime day) async {
+    final l10n = context.l10n;
+    final now = _today;
+    final start = daysBetween(now, day) == 0
+        ? DateTime(now.year, now.month, now.day, now.hour + 1)
+        : DateTime(day.year, day.month, day.day, 9);
+    try {
+      await addToDeviceCalendar(
+        title: '',
+        start: start,
+        end: start.add(const Duration(hours: 1)),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        showWeftMessage(context, l10n.chatAgendaCalendarFailed('$error'));
+      }
+    }
+  }
+
+  void _openDay(DateTime day) {
+    setState(() => _day = dateOnly(day));
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (_) => DaySheet(
+          day: day,
+          screen: context,
+          onNew: () => unawaited(_newEvent(day)),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toLanguageTag();
     final access = ref.watch(nativeCalendarAccessProvider).value;
+    final today = _today;
+    final title = switch (_mode) {
+      _Mode.month when _gridMonth.year == today.year => DateFormat.MMMM(
+        locale,
+      ).format(_gridMonth),
+      _Mode.month => DateFormat.yMMMM(locale).format(_gridMonth),
+      _ => l10n.calendarTitle,
+    };
 
     return Scaffold(
       appBar: WeftAppBar(
-        title: Text(l10n.calendarTitle),
+        title: Text(title),
         actions: [
-          TextButton(
-            onPressed: () => setState(() => _select(DateTime.now())),
-            child: Text(l10n.calendarToday),
+          IconButton(
+            tooltip: l10n.calendarToday,
+            onPressed: _showToday,
+            icon: _TodayIcon(today: today),
+          ),
+          IconButton(
+            tooltip: l10n.calendarNewEvent,
+            icon: const Icon(Icons.add_rounded),
+            onPressed: () => unawaited(_newEvent(_day)),
+          ),
+          PopupMenuButton<_Mode>(
+            tooltip: l10n.calendarView,
+            icon: const Icon(Icons.calendar_view_month_outlined),
+            initialValue: _mode,
+            onSelected: (mode) => setState(() {
+              if (_mode == _Mode.month && mode != _Mode.month) {
+                _month = _gridMonth;
+              }
+              if (mode == _Mode.month) _gridMonth = _month;
+              _mode = mode;
+            }),
+            itemBuilder: (_) => [
+              for (final (mode, icon, label) in [
+                (
+                  _Mode.month,
+                  Icons.calendar_view_month_outlined,
+                  l10n.calendarMonth,
+                ),
+                (_Mode.agenda, Icons.view_agenda_outlined, l10n.calendarAgenda),
+                (_Mode.day, Icons.view_day_outlined, l10n.calendarDay),
+              ])
+                PopupMenuItem(
+                  value: mode,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(icon),
+                    title: Text(label),
+                    trailing: mode == _mode
+                        ? const Icon(Icons.check_rounded)
+                        : null,
+                  ),
+                ),
+            ],
           ),
         ],
       ),
@@ -95,6 +203,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             _reload();
           },
         ),
+        _ when _mode == _Mode.month => MonthGrid(
+          key: _grid,
+          initialMonth: _gridMonth,
+          today: today,
+          onDay: _openDay,
+          onEvent: (event) => unawaited(showDeviceEventSheet(context, event)),
+          onMonth: (month) => setState(() => _gridMonth = month),
+        ),
         _ => Column(
           children: [
             MonthStrip(
@@ -103,39 +219,157 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               onSelect: (day) => setState(() => _select(day)),
               onMonth: (month) => setState(() => _month = month),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: WeftSpace.lg,
-                vertical: WeftSpace.sm,
-              ),
-              child: SegmentedButton<_Mode>(
-                segments: [
-                  ButtonSegment(
-                    value: _Mode.agenda,
-                    icon: const Icon(Icons.view_agenda_outlined),
-                    label: Text(l10n.calendarAgenda),
-                  ),
-                  ButtonSegment(
-                    value: _Mode.day,
-                    icon: const Icon(Icons.view_day_outlined),
-                    label: Text(l10n.calendarDay),
-                  ),
-                ],
-                selected: {_mode},
-                onSelectionChanged: (mode) =>
-                    setState(() => _mode = mode.single),
-              ),
-            ),
             const Divider(height: 1),
             Expanded(
               child: switch (_mode) {
-                _Mode.agenda => AgendaList(from: _day),
                 _Mode.day => DayTimeline(key: ValueKey(_day), day: _day),
+                _ => AgendaList(from: _day),
               },
             ),
           ],
         ),
       },
+    );
+  }
+}
+
+/// Today's date in an outlined rounded box: the button back to today.
+class _TodayIcon extends StatelessWidget {
+  const _TodayIcon({required this.today});
+
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = IconTheme.of(context).color ?? context.colors.onSurface;
+    return Container(
+      height: 24,
+      constraints: const BoxConstraints(minWidth: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      decoration: BoxDecoration(
+        border: Border.all(color: colour, width: 1.6),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Center(
+        widthFactor: 1,
+        child: Text(
+          DateFormat.d(
+            Localizations.localeOf(context).toLanguageTag(),
+          ).format(today),
+          style: context.text.labelMedium?.copyWith(
+            color: colour,
+            fontWeight: FontWeight.w700,
+            height: 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One day's events, from a tap on the day in the month grid, with "New
+/// event". A tap on an event closes this and shows the event, which can be
+/// opened in the calendar app or deleted.
+class DaySheet extends ConsumerWidget {
+  const DaySheet({
+    super.key,
+    required this.day,
+    required this.screen,
+    required this.onNew,
+  });
+
+  final DateTime day;
+
+  /// The screen under the sheet, where the event's own sheet opens.
+  final BuildContext screen;
+  final VoidCallback onNew;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final from = dateOnly(day);
+    final hidden = ref.watch(deletedDeviceEventsProvider);
+    final events = [
+      for (final event
+          in ref
+                  .watch(
+                    deviceEventsProvider((
+                      from: from,
+                      to: DateTime(from.year, from.month, from.day + 1),
+                    )),
+                  )
+                  .value ??
+              const <DeviceEvent>[])
+        if (!hidden.contains(event.id)) event,
+    ];
+    final colours = calendarColours(ref);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                WeftSpace.lg,
+                0,
+                WeftSpace.lg,
+                WeftSpace.sm,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  DateFormat.MMMMEEEEd(locale).format(from),
+                  style: context.text.titleLarge,
+                ),
+              ),
+            ),
+            if (events.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(WeftSpace.lg),
+                child: Text(
+                  l10n.calendarNothing,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final event in events)
+                      EventRow(
+                        event: event,
+                        colour: colours[event.calendarId],
+                        swipeToDelete: false,
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          unawaited(showDeviceEventSheet(screen, event));
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.all(WeftSpace.lg),
+              child: FilledButton.tonalIcon(
+                icon: const Icon(Icons.add_rounded),
+                label: Text(l10n.calendarNewEvent),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  onNew();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -379,7 +613,7 @@ class AgendaList extends ConsumerWidget {
               if (!hidden.contains(event.id)) event,
           ],
         );
-    final colours = _calendarColours(ref);
+    final colours = calendarColours(ref);
     final heading = DateFormat.MMMMEEEEd(locale);
 
     return switch (events) {
@@ -436,7 +670,7 @@ class AgendaList extends ConsumerWidget {
 }
 
 /// The calendars' own colours, by id.
-Map<String, Color> _calendarColours(WidgetRef ref) => {
+Map<String, Color> calendarColours(WidgetRef ref) => {
   for (final calendar in ref.watch(deviceCalendarsProvider).value ?? const [])
     if (int.tryParse((calendar.colorHex ?? '').replaceFirst('#', ''), radix: 16)
         case final value?)
@@ -448,10 +682,22 @@ Map<String, Color> _calendarColours(WidgetRef ref) => {
 /// "Open in calendar app" and "Delete"; a swipe deletes it, after asking,
 /// unless its calendar is read-only.
 class EventRow extends ConsumerWidget {
-  const EventRow({super.key, required this.event, this.colour});
+  const EventRow({
+    super.key,
+    required this.event,
+    this.colour,
+    this.swipeToDelete = true,
+    this.onTap,
+  });
 
   final DeviceEvent event;
   final Color? colour;
+
+  /// Whether a swipe deletes, as in the agenda.
+  final bool swipeToDelete;
+
+  /// Instead of showing the event's sheet.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -486,10 +732,13 @@ class EventRow extends ConsumerWidget {
                 semanticLabel: l10n.calendarFromChat,
               ),
             ),
-      onTap: () => unawaited(showDeviceEventSheet(context, event)),
-      onLongPress: () => unawaited(showDeviceEventSheet(context, event)),
+      onTap: onTap ?? () => unawaited(showDeviceEventSheet(context, event)),
+      onLongPress:
+          onTap ?? () => unawaited(showDeviceEventSheet(context, event)),
     );
-    if (_calendarOf(ref, event)?.readOnly ?? false) return tile;
+    if (!swipeToDelete || (_calendarOf(ref, event)?.readOnly ?? false)) {
+      return tile;
+    }
     final colors = context.colors;
     return Dismissible(
       key: ValueKey('event-${event.id}'),
@@ -819,7 +1068,7 @@ class _DayTimelineState extends ConsumerState<DayTimeline> {
 
   @override
   Widget build(BuildContext context) {
-    final colours = _calendarColours(ref);
+    final colours = calendarColours(ref);
 
     final tiles = TileComponents(
       tileBuilder: (context, event, _) {

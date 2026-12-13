@@ -168,12 +168,27 @@ the user's calendar.
 `features/calendar/calendar_screen.dart`, opened from the inbox menu on
 phones:
 
-- a **month strip** (the month as a compact grid, a dot under days with
-  events, day labels for screen readers);
+- the **month grid**, which it opens on (`month_grid.dart`): the month at
+  full height, Monday first, the ISO week number beside each week, and every
+  event a chip in its calendar's colour on its day — past ones muted, a light
+  chip with the colour as a bar at its start, today's and later ones filled.
+  An event over several days is one bar across them, in the week's top
+  lanes; what does not fit in a day shows as "+n". Today is outlined, the
+  days of the months around the one in view are greyed, and it scrolls on
+  through the weeks. Rows are built as they scroll in (a fixed-extent sliver
+  each way from the opening month), and each reads only its own week. A tap
+  on a day lists its events with **New event**; the header has the month,
+  a button back to today showing its date, **+** for a new event (the
+  calendar app's editor, prefilled with the day) and the view menu;
+- a **month strip** over the other two views (the month as a compact grid,
+  a dot under days with events, day labels for screen readers);
 - the **agenda** from the chosen day, 30 days ahead, grouped by day, with the
   calendar's colour, the place, and a chat mark on events from invitations;
 - the **day view**, hour by hour, through `kalender` (MIT) with every
   interaction switched off.
+
+What the calendar app changed shows on return: the screen reads the
+calendar again when the app comes back to the foreground.
 
 A tap (or long press) shows the event — when, where, which calendar — with
 **Open in calendar app**, which edits it, and **Delete**; a swipe in the
