@@ -100,6 +100,14 @@ class RoomActivityLog {
   /// the user just sent carries the transaction id the local echo was filed
   /// under, and a server clock a second behind the phone's must not leave the
   /// row on the echo for good.
+  ///
+  /// A message this device is still sending is newer than anything the room
+  /// holds, whatever its time says: the SDK stamps the echo with the phone's
+  /// clock, and a phone a minute behind the server filed the user's answer
+  /// under the message it answered — the chat kept asking for a reply until
+  /// the server took it, which for one waiting for the connection is hours.
+  /// It is kept at the newer of the two times, so the row does not move down
+  /// for being answered; the server's echo then puts the real time in.
   bool record(String roomId, sdk.Event event) {
     final kind = roomActivityOf(event);
     if (kind == null) return false;
@@ -108,12 +116,21 @@ class RoomActivityLog {
       RoomActivityKind.message => activity.message,
       RoomActivityKind.reaction => activity.reaction,
     };
-    final at = event.originServerTs;
+    var at = event.originServerTs;
     if (mark != null) {
       final same =
           mark.eventId == event.eventId ||
           (event.transactionId != null && mark.eventId == event.transactionId);
-      if (!same && at.isBefore(mark.at)) return false;
+      if (at.isBefore(mark.at)) {
+        // Not yet on the server: still going out, or the marked echo waiting
+        // for the connection after its first try failed.
+        final local = event.status.isSending || (same && event.status.isError);
+        if (local) {
+          at = mark.at;
+        } else if (!same) {
+          return false;
+        }
+      }
       if (same) {
         final moved = mark.eventId != event.eventId || mark.at != at;
         final fresher = !identical(mark.event, event);

@@ -538,6 +538,7 @@ class WeftMessage {
     DateTime? editedAt,
     bool? redacted,
     DeliveryState? deliveryState,
+    bool? isOwn,
   }) {
     return WeftMessage(
       eventId: eventId,
@@ -547,7 +548,7 @@ class WeftMessage {
       senderName: senderName,
       timestamp: timestamp,
       kind: kind,
-      isOwn: isOwn,
+      isOwn: isOwn ?? this.isOwn,
       isAutoReply: isAutoReply,
       isBridgeNotice: isBridgeNotice,
       // An edit is the network putting real content where its placeholder

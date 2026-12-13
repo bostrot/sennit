@@ -176,4 +176,47 @@ void main() {
     expect(preview.body, 'see you at seven');
     expect(preview.timestamp, DateTime(2026, 11, 20, 10));
   });
+
+  test("the preview counts a message from the user's own bridge handle as "
+      'theirs', () {
+    // Sent from their phone through a bridge without double puppeting: it
+    // comes from their WhatsApp handle, merged into their own contact.
+    final fromPhone = sdk.Event(
+      type: sdk.EventTypes.Message,
+      content: const {'msgtype': 'm.voice', 'body': 'voice.ogg'},
+      eventId: r'$fromPhone',
+      senderId: '@whatsapp_me:example.org',
+      originServerTs: DateTime(2026, 11, 20, 13),
+      room: room,
+    );
+    bool ownHandle(String id) => id == '@whatsapp_me:example.org';
+    expect(
+      mapPreview(
+        fromPhone,
+        network: ChatNetwork.whatsapp,
+        ownUserId: '@me:example.org',
+        isOwnSender: ownHandle,
+      )!.isOwn,
+      isTrue,
+    );
+    // Without that word it is somebody else's, as before.
+    expect(
+      mapPreview(
+        fromPhone,
+        network: ChatNetwork.whatsapp,
+        ownUserId: '@me:example.org',
+      )!.isOwn,
+      isFalse,
+    );
+    // And a contact's message is not widened by it.
+    expect(
+      mapPreview(
+        event(sdk.EventTypes.Message, {'msgtype': 'm.text', 'body': 'hi'}),
+        network: ChatNetwork.whatsapp,
+        ownUserId: '@me:example.org',
+        isOwnSender: ownHandle,
+      )!.isOwn,
+      isFalse,
+    );
+  });
 }

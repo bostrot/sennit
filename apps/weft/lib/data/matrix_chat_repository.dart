@@ -2892,6 +2892,17 @@ class MatrixChatRepository
 
   void _onUploadsChanged(List<UploadTask> tasks) {
     _onUploads?.call(tasks);
+    // The inbox row stands on an upload until its event is away; see
+    // [_uploadPreviewFor]. Rebuilt when that changes, not on every byte.
+    final live = [
+      for (final t in tasks)
+        if (!t.canRetry) t.id,
+    ].join(',');
+    _uploadSeenAt.removeWhere((id, _) => !tasks.any((t) => t.id == id));
+    if (live != _liveUploads) {
+      _liveUploads = live;
+      _scheduleRebuild();
+    }
     for (final roomId in {for (final task in tasks) task.roomId}) {
       unawaited(_dispatchRoom(roomId));
     }
@@ -2954,6 +2965,39 @@ class MatrixChatRepository
       );
       _undispatchable.add(task.id);
     }
+  }
+
+  /// When the inbox first saw each upload, so its preview keeps one time
+  /// however often the inbox is rebuilt.
+  final Map<String, DateTime> _uploadSeenAt = {};
+
+  /// The uploads on their way at the last update, to rebuild only when they
+  /// change.
+  String _liveUploads = '';
+
+  /// The newest attachment the user is still sending into [room], as the
+  /// inbox preview, or null when there is none.
+  ///
+  /// An upload has no event until its bytes are on the server, and a long
+  /// video can take minutes — or, waiting for the connection, hours. The user
+  /// has answered all the same: picked after whatever the room shows, it is
+  /// the newest thing in it, and the chat is no longer waiting on them. One
+  /// that failed for good is not on its way, and leaves the row as it was.
+  WeftMessage? _uploadPreviewFor(sdk.Room room, ChatNetwork network) {
+    final own = _client.userID;
+    final queue = _queue;
+    if (own == null || queue == null) return null;
+    UploadTask? task;
+    for (final t in queue.tasksFor(room.id)) {
+      if (!t.canRetry) task = t;
+    }
+    if (task == null) return null;
+    return uploadEchoMessage(
+      task,
+      network: network,
+      senderId: own,
+      timestamp: _uploadSeenAt.putIfAbsent(task.id, clock.now),
+    );
   }
 
   void _forgetUpload(String taskId) {
@@ -4268,7 +4312,10 @@ class MatrixChatRepository
     ChatNetwork network, {
     sdk.Event? edit,
   }) {
-    final key = '${message.eventId}|${edit?.eventId}|${message.redacted}';
+    // Whose it is belongs in the key: merging the user's own bridge handle
+    // into their contact turns a message from it into their answer.
+    final own = isOwnSender(message.senderId);
+    final key = '${message.eventId}|${edit?.eventId}|${message.redacted}|$own';
     final cached = _previewCache[room.id];
     if (cached != null && cached.$1 == key) return cached.$2;
     final mapped = mapPreview(
@@ -4276,6 +4323,7 @@ class MatrixChatRepository
       network: network,
       ownUserId: _client.userID,
       edit: edit,
+      isOwnSender: (_) => own,
     );
     _previewCache[room.id] = (key, mapped);
     return mapped;
@@ -4591,7 +4639,7 @@ class MatrixChatRepository
         ),
       ],
       avatarUrl: _avatarFor(room),
-      lastMessage: preview,
+      lastMessage: _uploadPreviewFor(room, network) ?? preview,
       lastReaction: reaction == null
           ? null
           : _reactionPreviewFor(room, reaction, network),

@@ -67,6 +67,7 @@ import '../../data/thread_reader.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
+import '../../services/ai/reply_chips_target.dart';
 import '../../services/ai/translate_message.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../../services/ai/image_reading.dart' show ImageReader, kImageReadWait;
@@ -5102,19 +5103,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
   }
 
   /// Asks for the reply chips for the newest message, once per message, when
-  /// it is someone else's: an answer is only wanted to what they said.
+  /// it is someone else's and the user has not answered it: an answer is only
+  /// wanted to what they said. See [replyChipsTarget].
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
-    // A photo is something to answer too: what is in it is read below.
-    final newest = _view.messages
-        .where(
-          (m) =>
-              !m.isBridgeNotice &&
-              !m.isNetworkNotice &&
-              (messageWords(m) != null || ImageReader.readable(m)),
-        )
-        .firstOrNull;
-    final id = newest == null || newest.isOwn ? null : newest.eventId;
+    final id = replyChipsTarget(
+      _view.messages,
+      // A photo is something to answer too: what is in it is read below.
+      answerable: (m) => messageWords(m) != null || ImageReader.readable(m),
+      answered: chat.lastMessage?.isOwn ?? false,
+    );
     if (id == _aiChipsFor) return;
     _aiChipsFor = id;
     if (_aiChips.isNotEmpty) {

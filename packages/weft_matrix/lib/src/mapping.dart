@@ -993,13 +993,25 @@ RoomActivityKind? roomActivityOf(sdk.Event event) {
 /// The inbox has no timeline to aggregate edits from, only the one event the
 /// room knows was last; without this, a message corrected after it was sent
 /// previewed as nothing at all.
+///
+/// [isOwnSender] widens "the user" past [ownUserId] to the bridge handles
+/// merged into their own contact, as [mapReactionNotice] does: a message they
+/// sent from their phone through a bridge without double puppeting comes from
+/// such a handle, and is their answer, not a message waiting for one.
 WeftMessage? mapPreview(
   sdk.Event event, {
   required ChatNetwork network,
   required String? ownUserId,
   sdk.Event? edit,
+  bool Function(String senderId)? isOwnSender,
 }) {
-  final message = mapEvent(event, network: network, ownUserId: ownUserId);
+  final mapped = mapEvent(event, network: network, ownUserId: ownUserId);
+  final message =
+      mapped != null &&
+          !mapped.isOwn &&
+          (isOwnSender?.call(mapped.senderId) ?? false)
+      ? mapped.copyWith(isOwn: true)
+      : mapped;
   final replacement = edit == null ? null : mapEdit(edit);
   if (message == null ||
       message.redacted ||
