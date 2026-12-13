@@ -20,6 +20,7 @@ Chat waiting({
   MessageKind kind = MessageKind.text,
   bool isBridgeNotice = false,
   DateTime? reactedUpTo,
+  String body = 'are you coming tonight?',
 }) {
   return Chat(
     id: id,
@@ -32,6 +33,7 @@ Chat waiting({
       isOwn: isOwn,
       kind: kind,
       isBridgeNotice: isBridgeNotice,
+      body: body,
     ),
     unreadCount: unread,
     isGroup: isGroup,

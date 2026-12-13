@@ -93,6 +93,10 @@ abstract final class WeftNotificationActions {
   /// it is about. The next message from the other side starts over.
   static const String stopReplyReminder = 'weft.reply_reminder.stop';
 
+  /// "Not for this chat" on a reply reminder: reply reminders switched off
+  /// for that chat, as excluding it in the settings does.
+  static const String neverRemindChat = 'weft.reply_reminder.never';
+
   /// The input field's id on the platforms that name one.
   static const String replyInput = 'weft.reply.input';
 
@@ -317,6 +321,12 @@ List<AndroidNotificationAction> weftAndroidReplyReminderActions() => [
     showsUserInterface: false,
     cancelNotification: true,
   ),
+  AndroidNotificationAction(
+    WeftNotificationActions.neverRemindChat,
+    weftPlatformL10n().notificationActionNeverRemindChat,
+    showsUserInterface: false,
+    cancelNotification: true,
+  ),
 ];
 
 AndroidNotificationChannelGroup weftMessagesChannelGroup() {
@@ -385,6 +395,10 @@ List<DarwinNotificationCategory> weftDarwinCategories() {
         DarwinNotificationAction.plain(
           WeftNotificationActions.stopReplyReminder,
           l10n.notificationActionStopReminding,
+        ),
+        DarwinNotificationAction.plain(
+          WeftNotificationActions.neverRemindChat,
+          l10n.notificationActionNeverRemindChat,
         ),
       ],
     ),

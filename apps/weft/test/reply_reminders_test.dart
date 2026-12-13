@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/data/chat_repository.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/reply_reminder_providers.dart';
 import 'package:weft/app/stores.dart';
@@ -32,6 +33,7 @@ void main() {
     String? contactId,
     Duration age = const Duration(minutes: 5),
     bool encrypted = false,
+    String body = 'are you coming?',
   }) => Chat(
     id: id,
     title: title,
@@ -46,7 +48,7 @@ void main() {
       timestamp: now.subtract(age),
       kind: MessageKind.text,
       isOwn: isOwn,
-      body: 'are you coming?',
+      body: body,
       encrypted: encrypted,
     ),
   );
@@ -66,6 +68,9 @@ void main() {
         title: (chat) => 'You haven’t replied to $chat',
         hiddenTitle: 'A chat is waiting for your reply',
         body: 'Tap to open the chat.',
+        summaryTitle: (count) => '$count chats are waiting for your reply',
+        summaryBody: 'Tap to open Sennit.',
+        listSeparator: ', ',
       ),
     );
 
@@ -254,6 +259,142 @@ void main() {
       expect(poster.queued, hasLength(1));
     });
 
+    test('chats read together are one summary notification', () async {
+      final chats = [
+        for (final name in ['Grace', 'Anna', 'Ben', 'Cleo'])
+          dm(id: '!$name:example.org', title: name, eventId: '\$$name'),
+      ];
+      await withClock(Clock.fixed(now), () => service().onChats(chats));
+
+      final summary = poster.queued.values.single;
+      expect(summary.summary, isTrue);
+      expect(summary.title, '4 chats are waiting for your reply');
+      expect(summary.body, 'Anna, Ben, Cleo, Grace');
+      expect(summary.at, now.add(kDefaultReplyReminderInterval));
+      expect(summary.repeatsDaily, isTrue);
+      // It opens the inbox; no one chat is it.
+      expect(summary.payload.chatId, isEmpty);
+      expect(summary.payload.link, 'weft://');
+
+      // With previews off the chats are not named.
+      policy = NotificationPolicy(showPreviews: false);
+      poster.queued.clear();
+      await withClock(Clock.fixed(now), () => service().onChats(chats));
+      expect(poster.queued.values.single.body, 'Tap to open Sennit.');
+    });
+
+    test('answering one of a summary leaves the others in it', () async {
+      final reminders = service();
+      final chats = [
+        for (final name in ['Grace', 'Anna', 'Ben'])
+          dm(id: '!$name:example.org', title: name, eventId: '\$$name'),
+      ];
+      await withClock(Clock.fixed(now), () => reminders.onChats(chats));
+      await withClock(
+        Clock.fixed(now),
+        () => reminders.onChats([
+          chats[0],
+          chats[1],
+          dm(
+            id: '!Ben:example.org',
+            title: 'Ben',
+            isOwn: true,
+            eventId: r'$b2',
+          ),
+        ]),
+      );
+      expect(poster.queued.values.single.body, 'Anna, Grace');
+    });
+
+    test('bots and notices are never reminded about', () async {
+      Chat from(String title, String sender, String body) => Chat(
+        id: '!$title:example.org',
+        title: title,
+        sources: [
+          ChatSource(
+            roomId: '!$title:example.org',
+            network: ChatNetwork.signal,
+          ),
+        ],
+        lastMessage: WeftMessage(
+          eventId: '\$$title',
+          roomId: '!$title:example.org',
+          network: ChatNetwork.signal,
+          senderId: sender,
+          senderName: title,
+          timestamp: now.subtract(const Duration(minutes: 5)),
+          kind: MessageKind.text,
+          isOwn: false,
+          body: body,
+        ),
+      );
+      await withClock(
+        Clock.fixed(now),
+        () => service().onChats([
+          from('Telegram bridge bot', '@telegrambot:example.org', 'Hilfe?'),
+          from('LinkedIn bridge bot', '@linkedinbot:example.org', 'Login?'),
+          from(
+            'Doctolib',
+            '@signal_doctolib:example.org',
+            'Ihr Termin ist '
+                'morgen um 9:30 Uhr.',
+          ),
+          from('Amazon', '@signal_amazon:example.org', 'Dein Paket ist da.'),
+        ]),
+      );
+      expect(poster.queued, isEmpty);
+    });
+
+    test('"not for this chat" from the shade excludes it for good', () async {
+      await withClock(Clock.fixed(now), () => service().onChats([dm()]));
+      final background = _FakePoster()..queued.addAll(poster.queued);
+      final result = await withClock(
+        Clock.fixed(now),
+        () => neverRemindChatHeadless(
+          NotificationActivation(
+            actionId: WeftNotificationActions.neverRemindChat,
+            payload: poster.queued.values.single.payload,
+          ),
+          store: () async => stores.settings,
+          poster: background,
+        ),
+      );
+      expect(result, NotificationActionResult.remindersStopped);
+      expect(background.queued, isEmpty);
+      final saved = ReplyReminderSettings.fromJson(
+        stores.settings.getJson(WeftSettings.notifyReplyReminders),
+      );
+      expect(saved.isExcluded('!grace:example.org'), isTrue);
+
+      // A new message from them does not bring it back.
+      settings = saved;
+      poster.queued.clear();
+      await withClock(
+        Clock.fixed(now),
+        () => service().onChats([dm(eventId: r'$2')]),
+      );
+      expect(poster.queued, isEmpty);
+    });
+
+    test('"not for this chat" in the app goes through the handler', () async {
+      final excluded = <String>[];
+      final handler = NotificationActionHandler(
+        repository: _NoRepository(),
+        muteChat: (_, {until}) {},
+        dismiss: (_) async {},
+        neverRemindChat: (chatId) async => excluded.add(chatId),
+      );
+      await withClock(Clock.fixed(now), () => service().onChats([dm()]));
+      final result = await handler.handle(
+        NotificationActivation(
+          actionId: WeftNotificationActions.neverRemindChat,
+          payload: poster.queued.values.single.payload,
+        ),
+      );
+      expect(result, NotificationActionResult.remindersStopped);
+      expect(excluded, ['!grace:example.org']);
+    });
+
     test('stopping from the shade without a chat does nothing', () async {
       final result = await stopReplyReminderHeadless(
         NotificationActivation(
@@ -327,6 +468,9 @@ void main() {
         title: (chat) => 'You haven’t replied to $chat',
         hiddenTitle: 'A chat is waiting for your reply',
         body: 'Tap to open the chat.',
+        summaryTitle: (count) => '$count chats are waiting for your reply',
+        summaryBody: 'Tap to open Sennit.',
+        listSeparator: ', ',
       ),
       ai: (
         available: () => available,
@@ -382,6 +526,35 @@ void main() {
         poster.queued.values.single.at,
         now.add(kDefaultReplyReminderInterval),
       );
+    });
+
+    test('the model, not the wording, decides whether it needs an '
+        'answer', () async {
+      final statement = dm(body: 'I put the keys under the mat');
+      final reminders = service();
+      await withClock(Clock.fixed(now), () => reminders.onChats([statement]));
+      await withClock(Clock.fixed(settled), () async {
+        await reminders.onChats([statement]);
+        await pumpEventQueue();
+        await reminders.replan();
+      });
+      expect(asked, [r'$1']);
+      expect(poster.queued, hasLength(1));
+
+      // When asking fails, the wording decides: this one asks nothing.
+      stores = WeftStores.inMemory();
+      poster = _FakePoster();
+      asked = [];
+      answer = (_) async => throw StateError('offline');
+      final again = service();
+      await withClock(Clock.fixed(now), () => again.onChats([statement]));
+      await withClock(Clock.fixed(settled), () async {
+        await again.onChats([statement]);
+        await pumpEventQueue();
+        await again.replan();
+      });
+      expect(asked, [r'$1']);
+      expect(poster.queued, isEmpty);
     });
 
     test('the reason is left out while previews are off', () async {
@@ -595,6 +768,8 @@ void main() {
     });
   });
 }
+
+class _NoRepository extends Fake implements ChatRepository {}
 
 class _FakePoster implements ReplyReminderPoster {
   final Map<int, ReplyReminderNotice> queued = {};

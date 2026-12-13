@@ -140,6 +140,9 @@ final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
         title: l10n.replyReminderTitle,
         hiddenTitle: l10n.replyReminderTitleHidden,
         body: l10n.replyReminderBody,
+        summaryTitle: l10n.replyReminderSummaryTitle,
+        summaryBody: l10n.replyReminderSummaryBody,
+        listSeparator: replyReminderListSeparator(l10n.localeName),
       );
     },
     ai: (
@@ -160,3 +163,12 @@ final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
     },
   );
 });
+
+/// How the chats in a summary reply reminder are listed in [localeName]:
+/// Chinese and Japanese list with an ideographic comma, Arabic with its own.
+String replyReminderListSeparator(String localeName) =>
+    switch (localeName.split(RegExp('[_-]')).first) {
+      'zh' || 'ja' => '、',
+      'ar' => '، ',
+      _ => ', ',
+    };

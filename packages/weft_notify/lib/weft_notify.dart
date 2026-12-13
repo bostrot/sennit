@@ -19,5 +19,6 @@ library;
 export 'src/content.dart';
 export 'src/reactions.dart';
 export 'src/reply_reminders.dart';
+export 'src/reply_signal.dart';
 export 'src/rules.dart';
 export 'src/strings.dart';

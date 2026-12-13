@@ -1148,9 +1148,11 @@ void main() {
       );
       expect(category.actions.map((a) => a.identifier), [
         WeftNotificationActions.stopReplyReminder,
+        WeftNotificationActions.neverRemindChat,
       ]);
       expect(weftAndroidReplyReminderActions().map((a) => a.id), [
         WeftNotificationActions.stopReplyReminder,
+        WeftNotificationActions.neverRemindChat,
       ]);
     });
 
@@ -1293,20 +1295,22 @@ void main() {
       );
       // Stopping reminders is done from the shade, one after another, so it
       // runs in a background engine and never brings Sennit up.
-      expect(
-        categories[kReplyReminderCategoryId]!.actions.single.options,
-        isNot(contains(DarwinNotificationActionOption.foreground)),
-      );
+      for (final action in categories[kReplyReminderCategoryId]!.actions) {
+        expect(
+          action.options,
+          isNot(contains(DarwinNotificationActionOption.foreground)),
+        );
+      }
     });
 
     test('a reply reminder is not a conversation to Android Auto', () {
-      final action = weftAndroidReplyReminderActions().single;
-
-      expect(action.semanticAction, isNot(SemanticAction.reply));
-      expect(action.semanticAction, isNot(SemanticAction.markAsRead));
-      // Headless: stopping a reminder does not open the app.
-      expect(action.showsUserInterface, isFalse);
-      expect(action.cancelNotification, isTrue);
+      for (final action in weftAndroidReplyReminderActions()) {
+        expect(action.semanticAction, isNot(SemanticAction.reply));
+        expect(action.semanticAction, isNot(SemanticAction.markAsRead));
+        // Headless: stopping a reminder does not open the app.
+        expect(action.showsUserInterface, isFalse);
+        expect(action.cancelNotification, isTrue);
+      }
     });
 
     test('a posted message notification actually carries them', () {

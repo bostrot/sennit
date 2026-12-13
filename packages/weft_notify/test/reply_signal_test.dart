@@ -1,0 +1,282 @@
+import 'package:test/test.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_notify/weft_notify.dart';
+
+import 'support/fixtures.dart';
+
+/// Which chats a reply reminder is for at all: a person who asked something,
+/// and nobody else. The cases are the six reminders that fired at once on the
+/// owner's phone, none of which needed an answer.
+void main() {
+  final settings = ReplyReminderSettings(enabled: true);
+
+  Chat chat({
+    String title = 'Grace',
+    String senderId = '@whatsapp_grace:example.org',
+    String? senderName,
+    String body = 'are you coming tonight?',
+    ChatNetwork network = ChatNetwork.whatsapp,
+    MessageKind kind = MessageKind.text,
+    String? transcript,
+    bool isOwn = false,
+    bool muted = false,
+    bool archived = false,
+  }) => Chat(
+    id: '!$title:example.org',
+    title: title,
+    sources: [ChatSource(roomId: '!$title:example.org', network: network)],
+    lastMessage: msg(
+      roomId: '!$title:example.org',
+      network: network,
+      senderId: senderId,
+      senderName: senderName ?? title,
+      body: body,
+      kind: kind,
+      transcript: transcript,
+      isOwn: isOwn,
+      timestamp: now.subtract(const Duration(hours: 1)),
+    ),
+    muted: muted,
+    archived: archived,
+  );
+
+  ReplyReminderSkip? skip(Chat c, {bool Function(Chat)? needsAnswer}) =>
+      replyReminderSkipFor(
+        c,
+        settings: settings,
+        now: now,
+        needsAnswer: needsAnswer,
+      );
+
+  group('never for a sender nobody answers', () {
+    test('a bridge bot, by its id or by its name', () {
+      expect(
+        skip(
+          chat(
+            title: 'Telegram bridge bot',
+            senderId: '@telegrambot:example.org',
+            body: 'Nutzer bittet um Hilfe. Kannst du helfen?',
+          ),
+        ),
+        ReplyReminderSkip.automated,
+      );
+      expect(
+        skip(
+          chat(
+            title: 'LinkedIn bridge bot',
+            senderId: '@linkedinbot:example.org',
+            body: 'Please log in again?',
+          ),
+        ),
+        ReplyReminderSkip.automated,
+      );
+      // A bot's ghost with a person-like id is still named as one.
+      expect(
+        skip(chat(title: 'Weather Bot', senderId: '@telegram_42:example.org')),
+        ReplyReminderSkip.automated,
+      );
+    });
+
+    test('a no-reply or notification sender', () {
+      for (final title in ['noreply', 'No-Reply DHL', 'Bank Notifications']) {
+        expect(skip(chat(title: title)), ReplyReminderSkip.automated);
+      }
+    });
+
+    test('an SMS short code and a named SMS sender', () {
+      expect(
+        skip(chat(title: '82000', senderId: '82000', network: ChatNetwork.sms)),
+        ReplyReminderSkip.automated,
+      );
+      expect(
+        skip(
+          chat(
+            title: 'Amazon',
+            senderId: 'Amazon',
+            network: ChatNetwork.sms,
+            body: 'Wo sollen wir dein Paket abgeben?',
+          ),
+        ),
+        ReplyReminderSkip.automated,
+      );
+      // A person on SMS, saved under their name, is still a person.
+      expect(
+        skip(
+          chat(
+            title: 'Grace',
+            senderId: '+4915112345678',
+            network: ChatNetwork.sms,
+          ),
+        ),
+        isNull,
+      );
+    });
+
+    test('a bot stays skipped even when the model says it needs an answer', () {
+      expect(
+        skip(
+          chat(
+            title: 'Telegram bridge bot',
+            senderId: '@telegrambot:example.org',
+          ),
+          needsAnswer: (_) => true,
+        ),
+        ReplyReminderSkip.automated,
+      );
+    });
+  });
+
+  group('only when the message expects an answer', () {
+    test('an appointment notice from a business asks nothing', () {
+      expect(
+        skip(
+          chat(
+            title: 'Doctolib',
+            body:
+                'Erinnerung: Ihr Termin bei Dr. Weber ist morgen um 9:30 Uhr.',
+          ),
+        ),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+      expect(
+        skip(
+          chat(
+            title: '+4921420650',
+            senderId: '@whatsapp_4921420650:example.org',
+            body: 'Ihre Bestellung 4711 wurde versandt.',
+          ),
+        ),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+    });
+
+    test('a code or a do-not-reply notice asks nothing, even with a "?"', () {
+      expect(
+        skip(chat(title: 'JSM', body: 'Your code is 482913. Not you?')),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+      expect(
+        skip(
+          chat(
+            title: 'Shop',
+            body: 'Fragen? Bitte antworten Sie nicht auf diese Nachricht.',
+          ),
+        ),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+    });
+
+    test('a question or a request from a person does', () {
+      for (final body in [
+        'are you coming tonight?',
+        'Kommst du heute Abend',
+        'Sag Bescheid, wenn du da bist',
+        'please call me when you can',
+        '¿Vienes esta noche?',
+        '你今晚来吗',
+        'هل ستأتي الليلة؟',
+      ]) {
+        expect(skip(chat(body: body)), isNull, reason: body);
+      }
+    });
+
+    test('a statement, a photo or a sticker does not', () {
+      expect(
+        skip(chat(body: 'see you at six')),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+      for (final kind in [MessageKind.image, MessageKind.sticker]) {
+        expect(
+          skip(chat(kind: kind, body: 'IMG_2041.jpg')),
+          ReplyReminderSkip.noAnswerExpected,
+        );
+      }
+    });
+
+    test('a voice note asks unless what was said says otherwise', () {
+      expect(skip(chat(kind: MessageKind.voice, body: '')), isNull);
+      expect(
+        skip(
+          chat(
+            kind: MessageKind.voice,
+            body: '',
+            transcript: 'just wanted to say I got home fine',
+          ),
+        ),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+    });
+
+    test("the model's verdict decides where there is one", () {
+      final statement = chat(body: 'I will be at the station at six');
+      expect(skip(statement, needsAnswer: (_) => true), isNull);
+      expect(
+        skip(chat(), needsAnswer: (_) => false),
+        ReplyReminderSkip.noAnswerExpected,
+      );
+    });
+  });
+
+  group('the rest still holds', () {
+    test('answered, muted and archived chats are skipped', () {
+      expect(skip(chat(isOwn: true)), ReplyReminderSkip.answered);
+      expect(skip(chat(muted: true)), ReplyReminderSkip.muted);
+      expect(skip(chat(archived: true)), ReplyReminderSkip.archived);
+    });
+  });
+
+  group('batchReplyReminders', () {
+    PlannedReplyReminder at(String chat, int minutes, {bool daily = true}) =>
+        PlannedReplyReminder(
+          chatId: chat,
+          title: chat,
+          at: now.add(Duration(minutes: minutes)),
+          repeatsDaily: daily,
+        );
+
+    test('six chats due at once are one notification', () {
+      final batches = batchReplyReminders([
+        for (final c in ['a', 'b', 'c', 'd', 'e', 'f']) at(c, 180),
+      ]);
+      expect(batches, hasLength(1));
+      expect(batches.single.isSummary, isTrue);
+      expect(batches.single.reminders, hasLength(6));
+      expect(batches.single.at, now.add(const Duration(minutes: 180)));
+      expect(batches.single.repeatsDaily, isTrue);
+    });
+
+    test('reminders within the window fire together, at the latest', () {
+      final batches = batchReplyReminders([
+        at('a', 10),
+        at('b', 40),
+        at('c', 200),
+      ]);
+      expect(batches.map((b) => b.reminders.map((r) => r.chatId).toList()), [
+        ['a', 'b'],
+        ['c'],
+      ]);
+      expect(batches.first.at, now.add(const Duration(minutes: 40)));
+      expect(batches.last.isSummary, isFalse);
+    });
+
+    test('no two notifications come closer than the window', () {
+      final batches = batchReplyReminders([
+        at('a', 0),
+        at('b', 61),
+        at('c', 62),
+      ]);
+      for (var i = 1; i < batches.length; i++) {
+        expect(
+          batches[i].at.difference(batches[i - 1].at),
+          greaterThanOrEqualTo(kReplyReminderBatchWindow),
+        );
+      }
+      // And every reminder is still in one of them.
+      expect(batches.expand((b) => b.reminders).map((r) => r.chatId).toSet(), {
+        'a',
+        'b',
+        'c',
+      });
+    });
+  });
+}

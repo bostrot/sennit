@@ -3742,11 +3742,23 @@ class MatrixChatRepository
   /// room passed as a normal chat. The bot suffix alone is not enough — a
   /// person may be called `@robot:...` — so the localpart must also resolve
   /// to a known network the way mautrix bots name themselves.
-  bool _isServiceChat(sdk.Room room) =>
-      _serviceCache[room.id] ??= _computeIsServiceChat(room);
-
-  bool _computeIsServiceChat(sdk.Room room) {
+  ///
+  /// A "no" from a room whose members have not loaded yet — nobody in it but
+  /// the user, as lazy loading leaves a named room — is not kept: cached, it
+  /// kept a bridge bot's room a person's chat for the rest of the run, and
+  /// reply reminders asked the user to answer the bot.
+  bool _isServiceChat(sdk.Room room) {
+    final cached = _serviceCache[room.id];
+    if (cached != null) return cached;
     final participants = room.getParticipants();
+    final answer = _computeIsServiceChat(participants);
+    if (answer || participants.any((p) => p.id != _client.userID)) {
+      _serviceCache[room.id] = answer;
+    }
+    return answer;
+  }
+
+  bool _computeIsServiceChat(List<sdk.User> participants) {
     if (participants.length > 3) return false;
 
     var foundBot = false;

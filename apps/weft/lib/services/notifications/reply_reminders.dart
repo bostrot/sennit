@@ -26,6 +26,7 @@ class ReplyReminderNotice {
     required this.at,
     required this.payload,
     this.repeatsDaily = false,
+    this.summary = false,
   });
 
   final int id;
@@ -37,6 +38,10 @@ class ReplyReminderNotice {
   /// Fires again every day at the same time until it is cancelled; see
   /// [PlannedReplyReminder.repeatsDaily].
   final bool repeatsDaily;
+
+  /// Several chats in one notification ([ReplyReminderBatch.isSummary]). It
+  /// names no one chat, so it carries none of the per-chat actions.
+  final bool summary;
 }
 
 /// Where reply reminders are queued. A fake of it is how the service is
@@ -70,7 +75,7 @@ class LocalReplyReminderPoster implements ReplyReminderPoster {
 
   @override
   Future<void> schedule(ReplyReminderNotice notice) async {
-    final details = _details();
+    final details = _details(summary: notice.summary);
     final payload = notice.payload.encode();
     if (!_osSchedules) {
       _timers.remove(notice.id)?.cancel();
@@ -127,7 +132,7 @@ class LocalReplyReminderPoster implements ReplyReminderPoster {
     await _plugin.cancel(id: id);
   }
 
-  static NotificationDetails _details() {
+  static NotificationDetails _details({required bool summary}) {
     final l10n = weftPlatformL10n();
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -136,14 +141,14 @@ class LocalReplyReminderPoster implements ReplyReminderPoster {
         channelDescription: l10n.notificationChannelReplyRemindersDescription,
         category: AndroidNotificationCategory.reminder,
         groupKey: kReplyRemindersChannelId,
-        actions: weftAndroidReplyReminderActions(),
+        actions: summary ? null : weftAndroidReplyReminderActions(),
       ),
-      iOS: const DarwinNotificationDetails(
-        categoryIdentifier: kReplyReminderCategoryId,
+      iOS: DarwinNotificationDetails(
+        categoryIdentifier: summary ? null : kReplyReminderCategoryId,
         threadIdentifier: kReplyRemindersChannelId,
       ),
-      macOS: const DarwinNotificationDetails(
-        categoryIdentifier: kReplyReminderCategoryId,
+      macOS: DarwinNotificationDetails(
+        categoryIdentifier: summary ? null : kReplyReminderCategoryId,
         threadIdentifier: kReplyRemindersChannelId,
       ),
     );
@@ -155,6 +160,9 @@ typedef ReplyReminderWords = ({
   String Function(String chat) title,
   String hiddenTitle,
   String body,
+  String Function(int count) summaryTitle,
+  String summaryBody,
+  String listSeparator,
 });
 
 /// How long a message has to wait unanswered after it is read before the
@@ -303,15 +311,25 @@ class ReplyReminderService {
     await replan();
   }
 
+  /// "Not for this chat": [chatId] is already excluded in the settings the
+  /// caller wrote, and its reminder comes down now — a summary it is part of
+  /// too, which the next plan puts back up without it.
+  ///
+  /// Like [dismiss], it works with no inbox, for a background engine.
+  Future<void> stopChat(String chatId) async {
+    if (_chats == null) return _cancelChat(chatId);
+    await replan();
+  }
+
   Future<void> _cancelChat(String chatId) async {
     final previous = _loadQueued();
     final kept = [
       for (final queued in previous)
-        if (queued.chatId != chatId) queued,
+        if (!queued.covers(chatId)) queued,
     ];
     if (kept.length == previous.length) return;
     for (final queued in previous) {
-      if (queued.chatId == chatId) await _poster.cancel(queued.id);
+      if (queued.covers(chatId)) await _poster.cancel(queued.id);
     }
     _queued = List.unmodifiable(kept);
     _store?.setJson(WeftSettings.notifyReplyRemindersQueued, {
@@ -353,6 +371,7 @@ class ReplyReminderService {
         for (final chat in chats)
           if (_isServiceChat(chat)) chat.id,
       },
+      needsAnswer: _needsAnswer(settings),
     );
     if (plan.ledger != previousLedger) _saveLedger(plan.ledger);
     final (:reminders, :reasons) = _askAi(plan, chats, settings, now);
@@ -360,44 +379,80 @@ class ReplyReminderService {
     final words = _words();
     final wanted = <String, _Queued>{};
     final notices = <String, ReplyReminderNotice>{};
-    for (final reminder in reminders) {
-      final title = policy.showPreviews
-          ? words.title(reminder.title)
-          : words.hiddenTitle;
-      // What the model said they want, which is about what was said: only
-      // where the chat may be named at all.
-      final body =
-          (policy.showPreviews ? reasons[reminder.chatId] : null) ?? words.body;
-      final queued = _Queued(
+    // Due together, they are one notification, and no two come closer than
+    // [kReplyReminderBatchWindow]: six chats read in one sitting used to buzz
+    // six times in the same minute an interval later.
+    for (final batch in batchReplyReminders(reminders)) {
+      final String title;
+      final String body;
+      final String chatId;
+      final String key;
+      final int id;
+      final members = [for (final r in batch.reminders) r.chatId];
+      if (batch.isSummary) {
+        title = words.summaryTitle(members.length);
+        body = policy.showPreviews
+            ? [
+                for (final r in batch.reminders) r.title,
+              ].join(words.listSeparator)
+            : words.summaryBody;
+        chatId = '';
+        key =
+            'summary:${members.join(',')}@'
+            '${batch.at.toUtc().millisecondsSinceEpoch}|$title|$body';
+        // One id per set of chats: the same set planned again moves it.
+        id = stableNotificationId(
+          'reply-reminder-summary:${[...members]..sort()}',
+        );
+      } else {
+        final reminder = batch.reminders.single;
+        title = policy.showPreviews
+            ? words.title(reminder.title)
+            : words.hiddenTitle;
+        // What the model said they want, which is about what was said: only
+        // where the chat may be named at all.
+        body =
+            (policy.showPreviews ? reasons[reminder.chatId] : null) ??
+            words.body;
+        chatId = reminder.chatId;
         // The text is part of the key, so a renamed chat or a flipped preview
         // setting requeues under the same id rather than going stale.
-        key: '${reminder.key}|$title|$body',
+        key =
+            '${reminder.chatId}@${batch.at.toUtc().millisecondsSinceEpoch}'
+            '${batch.repeatsDaily ? '+daily' : ''}|$title|$body';
         // One id per chat for the repeating one: moving it later is then a
         // reschedule that replaces it, and never a cancel that would also
         // take one it already posted out of the shade.
-        id: stableNotificationId(
-          reminder.repeatsDaily
+        id = stableNotificationId(
+          batch.repeatsDaily
               ? 'reply-reminder-daily:${reminder.chatId}'
               : 'reply-reminder:${reminder.key}',
-        ),
-        chatId: reminder.chatId,
-        at: reminder.at,
-        repeatsDaily: reminder.repeatsDaily,
+        );
+      }
+      final queued = _Queued(
+        key: key,
+        id: id,
+        chatId: chatId,
+        members: members,
+        at: batch.at,
+        repeatsDaily: batch.repeatsDaily,
       );
       wanted[queued.key] = queued;
       notices[queued.key] = ReplyReminderNotice(
         id: queued.id,
         title: title,
         body: body,
-        at: reminder.at,
+        at: batch.at,
         payload: NotificationPayload(
-          link: chatDeepLink(reminder.chatId),
-          chatId: reminder.chatId,
+          // A summary opens the inbox: it is about more than one chat.
+          link: chatId.isEmpty ? 'weft://' : chatDeepLink(chatId),
+          chatId: chatId,
           roomId: '',
-          eventId: plan.ledger[reminder.chatId]?.eventId ?? '',
+          eventId: chatId.isEmpty ? '' : plan.ledger[chatId]?.eventId ?? '',
           network: ChatNetwork.unknown,
         ),
-        repeatsDaily: reminder.repeatsDaily,
+        repeatsDaily: batch.repeatsDaily,
+        summary: batch.isSummary,
       );
     }
 
@@ -443,6 +498,28 @@ class ReplyReminderService {
         'queued': [for (final q in kept) q.toJson()],
       });
     }
+  }
+
+  /// Whether a chat's waiting message expects an answer, for the planner.
+  ///
+  /// The model's verdict where there is one. While it is being asked — the
+  /// question goes out [kReplyReminderAiSettle] before a reminder is due — the
+  /// chat is planned as one that does, and [_askAi] takes the reminder back if
+  /// the answer is no. Without a model, with the setting off, for a chat
+  /// hidden from it or when asking failed, [expectsAnswer] reads the message.
+  bool Function(Chat chat) _needsAnswer(ReplyReminderSettings settings) {
+    final ai = _ai;
+    if (ai == null || !settings.askAi || !ai.available()) {
+      return (chat) => expectsAnswer(chat.lastMessage!);
+    }
+    final verdicts = _loadVerdicts();
+    return (chat) {
+      final last = chat.lastMessage!;
+      if (ai.hidden(chat) || _failed.contains(last.eventId)) {
+        return expectsAnswer(last);
+      }
+      return verdicts[last.eventId]?.needsReply ?? true;
+    };
   }
 
   /// [plan]'s reminders as the model would have them: those it said need no
@@ -499,7 +576,10 @@ class ReplyReminderService {
       unawaited(_ask(ai, chat, entry.eventId));
     }
 
-    // Answers about messages no longer waiting are of no further use.
+    // Answers about messages no longer waiting are of no further use. One
+    // still waiting is kept whether or not it is reminded about: a "no" is
+    // what keeps it out of the plan, and forgetting it would ask again.
+    waiting.addAll([for (final e in plan.ledger.entries.values) e.eventId]);
     if (verdicts.keys.any((id) => !waiting.contains(id))) {
       _saveVerdicts({
         for (final MapEntry(:key, :value) in verdicts.entries)
@@ -576,19 +656,28 @@ class _Queued {
     required this.id,
     required this.chatId,
     required this.at,
+    this.members = const [],
     this.repeatsDaily = false,
   });
 
   final String key;
   final int id;
+
+  /// The chat it is about, or empty for a summary of several.
   final String chatId;
+
+  /// Every chat it reminds about: [chatId], or a summary's chats.
+  final List<String> members;
   final DateTime at;
   final bool repeatsDaily;
+
+  bool covers(String chat) => chatId == chat || members.contains(chat);
 
   Map<String, Object?> toJson() => {
     'key': key,
     'id': id,
     'chatId': chatId,
+    if (members.length > 1) 'members': members,
     'at': at.toUtc().millisecondsSinceEpoch,
     if (repeatsDaily) 'repeatsDaily': true,
   };
@@ -602,10 +691,14 @@ class _Queued {
     if (key is! String || id is! int || chatId is! String || at is! int) {
       return null;
     }
+    final members = raw['members'];
     return _Queued(
       key: key,
       id: id,
       chatId: chatId,
+      members: members is List
+          ? members.whereType<String>().toList()
+          : const [],
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       repeatsDaily: raw['repeatsDaily'] == true,
     );
@@ -639,9 +732,61 @@ Future<NotificationActionResult> stopReplyReminderHeadless(
       policy: () => NotificationPolicy.fromJson(
         settings.getJson(WeftSettings.notifyPolicy),
       ),
-      words: () => (title: (chat) => chat, hiddenTitle: '', body: ''),
+      words: () => (
+        title: (chat) => chat,
+        hiddenTitle: '',
+        body: '',
+        summaryTitle: (_) => '',
+        summaryBody: '',
+        listSeparator: '',
+      ),
     );
     await service.dismiss(chatId, eventId: activation.payload.eventId);
+  } on Object catch (error) {
+    debugPrint('weft: reply reminders for $chatId could not stop: $error');
+    return NotificationActionResult.failed;
+  }
+  return NotificationActionResult.remindersStopped;
+}
+
+/// "Not for this chat" pressed with no UI to hand it to: the chat is excluded
+/// from reply reminders in the settings store, and its reminder taken back.
+/// Like [stopReplyReminderHeadless], it opens nothing but the store.
+Future<NotificationActionResult> neverRemindChatHeadless(
+  NotificationActivation activation, {
+  required Future<SettingsStore> Function() store,
+  ReplyReminderPoster? poster,
+}) async {
+  final chatId = notificationChatId(activation.payload);
+  if (chatId.isEmpty) return NotificationActionResult.ignored;
+  try {
+    final settings = await store();
+    final current = ReplyReminderSettings.fromJson(
+      settings.getJson(WeftSettings.notifyReplyReminders),
+    );
+    settings.setJson(
+      WeftSettings.notifyReplyReminders,
+      current.withChatExcluded(chatId, excluded: true).toJson(),
+    );
+    final service = ReplyReminderService(
+      poster: poster ?? LocalReplyReminderPoster(),
+      store: settings,
+      settings: () => ReplyReminderSettings.fromJson(
+        settings.getJson(WeftSettings.notifyReplyReminders),
+      ),
+      policy: () => NotificationPolicy.fromJson(
+        settings.getJson(WeftSettings.notifyPolicy),
+      ),
+      words: () => (
+        title: (chat) => chat,
+        hiddenTitle: '',
+        body: '',
+        summaryTitle: (_) => '',
+        summaryBody: '',
+        listSeparator: '',
+      ),
+    );
+    await service.stopChat(chatId);
   } on Object catch (error) {
     debugPrint('weft: reply reminders for $chatId could not stop: $error');
     return NotificationActionResult.failed;

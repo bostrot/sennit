@@ -253,6 +253,14 @@ Future<void> _performAction(NotificationActivation activation) async {
     debugPrint('weft: background notification action: ${result.name}');
     return;
   }
+  if (activation.actionId == WeftNotificationActions.neverRemindChat) {
+    final result = await neverRemindChatHeadless(
+      activation,
+      store: () async => (await _openStores()).settings,
+    );
+    debugPrint('weft: background notification action: ${result.name}');
+    return;
+  }
 
   await _service();
   final actions = _bootedActions;

@@ -35,6 +35,9 @@ typedef OwnReplyShower =
 typedef ReplyReminderStopper =
     Future<void> Function(String chatId, {String? eventId});
 
+/// Switches reply reminders off for one chat, for good.
+typedef ReplyReminderChatExcluder = Future<void> Function(String chatId);
+
 /// Sets a reminder about one chat at [at].
 ///
 /// `ReminderList.add` in the app, a direct write with no UI; [roomId] is the
@@ -113,9 +116,11 @@ class NotificationActionHandler {
     required NotificationDismisser dismiss,
     OwnReplyShower? showReply,
     ReplyReminderStopper? stopReplyReminder,
+    ReplyReminderChatExcluder? neverRemindChat,
     ChatReminderSetter? remindLater,
     Duration muteDuration = kMuteForAnHour,
   }) : _repository = repository,
+       _neverRemindChat = neverRemindChat,
        _muteChat = muteChat,
        _dismiss = dismiss,
        _showReply = showReply,
@@ -133,6 +138,7 @@ class NotificationActionHandler {
   /// said would be news to nobody.
   final OwnReplyShower? _showReply;
   final ReplyReminderStopper? _stopReplyReminder;
+  final ReplyReminderChatExcluder? _neverRemindChat;
   final ChatReminderSetter? _remindLater;
   final Duration _muteDuration;
 
@@ -175,6 +181,8 @@ class NotificationActionHandler {
         return _mute(chatId);
       case WeftNotificationActions.stopReplyReminder:
         return _stopReminders(chatId, activation.payload.eventId);
+      case WeftNotificationActions.neverRemindChat:
+        return _neverRemind(chatId);
       case WeftNotificationActions.remindInAnHour:
         return _later(chatId, activation, LaterChoice.remindInAnHour);
       case WeftNotificationActions.remindTonight:
@@ -305,6 +313,19 @@ class NotificationActionHandler {
     if (stop == null) return NotificationActionResult.ignored;
     try {
       await stop(chatId, eventId: eventId);
+    } on Object catch (error) {
+      debugPrint('weft: reply reminders for $chatId could not stop: $error');
+      return NotificationActionResult.failed;
+    }
+    return NotificationActionResult.remindersStopped;
+  }
+
+  /// "Not for this chat" on a reply reminder: excluded, as in the settings.
+  Future<NotificationActionResult> _neverRemind(String chatId) async {
+    final exclude = _neverRemindChat;
+    if (exclude == null) return NotificationActionResult.ignored;
+    try {
+      await exclude(chatId);
     } on Object catch (error) {
       debugPrint('weft: reply reminders for $chatId could not stop: $error');
       return NotificationActionResult.failed;

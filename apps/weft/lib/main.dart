@@ -593,6 +593,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       // Android redraws the conversation with the answer; see the handler.
       showReply: NotificationPlatform.isAndroid ? service.showOwnReply : null,
       stopReplyReminder: ref.read(replyReminderServiceProvider).dismiss,
+      neverRemindChat: (chatId) async => ref
+          .read(replyReminderSettingsProvider.notifier)
+          .setChatExcluded(chatId, excluded: true),
       remindLater: (chatId, {required roomId, required at}) {
         final chats = ref.read(chatsProvider).value ?? const <Chat>[];
         final chat =

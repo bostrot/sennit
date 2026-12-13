@@ -11096,6 +11096,26 @@
   "@replyReminderBody": {
     "description": "Body of a reply reminder notification."
   },
+  "replyReminderSummaryTitle": "{count, plural, =1{1 chat is waiting for your reply} other{{count} chats are waiting for your reply}}",
+  "@replyReminderSummaryTitle": {
+    "description": "Title of one notification that sums up several reply reminders falling due together: how many chats are waiting for the user's answer.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many chats are waiting.",
+        "example": "3"
+      }
+    }
+  },
+  "replyReminderSummaryBody": "Tap to open Sennit.",
+  "@replyReminderSummaryBody": {
+    "description": "Body of the summary reply reminder when message previews are off, so the chats are not named."
+  },
+  "notificationActionNeverRemindChat": "Not for this chat",
+  "@notificationActionNeverRemindChat": {
+    "description": "Label of the action on a reply reminder notification that switches reply reminders off for that chat for good. Drawn by the operating system. Very tight. Keep under ~18 chars.",
+    "maxLength": 36
+  },
   "replyRemindersTitle": "Reply reminders",
   "@replyRemindersTitle": {
     "description": "Title of the reply reminders settings screen, of the row leading to it in notification settings, and of the per-chat switch in a chat's profile."

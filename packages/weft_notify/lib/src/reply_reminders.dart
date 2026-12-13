@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'reply_signal.dart';
 import 'rules.dart';
 
 /// The intervals the settings screen offers, shortest first.
@@ -246,6 +247,14 @@ enum ReplyReminderSkip {
   /// A bridge's management room, or a status feed. Nobody is waiting there.
   serviceRoom,
 
+  /// A bot, a bridge, a no-reply sender, an SMS short code or a named SMS
+  /// sender; see [looksAutomated]. Nobody is waiting there either.
+  automated,
+
+  /// The last message asks nothing and expects no answer — by the model's
+  /// reading when one is set up, by [expectsAnswer] otherwise.
+  noAnswerExpected,
+
   /// A group, while [ReplyReminderSettings.includeGroups] is off, or one
   /// larger than [kReplyReminderMaxGroupPeers] — or of unknown size — while it
   /// is on.
@@ -324,6 +333,10 @@ ReplyReminderSkip? _awaitingSkip(Chat chat, {required bool reactionsCount}) {
 /// Facts about the conversation come first and the switches the user set
 /// last, so a chat that is both archived and excluded reads as archived — the
 /// reason that would still hold after the switch was flipped.
+///
+/// [needsAnswer] says whether the waiting message expects an answer; by
+/// default [expectsAnswer] on it. The app passes the model's verdict where
+/// it has one.
 ReplyReminderSkip? replyReminderSkipFor(
   Chat chat, {
   required ReplyReminderSettings settings,
@@ -331,6 +344,7 @@ ReplyReminderSkip? replyReminderSkipFor(
   NotificationPolicy? policy,
   Set<String> serviceChatIds = const {},
   ReplyReminderEntry? entry,
+  bool Function(Chat chat)? needsAnswer,
 }) {
   // The notification master switch says nothing is ever posted, and a
   // reminder is something posted.
@@ -354,6 +368,10 @@ ReplyReminderSkip? replyReminderSkipFor(
   if (chat.isPendingRequest) return ReplyReminderSkip.pendingRequest;
   if (chat.archived) return ReplyReminderSkip.archived;
   if (serviceChatIds.contains(chat.id)) return ReplyReminderSkip.serviceRoom;
+  if (looksAutomated(chat)) return ReplyReminderSkip.automated;
+  if (!(needsAnswer?.call(chat) ?? expectsAnswer(last))) {
+    return ReplyReminderSkip.noAnswerExpected;
+  }
   if (chat.isGroup) {
     final peers = chat.participantCount;
     if (!settings.includeGroups ||
@@ -633,6 +651,7 @@ ReplyReminderPlan planReplyReminders({
   Set<String> serviceChatIds = const {},
   int perChat = kReplyRemindersPerChat,
   int total = kReplyRemindersTotal,
+  bool Function(Chat chat)? needsAnswer,
 }) {
   if (!settings.enabled) {
     return ReplyReminderPlan(
@@ -670,6 +689,7 @@ ReplyReminderPlan planReplyReminders({
       policy: policy,
       serviceChatIds: serviceChatIds,
       entry: entry,
+      needsAnswer: needsAnswer,
     );
     if (skip != null) continue;
     // Switched off for one of the person's chats is switched off for them.
@@ -757,4 +777,91 @@ Chat _foldPerson(List<Chat> person) {
     unreadCount: person.fold<int>(0, (sum, c) => sum + c.unreadCount),
     reactedUpTo: reactedUpTo,
   );
+}
+
+/// How close together reply reminders may fire. Reminders due within one
+/// window of each other become one notification, and no two notifications
+/// come closer than this.
+///
+/// Without it, switching reminders on — or one long read of the inbox —
+/// started every chat's clock at the same instant, and an interval later the
+/// phone buzzed once per chat, six banners in the same minute.
+const Duration kReplyReminderBatchWindow = Duration(hours: 1);
+
+/// One notification's worth of reply reminders: a single chat, or several
+/// summed up in one.
+@immutable
+class ReplyReminderBatch {
+  ReplyReminderBatch({
+    required this.at,
+    required List<PlannedReplyReminder> reminders,
+  }) : reminders = List.unmodifiable(reminders);
+
+  final DateTime at;
+
+  /// The chats in it, one reminder each, in the order they fell due.
+  final List<PlannedReplyReminder> reminders;
+
+  bool get isSummary => reminders.length > 1;
+
+  /// Repeats daily when any reminder in it does: the one left for a chat
+  /// keeps reminding while Sennit stays closed.
+  bool get repeatsDaily => reminders.any((r) => r.repeatsDaily);
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReplyReminderBatch &&
+      other.at == at &&
+      const ListEquality<PlannedReplyReminder>().equals(
+        other.reminders,
+        reminders,
+      );
+
+  @override
+  int get hashCode => Object.hash(at, Object.hashAll(reminders));
+
+  @override
+  String toString() => 'ReplyReminderBatch(${reminders.length} at $at)';
+}
+
+/// [reminders] gathered into notifications at most [window] apart.
+///
+/// Soonest first. A notification fires at the latest due time of what it
+/// holds, never earlier than [window] after the one before it, and holds
+/// every reminder due up to [window] past its first: so a reminder comes at
+/// most one window late, and a whole inbox falling due at once is one
+/// notification. A chat with more than one reminder in the same window is in
+/// it once, at its latest.
+List<ReplyReminderBatch> batchReplyReminders(
+  List<PlannedReplyReminder> reminders, {
+  Duration window = kReplyReminderBatchWindow,
+}) {
+  final sorted = [...reminders]
+    ..sort((a, b) {
+      final byTime = a.at.compareTo(b.at);
+      return byTime != 0 ? byTime : a.chatId.compareTo(b.chatId);
+    });
+  final out = <ReplyReminderBatch>[];
+  DateTime? previous;
+  var i = 0;
+  while (i < sorted.length) {
+    var opens = sorted[i].at;
+    final earliest = previous?.add(window);
+    if (earliest != null && opens.isBefore(earliest)) opens = earliest;
+    final closes = opens.add(window);
+    final byChat = <String, PlannedReplyReminder>{};
+    while (i < sorted.length && !sorted[i].at.isAfter(closes)) {
+      final reminder = sorted[i++];
+      byChat.remove(reminder.chatId);
+      byChat[reminder.chatId] = reminder;
+    }
+    final members = byChat.values.toList();
+    var at = opens;
+    for (final r in members) {
+      if (r.at.isAfter(at)) at = r.at;
+    }
+    out.add(ReplyReminderBatch(at: at, reminders: members));
+    previous = at;
+  }
+  return out;
 }
