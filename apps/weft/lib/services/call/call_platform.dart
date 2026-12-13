@@ -35,6 +35,10 @@ abstract interface class CallPlatformActions {
   /// The system moved the audio somewhere — CallKit's route picker, or a
   /// headset button.
   Future<void> setAudioRoute(CallAudioRoute route);
+
+  /// The user opened the app from the ongoing-call notification and expects
+  /// the call, not whatever screen they had left open.
+  void showCallScreen();
 }
 
 /// [CallPlatformActions] over the real service.
@@ -67,6 +71,9 @@ class CallServicePlatformActions implements CallPlatformActions {
   @override
   Future<void> setAudioRoute(CallAudioRoute route) =>
       _service.setAudioRoute(route);
+
+  @override
+  void showCallScreen() => _service.requestCallScreen();
 }
 
 /// The method names that cross `com.bostrot.weft/call`.
@@ -92,6 +99,7 @@ abstract final class CallPlatformMethods {
   static const String onSetMuted = 'onSetMuted';
   static const String onSetHeld = 'onSetHeld';
   static const String onAudioRouteChanged = 'onAudioRouteChanged';
+  static const String onOpenCall = 'onOpenCall';
   static const String onVoipToken = 'onVoipToken';
   static const String onVoipPush = 'onVoipPush';
 }
@@ -430,6 +438,8 @@ class CallPlatformBridge {
         await _actions.decline();
       case CallPlatformMethods.onHangUp:
         await _actions.hangUp();
+      case CallPlatformMethods.onOpenCall:
+        _actions.showCallScreen();
       case CallPlatformMethods.onSetMuted:
         await _actions.setMuted(muted: arguments['muted'] as bool? ?? false);
       case CallPlatformMethods.onSetHeld:

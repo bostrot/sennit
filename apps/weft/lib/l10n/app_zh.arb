@@ -1290,6 +1290,7 @@
   "callAudioWiredHeadset": "耳机",
   "callAudioBluetooth": "蓝牙",
   "callOverlayOpen": "打开与 {peer} 的通话，{status}",
+  "callOverlayReturn": "返回通话",
   "callOverlayLine": "{peer} · {status}",
   "callHangUp": "挂断",
   "callMinimise": "最小化通话",

@@ -46,6 +46,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CallLockScreen.onIntent(this, intent)
+        CallBridge.openIfRequested(intent)
     }
 
     /// A call's lock-screen pass lasts as long as the call: once nothing is
@@ -245,6 +246,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         CallLockScreen.onIntent(this, intent)
+        CallBridge.openIfRequested(intent)
         handleIntent(intent, replay = false)
     }
 

@@ -72,10 +72,16 @@ class CallForegroundService : Service() {
     private fun ongoing(name: String, video: Boolean): Notification {
         val launch = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // Tapping the notification is asking for the call. The bar at the
+            // top of the app would get there too, but only in a second tap.
+            putExtra(CallBridge.EXTRA_OPEN_CALL, true)
         } ?: Intent()
         val pending = PendingIntent.getActivity(
             this,
-            0,
+            // Its own request code: `PendingIntent`s are matched without their
+            // extras, so sharing 0 with other launch intents would hand them
+            // this one's "open the call" with `FLAG_UPDATE_CURRENT`.
+            NOTIFICATION_ID,
             launch,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

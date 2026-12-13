@@ -7545,6 +7545,11 @@
       }
     }
   },
+  "callOverlayReturn": "Return to call",
+  "@callOverlayReturn": {
+    "description": "Visible hint on the minimised call bar at the top of the app, which reopens the call screen when tapped. Keep it short: it shares one line with the name and the call time.",
+    "maxLength": 22
+  },
   "callOverlayLine": "{peer} · {status}",
   "@callOverlayLine": {
     "description": "The visible line on the minimised call bar: who, and what the call is doing.",

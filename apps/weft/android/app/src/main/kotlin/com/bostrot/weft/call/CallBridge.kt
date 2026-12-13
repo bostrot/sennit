@@ -3,6 +3,7 @@ package com.bostrot.weft.call
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -52,6 +53,10 @@ object CallBridge {
     const val EXTRA_CALL_ID = "com.bostrot.weft.call.CALL_ID"
     const val EXTRA_DISPLAY_NAME = "com.bostrot.weft.call.DISPLAY_NAME"
     const val EXTRA_VIDEO = "com.bostrot.weft.call.VIDEO"
+
+    /// On the ongoing-call notification's launch intent: open the call screen,
+    /// not whatever screen the user left Sennit on.
+    const val EXTRA_OPEN_CALL = "com.bostrot.weft.call.OPEN_CALL"
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -352,6 +357,15 @@ object CallBridge {
     fun onDecline() = send("onDecline")
 
     fun onHangUp() = send("onHangUp")
+
+    /// The activity was opened by the ongoing-call notification. Consumes the
+    /// extra, so a configuration change that replays the intent does not pull
+    /// the user back to the call a second time.
+    fun openIfRequested(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_CALL, false) != true) return
+        intent.removeExtra(EXTRA_OPEN_CALL)
+        if (callId != null) send("onOpenCall")
+    }
 
     fun onSetMuted(muted: Boolean) = send("onSetMuted", mapOf("muted" to muted))
 

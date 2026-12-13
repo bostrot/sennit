@@ -62,6 +62,27 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
   /// push a second copy.
   String? _opened;
 
+  /// The service whose "show the call" requests [_screenRequests] follows.
+  CallService? _requestsFrom;
+  StreamSubscription<void>? _screenRequests;
+
+  /// Follows the current service's requests to bring the call screen up —
+  /// the ongoing-call notification, tapped.
+  void _followScreenRequests(CallService? service) {
+    if (identical(service, _requestsFrom)) return;
+    _requestsFrom = service;
+    unawaited(_screenRequests?.cancel());
+    _screenRequests = service?.callScreenRequests.listen((_) {
+      if (mounted) _openCallScreen();
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_screenRequests?.cancel());
+    super.dispose();
+  }
+
   void _onCallChanged(CallServiceState? previous, CallServiceState next) {
     final before = previous?.session;
     final call = next.session;
@@ -120,6 +141,7 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
   @override
   Widget build(BuildContext context) {
     ref.listen(currentCallProvider, _onCallChanged);
+    _followScreenRequests(ref.watch(callServiceProvider));
 
     final state = ref.watch(currentCallProvider);
     final controls = ref.watch(callControlsProvider);
@@ -278,6 +300,30 @@ class _MinimisedCallBarState extends State<MinimisedCallBar> {
                     ),
                   ),
                   const SizedBox(width: WeftSpace.md),
+                  // Said in words as well: a coloured strip with a name on it
+                  // did not read as the way back into the call. Left out of
+                  // the semantics, which the bar's own label already covers.
+                  ExcludeSemantics(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          context.l10n.callOverlayReturn,
+                          style: context.text.labelMedium?.copyWith(
+                            color: foreground,
+                          ),
+                        ),
+                        Icon(
+                          Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_left_rounded
+                              : Icons.chevron_right_rounded,
+                          size: 18,
+                          color: foreground,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: WeftSpace.sm),
                   // Labelled rather than tooltipped: this bar is drawn above the
                   // navigator, where there is no [Overlay] for a tooltip to
                   // appear in.

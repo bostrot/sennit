@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/call_providers.dart';
 import 'package:weft/features/call/call_labels.dart';
 import 'package:weft/features/call/call_overlay.dart';
+import 'package:weft/features/call/call_screen.dart';
 import 'package:weft/features/call/call_video_view.dart';
 import 'package:weft/services/call/call_audio.dart';
 import 'package:weft/services/call/call_service.dart';
@@ -535,6 +536,39 @@ void main() {
       container.read(callScreenVisibleProvider.notifier).set(true);
       await tester.pump();
 
+      expect(find.byType(MinimisedCallBar), findsNothing);
+    });
+
+    testWidgets('leaving the call screen brings the bar back, and it reopens '
+        'the call', (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await pumpCallOverlay(
+        tester,
+        navigatorKey: navigator,
+        call: serviceState(callSession(state: CallState.outgoingRinging)),
+      );
+      await tester.pumpAndSettle();
+
+      // A placed call opens its own screen, and the bar stays out of the way.
+      expect(find.byType(CallScreen), findsOneWidget);
+      expect(find.byType(MinimisedCallBar), findsNothing);
+
+      // The user goes back to the chat; the call carries on ringing out.
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CallScreen), findsNothing);
+      expect(
+        find.byType(MinimisedCallBar),
+        findsOneWidget,
+        reason: 'the bar is the only way back into the call',
+      );
+      expect(find.text('Return to call'), findsOneWidget);
+
+      await tester.tap(find.byType(MinimisedCallBar));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CallScreen), findsOneWidget);
       expect(find.byType(MinimisedCallBar), findsNothing);
     });
 

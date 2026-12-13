@@ -1289,6 +1289,7 @@
   "callAudioWiredHeadset": "سماعات الرأس",
   "callAudioBluetooth": "بلوتوث",
   "callOverlayOpen": "فتح المكالمة مع {peer}، {status}",
+  "callOverlayReturn": "العودة إلى المكالمة",
   "callOverlayLine": "{peer} · {status}",
   "callHangUp": "إنهاء",
   "callMinimise": "تصغير المكالمة",

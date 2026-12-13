@@ -207,6 +207,19 @@ void main() {
       ]);
     });
 
+    test('the ongoing-call notification asks for the call screen', () async {
+      final harness = PlatformHarness();
+      addTearDown(harness.dispose);
+      await harness.sync(session(state: CallState.connected));
+
+      await harness.fromPlatform('onOpenCall', {'callId': 'call-1'});
+      // A tap on a notification left over from the call before is not a
+      // reason to open this one.
+      await harness.fromPlatform('onOpenCall', {'callId': 'call-0'});
+
+      expect(harness.actions.log, ['showCallScreen']);
+    });
+
     test('an action for another call is dropped', () async {
       final harness = PlatformHarness();
       addTearDown(harness.dispose);
@@ -421,4 +434,7 @@ class RecordingActions implements CallPlatformActions {
   @override
   Future<void> setAudioRoute(CallAudioRoute route) async =>
       log.add('setAudioRoute(${route.name})');
+
+  @override
+  void showCallScreen() => log.add('showCallScreen');
 }

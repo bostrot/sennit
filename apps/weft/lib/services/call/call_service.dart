@@ -189,6 +189,19 @@ class CallService {
   final StreamController<CallServiceState> _states =
       StreamController<CallServiceState>.broadcast();
 
+  final StreamController<void> _screenRequests =
+      StreamController<void>.broadcast();
+
+  /// Asks whoever draws the call to bring its screen up — the user opened the
+  /// app from the ongoing-call notification. A request, not a state: the
+  /// service does not know or care which screen is on top.
+  Stream<void> get callScreenRequests => _screenRequests.stream;
+
+  void requestCallScreen() {
+    if (_disposed || !_machine.state.isLive) return;
+    _screenRequests.add(null);
+  }
+
   StreamSubscription<CallSignal>? _signals;
   StreamSubscription<void>? _ticks;
   StreamSubscription<Set<CallAudioRoute>>? _routes;
@@ -320,6 +333,7 @@ class CallService {
     await _audio?.stop();
     await _audio?.dispose();
     await _states.close();
+    await _screenRequests.close();
   }
 
   // -------------------------------------------------------------------------

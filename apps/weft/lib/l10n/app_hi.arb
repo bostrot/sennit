@@ -1289,6 +1289,7 @@
   "callAudioWiredHeadset": "हेडफ़ोन",
   "callAudioBluetooth": "ब्लूटूथ",
   "callOverlayOpen": "{peer} के साथ कॉल खोलें, {status}",
+  "callOverlayReturn": "कॉल पर लौटें",
   "callOverlayLine": "{peer} · {status}",
   "callHangUp": "कॉल काटें",
   "callMinimise": "कॉल छोटी करें",

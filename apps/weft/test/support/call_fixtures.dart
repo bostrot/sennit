@@ -635,6 +635,7 @@ Future<void> pumpCallOverlay(
   CallServiceState? call,
   CallService? service,
   Size size = const Size(420, 900),
+  GlobalKey<NavigatorState>? navigatorKey,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
   addTearDown(tester.view.reset);
@@ -649,10 +650,13 @@ Future<void> pumpCallOverlay(
           ),
       ],
       child: MaterialApp(
+        navigatorKey: navigatorKey,
         localizationsDelegates: weftLocalizationsDelegates,
         theme: WeftTheme.build(),
-        builder: (context, child) =>
-            CallOverlay(child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => CallOverlay(
+          navigatorKey: navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: const Scaffold(body: Center(child: Text('the app'))),
       ),
     ),

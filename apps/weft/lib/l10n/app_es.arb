@@ -1289,6 +1289,7 @@
   "callAudioWiredHeadset": "Auriculares",
   "callAudioBluetooth": "Bluetooth",
   "callOverlayOpen": "Abrir la llamada con {peer}, {status}",
+  "callOverlayReturn": "Volver a la llamada",
   "callOverlayLine": "{peer} · {status}",
   "callHangUp": "Colgar",
   "callMinimise": "Minimizar la llamada",

@@ -41,29 +41,39 @@ class CallScreen extends ConsumerStatefulWidget {
 class _CallScreenState extends ConsumerState<CallScreen> {
   Timer? _closing;
 
+  /// Kept from [initState] because `ref` cannot be used in [dispose]: Riverpod
+  /// throws once the element is unmounting. Writing through `ref` there threw,
+  /// the throw was swallowed, and the flag stayed true after the screen had
+  /// gone — which hid the minimised bar, the only way back into the call, and
+  /// stopped the next call's screen from opening at all.
+  late final CallScreenVisibility _visibility;
+
   @override
   void initState() {
     super.initState();
+    _visibility = ref.read(callScreenVisibleProvider.notifier);
     // After the frame: a provider cannot be written to while the tree that
     // reads it is building. This is what takes the minimised bar down while the
     // full screen is up.
-    scheduleMicrotask(() => _setVisible(true));
+    scheduleMicrotask(() {
+      if (mounted) _visibility.set(true);
+    });
   }
 
   @override
   void dispose() {
     _closing?.cancel();
-    _setVisible(false);
+    // Also deferred: dispose runs while the tree is being finalized, and the
+    // overlay that reads the flag is part of that tree.
+    final visibility = _visibility;
+    scheduleMicrotask(() {
+      try {
+        visibility.set(false);
+      } on Object {
+        // The whole scope went away with the app. Nothing left to tell.
+      }
+    });
     super.dispose();
-  }
-
-  void _setVisible(bool visible) {
-    if (!mounted && visible) return;
-    try {
-      ref.read(callScreenVisibleProvider.notifier).set(visible);
-    } on Object {
-      // The scope is going away with the screen. Nothing left to tell.
-    }
   }
 
   /// Closes once the call is over, after [CallScreen.endedLinger].
