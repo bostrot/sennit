@@ -2,6 +2,7 @@ import AuthenticationServices
 import ContactsUI
 import Flutter
 import Intents
+import MetricKit
 import Network
 import UIKit
 import flutter_local_notifications
@@ -19,6 +20,9 @@ import flutter_local_notifications
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }
+    // Crash and hang reports iOS collects for us, delivered about once a day
+    // and kept on the device for "Send debug log". Nothing is sent.
+    WeftDiagnostics.subscribe()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -135,6 +139,94 @@ import flutter_local_notifications
     // the path now so the first question has an answer.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftNetwork") {
       WeftNetwork.register(with: registrar)
+    }
+    // "Send debug log": the device and the build. Costs nothing until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftDiagnostics") {
+      WeftDiagnostics.register(with: registrar)
+    }
+  }
+}
+
+/// `com.bostrot.weft/diagnostics`, and MetricKit's crash reports.
+///
+/// MetricKit hands the app the crashes and hangs of earlier runs, at most
+/// once a day. Each is summed up in a few lines (type, signal, reason, the
+/// build and OS it happened on, and the first part of the call stack, which
+/// holds addresses and library names only) and appended to
+/// `Application Support/logs/apple-diagnostics.log`, which "Send debug log"
+/// reads and scrubs. The file keeps its last 64 KB. Nothing leaves the phone
+/// unless the user shares the log.
+final class WeftDiagnostics: NSObject, MXMetricManagerSubscriber {
+  private static let shared = WeftDiagnostics()
+  private static let maxBytes = 64 * 1024
+  private static let maxStackBytes = 4 * 1024
+
+  static func subscribe() {
+    MXMetricManager.shared.add(shared)
+  }
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/diagnostics", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "facts" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      var system = utsname()
+      uname(&system)
+      let model = withUnsafeBytes(of: &system.machine) { raw in
+        String(decoding: raw.prefix(while: { $0 != 0 }), as: UTF8.self)
+      }
+      let device = UIDevice.current
+      result([
+        "model": model,
+        "os": "\(device.systemName) \(device.systemVersion)",
+        "build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "",
+        "exits": [String](),
+      ])
+    }
+  }
+
+  func didReceive(_ payloads: [MXDiagnosticPayload]) {
+    var text = ""
+    let format = ISO8601DateFormatter()
+    for payload in payloads {
+      for crash in payload.crashDiagnostics ?? [] {
+        let meta = crash.metaData
+        var line = "\(format.string(from: payload.timeStampEnd)) CRASH"
+        if let type = crash.exceptionType { line += " · exception type \(type)" }
+        if let code = crash.exceptionCode { line += " · code \(code)" }
+        if let signal = crash.signal { line += " · signal \(signal)" }
+        if let reason = crash.terminationReason { line += " · \(reason.prefix(300))" }
+        line += " · app \(meta.applicationBuildVersion) · \(meta.osVersion)"
+        text += line + "\n"
+        let stack = String(decoding: crash.callStackTree.jsonRepresentation(), as: UTF8.self)
+        text += "  stack: \(stack.prefix(Self.maxStackBytes))\n"
+      }
+      for hang in payload.hangDiagnostics ?? [] {
+        let seconds = hang.hangDuration.converted(to: .seconds).value
+        text += "\(format.string(from: payload.timeStampEnd)) HANG \(String(format: "%.1f", seconds)) s"
+          + " · app \(hang.metaData.applicationBuildVersion) · \(hang.metaData.osVersion)\n"
+      }
+    }
+    guard !text.isEmpty else { return }
+    Self.append(text)
+  }
+
+  private static func append(_ text: String) {
+    do {
+      let support = try FileManager.default.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+      let folder = support.appendingPathComponent("logs", isDirectory: true)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      let file = folder.appendingPathComponent("apple-diagnostics.log")
+      var data = (try? Data(contentsOf: file)) ?? Data()
+      data.append(Data(text.utf8))
+      if data.count > maxBytes { data = data.suffix(maxBytes) }
+      try data.write(to: file, options: .atomic)
+    } catch {
+      NSLog("weft: diagnostics not kept: \(error.localizedDescription)")
     }
   }
 }

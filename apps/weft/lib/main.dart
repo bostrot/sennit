@@ -62,6 +62,8 @@ import 'services/analytics/usage_stats.dart';
 import 'services/attachments/chat_prefetch.dart';
 import 'services/attachments/local_media_storage.dart';
 import 'services/attachments/media_windows.dart' show mediaWindowArgument;
+import 'services/backup/backup_service.dart' show kSennitVersion;
+import 'services/diagnostics/debug_log.dart';
 import 'services/notifications/background_actions.dart';
 import 'services/notifications/background_push.dart';
 import 'services/notifications/background_sync.dart';
@@ -102,18 +104,21 @@ void main(List<String> args) async {
   // stack and never build a widget. See `background_push.dart` — this is how
   // notifications work while the app is closed without the app *running*.
   if (args.contains('--unifiedpush-bg')) {
+    DebugLog.install(DebugLogRole.push, version: kSennitVersion);
     await runBackgroundPush();
     return;
   }
   // The built-in connection's engine: WeftSyncService starts this whenever
   // the toggle is on and no UI is alive. Same headless stack, kept running.
   if (args.contains('--weft-daemon')) {
+    DebugLog.install(DebugLogRole.daemon, version: kSennitVersion);
     await runSyncDaemon();
     return;
   }
   // The periodic job that keeps Sennit's calendar on the phone in step
   // while the app is closed. See `CalendarMirrorWorker`.
   if (args.contains('--calendar-mirror')) {
+    DebugLog.install(DebugLogRole.calendar, version: kSennitVersion);
     await runCalendarMirrorBackground();
     return;
   }
@@ -123,6 +128,9 @@ void main(List<String> args) async {
   // one per row. It is embedded data rather than I/O, so this costs a
   // microtask, not a round trip.
   await initializeDateFormatting();
+  // The scrubbed log behind "Send debug log"; it never leaves the phone on
+  // its own. See `debug_log.dart`.
+  DebugLog.install(DebugLogRole.ui, version: kSennitVersion);
   _noteErrorsForReview();
   runApp(const ProviderScope(child: WeftApp()));
 }
@@ -202,6 +210,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           state == AppLifecycleState.resumed ||
           state == AppLifecycleState.inactive,
     );
+    // The process may not get another chance once it is in the background.
+    if (state == AppLifecycleState.paused) {
+      unawaited(DebugLog.current?.flush());
+    }
     if (state != AppLifecycleState.resumed) return;
     _refreshInboxSurfaces();
     // The resume that matters most: the Share Extension runs while Weft is

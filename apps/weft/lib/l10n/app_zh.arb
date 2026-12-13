@@ -2632,5 +2632,10 @@
   "newChatSimplexLinkHint": "粘贴 SimpleX 链接",
   "settingsChatsCount": "{count, plural, other{{count} 个聊天}}",
   "settingsChatsSearchHint": "搜索聊天",
-  "settingsChatsNoMatch": "没有匹配的聊天"
+  "settingsChatsNoMatch": "没有匹配的聊天",
+  "debugLogTitle": "发送调试日志",
+  "debugLogSubtitle": "分享最近的错误日志以报告问题",
+  "debugLogExplanation": "日志列出最近的错误和应用当时在做什么，并附上应用版本、设备型号和系统版本。消息、姓名、号码、聊天 ID、令牌和密钥在写入前就会被删除。在你分享之前，不会发送任何内容。",
+  "debugLogShare": "分享日志",
+  "debugLogLoadFailed": "无法读取日志。"
 }

@@ -2631,5 +2631,10 @@
   "newChatSimplexLinkHint": "Pega un enlace de SimpleX",
   "settingsChatsCount": "{count, plural, =0{Ninguno} =1{1 chat} other{{count} chats}}",
   "settingsChatsSearchHint": "Buscar chats",
-  "settingsChatsNoMatch": "Ningún chat coincide"
+  "settingsChatsNoMatch": "Ningún chat coincide",
+  "debugLogTitle": "Enviar registro de errores",
+  "debugLogSubtitle": "Comparte un registro de los últimos errores para informar de un problema",
+  "debugLogExplanation": "El registro muestra los últimos errores y lo que hacía la app, junto con la versión de la app, el modelo de tu dispositivo y la versión del sistema. Los mensajes, nombres, números, ID de chat, tokens y claves se eliminan antes de guardar nada. No se envía nada hasta que lo compartas.",
+  "debugLogShare": "Compartir registro",
+  "debugLogLoadFailed": "No se pudo leer el registro."
 }

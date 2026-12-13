@@ -2631,5 +2631,10 @@
   "newChatSimplexLinkHint": "الصق رابط SimpleX",
   "settingsChatsCount": "{count, plural, =0{لا شيء} =1{محادثة واحدة} =2{محادثتان} few{{count} محادثات} other{{count} محادثة}}",
   "settingsChatsSearchHint": "البحث في المحادثات",
-  "settingsChatsNoMatch": "لا توجد محادثة مطابقة"
+  "settingsChatsNoMatch": "لا توجد محادثة مطابقة",
+  "debugLogTitle": "إرسال سجل الأخطاء",
+  "debugLogSubtitle": "شارك سجلًا بالأخطاء الأخيرة للإبلاغ عن مشكلة",
+  "debugLogExplanation": "يعرض السجل الأخطاء الأخيرة وما كان التطبيق يفعله، مع إصدار التطبيق وطراز جهازك وإصدار النظام. تُحذف الرسائل والأسماء والأرقام ومعرّفات المحادثات والرموز المميزة والمفاتيح قبل كتابة أي شيء. لا يُرسل شيء حتى تشاركه.",
+  "debugLogShare": "مشاركة السجل",
+  "debugLogLoadFailed": "تعذّرت قراءة السجل."
 }
