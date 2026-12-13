@@ -79,7 +79,7 @@ class _DebugLogScreenState extends ConsumerState<DebugLogScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: const EdgeInsetsDirectional.fromSTEB(
                     WeftSpace.lg,
                     WeftSpace.lg,
                     WeftSpace.lg,
