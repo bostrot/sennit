@@ -45,6 +45,7 @@ void main() {
         ),
       ),
     );
+    await tester.ensureVisible(find.text('Continue'));
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     return session;
@@ -80,6 +81,7 @@ void main() {
     }
 
     Future<void> openSheet(WidgetTester tester) async {
+      await tester.ensureVisible(find.byType(MatrixServerInfoButton));
       await tester.tap(find.byType(MatrixServerInfoButton));
       await tester.pumpAndSettle();
     }
@@ -182,6 +184,35 @@ void main() {
       expect(MatrixServerLinks.communityTerms.fragment, 'community-server');
     });
 
+    testWidgets('says who could read bridged chats, and links the policy', (
+      tester,
+    ) async {
+      final launched = <String>[];
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+        call,
+      ) async {
+        if (call.method == 'launch') {
+          launched.add((call.arguments as Map)['url']! as String);
+        }
+        return true;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          channel,
+          null,
+        ),
+      );
+
+      await pumpResolved(tester);
+      expect(find.byType(BridgePrivacyNote), findsOneWidget);
+      await tester.ensureVisible(find.text('Learn more'));
+      await tester.tap(find.text('Learn more'));
+      await tester.pumpAndSettle();
+      expect(launched, [MatrixServerLinks.communityPrivacy.toString()]);
+      expect(MatrixServerLinks.communityPrivacy.fragment, 'public-server');
+    });
+
     testWidgets('stays on the form while creating an account', (tester) async {
       await pumpResolved(tester);
       await openCreateForm(tester);
@@ -205,9 +236,11 @@ void main() {
         ),
       );
       expect(find.text(note), findsOneWidget);
+      expect(find.byType(BridgePrivacyNote), findsOneWidget);
       await tester.enterText(find.byType(TextField).first, 'elsewhere.org');
       await tester.pump();
       expect(find.text(note), findsNothing);
+      expect(find.byType(BridgePrivacyNote), findsNothing);
     });
   });
 

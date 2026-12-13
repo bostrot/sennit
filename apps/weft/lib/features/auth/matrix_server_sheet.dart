@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
+
 import '../../app/localisation.dart';
 
 import 'login_screen.dart' show kDefaultHomeserver;
@@ -22,7 +23,17 @@ abstract final class MatrixServerLinks {
   static final communityTerms = Uri.parse(
     'https://erictrenkel.com/apps/sennit/terms.html#community-server',
   );
+
+  /// What [kDefaultHomeserver] and its bridges store, and who can see it.
+  static final communityPrivacy = Uri.parse(
+    'https://erictrenkel.com/apps/sennit/privacy.html#public-server',
+  );
 }
+
+/// Whether [userId] is an account on [kDefaultHomeserver].
+bool isCommunityServerUser(String? userId) =>
+    userId != null &&
+    userId.toLowerCase().endsWith(':${kDefaultHomeserver.toLowerCase()}');
 
 Future<void> _openLink(BuildContext context, Uri uri) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
@@ -65,6 +76,49 @@ class CommunityServerNote extends StatelessWidget {
           onPressed: () => _openLink(context, MatrixServerLinks.communityTerms),
           child: Text(l10n.communityServerTerms),
         ),
+      ],
+    );
+  }
+}
+
+/// Who can read bridged chats: a bridge decrypts what it relays, so whoever
+/// runs the server it sits on could read those chats.
+///
+/// [community] says it about [kDefaultHomeserver], where that is us, with a
+/// link to what the privacy policy says we store; otherwise it is said about
+/// the user's own server. The wording stays within the privacy policy: we use
+/// bridged messages only to deliver them, and never claim we cannot read them.
+class BridgePrivacyNote extends StatelessWidget {
+  const BridgePrivacyNote({super.key, required this.community});
+
+  final bool community;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final style = context.text.bodySmall?.copyWith(
+      color: context.colors.onSurfaceVariant,
+      height: 1.4,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          community ? l10n.bridgePrivacyCommunity : l10n.bridgePrivacyOwn,
+          style: style,
+        ),
+        if (community)
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              textStyle: context.text.bodySmall,
+            ),
+            onPressed: () =>
+                _openLink(context, MatrixServerLinks.communityPrivacy),
+            child: Text(l10n.bridgePrivacyLearnMore),
+          ),
       ],
     );
   }
@@ -166,6 +220,8 @@ class MatrixServerSheet extends StatelessWidget {
             Text(l10n.matrixInfoPublicBody(kDefaultHomeserver), style: body),
             const SizedBox(height: WeftSpace.xs),
             const CommunityServerNote(),
+            const SizedBox(height: WeftSpace.xs),
+            const BridgePrivacyNote(community: true),
             if (onUseDefault case final use?) ...[
               const SizedBox(height: WeftSpace.md),
               FilledButton.tonal(
@@ -188,6 +244,8 @@ class MatrixServerSheet extends StatelessWidget {
               MatrixServerLinks.continuwuity,
             ),
             link(l10n.matrixInfoLinkAnsible, MatrixServerLinks.ansible),
+            const SizedBox(height: WeftSpace.xs),
+            const BridgePrivacyNote(community: false),
 
             const SizedBox(height: WeftSpace.lg),
             Text(l10n.matrixInfoBridgesTitle, style: heading),

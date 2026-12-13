@@ -16,6 +16,8 @@ import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../../app/usage_stats_providers.dart';
+import '../auth/matrix_server_sheet.dart'
+    show BridgePrivacyNote, isCommunityServerUser;
 import '../chat/chat_view.dart';
 import 'bridge_login_flow.dart';
 import 'matrix_bot_channel.dart';
@@ -389,6 +391,18 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     return answer ?? false;
   }
 
+  /// The account lives on the community server, whose bridges we run.
+  bool get _onCommunityServer {
+    // A widget test and the demo pump this screen without a session.
+    try {
+      final session = ref.read(matrixSessionProvider);
+      return session.isInitialized &&
+          isCommunityServerUser(session.client.userID);
+    } on Object {
+      return false;
+    }
+  }
+
   BridgeProvisioningClient _clientFor(_StoredBridge bridge) {
     final client = ref.read(matrixSessionProvider).client;
     return BridgeProvisioningClient(
@@ -663,11 +677,18 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
                       WeftSpace.sm,
                       WeftSpace.md,
                     ),
-                    child: Text(
-                      context.l10n.bridgesIntro,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.bridgesIntro,
+                          style: context.text.bodyMedium?.copyWith(
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: WeftSpace.sm),
+                        BridgePrivacyNote(community: _onCommunityServer),
+                      ],
                     ),
                   ),
                   if (networks.isNotEmpty)

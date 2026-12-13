@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
+
 import '../../app/localisation.dart';
 
 import '../../app/session_providers.dart';
@@ -550,6 +551,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 if (_onCommunityServer) ...[
                   const SizedBox(height: WeftSpace.xs),
                   const CommunityServerNote(),
+                  const SizedBox(height: WeftSpace.xs),
+                  const BridgePrivacyNote(community: true),
                 ],
                 Align(
                   alignment: AlignmentDirectional.centerStart,
