@@ -26,6 +26,7 @@ import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
 import '../status/status_bar.dart';
 import 'inbox_menu_badges.dart';
+import 'inbox_split.dart';
 import 'label_sheet.dart';
 import 'mac_shell.dart';
 import 'mute_sheet.dart';
@@ -408,47 +409,46 @@ class InboxShell extends ConsumerWidget {
               ),
             ),
             Expanded(
-              flex: wide ? 2 : 1,
-              child: FocusTraversalOrder(
-                order: const NumericFocusOrder(2),
-                child: FocusTraversalGroup(
-                  child: wide
-                      ? Stack(
-                          children: [
-                            const _InboxPane(),
-                            PositionedDirectional(
-                              end: WeftSpace.lg,
-                              bottom: WeftSpace.lg,
-                              child: Consumer(
-                                builder: (context, ref, _) =>
-                                    FloatingActionButton(
-                                      tooltip: context.l10n.inboxNewChatTooltip,
-                                      onPressed: () =>
-                                          showNewChatSheet(context, ref),
-                                      child: const Icon(Icons.edit_rounded),
-                                    ),
+              child: wide
+                  ? InboxSplit(
+                      list: FocusTraversalOrder(
+                        order: const NumericFocusOrder(2),
+                        child: FocusTraversalGroup(
+                          child: Stack(
+                            children: [
+                              const _InboxPane(),
+                              PositionedDirectional(
+                                end: WeftSpace.lg,
+                                bottom: WeftSpace.lg,
+                                child: Consumer(
+                                  builder: (context, ref, _) =>
+                                      FloatingActionButton(
+                                        tooltip:
+                                            context.l10n.inboxNewChatTooltip,
+                                        onPressed: () =>
+                                            showNewChatSheet(context, ref),
+                                        child: const Icon(Icons.edit_rounded),
+                                      ),
+                                ),
                               ),
-                            ),
-                          ],
-                        )
-                      : const _InboxPane(),
-                ),
-              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      detail: FocusTraversalOrder(
+                        order: const NumericFocusOrder(3),
+                        child: FocusTraversalGroup(
+                          child: selectedChatId == null
+                              ? const _EmptyDetail()
+                              : _detail(ref, selectedChatId),
+                        ),
+                      ),
+                    )
+                  : FocusTraversalOrder(
+                      order: const NumericFocusOrder(2),
+                      child: FocusTraversalGroup(child: const _InboxPane()),
+                    ),
             ),
-            if (wide) ...[
-              VerticalDivider(width: 1, color: context.palette.divider),
-              Expanded(
-                flex: 3,
-                child: FocusTraversalOrder(
-                  order: const NumericFocusOrder(3),
-                  child: FocusTraversalGroup(
-                    child: selectedChatId == null
-                        ? const _EmptyDetail()
-                        : _detail(ref, selectedChatId),
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),
@@ -1110,51 +1110,45 @@ class _FilterRows extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final (value, label) in [
-                  (InboxQuickFilter.unread, context.l10n.inboxFilterUnread),
-                  (InboxQuickFilter.groups, context.l10n.inboxFilterGroups),
-                  (InboxQuickFilter.people, context.l10n.inboxFilterPeople),
-                  (
-                    InboxQuickFilter.needsReply,
-                    context.l10n.inboxFilterNeedsReply,
-                  ),
-                  (InboxQuickFilter.drafts, context.l10n.inboxFilterDrafts),
-                ]) ...[
-                  FilterChip(
-                    label: Text(label),
-                    selected: quick == value,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => ref
-                        .read(inboxQuickFilterProvider.notifier)
-                        .toggle(value),
-                  ),
-                  const SizedBox(width: WeftSpace.sm),
-                ],
-                // Composes with the networks picked in the header, so the
-                // archive of one network is two taps away.
+          _ChipStrip(
+            children: [
+              for (final (value, label) in [
+                (InboxQuickFilter.unread, context.l10n.inboxFilterUnread),
+                (InboxQuickFilter.groups, context.l10n.inboxFilterGroups),
+                (InboxQuickFilter.people, context.l10n.inboxFilterPeople),
+                (
+                  InboxQuickFilter.needsReply,
+                  context.l10n.inboxFilterNeedsReply,
+                ),
+                (InboxQuickFilter.drafts, context.l10n.inboxFilterDrafts),
+              ]) ...[
                 FilterChip(
-                  avatar: const Icon(Icons.archive_outlined, size: 16),
-                  label: Text(context.l10n.inboxFilterArchived),
-                  selected: archived,
+                  label: Text(label),
+                  selected: quick == value,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) =>
-                      ref.read(showArchivedProvider.notifier).toggle(),
+                      ref.read(inboxQuickFilterProvider.notifier).toggle(value),
                 ),
-                const SizedBox(width: WeftSpace.sm),
-                if (activeFilter.isNotEmpty)
-                  ActionChip(
-                    avatar: const Icon(Icons.close_rounded, size: 16),
-                    label: Text(context.l10n.inboxClearNetworkFilter),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () =>
-                        ref.read(networkFilterProvider.notifier).clear(),
-                  ),
               ],
-            ),
+              // Composes with the networks picked in the header, so the
+              // archive of one network is two taps away.
+              FilterChip(
+                avatar: const Icon(Icons.archive_outlined, size: 16),
+                label: Text(context.l10n.inboxFilterArchived),
+                selected: archived,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) =>
+                    ref.read(showArchivedProvider.notifier).toggle(),
+              ),
+              if (activeFilter.isNotEmpty)
+                ActionChip(
+                  avatar: const Icon(Icons.close_rounded, size: 16),
+                  label: Text(context.l10n.inboxClearNetworkFilter),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      ref.read(networkFilterProvider.notifier).clear(),
+                ),
+            ],
           ),
           const _LabelFilterRow(),
         ],
@@ -1431,22 +1425,51 @@ class _LabelFilterRow extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (final label in labels) ...[
-              FilterChip(
-                label: Text(label),
-                selected: selected == label,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) =>
-                    ref.read(labelFilterProvider.notifier).select(label),
-              ),
-              const SizedBox(width: WeftSpace.sm),
-            ],
+      child: _ChipStrip(
+        children: [
+          for (final label in labels)
+            FilterChip(
+              label: Text(label),
+              selected: selected == label,
+              visualDensity: VisualDensity.compact,
+              onSelected: (_) =>
+                  ref.read(labelFilterProvider.notifier).select(label),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A row of filter chips that never hides one.
+///
+/// Under a finger it is a strip swiped sideways, which keeps it one line high
+/// under the search field and every chip a full-size tap target. With a mouse
+/// a strip that runs off the edge gives no sign there is more and nothing to
+/// grab, so there the chips wrap onto the next line instead.
+class _ChipStrip extends StatelessWidget {
+  const _ChipStrip({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.hasPointer) {
+      return Wrap(
+        spacing: WeftSpace.sm,
+        runSpacing: WeftSpace.xs,
+        children: children,
+      );
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final child in children) ...[
+            child,
+            const SizedBox(width: WeftSpace.sm),
           ],
-        ),
+        ],
       ),
     );
   }

@@ -46,5 +46,26 @@ void main() {
         matchesGoldenFile('inbox_narrow.png'),
       );
     });
+
+    // A desktop window that is not maximized, driven with a mouse: the quick
+    // filters wrap inside the list's pane instead of running off its edge.
+    for (final (name, variant) in [
+      ('ltr', weftGoldenBaseline),
+      ('rtl', const WeftGoldenVariant(name: 'rtl', locale: Locale('ar'))),
+    ]) {
+      testWidgets('desktop window, 1200 wide, $name', (tester) async {
+        await pumpWeft(
+          tester,
+          const InboxShell(),
+          size: const Size(1200, 800),
+          pointer: true,
+          variant: variant,
+        );
+        await expectLater(
+          find.byType(InboxShell),
+          matchesGoldenFile('inbox_desktop_1200_$name.png'),
+        );
+      });
+    }
   });
 }

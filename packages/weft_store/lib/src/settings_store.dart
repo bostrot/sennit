@@ -348,6 +348,11 @@ abstract final class WeftSettings {
   /// [inboxLastRail].
   static const String inboxLastLabel = 'inbox.last_label';
 
+  /// The conversation list's width beside an open chat, in logical pixels,
+  /// as last dragged. Per device, like [inboxLastRail]: a laptop and a
+  /// desktop monitor want different splits.
+  static const String inboxLastListWidth = 'inbox.last_list_width';
+
   /// Rooms whose message request the user accepted, as `{"rooms": [...]}`.
   ///
   /// Accepting an *invitation* is recorded by the homeserver — the room is
