@@ -505,6 +505,8 @@
   "chatCopiedToClipboard": "نُسخ إلى الحافظة.",
   "chatSeenAtTime": "شوهدت في {time}",
   "chatSeenOnDate": "شوهدت {when}",
+  "chatMutedUntilTime": "مكتومة حتى {time}",
+  "chatMutedUntilDate": "مكتومة حتى {when}",
   "chatCalendarOpenFailed": "تعذر فتح التقويم.",
   "chatLinkNoHandler": "لا يوجد على هذا الجهاز ما يفتح هذا الرابط.",
   "chatConfirmLinkTitle": "فتح هذا الرابط؟",

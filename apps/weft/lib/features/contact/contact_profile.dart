@@ -410,47 +410,69 @@ class _QuickActions extends ConsumerWidget {
     // Either kind of mute: the homeserver's push rule, or Sennit's own timed
     // one from a notification, which the button used to offer to mute again.
     final muted = chat.muted || ref.watch(policyMutedProvider(chat.id));
+    // A timed mute says when it ends, so nobody has to unmute to find out
+    // whether it is still worth keeping. A push rule has no end, and outlasts
+    // any timed mute laid over it.
+    final mutedUntil = chat.muted
+        ? null
+        : ref.watch(timedMuteEndProvider(chat.id));
+    final actions = Wrap(
+      alignment: WrapAlignment.center,
+      children: [
+        _QuickAction(
+          icon: Icons.chat_bubble_outline_rounded,
+          label: l10n.contactActionMessage,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        if (call != null)
+          _QuickAction(
+            icon: call.icon,
+            label: l10n.contactActionCall,
+            tooltip: call.tooltip,
+            onPressed: call.onPressed,
+          ),
+        _QuickAction(
+          icon: muted
+              ? Icons.notifications_active_outlined
+              : Icons.notifications_off_outlined,
+          label: muted ? l10n.commonUnmute : l10n.commonMute,
+          onPressed: () => muted
+              ? unmuteChatEverywhere(ref, chat.id, onServer: chat.muted)
+              : chooseAndMute(context, ref, [chat.id]),
+        ),
+        if (onSearch != null)
+          _QuickAction(
+            icon: Icons.search_rounded,
+            label: l10n.contactActionSearch,
+            tooltip: l10n.chatSearch,
+            onPressed: () {
+              Navigator.of(context).pop();
+              onSearch();
+            },
+          ),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
       // A wrap rather than a row: at the largest text sizes four labels do
       // not fit side by side, and a second line of actions beats a word
       // broken in half.
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        children: [
-          _QuickAction(
-            icon: Icons.chat_bubble_outline_rounded,
-            label: l10n.contactActionMessage,
-            onPressed: () => Navigator.of(context).maybePop(),
-          ),
-          if (call != null)
-            _QuickAction(
-              icon: call.icon,
-              label: l10n.contactActionCall,
-              tooltip: call.tooltip,
-              onPressed: call.onPressed,
+      child: mutedUntil == null
+          ? actions
+          : Column(
+              children: [
+                actions,
+                const SizedBox(height: WeftSpace.xs),
+                Text(
+                  mutedUntilLabel(l10n, mutedUntil),
+                  key: const ValueKey('profile-muted-until'),
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-          _QuickAction(
-            icon: muted
-                ? Icons.notifications_active_outlined
-                : Icons.notifications_off_outlined,
-            label: muted ? l10n.commonUnmute : l10n.commonMute,
-            onPressed: () => muted
-                ? unmuteChatEverywhere(ref, chat.id, onServer: chat.muted)
-                : chooseAndMute(context, ref, [chat.id]),
-          ),
-          if (onSearch != null)
-            _QuickAction(
-              icon: Icons.search_rounded,
-              label: l10n.contactActionSearch,
-              tooltip: l10n.chatSearch,
-              onPressed: () {
-                Navigator.of(context).pop();
-                onSearch();
-              },
-            ),
-        ],
-      ),
     );
   }
 }

@@ -505,6 +505,8 @@
   "chatCopiedToClipboard": "Copié dans le presse-papiers.",
   "chatSeenAtTime": "Vu à {time}",
   "chatSeenOnDate": "Vu le {when}",
+  "chatMutedUntilTime": "En sourdine jusqu’à {time}",
+  "chatMutedUntilDate": "En sourdine jusqu’au {when}",
   "chatCalendarOpenFailed": "Le calendrier n’a pas pu être ouvert.",
   "chatLinkNoHandler": "Rien sur cet appareil n’ouvre ce lien.",
   "chatConfirmLinkTitle": "Ouvrir ce lien ?",

@@ -506,6 +506,8 @@
   "chatCopiedToClipboard": "Copiado para a área de transferência.",
   "chatSeenAtTime": "Visto às {time}",
   "chatSeenOnDate": "Visto em {when}",
+  "chatMutedUntilTime": "Silenciada até {time}",
+  "chatMutedUntilDate": "Silenciada até {when}",
   "chatCalendarOpenFailed": "Não foi possível abrir a agenda.",
   "chatLinkNoHandler": "Nada neste dispositivo abre esse link.",
   "chatConfirmLinkTitle": "Abrir este link?",

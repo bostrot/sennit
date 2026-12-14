@@ -2983,6 +2983,30 @@
       }
     }
   },
+  "chatMutedUntilTime": "Muted until {time}",
+  "@chatMutedUntilTime": {
+    "description": "Says when a chat's timed mute (1 hour, 8 hours, 1 week) ends, when that is later today: a line on the chat's profile under its quick actions, and the tooltip and screen-reader label of the bell-off glyph next to the chat's name in its bar. Keep under ~24 chars.",
+    "maxLength": 40,
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "The clock time the mute ends, already formatted for this locale.",
+        "example": "15:30"
+      }
+    }
+  },
+  "chatMutedUntilDate": "Muted until {when}",
+  "@chatMutedUntilDate": {
+    "description": "Says when a chat's timed mute ends, when that is on a later day: a line on the chat's profile under its quick actions, and the tooltip and screen-reader label of the bell-off glyph next to the chat's name in its bar. Keep under ~30 chars.",
+    "maxLength": 48,
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "description": "The day and time the mute ends, already formatted for this locale.",
+        "example": "Mon, 21 Dec 15:30"
+      }
+    }
+  },
   "chatCalendarOpenFailed": "The calendar could not be opened.",
   "@chatCalendarOpenFailed": {
     "description": "Toast shown when adding an invitation to the device calendar threw."

@@ -45,6 +45,8 @@ and what was noticed but not done.
 
 - 2026-12-11 · Feature · Copy message link: a message in a plain Matrix room offers its matrix.to link (with via servers) in the long-press sheet and the desktop menu; bridged, unsent and deleted messages do not · PR_LINK
 
+- 2026-12-14 · User experience · A chat muted for 1 hour, 8 hours or a week says "Muted until 15:30" (or the day and time) on its profile, and in the bar glyph's tooltip and screen-reader label; a mute with no end stays plain "muted" · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -179,6 +181,12 @@ and what was noticed but not done.
   `M` rather than `??` is the tell. In `LoadChatRepository`, chat *i*'s
   network is `[whatsapp, signal, telegram, matrix][i % 4]`, so
   `!load_3:example.org` is a plain Matrix room for a chat-level test.
+- 2026-12-14 · #240 merged with no review comments; nothing closed
+  unmerged, no open PRs. The one open issue (#247, APNs pusher rejected)
+  is server-side push work, not a one-run app change. `flutter` on this
+  Mac is newer than `.flutter-version` and `pub get` fails on the
+  workspace's analyzer pin; put `~/.cache/flutter-sdks/<version>/bin`
+  (which `tool/ci_local.sh` keeps) first on `PATH` before analyzing.
 
 ## Ideas backlog
 
@@ -362,7 +370,12 @@ and what was noticed but not done.
   which is now always shown); the bar's bell-off glyph followed 2026-12-10.
   Left out: the glyph does not say *until when* a timed mute lasts; its
   tooltip could read "muted until 15:30" with a new string.
-- **A muted chat's profile could say until when.** `contact_profile.dart`
+- ~~**A muted chat's profile could say until when.**~~ Done 2026-12-14,
+  together with the bar glyph's tooltip (the item under "Mute from inside an
+  open chat"). Left out: the inbox row's glyph and the Mac sidebar still say
+  only "muted"; a row has no room for the time, but its screen-reader label
+  could carry it.
+  Was: `contact_profile.dart`
   shows Mute/Unmute but not the end of a timed mute (`mutedUntil` on the
   policy override). Telegram and WhatsApp show "Muted until …"; one string
   with a time placeholder in all locales.

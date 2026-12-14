@@ -36,7 +36,12 @@ import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
 import '../../app/chat_mute.dart'
-    show isChatMuted, policyMutedProvider, unmuteChatEverywhere;
+    show
+        isChatMuted,
+        mutedUntilLabel,
+        policyMutedProvider,
+        timedMuteEndProvider,
+        unmuteChatEverywhere;
 import '../../app/quick_message_providers.dart';
 import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
@@ -5965,7 +5970,12 @@ class _ChatBarName extends ConsumerWidget {
     );
     final muted = chat.muted || ref.watch(policyMutedProvider(chat.id));
     if (!muted) return name;
-    final label = context.l10n.chatTileMuted;
+    // A timed mute names its end ("Muted until 15:30") to the tooltip and the
+    // screen reader alike; one with no end is just "muted".
+    final until = chat.muted ? null : ref.watch(timedMuteEndProvider(chat.id));
+    final label = until == null
+        ? context.l10n.chatTileMuted
+        : mutedUntilLabel(context.l10n, until);
     // Grows with the name, as far as the bar lets the name grow, so the glyph
     // still reads as part of the title line at a large text size.
     final size = MediaQuery.textScalerOf(context)

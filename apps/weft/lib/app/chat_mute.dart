@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'localisation.dart';
 import 'notification_providers.dart';
 import 'providers.dart';
 
@@ -35,6 +37,43 @@ final policyMutedProvider = Provider.autoDispose.family<bool, String>((
   }
   return true;
 });
+
+/// When the timed mute on [chatId] ends, or null when it has none in force.
+///
+/// Only a mute with an end has one to tell: a chat muted until it is turned
+/// back on — in Sennit's policy or by the homeserver's push rule — answers
+/// null, and a caller showing "Muted until …" also checks `Chat.muted`, since
+/// a push rule outlasts any timed mute laid over it. Rebuilds to null at the
+/// moment the mute lapses, like [policyMutedProvider].
+final timedMuteEndProvider = Provider.autoDispose.family<DateTime?, String>((
+  ref,
+  chatId,
+) {
+  final override = ref.watch(
+    notificationPolicyProvider.select((p) => p.overrideFor(chatId)),
+  );
+  final until = override.mutedUntil;
+  if (override.muted || until == null) return null;
+  final now = clock.now();
+  if (!override.isMutedAt(now)) return null;
+  final lapse = Timer(until.difference(now), ref.invalidateSelf);
+  ref.onDispose(lapse.cancel);
+  return until.toLocal();
+});
+
+/// "Muted until 15:30", or "Muted until Mon, 21 Dec 15:30" when [until] is not
+/// today, in the reader's clock and date format.
+String mutedUntilLabel(AppL10n l10n, DateTime until, {DateTime? now}) {
+  final today = (now ?? clock.now()).toLocal();
+  final end = until.toLocal();
+  final sameDay =
+      end.year == today.year &&
+      end.month == today.month &&
+      end.day == today.day;
+  return sameDay
+      ? l10n.chatMutedUntilTime(DateFormat.Hm().format(end))
+      : l10n.chatMutedUntilDate(DateFormat.MMMEd().add_Hm().format(end));
+}
 
 /// Whether [chat] is muted in either place, for a menu deciding which verb to
 /// offer. A row that has to *stay* right watches [policyMutedProvider] instead.

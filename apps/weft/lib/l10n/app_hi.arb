@@ -505,6 +505,8 @@
   "chatCopiedToClipboard": "क्लिपबोर्ड पर कॉपी किया गया।",
   "chatSeenAtTime": "{time} पर देखा",
   "chatSeenOnDate": "{when} देखा",
+  "chatMutedUntilTime": "{time} तक म्यूट",
+  "chatMutedUntilDate": "{when} तक म्यूट",
   "chatCalendarOpenFailed": "कैलेंडर नहीं खुल सका।",
   "chatLinkNoHandler": "इस डिवाइस पर कुछ भी यह लिंक नहीं खोल सकता।",
   "chatConfirmLinkTitle": "यह लिंक खोलें?",

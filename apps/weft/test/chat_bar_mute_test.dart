@@ -240,7 +240,7 @@ void main() {
         find.byKey(const ValueKey('chat-bar-title')),
       );
       expect(node.flagsCollection.isHeader, isTrue);
-      expect(node.label, allOf(contains('Anna'), contains('muted')));
+      expect(node.label, allOf(contains('Anna'), contains('Muted until')));
       semantics.dispose();
     });
 

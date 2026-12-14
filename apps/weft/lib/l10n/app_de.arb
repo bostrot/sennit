@@ -505,6 +505,8 @@
   "chatCopiedToClipboard": "In die Zwischenablage kopiert.",
   "chatSeenAtTime": "Gesehen um {time}",
   "chatSeenOnDate": "Gesehen am {when}",
+  "chatMutedUntilTime": "Stumm bis {time}",
+  "chatMutedUntilDate": "Stumm bis {when}",
   "chatCalendarOpenFailed": "Der Kalender konnte nicht geöffnet werden.",
   "chatLinkNoHandler": "Auf diesem Gerät gibt es nichts, das diesen Link öffnet.",
   "chatConfirmLinkTitle": "Diesen Link öffnen?",

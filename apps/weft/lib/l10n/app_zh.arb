@@ -506,6 +506,8 @@
   "chatCopiedToClipboard": "已复制到剪贴板。",
   "chatSeenAtTime": "{time} 已读",
   "chatSeenOnDate": "{when} 已读",
+  "chatMutedUntilTime": "静音至 {time}",
+  "chatMutedUntilDate": "静音至 {when}",
   "chatCalendarOpenFailed": "无法打开日历。",
   "chatLinkNoHandler": "此设备上没有应用可以打开该链接。",
   "chatConfirmLinkTitle": "打开此链接？",
