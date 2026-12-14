@@ -15,6 +15,28 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
 void main() {
+  group('pusher re-check on resume', () {
+    final checked = DateTime(2026, 12, 14, 9);
+
+    test('waits for the first registration after sign-in', () {
+      expect(pusherRecheckDue(null, checked), isFalse);
+    });
+
+    test('is not due again within the interval', () {
+      expect(
+        pusherRecheckDue(checked, checked.add(const Duration(minutes: 14))),
+        isFalse,
+      );
+    });
+
+    test('is due once the interval has passed', () {
+      expect(
+        pusherRecheckDue(checked, checked.add(kPusherRecheckInterval)),
+        isTrue,
+      );
+    });
+  });
+
   group('which gateway', () {
     test('a store build asks before using Sennit\'s gateway', () {
       expect(

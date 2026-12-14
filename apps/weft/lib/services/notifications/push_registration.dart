@@ -543,6 +543,22 @@ class WeftPushRegistration {
       NotificationPlatform.isIOS ? kIosPushAppId : kAndroidPushAppId;
 }
 
+/// How long a confirmed pusher is trusted before the app checks it again.
+///
+/// A homeserver removes a pusher on its own when the gateway rejects the
+/// push key, and tells the client nothing. iOS keeps an app's process for
+/// days, so a check at launch alone would keep showing "Registered" over a
+/// pusher that is gone (#247).
+const Duration kPusherRecheckInterval = Duration(minutes: 15);
+
+/// Whether a resume should check this device's pusher against the
+/// homeserver again: once a first check has run and [interval] has passed.
+bool pusherRecheckDue(
+  DateTime? lastChecked,
+  DateTime now, {
+  Duration interval = kPusherRecheckInterval,
+}) => lastChecked != null && now.difference(lastChecked) >= interval;
+
 /// The gateway URL as configured, or null when there is none.
 ///
 /// Two sources, in order: a `--dart-define` for a build that ships pointed at a

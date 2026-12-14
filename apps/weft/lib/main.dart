@@ -227,6 +227,23 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
     // Answers and moves made while away, into Sennit's calendar on the phone.
     unawaited(_syncCalendarMirror());
+    // A pusher the homeserver dropped while away, registered again.
+    _recheckPusherIfDue();
+  }
+
+  /// When this device's pusher was last checked against the homeserver;
+  /// null until the first registration after sign-in has run.
+  DateTime? _pusherCheckedAt;
+
+  /// Runs the registration again, which lists the account's pushers and
+  /// writes this device's back only when it is missing or different.
+  void _recheckPusherIfDue() {
+    final now = DateTime.now();
+    if (!pusherRecheckDue(_pusherCheckedAt, now)) return;
+    _pusherCheckedAt = now;
+    // Refreshed, not only invalidated: on iOS nothing listens to it outside
+    // the settings screen, so an invalidation alone would never rerun it.
+    ref.refresh(pushRegistrationProvider.future).ignore();
   }
 
   Future<void> _syncCalendarMirror() async {
@@ -374,6 +391,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// showing it as sending, and the next session is a different account — so
   /// there is no later moment at which sending it would be right.
   void _stopInboxSurfaces() {
+    _pusherCheckedAt = null;
     _inboxSurfaces?.close();
     _inboxSurfaces = null;
     unawaited(_notificationShareTokens?.cancel());
@@ -686,6 +704,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Last of the first-start questions, and the least important.
     unawaited(_askUsageStatsOnce());
     final registration = await ref.read(pushRegistrationProvider.future);
+    _pusherCheckedAt = DateTime.now();
     if (NotificationPlatform.isAndroid) {
       await _settleConnection(registration.status);
       // A retry from the settings screen, or a token that arrives late, is a

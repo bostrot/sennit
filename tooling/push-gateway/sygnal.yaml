@@ -64,6 +64,10 @@ apps:
     team_id: D4U2L824A5
     topic: com.bostrot.weft
     platform: production
+    # The app sends the token as hex (AppDelegate.swift). sygnal otherwise
+    # reads the pushkey as base64 and turns it into a token APNs answers
+    # with BadDeviceToken, and the homeserver drops the pusher (#247).
+    convert_device_token_to_hex: false
     inflight_request_limit: 128
 
   # iOS builds signed with a development profile (Xcode runs) get sandbox
@@ -75,4 +79,5 @@ apps:
     team_id: D4U2L824A5
     topic: com.bostrot.weft
     platform: sandbox
+    convert_device_token_to_hex: false
     inflight_request_limit: 32
