@@ -274,6 +274,47 @@ void main() {
       expect(saved.single.audience, isA<NetworkAudience>());
     });
 
+    testWidgets('chosen chats are found with the searchable picker', (
+      tester,
+    ) async {
+      Chat chat(String id, String title) => Chat(
+        id: id,
+        title: title,
+        contactId: 'contact-$id',
+        sources: [ChatSource(roomId: id, network: ChatNetwork.whatsapp)],
+      );
+      final stores = await pump(
+        tester,
+        chats: [chat('!a:example.org', 'Grace'), chat('!b:example.org', 'Ada')],
+        rules: [rule()],
+      );
+
+      await tester.tap(find.byIcon(Icons.edit_outlined));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Chosen chats'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Choose chats'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'gra');
+      await tester.pump();
+      expect(find.text('Ada'), findsNothing);
+      await tester.tap(find.text('Grace'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      // Listed under the rule, ticked, to untick again.
+      expect(find.widgetWithText(CheckboxListTile, 'Grace'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      final saved = AutoReplyRule.listFromJson(
+        stores.settings.getJson(WeftSettings.autoReplyRules),
+      );
+      expect((saved.single.audience as ContactAudience).ids, {
+        'contact-!a:example.org',
+      });
+    });
+
     testWidgets('a schedule window can be turned on and comes back', (
       tester,
     ) async {

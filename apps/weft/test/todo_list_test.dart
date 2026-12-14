@@ -367,6 +367,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Anna'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text(en.commonDone));
+      await tester.pumpAndSettle();
       expect(readTodoExcludedChats(stores.settings), {chat.id});
       expect(find.text('Anna'), findsOneWidget);
 

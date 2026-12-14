@@ -11258,9 +11258,13 @@
   "@replyRemindersIncludeAgain": {
     "description": "Tooltip and screen-reader label of the button that takes a chat off the excluded list."
   },
-  "replyRemindersNoChatsToExclude": "No chats to exclude.",
-  "@replyRemindersNoChatsToExclude": {
-    "description": "Shown in the exclude-a-chat list when every chat is already excluded or there are none."
+  "chatPickerEmpty": "No chats yet.",
+  "@chatPickerEmpty": {
+    "description": "Shown in the chat picker (a searchable list of every chat to tick) when there are no chats at all."
+  },
+  "chatPickerChooseChats": "Choose chats",
+  "@chatPickerChooseChats": {
+    "description": "Button and page title in auto-reply settings that opens the searchable chat picker to choose which chats a rule applies to."
   },
   "contactReplyRemindersSubtitle": "Remind me when I read a message here and don’t answer",
   "@contactReplyRemindersSubtitle": {

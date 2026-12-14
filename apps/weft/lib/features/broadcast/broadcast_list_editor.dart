@@ -8,6 +8,7 @@ import '../../app/broadcast_lists.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../chat/send_network_chip.dart';
+import '../chat_picker/chat_picker.dart';
 import 'broadcast_lists_screen.dart' show BroadcastListBadge;
 
 /// The colours a list can wear, besides the theme's own.
@@ -114,10 +115,11 @@ class _BroadcastListEditorState extends ConsumerState<BroadcastListEditor> {
     final already = {
       for (final member in _members) ?resolveMember(member, chats)?.id,
     };
-    final picked = await Navigator.of(context).push(
-      MaterialPageRoute<List<Chat>>(
-        builder: (_) => _PeoplePicker(initial: already),
-      ),
+    final picked = await pushChatPicker(
+      context,
+      title: context.l10n.broadcastListAddPeople,
+      initial: already,
+      order: _peopleFirst,
     );
     if (picked == null || !mounted) return;
     final pickedIds = {for (final chat in picked) chat.id};
@@ -379,104 +381,8 @@ class _MemberTile extends ConsumerWidget {
   }
 }
 
-/// Every conversation, searchable, with the list's people ticked.
-class _PeoplePicker extends ConsumerStatefulWidget {
-  const _PeoplePicker({required this.initial});
-
-  final Set<String> initial;
-
-  @override
-  ConsumerState<_PeoplePicker> createState() => _PeoplePickerState();
-}
-
-class _PeoplePickerState extends ConsumerState<_PeoplePicker> {
-  late final Set<String> _picked = {...widget.initial};
-  String _query = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final all =
-        (ref.watch(chatsProvider).value ?? const <Chat>[])
-            .where((c) => !c.archived && c.sources.isNotEmpty)
-            .toList()
-          ..sort(
-            (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-          );
-    // People first: a list is for people, and a group on one is rare.
-    final people = [
-      for (final c in all)
-        if (!c.isGroup) c,
-      for (final c in all)
-        if (c.isGroup) c,
-    ];
-    final shown = [
-      for (final c in people)
-        if (_query.isEmpty || c.title.toLowerCase().contains(_query)) c,
-    ];
-    final headers = ref.watch(mediaHeadersProvider);
-
-    return Scaffold(
-      appBar: WeftAppBar(
-        title: Text(l10n.broadcastListAddPeople),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop([
-              for (final c in people)
-                if (_picked.contains(c.id)) c,
-            ]),
-            child: Text(l10n.commonDone),
-          ),
-        ],
-      ),
-      body: WeftReadingPane(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(WeftSpace.lg),
-              child: TextField(
-                inputFormatters: const [TabMovesFocusFormatter()],
-                onChanged: (value) =>
-                    setState(() => _query = value.trim().toLowerCase()),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: l10n.shareSearchChats,
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  border: const OutlineInputBorder(
-                    borderRadius: WeftRadius.pill,
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                itemCount: shown.length,
-                itemBuilder: (context, i) {
-                  final chat = shown[i];
-                  return CheckboxListTile(
-                    value: _picked.contains(chat.id),
-                    onChanged: (on) => setState(() {
-                      if (on ?? false) {
-                        _picked.add(chat.id);
-                      } else {
-                        _picked.remove(chat.id);
-                      }
-                    }),
-                    secondary: WeftAvatar(
-                      label: chat.title,
-                      imageUrl: chat.avatarUrl,
-                      imageHeaders: headers,
-                      networks: chat.networks,
-                      size: 40,
-                    ),
-                    title: Text(chat.title),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+/// People first, by name: a list is for people, and a group on one is rare.
+int _peopleFirst(Chat a, Chat b) {
+  if (a.isGroup != b.isGroup) return a.isGroup ? 1 : -1;
+  return a.title.toLowerCase().compareTo(b.title.toLowerCase());
 }

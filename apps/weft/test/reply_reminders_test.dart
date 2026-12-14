@@ -751,7 +751,9 @@ void main() {
 
       await tester.tap(find.text('Exclude a chat'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(SimpleDialogOption, 'Grace'));
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Grace'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
       expect(persisted(stores).excludedChats, {'!grace:example.org'});

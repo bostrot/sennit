@@ -10,6 +10,7 @@ import '../../app/labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../services/ai/auto_reply_writer.dart';
+import '../chat_picker/chat_picker.dart';
 import 'settings_section.dart';
 
 /// Rules that answer for the user when they are not there — and leave the
@@ -630,6 +631,8 @@ class _LabelChoices extends StatelessWidget {
 ///
 /// Keyed on the *contact* id where the merge fold has one, so choosing a person
 /// covers every network they reach the user on rather than one leg of them.
+/// The chosen ones are listed to untick; the rest are found in [ChatPicker],
+/// which searches every conversation rather than showing the first few.
 class _ChatChoices extends StatelessWidget {
   const _ChatChoices({
     required this.chats,
@@ -643,9 +646,15 @@ class _ChatChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final seen = <String>{};
+    final chosen = [
+      for (final chat in chats)
+        if (selected.contains(_keyOf(chat)) && seen.add(_keyOf(chat))) chat,
+    ];
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final chat in chats.take(50))
+        for (final chat in chosen)
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             secondary: WeftAvatar(
@@ -655,16 +664,33 @@ class _ChatChoices extends StatelessWidget {
               semanticsLabel: '',
             ),
             title: Text(chat.title),
-            value: selected.contains(_keyOf(chat)),
-            onChanged: (on) {
-              final key = _keyOf(chat);
-              onChanged({
-                for (final id in selected)
-                  if (id != key) id,
-                if (on ?? false) key,
-              });
-            },
+            value: true,
+            onChanged: (_) => onChanged({
+              for (final id in selected)
+                if (id != _keyOf(chat)) id,
+            }),
           ),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final picked = await pushChatPicker(
+              context,
+              title: context.l10n.chatPickerChooseChats,
+              initial: selected,
+              keyOf: _keyOf,
+            );
+            if (picked == null) return;
+            final known = {for (final chat in chats) _keyOf(chat)};
+            onChanged({
+              // A person whose chat is not on this device stays named; the
+              // picker never showed them to untick.
+              for (final id in selected)
+                if (!known.contains(id)) id,
+              for (final chat in picked) _keyOf(chat),
+            });
+          },
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: Text(context.l10n.chatPickerChooseChats),
+        ),
       ],
     );
   }

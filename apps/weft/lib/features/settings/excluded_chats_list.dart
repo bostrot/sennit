@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
-import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
+import '../chat_picker/chat_picker.dart';
 import 'chat_list_page.dart';
 
 /// The row for chats a feature was switched off for: how many, and a way into
@@ -100,11 +100,7 @@ class ExcludedChatsScreen extends ConsumerWidget {
       footer: Align(
         alignment: AlignmentDirectional.centerStart,
         child: OutlinedButton.icon(
-          onPressed: () async {
-            final chatId = await _pickChat(context, chats, excluded);
-            if (chatId == null) return;
-            onChanged(chatId, excluded: true);
-          },
+          onPressed: () => _pickChats(context, chats, excluded),
           icon: const Icon(Icons.add_rounded, size: 18),
           label: Text(context.l10n.replyRemindersExcludeChat),
         ),
@@ -112,34 +108,29 @@ class ExcludedChatsScreen extends ConsumerWidget {
     );
   }
 
-  Future<String?> _pickChat(
+  /// Every chat, searchable, the ones already left out ticked: ticking more
+  /// leaves those out too, and unticking one lets it back in.
+  Future<void> _pickChats(
     BuildContext context,
     List<Chat> chats,
     Set<String> excluded,
-  ) {
-    final candidates =
-        chats.where((c) => !c.archived && !excluded.contains(c.id)).toList()
-          ..sort((a, b) => a.title.compareTo(b.title));
-    return showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(context.l10n.replyRemindersExcludeChat),
-        children: [
-          if (candidates.isEmpty)
-            Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: WeftSpace.lg,
-                vertical: WeftSpace.sm,
-              ),
-              child: Text(context.l10n.replyRemindersNoChatsToExclude),
-            ),
-          for (final chat in candidates)
-            SimpleDialogOption(
-              onPressed: () => Navigator.of(context).pop(chat.id),
-              child: Text(chat.title),
-            ),
-        ],
-      ),
+  ) async {
+    final picked = await pushChatPicker(
+      context,
+      title: context.l10n.replyRemindersExcludeChat,
+      initial: excluded,
     );
+    if (picked == null) return;
+    final ids = {for (final chat in picked) chat.id};
+    for (final id in ids.difference(excluded)) {
+      onChanged(id, excluded: true);
+    }
+    // Only chats the picker listed can have been unticked; one the inbox no
+    // longer knows stays left out until its own row lets it back in.
+    final known = {for (final chat in chats) chat.id};
+    final listed = excluded.where(known.contains).toSet();
+    for (final id in listed.difference(ids)) {
+      onChanged(id, excluded: false);
+    }
   }
 }
