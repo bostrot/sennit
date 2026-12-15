@@ -2658,5 +2658,19 @@
   "debugLogSubtitle": "Ein Protokoll der letzten Fehler teilen, um ein Problem zu melden",
   "debugLogExplanation": "Das Protokoll zeigt die letzten Fehler und was die App gerade tat, dazu App-Version, Gerätemodell und Systemversion. Nachrichten, Namen, Nummern, Chat-IDs, Tokens und Schlüssel werden entfernt, bevor etwas gespeichert wird. Es wird nichts gesendet, bis du es teilst.",
   "debugLogShare": "Protokoll teilen",
-  "debugLogLoadFailed": "Das Protokoll konnte nicht gelesen werden."
+  "debugLogLoadFailed": "Das Protokoll konnte nicht gelesen werden.",
+  "tourCallsTitle": "Andere Apps für Anrufe behalten",
+  "tourCallsBody": "Anrufe klingeln weiter in WhatsApp, Signal und Co. Schalte dort die Benachrichtigungen für Nachrichten aus und lass Anrufe an: Sennit bringt jede Nachricht, ohne doppelte Hinweise.",
+  "tourCallsAction": "Zeig mir wie",
+  "callAppsTitle": "Anrufe in anderen Apps",
+  "callAppsSubtitle": "Anrufe klingeln in WhatsApp & Co, Nachrichten kommen in Sennit",
+  "callAppsIntro": "Lass WhatsApp, Signal und deine anderen Messenger installiert. Schalte in jedem die Benachrichtigungen für Nachrichten und Gruppen aus, lass Anrufe aber an. Anrufe klingeln weiter dort, und Sennit bringt jede Nachricht genau einmal.",
+  "callAppsOpenSettings": "Einstellungen",
+  "callAppsAndroidHint": "„Einstellungen“ öffnet die Benachrichtigungsseite der App in Android. Schalte dort die Kategorien für Nachrichten und Gruppen aus und lass Anrufe an.",
+  "callAppsHowWhatsapp": "Einstellungen › Benachrichtigungen: „Benachrichtigungen anzeigen“ für Nachrichten und Gruppen ausschalten. Anrufe anlassen.",
+  "callAppsHowSignal": "Einstellungen › Benachrichtigungen: unter Nachrichten die Benachrichtigungen ausschalten. Anrufe anlassen.",
+  "callAppsHowTelegram": "Einstellungen › Mitteilungen und Töne: Private Chats, Gruppen und Kanäle ausschalten. Anrufe anlassen.",
+  "callAppsHowOther": "In den Benachrichtigungseinstellungen der App Nachrichten aus- und Anrufe anlassen.",
+  "callAppsNone": "Keiner deiner verbundenen Messenger mit Anrufen ist als App auf diesem Gerät.",
+  "callAppsOpenFailed": "Die Einstellungen der App ließen sich nicht öffnen."
 }

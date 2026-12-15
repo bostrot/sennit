@@ -22,6 +22,7 @@ import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../../services/notifications/chat_sound_settings.dart';
 import '../../services/notifications/push_registration.dart';
+import '../notifications/call_apps_screen.dart';
 import '../notifications/push_explanation_screen.dart';
 import '../../services/notifications/unified_push.dart';
 import 'muted_chats_screen.dart';
@@ -261,6 +262,19 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     color: context.colors.onSurfaceVariant,
                   ),
                 ),
+              // The walkthrough's tip, for whoever skipped it: the other
+              // apps keep their calls, Sennit takes their messages.
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(context.l10n.callAppsTitle),
+                subtitle: Text(context.l10n.callAppsSubtitle),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CallAppsScreen(),
+                  ),
+                ),
+              ),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(

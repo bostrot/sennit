@@ -2658,5 +2658,19 @@
   "debugLogSubtitle": "Partager un journal des erreurs récentes pour signaler un problème",
   "debugLogExplanation": "Le journal liste les erreurs récentes et ce que faisait l’app, avec la version de l’app, le modèle de votre appareil et la version du système. Les messages, noms, numéros, identifiants de discussion, jetons et clés sont retirés avant tout enregistrement. Rien n’est envoyé tant que vous ne le partagez pas.",
   "debugLogShare": "Partager le journal",
-  "debugLogLoadFailed": "Impossible de lire le journal."
+  "debugLogLoadFailed": "Impossible de lire le journal.",
+  "tourCallsTitle": "Gardez vos autres apps pour les appels",
+  "tourCallsBody": "Les appels sonnent toujours dans WhatsApp, Signal et les autres. Coupez-y les notifications de messages et gardez celles des appels : Sennit vous apporte chaque message, sans alerte en double.",
+  "tourCallsAction": "Montrez-moi",
+  "callAppsTitle": "Appels dans les autres apps",
+  "callAppsSubtitle": "Les appels sonnent dans WhatsApp & co, les messages arrivent dans Sennit",
+  "callAppsIntro": "Gardez WhatsApp, Signal et vos autres messageries installés. Dans chacun, coupez les notifications des messages et des groupes, mais laissez celles des appels. Les appels sonnent toujours là-bas, et Sennit vous apporte chaque message une seule fois.",
+  "callAppsOpenSettings": "Réglages",
+  "callAppsAndroidHint": "« Réglages » ouvre la page des notifications de l’app dans Android. Coupez-y les catégories des messages et des groupes, et gardez les appels.",
+  "callAppsHowWhatsapp": "Paramètres › Notifications : désactivez « Afficher les notifications » pour les messages et les groupes. Gardez les appels.",
+  "callAppsHowSignal": "Paramètres › Notifications : sous Messages, désactivez les notifications. Gardez les appels.",
+  "callAppsHowTelegram": "Paramètres › Notifications et sons : désactivez les discussions privées, les groupes et les chaînes. Gardez les appels.",
+  "callAppsHowOther": "Dans ses réglages de notifications, coupez les messages et gardez les appels.",
+  "callAppsNone": "Aucune de vos messageries connectées avec appels n’a son app sur cet appareil.",
+  "callAppsOpenFailed": "Impossible d’ouvrir les réglages de cette app."
 }

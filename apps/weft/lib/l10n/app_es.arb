@@ -2658,5 +2658,19 @@
   "debugLogSubtitle": "Comparte un registro de los últimos errores para informar de un problema",
   "debugLogExplanation": "El registro muestra los últimos errores y lo que hacía la app, junto con la versión de la app, el modelo de tu dispositivo y la versión del sistema. Los mensajes, nombres, números, ID de chat, tokens y claves se eliminan antes de guardar nada. No se envía nada hasta que lo compartas.",
   "debugLogShare": "Compartir registro",
-  "debugLogLoadFailed": "No se pudo leer el registro."
+  "debugLogLoadFailed": "No se pudo leer el registro.",
+  "tourCallsTitle": "Conserva tus otras apps para llamadas",
+  "tourCallsBody": "Las llamadas siguen sonando en WhatsApp, Signal y similares. Desactiva allí las notificaciones de mensajes y deja las de llamadas: Sennit te trae cada mensaje, sin avisos duplicados.",
+  "tourCallsAction": "Muéstrame cómo",
+  "callAppsTitle": "Llamadas en otras apps",
+  "callAppsSubtitle": "Las llamadas suenan en WhatsApp y similares; los mensajes, en Sennit",
+  "callAppsIntro": "Mantén instalados WhatsApp, Signal y tus otras apps de mensajería. En cada una, desactiva las notificaciones de mensajes y grupos, pero deja activas las de llamadas. Las llamadas siguen sonando allí y Sennit te trae cada mensaje una sola vez.",
+  "callAppsOpenSettings": "Ajustes",
+  "callAppsAndroidHint": "«Ajustes» abre la página de notificaciones de la app en Android. Desactiva allí las categorías de mensajes y grupos y deja las llamadas.",
+  "callAppsHowWhatsapp": "Ajustes › Notificaciones: desactiva «Mostrar notificaciones» en mensajes y grupos. Deja las llamadas.",
+  "callAppsHowSignal": "Ajustes › Notificaciones: en Mensajes desactiva las notificaciones. Deja Llamadas activado.",
+  "callAppsHowTelegram": "Ajustes › Notificaciones y sonidos: desactiva chats privados, grupos y canales. Deja las llamadas.",
+  "callAppsHowOther": "En sus ajustes de notificaciones, desactiva los mensajes y deja las llamadas.",
+  "callAppsNone": "Ninguna de tus apps de mensajería conectadas con llamadas está en este dispositivo.",
+  "callAppsOpenFailed": "No se pudieron abrir los ajustes de esa app."
 }

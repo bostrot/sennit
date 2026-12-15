@@ -2,6 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+		<string>sgnl</string>
+		<string>tg</string>
+		<string>fb-messenger</string>
+		<string>instagram</string>
+		<string>discord</string>
+		<string>line</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -2659,5 +2659,19 @@
   "debugLogSubtitle": "Compartilhe um registro dos erros recentes para relatar um problema",
   "debugLogExplanation": "O registro lista os erros recentes e o que o app estava fazendo, com a versão do app, o modelo do seu aparelho e a versão do sistema. Mensagens, nomes, números, IDs de conversa, tokens e chaves são removidos antes de qualquer gravação. Nada é enviado até você compartilhar.",
   "debugLogShare": "Compartilhar registro",
-  "debugLogLoadFailed": "Não foi possível ler o registro."
+  "debugLogLoadFailed": "Não foi possível ler o registro.",
+  "tourCallsTitle": "Mantenha os outros apps para chamadas",
+  "tourCallsBody": "As chamadas continuam tocando no WhatsApp, Signal e afins. Desative lá as notificações de mensagens e mantenha as de chamadas: o Sennit traz cada mensagem, sem alertas duplicados.",
+  "tourCallsAction": "Mostrar como",
+  "callAppsTitle": "Chamadas em outros apps",
+  "callAppsSubtitle": "Chamadas tocam no WhatsApp e afins, mensagens chegam ao Sennit",
+  "callAppsIntro": "Mantenha o WhatsApp, o Signal e os outros mensageiros instalados. Em cada um, desative as notificações de mensagens e grupos, mas deixe as de chamadas ativas. As chamadas continuam tocando lá, e o Sennit traz cada mensagem uma só vez.",
+  "callAppsOpenSettings": "Configurações",
+  "callAppsAndroidHint": "“Configurações” abre a página de notificações do app no Android. Desative lá as categorias de mensagens e grupos e mantenha as chamadas.",
+  "callAppsHowWhatsapp": "Configurações › Notificações: desative “Mostrar notificações” em mensagens e grupos. Mantenha as chamadas.",
+  "callAppsHowSignal": "Configurações › Notificações: em Mensagens, desative as notificações. Mantenha as chamadas.",
+  "callAppsHowTelegram": "Configurações › Notificações e Sons: desative conversas privadas, grupos e canais. Mantenha as chamadas.",
+  "callAppsHowOther": "Nas configurações de notificação do app, desative as mensagens e mantenha as chamadas.",
+  "callAppsNone": "Nenhum dos mensageiros conectados com chamadas tem o app neste dispositivo.",
+  "callAppsOpenFailed": "Não foi possível abrir as configurações desse app."
 }

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
+
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
 import '../../services/billing/entitlements.dart';
 
 import '../bridges/bridges_screen.dart';
+import '../notifications/call_apps_screen.dart';
 import '../settings/ai_screen.dart';
 import '../settings/auto_reply_screen.dart';
 import '../settings/models_screen.dart';
@@ -27,16 +29,23 @@ import 'matrix_server_sheet.dart';
 /// is unlocked it carries the Pro mark, and its button leads to the Pro
 /// screen instead of to settings that would do nothing.
 class WalkthroughScreen extends ConsumerStatefulWidget {
-  const WalkthroughScreen({super.key, required this.onDone});
+  const WalkthroughScreen({
+    super.key,
+    required this.onDone,
+    @visibleForTesting this.initialStep = 0,
+  });
 
   final VoidCallback onDone;
+
+  /// The page the walkthrough opens on, for a golden of a later page.
+  final int initialStep;
 
   @override
   ConsumerState<WalkthroughScreen> createState() => _WalkthroughScreenState();
 }
 
 class _WalkthroughScreenState extends ConsumerState<WalkthroughScreen> {
-  int _step = 0;
+  late int _step = widget.initialStep;
 
   List<_WalkthroughStep> get _steps {
     final l10n = context.l10n;
@@ -53,6 +62,15 @@ class _WalkthroughScreenState extends ConsumerState<WalkthroughScreen> {
         body: l10n.tourBridgesBody,
         action: l10n.tourBridgesAction,
         screen: (_) => const BridgesScreen(),
+      ),
+      // Right after connecting: the apps whose messages now come to Sennit
+      // still ring for their calls, and notify every message a second time.
+      _WalkthroughStep(
+        icon: Icons.phone_in_talk_outlined,
+        title: l10n.tourCallsTitle,
+        body: l10n.tourCallsBody,
+        action: l10n.tourCallsAction,
+        screen: (_) => const CallAppsScreen(),
       ),
       _WalkthroughStep(
         icon: Icons.auto_awesome_outlined,

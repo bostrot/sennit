@@ -2659,5 +2659,19 @@
   "debugLogSubtitle": "分享最近的错误日志以报告问题",
   "debugLogExplanation": "日志列出最近的错误和应用当时在做什么，并附上应用版本、设备型号和系统版本。消息、姓名、号码、聊天 ID、令牌和密钥在写入前就会被删除。在你分享之前，不会发送任何内容。",
   "debugLogShare": "分享日志",
-  "debugLogLoadFailed": "无法读取日志。"
+  "debugLogLoadFailed": "无法读取日志。",
+  "tourCallsTitle": "保留其他应用用来接电话",
+  "tourCallsBody": "来电仍会在 WhatsApp、Signal 等应用中响铃。在这些应用里关闭消息通知、保留通话通知：消息由 Sennit 提醒，不会重复通知。",
+  "tourCallsAction": "查看方法",
+  "callAppsTitle": "其他应用中的通话",
+  "callAppsSubtitle": "通话在 WhatsApp 等应用中响铃，消息由 Sennit 接收",
+  "callAppsIntro": "保留 WhatsApp、Signal 和其他聊天应用。在每个应用中关闭消息和群组通知，但保留通话通知。来电仍在原应用中响铃，每条消息由 Sennit 只提醒一次。",
+  "callAppsOpenSettings": "设置",
+  "callAppsAndroidHint": "“设置”会打开该应用在 Android 中的通知页面。在那里关闭消息和群组类别，保留通话。",
+  "callAppsHowWhatsapp": "设置 › 通知：关闭消息和群组的“显示通知”，保留通话。",
+  "callAppsHowSignal": "设置 › 通知：在“消息”下关闭通知，保留“通话”。",
+  "callAppsHowTelegram": "设置 › 通知和声音：关闭私聊、群组和频道，保留通话。",
+  "callAppsHowOther": "在其通知设置中关闭消息，保留通话。",
+  "callAppsNone": "已连接的支持通话的聊天应用都未安装在此设备上。",
+  "callAppsOpenFailed": "无法打开该应用的设置。"
 }

@@ -140,6 +140,22 @@ class MainActivity : FlutterFragmentActivity() {
                         )
                     }
                 }
+                "installedPackages" -> {
+                    val packages = call.argument<List<String>>("packages")
+                    if (packages == null) {
+                        result.error("bad_args", "packages is required", null)
+                    } else {
+                        result.success(packages.filter(::isInstalled))
+                    }
+                }
+                "openAppNotificationSettings" -> {
+                    val target = call.argument<String>("package")
+                    if (target == null) {
+                        result.error("bad_args", "package is required", null)
+                    } else {
+                        result.success(openAppNotificationSettings(target))
+                    }
+                }
                 "publishShareTargets" -> {
                     val slots = call.argument<List<Map<String, Any?>>>("slots")
                     if (slots == null) {
@@ -235,6 +251,44 @@ class MainActivity : FlutterFragmentActivity() {
         } catch (e: Exception) {
             false
         }
+    }
+
+    /// Whether another app is installed. Only packages declared under
+    /// `<queries>` in the manifest are visible to this question.
+    private fun isInstalled(target: String): Boolean = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(target, 0)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    /// Opens another app's notification settings, where its message
+    /// categories can be turned off and its calls left on. Falls back to the
+    /// app's details page, one tap away from the same place.
+    private fun openAppNotificationSettings(target: String): Boolean {
+        if (!isInstalled(target)) return false
+        val intents = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                add(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, target)
+                )
+            }
+            add(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                    .setData(Uri.fromParts("package", target, null))
+            )
+        }
+        for (intent in intents) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (e: Exception) {
+                // Try the next page.
+            }
+        }
+        return false
     }
 
     @Deprecated("Flutter's FlutterFragmentActivity has not migrated to the Activity Result APIs")

@@ -180,6 +180,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.notificationsSmartRepliesTitle,
           l10n.notificationsSmartRepliesSubtitle,
         ),
+        (l10n.callAppsTitle, l10n.callAppsSubtitle),
         (l10n.notificationsPushTitle, l10n.notificationsPushSubtitle),
         (l10n.notificationsTestTitle, l10n.notificationsTestSubtitle),
         (l10n.replyRemindersTitle, null),

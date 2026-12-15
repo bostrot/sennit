@@ -15365,5 +15365,61 @@
   "debugLogLoadFailed": "The log could not be read.",
   "@debugLogLoadFailed": {
     "description": "Shown on the debug log screen when the log files cannot be read."
+  },
+  "tourCallsTitle": "Keep your other apps for calls",
+  "@tourCallsTitle": {
+    "description": "Title of the walkthrough page recommending keeping the other messengers' apps for calls only."
+  },
+  "tourCallsBody": "Calls still ring in WhatsApp, Signal and the like. Turn off their message notifications and leave calls on: Sennit brings every message, with no double alerts.",
+  "@tourCallsBody": {
+    "description": "Body of the walkthrough page: calls still ring in the networks' own apps, so keep them, turn off their message notifications and leave calls on, so messages are not notified twice."
+  },
+  "tourCallsAction": "Show me how",
+  "@tourCallsAction": {
+    "description": "Primary button on the calls walkthrough page: opens the page with the steps per app. Keep under ~28 chars."
+  },
+  "callAppsTitle": "Calls in other apps",
+  "@callAppsTitle": {
+    "description": "Title of the page (and its row in notification settings) that recommends keeping the other messengers' apps for calls with their message notifications off. Keep short."
+  },
+  "callAppsSubtitle": "Calls ring in WhatsApp & co, messages come to Sennit",
+  "@callAppsSubtitle": {
+    "description": "Subtitle of the 'Calls in other apps' row in notification settings."
+  },
+  "callAppsIntro": "Keep WhatsApp, Signal and your other messengers installed. In each one, turn off notifications for messages and groups, but leave calls on. Calls still ring there, and Sennit brings every message once.",
+  "@callAppsIntro": {
+    "description": "Explanation at the top of the 'Calls in other apps' page."
+  },
+  "callAppsOpenSettings": "Settings",
+  "@callAppsOpenSettings": {
+    "description": "Button on a messenger's row that opens that app's notification settings in Android. Keep under ~14 chars."
+  },
+  "callAppsAndroidHint": "Settings opens the app’s notification page in Android. Turn off its message and group categories there and keep calls on.",
+  "@callAppsAndroidHint": {
+    "description": "Note under the list on Android: what to do on the system page the Settings button opens."
+  },
+  "callAppsHowWhatsapp": "Settings › Notifications: turn off “Show notifications” for messages and groups. Keep calls on.",
+  "@callAppsHowWhatsapp": {
+    "description": "One-line steps in WhatsApp's own app. Use the menu names WhatsApp shows in this language."
+  },
+  "callAppsHowSignal": "Settings › Notifications: under Messages turn off Notifications. Keep Calls on.",
+  "@callAppsHowSignal": {
+    "description": "One-line steps in Signal's own app. Use the menu names Signal shows in this language."
+  },
+  "callAppsHowTelegram": "Settings › Notifications and Sounds: turn off private chats, groups and channels. Keep calls on.",
+  "@callAppsHowTelegram": {
+    "description": "One-line steps in Telegram's own app. Use the menu names Telegram shows in this language."
+  },
+  "callAppsHowOther": "In its notification settings, turn off messages and keep calls on.",
+  "@callAppsHowOther": {
+    "description": "One-line steps for any other messenger's app."
+  },
+  "callAppsNone": "None of your connected messengers with calls has its app on this device.",
+  "@callAppsNone": {
+    "description": "Shown on the 'Calls in other apps' page when no connected messenger with calls has its app on this device."
+  },
+  "callAppsOpenFailed": "Couldn’t open that app’s settings.",
+  "@callAppsOpenFailed": {
+    "description": "Snackbar when the other app's notification settings could not be opened."
   }
 }

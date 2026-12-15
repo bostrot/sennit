@@ -702,5 +702,17 @@
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService"/>
         </intent>
+        <!-- The messengers whose apps Sennit recommends keeping for calls
+             (call_apps.dart): whether each is installed, and its
+             notification settings. Keep in step with kCallApps. -->
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.whatsapp.w4b"/>
+        <package android:name="org.thoughtcrime.securesms"/>
+        <package android:name="org.telegram.messenger"/>
+        <package android:name="org.telegram.messenger.web"/>
+        <package android:name="com.facebook.orca"/>
+        <package android:name="com.instagram.android"/>
+        <package android:name="com.discord"/>
+        <package android:name="jp.naver.line.android"/>
     </queries>
 </manifest>
