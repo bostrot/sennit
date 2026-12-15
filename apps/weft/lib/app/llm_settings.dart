@@ -22,10 +22,11 @@ import 'stores.dart';
 /// server.
 ///
 /// Either may be empty — nothing configured — which every feature reads as
-/// "stay dormant". Sennit AI picked without a live subscription is empty
-/// too, never the user's own server: what was agreed to leave the device for
-/// one provider does not quietly go to another. The device picked with no
-/// model on it is empty for the same reason.
+/// "stay dormant". Sennit AI picked without a live subscription, and without
+/// the free requests the user turned on themselves ([sennitAiFreeOn]), is
+/// empty too, never the user's own server: what was agreed to leave the
+/// device for one provider does not quietly go to another. The device picked
+/// with no model on it is empty for the same reason.
 ({String baseUrl, String model}) llmEndpointOf(
   SettingsStore settings, {
   bool sennitAiEnabled = SennitAi.enabled,
@@ -33,7 +34,7 @@ import 'stores.dart';
 }) {
   switch (chatSourceOf(settings, sennitAiEnabled: sennitAiEnabled)) {
     case AiSource.sennitAi:
-      return sennitAiSubscribed(settings)
+      return sennitAiSubscribed(settings) || sennitAiFreeOn(settings)
           ? (baseUrl: sennitAiBaseUrl, model: SennitAi.chatModel)
           : (baseUrl: '', model: '');
     case AiSource.onDevice:
@@ -63,17 +64,39 @@ bool sennitAiSubscribed(SettingsStore settings, {DateTime? now}) =>
     )?.isActive(now ?? DateTime.now()) ??
     false;
 
-/// The key sent with every AI request: the gateway's for Sennit AI, the
-/// user's own otherwise.
+/// Whether the user turned on Sennit AI's free requests: the explicit step
+/// that says what is sent where, after which the free key was stored.
+bool sennitAiFreeOn(SettingsStore settings) =>
+    settings.getBool(WeftSettings.sennitAiFree);
+
+/// Whether chat replies run on Sennit AI's free requests: Sennit AI picked,
+/// the free requests turned on, and no live subscription. Text only, and
+/// nothing in the background (see `kSennitAiFreeOff`).
+bool sennitAiOnFreeRequests(
+  SettingsStore settings, {
+  bool enabled = SennitAi.enabled,
+}) =>
+    sennitAiSelected(settings, enabled: enabled) &&
+    !sennitAiSubscribed(settings) &&
+    sennitAiFreeOn(settings);
+
+/// The key sent with every AI request: the gateway's for Sennit AI — the
+/// subscription's, or the free one — the user's own otherwise.
 String? llmApiKeyOf(
   WeftStores stores, {
   bool sennitAiEnabled = SennitAi.enabled,
-}) => sennitAiSelected(stores.settings, enabled: sennitAiEnabled)
-    ? stores.sennitAiKey
-    : stores.llmApiKey;
+}) {
+  if (!sennitAiSelected(stores.settings, enabled: sennitAiEnabled)) {
+    return stores.llmApiKey;
+  }
+  return sennitAiSubscribed(stores.settings)
+      ? stores.sennitAiKey
+      : stores.sennitAiFreeKey;
+}
 
 /// Where pictures are described, their text read and their events found:
-/// Sennit AI's vision model while it is the provider and subscribed, the
+/// Sennit AI's vision model while it is the provider and subscribed (the
+/// free requests are text only), the
 /// user's own server when its model reads pictures — the server said so, or
 /// the user did (see [LlmModelSettings.seesImages]) — and otherwise nowhere.
 /// A self-hosted or on-device text model is never assumed to see: sent a

@@ -3,7 +3,7 @@
 *Published at <https://erictrenkel.com/apps/sennit/privacy.html> — that
 hosted copy is the one the app stores link to.*
 
-*Effective: 1 December 2026*
+*Effective: 15 December 2026*
 
 Sennit is a messenger for Matrix and the networks bridged into it. No ads, no
 tracking, and no telemetry unless you opt in to anonymous usage statistics.
@@ -74,7 +74,11 @@ Sennit Pro is an optional one-time purchase.
 ## Sennit AI
 
 Sennit AI is an optional subscription that brings an AI model for Sennit's
-AI features. It is off unless you subscribe and pick it in Settings → AI.
+AI features. It is off unless you pick it in Settings → AI and either
+subscribe or turn on its free requests (a few each month without a
+subscription), after a step in the app that says what is sent where. Nothing
+is sent to Sennit AI before that. If you use a model on your device or your
+own server, nothing is sent to Sennit AI at all.
 
 - **What is sent, and when.** Only what an AI feature you use needs — for
   example the recent messages of the chat you asked for a reply suggestion
@@ -95,13 +99,22 @@ AI features. It is off unless you subscribe and pick it in Settings → AI.
   itself), your access key, which purchase is yours and until when, and how
   much of the month's allowance you have used. It deletes these 30 days
   after the subscription ends.
+- **Free requests.** They are text only, and features that run by
+  themselves in the background (learning about people, smart reply
+  reminders) are not used on them. For them the gateway keeps, per account,
+  the same HMAC of your Matrix ID, a separate access key and how many free
+  requests you made this month and last month. It deletes the key and the
+  counts after 60 days without a free request.
 - **Proving the account.** To give every device of your account the same
   access, the app asks your homeserver for an OpenID token, which says who
   you are and nothing else, and the gateway asks your homeserver whose token
   it is.
 - **Payment.** Apple, Google or, for downloaded builds, Stripe process the
   payment. The gateway asks them whether the subscription is active; they do
-  not receive any content from the app.
+  not receive any content from the app. The gateway also counts, per month
+  and store, how many trials started and how many became paid
+  subscriptions, and how many accounts used up their free requests: totals
+  only, linked to no account.
 - **Other people's messages.** Messages you ask about may contain what
   others wrote to you. They are processed only to answer your request, as
   above, and not kept.

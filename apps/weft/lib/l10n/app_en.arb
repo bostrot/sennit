@@ -14365,9 +14365,9 @@
   "@aiWhereSubtitle": {
     "description": "One line under aiWhereTitle: the choice applies to every AI feature; 'Advanced' (aiAdvancedTitle) lets single features use another source. Keep under ~100 chars."
   },
-  "aiSourceSennitAiBody": "Hosted in the EU. A subscription, no setup.",
+  "aiSourceSennitAiBody": "Hosted in the EU. Free to try, no setup.",
   "@aiSourceSennitAiBody": {
-    "description": "One-line explanation on the 'Sennit AI' card: Sennit's hosted model, in the EU, paid by subscription, nothing to configure. Keep under ~50 chars."
+    "description": "One-line explanation on the 'Sennit AI' card: Sennit's hosted model, in the EU, free to try (a few free requests a month, then a subscription), nothing to configure. Keep under ~50 chars."
   },
   "aiSourceOnDeviceBody": "Private and offline. Downloads a model once.",
   "@aiSourceOnDeviceBody": {
@@ -14388,6 +14388,75 @@
   "aiSourceNotSubscribed": "Not subscribed",
   "@aiSourceNotSubscribed": {
     "description": "Status on the Sennit AI card without a subscription, beside a 'Subscribe' button. Keep under ~20 chars."
+  },
+  "sennitAiTryFree": "Try for free",
+  "@sennitAiTryFree": {
+    "description": "Button on the Sennit AI card (AI settings) for someone without a subscription: opens the step that turns on Sennit AI's free monthly requests. Keep under ~20 chars.",
+    "maxLength": 24
+  },
+  "sennitAiTryTrial": "Try 7 days free",
+  "@sennitAiTryTrial": {
+    "description": "Button that opens the purchase screen to start Sennit AI's 7-day free trial (yearly plan first). On the Sennit AI card and in the bar shown when the free requests run out. Keep short.",
+    "maxLength": 24
+  },
+  "sennitAiFreeSheetTitle": "Try Sennit AI for free",
+  "@sennitAiFreeSheetTitle": {
+    "description": "Title of the sheet that explains Sennit AI's free requests before they are turned on."
+  },
+  "sennitAiFreeSheetBody": "Sennit AI runs on servers in the EU. When you use an AI feature, the text it needs, such as the recent messages of the chat you want a reply for, is sent there to be answered. Nothing is stored.",
+  "@sennitAiFreeSheetBody": {
+    "description": "In the sheet before turning on Sennit AI's free requests: what is sent where. Must stay accurate: only the text a feature needs, sent to servers in the EU, nothing stored."
+  },
+  "sennitAiFreeSheetLimits": "A few free requests every month, no subscription needed. Text only. Features that run by themselves in the background, like learning about people and smart reply reminders, stay off.",
+  "@sennitAiFreeSheetLimits": {
+    "description": "In the same sheet: what the free requests cover. A few a month, no subscription; text only; background features (learning about people, smart reply reminders) stay off."
+  },
+  "sennitAiFreeTurnOn": "Turn on Sennit AI",
+  "@sennitAiFreeTurnOn": {
+    "description": "The sheet's main button: turns on Sennit AI with its free requests (this is the user's opt-in)."
+  },
+  "sennitAiFreeTurnedOn": "Sennit AI is on, with free requests.",
+  "@sennitAiFreeTurnedOn": {
+    "description": "Message after Sennit AI's free requests were turned on."
+  },
+  "sennitAiFreeNotOffered": "Free requests aren’t available right now.",
+  "@sennitAiFreeNotOffered": {
+    "description": "Message when the server offers no free Sennit AI requests at the moment."
+  },
+  "sennitAiFreeOn": "Free requests",
+  "@sennitAiFreeOn": {
+    "description": "Status on the Sennit AI card while it runs on free requests and their count is not known yet. Keep under ~24 chars.",
+    "maxLength": 28
+  },
+  "sennitAiFreeLeft": "{count, plural, =1{1 free request left this month} other{{count} free requests left this month}}",
+  "@sennitAiFreeLeft": {
+    "description": "Status on the Sennit AI card: how many free requests are left this month.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Free requests left this month.",
+        "example": "26"
+      }
+    }
+  },
+  "sennitAiFreeUsedUp": "This month’s free requests are used up.",
+  "@sennitAiFreeUsedUp": {
+    "description": "Shown when this month's free Sennit AI requests are used up and the reset date is not known."
+  },
+  "sennitAiFreeUsedUpUntil": "Free requests used up until {date}.",
+  "@sennitAiFreeUsedUpUntil": {
+    "description": "Status on the Sennit AI card when this month's free requests are used up, with the day they start again.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "Day and month the free requests start again, already formatted.",
+        "example": "January 1"
+      }
+    }
+  },
+  "sennitAiFreeUsedUpTrial": "This month’s free Sennit AI requests are used up. Try it free for 7 days.",
+  "@sennitAiFreeUsedUpTrial": {
+    "description": "Bar at the bottom of the screen (at most once a day) when an AI feature was refused because this month's free requests are used up; beside a button to start the 7-day trial. Friendly, short; no price."
   },
   "aiSourceNoModel": "No model chosen yet",
   "@aiSourceNoModel": {

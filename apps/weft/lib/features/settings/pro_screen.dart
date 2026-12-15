@@ -16,11 +16,14 @@ import '../../services/billing/entitlements.dart';
 import '../../services/billing/license_client.dart';
 import 'license_devices_sheet.dart';
 
-/// Opens [ProScreen].
-void pushProScreen(BuildContext context) {
-  Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const ProScreen()));
+/// Opens [ProScreen]; [preferYearly] puts Sennit AI's yearly plan first,
+/// as the button to press.
+void pushProScreen(BuildContext context, {bool preferYearly = false}) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ProScreen(preferYearly: preferYearly),
+    ),
+  );
 }
 
 /// The small "Pro" mark a locked settings row carries instead of its chevron.
@@ -56,7 +59,11 @@ class ProBadge extends StatelessWidget {
 /// knows an amount. A build that does not charge never links here, but the
 /// screen still reads sensibly if it is opened anyway: it says Pro is on.
 class ProScreen extends ConsumerStatefulWidget {
-  const ProScreen({super.key});
+  const ProScreen({super.key, this.preferYearly = false});
+
+  /// Whether Sennit AI's yearly plan comes first, as the filled button: the
+  /// trial offered when the free requests run out.
+  final bool preferYearly;
 
   @override
   ConsumerState<ProScreen> createState() => _ProScreenState();
@@ -270,6 +277,21 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     );
   }
 
+  bool _monthly(StoreOffer offer) =>
+      offer.productId == ProProduct.sennitAiMonthly.id;
+
+  /// The plan to press: monthly, or yearly when [ProScreen.preferYearly].
+  bool _primary(StoreOffer offer) => _monthly(offer) != widget.preferYearly;
+
+  /// The plans with the one to press first.
+  List<StoreOffer> _ordered(List<StoreOffer> offers) => widget.preferYearly
+      ? [...offers.where((o) => !_monthly(o)), ...offers.where(_monthly)]
+      : offers;
+
+  String _offerLabel(StoreOffer offer) => _monthly(offer)
+      ? context.l10n.proBuyMonthly(offer.price)
+      : context.l10n.sennitAiBuyYearly(offer.price);
+
   Widget _sennitAiAction(ProStatus status, CheckoutState checkout) {
     final l10n = context.l10n;
     if (status.subscribed()) {
@@ -301,7 +323,9 @@ class _ProScreenState extends ConsumerState<ProScreen> {
     }
     // Play and the App Store sell it in their builds, Stripe in the builds
     // from the release page. A build from source sells nothing.
-    if (status.sellsByLicense) return const _WebCheckout();
+    if (status.sellsByLicense) {
+      return _WebCheckout(preferYearly: widget.preferYearly);
+    }
     if (!status.sellsInStore) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,17 +341,17 @@ class _ProScreenState extends ConsumerState<ProScreen> {
       (offers) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final offer in offers)
+          for (final offer in _ordered(offers))
             Padding(
               padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-              child: offer.productId == ProProduct.sennitAiMonthly.id
+              child: _primary(offer)
                   ? FilledButton(
                       onPressed: busy ? null : () => _buy(offer),
-                      child: Text(l10n.proBuyMonthly(offer.price)),
+                      child: Text(_offerLabel(offer)),
                     )
                   : OutlinedButton(
                       onPressed: busy ? null : () => _buy(offer),
-                      child: Text(l10n.sennitAiBuyYearly(offer.price)),
+                      child: Text(_offerLabel(offer)),
                     ),
             ),
           if (offers.any((o) => o.freeTrial))
@@ -463,7 +487,10 @@ class _RestoreAccessState extends ConsumerState<_RestoreAccess> {
 /// ask again by hand — also the way to pick up a subscription on another
 /// computer.
 class _WebCheckout extends ConsumerStatefulWidget {
-  const _WebCheckout();
+  const _WebCheckout({this.preferYearly = false});
+
+  /// Whether the yearly plan comes first, as the filled button.
+  final bool preferYearly;
 
   /// The prices Stripe charges, in euros, including VAT. Stripe's page shows
   /// the same before anything is paid.
@@ -542,25 +569,29 @@ class _WebCheckoutState extends ConsumerState<_WebCheckout> {
       name: 'EUR',
     );
     final busy = _opening || _poll != null;
+    final monthly = Text(l10n.proBuyMonthly(euro.format(_WebCheckout.monthly)));
+    final yearly = Text(
+      l10n.sennitAiBuyYearly(euro.format(_WebCheckout.yearly)),
+    );
+    void buyMonthly() => _subscribe('monthly');
+    void buyYearly() => _subscribe('yearly');
+    final plans = widget.preferYearly
+        ? [
+            FilledButton(onPressed: busy ? null : buyYearly, child: yearly),
+            OutlinedButton(onPressed: busy ? null : buyMonthly, child: monthly),
+          ]
+        : [
+            FilledButton(onPressed: busy ? null : buyMonthly, child: monthly),
+            OutlinedButton(onPressed: busy ? null : buyYearly, child: yearly),
+          ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-          child: FilledButton(
-            onPressed: busy ? null : () => _subscribe('monthly'),
-            child: Text(l10n.proBuyMonthly(euro.format(_WebCheckout.monthly))),
+        for (final plan in plans)
+          Padding(
+            padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+            child: plan,
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-          child: OutlinedButton(
-            onPressed: busy ? null : () => _subscribe('yearly'),
-            child: Text(
-              l10n.sennitAiBuyYearly(euro.format(_WebCheckout.yearly)),
-            ),
-          ),
-        ),
         if (_poll != null)
           Padding(
             padding: const EdgeInsets.only(bottom: WeftSpace.sm),

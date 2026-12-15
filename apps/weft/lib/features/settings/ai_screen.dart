@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -16,6 +18,7 @@ import 'ai_privacy_screen.dart';
 import 'endpoints_screen.dart';
 import 'models_screen.dart';
 import 'pro_screen.dart' show SennitAiUsageLine, pushProScreen;
+import 'sennit_ai_free_sheet.dart';
 
 /// Every AI setting behind one door, starting with the one question most
 /// people have: where does it run?
@@ -53,8 +56,15 @@ class AiSettingsScreen extends ConsumerWidget {
         );
         ref.read(settingsRevisionProvider.notifier).bump();
       }
-      // Picked but not usable yet: straight to where it is set up.
-      if (source == AiSource.onDevice && onDeviceLlmModelOf(settings) == null) {
+      // Picked but not usable yet: straight to where it is set up. Sennit AI
+      // without a subscription asks first whether to turn on its free
+      // requests; until the user says yes, nothing is sent.
+      if (source == AiSource.sennitAi &&
+          !ref.read(proControllerProvider).subscribed() &&
+          !sennitAiFreeOn(settings)) {
+        unawaited(offerSennitAiFree(context, ref));
+      } else if (source == AiSource.onDevice &&
+          onDeviceLlmModelOf(settings) == null) {
         push(const ModelsScreen());
       } else if (source == AiSource.server &&
           (settings.getString(WeftSettings.llmBaseUrl) ?? '').trim().isEmpty) {
@@ -340,8 +350,8 @@ class _StatusLine extends StatelessWidget {
   );
 }
 
-/// Sennit AI's status: subscribed, with this month's use, or the way to
-/// subscribe.
+/// Sennit AI's status: subscribed, with this month's use; on free requests,
+/// with what is left of them; or the ways to try it and to subscribe.
 class _SennitAiStatus extends ConsumerWidget {
   const _SennitAiStatus();
 
@@ -367,11 +377,19 @@ class _SennitAiStatus extends ConsumerWidget {
         ],
       );
     }
+    final settings = ref.watch(storesProvider).settings;
+    ref.watch(settingsRevisionProvider);
+    if (sennitAiFreeOn(settings)) return const SennitAiFreeStatus();
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: WeftSpace.sm,
       children: [
         _StatusLine(l10n.aiSourceNotSubscribed),
+        TextButton(
+          key: const ValueKey('ai-try-free'),
+          onPressed: () => unawaited(offerSennitAiFree(context, ref)),
+          child: Text(l10n.sennitAiTryFree),
+        ),
         TextButton(
           key: const ValueKey('ai-subscribe'),
           onPressed: () => pushProScreen(context),

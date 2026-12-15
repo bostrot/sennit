@@ -438,11 +438,13 @@ void main() {
     ) async {
       addTearDown(() => sennitAiLimitHit.value = null);
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: weftLocalizationsDelegates,
-          supportedLocales: weftSupportedLocales,
-          builder: (context, child) => SennitAiLimitNotice(child: child!),
-          home: const Scaffold(body: SizedBox()),
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: weftLocalizationsDelegates,
+            supportedLocales: weftSupportedLocales,
+            builder: (context, child) => SennitAiLimitNotice(child: child!),
+            home: const Scaffold(body: SizedBox()),
+          ),
         ),
       );
       sennitAiLimitHit.value = (

@@ -4,13 +4,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
-import 'package:weft_store/weft_store.dart' show SecretStore;
+import 'package:weft_store/weft_store.dart' show SecretStore, WeftSettings;
 
 import '../services/ai/sennit_ai.dart';
 import '../services/analytics/usage_stats.dart' show ProPurchaseSource;
 import '../services/billing/billing_store.dart';
 import '../services/billing/entitlements.dart';
 import '../services/billing/license_client.dart';
+import 'ai_sources.dart' show AiSource, changeAiSources, setAiMainSource;
 import 'session_providers.dart';
 import 'stores.dart';
 import 'usage_stats_providers.dart';
@@ -132,6 +133,62 @@ final sennitAiUsageProvider = FutureProvider.autoDispose<SennitAiUsage?>((
   if (gateway == null || key == null || key.isEmpty) return null;
   return gateway.usage(key);
 });
+
+/// This month's free Sennit AI requests, for the AI settings. Null while
+/// Sennit AI is off, the free requests are not turned on, or the gateway
+/// does not say.
+final sennitAiFreeUsageProvider = FutureProvider.autoDispose<SennitAiFree?>((
+  ref,
+) async {
+  ref.watch(settingsRevisionProvider);
+  final gateway = ref.watch(sennitAiGatewayProvider);
+  final stores = storesOrNull(ref);
+  final key = stores?.sennitAiFreeKey;
+  if (gateway == null || key == null || key.isEmpty) return null;
+  if (!stores!.settings.getBool(WeftSettings.sennitAiFree)) return null;
+  return (await gateway.usage(key))?.free;
+});
+
+/// What turning on Sennit AI's free requests came to.
+enum SennitAiFreeResult {
+  /// The free key is stored and Sennit AI answers.
+  on,
+
+  /// The gateway offers no free requests now.
+  notOffered,
+
+  /// No Matrix account to ask with, or no answer.
+  unavailable,
+}
+
+/// Turns on Sennit AI's free requests, after the user agreed to the step
+/// that says what is sent where: asks the gateway for the account's free
+/// key, stores it, and makes Sennit AI where the AI features run. Nothing
+/// is sent to Sennit AI before this (or a subscription).
+Future<SennitAiFreeResult> turnOnSennitAiFree(WidgetRef ref) async {
+  final gateway = ref.read(sennitAiGatewayProvider);
+  final WeftStores stores;
+  try {
+    stores = ref.read(storesProvider);
+  } on Object {
+    return SennitAiFreeResult.unavailable;
+  }
+  if (gateway == null) return SennitAiFreeResult.unavailable;
+  final proof = await ref.read(sennitAiProverProvider)();
+  if (proof == null) return SennitAiFreeResult.unavailable;
+  final answer = await gateway.freeKey(proof);
+  if (answer == null) return SennitAiFreeResult.notOffered;
+  try {
+    await stores.setSennitAiFreeKey(answer.key);
+  } on Object catch (error) {
+    // Kept for this run; the next turn-on asks again for the same key.
+    debugPrint('weft: sennit ai: free key not stored: ${error.runtimeType}');
+  }
+  stores.settings.setBool(WeftSettings.sennitAiFree, value: true);
+  changeAiSources(stores, (s) => setAiMainSource(s, AiSource.sennitAi));
+  ref.read(settingsRevisionProvider.notifier).bump();
+  return SennitAiFreeResult.on;
+}
 
 /// The licence service, or null in a build that is not unlocked by a key.
 final licenseClientProvider = Provider<LicenseClient?>(

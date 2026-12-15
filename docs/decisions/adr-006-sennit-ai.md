@@ -108,6 +108,38 @@ budget the gateway answers 422 `budget_exceeded`, over the rate 429.
 `SennitAiLimitNotice` says so once; the settings and the purchase screen show
 "x % of this month's AI used" from `GET /account/usage`.
 
+### Free requests
+
+Since 2026-12-15 every account gets a few free requests a month (a gateway
+setting, `FREE_REQUESTS_PER_MONTH`, 30 at launch) before any subscription,
+and the 7-day trial is offered when they run out. It is strictly opt-in:
+picking the Sennit AI card, or its "Try for free" button, opens a sheet that
+says what is sent where; only its "Turn on" fetches the account's free key
+(`POST /account/free`, the OpenID token as for activation), stores it in the
+keychain (`sennit_ai_free_key`) and sets `ai.sennit_ai_free`. Until then
+`llmEndpointOf` answers nothing for Sennit AI, as before. Someone on a model
+on the device or their own server never sees the free requests, the trial
+offer or any request to the gateway.
+
+On free requests `llmApiKeyOf` sends the free key; the subscription's key
+wins as soon as there is one. They are text only (`visionEndpointOf` stays
+subscription-only, and the free key may not call `sennit-vision`,
+`sennit-embed` or `sennit-quality`), and the features that run by themselves
+— memory learning and the reply reminders' AI check (`kSennitAiFreeOff`) —
+are off: nobody sees them run, they read the most of a chat, and they would
+use up the month before the user saw a reply. Their requests carry
+`X-Sennit-Purpose: background`, which the gateway refuses on a free key
+(403 `background_not_included`) without counting it.
+
+The gateway counts per account and calendar month and refuses over the
+limit with 402 `free_quota_exhausted`. `noteSennitAiAnswer` reads that as
+`SennitAiLimit.free`, and `SennitAiLimitNotice` offers the trial in a bar at
+the bottom (a close icon, never a dialog), at most once a day
+(`ai.sennit_ai_trial_offered`); its button opens the purchase screen with
+the yearly plan first. The AI settings show what is left of the month
+(`GET /account/usage` with the free key answers `free: {limit, used,
+remaining, resets_at}`).
+
 ### Keys, receipts and the account
 
 A subscription belongs to the Sennit (Matrix) account, not the phone. On

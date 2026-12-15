@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'ai_prompts.dart';
 import 'llm_budget.dart';
 import 'llm_request.dart';
+import 'sennit_ai.dart' show kSennitAiBackground, kSennitAiPurposeHeader;
 import 'writing_style.dart';
 
 /// What the user has noted for the AI features, and what Sennit learned on its
@@ -1785,6 +1786,7 @@ Future<MemoryUpdate?> requestMemoryUpdate({
   Future<void>? cancel,
   void Function(Object error)? onError,
   String? promptTemplate,
+  bool background = false,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) {
@@ -1795,6 +1797,7 @@ Future<MemoryUpdate?> requestMemoryUpdate({
     base: base,
     model: model,
     apiKey: apiKey,
+    background: background,
     what: 'memory update',
     temperature: 0.2,
     budget: limits.forFeature(AiFeature.learnFacts),
@@ -2271,6 +2274,7 @@ Future<({String? content, String? finishReason})?> _complete({
   http.Client? client,
   Future<void>? cancel,
   void Function(Object error)? onError,
+  bool background = false,
 }) async {
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
@@ -2283,6 +2287,8 @@ Future<({String? content, String? finishReason})?> _complete({
         'Content-Type': 'application/json',
         if (apiKey != null && apiKey.isNotEmpty)
           'Authorization': 'Bearer $apiKey',
+        // The background pass: Sennit AI never spends free requests on it.
+        if (background) kSennitAiPurposeHeader: kSennitAiBackground,
       },
       body: {'model': model, 'temperature': temperature, 'messages': messages},
       maxTokens: budget.maxTokens,

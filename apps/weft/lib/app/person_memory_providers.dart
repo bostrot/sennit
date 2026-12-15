@@ -496,6 +496,7 @@ Future<PersonFactsResult> learnPersonFacts({
   http.Client? client,
   Future<void>? cancel,
   DateTime? now,
+  bool background = false,
 }) async {
   PersonFactsResult done(
     PersonFactsOutcome outcome, {
@@ -552,6 +553,7 @@ Future<PersonFactsResult> learnPersonFacts({
     cancel: cancel,
     onError: (error) => failure = error,
     promptTemplate: endpoint.prompts[AiPrompt.memoryLearning],
+    background: background,
   );
   if (failure != null || update == null) {
     debugPrint(
@@ -766,6 +768,7 @@ Future<bool> learnInBackground(
     messages: messages.length > wanted
         ? messages.sublist(messages.length - wanted)
         : messages,
+    background: true,
   );
   debugPrint('weft: memory pass: ${result.outcome.name} ${result.changed}');
   return switch (result.outcome) {

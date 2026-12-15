@@ -95,6 +95,11 @@ class SecretStore {
   /// The key Sennit AI's gateway issued for this device's subscription.
   static const String sennitAiKey = 'sennit_ai_key';
 
+  /// The key for the account's free Sennit AI requests, issued only once
+  /// the user turned them on. Apart from [sennitAiKey]: that one is the
+  /// subscription's.
+  static const String sennitAiFreeKey = 'sennit_ai_free_key';
+
   /// The random id that tells this install apart on a Sennit Pro licence key
   /// (only a salted hash of it is sent). Never synced: it names this device.
   static const String licenseInstallId = 'licence_install_id';
@@ -501,6 +506,15 @@ abstract final class WeftSettings {
   /// in Germany, instead of the user's server or the device. Per device, like
   /// the subscription that pays for it.
   static const String sennitAi = 'ai.sennit_ai';
+
+  /// Whether the user turned on Sennit AI's free requests, after the step
+  /// that says what is sent where. Set only once the free key is stored;
+  /// nothing goes to Sennit AI without it or a subscription. Per device.
+  static const String sennitAiFree = 'ai.sennit_ai_free';
+
+  /// The day (local, `yyyy-MM-dd`) the trial was last offered for used-up
+  /// free requests: at most once a day. Per device.
+  static const String sennitAiTrialOffered = 'ai.sennit_ai_trial_offered';
 
   /// Where the AI features run unless one is set apart below: `sennit_ai`,
   /// `on_device` or `server`. Absent until the user picks one on the AI

@@ -29,6 +29,7 @@ class WeftStores {
     this.paperlessToken,
     this.llmApiKey,
     this.sennitAiKey,
+    this.sennitAiFreeKey,
     this.calendarIcsUrl,
     this.personMemory,
   });
@@ -61,6 +62,10 @@ class WeftStores {
   /// store purchase — see `SennitAiGateway`. Never synced: each device
   /// activates with its own store's proof of purchase.
   String? sennitAiKey;
+
+  /// The key for the account's free Sennit AI requests, once the user turned
+  /// them on. Never synced, like [sennitAiKey].
+  String? sennitAiFreeKey;
 
   /// The shared calendars' addresses, one per line — see `icsUrisFrom`. Held
   /// with the secrets because a private ICS address carries its access token
@@ -113,8 +118,8 @@ class WeftStores {
     //
     // Issued together rather than one after another. None of them depends on
     // another's answer, and the auth gate holds its splash on this future — so
-    // awaited in a row they put eight channel round trips end to end in front
-    // of the first frame of every cold start, for eight values the inbox does
+    // awaited in a row they put nine channel round trips end to end in front
+    // of the first frame of every cold start, for nine values the inbox does
     // not even use.
     //
     // What this buys is the round trips overlapping, not the keychain work: the
@@ -122,12 +127,12 @@ class WeftStores {
     // decryptions still happen in a row on the far side. That also makes this
     // safe — the platform serialises, and the map it reads is synchronised.
     //
-    // `Future.wait` rather than eight bare futures awaited in turn, because it
-    // subscribes to all eight at once: a keychain that refuses then fails the
+    // `Future.wait` rather than nine bare futures awaited in turn, because it
+    // subscribes to all nine at once: a keychain that refuses then fails the
     // bootstrap exactly as it does today, instead of failing it once and
-    // leaving seven unhandled errors behind it.
+    // leaving eight unhandled errors behind it.
     final secretValues = kNoMatrix
-        ? const <String?>[null, null, null, null, null, null, null, null]
+        ? const <String?>[null, null, null, null, null, null, null, null, null]
         : await Future.wait<String?>([
             secrets.read(SecretStore.embeddingApiKey),
             secrets.read(SecretStore.transcriptionApiKey),
@@ -137,6 +142,7 @@ class WeftStores {
             secrets.read(SecretStore.calendarIcsUrl),
             secrets.read(SecretStore.personMemory),
             secrets.read(SecretStore.sennitAiKey),
+            secrets.read(SecretStore.sennitAiFreeKey),
           ]);
     final [
       embeddingKey,
@@ -147,6 +153,7 @@ class WeftStores {
       calendarUrl,
       memoryBlob,
       sennitKey,
+      sennitFreeKey,
     ] = secretValues;
 
     return WeftStores._(
@@ -165,6 +172,7 @@ class WeftStores {
       paperlessToken: paperlessKey,
       llmApiKey: llmKey,
       sennitAiKey: sennitKey,
+      sennitAiFreeKey: sennitFreeKey,
       calendarIcsUrl: calendarUrl,
       personMemory: memoryBlob,
     );
@@ -198,6 +206,11 @@ class WeftStores {
   Future<void> setSennitAiKey(String? value) async {
     sennitAiKey = value;
     await secrets.write(SecretStore.sennitAiKey, value);
+  }
+
+  Future<void> setSennitAiFreeKey(String? value) async {
+    sennitAiFreeKey = value;
+    await secrets.write(SecretStore.sennitAiFreeKey, value);
   }
 
   Future<void> setCalendarIcsUrl(String? value) async {

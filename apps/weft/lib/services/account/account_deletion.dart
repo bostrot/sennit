@@ -162,6 +162,7 @@ Future<void> wipeLocalData(Ref ref) async {
     ..paperlessToken = null
     ..llmApiKey = null
     ..sennitAiKey = null
+    ..sennitAiFreeKey = null
     ..calendarIcsUrl = null
     ..personMemory = null;
   // The notes about people are in the keychain, which `deleteAll` empties

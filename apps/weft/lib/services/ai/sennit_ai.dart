@@ -61,16 +61,67 @@ enum SennitAiActivation {
   unreachable,
 }
 
+/// The header a request nobody is waiting on carries, with
+/// [kSennitAiBackground]: the gateway never answers those on free requests,
+/// and never counts them.
+const kSennitAiPurposeHeader = 'X-Sennit-Purpose';
+
+/// [kSennitAiPurposeHeader]'s value for background work: learning about
+/// people, checking whether a message needs an answer.
+const kSennitAiBackground = 'background';
+
+/// The free requests an account has this month, before any subscription.
+@immutable
+class SennitAiFree {
+  const SennitAiFree({
+    required this.limit,
+    required this.used,
+    required this.remaining,
+    this.resetsAt,
+  });
+
+  /// How many a month.
+  final int limit;
+
+  /// How many of this month's are used.
+  final int used;
+
+  /// How many are left this month.
+  final int remaining;
+
+  /// When the month's free requests start again.
+  final DateTime? resetsAt;
+
+  /// Read from the gateway's `free` object, or null when it is not one.
+  static SennitAiFree? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final limit = json['limit'];
+    final used = json['used'];
+    final remaining = json['remaining'];
+    if (limit is! num || used is! num || remaining is! num) return null;
+    final resets = json['resets_at'];
+    return SennitAiFree(
+      limit: limit.toInt(),
+      used: used.toInt(),
+      remaining: remaining.toInt().clamp(0, limit.toInt()),
+      resetsAt: resets is String ? DateTime.tryParse(resets)?.toLocal() : null,
+    );
+  }
+}
+
 /// How much of this month's Sennit AI an account has used.
 @immutable
 class SennitAiUsage {
-  const SennitAiUsage({required this.usedPercent, this.resetsAt});
+  const SennitAiUsage({required this.usedPercent, this.resetsAt, this.free});
 
   /// 0–100.
   final int usedPercent;
 
   /// When the month's allowance starts again.
   final DateTime? resetsAt;
+
+  /// The free requests, when this is the account's free key.
+  final SennitAiFree? free;
 }
 
 /// A limit the gateway answered a model request with.
@@ -81,12 +132,19 @@ enum SennitAiLimit {
   /// Too many requests at once — this account's, or everyone's. Over within
   /// a minute.
   busy,
+
+  /// This month's free requests are used up: the moment to offer the trial.
+  free,
 }
 
 /// Reads a model request's answer from the gateway for a limit: LiteLLM says
 /// 422 `budget_exceeded` once a key's monthly budget is spent and 429 once
-/// it asks too often.
+/// it asks too often; the gateway 402 `free_quota_exhausted` once the
+/// month's free requests are used.
 SennitAiLimit? sennitAiLimitOf(int status, String body) {
+  if (status == 402 && body.contains('free_quota_exhausted')) {
+    return SennitAiLimit.free;
+  }
   if (status == 429) return SennitAiLimit.busy;
   if ((status == 400 || status == 422) && body.contains('budget_exceeded')) {
     return SennitAiLimit.monthly;
@@ -128,6 +186,9 @@ void noteSennitAiAnswer(
 ///  "openid": {"access_token": "…", "matrix_server_name": "…"}}
 ///
 /// GET {SennitAi.baseUrl}/account/usage      Authorization: Bearer <key>
+///
+/// POST {SennitAi.baseUrl}/account/free      {"openid": {…}}
+///   -> {"key": …, "free": {"limit", "used", "remaining", "resets_at"}}
 ///
 /// POST {SennitAi.baseUrl}/account/checkout  {"plan": "monthly" | "yearly",
 ///                                           "openid": {…}}  -> {"url": …}
@@ -189,6 +250,35 @@ class SennitAiGateway {
       return (result: SennitAiActivation.activated, key: key);
     } on Object {
       return (result: SennitAiActivation.unreachable, key: null);
+    }
+  }
+
+  /// The account's free key and what is left of this month's free
+  /// requests: only once the user turned Sennit AI on. Null when the
+  /// gateway offers no free requests (404), or cannot be reached.
+  Future<({String key, SennitAiFree free})?> freeKey(
+    SennitAiProof proof,
+  ) async {
+    try {
+      final response = await _http
+          .post(
+            _at('free'),
+            headers: {
+              'content-type': 'application/json',
+              'accept': 'application/json',
+            },
+            body: jsonEncode({'openid': _openId(proof)}),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return null;
+      final body = jsonDecode(response.body);
+      if (body is! Map<String, Object?>) return null;
+      final key = body['key'];
+      final free = SennitAiFree.fromJson(body['free']);
+      if (key is! String || key.isEmpty || free == null) return null;
+      return (key: key, free: free);
+    } on Object {
+      return null;
     }
   }
 
@@ -298,6 +388,7 @@ class SennitAiGateway {
         resetsAt: resets is String
             ? DateTime.tryParse(resets)?.toLocal()
             : null,
+        free: SennitAiFree.fromJson(body['free']),
       );
     } on Object {
       return null;

@@ -1147,6 +1147,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
                       child: CallOverlay(
                         navigatorKey: _navigatorKey,
                         child: SennitAiLimitNotice(
+                          navigatorKey: _navigatorKey,
                           child: child ?? const SizedBox.shrink(),
                         ),
                       ),

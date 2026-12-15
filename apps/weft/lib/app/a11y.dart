@@ -107,10 +107,17 @@ void showWeftMessage(
   BuildContext context,
   String message, {
   SnackBarAction? action,
+  Duration? duration,
+  bool showCloseIcon = false,
 }) {
-  ScaffoldMessenger.maybeOf(
-    context,
-  )?.showSnackBar(SnackBar(content: Text(message), action: action));
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+    SnackBar(
+      content: Text(message),
+      action: action,
+      duration: duration ?? const Duration(milliseconds: 4000),
+      showCloseIcon: showCloseIcon,
+    ),
+  );
   // Assertive on purpose: everything routed through here is the report of
   // something the user asked for having failed or finished. Polite would queue
   // it behind whatever is being read — in practice, behind the bar's own

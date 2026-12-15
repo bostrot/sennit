@@ -15,6 +15,7 @@ import '../services/notifications/reply_reminders.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'image_reader_providers.dart';
+import 'llm_settings.dart' show sennitAiOnFreeRequests;
 import 'localisation.dart';
 import 'notification_providers.dart';
 import 'person_memory_providers.dart' show PersonMemorySettings;
@@ -146,7 +147,13 @@ final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
       );
     },
     ai: (
-      available: () => ref.read(autoReplyEndpointProvider) != null,
+      // Never on Sennit AI's free requests: a check nobody sees would use
+      // them up (see `kSennitAiFreeOff`).
+      available: () {
+        final settings = storesOrNull(ref)?.settings;
+        return ref.read(autoReplyEndpointProvider) != null &&
+            (settings == null || !sennitAiOnFreeRequests(settings));
+      },
       ask: (chat) => askReplyNeeded(ref, chat),
       hidden: (chat) => ref.read(replyReminderAiHiddenProvider)(chat),
     ),

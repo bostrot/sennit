@@ -42,6 +42,7 @@ const int kAiLongContextTokens = 8192;
 @immutable
 class AiAbilities {
   const AiAbilities({
+    this.freeRequests = false,
     this.chat = false,
     this.vision = false,
     this.longContext = false,
@@ -74,6 +75,7 @@ class AiAbilities {
           ).contextTokens
         : 0;
     return AiAbilities(
+      freeRequests: sennitAiOnFreeRequests(settings, enabled: sennitAiEnabled),
       chat: chat,
       vision:
           visionEndpointOf(settings, sennitAiEnabled: sennitAiEnabled) != null,
@@ -94,6 +96,10 @@ class AiAbilities {
           AiSource.off,
     );
   }
+
+  /// Whether chat runs on Sennit AI's free requests, where the features in
+  /// [kSennitAiFreeOff] stay off.
+  final bool freeRequests;
 
   final bool chat;
   final bool vision;
@@ -117,6 +123,7 @@ class AiAbilities {
   @override
   bool operator ==(Object other) =>
       other is AiAbilities &&
+      other.freeRequests == freeRequests &&
       other.chat == chat &&
       other.vision == vision &&
       other.longContext == longContext &&
@@ -124,12 +131,13 @@ class AiAbilities {
       other.voice == voice;
 
   @override
-  int get hashCode => Object.hash(chat, vision, longContext, search, voice);
+  int get hashCode =>
+      Object.hash(freeRequests, chat, vision, longContext, search, voice);
 
   @override
   String toString() =>
-      'AiAbilities(chat $chat, vision $vision, long $longContext, '
-      'search $search, voice $voice)';
+      'AiAbilities(free $freeRequests, chat $chat, vision $vision, '
+      'long $longContext, search $search, voice $voice)';
 }
 
 /// Every AI feature, with its own switch, in the order the settings list
@@ -244,6 +252,15 @@ enum AiFeatureSwitch {
   }
 }
 
+/// The features that stay off on Sennit AI's free requests whatever was
+/// chosen: they run by themselves with nothing on the screen, read the most
+/// of a chat, and would use up a month's free requests before the user saw
+/// a single reply. The gateway refuses their requests on a free key too.
+const Set<AiFeatureSwitch> kSennitAiFreeOff = {
+  AiFeatureSwitch.memoryLearning,
+  AiFeatureSwitch.replyCheck,
+};
+
 /// Whether [feature] is on: what the user chose, or — until they choose —
 /// whether what it needs is set up, so every feature starts on the moment an
 /// AI is connected, and one that needs pictures or a long read only when the
@@ -256,9 +273,11 @@ bool aiFeatureOn(
   AiFeatureSwitch feature, [
   AiAbilities? abilities,
 ]) {
+  final can = abilities ?? AiAbilities.of(settings);
+  if (can.freeRequests && kSennitAiFreeOff.contains(feature)) return false;
   final choice = feature.choiceIn(settings);
   if (choice != null) return choice;
-  return (abilities ?? AiAbilities.of(settings)).has(feature.need);
+  return can.has(feature.need);
 }
 
 /// What the AI set up here can do, rebuilt when the settings change.

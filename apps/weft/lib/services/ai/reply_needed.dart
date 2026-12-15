@@ -10,6 +10,7 @@ import 'llm_request.dart';
 import 'quick_messages.dart' show languageNameFor;
 import 'reply_prompt.dart';
 import '../diagnostics/log_scrubber.dart';
+import 'sennit_ai.dart' show kSennitAiBackground, kSennitAiPurposeHeader;
 
 /// How many messages of the chat the reply check is shown: the other
 /// person's last few and the user's message before them. A question four
@@ -200,6 +201,8 @@ Future<ReplyVerdict?> checkReplyNeeded({
         'Content-Type': 'application/json',
         if (apiKey != null && apiKey.isNotEmpty)
           'Authorization': 'Bearer $apiKey',
+        // Nobody waits on it: Sennit AI never spends free requests on it.
+        kSennitAiPurposeHeader: kSennitAiBackground,
       },
       body: {'model': model, 'temperature': 0, 'messages': prompt.messages},
       plainMessages: prompt.plain,
