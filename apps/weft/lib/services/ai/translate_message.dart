@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
 
 import 'llm_request.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// Languages a message can be translated into, by ISO-639-1 code, each named
 /// in itself — the way a language picker is read: someone looking for theirs
@@ -163,7 +163,9 @@ Future<TranslationResult> translateMessage({
     final content = answer.content;
     final translated = content == null ? null : parseTranslation(content);
     if (translated == null) {
-      debugPrint('weft: translation: nothing usable in ${jsonEncode(content)}');
+      debugPrint(
+        'weft: translation: nothing usable (${describeForLog(content)})',
+      );
       return (text: null, failure: TranslationFailure.empty);
     }
     return (text: translated, failure: null);

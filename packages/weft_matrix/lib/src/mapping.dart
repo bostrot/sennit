@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
@@ -424,13 +422,12 @@ WeftMessage? mapEvent(
       timeline: timeline,
     );
     if (bridgedInvite == null && event.text.contains('📅')) {
-      // A calendar-looking body that did not parse. Kept quiet in release
-      // builds by assert semantics being irrelevant here — this is a plain
-      // trace so a device log can show what a bridge actually delivered.
+      // A calendar-looking body that did not parse. Its length and type only:
+      // the body is the user's message and never goes into a log.
       // ignore: avoid_print
       print(
-        'weft: calendar-looking body did not parse as an invite: '
-        '${jsonEncode(event.text)} (msgtype: $msgtype)',
+        'weft: calendar-looking body did not parse as an invite '
+        '(${event.text.length} chars, msgtype: $msgtype)',
       );
     }
     if (bridgedInvite != null) {

@@ -9,6 +9,7 @@ import 'conversation_context.dart' show fitTranscript;
 import 'llm_request.dart';
 import 'quick_messages.dart' show languageNameFor;
 import 'reply_prompt.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// How many messages of the chat the reply check is shown: the other
 /// person's last few and the user's message before them. A question four
@@ -219,7 +220,7 @@ Future<ReplyVerdict?> checkReplyNeeded({
     final verdict = parseReplyVerdict(answer.content ?? '');
     if (verdict == null) {
       debugPrint(
-        'weft: reply check: nothing usable in ${jsonEncode(answer.content)}',
+        'weft: reply check: nothing usable (${describeForLog(answer.content)})',
       );
     }
     return verdict;

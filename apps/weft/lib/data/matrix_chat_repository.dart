@@ -33,6 +33,7 @@ import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
+import '../services/diagnostics/log_scrubber.dart';
 
 /// Reads the whole of a picked file.
 ///
@@ -326,7 +327,7 @@ class MatrixChatRepository
         profile = await _client.getProfileFromUserId(userId);
       } on Exception catch (error) {
         failed = true;
-        debugPrint('weft: profile fetch failed for $userId: $error');
+        debugPrint('weft: profile fetch failed: $error');
       }
       if (profile?.avatarUrl != null || room == null) {
         return (profile ?? sdk.Profile(userId: userId), failed);
@@ -348,7 +349,7 @@ class MatrixChatRepository
           false,
         );
       } on Exception catch (error) {
-        debugPrint('weft: member state fetch failed for $userId: $error');
+        debugPrint('weft: member state fetch failed: $error');
         return (profile ?? sdk.Profile(userId: userId), true);
       }
     }
@@ -1702,7 +1703,7 @@ class MatrixChatRepository
           // Not the SDK's `ignoreUser`: that one also clears the whole local
           // cache and syncs every room again from nothing.
           await _block([_legFor(room, peer)]).catchError((Object error) {
-            debugPrint('weft: could not ignore $peer: $error');
+            debugPrint('weft: could not ignore a user: $error');
           });
         }
       }
@@ -2033,7 +2034,7 @@ class MatrixChatRepository
       } on Object catch (error) {
         // A homeserver that predates user reports answers 404; the event
         // report below still reaches the admins.
-        debugPrint('weft: user report for ${leg.userId} not taken: $error');
+        debugPrint('weft: user report not taken: $error');
       }
       final latest = target.latestEventId;
       final roomId = leg.roomId;
@@ -2077,7 +2078,7 @@ class MatrixChatRepository
         userId,
       ]),
     ).catchError((Object error) {
-      debugPrint('weft: could not forget block of $userId: $error');
+      debugPrint('weft: could not forget a block: $error');
     });
     _rebuild();
     return undone;
@@ -2755,7 +2756,10 @@ class MatrixChatRepository
         maxUploadBytes: maxUploadBytes,
       );
     } on Object catch (error) {
-      debugPrint('weft: ${source.basename} could not be prepared: $error');
+      debugPrint(
+        'weft: ${describeFileForLog(source.basename)} could not be prepared: '
+        '$error',
+      );
       return null;
     }
   }
@@ -2849,7 +2853,10 @@ class MatrixChatRepository
       return smaller;
     } on Object catch (error) {
       // The original still goes, and is refused there if it is too large.
-      debugPrint('weft: ${source.basename} could not be scaled down: $error');
+      debugPrint(
+        'weft: ${describeFileForLog(source.basename)} could not be scaled '
+        'down: $error',
+      );
       return source;
     }
   }
@@ -3911,7 +3918,7 @@ class MatrixChatRepository
     if (applied.isEmpty) return;
     for (final candidate in applied) {
       debugPrint(
-        'weft: auto-merged ${candidate.a.displayName} '
+        'weft: auto-merged a contact '
         '(${candidate.a.network.id} + ${candidate.b.network.id})',
       );
     }

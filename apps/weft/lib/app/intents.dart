@@ -8,6 +8,7 @@ import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_richtext/weft_richtext.dart' show mentionTargetFromUrl;
 
 import '../services/attachments/attachment_picker.dart';
+import '../services/diagnostics/log_scrubber.dart';
 
 /// A deep link, resolved to what Weft should do with it.
 @immutable
@@ -672,7 +673,10 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
       } on Object catch (error) {
         // Deliberately Object: this reads a file the platform has just written,
         // and every way that fails is the same answer to the user.
-        debugPrint('weft: shared file $name could not be read: $error');
+        debugPrint(
+          'weft: shared file ${describeFileForLog(name)} could not be read: '
+          '$error',
+        );
         problems.add(SharedFileProblem.unreadable(name));
       }
     }
@@ -712,7 +716,10 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
       // Deliberately Object, as in the branch below: a staged file that is
       // missing, unreadable or truncated is one sentence to the user, and the
       // reasons differ only in the log.
-      debugPrint('weft: staged file $name could not be read: $error');
+      debugPrint(
+        'weft: staged file ${describeFileForLog(name)} could not be read: '
+        '$error',
+      );
       return SharedFileProblem.unreadable(name);
     }
   }

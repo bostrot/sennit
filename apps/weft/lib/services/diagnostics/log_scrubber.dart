@@ -13,6 +13,8 @@
 /// rule redacts.
 library;
 
+import 'dart:convert';
+
 /// The longest a single entry may be once scrubbed; a stack trace fits.
 const int kMaxLogEntryLength = 8000;
 
@@ -109,6 +111,13 @@ final _dartMapValue = RegExp(
 );
 
 final List<(RegExp, String Function(Match))> _rules = [
+  // A FormatException quotes the text it could not read on the lines after
+  // its message: a model's answer, a server's page. Keep the message and the
+  // position, drop the text, up to the stack trace.
+  (
+    RegExp(r'(FormatException:[^\n]*)(?:\n(?!#\d)[^\n]*)+?(?=\n#\d|$)'),
+    (m) => '${m[1]} <source>',
+  ),
   // Secrets that announce themselves.
   (
     RegExp(r'\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=\-]+', caseSensitive: false),
@@ -124,6 +133,16 @@ final List<(RegExp, String Function(Match))> _rules = [
   // Values under keys that hold content, names or secrets.
   (_jsonValue, (m) => '"${m[1]}": "<redacted>"'),
   (_dartMapValue, (m) => '${m[1]}: <redacted>'),
+  // Anything in quotes: what a model answered, a room's name, a draft. A
+  // JSON key, an event type or an error code (`m.room.message`, `M_FORBIDDEN`)
+  // says what happened and stays, and so does a placeholder from above.
+  (
+    _doubleQuoted,
+    (m) => _keepQuoted(m[2]!, isKey: m[4] != null)
+        ? m[0]!
+        : '${m[1]}<text>${m[3]}${m[4] ?? ''}',
+  ),
+  (_singleQuoted, (m) => _keepSingleQuoted(m[1]!) ? m[0]! : "'<text>'"),
   // A Matrix media address names the file it points to.
   (RegExp(r'mxc://\S+'), (_) => 'mxc://<media>'),
   (RegExp(r'file://\S+'), (_) => 'file://<path>'),
@@ -166,6 +185,8 @@ final List<(RegExp, String Function(Match))> _rules = [
     },
   ),
   (RegExp(r'\$[A-Za-z0-9_\-+/]{16,}'), (_) => r'$<event>'),
+  // Room ids of newer room versions have no server either.
+  (RegExp(r'(?<![\w!])![A-Za-z0-9_\-+/]{16,}'), (_) => '!<room>'),
   // The same, percent-encoded inside an API path.
   (
     RegExp(
@@ -211,6 +232,37 @@ final List<(RegExp, String Function(Match))> _rules = [
   ),
 ];
 
+/// A run in double quotes (straight, curly, low-high or guillemets), with what
+/// follows it, so a JSON key can be told apart from a value.
+final _doubleQuoted = RegExp(
+  r'(["\u201C\u201E\u00AB])((?:[^"\\\u201C\u201D\u201E\u00AB\u00BB\n]|\\.)*?)(["\u201D\u201C\u00BB])(\s*:)?',
+);
+
+/// A run in single quotes that starts and ends outside a word, so the
+/// apostrophe in "device's" is not taken for one.
+final _singleQuoted = RegExp(r"(?<![A-Za-z0-9])'([^'\n]*?)'(?![A-Za-z0-9])");
+
+/// A key, an event type, an error code or a placeholder.
+final _structural = RegExp(
+  r'^(?:[a-z0-9]+(?:[._\-][a-z0-9]+)+|[A-Z][A-Z0-9]*_[A-Z0-9_]+|<[a-z]+>)$',
+);
+
+bool _keepQuoted(String text, {required bool isKey}) =>
+    isKey || text.length <= _shortQuote || _structural.hasMatch(text);
+
+/// A quoted run this short ("ok", "") says nothing about anyone.
+const _shortQuote = 3;
+
+/// Dart names a type in single quotes (`type 'Null' is not a subtype of type
+/// 'String'`): one word, maybe with type arguments, stays. Anything with a
+/// space outside the angle brackets is text and goes.
+bool _keepSingleQuoted(String text) =>
+    text.length <= _shortQuote ||
+    _structural.hasMatch(text) ||
+    _typeName.hasMatch(text);
+
+final _typeName = RegExp(r'^[A-Za-z_$][\w$]*(?:<[\w$<>?, ]*>)?\??$');
+
 bool _looksRandom(String s) {
   if (RegExp(r'^[0-9a-fA-F]{32,}$').hasMatch(s)) return true;
   final digits = RegExp(r'\d').allMatches(s).length;
@@ -232,4 +284,39 @@ String scrubLogLine(String line) {
     out = '${out.substring(0, kMaxLogEntryLength)} …';
   }
   return out;
+}
+
+/// How a piece of text the log must not quote looks, for a line that needs to
+/// say *something* about it: its length and its shape, never its words.
+///
+/// For example `412 chars, not JSON` for a model's answer that could not be
+/// read.
+String describeForLog(String? text) {
+  if (text == null) return 'no text';
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return 'empty';
+  final String shape;
+  try {
+    final decoded = jsonDecode(trimmed);
+    shape = switch (decoded) {
+      Map<String, Object?>(:final keys) => 'JSON object, ${keys.length} keys',
+      List<Object?>(:final length) => 'JSON list of $length',
+      _ => 'JSON ${decoded.runtimeType}',
+    };
+  } on FormatException {
+    final fenced = trimmed.startsWith('```');
+    return '${text.length} chars, not JSON${fenced ? ', fenced' : ''}';
+  }
+  return '${text.length} chars, $shape';
+}
+
+/// A file named [name] as the log may name it: by its kind only, as in
+/// `<file>.jpg`.
+String describeFileForLog(String? name) {
+  if (name == null || name.isEmpty) return '<file>';
+  final base = name.split(RegExp(r'[/\\]')).last;
+  final dot = base.lastIndexOf('.');
+  if (dot <= 0 || dot == base.length - 1) return '<file>';
+  final ext = base.substring(dot + 1).toLowerCase();
+  return RegExp(r'^[a-z0-9]{1,5}$').hasMatch(ext) ? '<file>.$ext' : '<file>';
 }

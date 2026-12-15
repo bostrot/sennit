@@ -11,6 +11,7 @@ import 'package:video_player/video_player.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// Builds the widget that plays [file].
 ///
@@ -342,7 +343,10 @@ class _InlineLoopingVideoState extends State<InlineLoopingVideo> {
     } on Object catch (error) {
       // The poster is still a fine answer; tapping opens the viewer, which
       // says properly that the film cannot be played.
-      debugPrint('weft: inline video ${widget.file.path} failed: $error');
+      debugPrint(
+        'weft: inline video ${describeFileForLog(widget.file.path)} failed: '
+        '$error',
+      );
       await controller.dispose();
     }
   }
