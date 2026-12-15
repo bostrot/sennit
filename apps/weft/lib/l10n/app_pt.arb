@@ -2673,5 +2673,6 @@
   "callAppsHowTelegram": "Configurações › Notificações e Sons: desative conversas privadas, grupos e canais. Mantenha as chamadas.",
   "callAppsHowOther": "Nas configurações de notificação do app, desative as mensagens e mantenha as chamadas.",
   "callAppsNone": "Nenhum dos mensageiros conectados com chamadas tem o app neste dispositivo.",
-  "callAppsOpenFailed": "Não foi possível abrir as configurações desse app."
+  "callAppsOpenFailed": "Não foi possível abrir as configurações desse app.",
+  "appErrorTitle": "Algo deu errado ao mostrar esta tela"
 }

@@ -2672,5 +2672,6 @@
   "callAppsHowTelegram": "Ajustes › Notificaciones y sonidos: desactiva chats privados, grupos y canales. Deja las llamadas.",
   "callAppsHowOther": "En sus ajustes de notificaciones, desactiva los mensajes y deja las llamadas.",
   "callAppsNone": "Ninguna de tus apps de mensajería conectadas con llamadas está en este dispositivo.",
-  "callAppsOpenFailed": "No se pudieron abrir los ajustes de esa app."
+  "callAppsOpenFailed": "No se pudieron abrir los ajustes de esa app.",
+  "appErrorTitle": "Algo salió mal al mostrar esta pantalla"
 }

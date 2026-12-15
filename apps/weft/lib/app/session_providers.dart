@@ -127,6 +127,19 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
       await ref.watch(remoteRepositoryProvider.future);
       return WeftSessionState.ready;
     }
+    // The stores first. Restoring the session is local and quick, and the
+    // moment it reports a login, providers above the auth gate — the call
+    // service under the overlay that wraps every screen — read the stores
+    // synchronously. Opening them is several keystore round trips on one
+    // platform thread and can take longer; a read in that gap left the reader
+    // failed for the rest of the run, and the app a grey screen. Both are
+    // local, so waiting here costs nothing a network could hold up.
+    // Only when something has started opening them — in the app, the root
+    // widget has by its first frame. A build with no stores at all (a widget
+    // test) must not have this start a real keychain open it never finishes.
+    if (ref.exists(storesBootstrapProvider) && !_storesOpen(ref)) {
+      await _storesSettled(ref);
+    }
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.
     ref.read(ownPresenceProvider).start();
@@ -139,6 +152,27 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     return session.initialize();
   },
 );
+
+/// Completes once the stores have opened or failed to; a failure is the auth
+/// gate's to show. A listener rather than `.future`, which throws if the
+/// container goes away first.
+Future<void> _storesSettled(Ref ref) {
+  final settled = Completer<void>();
+  final subscription = ref.listen(storesBootstrapProvider, (_, next) {
+    if (!next.isLoading && !settled.isCompleted) settled.complete();
+  }, fireImmediately: true);
+  return settled.future.whenComplete(subscription.close);
+}
+
+/// Whether the stores can be read now: opened, or handed in by a test.
+bool _storesOpen(Ref ref) {
+  try {
+    ref.read(storesProvider);
+    return true;
+  } on Object {
+    return false;
+  }
+}
 
 /// True while this run's first sync is still on its way.
 ///

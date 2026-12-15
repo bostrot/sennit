@@ -18,6 +18,7 @@ import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
+import 'app/error_view.dart';
 import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
 import 'app/menus.dart';
@@ -134,7 +135,14 @@ void main(List<String> args) async {
   // its own. See `debug_log.dart`.
   DebugLog.install(DebugLogRole.ui, version: kSennitVersion);
   _noteErrorsForReview();
-  runApp(const ProviderScope(child: WeftApp()));
+  // A screen that fails to build says so and offers to try again, instead of
+  // Flutter's release-mode grey box filling the window.
+  installAppErrorWidget();
+  runApp(
+    ProviderScope(
+      child: AppRestartScope(builder: (key) => WeftApp(key: key)),
+    ),
+  );
 }
 
 /// Weft — every conversation, one thread.

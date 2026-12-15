@@ -87,10 +87,16 @@ final callServiceProvider = Provider<CallService?>((ref) {
     actions: CallServicePlatformActions(service),
   )..follow(service.states);
 
-  if (defaultTargetPlatform == TargetPlatform.android) {
+  // Null, not a throw, when the stores are not open: a provider that threw
+  // here stayed failed for the whole run, and the overlay that watches it
+  // wraps every screen.
+  final settings = ref.exists(storesBootstrapProvider)
+      ? ref.read(storesBootstrapProvider).value?.settings
+      : null;
+  if (defaultTargetPlatform == TargetPlatform.android && settings != null) {
     unawaited(
       _replayMissedCall(
-        settings: ref.read(storesProvider).settings,
+        settings: settings,
         client: client,
         signalling: signalling,
         into: missed,

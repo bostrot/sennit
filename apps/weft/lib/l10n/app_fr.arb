@@ -2672,5 +2672,6 @@
   "callAppsHowTelegram": "Paramètres › Notifications et sons : désactivez les discussions privées, les groupes et les chaînes. Gardez les appels.",
   "callAppsHowOther": "Dans ses réglages de notifications, coupez les messages et gardez les appels.",
   "callAppsNone": "Aucune de vos messageries connectées avec appels n’a son app sur cet appareil.",
-  "callAppsOpenFailed": "Impossible d’ouvrir les réglages de cette app."
+  "callAppsOpenFailed": "Impossible d’ouvrir les réglages de cette app.",
+  "appErrorTitle": "Un problème est survenu lors de l’affichage de cet écran"
 }

@@ -15421,5 +15421,10 @@
   "callAppsOpenFailed": "Couldn’t open that app’s settings.",
   "@callAppsOpenFailed": {
     "description": "Snackbar when the other app's notification settings could not be opened."
+  },
+  "appErrorTitle": "Something went wrong showing this screen",
+  "@appErrorTitle": {
+    "description": "Shown full screen in place of a screen that failed to build, above a Try again button that rebuilds the app.",
+    "maxLength": 80
   }
 }

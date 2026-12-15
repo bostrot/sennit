@@ -2672,5 +2672,6 @@
   "callAppsHowTelegram": "Einstellungen › Mitteilungen und Töne: Private Chats, Gruppen und Kanäle ausschalten. Anrufe anlassen.",
   "callAppsHowOther": "In den Benachrichtigungseinstellungen der App Nachrichten aus- und Anrufe anlassen.",
   "callAppsNone": "Keiner deiner verbundenen Messenger mit Anrufen ist als App auf diesem Gerät.",
-  "callAppsOpenFailed": "Die Einstellungen der App ließen sich nicht öffnen."
+  "callAppsOpenFailed": "Die Einstellungen der App ließen sich nicht öffnen.",
+  "appErrorTitle": "Beim Anzeigen dieses Bildschirms ist etwas schiefgelaufen"
 }

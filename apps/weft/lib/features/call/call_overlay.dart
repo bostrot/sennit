@@ -140,11 +140,26 @@ class _CallOverlayState extends ConsumerState<CallOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(currentCallProvider, _onCallChanged);
-    _followScreenRequests(ref.watch(callServiceProvider));
-
-    final state = ref.watch(currentCallProvider);
-    final controls = ref.watch(callControlsProvider);
+    // This overlay wraps every screen, so a call service that failed to
+    // build must cost the calls and nothing else: rethrown here it replaced
+    // the whole app with Flutter's grey error box. The watch is registered
+    // before it throws, so the overlay rebuilds when the provider recovers,
+    // and the tree keeps its shape, so the app below is not rebuilt with it.
+    CallService? service;
+    var state = const CallServiceState();
+    CallControls controls = const InertCallControls();
+    try {
+      service = ref.watch(callServiceProvider);
+      state = ref.watch(currentCallProvider);
+      controls = ref.watch(callControlsProvider);
+    } on Object catch (error) {
+      service = null;
+      state = const CallServiceState();
+      controls = const InertCallControls();
+      debugPrint('weft: call overlay without calls: $error');
+    }
+    ref.listen(currentCallProvider, _onCallChanged, onError: (_, _) {});
+    _followScreenRequests(service);
     final headers = ref.watch(mediaHeadersProvider);
     final session = state.session;
 

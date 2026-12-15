@@ -2673,5 +2673,6 @@
   "callAppsHowTelegram": "设置 › 通知和声音：关闭私聊、群组和频道，保留通话。",
   "callAppsHowOther": "在其通知设置中关闭消息，保留通话。",
   "callAppsNone": "已连接的支持通话的聊天应用都未安装在此设备上。",
-  "callAppsOpenFailed": "无法打开该应用的设置。"
+  "callAppsOpenFailed": "无法打开该应用的设置。",
+  "appErrorTitle": "显示此界面时出了点问题"
 }
