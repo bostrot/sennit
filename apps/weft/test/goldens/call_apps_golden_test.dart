@@ -48,12 +48,7 @@ void main() {
       (WeftThemeMode.dark, 'dark'),
       (WeftThemeMode.light, 'light'),
     ]) {
-      await pumpWeft(
-        tester,
-        build(ValueKey(suffix)),
-        size: phone,
-        mode: mode,
-      );
+      await pumpWeft(tester, build(ValueKey(suffix)), size: phone, mode: mode);
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('call_apps_${name}_$suffix.png'),
