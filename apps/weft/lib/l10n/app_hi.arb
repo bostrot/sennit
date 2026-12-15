@@ -1112,6 +1112,8 @@
   "bridgeFlowConfirmOnOther": "अपने दूसरे डिवाइस पर पुष्टि करें",
   "bridgeFlowCodeCopied": "पेयरिंग कोड कॉपी हुआ।",
   "bridgeFlowCopyCode": "कोड कॉपी करें",
+  "bridgeFlowCopyAndOpen": "कोड कॉपी करें और {network} खोलें",
+  "bridgeFlowStartOver": "फिर से शुरू करें",
   "bridgeFlowWaitingSemantics": "दूसरी तरफ़ से पुष्टि का इंतज़ार",
   "bridgeFlowWaiting": "दूसरी तरफ़ का इंतज़ार…",
   "bridgeFlowCookiesTitle": "इसके लिए वेब ब्राउज़र चाहिए",

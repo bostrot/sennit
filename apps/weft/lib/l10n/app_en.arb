@@ -6389,6 +6389,22 @@
     "description": "Button that copies the pairing code. Keep under ~20 chars.",
     "maxLength": 40
   },
+  "bridgeFlowCopyAndOpen": "Copy code & open {network}",
+  "@bridgeFlowCopyAndOpen": {
+    "description": "Button under a pairing code that copies it and opens the network's app on this phone, where the code is typed in. {network} is the network's name, e.g. WhatsApp. Keep short.",
+    "maxLength": 48,
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "bridgeFlowStartOver": "Start over",
+  "@bridgeFlowStartOver": {
+    "description": "Button in a multi-step account sign-in that cancels the attempt and starts it again from the first step. Keep under ~16 chars.",
+    "maxLength": 24
+  },
   "bridgeFlowWaitingSemantics": "Waiting for the other side to confirm",
   "@bridgeFlowWaitingSemantics": {
     "description": "Screen-reader-only live label over the spinner and its caption while a pairing step waits. This step ends when the *other* device does something, so the reader is waiting on an event they cannot see coming."

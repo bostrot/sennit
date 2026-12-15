@@ -1113,6 +1113,8 @@
   "bridgeFlowConfirmOnOther": "请在你的另一台设备上确认",
   "bridgeFlowCodeCopied": "已复制配对码。",
   "bridgeFlowCopyCode": "复制代码",
+  "bridgeFlowCopyAndOpen": "复制代码并打开 {network}",
+  "bridgeFlowStartOver": "重新开始",
   "bridgeFlowWaitingSemantics": "正在等待对方确认",
   "bridgeFlowWaiting": "正在等待对方…",
   "bridgeFlowCookiesTitle": "此方式需要网页浏览器",

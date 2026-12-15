@@ -1112,6 +1112,8 @@
   "bridgeFlowConfirmOnOther": "Confirma en tu otro dispositivo",
   "bridgeFlowCodeCopied": "Código de emparejamiento copiado.",
   "bridgeFlowCopyCode": "Copiar el código",
+  "bridgeFlowCopyAndOpen": "Copiar código y abrir {network}",
+  "bridgeFlowStartOver": "Empezar de nuevo",
   "bridgeFlowWaitingSemantics": "Esperando a que el otro lado confirme",
   "bridgeFlowWaiting": "Esperando al otro lado…",
   "bridgeFlowCookiesTitle": "Esta forma necesita un navegador",

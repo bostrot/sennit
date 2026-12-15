@@ -1112,6 +1112,8 @@
   "bridgeFlowConfirmOnOther": "أكّد على جهازك الآخر",
   "bridgeFlowCodeCopied": "نُسخ رمز الإقران.",
   "bridgeFlowCopyCode": "نسخ الرمز",
+  "bridgeFlowCopyAndOpen": "انسخ الرمز وافتح {network}",
+  "bridgeFlowStartOver": "البدء من جديد",
   "bridgeFlowWaitingSemantics": "في انتظار تأكيد الطرف الآخر",
   "bridgeFlowWaiting": "في انتظار الطرف الآخر…",
   "bridgeFlowCookiesTitle": "هذه الطريقة تحتاج متصفح ويب",

@@ -1112,6 +1112,8 @@
   "bridgeFlowConfirmOnOther": "Auf deinem anderen Gerät bestätigen",
   "bridgeFlowCodeCopied": "Kopplungscode kopiert.",
   "bridgeFlowCopyCode": "Code kopieren",
+  "bridgeFlowCopyAndOpen": "Code kopieren & {network} öffnen",
+  "bridgeFlowStartOver": "Neu beginnen",
   "bridgeFlowWaitingSemantics": "Warte auf die Bestätigung der Gegenseite",
   "bridgeFlowWaiting": "Warte auf die Gegenseite…",
   "bridgeFlowCookiesTitle": "Dieser Weg braucht einen Webbrowser",

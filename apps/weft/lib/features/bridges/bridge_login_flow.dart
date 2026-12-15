@@ -3,13 +3,16 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_richtext/weft_richtext.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
@@ -51,6 +54,7 @@ class BridgeLoginFlowScreen extends StatefulWidget {
     this.browserSignIn,
     this.externalSignIn,
     this.onPhone,
+    this.openUrl,
   });
 
   final BridgeLoginBackend client;
@@ -83,6 +87,11 @@ class BridgeLoginFlowScreen extends StatefulWidget {
   /// tests say.
   final bool? onPhone;
 
+  /// Opens a link from a bridge's instructions, or the network's app after a
+  /// pairing code is copied, and says whether anything opened. Defaults to
+  /// the platform; tests hand in a fake.
+  final Future<bool> Function(Uri url)? openUrl;
+
   @override
   State<BridgeLoginFlowScreen> createState() => _BridgeLoginFlowScreenState();
 }
@@ -100,6 +109,12 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   StreamSubscription<BridgeLoginSession>? _updates;
 
   final Map<String, TextEditingController> _inputs = {};
+
+  /// What was typed into each step, by step id, so a step that comes back
+  /// after going back or starting over is filled in again: a person who
+  /// mistyped one digit of a phone number fixes that digit rather than typing
+  /// the number afresh. Secrets and one-time codes are never kept.
+  final Map<String, Map<String, String>> _remembered = {};
 
   /// Which field the user has been told about.
   ///
@@ -221,7 +236,18 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
       _choosing = false;
       _inputsForStep = null;
     });
-    unawaited(session.start());
+    unawaited(_startAfter(previous?.settled, session));
+  }
+
+  /// Starts [session] once the bridge has dropped the attempt before it, so
+  /// the restart is not refused as "already in progress".
+  Future<void> _startAfter(
+    Future<void>? previous,
+    BridgeLoginSession session,
+  ) async {
+    if (previous != null) await previous;
+    if (!mounted || !identical(_session, session)) return;
+    await session.start();
   }
 
   void _chooseAnother() {
@@ -346,8 +372,14 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   TextEditingController _controllerFor(LoginInputField field) =>
       _inputs.putIfAbsent(
         field.id,
-        () => TextEditingController(text: field.defaultValue),
+        () => TextEditingController(
+          text: _remembered[_inputsForStep]?[field.id] ?? field.defaultValue,
+        ),
       );
+
+  /// Whether what is typed into [field] may be kept for the step's return.
+  static bool _rememberable(LoginInputField field) =>
+      !field.isSecret && !field.isPin && !field.type.contains('2fa');
 
   void _submit(LoginStep step) {
     setState(() {
@@ -362,6 +394,10 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     });
     if (_fieldErrors.isNotEmpty) return;
 
+    _remembered[step.stepId] = {
+      for (final field in step.fields)
+        if (_rememberable(field)) field.id: _inputs[field.id]?.text ?? '',
+    };
     unawaited(
       _session!.submitInput({
         for (final field in step.fields)
@@ -391,6 +427,71 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   void _restart() {
     final method = _method;
     if (method != null) _choose(method);
+  }
+
+  /// Back, from wherever the person is.
+  ///
+  /// A bridge's login process only goes forward, so a step cannot be undone
+  /// on the bridge. From the second step, going back is starting the process
+  /// again, which lands one step back on the first, filled in as it was left.
+  /// Further in, the same restart is offered as "Start over". From the first
+  /// step it is back to the choice of ways in, when there is one, and out of
+  /// the flow when there is not.
+  void _back() {
+    final session = _session;
+    if (session != null && session.isComplete) {
+      Navigator.of(context).pop(true);
+    } else if (_stepBack != null) {
+      _restart();
+    } else if (session != null && !_choosing && _hasAlternatives) {
+      _chooseAnother();
+    } else {
+      _leave(false);
+    }
+  }
+
+  /// The words for going back within a method, or null on its first step,
+  /// where [_back] leaves the method instead.
+  String? get _stepBack {
+    final session = _session;
+    if (session == null || _choosing) return null;
+    if (session.status == BridgeLoginStatus.failed || session.isComplete) {
+      return null;
+    }
+    if (session.stepNumber < 2) return null;
+    return session.stepNumber == 2
+        ? context.l10n.commonBack
+        : context.l10n.bridgeFlowStartOver;
+  }
+
+  Future<bool> _open(Uri url) async {
+    final open = widget.openUrl;
+    if (open != null) return open(url);
+    try {
+      return await launchUrl(url, mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  void _openLink(Uri url) => unawaited(_open(url));
+
+  /// Copies a pairing code and opens the network's app to type it into, on
+  /// a phone where the app can be opened by link; null elsewhere, where the
+  /// plain copy is all there is.
+  ValueChanged<String>? get _copyAndOpen {
+    if (!_onPhone) return null;
+    final app = phoneAppUri(
+      widget.network,
+      ios: defaultTargetPlatform == TargetPlatform.iOS,
+    );
+    if (app == null) return null;
+    return (code) async {
+      await Clipboard.setData(ClipboardData(text: code));
+      if (!mounted) return;
+      showWeftMessage(context, context.l10n.bridgeFlowCodeCopied);
+      await _open(app);
+    };
   }
 
   void _leave(bool connected) {
@@ -505,6 +606,8 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
             externalBusy: _externalBusy,
             onTryAnother: _onTryAnother,
             onUseQr: _onUseQr,
+            backLabel: _stepBack,
+            onBack: _back,
           ),
         (BridgeLoginStatus.waitingForUser, final s?)
             when s.type == LoginStepType.cookies =>
@@ -527,6 +630,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
           onSubmit: () => _submit(s),
           onTryAnother: _onTryAnother,
           onUseQr: _onUseQr,
+          backLabel: _stepBack,
+          onBack: _back,
+          onLink: _openLink,
         ),
         (BridgeLoginStatus.waitingForRemote, final s?) => _WaitStep(
           step: s,
@@ -538,26 +644,38 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
           onTryAnother: _onTryAnother,
           onUseQr: _onUseQr,
           onCancel: () => _leave(false),
+          backLabel: _stepBack,
+          onBack: _back,
+          onLink: _openLink,
+          onCopyAndOpen: _copyAndOpen,
         ),
         _ => _Working(label: context.l10n.bridgeFlowConnecting),
       };
     }
 
-    return Scaffold(
-      appBar: WeftAppBar(
-        title: Text(_title),
-        // Leaving mid-flow abandons the attempt rather than backgrounding it:
-        // a half-finished login holds a slot on some bridges, and one left
-        // running would fail the *next* attempt with "already in progress".
-        leading: BackButton(onPressed: () => _leave(false)),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Padding(
-              padding: const EdgeInsets.all(WeftSpace.xl),
-              child: body,
+    // The system's back goes where the app bar's does: one step back where
+    // there is one, rather than out of the whole flow.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        appBar: WeftAppBar(
+          title: Text(_title),
+          // Leaving mid-flow abandons the attempt rather than backgrounding it:
+          // a half-finished login holds a slot on some bridges, and one left
+          // running would fail the *next* attempt with "already in progress".
+          leading: BackButton(onPressed: _back),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(WeftSpace.xl),
+                child: body,
+              ),
             ),
           ),
         ),
@@ -752,6 +870,9 @@ class _InputStep extends StatelessWidget {
     this.bridgeError,
     this.onTryAnother,
     this.onUseQr,
+    this.backLabel,
+    this.onBack,
+    this.onLink,
   });
 
   final LoginStep step;
@@ -768,6 +889,13 @@ class _InputStep extends StatelessWidget {
   final String? bridgeError;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseQr;
+
+  /// "Back" or "Start over" past the first step, with what it does.
+  final String? backLabel;
+  final VoidCallback? onBack;
+
+  /// Opens a link in the bridge's instructions.
+  final ValueChanged<Uri>? onLink;
 
   /// The heading, from what is being asked for.
   String _heading(BuildContext context) {
@@ -818,7 +946,12 @@ class _InputStep extends StatelessWidget {
     return ListView(
       shrinkWrap: true,
       children: [
-        _Header(network: network, title: _heading(context), subtitle: subtitle),
+        _Header(
+          network: network,
+          title: _heading(context),
+          subtitle: subtitle,
+          onLink: onLink,
+        ),
         // Said before anything is created, in Sennit's words rather than the
         // bridge's: where the messages are decrypted, and that this is not
         // the profile on the person's phone.
@@ -830,7 +963,7 @@ class _InputStep extends StatelessWidget {
         ],
         if (warning != null) ...[
           const SizedBox(height: WeftSpace.md),
-          _Notice(text: warning),
+          _Notice(text: warning, onLink: onLink),
         ],
         const SizedBox(height: WeftSpace.lg),
         for (final field in step.fields) ...[
@@ -869,6 +1002,10 @@ class _InputStep extends StatelessWidget {
             onPressed: onTryAnother,
             child: Text(context.l10n.bridgeFlowTryAnotherWay),
           ),
+        ],
+        if (backLabel != null && onBack != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          _BackButton(label: backLabel!, onPressed: onBack!),
         ],
       ],
     );
@@ -966,15 +1103,24 @@ class _LoginFieldState extends State<_LoginField> {
       textInputAction: widget.last
           ? TextInputAction.done
           : TextInputAction.next,
+      // Only what is the person's own wherever they sign in: their number,
+      // their address, a code just texted to them. A username and password
+      // here are another network's, and saying so to the password manager
+      // has it offer the one it keeps for this app — the person's Sennit
+      // account, typed into a form for Instagram. Null keeps it out.
       autofillHints: switch (field.type) {
         _ when field.isPin => null,
         'phone_number' => const [AutofillHints.telephoneNumber],
         'email' => const [AutofillHints.email],
-        'username' => const [AutofillHints.username],
-        'password' => const [AutofillHints.password],
         '2fa_code' => const [AutofillHints.oneTimeCode],
         _ => null,
       },
+      // The last field brings the Continue button under it into view with
+      // it, so the keyboard covers neither.
+      scrollPadding: widget.last
+          ? const EdgeInsets.only(top: 20, bottom: 96) +
+                const EdgeInsets.symmetric(horizontal: 20)
+          : const EdgeInsets.all(20),
       keyboardType: switch (field.keyboardHint) {
         'phone' => TextInputType.phone,
         'email' => TextInputType.emailAddress,
@@ -1037,6 +1183,10 @@ class _WaitStep extends StatefulWidget {
     this.onPhone = false,
     this.onTryAnother,
     this.onUseQr,
+    this.backLabel,
+    this.onBack,
+    this.onLink,
+    this.onCopyAndOpen,
   });
 
   final LoginStep step;
@@ -1051,6 +1201,16 @@ class _WaitStep extends StatefulWidget {
   final bool onPhone;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseQr;
+
+  /// "Back" or "Start over" past the first step, with what it does.
+  final String? backLabel;
+  final VoidCallback? onBack;
+
+  /// Opens a link in the bridge's instructions.
+  final ValueChanged<Uri>? onLink;
+
+  /// Copies a pairing code and opens the network's app, where it can.
+  final ValueChanged<String>? onCopyAndOpen;
 
   @override
   State<_WaitStep> createState() => _WaitStepState();
@@ -1105,7 +1265,12 @@ class _WaitStepState extends State<_WaitStep> {
               ),
             ),
           ),
-        if (data != null && type == 'code') _BigCode(code: data),
+        if (data != null && type == 'code')
+          _BigCode(
+            code: data,
+            networkName: widget.networkName,
+            onCopyAndOpen: widget.onCopyAndOpen,
+          ),
         if (data != null && type == 'emoji')
           Center(
             child: Text(
@@ -1118,10 +1283,11 @@ class _WaitStepState extends State<_WaitStep> {
         if (steps != null)
           _PhoneSteps(steps: steps)
         else if (step.instructions != null && type != 'nothing')
-          Text(
+          _LinkedText(
             step.instructions!,
             textAlign: TextAlign.center,
             style: context.text.bodyMedium,
+            onLink: widget.onLink,
           ),
         if (type == 'qr') ...[
           const SizedBox(height: WeftSpace.md),
@@ -1189,6 +1355,8 @@ class _WaitStepState extends State<_WaitStep> {
           alignment: WrapAlignment.center,
           spacing: WeftSpace.sm,
           children: [
+            if (widget.backLabel != null && widget.onBack != null)
+              _BackButton(label: widget.backLabel!, onPressed: widget.onBack!),
             if (widget.onTryAnother != null)
               TextButton(
                 onPressed: widget.onTryAnother,
@@ -1207,9 +1375,18 @@ class _WaitStepState extends State<_WaitStep> {
 
 /// A pairing code to read off this screen and type into the phone.
 class _BigCode extends StatelessWidget {
-  const _BigCode({required this.code});
+  const _BigCode({
+    required this.code,
+    required this.networkName,
+    this.onCopyAndOpen,
+  });
 
   final String code;
+  final String networkName;
+
+  /// Copies the code and opens the network's app, on a phone that has it;
+  /// the plain copy stays beside it for anyone typing it in elsewhere.
+  final ValueChanged<String>? onCopyAndOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -1235,6 +1412,14 @@ class _BigCode extends StatelessWidget {
           ),
         ),
         const SizedBox(height: WeftSpace.sm),
+        if (onCopyAndOpen != null) ...[
+          FilledButton.icon(
+            onPressed: () => onCopyAndOpen!(code),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(context.l10n.bridgeFlowCopyAndOpen(networkName)),
+          ),
+          const SizedBox(height: WeftSpace.xs),
+        ],
         TextButton.icon(
           onPressed: () {
             Clipboard.setData(ClipboardData(text: code));
@@ -1310,9 +1495,12 @@ class _PhoneSteps extends StatelessWidget {
 
 /// A warning line inside a step, for "that code was wrong".
 class _Notice extends StatelessWidget {
-  const _Notice({required this.text, this.info = false});
+  const _Notice({required this.text, this.info = false, this.onLink});
 
   final String text;
+
+  /// Opens a link in [text], which is the bridge's words when it is a warning.
+  final ValueChanged<Uri>? onLink;
 
   /// Advice rather than a warning: same shape, calmer colours.
   final bool info;
@@ -1344,9 +1532,10 @@ class _Notice extends StatelessWidget {
             ),
             const SizedBox(width: WeftSpace.sm),
             Expanded(
-              child: Text(
+              child: _LinkedText(
                 text,
                 style: context.text.bodySmall?.copyWith(color: foreground),
+                onLink: onLink,
               ),
             ),
           ],
@@ -1369,6 +1558,128 @@ class _UseQrButton extends StatelessWidget {
     icon: const Icon(Icons.qr_code_2_rounded, size: 18),
     label: Text(context.l10n.bridgeMethodQrOtherDeviceTitle),
   );
+}
+
+/// Back one step, or back to the first: the bridge's process starts again
+/// and the first step returns as it was left.
+class _BackButton extends StatelessWidget {
+  const _BackButton({required this.label, required this.onPressed});
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: onPressed,
+    icon: const WeftMirroredIcon(Icons.arrow_back_rounded, size: 18),
+    label: Text(label),
+  );
+}
+
+/// The web address in [url], or null for anything else.
+///
+/// Only pages: a bridge's instructions point at a help page or a settings
+/// screen on the network's site. A phone number or an address in them is
+/// part of the sentence, not something to dial from a login screen.
+Uri? _webLink(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !previewableUrlSchemes.contains(uri.scheme)) return null;
+  return uri;
+}
+
+/// A bridge's words, with the web addresses in them tappable.
+///
+/// What the bridge writes is plain text, and "Go to
+/// https://example.org/settings and turn it on" is useless when the address
+/// can only be read.
+class _LinkedText extends StatefulWidget {
+  const _LinkedText(this.text, {this.style, this.textAlign, this.onLink});
+
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final ValueChanged<Uri>? onLink;
+
+  /// Whether [text] has an address worth making tappable.
+  static bool hasLink(String text) => linkifyPlainRun(
+    text,
+  ).any((span) => span is RichLink && _webLink(span.url) != null);
+
+  @override
+  State<_LinkedText> createState() => _LinkedTextState();
+}
+
+class _LinkedTextState extends State<_LinkedText> {
+  final List<TapGestureRecognizer> _recognizers = [];
+  List<InlineSpan>? _spans;
+
+  @override
+  void didUpdateWidget(_LinkedText old) {
+    super.didUpdateWidget(old);
+    if (old.text != widget.text || old.onLink != widget.onLink) _reset();
+  }
+
+  @override
+  void dispose() {
+    _reset();
+    super.dispose();
+  }
+
+  void _reset() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+    _spans = null;
+  }
+
+  TapGestureRecognizer _tap(VoidCallback onTap) {
+    final recognizer = TapGestureRecognizer()..onTap = onTap;
+    _recognizers.add(recognizer);
+    return recognizer;
+  }
+
+  List<InlineSpan>? _build(BuildContext context) {
+    final onLink = widget.onLink;
+    if (onLink == null) return null;
+    final pieces = linkifyPlainRun(widget.text);
+    if (!pieces.any((p) => p is RichLink && _webLink(p.url) != null)) {
+      return null;
+    }
+    return [
+      for (final piece in pieces)
+        if (piece is RichLink && _webLink(piece.url) != null)
+          TextSpan(
+            text: piece.plainText,
+            style: TextStyle(
+              color: context.colors.primary,
+              decoration: TextDecoration.underline,
+              decorationColor: context.colors.primary,
+            ),
+            mouseCursor: SystemMouseCursors.click,
+            recognizer: _tap(() => onLink(_webLink(piece.url)!)),
+          )
+        else
+          TextSpan(text: piece.plainText),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spans = _spans ??= _build(context);
+    if (spans == null) {
+      return Text(
+        widget.text,
+        style: widget.style,
+        textAlign: widget.textAlign,
+      );
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      style: widget.style,
+      textAlign: widget.textAlign,
+    );
+  }
 }
 
 /// Hands the QR code to the share sheet as a picture, to show on a computer,
@@ -1427,10 +1738,16 @@ class _BrowserStep extends StatelessWidget {
     this.externalBusy = false,
     this.onTryAnother,
     this.onUseQr,
+    this.backLabel,
+    this.onBack,
   });
 
   final ChatNetwork network;
   final String networkName;
+
+  /// "Back" or "Start over" past the first step, with what it does.
+  final String? backLabel;
+  final VoidCallback? onBack;
 
   /// Opens the sign-in page inside Sennit; null where there is none.
   final VoidCallback? onOpen;
@@ -1494,6 +1811,10 @@ class _BrowserStep extends StatelessWidget {
             onPressed: onTryAnother,
             child: Text(l10n.bridgeFlowTryAnotherWay),
           ),
+        ],
+        if (backLabel != null && onBack != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          _BackButton(label: backLabel!, onPressed: onBack!),
         ],
       ],
     );
@@ -1762,39 +2083,51 @@ class _Working extends StatelessWidget {
 
 /// The network's mark over a heading and a line of explanation.
 class _Header extends StatelessWidget {
-  const _Header({required this.network, required this.title, this.subtitle});
+  const _Header({
+    required this.network,
+    required this.title,
+    this.subtitle,
+    this.onLink,
+  });
 
   final ChatNetwork network;
   final String title;
   final String? subtitle;
 
+  /// Opens a link in [subtitle], which can be the bridge's own instruction.
+  final ValueChanged<Uri>? onLink;
+
   @override
   Widget build(BuildContext context) {
-    return MergeSemantics(
-      child: Column(
-        children: [
-          ExcludeSemantics(child: NetworkGlyph(network: network, size: 40)),
-          const SizedBox(height: WeftSpace.md),
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              textAlign: TextAlign.center,
-              style: context.text.titleMedium,
-            ),
+    final column = Column(
+      children: [
+        ExcludeSemantics(child: NetworkGlyph(network: network, size: 40)),
+        const SizedBox(height: WeftSpace.md),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: context.text.titleMedium,
           ),
-          if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
-            const SizedBox(height: WeftSpace.sm),
-            Text(
-              subtitle!,
-              textAlign: TextAlign.center,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
+        ),
+        if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
+          const SizedBox(height: WeftSpace.sm),
+          _LinkedText(
+            subtitle!,
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
             ),
-          ],
+            onLink: onLink,
+          ),
         ],
-      ),
+      ],
     );
+    // One node for the heading and its line, unless a link in the line has
+    // to stay a node of its own that can be tapped.
+    final linked =
+        onLink != null && subtitle != null && _LinkedText.hasLink(subtitle!);
+    return linked ? column : MergeSemantics(child: column);
   }
 }

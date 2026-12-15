@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
@@ -172,6 +174,7 @@ Future<void> _pump(
   ExternalSignIn? externalSignIn,
   bool onPhone = false,
   VoidCallback? onUseAdminRoom,
+  Future<bool> Function(Uri url)? openUrl,
 }) async {
   // Tall enough that a QR step's every line is built, as on a phone held
   // upright; the default test window is a landscape 800×600.
@@ -191,10 +194,36 @@ Future<void> _pump(
         externalSignIn: externalSignIn,
         onPhone: onPhone,
         onUseAdminRoom: onUseAdminRoom,
+        openUrl: openUrl,
       ),
     ),
   );
   await _settle(tester);
+}
+
+/// The text in the field the step shows first.
+String _fieldText(WidgetTester tester) =>
+    tester.widget<TextField>(find.byType(TextField).first).controller!.text;
+
+/// Taps the link reading [text] inside whatever rich text holds it.
+void _tapLink(WidgetTester tester, String text) {
+  for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+    TapGestureRecognizer? found;
+    rich.text.visitChildren((span) {
+      if (span is TextSpan &&
+          span.text == text &&
+          span.recognizer is TapGestureRecognizer) {
+        found = span.recognizer! as TapGestureRecognizer;
+        return false;
+      }
+      return true;
+    });
+    if (found != null) {
+      found!.onTap!();
+      return;
+    }
+  }
+  fail('no link reading "$text"');
 }
 
 /// The person's browser, scripted: offers [found] and signs in with
@@ -1257,6 +1286,246 @@ void main() {
   test('the shared QR code is a picture', () async {
     final png = await qrPng('sgnl://linkdevice?uuid=x', size: 120);
     expect(png.take(4), [0x89, 0x50, 0x4E, 0x47]);
+  });
+
+  group('back and start over', () {
+    testWidgets('back from the pairing code returns to the number, kept', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.code', 'code', 'ABCD-EFGH'),
+        Completer<LoginStep>(),
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+      ]);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, flows: _waFlows);
+      await tester.tap(find.text('Use a code instead of scanning'));
+      await _settle(tester);
+      await _type(tester, '+4915112345678');
+      expect(find.text('ABCD-EFGH'), findsOneWidget);
+      expect(find.text('Start over'), findsNothing);
+
+      await tester.tap(find.widgetWithText(TextButton, 'Back'));
+      await _settle(tester);
+
+      expect(
+        bridge.calls,
+        containsAllInOrder(['start phone', 'cancel', 'start phone']),
+        reason: 'the bridge only goes forward: back is a fresh attempt',
+      );
+      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(_fieldText(tester), '+4915112345678');
+    });
+
+    testWidgets('three steps in, it starts over without the code', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.telegram.login.phone_number', [_phoneField]),
+        _input('fi.mau.telegram.login.code', [_codeField]),
+        _input('fi.mau.telegram.login.password', [_passwordField]),
+        _input('fi.mau.telegram.login.phone_number', [_phoneField]),
+      ]);
+      await _pump(tester, bridge, ChatNetwork.telegram, flows: _tgFlows);
+      await tester.tap(find.text('Sign in with your phone number'));
+      await _settle(tester);
+
+      await _type(tester, '+4917012345678');
+      expect(find.widgetWithText(TextButton, 'Back'), findsOneWidget);
+      await _type(tester, '22222');
+      expect(find.text('Enter your password'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Back'), findsNothing);
+
+      await tester.tap(find.text('Start over'));
+      await _settle(tester);
+
+      expect(bridge.calls.where((c) => c == 'cancel'), hasLength(1));
+      expect(bridge.calls.last, 'start phone');
+      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(_fieldText(tester), '+4917012345678');
+    });
+
+    testWidgets('back from the first step goes to the ways in', (tester) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+      ]);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, flows: _waFlows);
+      await tester.tap(find.text('Use a code instead of scanning'));
+      await _settle(tester);
+      expect(
+        find.widgetWithText(TextButton, 'Back'),
+        findsNothing,
+        reason: 'on the first step "Try another way" already goes there',
+      );
+
+      await tester.tap(find.byType(BackButton));
+      await _settle(tester);
+
+      expect(bridge.calls, contains('cancel'));
+      expect(find.text('Use a code instead of scanning'), findsOneWidget);
+    });
+
+    testWidgets('the system back goes one step back, not out', (tester) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.code', 'code', 'ABCD-EFGH'),
+        Completer<LoginStep>(),
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+      ]);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, flows: _waFlows);
+      await tester.tap(find.text('Use a code instead of scanning'));
+      await _settle(tester);
+      await _type(tester, '+4915112345678');
+
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+
+      expect(find.byType(BridgeLoginFlowScreen), findsOneWidget);
+      expect(find.text('What’s your phone number?'), findsOneWidget);
+    });
+  });
+
+  group('pairing code', () {
+    testWidgets('on the phone, one tap copies it and opens WhatsApp', (
+      tester,
+    ) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final opened = <Uri>[];
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.phone_code', 'code', 'ABCD-EFGH'),
+      ], flows: _waFlows);
+      await _pump(
+        tester,
+        bridge,
+        ChatNetwork.whatsapp,
+        onPhone: true,
+        openUrl: (url) async {
+          opened.add(url);
+          return true;
+        },
+      );
+      await _type(tester, '+491701234567');
+
+      expect(find.text('Copy code'), findsOneWidget);
+      await tester.tap(find.text('Copy code & open WhatsApp'));
+      await _settle(tester);
+
+      expect(copied, 'ABCD-EFGH');
+      expect(opened, [Uri.parse('whatsapp://send')]);
+      expect(find.text('Pairing code copied.'), findsOneWidget);
+    });
+
+    testWidgets('on a computer there is only the copy', (tester) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.code', 'code', 'ABCD-EFGH'),
+      ]);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, flows: _waFlows);
+      await tester.tap(find.text('Use a code instead of scanning'));
+      await _settle(tester);
+      await _type(tester, '+4915112345678');
+
+      expect(find.text('Copy code'), findsOneWidget);
+      expect(find.text('Copy code & open WhatsApp'), findsNothing);
+    });
+  });
+
+  group('instructions', () {
+    testWidgets('a web address in the bridge\'s words can be tapped', (
+      tester,
+    ) async {
+      final opened = <Uri>[];
+      final bridge = _FakeBridge([
+        _input(
+          'org.example.login.token',
+          const [LoginInputField(id: 'key', type: 'text', name: 'Key')],
+          instructions: 'Create a key at https://example.org/keys first.',
+        ),
+      ]);
+      await _pump(
+        tester,
+        bridge,
+        ChatNetwork.unknown,
+        flows: const [BridgeLoginFlow(id: 'key', name: 'Key')],
+        openUrl: (url) async {
+          opened.add(url);
+          return true;
+        },
+      );
+
+      _tapLink(tester, 'https://example.org/keys');
+      expect(opened, [Uri.parse('https://example.org/keys')]);
+    });
+
+    testWidgets('another network\'s password is not this app\'s to fill', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.meta.instagram.credentials', const [
+          LoginInputField(id: 'username', type: 'username', name: 'Username'),
+          _passwordField,
+        ]),
+      ], flows: _igFlows);
+      await _pump(tester, bridge, ChatNetwork.instagram);
+
+      final fields = tester.widgetList<TextField>(find.byType(TextField));
+      expect(fields.map((f) => f.autofillHints), [null, null]);
+    });
+
+    testWidgets('a phone number still fills from the phone', (tester) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.telegram.login.phone_number', [_phoneField]),
+      ]);
+      await _pump(tester, bridge, ChatNetwork.telegram, flows: _tgFlows);
+      await tester.tap(find.text('Sign in with your phone number'));
+      await _settle(tester);
+
+      expect(tester.widget<TextField>(find.byType(TextField)).autofillHints, [
+        AutofillHints.telephoneNumber,
+      ]);
+    });
+
+    testWidgets('with the keyboard open, Continue stays off the password', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.meta.instagram.credentials', const [
+          LoginInputField(id: 'username', type: 'username', name: 'Username'),
+          _passwordField,
+        ]),
+      ], flows: _igFlows);
+      await _pump(tester, bridge, ChatNetwork.instagram);
+      // A small phone with the keyboard up.
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.showKeyboard(find.byType(TextField).at(1));
+      await _settle(tester);
+
+      final password = tester.getRect(find.byType(TextField).at(1));
+      final button = tester.getRect(
+        find.widgetWithText(FilledButton, 'Continue'),
+      );
+      expect(password.overlaps(button), isFalse);
+      expect(button.top, greaterThanOrEqualTo(password.bottom));
+      expect(password.bottom, lessThanOrEqualTo(640 - 300));
+    });
   });
 
   group('any network', () {

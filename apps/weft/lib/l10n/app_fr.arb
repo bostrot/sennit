@@ -1112,6 +1112,8 @@
   "bridgeFlowConfirmOnOther": "Confirme sur ton autre appareil",
   "bridgeFlowCodeCopied": "Code d’appairage copié.",
   "bridgeFlowCopyCode": "Copier le code",
+  "bridgeFlowCopyAndOpen": "Copier le code et ouvrir {network}",
+  "bridgeFlowStartOver": "Recommencer",
   "bridgeFlowWaitingSemantics": "En attente de la confirmation de l’autre côté",
   "bridgeFlowWaiting": "En attente de l’autre côté…",
   "bridgeFlowCookiesTitle": "Cette méthode nécessite un navigateur",

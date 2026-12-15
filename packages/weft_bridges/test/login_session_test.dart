@@ -279,4 +279,85 @@ void main() {
       expect(session.error, 'Cancelled');
     });
   });
+
+  group('going back', () {
+    Map<String, Object?> input(String id) => {
+      'step_id': id,
+      'type': 'user_input',
+      'login_id': 'lg1',
+      'user_input': {
+        'fields': [
+          {'id': id, 'type': 'text', 'name': id},
+        ],
+      },
+    };
+
+    test('counts the steps, not the refreshes of one', () async {
+      final bridge = _ScriptedBridge([
+        input('phone'),
+        {
+          'step_id': 'code',
+          'type': 'display_and_wait',
+          'login_id': 'lg1',
+          'display_and_wait': {'type': 'code', 'data': 'AAAA-1111'},
+        },
+        {
+          'step_id': 'code',
+          'type': 'display_and_wait',
+          'login_id': 'lg1',
+          'display_and_wait': {'type': 'code', 'data': 'BBBB-2222'},
+        },
+        {
+          'step_id': 'done',
+          'type': 'complete',
+          'complete': {'login_id': 'lg1'},
+        },
+      ]);
+      final session = BridgeLoginSession(
+        client: bridge.client,
+        flowId: 'p',
+        pollInterval: Duration.zero,
+      );
+      addTearDown(session.dispose);
+
+      expect(session.stepNumber, 0);
+      await session.start();
+      expect(session.stepNumber, 1);
+
+      final codes = <String?>[];
+      final sub = session.updates.listen((s) {
+        if (s.status == BridgeLoginStatus.waitingForRemote) {
+          codes.add(s.currentStep?.displayData);
+          expect(s.stepNumber, 2);
+        }
+      });
+      addTearDown(sub.cancel);
+      await session.submitInput({'phone': '+4915112345678'});
+
+      expect(codes, containsAll(['AAAA-1111', 'BBBB-2222']));
+      expect(session.isComplete, isTrue);
+    });
+
+    test('a cancel settles once the bridge has been told', () async {
+      final bridge = _ScriptedBridge([input('phone'), <String, Object?>{}]);
+      final session = BridgeLoginSession(client: bridge.client, flowId: 'p');
+      addTearDown(session.dispose);
+
+      await session.start();
+      session.cancel();
+      await session.settled;
+
+      expect(bridge.paths.last, contains('/login/cancel/lg1'));
+    });
+
+    test('settles at once when nothing was started', () async {
+      final bridge = _ScriptedBridge([<String, Object?>{}]);
+      final session = BridgeLoginSession(client: bridge.client, flowId: 'p');
+      addTearDown(session.dispose);
+
+      session.cancel();
+      await session.settled;
+      expect(bridge.calls, 0);
+    });
+  });
 }

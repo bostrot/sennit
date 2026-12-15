@@ -80,7 +80,11 @@ class BridgeLoginSession {
   BridgeFailure? _failure;
   BridgeLoginProblem? _problem;
   int _refreshes = 0;
+  int _stepNumber = 0;
   bool _cancelled = false;
+
+  /// The bridge being told the attempt is abandoned, once [cancel] sent it.
+  Future<void>? _cancelSent;
 
   /// The pause between two polls of a waiting step, as something that can be
   /// interrupted.
@@ -113,6 +117,23 @@ class BridgeLoginSession {
 
   /// How many times the code on screen has been replaced by a fresh one.
   int get refreshes => _refreshes;
+
+  /// Which step of the flow is on screen, counting from 1; 0 before the
+  /// bridge has sent the first.
+  ///
+  /// A refreshed QR code is the same step, and so is a step the bridge sends
+  /// again with a "try again" line. What it is for is knowing whether there is
+  /// a step to go back to: the bridge's login process only ever goes forward,
+  /// so going back means starting it again, and from the second step that is
+  /// exactly one step back.
+  int get stepNumber => _stepNumber;
+
+  /// Completes once the bridge has been told about a [cancel], or at once
+  /// when there was nothing to tell it.
+  ///
+  /// A new attempt started straight after a cancel can otherwise reach the
+  /// bridge first and be refused as "already in progress".
+  Future<void> get settled => _cancelSent ?? Future<void>.value();
 
   /// The login process id, set once the bridge has started the attempt.
   String? get loginId => _loginId;
@@ -226,7 +247,10 @@ class BridgeLoginSession {
       if (loginId != null && _status != BridgeLoginStatus.failed) {
         // Tell the bridge, so the next attempt is not refused as "already in
         // progress". Fire and forget: the user has already left.
-        unawaited(_client.cancelLogin(loginId).catchError((_) {}));
+        final sent = _cancelSent = _client
+            .cancelLogin(loginId)
+            .catchError((_) {});
+        unawaited(sent);
       }
       _status = BridgeLoginStatus.failed;
       _problem ??= BridgeLoginProblem.cancelled;
@@ -266,6 +290,7 @@ class BridgeLoginSession {
   /// waiting for the remote side.
   Future<void> _apply(LoginStep step) async {
     if (_cancelled) return;
+    if (step.stepId != _step?.stepId) _stepNumber++;
     _step = step;
     _loginId ??= step.loginId;
 

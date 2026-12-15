@@ -484,6 +484,17 @@ List<String>? phoneSteps(
   };
 }
 
+/// The network's own app on this phone, to open with a pairing code on the
+/// clipboard, or null where it cannot be opened by a link.
+///
+/// The link only has to open the app: the steps on screen say where to go in
+/// it. WhatsApp's app answers its scheme bare on iOS; on Android it only
+/// registers it with the `send` host, which opens the app all the same.
+Uri? phoneAppUri(ChatNetwork network, {required bool ios}) => switch (network) {
+  ChatNetwork.whatsapp => Uri.parse(ios ? 'whatsapp://' : 'whatsapp://send'),
+  _ => null,
+};
+
 /// A line of help under an input field, where the bridge's own is too terse.
 String? fieldHint(AppL10n l10n, ChatNetwork network, LoginInputField field) =>
     switch ((network, field.type)) {
