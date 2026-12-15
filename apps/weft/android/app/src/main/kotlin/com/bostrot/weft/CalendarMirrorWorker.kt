@@ -8,6 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.bostrot.weft.call.WebRtcAudioOwner
 import com.bostrot.weft.sync.SyncEngineHolder
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
@@ -51,6 +52,7 @@ class CalendarMirrorWorker(context: Context, params: WorkerParameters) : Worker(
                         }
                     }
                 GeneratedPluginRegistrant.registerWith(started)
+                WebRtcAudioOwner.keepOut(started)
                 started.dartExecutor.executeDartEntrypoint(
                     DartExecutor.DartEntrypoint.createDefault(),
                     listOf(ARGUMENT),

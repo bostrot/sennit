@@ -10,6 +10,7 @@ import android.os.Bundle
 import com.bostrot.weft.call.CallBridge
 import com.bostrot.weft.call.CallLockScreen
 import com.bostrot.weft.call.VoiceEarpiece
+import com.bostrot.weft.call.WebRtcAudioOwner
 import com.bostrot.weft.sms.SmsBridge
 import com.bostrot.weft.sync.SyncControlChannel
 import com.bostrot.weft.sync.SyncEngineHolder
@@ -43,6 +44,9 @@ class MainActivity : FlutterFragmentActivity() {
     /// from the gallery routinely is.
     private var stageCounter = 0
 
+    /// flutter_webrtc's audio manager this activity's engine claimed.
+    private var callAudio: Any? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CallLockScreen.onIntent(this, intent)
@@ -58,6 +62,9 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // This engine runs calls, so flutter_webrtc's audio session is the
+        // one its plugins just created. See `WebRtcAudioOwner`.
+        callAudio = WebRtcAudioOwner.claim()
         // The UI engine owns the Matrix client from here on; the background
         // daemon, if one is listening, hands over before this engine's client
         // opens the same database.
@@ -201,6 +208,7 @@ class MainActivity : FlutterFragmentActivity() {
         CallLockScreen.forget(this)
         SmsBridge.detach()
         CallBridge.detach()
+        WebRtcAudioOwner.release(callAudio)
         VoiceEarpiece.detach(this)
         // This engine — and its Matrix client — dies with the activity. When
         // the built-in connection is on, the daemon takes the session back.

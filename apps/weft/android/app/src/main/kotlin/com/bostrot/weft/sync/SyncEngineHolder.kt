@@ -3,6 +3,7 @@ package com.bostrot.weft.sync
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.bostrot.weft.call.WebRtcAudioOwner
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -56,6 +57,7 @@ object SyncEngineHolder {
         val engine = FlutterEngine(context)
         daemon = engine
         GeneratedPluginRegistrant.registerWith(engine)
+        WebRtcAudioOwner.keepOut(engine)
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint.createDefault(),
             listOf("--weft-daemon"),

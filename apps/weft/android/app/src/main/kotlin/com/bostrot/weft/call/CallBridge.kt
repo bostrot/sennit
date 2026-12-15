@@ -233,6 +233,11 @@ object CallBridge {
                 result.success(null)
             }
 
+            "pinCallAudio" -> {
+                WebRtcAudioOwner.pin()
+                result.success(null)
+            }
+
             "setProximityEnabled" -> {
                 result.success(ProximityLock.setEnabled(context, args.bool("enabled") ?: false))
             }

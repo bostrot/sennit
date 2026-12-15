@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:weft_call/weft_call.dart';
 
+import 'call_audio.dart';
 import 'call_video.dart';
 import 'sdp_codecs.dart';
 
@@ -44,7 +45,9 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     List<Map<String, Object?>> iceServers = const [],
     PeerConnectionFactory? peerConnections,
     UserMediaFactory? userMedia,
-  }) : _iceServers = iceServers,
+    CallAudioPin? pinAudio,
+  }) : _pinAudio = pinAudio ?? pinCallAudio,
+       _iceServers = iceServers,
        _peerConnections = peerConnections ?? rtc.createPeerConnection,
        _userMedia =
            userMedia ??
@@ -56,6 +59,11 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   /// Empty is a supported configuration and not an error: it means the
   /// homeserver offers no relay, the call may still connect on one network, and
   /// the warning that says so is the call service's to show.
+  /// Before every step that can start or stop the call's audio session: the
+  /// microphone opening, a remote audio track arriving with a description, and
+  /// the last peer connection going away. See [pinCallAudio].
+  final CallAudioPin _pinAudio;
+
   final List<Map<String, Object?>> _iceServers;
 
   final PeerConnectionFactory _peerConnections;
@@ -117,6 +125,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     required bool video,
   }) async {
     final connection = await _ensureConnection(video: video);
+    await _pinAudio();
     await connection.setRemoteDescription(_toRtc(remoteOffer));
     final answer = await connection.createAnswer(_offerConstraints);
     await connection.setLocalDescription(answer);
@@ -134,6 +143,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
         'No peer connection to apply a ${description.type.wireType} to.',
       );
     }
+    await _pinAudio();
     await connection.setRemoteDescription(_toRtc(description));
     if (description.type == SdpType.answer) {
       _codecs = codecSummaryFromSdp(description.sdp) ?? _codecs;
@@ -228,6 +238,8 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     _remoteById.clear();
     _remoteStream = null;
 
+    // The last connection closing is what stops the audio session.
+    await _pinAudio();
     if (connection != null) {
       await connection.close();
       await connection.dispose();
@@ -275,6 +287,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   Future<rtc.MediaStream> _openLocalMedia({required bool video}) async {
     final existing = _localStream;
     if (existing != null) return existing;
+    await _pinAudio();
     final stream = await _userMedia(_constraints(video: video, audio: true));
     _localStream = stream;
     return stream;

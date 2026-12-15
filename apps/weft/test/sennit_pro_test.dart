@@ -675,7 +675,12 @@ void main() {
       'a store build picks up Sennit AI given to the account, unbought',
       () async {
         await controller().start();
-        await pumpEventQueue();
+        // The account check runs unawaited and writes through the stores, so
+        // one turn of the event queue is not always enough on a busy runner.
+        final deadline = DateTime.now().add(const Duration(seconds: 5));
+        while (!status().subscribed() && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
         // The same token-less question the release page's builds ask.
         expect(activations.single.containsKey('token'), isFalse);
         expect(activations.single.containsKey('product'), isFalse);

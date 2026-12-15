@@ -13,6 +13,35 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 /// and two channels would be two places for an answer to go missing.
 const String kCallChannelName = 'com.bostrot.weft/call';
 
+/// Runs before anything that makes `flutter_webrtc` start, stop or route the
+/// call's audio.
+typedef CallAudioPin = Future<void> Function();
+
+/// Points `flutter_webrtc`'s audio session back at the engine running the call.
+///
+/// On Android the plugin keeps one *static* `AudioSwitchManager`, and every
+/// Flutter engine that attaches the plugin replaces it — the push isolate, the
+/// notification-action engine, the background connection. The call's engine
+/// then starts, routes and stops a manager that is not the one holding the
+/// audio: speaker toggles land nowhere, and the call's end leaves the phone in
+/// call mode. Asking `CallBridge` to restore the call engine's own manager
+/// before each such step keeps the session with the call. Elsewhere, and on a
+/// build without the bridge, there is nothing to pin.
+Future<void> pinCallAudio({
+  @visibleForTesting
+  MethodChannel channel = const MethodChannel(kCallChannelName),
+  @visibleForTesting TargetPlatform? platform,
+}) async {
+  if ((platform ?? defaultTargetPlatform) != TargetPlatform.android) return;
+  try {
+    await channel.invokeMethod<void>('pinCallAudio');
+  } on MissingPluginException {
+    // No native call bridge: no other engine's manager to compete with.
+  } on PlatformException catch (error) {
+    debugPrint('weft: could not pin the call audio: ${error.code}');
+  }
+}
+
 /// Where a call's audio is going.
 ///
 /// Four values rather than a speaker boolean because a call has always had four
@@ -193,8 +222,10 @@ class PlatformCallAudio implements CallAudioController {
   PlatformCallAudio({
     @visibleForTesting MethodChannel? channel,
     @visibleForTesting TargetPlatform? platform,
+    @visibleForTesting CallAudioPin? pin,
   }) : _channel = channel ?? const MethodChannel(kCallChannelName),
-       _platform = platform ?? defaultTargetPlatform {
+       _platform = platform ?? defaultTargetPlatform,
+       _pin = pin ?? pinCallAudio {
     if (_isMobile) {
       rtc.navigator.mediaDevices.ondevicechange = (_) => unawaited(refresh());
     }
@@ -202,6 +233,7 @@ class PlatformCallAudio implements CallAudioController {
 
   final MethodChannel _channel;
   final TargetPlatform _platform;
+  final CallAudioPin _pin;
 
   final StreamController<Set<CallAudioRoute>> _available =
       StreamController<Set<CallAudioRoute>>.broadcast();
@@ -227,6 +259,7 @@ class PlatformCallAudio implements CallAudioController {
     final routes = <CallAudioRoute>{};
     _deviceIds.clear();
     try {
+      await _pin();
       for (final device in await rtc.Helper.audiooutputs) {
         final route = callAudioRouteForDevice(device.label);
         if (route == null) continue;
@@ -251,6 +284,7 @@ class PlatformCallAudio implements CallAudioController {
   Future<void> apply(CallAudioRoute route) async {
     if (!_isMobile) return;
     try {
+      await _pin();
       final deviceId = _deviceIds[route];
       if (deviceId != null && route != CallAudioRoute.speaker) {
         await rtc.Helper.selectAudioOutput(deviceId);
@@ -292,6 +326,7 @@ class PlatformCallAudio implements CallAudioController {
     await setProximityEnabled(enabled: false);
     if (!_isMobile) return;
     try {
+      await _pin();
       await rtc.Helper.setSpeakerphoneOn(false);
     } on Object catch (error) {
       debugPrint('weft: could not release the audio session: $error');
