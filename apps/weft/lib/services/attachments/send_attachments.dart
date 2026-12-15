@@ -5,6 +5,7 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../data/chat_repository.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// Sends every file in [sources], returning the sentences the user needs to see.
 ///
@@ -67,7 +68,10 @@ Future<List<String>> sendAttachments(
       // Deliberately Object: below here is a homeserver, a socket and a file
       // that may have gone away, and the user's answer is the same for all of
       // them. One file failing must not abandon the rest of the batch.
-      debugPrint('weft: attachment ${source.basename} failed to send: $error');
+      debugPrint(
+        'weft: attachment ${describeFileForLog(source.basename)} failed to '
+        'send: $error',
+      );
       problems.add(l10n.attachmentSendFailed(source.basename));
     }
   }

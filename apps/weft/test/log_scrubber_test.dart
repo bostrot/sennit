@@ -134,4 +134,145 @@ void main() {
     final out = scrubLogLine('x ' * 20000);
     expect(out.length, lessThanOrEqualTo(kMaxLogEntryLength + 2));
   });
+
+  group('no user content survives in', () {
+    // Synthetic lines in the shape the app and the SDK write; none comes
+    // from a real log.
+    const secrets = [
+      'Klara',
+      'Bahnhof',
+      'dinner',
+      'pizza',
+      'Lisbon',
+      'Mama',
+      'Grandma',
+      'quarterly',
+      'holiday',
+    ];
+
+    void expectClean(String out) {
+      for (final word in secrets) {
+        expect(out, isNot(contains(word)), reason: out);
+      }
+    }
+
+    test('a smart replies line that quotes the model', () {
+      final out = scrubLogLine(
+        'weft: smart replies: nothing usable in "Sure Klara, dinner at the '
+        'Bahnhof at 8? I can bring pizza."',
+      );
+      expectClean(out);
+      expect(out, contains('weft: smart replies: nothing usable in'));
+    });
+
+    test('model output in curly, low and guillemet quotes', () {
+      final out = scrubLogLine(
+        'reply “Klara says dinner” and „Bahnhof um acht“ or «pizza ce soir»',
+      );
+      expectClean(out);
+    });
+
+    test('a memory update and learn facts line with fact text', () {
+      expectClean(
+        scrubLogLine(
+          'weft: memory update: 12 lines sent, adds ["Klara moved to Lisbon", '
+          '"Mama likes pizza"], finish stop',
+        ),
+      );
+      expectClean(
+        scrubLogLine(
+          "weft: learn facts: 40 messages loaded, 12 sent, 'Grandma turns 90 "
+          "in quarterly review', 1 changed",
+        ),
+      );
+    });
+
+    test('an exception that quotes the text it could not parse', () {
+      final out = scrubLogLine(
+        'weft: smart replies failed: FormatException: Unexpected character '
+        '(at character 1)\n'
+        'Sure Klara, dinner at the Bahnhof works\n'
+        '^\n'
+        '\n'
+        '#0      _ChunkedJsonParser.fail (dart:convert-patch/convert_patch.dart:1463:5)\n'
+        '#1      parseSmartReplies (package:weft/services/ai/smart_replies.dart:120:7)',
+      );
+      expectClean(out);
+      expect(out, contains('FormatException: Unexpected character'));
+      expect(out, contains('(at character 1)'));
+      expect(
+        out,
+        contains(
+          '#1      parseSmartReplies '
+          '(package:weft/services/ai/smart_replies.dart:120:7)',
+        ),
+      );
+    });
+
+    test('an exception with a message body from the server', () {
+      final out = scrubLogLine(
+        'weft: send failed: MatrixException: M_FORBIDDEN: event '
+        '{"type":"m.room.message","content":{"msgtype":"m.text",'
+        '"body":"holiday photos for Mama"}} was refused in '
+        '!AbCdEfGhIjKlMnOpQrSt by @klara:example.org',
+      );
+      expectClean(out);
+      expect(out, contains('M_FORBIDDEN'));
+      expect(out, contains('"type"'));
+      expect(out, contains('"m.room.message"'));
+      expect(out, contains('!<room>'));
+      expect(out, contains('@<user>'));
+    });
+
+    test('an SDK line naming a room and a media file', () {
+      final out = scrubLogLine(
+        'Room "Klara & Mama" state: avatar '
+        'mxc://example.org/AbCdEf from https://media.example.org/x/y.jpg',
+      );
+      expectClean(out);
+      expect(out, contains('mxc://<media>'));
+      expect(out, contains('https://<host>/<path>'));
+    });
+  });
+
+  group('the quote rule keeps', () {
+    test('Dart type names in a type error', () {
+      const line =
+          "type 'Null' is not a subtype of type 'Map<String, dynamic>' "
+          'in type cast';
+      expect(scrubLogLine(line), line);
+    });
+
+    test("an apostrophe in ordinary text", () {
+      const line = "weft: could not remove this device's pusher, it's gone";
+      expect(scrubLogLine(line), line);
+    });
+
+    test('short quoted words and error codes', () {
+      const line = 'weft: answered "ok" with "M_LIMIT_EXCEEDED"';
+      expect(scrubLogLine(line), line);
+    });
+  });
+
+  group('describeForLog', () {
+    test('says the length and the shape, not the words', () {
+      expect(describeForLog('Sure Klara, dinner at 8?'), '24 chars, not JSON');
+      expect(
+        describeForLog('{"replies": []}'),
+        '15 chars, JSON object, 1 keys',
+      );
+      expect(describeForLog('["a", "b"]'), '10 chars, JSON list of 2');
+      expect(describeForLog('```json\n{'), '9 chars, not JSON, fenced');
+      expect(describeForLog('  '), 'empty');
+      expect(describeForLog(null), 'no text');
+    });
+  });
+
+  group('describeFileForLog', () {
+    test('keeps only the kind of file', () {
+      expect(describeFileForLog('/tmp/Klara holiday.JPG'), '<file>.jpg');
+      expect(describeFileForLog('notes'), '<file>');
+      expect(describeFileForLog(null), '<file>');
+    });
+  });
 }

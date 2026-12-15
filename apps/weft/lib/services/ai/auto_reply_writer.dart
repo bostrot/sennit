@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +8,7 @@ import 'llm_budget.dart';
 import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart';
+import '../diagnostics/log_scrubber.dart';
 import 'smart_replies.dart' show calendarPromptBlock;
 
 /// How an attempt to write an auto-reply ended.
@@ -200,7 +200,9 @@ Future<AutoReplyDraft> composeAutoReply({
       finished: answer.finishReason == 'stop',
     );
     if (draft.outcome == AutoReplyOutcome.refused) {
-      debugPrint('weft: auto-reply: nothing usable in ${jsonEncode(content)}');
+      debugPrint(
+        'weft: auto-reply: nothing usable (${describeForLog(content)})',
+      );
       if (answer.cutOff) {
         return const AutoReplyDraft.failed(AutoReplyOutcome.cutOff);
       }

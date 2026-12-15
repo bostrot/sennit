@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +10,7 @@ import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'quick_messages.dart' show parseQuickMessage;
 import 'reply_prompt.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// What the composer's AI button is asked to do.
 ///
@@ -206,7 +206,9 @@ Future<AutoReplyDraft> composeReplyDraft({
     final content = answer.content;
     final text = content == null ? null : parseQuickMessage(content);
     if (text == null) {
-      debugPrint('weft: reply draft: nothing usable in ${jsonEncode(content)}');
+      debugPrint(
+        'weft: reply draft: nothing usable (${describeForLog(content)})',
+      );
       return AutoReplyDraft.failed(
         answer.cutOff ? AutoReplyOutcome.cutOff : AutoReplyOutcome.refused,
       );

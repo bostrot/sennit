@@ -8,6 +8,7 @@ import 'ai_prompts.dart';
 import 'conversation_context.dart' show kAiContextMessages;
 import 'llm_budget.dart';
 import 'llm_request.dart';
+import '../diagnostics/log_scrubber.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart' show kOwnSpeaker, messagePlaceholder, otherSpeaker;
 
@@ -400,7 +401,9 @@ Future<EventDetails?> suggestEventDetails({
     }
     final details = parseEventDetails(content);
     if (details == null) {
-      debugPrint('weft: event title: nothing usable in ${jsonEncode(content)}');
+      debugPrint(
+        'weft: event title: nothing usable (${describeForLog(content)})',
+      );
     }
     return details;
   } on Object catch (error) {

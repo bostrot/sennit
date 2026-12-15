@@ -2,6 +2,7 @@ import 'package:fc_native_video_thumbnail/fc_native_video_thumbnail.dart';
 import 'package:flutter/foundation.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// Pulls one frame out of a video about to be sent, as JPEG bytes.
 ///
@@ -42,7 +43,9 @@ Future<Uint8List?> extractVideoFrame(String path, {String? label}) async {
     // Deliberately everything: a codec the device cannot open, a missing
     // plugin on a platform that has none. None of them is a reason to fail
     // the send.
-    debugPrint('No poster for ${label ?? path}: $error');
+    debugPrint(
+      'weft: no poster for ${describeFileForLog(label ?? path)}: $error',
+    );
     return null;
   }
 }

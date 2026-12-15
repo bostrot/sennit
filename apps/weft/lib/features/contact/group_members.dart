@@ -370,7 +370,7 @@ class _MemberSheet extends ConsumerWidget {
     try {
       chatId ??= await repository.createDirectChat(member.userId);
     } on Object catch (error) {
-      debugPrint('weft: direct chat with ${member.userId} failed: $error');
+      debugPrint('weft: direct chat with a member failed: $error');
     }
     if (!host.mounted) return;
     if (chatId == null) {

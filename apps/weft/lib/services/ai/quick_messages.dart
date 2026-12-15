@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +7,7 @@ import 'auto_reply_writer.dart'
     show AutoReplyDraft, AutoReplyOutcome, parseAutoReply;
 import 'llm_budget.dart';
 import 'llm_request.dart';
+import '../diagnostics/log_scrubber.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 
 /// The quick messages Sennit ships with.
@@ -738,7 +738,7 @@ Future<AutoReplyDraft> composeQuickMessage({
     final text = content == null ? null : parseQuickMessage(content);
     if (text == null) {
       debugPrint(
-        'weft: quick message: nothing usable in ${jsonEncode(content)}',
+        'weft: quick message: nothing usable (${describeForLog(content)})',
       );
       // Cut off twice is not the model refusing: it needs a longer answer.
       return AutoReplyDraft.failed(

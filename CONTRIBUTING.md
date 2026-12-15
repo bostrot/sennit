@@ -46,7 +46,16 @@ a `ProFeature` gate in its provider. See `docs/decisions/adr-004-sennit-pro.md`.
    and golden jobs in CI's container. The pre-push hook runs it too and
    refuses the push when it fails. Never push to find out whether CI passes.
 
-4. **Small, focused pull requests** with a description of the user-visible
+4. **No user content in logs.** Everything `debugPrint` and the Matrix SDK
+   log ends up in the debug log users send us, so a log line never carries a
+   message, a draft, a model's prompt or answer, a name, a Matrix id, a
+   number, an address or a file name. Log lengths, counts, types and outcome
+   codes instead: `describeForLog(answer)` (`412 chars, not JSON`) and
+   `describeFileForLog(name)` (`<file>.jpg`) in
+   `apps/weft/lib/services/diagnostics/log_scrubber.dart`. `scrubLogLine` in
+   the same file masks what slips through, but it is the safety net, not the
+   rule.
+5. **Small, focused pull requests** with a description of the user-visible
    behaviour they change. Commit messages are sentences that explain the
    change, not labels.
    No AI co-author or "generated with" lines in commits or pull request

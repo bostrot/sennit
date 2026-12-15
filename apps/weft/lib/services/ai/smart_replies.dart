@@ -10,6 +10,7 @@ import 'llm_request.dart';
 import 'on_device/on_device_models.dart' show isOnDeviceLlm;
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart';
+import '../diagnostics/log_scrubber.dart';
 
 /// Asks the configured LLM for one or two short answers to a conversation.
 ///
@@ -95,7 +96,7 @@ Future<List<String>> suggestSmartReplies({
     final replies = parseSmartReplies(content);
     if (replies.isEmpty) {
       debugPrint(
-        'weft: smart replies: nothing usable in ${jsonEncode(content)}',
+        'weft: smart replies: nothing usable (${describeForLog(content)})',
       );
     }
     return replies;
