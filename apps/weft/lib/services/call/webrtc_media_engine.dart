@@ -87,6 +87,13 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   rtc.RTCRtpSender? _videoSender;
 
   CodecSummary? _codecs;
+
+  /// The far end's current description, for the m-line a candidate without
+  /// an `sdpMid` belongs to.
+  String? _remoteSdp;
+
+  /// This side's description, for the mid the end-of-candidates marker names.
+  String? _localSdp;
   bool _disposed = false;
 
   /// The local camera and microphone, for the call screen's preview. Null until
@@ -116,6 +123,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     final connection = await _ensureConnection(video: video);
     final offer = await connection.createOffer(_offerConstraints);
     await connection.setLocalDescription(offer);
+    _localSdp = offer.sdp;
     return _describe(offer, SdpType.offer);
   }
 
@@ -127,8 +135,10 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     final connection = await _ensureConnection(video: video);
     await _pinAudio();
     await connection.setRemoteDescription(_toRtc(remoteOffer));
+    _remoteSdp = remoteOffer.sdp;
     final answer = await connection.createAnswer(_offerConstraints);
     await connection.setLocalDescription(answer);
+    _localSdp = answer.sdp;
     // Our own answer is what the two sides settled on, so it carries the codecs
     // just as the far end's would.
     _codecs = codecSummaryFromSdp(answer.sdp ?? '') ?? _codecs;
@@ -145,6 +155,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     }
     await _pinAudio();
     await connection.setRemoteDescription(_toRtc(description));
+    _remoteSdp = description.sdp;
     if (description.type == SdpType.answer) {
       _codecs = codecSummaryFromSdp(description.sdp) ?? _codecs;
     }
@@ -156,11 +167,19 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     if (connection == null) {
       throw StateError('No peer connection to add a candidate to.');
     }
+    final usable = usableRemoteCandidate(candidate, remoteSdp: _remoteSdp);
+    if (usable == null) {
+      // The shape, never the candidate: it carries the far end's addresses.
+      if (candidate.candidate.trim().isNotEmpty) {
+        debugPrint('weft: call candidate skipped: no sdpMid or sdpMLineIndex');
+      }
+      return;
+    }
     await connection.addCandidate(
       rtc.RTCIceCandidate(
-        candidate.candidate,
-        candidate.sdpMid,
-        candidate.sdpMLineIndex,
+        usable.candidate,
+        usable.sdpMid,
+        usable.sdpMLineIndex,
       ),
     );
   }
@@ -324,7 +343,19 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     // MSC2746's end-of-candidates marker. Some platforms deliver it as a null
     // candidate and some deliver nothing at all, so it is synthesised from the
     // gathering state, which every platform reports.
-    _candidates.add(const IceCandidate(candidate: ''));
+    //
+    // It names the first m-line although the spec does not ask for it: Sennit
+    // 1.0.35 and older hand a candidate without a mid straight to WebRTC on
+    // Android, which aborts the app. With one, they get a line WebRTC refuses
+    // to parse instead — a log entry, not a crash.
+    final mids = _localSdp == null ? const <String>[] : _mids(_localSdp!);
+    _candidates.add(
+      IceCandidate(
+        candidate: '',
+        sdpMid: mids.isEmpty ? '0' : mids.first,
+        sdpMLineIndex: 0,
+      ),
+    );
   }
 
   void _onConnectionState(rtc.RTCPeerConnectionState state) {
@@ -398,6 +429,59 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
 /// spinner, and `disconnected` stays separate from `failed` because the first
 /// routinely heals when a phone changes network — treating it as fatal ends
 /// calls that would have recovered.
+/// [candidate] in a shape `flutter_webrtc` can add, or null when it has none.
+///
+/// Android's `addIceCandidate` hands `sdpMid` and the candidate line straight
+/// to JNI, and a null there is not an exception: WebRTC aborts the whole
+/// process ("Check failed" in jvm.cc, SIGABRT). MSC2746 lets a peer send a
+/// candidate with only an `sdpMLineIndex`, and its end-of-candidates marker —
+/// which Sennit itself sends when gathering finishes — is an empty line with
+/// neither. So:
+///
+///  * the end-of-candidates marker is not added. WebRTC needs it for nothing:
+///    the connection forms from the candidates themselves;
+///  * a missing `sdpMid` is taken from the m-line at `sdpMLineIndex` in
+///    [remoteSdp], or is the index itself, which is what unified-plan peers
+///    use as mids;
+///  * a missing index is found from the mid in [remoteSdp], or is 0;
+///  * a candidate with neither is dropped.
+@visibleForTesting
+IceCandidate? usableRemoteCandidate(
+  IceCandidate candidate, {
+  String? remoteSdp,
+}) {
+  if (candidate.candidate.trim().isEmpty) return null;
+  final mids = remoteSdp == null ? const <String>[] : _mids(remoteSdp);
+  final givenMid = candidate.sdpMid;
+  final index = candidate.sdpMLineIndex;
+  if ((givenMid == null || givenMid.isEmpty) && index == null) return null;
+
+  final mid = (givenMid != null && givenMid.isNotEmpty)
+      ? givenMid
+      : (index! >= 0 && index < mids.length ? mids[index] : '$index');
+  final mLine = index ?? (mids.contains(mid) ? mids.indexOf(mid) : 0);
+  return IceCandidate(
+    candidate: candidate.candidate,
+    sdpMid: mid,
+    sdpMLineIndex: mLine,
+  );
+}
+
+/// The `a=mid` of each m-line in [sdp], in order; an m-line without one gets
+/// its index.
+List<String> _mids(String sdp) {
+  final mids = <String>[];
+  for (final raw in sdp.split('\n')) {
+    final line = raw.trimRight();
+    if (line.startsWith('m=')) {
+      mids.add('${mids.length}');
+    } else if (line.startsWith('a=mid:') && mids.isNotEmpty) {
+      mids[mids.length - 1] = line.substring('a=mid:'.length).trim();
+    }
+  }
+  return mids;
+}
+
 @visibleForTesting
 MediaConnectionState mediaConnectionState(rtc.RTCPeerConnectionState state) =>
     switch (state) {
