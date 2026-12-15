@@ -34,6 +34,7 @@ import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
 import '../billing/entitlements.dart';
 import '../call/call_ring_notification.dart';
 import '../call/headless_call_ringer.dart';
+import '../call/pushed_call.dart';
 import '../models/model_installer.dart';
 import '../status/status_feed.dart' show isStatusBroadcastChat;
 import 'background_actions.dart';
@@ -101,7 +102,7 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
 }
 
 /// A push on the booted stack: the notification pipeline, then the call
-/// ringer for the event it names.
+/// ringer for the event it names ([handlePushAndRing]).
 ///
 /// The ringer also follows the client's `onCallEvents`, but the boot's first
 /// sync can land before that subscription does, and the push names the event
@@ -109,24 +110,17 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
 Future<void> _handleBootedPush(
   WeftNotificationService service,
   Map<String, Object?> data,
-) async {
-  await service.handlePush(data);
-  final ringer = _bootedCallRinger;
+) {
   final client = _bootedSession?.client;
-  final payload = MatrixPushPayload.fromJson(data);
-  final roomId = payload?.roomId;
-  final eventId = payload?.eventId;
-  if (ringer == null || client == null || roomId == null || eventId == null) {
-    return;
-  }
-  try {
-    final event = await client.getRoomById(roomId)?.getEventById(eventId);
-    if (event != null && event.type.startsWith('m.call.')) {
-      await ringer.onEvents([event]);
-    }
-  } on Object catch (error) {
-    debugPrint('weft: could not read a pushed call event: $error');
-  }
+  return handlePushAndRing(
+    data,
+    handle: service.handlePush,
+    load: client == null
+        ? null
+        : (roomId, eventId) async =>
+              client.getRoomById(roomId)?.getEventById(eventId),
+    ring: (events) => _bootedCallRinger?.onEvents(events),
+  );
 }
 
 /// Rings for calls while this stack holds the only client; Android only, the
@@ -139,6 +133,10 @@ StreamSubscription<Object?>? _bootedCallEvents;
 const String kPushPortName = 'weft.push';
 
 /// Takes pokes forwarded by [forwardPush] and hands them to [handle].
+///
+/// Answers twice: `true` as soon as the poke is taken, and `done` once
+/// [handle] has finished with it. The second answer is what lets the sender
+/// hold its wake-up open until the work is over; see [forwardPush].
 ReceivePort servePushes(
   Future<void> Function(Map<String, Object?> data) handle, {
   String name = kPushPortName,
@@ -153,30 +151,62 @@ ReceivePort servePushes(
     final decoded = message[0] is String
         ? jsonDecode(message[0] as String)
         : null;
-    if (decoded is! Map) return;
+    if (decoded is! Map) {
+      if (reply is SendPort) reply.send(kPushHandled);
+      return;
+    }
     unawaited(
-      handle(decoded.cast<String, Object?>()).catchError(
-        (Object error) => debugPrint('weft: a forwarded push failed: $error'),
-      ),
+      handle(decoded.cast<String, Object?>())
+          .catchError(
+            (Object error) => debugPrint(
+              'weft: a forwarded push failed: ${error.runtimeType}',
+            ),
+          )
+          .whenComplete(() {
+            if (reply is SendPort) reply.send(kPushHandled);
+          }),
     );
   });
   return port;
 }
 
+/// What [servePushes] answers once a forwarded poke has been handled.
+const String kPushHandled = 'done';
+
 /// Hands [data] to the isolate serving [name]; false when nobody took it.
+///
+/// Once taken, waits up to [holdFor] for the other isolate to finish with it.
+/// The caller is FCM's background handler, and the platform keeps the process
+/// awake — and, on Android 15 and later, on the network — only while that
+/// handler runs. Returning the moment the poke was taken let the app's
+/// isolate be frozen, offline, halfway through the catch-up sync that brings
+/// a call invite in, and the phone stayed silent until Sennit was opened.
 Future<bool> forwardPush(
   Map<String, Object?> data, {
   String name = kPushPortName,
   Duration acceptWithin = const Duration(seconds: 2),
+  Duration holdFor = const Duration(seconds: 20),
 }) async {
   final target = IsolateNameServer.lookupPortByName(name);
   if (target == null) return false;
   final replies = ReceivePort();
+  final taken = Completer<bool>();
+  final handled = Completer<void>();
+  final subscription = replies.listen((reply) {
+    if (reply == true && !taken.isCompleted) taken.complete(true);
+    if (reply == kPushHandled && !handled.isCompleted) handled.complete();
+  });
   try {
     target.send([jsonEncode(data), replies.sendPort]);
-    return await replies.first.timeout(acceptWithin, onTimeout: () => false) ==
-        true;
+    final accepted = await taken.future.timeout(
+      acceptWithin,
+      onTimeout: () => false,
+    );
+    if (!accepted) return false;
+    await handled.future.timeout(holdFor, onTimeout: () {});
+    return true;
   } finally {
+    await subscription.cancel();
     replies.close();
   }
 }

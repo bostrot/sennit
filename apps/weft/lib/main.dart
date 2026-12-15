@@ -14,6 +14,7 @@ import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/auto_reply_providers.dart';
 import 'app/billing_providers.dart';
+import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
@@ -63,6 +64,7 @@ import 'services/attachments/chat_prefetch.dart';
 import 'services/attachments/local_media_storage.dart';
 import 'services/attachments/media_windows.dart' show mediaWindowArgument;
 import 'services/backup/backup_service.dart' show kSennitVersion;
+import 'services/call/pushed_call.dart';
 import 'services/diagnostics/debug_log.dart';
 import 'services/notifications/background_actions.dart';
 import 'services/notifications/background_push.dart';
@@ -636,8 +638,22 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // on this client, rather than on a second one opened beside it.
     NotificationActionServer.serve(actions.handle);
     // And pokes from Sennit's gateway that FCM delivers to its own isolate
-    // while this one is in the background.
-    servePushes(service.handlePush);
+    // while this one is in the background. A call they name rings here, on
+    // Android: the paused sync loop would bring it only once Sennit is open.
+    servePushes(
+      (data) => handlePushAndRing(
+        data,
+        handle: service.handlePush,
+        load: NotificationPlatform.isAndroid
+            ? (roomId, eventId) async => ref
+                  .read(matrixSessionProvider)
+                  .client
+                  .getRoomById(roomId)
+                  ?.getEventById(eventId)
+            : null,
+        ring: ref.read(pushedCallEventsProvider).add,
+      ),
+    );
     if (NotificationPlatform.isAndroid) {
       WeftMatrixSession session() => ref.read(matrixSessionProvider);
       final gate = _backgroundSync = BackgroundSyncGate(

@@ -67,7 +67,12 @@ final callServiceProvider = Provider<CallService?>((ref) {
     // Both the to-device path and the timeline path feed this, which is what
     // makes an invite in an encrypted room arrive like any other.
     signals: _merge(
-      signalling.signalsFrom(client.onCallEvents.stream),
+      signalling.signalsFrom(
+        _merge(
+          client.onCallEvents.stream,
+          ref.watch(pushedCallEventsProvider).stream,
+        ),
+      ),
       missed.stream,
     ),
     audio: PlatformCallAudio(),
@@ -101,6 +106,21 @@ final callServiceProvider = Provider<CallService?>((ref) {
   });
   return service;
 });
+
+/// Call events a push named while the app sat in the background, read out of
+/// the room by id (`handlePushAndRing`).
+///
+/// With the sync loop paused behind other apps, the catch-up sync a push runs
+/// is the only thing that would carry the invite to `onCallEvents`, and on a
+/// phone that cuts a cached app's network it can time out. The push names the
+/// event regardless; it comes in here and rings the same service.
+final pushedCallEventsProvider =
+    Provider<StreamController<List<sdk.BasicEventWithSender>>>((ref) {
+      final events =
+          StreamController<List<sdk.BasicEventWithSender>>.broadcast();
+      ref.onDispose(events.close);
+      return events;
+    });
 
 /// Feeds the call [HeadlessCallRinger] rang for into the new service.
 ///

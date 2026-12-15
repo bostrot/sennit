@@ -444,6 +444,26 @@ answered with Sennit in the background and, on Android 14, a silenced
 microphone. A call answered inside the app starts its `phoneCall` foreground
 service when it connects, with no `startForegroundService` promise.
 
+### With Sennit in the background
+
+With the app's process alive behind other apps, the UI engine holds the only
+client and its sync loop is paused (`BackgroundSyncGate`). FCM still delivers
+the poke to its own isolate, which forwards it to the UI isolate
+(`forwardPush` → `servePushes`). Two things make that ring:
+
+- **The forward holds the wake-up.** `servePushes` answers once when it takes
+  the poke and again when it has handled it, and `forwardPush` waits for the
+  second answer (up to 20 s). Android keeps the process awake, and on 15 and
+  later on the network, only while FCM's handler runs; returning on the first
+  answer let the app be frozen halfway through the catch-up sync that brings
+  the invite in, so nothing rang until Sennit was opened.
+- **The pushed event rings by itself.** `handlePushAndRing`
+  (`services/call/pushed_call.dart`) handles the push, then reads the event it
+  names and, for an `m.call.*` event, hands it to the call service through
+  `pushedCallEventsProvider`, beside `onCallEvents`. The headless stack uses
+  the same helper for `HeadlessCallRinger`. A failed catch-up sync still
+  rings, and the same invite from both the push and the sync is one call.
+
 ## Tests, and what they cannot establish
 
 | Suite | Tests | What it pins |
@@ -452,6 +472,7 @@ service when it connects, with no `startForegroundService` promise.
 | `packages/weft_matrix/test/call_signalling_test.dart` + `turn_servers_test.dart` | 57 | The wire in both directions, encryption's negative case, the four TURN outcomes |
 | `apps/weft/test/call_*.dart` + `goldens/call_golden_test.dart` | 105 + 10 images | Service deadlines, one-call-at-a-time, every control's effect, both incoming shapes |
 | `apps/weft/test/headless_call_ringer_test.dart` | 18 | When the headless stack rings and stops, and what the app reads back |
+| `apps/weft/test/pushed_call_ring_test.dart` | 7 | A call pushed with Sennit in the background rings the app's call service, and the forward holds the wake-up until it has |
 | `apps/weft/integration_test/call_test.dart` | 4 | A real call between two accounts on a real homeserver, and one rung by a closed app's headless stack |
 
 Every terminal assertion checks a `CallEndReason` *and* its `wireReason`, because
