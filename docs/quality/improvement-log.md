@@ -47,6 +47,8 @@ and what was noticed but not done.
 
 - 2026-12-14 · User experience · A chat muted for 1 hour, 8 hours or a week says "Muted until 15:30" (or the day and time) on its profile, and in the bar glyph's tooltip and screen-reader label; a mute with no end stays plain "muted" · PR_LINK
 
+- 2026-12-15 · Accessibility · A chat's row in the inbox and the Mac sidebar tells a screen reader (and the mute glyph's tooltip) "Muted until 15:30" for a timed mute, instead of only "muted" · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -187,6 +189,13 @@ and what was noticed but not done.
   Mac is newer than `.flutter-version` and `pub get` fails on the
   workspace's analyzer pin; put `~/.cache/flutter-sdks/<version>/bin`
   (which `tool/ci_local.sh` keeps) first on `PATH` before analyzing.
+
+- 2026-12-15 · #252 merged with no review comments; nothing closed
+  unmerged, no open PRs. The one open issue (#255, France on the App
+  Store) is store and legal work, out of scope. A fresh worktree has no
+  generated `AppL10n`: run `flutter gen-l10n` in `apps/weft` before the
+  first `flutter test`, or every test fails to load with "'AppL10n' isn't
+  a type".
 
 ## Ideas backlog
 
@@ -372,9 +381,10 @@ and what was noticed but not done.
   tooltip could read "muted until 15:30" with a new string.
 - ~~**A muted chat's profile could say until when.**~~ Done 2026-12-14,
   together with the bar glyph's tooltip (the item under "Mute from inside an
-  open chat"). Left out: the inbox row's glyph and the Mac sidebar still say
-  only "muted"; a row has no room for the time, but its screen-reader label
-  could carry it.
+  open chat"). ~~Left out: the inbox row's glyph and the Mac sidebar
+  still say only "muted"~~ — done 2026-12-15 (`ChatTile.mutedLabel`). Still
+  left: a mute ending tomorrow morning reads "Muted until Tue, 16 Dec 09:00";
+  "tomorrow 09:00" would be kinder but needs new strings in every locale.
   Was: `contact_profile.dart`
   shows Mute/Unmute but not the end of a timed mute (`mutedUntil` on the
   policy override). Telegram and WhatsApp show "Muted until …"; one string

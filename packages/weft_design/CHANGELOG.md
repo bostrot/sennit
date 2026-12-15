@@ -1,5 +1,9 @@
 ## Unreleased
 
+* `ChatTile` takes a `mutedLabel` that replaces the word "muted" in the mute
+  glyph's tooltip and the row's screen-reader sentence, so an app can say
+  "Muted until 15:30" for a mute with an end. Null keeps
+  `WeftDesignStrings.muted`.
 * `WeftAvatar`: the screen-reader clauses after the name ("on Signal",
   "merged across 2 networks: …", "online") come from
   `WeftDesignStringsScope` instead of fixed English. `WeftDesignStrings` takes

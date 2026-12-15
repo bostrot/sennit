@@ -43,7 +43,17 @@ class ChatTile extends StatefulWidget {
     this.typing = false,
     this.online = false,
     this.draft,
+    this.mutedLabel,
   });
+
+  /// What the mute glyph says when it has more to say than
+  /// [WeftDesignStrings.muted] — "Muted until 15:30" for a mute with an end —
+  /// or null for the plain word.
+  ///
+  /// It replaces the word in the glyph's tooltip and in the row's
+  /// screen-reader sentence alike, and only matters while [Chat.muted] is set.
+  /// The row has no room to print it; the label is where it goes instead.
+  final String? mutedLabel;
 
   /// What the user typed here and has not sent, or null.
   ///
@@ -251,7 +261,7 @@ class _ChatTileState extends State<ChatTile> {
       else
         chat.networks.firstOrNull?.label,
       if (chat.pinned) words.pinned,
-      if (chat.muted) words.muted,
+      if (chat.muted) widget.mutedLabel ?? words.muted,
       if (_showsDelivery(last)) words.deliveryState(last!.deliveryState),
       // The glyph's meaning, as a clause. A screen reader gets "…, reply, see
       // you at six, …" where a sighted reader gets an arrow in front of the
@@ -381,7 +391,7 @@ class _ChatTileState extends State<ChatTile> {
             if (chat.muted) ...[
               const SizedBox(width: WeftSpace.xs),
               Tooltip(
-                message: words.muted,
+                message: widget.mutedLabel ?? words.muted,
                 child: Icon(
                   Icons.notifications_off_rounded,
                   size: 13,

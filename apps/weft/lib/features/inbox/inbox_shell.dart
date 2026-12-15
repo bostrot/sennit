@@ -324,8 +324,13 @@ class LiveChatTile extends ConsumerWidget {
     // Marked muted for a mute the server does not know about too — "Mute for
     // 1 hour" from a notification — and unmarked again when its hour is up.
     final policyMuted = ref.watch(policyMutedProvider(chat.id));
+    // A timed mute names its end to the glyph's tooltip and the screen reader
+    // ("Muted until 15:30"), as the open chat's bar does. A push-rule mute
+    // outlasts any timed one laid over it, so that stays plain "muted".
+    final until = chat.muted ? null : ref.watch(timedMuteEndProvider(chat.id));
     return ChatTile(
       chat: policyMuted && !chat.muted ? chat.copyWith(muted: true) : chat,
+      mutedLabel: until == null ? null : mutedUntilLabel(context.l10n, until),
       avatarHeaders: avatarHeaders,
       typing: typing,
       draft: draft,

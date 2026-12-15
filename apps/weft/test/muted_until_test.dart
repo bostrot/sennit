@@ -1,12 +1,17 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/chat_mute.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/rich_text_view.dart';
 import 'package:weft/features/contact/contact_profile.dart';
+import 'package:weft/features/inbox/inbox_shell.dart';
+import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -18,7 +23,8 @@ import 'support/golden_harness.dart';
 /// nothing showed the end: the profile said "Unmute" and the bar a bell-off
 /// glyph, so finding out whether a mute was about to lapse meant opening
 /// Settings ▸ Notifications ▸ Muted chats. The profile now has a line under
-/// its actions, and the glyph's tooltip and screen-reader label name the time.
+/// its actions, and the glyph's tooltip and screen-reader label name the time —
+/// in the open chat's bar, and on the chat's row in the inbox and Mac sidebar.
 void main() {
   const chatId = 'merged:anna';
   final en = lookupAppL10n(const Locale('en'));
@@ -178,6 +184,116 @@ void main() {
 
       final glyph = find.byIcon(Icons.notifications_off_rounded);
       expect(tester.widget<Icon>(glyph).semanticLabel, en.chatTileMuted);
+    });
+  });
+  group("the inbox row", () {
+    final glyph = find.byIcon(Icons.notifications_off_rounded);
+
+    Future<void> pumpRow(
+      WidgetTester tester,
+      WeftStores stores, {
+      WeftSurface surface = WeftSurface.touch,
+      WeftGoldenVariant variant = weftGoldenBaseline,
+    }) => pumpWeft(
+      tester,
+      Consumer(
+        builder: (context, ref, _) {
+          final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+          final anna = chats.where((c) => c.id == chatId).firstOrNull;
+          if (anna == null) return const SizedBox();
+          return Material(
+            child: Column(
+              children: [
+                LiveChatTile(chat: anna, onTap: () {}),
+                TextButton(
+                  onPressed: () => muteChatFor(ref, chatId, duration: null),
+                  child: const Text('mute on server'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+      size: const Size(412, 600),
+      stores: stores,
+      surface: surface,
+      variant: variant,
+    );
+
+    String rowLabel(WidgetTester tester) =>
+        tester.getSemantics(find.byType(ChatTile)).label;
+
+    String tooltip(WidgetTester tester) => tester
+        .widget<Tooltip>(
+          find.ancestor(of: glyph, matching: find.byType(Tooltip)).first,
+        )
+        .message!;
+
+    for (final surface in [WeftSurface.touch, WeftSurface.mac]) {
+      testWidgets("names a timed mute's end to the screen reader and tooltip "
+          '(${surface.name})', (tester) async {
+        final until = clock.now().add(const Duration(hours: 8));
+        await pumpRow(
+          tester,
+          mutedFor(const Duration(hours: 8)),
+          surface: surface,
+        );
+
+        final label = mutedUntilLabel(en, until);
+        expect(glyph, findsOneWidget);
+        expect(rowLabel(tester), contains(label));
+        expect(tooltip(tester), label);
+
+        // Gone with the mute, rather than naming a time already past.
+        await tester.pump(const Duration(hours: 8));
+        expect(glyph, findsNothing);
+        expect(rowLabel(tester), isNot(contains(label)));
+        expect(rowLabel(tester), isNot(contains(en.chatTileMuted)));
+      });
+    }
+
+    testWidgets('names the day for a week-long mute, in German', (
+      tester,
+    ) async {
+      final until = clock.now().add(const Duration(days: 7));
+      await pumpRow(
+        tester,
+        mutedFor(const Duration(days: 7)),
+        variant: const WeftGoldenVariant(
+          name: 'de_large',
+          locale: Locale('de'),
+          textScale: 2,
+        ),
+      );
+
+      final label = mutedUntilLabel(de, until);
+      expect(label, startsWith('Stumm bis '));
+      expect(rowLabel(tester), contains(label));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('says just "muted" once the server mutes it too', (
+      tester,
+    ) async {
+      await pumpRow(tester, mutedFor(const Duration(hours: 1)));
+      expect(rowLabel(tester), contains('Muted until'));
+
+      // The push rule has no end and outlasts the hour laid under it.
+      await tester.tap(find.text('mute on server'));
+      await tester.pumpAndSettle();
+
+      expect(glyph, findsOneWidget);
+      expect(rowLabel(tester), isNot(contains('Muted until')));
+      expect(rowLabel(tester), contains(en.chatTileMuted));
+      expect(tooltip(tester), en.chatTileMuted);
+    });
+
+    testWidgets('says nothing about muting for a chat muted nowhere', (
+      tester,
+    ) async {
+      await pumpRow(tester, WeftStores.inMemory());
+      expect(glyph, findsNothing);
+      expect(rowLabel(tester), isNot(contains(en.chatTileMuted)));
     });
   });
 }
