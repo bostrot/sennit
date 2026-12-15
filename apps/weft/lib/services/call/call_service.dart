@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:weft_call/weft_call.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
+import '../diagnostics/debug_log.dart';
 import 'call_audio.dart';
 import 'call_video.dart';
 
@@ -358,11 +359,27 @@ class CallService {
   /// results back through [_dispatch] would wait on the queue entry that is
   /// still running.
   Future<void> _handle(CallInput input) async {
+    final before = _machine.state;
     final transition = _machine.handle(input);
+    _breadcrumb(
+      '${input.runtimeType}: ${before.name} → ${_machine.state.name}'
+      '${_machine.session?.endReason == null ? '' : ' (${_machine.session!.endReason!.name})'}',
+    );
     await _execute(transition);
     _updateDeadlines(transition);
     await _reconcileAudio();
     _publish();
+  }
+
+  /// One line in the debug log per step of a call, written to disk at once.
+  ///
+  /// The media steps run in WebRTC's native code, where a failure is an abort
+  /// with no Dart trace and the log's usual few seconds of buffering die with
+  /// the process. The last line on disk is then the step it died in. Types and
+  /// states only: no names, ids or SDP.
+  void _breadcrumb(String step) {
+    debugPrint('weft: call $step');
+    DebugLog.current?.flushNow();
   }
 
   Future<void> _execute(CallTransition transition) async {
@@ -371,6 +388,7 @@ class CallService {
         case final SignallingIntent signalling:
           await _send(signalling);
         case final MediaIntent media:
+          _breadcrumb(media.runtimeType.toString());
           await _perform(media);
       }
     }

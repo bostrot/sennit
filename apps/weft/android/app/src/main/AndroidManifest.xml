@@ -650,6 +650,14 @@
         <!-- Hands the downloaded update APK to the package installer; see
              UpdateChannel.kt. Removed from the Play build with the permission
              above. -->
+        <!-- Records the last uncaught Java exception for Settings → Help →
+             debug log, in every process start, with or without an activity.
+             Not exported, and it serves nothing: a provider is simply the
+             first app code Android runs. -->
+        <provider
+            android:name="com.bostrot.weft.JavaCrashRecorder"
+            android:authorities="${applicationId}.crashrecorder"
+            android:exported="false"/>
         <provider
             android:name="com.bostrot.weft.update.UpdateFileProvider"
             android:authorities="${applicationId}.updates"

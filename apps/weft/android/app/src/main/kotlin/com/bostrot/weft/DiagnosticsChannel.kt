@@ -73,13 +73,26 @@ object DiagnosticsChannel {
                     append(it.take(300))
                 }
             }
-            if (exit.reason == ApplicationExitInfo.REASON_ANR) {
-                val trace = mainThreadTrace(exit)
-                if (trace.isEmpty()) line else line + "\n" + trace
-            } else {
-                line
+            val trace = when (exit.reason) {
+                ApplicationExitInfo.REASON_ANR -> mainThreadTrace(exit)
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> nativeTrace(exit)
+                else -> ""
             }
+            if (trace.isEmpty()) line else line + "\n" + trace
+        } + listOfNotNull(
+            JavaCrashRecorder.last(context)?.let { "last Java crash: " + it.trimEnd() },
+        )
+    }
+
+    /// A native crash's tombstone, from Android 12. See [Tombstone].
+    private fun nativeTrace(exit: ApplicationExitInfo): String = try {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            ""
+        } else {
+            exit.traceInputStream?.use { Tombstone.summarize(it.readBytes()) } ?: ""
         }
+    } catch (_: Throwable) {
+        ""
     }
 
     private fun mainThreadTrace(exit: ApplicationExitInfo): String = try {

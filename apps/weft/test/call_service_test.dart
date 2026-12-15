@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/services/call/call_audio.dart';
 import 'package:weft/services/call/call_service.dart';
@@ -46,6 +47,31 @@ void main() {
       expect(invite.content['invitee'], annaPeer.matrixUserId);
       expect((invite.content['offer']! as Map)['type'], 'offer');
       expect(harness.session?.state, CallState.outgoingRinging);
+    });
+
+    test('each step is in the debug log before it runs', () async {
+      // A native abort inside WebRTC leaves no Dart trace; the last line on
+      // disk is what says which step it died in.
+      final lines = <String>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) lines.add(message);
+      };
+      addTearDown(() => debugPrint = original);
+      final harness = CallHarness();
+      addTearDown(harness.dispose);
+
+      await harness.service.placeCall(roomId: room, peer: annaPeer);
+      await pumpEventQueue();
+
+      final steps = lines.where((l) => l.startsWith('weft: call ')).toList();
+      expect(steps.first, 'weft: call PlaceCall: idle → outgoingRinging');
+      expect(steps, contains(startsWith('weft: call CreateOffer')));
+      // Types and states only: nothing that names the room or the person.
+      for (final step in steps) {
+        expect(step, isNot(contains(room)));
+        expect(step, isNot(contains(annaPeer.matrixUserId)));
+      }
     });
 
     test('an answer is committed to before anything else is done', () async {
