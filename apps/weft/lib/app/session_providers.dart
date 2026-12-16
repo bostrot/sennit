@@ -15,6 +15,7 @@ import '../services/notifications/client_lease.dart';
 import '../services/web/phone_connection.dart';
 import '../services/web/phone_connection_errors.dart';
 import '../services/web/remote_media_image.dart';
+import 'matrix_database_keys.dart';
 import 'stores.dart';
 
 /// Runs the app on in-memory fixtures instead of a homeserver.
@@ -80,6 +81,7 @@ final matrixSessionProvider = Provider<WeftMatrixSession>((ref) {
   final session = WeftMatrixSession(
     deviceDisplayName: 'Sennit',
     canScanQr: ref.read(qrScannerProvider).available,
+    databaseKeys: KeychainMatrixDatabaseKeys(),
   );
   ref.onDispose(session.dispose);
   return session;

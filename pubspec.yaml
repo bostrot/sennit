@@ -57,6 +57,12 @@ dev_dependencies:
 # runtime, so they get the small CPU one (about 15 MB).
 hooks:
   user_defines:
+    # SQLite3MultipleCiphers instead of plain SQLite, on every native target:
+    # the Matrix database is encrypted with a key from the platform keychain
+    # (see `openWeftMatrixDatabase`). Without a key it reads and writes plain
+    # files exactly as SQLite does, so the other databases are unaffected. MIT.
+    sqlite3:
+      source: sqlite3mc
     llamadart:
       llamadart_native_runtimes: [llama_cpp]
       llamadart_native_backends:

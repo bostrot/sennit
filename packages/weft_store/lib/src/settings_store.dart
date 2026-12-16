@@ -123,6 +123,40 @@ class SecretStore {
   /// device under a hash of it; losing it moves the device's relay address.
   static const String sennitWebRelaySecret = 'sennit_web_relay_secret';
 
+  /// The key the Matrix database is encrypted with. Never synced and never
+  /// exported: it opens one file on one device.
+  static const String matrixDatabaseKey = 'matrix_database_key';
+
+  /// How [matrixDatabaseKey] is kept on Apple platforms: readable from the
+  /// first unlock after a restart on, so a push that arrives while the phone
+  /// is locked can still open the database. The keychain's default, readable
+  /// only while unlocked, would leave the background sync locked out.
+  ///
+  /// Not "this device only", which is what lets an encrypted backup restored
+  /// onto a new iPhone keep its session, as it did before the database was
+  /// encrypted.
+  static const IOSOptions _afterFirstUnlock = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock,
+  );
+  static const MacOsOptions _afterFirstUnlockMac = MacOsOptions(
+    accessibility: KeychainAccessibility.first_unlock,
+  );
+
+  /// Reads the Matrix database key. Its own call because the keychain only
+  /// finds an item asked for with the options it was written with.
+  Future<String?> readMatrixDatabaseKey() => _storage.read(
+    key: matrixDatabaseKey,
+    iOptions: _afterFirstUnlock,
+    mOptions: _afterFirstUnlockMac,
+  );
+
+  Future<void> writeMatrixDatabaseKey(String value) => _storage.write(
+    key: matrixDatabaseKey,
+    value: value,
+    iOptions: _afterFirstUnlock,
+    mOptions: _afterFirstUnlockMac,
+  );
+
   Future<String?> read(String key) => _storage.read(key: key);
 
   Future<void> write(String key, String? value) async {
@@ -136,7 +170,20 @@ class SecretStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 
   /// Forgets every credential Sennit stored on this device.
-  Future<void> deleteAll() => _storage.deleteAll();
+  ///
+  /// All but [matrixDatabaseKey]: the database it opens stays open, emptied,
+  /// and a sign-in after this writes into it. Its key gone, the next start
+  /// could not read that sign-in back and would sign the user out again.
+  Future<void> deleteAll() async {
+    String? databaseKey;
+    try {
+      databaseKey = await readMatrixDatabaseKey();
+    } on Object {
+      databaseKey = null;
+    }
+    await _storage.deleteAll();
+    if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
+  }
 }
 
 /// Setting keys, gathered so a typo is a compile error rather than a silently

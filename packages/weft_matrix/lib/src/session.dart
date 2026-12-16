@@ -49,7 +49,9 @@ class WeftMatrixSession {
     this.deviceDisplayName = 'Weft',
     this.canScanQr = false,
     Future<sdk.DatabaseApi> Function()? databaseOverride,
-  }) : _databaseOverride = databaseOverride;
+    MatrixDatabaseKeyStore? databaseKeys,
+  }) : _databaseOverride = databaseOverride,
+       _databaseKeys = databaseKeys;
 
   final String clientName;
   final String deviceDisplayName;
@@ -62,6 +64,10 @@ class WeftMatrixSession {
   /// one instead of the user's real session store. Async because opening a
   /// database is.
   final Future<sdk.DatabaseApi> Function()? _databaseOverride;
+
+  /// Holds the database's key. Without one the database is a plain file, as
+  /// it was before it was encrypted — see [openWeftMatrixDatabase].
+  final MatrixDatabaseKeyStore? _databaseKeys;
 
   sdk.Client? _client;
   final _stateController = StreamController<WeftSessionState>.broadcast();
@@ -248,8 +254,9 @@ class WeftMatrixSession {
 
     return sdk.MatrixSdkDatabase.init(
       'weft',
-      database: await openWeftSqfliteDatabase(
+      database: await openWeftMatrixDatabase(
         p.join(directory.path, 'weft.sqlite'),
+        keys: _databaseKeys,
       ),
       // Attachments are cached on disk with a cap, so a chat full of video
       // doesn't grow the database without bound.
