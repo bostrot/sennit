@@ -96,7 +96,11 @@ for target in "${targets[@]}"; do
     continue
   fi
   want=$(sha_for "$target")
-  if [ -n "$want" ] && [ "$(sha256 "$archive")" != "$want" ]; then
+  if [ -z "$want" ]; then
+    echo "::warning::No sha256 pinned for PDFium $release $target in $0; not using the download."
+    continue
+  fi
+  if [ "$(sha256 "$archive")" != "$want" ]; then
     echo "::warning::$url does not match its pinned sha256; not using it."
     continue
   fi

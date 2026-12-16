@@ -170,10 +170,23 @@ jobs:
           persist-credentials: false
       - name: Test the store promotion rules
         run: python3 -m unittest discover -s tooling/store -v
+      - name: Test the installers and self-hosting pins
+        run: python3 -m unittest discover -s tooling/install -v
       - name: Every release has its short Play text
         # Play's "What's new" shows 500 characters; see
         # docs/release-notes/README.md.
         run: python3 tooling/scripts/release_notes.py --check
+
+  relay:
+    name: Sennit Web relay tests (Node)
+    # tooling/relay: the Worker that passes a browser through to a phone.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the relay Worker
+        run: node --test 'tooling/relay/test/*.test.mjs'
 
   widget:
     name: Widget & golden tests (${{ matrix.shard }}/3)

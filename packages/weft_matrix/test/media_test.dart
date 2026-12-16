@@ -86,8 +86,9 @@ void main() {
       );
     });
 
-    test('passes an already-HTTP url through untouched', () {
-      const direct = 'https://cdn.example.org/photo.jpg';
+    test('passes an HTTP url on the homeserver through untouched', () {
+      const direct =
+          'https://matrix.example.org/_matrix/client/v1/media/download/a/b';
       expect(
         mxcToDownloadUrl(
           clientAt('https://matrix.example.org'),
@@ -96,6 +97,30 @@ void main() {
         ),
         direct,
       );
+    });
+
+    // What these return is fetched with the access token, and a picture's
+    // address is whatever a room member wrote into a state event.
+    test('refuses an HTTP url on any other host', () {
+      final client = clientAt('https://matrix.example.org');
+      for (final other in [
+        'https://cdn.example.org/photo.jpg',
+        'http://matrix.example.org/_matrix/media/v3/download/a/b',
+        'https://matrix.example.org:8443/_matrix/media/v3/download/a/b',
+        'https://matrix.example.org.example.net/x.png',
+        'https://user@matrix.example.org/x.png',
+      ]) {
+        expect(
+          mxcToDownloadUrl(client, other, authenticatedMedia: true),
+          isNull,
+          reason: other,
+        );
+        expect(
+          mxcToThumbnailUrl(client, other, authenticatedMedia: true),
+          isNull,
+          reason: other,
+        );
+      }
     });
 
     test('returns null rather than a broken url', () {
@@ -325,6 +350,56 @@ void main() {
       expect(mediaAuthHeaders(clientAt('https://x.example.org')), isNull);
       expect(
         mediaAuthHeaders(clientAt('https://x.example.org', token: '')),
+        isNull,
+      );
+    });
+  });
+
+  group('mediaAuthHeadersFor', () {
+    late sdk.Client client;
+    setUp(() => client = clientAt('https://matrix.example.org', token: 'tok'));
+
+    test('is the bearer header for the homeserver', () {
+      expect(
+        mediaAuthHeadersFor(
+          client,
+          Uri.parse('https://matrix.example.org/_matrix/client/v1/media/x'),
+        ),
+        {'authorization': 'Bearer tok'},
+      );
+      expect(
+        mediaAuthHeadersFor(
+          client,
+          Uri.parse('https://MATRIX.example.org:443/_matrix/media/v3/x'),
+        ),
+        {'authorization': 'Bearer tok'},
+      );
+    });
+
+    test('is null for every other host', () {
+      for (final other in [
+        'https://cdn.example.org/_matrix/client/v1/media/x',
+        'http://matrix.example.org/_matrix/client/v1/media/x',
+        'https://matrix.example.org:8448/_matrix/client/v1/media/x',
+        'https://matrix.example.org.example.net/x',
+        'https://evil.example/matrix.example.org/x',
+        'https://user@matrix.example.org/x',
+        'file:///etc/passwd',
+      ]) {
+        expect(
+          mediaAuthHeadersFor(client, Uri.parse(other)),
+          isNull,
+          reason: other,
+        );
+      }
+    });
+
+    test('is null without a homeserver', () {
+      expect(
+        mediaAuthHeadersFor(
+          clientAt(null, token: 'tok'),
+          Uri.parse('https://matrix.example.org/x'),
+        ),
         isNull,
       );
     });
