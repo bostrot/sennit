@@ -481,6 +481,9 @@ class EmbeddingBackfill extends ChangeNotifier {
   Future<void> drainAll({void Function(int remaining)? onProgress}) async {
     while (!_disposed && _inForeground) {
       final wrote = await drainOnce();
+      // Disposed while the batch was out: the stores may be closed by now,
+      // and `pending` would query a database that is gone.
+      if (_disposed) return;
       onProgress?.call(pending);
       if (wrote == 0) return;
       // A breath between batches: on-device inference shares the UI isolate's

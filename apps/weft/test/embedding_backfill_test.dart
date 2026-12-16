@@ -138,6 +138,45 @@ void main() {
     },
   );
 
+  // Signing out, or a model change, disposes the backfill and closes the
+  // stores while a batch may still be out at the endpoint. The pass that
+  // comes back must not read the queue from the closed database.
+  test(
+    'a backfill disposed mid-batch leaves the closed stores alone',
+    () async {
+      final closing = WeftStores.inMemory();
+      final doomed = EmbeddingBackfill(
+        store: closing.search,
+        provider: provider,
+        settle: const Duration(milliseconds: 1),
+      );
+      closing.search.indexMessage(
+        WeftMessage(
+          eventId: r'$1',
+          roomId: '!room:example.org',
+          network: ChatNetwork.whatsapp,
+          senderId: '@grace:example.org',
+          senderName: 'Grace',
+          timestamp: DateTime.utc(2026, 11, 17),
+          kind: MessageKind.text,
+          isOwn: false,
+          body: 'hello',
+        ),
+        chatId: '!room:example.org',
+      );
+      provider.onEmbed = () {
+        doomed.dispose();
+        closing.dispose();
+      };
+
+      doomed.start();
+      await until(() => provider.calls == 1);
+      // Let the batch come back and the pass look at what is left.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(provider.embedded, 1);
+    },
+  );
+
   test('retryNow ends a pause early', () async {
     index(r'$1', 'hello');
     provider.failNext(const EmbeddingException('unreachable'), times: 1);
