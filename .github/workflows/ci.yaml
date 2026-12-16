@@ -177,6 +177,17 @@ jobs:
         # docs/release-notes/README.md.
         run: python3 tooling/scripts/release_notes.py --check
 
+  relay:
+    name: Sennit Web relay tests (Node)
+    # tooling/relay: the Worker that passes a browser through to a phone.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the relay Worker
+        run: node --test 'tooling/relay/test/*.test.mjs'
+
   widget:
     name: Widget & golden tests (${{ matrix.shard }}/3)
     # Linux on arm64, in a container pinned by digest: the golden files are

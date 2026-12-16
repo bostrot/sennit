@@ -62,6 +62,12 @@ npx wrangler dev --port 8790
 Then enter `http://127.0.0.1:8790` as the relay address in a desktop build of
 Sennit. Plain `http` is only accepted for `localhost` and `127.0.0.1`.
 
+## Test
+
+```sh
+node --test 'tooling/relay/test/*.test.mjs'   # from the repository root
+```
+
 ## Cost
 
 One Durable Object per phone. It hibernates while idle, and the phone's

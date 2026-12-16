@@ -23,6 +23,10 @@
 // Nothing is stored; a Durable Object per phone only holds the open sockets.
 
 const KIND_DATA = 1;
+// Set by the Worker for the Durable Object. A request from outside never
+// brings its own: the Worker drops both before it sets the one that applies.
+const PHONE_HEADER = 'X-Sennit-Phone';
+const PATH_HEADER = 'X-Sennit-Path';
 const KIND_BODY = 2;
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -37,6 +41,15 @@ async function phoneId(secret) {
   return s.slice(0, 22);
 }
 
+/** [request] as the Durable Object gets it, with only [header] of ours set. */
+function forward(request, header, value) {
+  const forwarded = new Request(request);
+  forwarded.headers.delete(PHONE_HEADER);
+  forwarded.headers.delete(PATH_HEADER);
+  forwarded.headers.set(header, value);
+  return forwarded;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -49,18 +62,14 @@ export default {
       }
       const id = await phoneId(secret);
       const stub = env.PHONES.get(env.PHONES.idFromName(id));
-      const forwarded = new Request(request);
-      forwarded.headers.set('X-Sennit-Phone', id);
-      return stub.fetch(forwarded);
+      return stub.fetch(forward(request, PHONE_HEADER, id));
     }
     const match = url.pathname.match(/^\/([A-Za-z0-9_-]{22})(\/.*)?$/);
     if (!match) return new Response('Sennit relay', { status: 404 });
     const [, id, rest] = match;
     if (rest === undefined) return Response.redirect(`${url.origin}/${id}/`, 308);
     const stub = env.PHONES.get(env.PHONES.idFromName(id));
-    const forwarded = new Request(request);
-    forwarded.headers.set('X-Sennit-Path', rest);
-    return stub.fetch(forwarded);
+    return stub.fetch(forward(request, PATH_HEADER, rest));
   },
 };
 
@@ -82,7 +91,7 @@ export class Phone {
   }
 
   async fetch(request) {
-    if (request.headers.has('X-Sennit-Phone')) {
+    if (request.headers.has(PHONE_HEADER)) {
       // A phone that reconnects replaces its old socket and its browsers.
       for (const ws of this.ctx.getWebSockets()) ws.close(1012, 'phone reconnected');
       const [client, server] = Object.values(new WebSocketPair());
@@ -91,7 +100,7 @@ export class Phone {
     }
     const phone = this.phone();
     if (!phone) return new Response('This phone is not connected.', { status: 502 });
-    const path = request.headers.get('X-Sennit-Path');
+    const path = request.headers.get(PATH_HEADER);
 
     if (path === '/ws' && request.headers.get('Upgrade') === 'websocket') {
       const channel = crypto.getRandomValues(new Uint32Array(1))[0];
