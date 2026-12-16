@@ -937,6 +937,46 @@ void main() {
       );
     });
   });
+
+  group('media records', () {
+    final hash = mediaContentHash([1, 2, 3]);
+
+    test('decode with a real content hash', () {
+      expect(
+        decodeBackupRecord({'type': 'media', 'sha256': hash, 'sizeBytes': 3}),
+        isA<MediaRecord>(),
+      );
+      expect(
+        decodeBackupRecord({
+          'type': 'media_ref',
+          'eventId': r'$event',
+          'sha256': hash,
+          'fileName': 'photo.jpg',
+        }),
+        isA<MediaRefRecord>(),
+      );
+    });
+
+    test('are dropped when the hash is not a hash', () {
+      for (final bad in ['../../escaped', '/etc/x', hash.toUpperCase(), 'ab']) {
+        expect(
+          decodeBackupRecord({'type': 'media', 'sha256': bad}),
+          isNull,
+          reason: bad,
+        );
+        expect(
+          decodeBackupRecord({
+            'type': 'media_ref',
+            'eventId': r'$event',
+            'sha256': bad,
+            'fileName': 'photo.jpg',
+          }),
+          isNull,
+          reason: bad,
+        );
+      }
+    });
+  });
 }
 
 /// A sink that measures instead of storing, so the streaming test does not
