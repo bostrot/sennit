@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft/services/ai/ai_prompts.dart' show AiPrompt;
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
 
@@ -57,6 +58,65 @@ void main() {
         expect(changes.complete, isEmpty);
       },
     );
+
+    test('maps edit and remove numbers to the open entries they name', () {
+      final changes = parseTodoChanges(
+        '{"add": [], "done": [], '
+        '"edit": [{"number": 2, "title": "Book the table for six", '
+        '"due": "2026-05-08"}], "remove": [1]}',
+        open: open,
+      );
+      expect(changes.remove, {'a'});
+      expect(changes.edit.keys, ['b']);
+      expect(changes.edit['b']!.title, 'Book the table for six');
+      expect(changes.edit['b']!.due, DateTime(2026, 5, 8));
+      expect(changes.complete, isEmpty);
+      expect(changes.isEmpty, isFalse);
+    });
+
+    test(
+      'an edit keeps what it does not change and skips what is unusable',
+      () {
+        final changes = parseTodoChanges(
+          '{"edit": [{"number": "1", "due": "2026-05-08"}, '
+          '{"n": 2, "title": "Book the table", "due": null}, '
+          '{"number": 7, "title": "Nothing there"}, '
+          '{"title": "No number"}, "1"]}',
+          open: open,
+        );
+        // Only the first changes anything: the second repeats its title.
+        expect(changes.edit.keys, ['a']);
+        expect(changes.edit['a']!.title, isNull);
+        expect(changes.edit['a']!.due, DateTime(2026, 5, 8));
+      },
+    );
+
+    test('an entry both removed and done or changed is removed', () {
+      final changes = parseTodoChanges(
+        '{"done": [1, 2], "remove": [1], '
+        '"edit": [{"number": 1, "title": "Return the hammer"}]}',
+        open: open,
+      );
+      expect(changes.remove, {'a'});
+      expect(changes.complete, {'b'});
+      expect(changes.edit, isEmpty);
+    });
+
+    test('a finished entry is not added again, in any letter case', () {
+      final changes = parseTodoChanges(
+        '{"add": ["bring the CABLE", "Buy snacks"]}',
+        open: open,
+        finished: [
+          TodoItem(
+            id: 'c',
+            title: 'Bring the cable',
+            createdAt: DateTime(2026),
+            done: true,
+          ),
+        ],
+      );
+      expect(changes.add.map((p) => p.title), ['Buy snacks']);
+    });
 
     test('caps how many entries one answer may add', () {
       final many = [for (var i = 0; i < 8; i++) '"Task $i"'].join(',');
@@ -133,6 +193,23 @@ void main() {
         expect(changes.complete, {'a'});
       },
     );
+
+    test('shows finished entries unnumbered, and asks for every change', () {
+      final prompt = todoUserPrompt(
+        chatTitle: 'Grace',
+        transcript: const ['Grace: Thanks for the cable!'],
+        open: const ['Book the table'],
+        finished: const ['Bring the cable'],
+        today: DateTime(2026, 10, 17),
+      );
+      expect(prompt, contains('1. Book the table'));
+      expect(prompt, contains('Already done (never add these again):'));
+      expect(prompt, contains('- Bring the cable'));
+      expect(prompt, isNot(contains('2. Bring the cable')));
+      for (final key in ['"add"', '"done"', '"edit"', '"remove"']) {
+        expect(AiPrompt.todo.defaultTemplate, contains(key));
+      }
+    });
 
     test('a failing endpoint says so rather than answering nothing', () async {
       final client = MockClient((_) async => http.Response('nope', 500));
