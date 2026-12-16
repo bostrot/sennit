@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.bostrot.weft.R
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 /// The incoming-call notification, and the actions on it.
 ///
@@ -53,6 +55,51 @@ object CallNotifications {
     /// the call with Sennit still behind the lock screen — and on Android 14
     /// an app in the background gets a silenced microphone.
     const val EXTRA_ANSWER = "com.bostrot.weft.call.ANSWER"
+
+    /// Proof that an answer intent came from this process's own notification.
+    /// The activity it opens is exported — the launcher, links and the share
+    /// sheet all need it — so an answer extra alone could come from any app.
+    /// The token lives only in this process and in the immutable
+    /// `PendingIntent`, and is spent on first use.
+    const val EXTRA_ANSWER_TOKEN = "com.bostrot.weft.call.ANSWER_TOKEN"
+
+    private val random = SecureRandom()
+
+    @Volatile
+    private var answerToken: String? = null
+
+    @Volatile
+    private var answerTokenCall: String? = null
+
+    /// Whether [intent] is the Answer button of the ringing notification for
+    /// [currentCallId]. Spends the token, so a replayed intent answers nothing.
+    @Synchronized
+    fun takeAnswer(intent: Intent, currentCallId: String?): Boolean {
+        if (!intent.getBooleanExtra(EXTRA_ANSWER, false)) return false
+        val presented = intent.getStringExtra(EXTRA_ANSWER_TOKEN)
+        intent.removeExtra(EXTRA_ANSWER)
+        intent.removeExtra(EXTRA_ANSWER_TOKEN)
+        val expected = answerToken ?: return false
+        val ringing = answerTokenCall ?: return false
+        if (presented == null) return false
+        if (intent.getStringExtra(EXTRA_CALL_ID) != ringing) return false
+        // Before Android 8 there is no Telecom call to compare with.
+        if (currentCallId != null && currentCallId != ringing) return false
+        if (!MessageDigest.isEqual(presented.toByteArray(), expected.toByteArray())) return false
+        answerToken = null
+        answerTokenCall = null
+        return true
+    }
+
+    @Synchronized
+    private fun newAnswerToken(callId: String): String {
+        val bytes = ByteArray(32)
+        random.nextBytes(bytes)
+        val token = bytes.joinToString("") { "%02x".format(it) }
+        answerToken = token
+        answerTokenCall = callId
+        return token
+    }
 
     /// Posts the full-screen incoming-call notification.
     ///
@@ -120,6 +167,10 @@ object CallNotifications {
     }
 
     fun dismissIncoming(context: Context) {
+        synchronized(this) {
+            answerToken = null
+            answerTokenCall = null
+        }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         manager?.cancel(NOTIFICATION_ID)
     }
@@ -149,6 +200,7 @@ object CallNotifications {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(EXTRA_CALL_ID, callId)
                 putExtra(EXTRA_ANSWER, true)
+                putExtra(EXTRA_ANSWER_TOKEN, newAnswerToken(callId))
             }
             ?: Intent()
         // Its own request code, so it does not overwrite the content intent's

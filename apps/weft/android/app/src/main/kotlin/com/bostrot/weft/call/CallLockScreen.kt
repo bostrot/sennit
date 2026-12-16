@@ -29,10 +29,12 @@ object CallLockScreen {
         if (intent == null || !isForCall(intent)) return
         show(activity, true)
         shownFor = WeakReference(activity)
-        if (intent.getBooleanExtra(CallNotifications.EXTRA_ANSWER, false)) {
-            // Answered from the notification: the app is opening now, which is
-            // what lets the call service go foreground and the microphone run.
-            intent.removeExtra(CallNotifications.EXTRA_ANSWER)
+        // Answered from the notification: the app is opening now, which is
+        // what lets the call service go foreground and the microphone run.
+        // Only with the token from that notification, for the call ringing
+        // now: this activity is exported, and another app's intent must not
+        // be able to pick up a call.
+        if (CallNotifications.takeAnswer(intent, CallBridge.currentCallId())) {
             CallBridge.answerFromNotification(activity.applicationContext)
         }
     }

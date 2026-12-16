@@ -275,9 +275,9 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   Future<rtc.RTCPeerConnection> _ensureConnection({required bool video}) async {
     final existing = _peerConnection;
     if (existing != null) {
-      // A renegotiation. The camera may have been opened since, but the
-      // connection and its senders stay.
-      if (video) await setVideo(true);
+      // A renegotiation. The connection and its senders stay, and so does
+      // the camera: only `ApplyVideo` turns it on, so neither a far end's
+      // offer nor a hold re-offer can open it behind the user's back.
       return existing;
     }
 

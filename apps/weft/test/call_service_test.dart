@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/services/call/call_audio.dart';
+import 'package:weft/services/call/call_platform.dart';
 import 'package:weft/services/call/call_service.dart';
 import 'package:weft/services/call/sdp_codecs.dart';
 import 'package:weft_call/weft_call.dart';
@@ -207,6 +208,23 @@ void main() {
       // `videoEnabled` stays true and only `cameraOn` goes down. Conflating the
       // two would drop the incoming video as well, which is not what the user
       // asked for.
+      expect(harness.engine.calls.first, 'createAnswer(video: false)');
+      expect(harness.session?.cameraOn, isFalse);
+      expect(harness.session?.videoEnabled, isTrue);
+    });
+
+    test('the system answer button leaves the camera off', () async {
+      // A notification, a headset button, a watch or the lock screen says
+      // nothing about the camera, so answering from there must not open it.
+      final harness = CallHarness();
+      addTearDown(harness.dispose);
+
+      harness.signal(harness.invite(video: true));
+      await pumpEventQueue();
+
+      await CallServicePlatformActions(harness.service).accept();
+      await pumpEventQueue();
+
       expect(harness.engine.calls.first, 'createAnswer(video: false)');
       expect(harness.session?.cameraOn, isFalse);
       expect(harness.session?.videoEnabled, isTrue);
@@ -656,7 +674,8 @@ void main() {
 
     test('the far end adding video is answered without being asked', () async {
       // WebRTC requires a prompt answer. The user-facing gate is on whether to
-      // send *our* camera, and it belongs to the call screen.
+      // send *our* camera, and it belongs to the call screen — so the answer
+      // receives their video and the camera stays shut.
       final harness = CallHarness();
       addTearDown(harness.dispose);
 
@@ -672,9 +691,11 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(harness.engine.calls, contains('createAnswer(video: true)'));
+      expect(harness.engine.calls, contains('createAnswer(video: false)'));
+      expect(harness.engine.calls, isNot(contains('setVideo(true)')));
       expect(harness.sink.types.last, 'm.call.negotiate');
       expect(harness.session?.videoEnabled, isTrue);
+      expect(harness.session?.cameraOn, isFalse);
       expect(harness.session?.state, CallState.connected);
     });
   });

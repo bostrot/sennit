@@ -7660,19 +7660,14 @@
       }
     }
   },
-  "callYourCameraOnToo": "Your camera is on as well.",
-  "@callYourCameraOnToo": {
-    "description": "One line under 'turned on video', shown only when this side's camera went on with it. Keep under ~34 chars."
+  "callYourCameraStaysOff": "Your camera stays off.",
+  "@callYourCameraStaysOff": {
+    "description": "One line under 'turned on video': the other side turning their camera on leaves this side's camera off until the user turns it on. Keep under ~34 chars."
   },
-  "callTurnMineOff": "Turn mine off",
-  "@callTurnMineOff": {
-    "description": "The button that switches this side's camera back off after the other side turned theirs on. Keep under ~22 chars.",
+  "callTurnMineOn": "Turn mine on",
+  "@callTurnMineOn": {
+    "description": "The button that switches this side's camera on after the other side turned theirs on. Keep under ~22 chars.",
     "maxLength": 40
-  },
-  "callKeepIt": "Keep it",
-  "@callKeepIt": {
-    "description": "The button that leaves this side's camera on after the other side turned theirs on. Keep under ~16 chars.",
-    "maxLength": 32
   },
   "callTurnCameraOff": "Turn camera off",
   "@callTurnCameraOff": {
