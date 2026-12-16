@@ -34,6 +34,7 @@ const _plan = <String, Map<String, String?>>{
   '.github/workflows/attribution.yml': {'check': null},
   '.github/workflows/ci.yaml': {
     'store-tooling': null,
+    'relay': null,
     'analyze': null,
     'unit': null,
     'a11y': null,
