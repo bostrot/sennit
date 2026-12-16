@@ -431,5 +431,8 @@ final linkPreviewImageProvider = Provider.family<ImageProvider?, String>((
   );
   if (url == null) return null;
 
-  return NetworkImage(url, headers: mediaAuthHeaders(session.client));
+  return NetworkImage(
+    url,
+    headers: mediaAuthHeadersFor(session.client, Uri.parse(url)),
+  );
 });

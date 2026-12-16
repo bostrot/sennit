@@ -170,6 +170,8 @@ jobs:
           persist-credentials: false
       - name: Test the store promotion rules
         run: python3 -m unittest discover -s tooling/store -v
+      - name: Test the installers and self-hosting pins
+        run: python3 -m unittest discover -s tooling/install -v
       - name: Every release has its short Play text
         # Play's "What's new" shows 500 characters; see
         # docs/release-notes/README.md.

@@ -492,7 +492,7 @@ typedef SenderAvatarLookup = String? Function(String roomId, String senderId);
 class MatrixNotificationAvatars {
   MatrixNotificationAvatars({
     required Directory cacheDirectory,
-    required Map<String, String>? Function() headers,
+    required Map<String, String>? Function(Uri url) headers,
     http.Client? client,
     this.retryAfter = const Duration(minutes: 5),
   }) : _cacheDirectory = cacheDirectory,
@@ -501,8 +501,9 @@ class MatrixNotificationAvatars {
 
   final Directory _cacheDirectory;
 
-  /// Asked per fetch, not once: a token refresh replaces them.
-  final Map<String, String>? Function() _headers;
+  /// Asked per fetch, not once: a token refresh replaces them. Given the URL
+  /// so that a host other than the homeserver is sent none.
+  final Map<String, String>? Function(Uri url) _headers;
   final http.Client _client;
   final Map<String, String?> _resolved = {};
 
@@ -537,7 +538,7 @@ class MatrixNotificationAvatars {
         await file.create(recursive: true);
         await file.writeAsBytes(uri.data!.contentAsBytes());
       } else if (!file.existsSync()) {
-        final response = await _client.get(uri, headers: _headers());
+        final response = await _client.get(uri, headers: _headers(uri));
         if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
           _failedAt[url] = DateTime.now();
           return null;

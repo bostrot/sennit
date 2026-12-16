@@ -13,8 +13,10 @@ import 'package:matrix/matrix.dart' as sdk;
 /// therefore come from `client.authenticatedMediaSupported()`, resolved once
 /// and reused.
 ///
-/// Already-HTTP URLs pass through untouched; anything unparseable returns null
-/// so the caller falls back to initials rather than a broken image.
+/// An already-HTTP URL passes through only when it is on the homeserver: the
+/// result is fetched with [mediaAuthHeaders], and a picture address is
+/// whatever a room member put in a state event. Anything else returns null so
+/// the caller falls back to initials rather than a broken image.
 String? mxcToThumbnailUrl(
   sdk.Client client,
   String? url, {
@@ -112,7 +114,13 @@ String? _mediaUrl(
 
   final uri = Uri.tryParse(url);
   if (uri == null) return null;
-  if (uri.scheme == 'http' || uri.scheme == 'https') return url;
+  if (uri.scheme == 'http' || uri.scheme == 'https') {
+    // Every URL this returns is fetched with the access token, and an avatar's
+    // address is whatever someone in the room wrote into a state event. Only
+    // the homeserver's own addresses get through; any other host gets nothing,
+    // which draws initials.
+    return isHomeserverUrl(client, uri) ? url : null;
+  }
   if (uri.scheme != 'mxc' || uri.host.isEmpty || uri.pathSegments.isEmpty) {
     return null;
   }
@@ -137,10 +145,32 @@ String? _mediaUrl(
 }
 
 /// Headers required by authenticated media endpoints.
+///
+/// Not URL-aware: only send these to a URL [mxcToThumbnailUrl] or
+/// [mxcToDownloadUrl] built, or use [mediaAuthHeadersFor], which checks.
 Map<String, String>? mediaAuthHeaders(sdk.Client client) {
   final token = client.accessToken;
   if (token == null || token.isEmpty) return null;
   return {'authorization': 'Bearer $token'};
+}
+
+/// [mediaAuthHeaders] for [url], or null when [url] is not on the homeserver.
+///
+/// For a fetch whose address did not come straight from this file: the access
+/// token goes to the homeserver and to no other host.
+Map<String, String>? mediaAuthHeadersFor(sdk.Client client, Uri url) =>
+    isHomeserverUrl(client, url) ? mediaAuthHeaders(client) : null;
+
+/// Whether [url] is on the homeserver [client] talks to: same scheme, host and
+/// port. A host that merely ends in the homeserver's name is a different host.
+bool isHomeserverUrl(sdk.Client client, Uri url) {
+  final homeserver = client.homeserver;
+  if (homeserver == null || homeserver.host.isEmpty) return false;
+  if (url.scheme != 'http' && url.scheme != 'https') return false;
+  if (url.host.isEmpty || url.userInfo.isNotEmpty) return false;
+  return url.scheme == homeserver.scheme &&
+      url.host.toLowerCase() == homeserver.host.toLowerCase() &&
+      url.port == homeserver.port;
 }
 
 /// Whether the attachment itself is a usable stand-in for a thumbnail the event

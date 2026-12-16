@@ -2506,7 +2506,7 @@ class MatrixChatRepository
         final native = _client.nativeImplementations;
         return AttachmentLocation(
           url: parsed,
-          headers: mediaAuthHeaders(_client) ?? const {},
+          headers: mediaAuthHeadersFor(_client, parsed) ?? const {},
           decrypt: (ciphertext) async => native.decryptFile(
             sdk.EncryptedFile(
               data: ciphertext,
@@ -2535,7 +2535,7 @@ class MatrixChatRepository
       // is the failure this avoids.
       return AttachmentLocation(
         url: parsed,
-        headers: mediaAuthHeaders(_client) ?? const {},
+        headers: mediaAuthHeadersFor(_client, parsed) ?? const {},
       );
     } on Object catch (error) {
       // Same string-throw hazard as [attachmentBytes].

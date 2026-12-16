@@ -26,8 +26,22 @@ $name = $asset.name.Split('-')[0]
 $dest = Join-Path $env:LOCALAPPDATA "Programs\$name"
 $zip = Join-Path ([IO.Path]::GetTempPath()) $asset.name
 
+# GitHub computes each asset's SHA-256 on upload and lists it with the asset;
+# a download that does not match it is not installed.
+if ("$($asset.digest)" -cmatch '^sha256:([0-9a-f]{64})$') {
+  $want = $Matches[1]
+} else {
+  throw "The release lists no SHA-256 for $($asset.name); not installing it."
+}
+
 Write-Host "Downloading $($asset.name)"
 Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+
+$got = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+if ($got -ne $want) {
+  Remove-Item $zip
+  throw "$($asset.name) does not match the release's SHA-256 ($got, expected $want); not installing it."
+}
 
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
 Expand-Archive $zip -DestinationPath $dest

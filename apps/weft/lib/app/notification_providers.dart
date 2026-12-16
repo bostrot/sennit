@@ -479,8 +479,14 @@ final avatarFileLoaderProvider = FutureProvider<NotificationAvatarLoader?>((
     // media behind `Authorization: Bearer`, so without them every face is a 401
     // — which looks exactly like having no avatar.
     // Read per fetch: a token refresh replaces them, and a loader still
-    // holding the old ones fetches every face as a 401.
-    headers: () => ref.read(mediaHeadersProvider),
+    // holding the old ones fetches every face as a 401. Only for the
+    // homeserver: no other host is sent the token.
+    headers: (url) {
+      final headers = ref.read(mediaHeadersProvider);
+      if (headers == null) return null;
+      final client = ref.read(matrixSessionProvider).client;
+      return isHomeserverUrl(client, url) ? headers : null;
+    },
   );
   ref.onDispose(avatars.dispose);
   return avatars.load;
