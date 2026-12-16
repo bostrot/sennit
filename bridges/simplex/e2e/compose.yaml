@@ -19,7 +19,7 @@ services:
     volumes: [xftp-files:/srv/xftp]
 
   tuwunel:
-    image: jevolk/tuwunel:v1.9.0@sha256:295a1ceedbfd7afce05c69a38efb246dd31fa810e5d352fc7a09b261853800ee
+    image: jevolk/tuwunel:v2.1.1@sha256:9f6c4e472b63fb0be4c81ad346c32cd596adc9a4370e7b455a7d4c481d869c42
     environment:
       TUWUNEL_SERVER_NAME: e2e.test
       TUWUNEL_ADDRESS: 0.0.0.0

@@ -37,7 +37,11 @@ gen_set() {
   [[ " $GEN_KEYS " == *" $1 "* ]] || GEN_KEYS="$GEN_KEYS $1"
   printf -v "GEN_$1" '%s' "$2"
 }
-gen_get() { eval "printf '%s' \"\${GEN_$1:-}\""; }
+gen_get() {
+  [[ "$1" =~ ^[A-Z][A-Z0-9_]*$ ]] || die "bad generated key: $1"
+  local var="GEN_$1"
+  printf '%s' "${!var:-}"
+}
 gen_unset() {
   GEN_KEYS=$(tr ' ' '\n' <<<"$GEN_KEYS" | grep -vx "$1" | tr '\n' ' ' || true)
   unset "GEN_$1"
@@ -48,9 +52,58 @@ while IFS='=' read -r key value; do
   gen_set "$key" "$value"
 done <<<"$gen_part"
 
-set -a
-eval "$user_part"
-set +a
+# Your settings, read the way docker compose reads .env: KEY=value lines,
+# 'single quotes' taken literally, "double quotes" and bare values with
+# $NAME and ${NAME} filled in from the lines above. Nothing in .env is run as
+# a command.
+ENV_LINE_RE='^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*=(.*)$'
+ENV_DQ_RE='^"([^"]*)"[[:space:]]*(#.*)?$'
+ENV_SQ_RE="^'([^']*)'[[:space:]]*(#.*)?$"
+ENV_REF_RE='^([^$]*)[$]([{]([A-Za-z_][A-Za-z0-9_]*)[}]|([A-Za-z_][A-Za-z0-9_]*))(.*)$'
+# Names this script uses itself; a setting must not overwrite them.
+ENV_RESERVED=' HERE GEN TPL MARKER PATH IFS HOME SHELL '
+
+expand_refs() {
+  local rest=$1 out='' name
+  while [[ "$rest" =~ $ENV_REF_RE ]]; do
+    name=${BASH_REMATCH[3]:-${BASH_REMATCH[4]}}
+    out=$out${BASH_REMATCH[1]}${!name:-}
+    rest=${BASH_REMATCH[5]}
+  done
+  printf '%s' "$out$rest"
+}
+
+read_settings() {
+  local line key value
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
+    [[ "$line" =~ $ENV_LINE_RE ]] || continue
+    key=${BASH_REMATCH[2]}
+    value=${BASH_REMATCH[3]}
+    # Settings are upper case; anything else is only for docker compose.
+    [[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || continue
+    if [[ "$ENV_RESERVED" == *" $key "* || "$key" == GEN_* || "$key" == ENV_* || "$key" == BASH* ]]; then
+      die ".env: $key is a name setup.sh uses itself; rename or remove it."
+    fi
+    # "KEY= # note" is empty; "KEY=#abc" is #abc.
+    if [[ "$value" =~ ^[[:space:]]+# ]]; then
+      value=
+    fi
+    value=${value#"${value%%[![:space:]]*}"}
+    if [[ "$value" =~ $ENV_SQ_RE ]]; then
+      value=${BASH_REMATCH[1]}
+    elif [[ "$value" =~ $ENV_DQ_RE ]]; then
+      value=$(expand_refs "${BASH_REMATCH[1]}")
+    else
+      value=${value%%[[:space:]]#*}
+      value=${value%"${value##*[![:space:]]}"}
+      value=$(expand_refs "$value")
+    fi
+    printf -v "$key" '%s' "$value"
+    export "${key?}"
+  done <<<"$user_part"
+}
+read_settings
 
 # A random hex string of $1 characters.
 secret() { od -An -tx1 -N "$(( ${1:-48} / 2 ))" /dev/urandom | tr -d ' \n'; }
@@ -107,6 +160,23 @@ ADMIN_USER=${ADMIN_USER:-}
 if [[ -n "$ADMIN_USER" && ! "$ADMIN_USER" =~ ^@[^:]+:.+$ ]]; then
   die "ADMIN_USER must be a full Matrix id like @you:$SERVER_NAME."
 fi
+
+TURN_TTL=${TURN_TTL:-14400}
+[[ "$TURN_TTL" =~ ^[0-9]+$ ]] && (( TURN_TTL >= 300 && TURN_TTL <= 86400 )) ||
+  die "TURN_TTL must be a number of seconds from 300 to 86400."
+gen_set SENNIT_TURN_TTL "$TURN_TTL"
+
+# Link previews: the homeserver fetches only pages on these hosts (and
+# their subdomains one level down). Empty turns previews off; "*" allows
+# every public host.
+url_preview_domains=
+IFS=', ' read -r -a hosts <<<"$(tr 'A-Z' 'a-z' <<<"${URL_PREVIEW_DOMAINS:-}")"
+for host in ${hosts[@]+"${hosts[@]}"}; do
+  [[ "$host" == '*' || "$host" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+    die "URL_PREVIEW_DOMAINS: '$host' is not a host name (or *)."
+  url_preview_domains="$url_preview_domains,\"$host\""
+done
+gen_set SENNIT_URL_PREVIEW_DOMAINS "[${url_preview_domains#,}]"
 
 # --- bridges ------------------------------------------------------------------
 #
@@ -302,7 +372,8 @@ if [[ " $ENABLED " == *" simplex "* ]]; then
   note "SimpleX (experimental): decrypts messages on this server; build it with: docker compose build mautrix-simplex"
 fi
 [[ -n "${NTFY_HOST:-}" ]] && note "UnifiedPush: https://$NTFY_HOST"
-note "TURN: $TURN_HOST ($TURN_EXTERNAL_IP), relay ports ${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp"
+note "link previews: ${URL_PREVIEW_DOMAINS:-off}"
+note "TURN: $TURN_HOST ($TURN_EXTERNAL_IP), relay ports ${TURN_MIN_PORT:-49160}-${TURN_MAX_PORT:-49200}/udp, credentials valid ${TURN_TTL}s"
 if [[ -n "${REGISTRATION_TOKEN:-}" ]]; then
   note "registration token: the REGISTRATION_TOKEN you set in .env"
 else

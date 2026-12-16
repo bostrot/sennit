@@ -97,6 +97,10 @@ sign-up entirely, set `ALLOW_REGISTRATION=false` in `.env` and run
 Signing in later works the same way: **Sign in**, the server name, user name
 and password. Element and every other Matrix app work with this server too.
 
+Federation is on (`ALLOW_FEDERATION=true`), so your accounts can chat with
+people on other Matrix servers. A server only for yourself and your bridges
+can turn it off: set `ALLOW_FEDERATION=false` and run `docker compose up -d`.
+
 ## Bridges
 
 Set `BRIDGES` in `.env` to a comma-separated list, or `all`:
@@ -126,7 +130,9 @@ What the generated configs set, as on the public Sennit server:
 
 - **Double puppeting**: a message you send from WhatsApp on your phone shows
   up in Sennit as yours, not as a copy from a bridge ghost. One
-  `doublepuppet` appservice covers every bridge.
+  `doublepuppet` appservice covers every bridge. Its token can act as any
+  account on this server, whichever bridge holds it, so keep `.env` and
+  `generated/` private.
 - **Encryption**: every bridge can join encrypted rooms and encrypts the
   rooms it creates (`encryption.default: true`). The bridges sign in as
   normal devices, because tuwunel does not support the appservice
@@ -275,9 +281,27 @@ the background.
 ## Calls
 
 Sennit asks the homeserver for short-lived TURN credentials before each call;
-tuwunel signs them with `TURN_SECRET`, which coturn checks. coturn refuses to
-relay into private networks, so it cannot be used to reach machines on your
-LAN.
+tuwunel signs them with `TURN_SECRET`, which coturn checks. They are valid
+for `TURN_TTL` seconds, four hours by default; a call through the relay that
+runs longer can drop at that point, so raise it (up to 86400) if you make
+longer calls. coturn refuses to relay into private networks, so it cannot be
+used to reach machines on your LAN.
+
+## Link previews
+
+Sennit can show a card for a link in a message. The homeserver fetches the
+page, so the app never contacts the site. Previews are off unless you list
+the sites the server may fetch from:
+
+```sh
+URL_PREVIEW_DOMAINS=wikipedia.org,github.com,youtube.com
+```
+
+A host also covers its subdomains one level down (`en.wikipedia.org`).
+`URL_PREVIEW_DOMAINS=*` allows every public site; then anyone with an
+account here can make the server fetch any address they choose. Addresses
+in private networks are refused either way. Run `./setup.sh` and
+`docker compose up -d` after changing it.
 
 If calls connect on Wi-Fi but not on mobile data, the relay is not reachable:
 check that UDP 3478 and the relay range are open and that `TURN_EXTERNAL_IP`
@@ -337,6 +361,22 @@ docker compose up -d
 The images are pinned in `compose.yaml`, so an update happens when this file
 changes, never by surprise. Read the release notes of the bridges before
 big jumps, and take a backup first.
+
+### Updating from tuwunel 1.9
+
+This version moves tuwunel from 1.9.0 to 2.1.1 and changes some defaults.
+Take a [backup](#backups) first: the database is migrated on the first start
+and 1.9 cannot open it afterwards. Then run the steps above; `./setup.sh`
+must run, because it writes the new settings to `.env`.
+
+- **Link previews are now off.** To keep the old behaviour, set
+  `URL_PREVIEW_DOMAINS=*`, or better, list the sites you want
+  ([Link previews](#link-previews)).
+- **TURN credentials last four hours instead of a day.** `TURN_TTL=86400`
+  restores the old value.
+- **`.env` is read, not run.** `setup.sh` no longer runs `.env` as a shell
+  script: `$(...)` and backticks stay as written. Quotes, comments and
+  `${NAME}` work as in docker compose.
 
 ## Troubleshooting
 

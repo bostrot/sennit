@@ -1,0 +1,32 @@
+name: Self-host setup
+
+# tooling/selfhost: how setup.sh reads .env and the defaults it renders into
+# compose.yaml. Runs setup.sh on throwaway copies; nothing is started.
+on:
+  pull_request:
+    paths:
+      - 'tooling/selfhost/**'
+      - '.github/workflows/selfhost.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'tooling/selfhost/**'
+      - '.github/workflows/selfhost.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: setup.sh and compose defaults
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test setup.sh
+        run: tooling/selfhost/test/setup_test.sh

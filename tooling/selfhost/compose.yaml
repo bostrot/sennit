@@ -36,7 +36,7 @@ x-bridge: &bridge
 
 services:
   tuwunel:
-    image: jevolk/tuwunel:v1.9.0@sha256:295a1ceedbfd7afce05c69a38efb246dd31fa810e5d352fc7a09b261853800ee
+    image: jevolk/tuwunel:v2.1.1@sha256:9f6c4e472b63fb0be4c81ad346c32cd596adc9a4370e7b455a7d4c481d869c42
     restart: unless-stopped
     logging: *logging
     environment:
@@ -53,13 +53,16 @@ services:
       TUWUNEL_REGISTRATION_TOKEN: ${REGISTRATION_TOKEN:?run setup.sh first}
       TUWUNEL_NEW_USER_DISPLAYNAME_SUFFIX: ""
       TUWUNEL_MAX_REQUEST_SIZE: "50000000"
-      TUWUNEL_URL_PREVIEW_DOMAIN_CONTAINS_ALLOWLIST: '["*"]'
+      # Link previews only for the hosts in URL_PREVIEW_DOMAINS (off when
+      # empty). A host also covers its subdomains one level down.
+      TUWUNEL_URL_PREVIEW_DOMAIN_EXPLICIT_ALLOWLIST: ${SENNIT_URL_PREVIEW_DOMAINS:-[]}
+      TUWUNEL_URL_PREVIEW_CHECK_ROOT_DOMAIN: "true"
       TUWUNEL_URL_PREVIEW_MAX_SPIDER_SIZE: "786432"
       TUWUNEL_URL_PREVIEW_MAX_MEDIA_SIZE: "10485760"
       # Calls: short-lived TURN credentials for coturn below.
       TUWUNEL_TURN_URIS: '["turn:${SENNIT_TURN_HOST}:3478?transport=udp", "turn:${SENNIT_TURN_HOST}:3478?transport=tcp"]'
       TUWUNEL_TURN_SECRET: ${TURN_SECRET:?run setup.sh first}
-      TUWUNEL_TURN_TTL: "86400"
+      TUWUNEL_TURN_TTL: ${SENNIT_TURN_TTL:-14400}
     volumes:
       - tuwunel-db:/var/lib/tuwunel
       - ./generated/appservices:/etc/tuwunel/appservices:ro
@@ -140,7 +143,7 @@ services:
   # the endpoint the ntfy app hands it, and the homeserver pokes ntfy's Matrix
   # gateway. Not needed for the default push through Sennit's gateway.
   ntfy:
-    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
+    image: binwiederhier/ntfy:v2.38.4@sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559
     profiles: [unifiedpush]
     restart: unless-stopped
     logging: *logging
