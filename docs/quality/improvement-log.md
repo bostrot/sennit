@@ -49,7 +49,7 @@ and what was noticed but not done.
 
 - 2026-12-15 · Accessibility · A chat's row in the inbox and the Mac sidebar tells a screen reader (and the mute glyph's tooltip) "Muted until 15:30" for a timed mute, instead of only "muted" · PR_LINK
 
-- 2026-12-16 · Localization · Lists of names inside a sentence (networks, typing names, poll voters, labels, block and backup messages) use the language's own separator: "、" in Chinese, "، " in Arabic · PR_LINK
+- 2026-12-16 · Localization · Lists of names inside a sentence (networks, typing names, poll voters, labels, block and backup messages) use the language's own separator: "、" in Chinese, "، " in Arabic · https://github.com/bostrot/sennit/pull/267
 
 ## Lessons from reviews
 
@@ -205,6 +205,10 @@ and what was noticed but not done.
   `head` while ARB hits share the output, and grep again for the argument on
   its own line: the first sweep here missed half the call sites (chat bar,
   poll voters, search, the block dialog's second checkbox) for both reasons.
+  A widget shard that fails once in a test far from the change is worth
+  reading before pushing again: `embedding_backfill_test`'s "database has
+  already been closed" was a real race (`drainAll` reading `pending` after
+  `dispose`), and the provider's `onEmbed` hook made it fail every time.
 
 ## Ideas backlog
 
