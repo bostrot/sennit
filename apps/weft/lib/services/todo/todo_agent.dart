@@ -42,6 +42,7 @@ class TodoAgent {
     bool Function(String chatId)? isExcluded,
     required AutoReplyEndpoint? Function() endpoint,
     required List<TodoItem> Function(String chatId) openItemsFor,
+    List<TodoItem> Function(String chatId)? finishedItemsFor,
     required void Function(Chat chat, TodoChanges changes) apply,
     AiMemory? Function(Chat chat, List<WeftMessage> recent)? memory,
     void Function(TodoProblem? problem)? onReviewed,
@@ -57,6 +58,7 @@ class TodoAgent {
        _isExcluded = isExcluded ?? _never,
        _endpoint = endpoint,
        _openItemsFor = openItemsFor,
+       _finishedItemsFor = finishedItemsFor,
        _apply = apply,
        _memory = memory,
        _onReviewed = onReviewed,
@@ -77,6 +79,10 @@ class TodoAgent {
   final bool Function(String chatId) _isExcluded;
   final AutoReplyEndpoint? Function() _endpoint;
   final List<TodoItem> Function(String chatId) _openItemsFor;
+
+  /// The entries from a chat already done, most recent first, shown to the
+  /// model so the request that led to one is not read as a new one.
+  final List<TodoItem> Function(String chatId)? _finishedItemsFor;
   final void Function(Chat chat, TodoChanges changes) _apply;
 
   /// What the prompt is told about [Chat] and its people, or null — the
@@ -84,8 +90,9 @@ class TodoAgent {
   final AiMemory? Function(Chat chat, List<WeftMessage> recent)? _memory;
 
   /// Told after every review the model was asked for: null when it answered
-  /// (with changes or without), the problem when it did not — so the list
-  /// can say quietly that it is not being kept, rather than just stay empty.
+  /// and its answer was applied (with changes or without), the problem when
+  /// not — so the list can say quietly that it is not being kept, rather
+  /// than just stay as it was.
   final void Function(TodoProblem? problem)? _onReviewed;
   final TodoProposer _proposer;
 
@@ -109,7 +116,7 @@ class TodoAgent {
     _sub ??= _incoming.listen(
       (message) => unawaited(handleMessage(message)),
       onError: (Object error) =>
-          debugPrint('weft: to-do stream failed: $error'),
+          debugPrint('weft: to-do stream failed: ${error.runtimeType}'),
     );
   }
 
@@ -207,21 +214,38 @@ class TodoAgent {
           endpoint.budget.forFeature(AiFeature.todo).transcriptChars,
         ),
         open: open,
+        finished: _finishedItemsFor?.call(chatId) ?? const [],
         today: _now(),
         budget: endpoint.budget,
         memory: _memory?.call(chat, recent),
         promptTemplate: endpoint.prompts[AiPrompt.todo],
       );
-      _onReviewed?.call(null);
-      if (changes == null || changes.isEmpty) return;
       // Switched off while the model was thinking: drop the answer.
-      if (!_enabled() || _isExcluded(chat.id)) return;
-      _apply(chat, changes);
+      if (changes != null &&
+          !changes.isEmpty &&
+          _enabled() &&
+          !_isExcluded(chat.id)) {
+        _apply(chat, changes);
+        debugPrint(
+          'weft: to-do review applied ${changes.add.length} added, '
+          '${changes.complete.length} done, ${changes.edit.length} changed, '
+          '${changes.remove.length} removed',
+        );
+      }
+      _onReviewed?.call(null);
     } on TodoReviewFailed catch (failure) {
+      // What failed and how, never the chat or its words.
       debugPrint('weft: to-do review failed: $failure');
       _onReviewed?.call(failure.problem);
-    } on Object catch (error) {
-      debugPrint('weft: to-do review of $chatId failed: $error');
+    } on Object catch (error, stack) {
+      // A bug here, not the model: said once in the log by its type and
+      // where, and on the list like an answer that could not be used, rather
+      // than the list just going quiet.
+      debugPrint(
+        'weft: to-do review failed: ${error.runtimeType}\n'
+        '${_firstFrames(stack)}',
+      );
+      _onReviewed?.call(TodoProblem.unreadable);
     } finally {
       _inFlight.remove(chatId);
       if (_dirty.remove(chatId)) unawaited(review(chatId));
@@ -230,3 +254,8 @@ class TodoAgent {
 }
 
 bool _never(String _) => false;
+
+/// The top of [stack], where a failure happened, without anything the
+/// failure itself said.
+String _firstFrames(StackTrace stack) =>
+    stack.toString().split('\n').take(4).join('\n');

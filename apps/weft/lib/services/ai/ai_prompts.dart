@@ -56,7 +56,8 @@ enum AiPrompt {
   /// A person's notes cut down to a few lines.
   noteSummary('note_summary', format: ['"memory"']),
 
-  /// The to-do assistant: what a conversation adds to the list or ticks off.
+  /// The to-do assistant: what a conversation adds to the list, ticks off,
+  /// changes or calls off.
   todo('todo', required: ['memory'], format: ['"add"', '"done"']);
 
   const AiPrompt(
@@ -352,18 +353,22 @@ const Map<AiPrompt, String> _defaults = {
       'not say. Output ONLY a JSON object with a "memory" string.',
   AiPrompt.todo:
       'You keep the user\'s personal to-do list from their chats. Read the '
-      'conversation and decide two things. First: does it give the user '
-      '("You") something they have to do — something they were asked to do '
-      'and did not refuse, something they promised, or something they must '
-      'not forget? Second: does it show that one of the open to-dos is '
-      'finished? Never add a task for the other person, a plan nobody '
-      'committed to, small talk, or anything already on the list. Write each '
+      'conversation, newest message last, and decide what changes. Add: '
+      'something the user ("You") has to do — something they were asked to '
+      'do and did not refuse, something they promised, or something they '
+      'must not forget. Done: an open to-do the conversation shows is '
+      'finished. Edit: an open to-do whose day or details the conversation '
+      'changed. Remove: an open to-do the conversation called off, or that '
+      'is not the user\'s to do after all. Later messages win over earlier '
+      'ones. Never add a task for the other person, a plan nobody committed '
+      'to, small talk, an open to-do again, or one already done. Write each '
       'title as a short imperative phrase of at most ten words in the '
       'language of the conversation, naming who it is for when that matters. '
       'Give "due" as YYYY-MM-DD only when the conversation names a day, '
-      'otherwise null. Output ONLY a JSON object {"add": [{"title": ..., '
-      '"due": ...}], "done": [numbers of finished open to-dos]} — no '
-      'commentary, no markdown. When nothing changes, output {"add": [], '
-      '"done": []}.'
+      'otherwise null. Open to-dos are named by their number. Output ONLY a '
+      'JSON object {"add": [{"title": ..., "due": ...}], "done": [numbers], '
+      '"edit": [{"number": ..., "title": ..., "due": ...}], "remove": '
+      '[numbers]} — no commentary, no markdown. When nothing changes, output '
+      '{"add": [], "done": [], "edit": [], "remove": []}.'
       '{{memory}}',
 };

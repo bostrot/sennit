@@ -27,6 +27,12 @@ abstract final class TodoStore {
   /// leaving the same chats out; read together with the rows.
   static const String legacyExcluded = 'ai.todo_excluded_chats';
 
+  /// How long a removed assistant entry stays remembered as removed.
+  ///
+  /// Long enough to outlast the conversation that asked for it in every
+  /// device's memory of the chat, so no assistant writes it back.
+  static const Duration removedKept = Duration(days: 30);
+
   /// Every entry, newest first.
   static List<TodoItem> read(SettingsStore settings) {
     final items = <TodoItem>[];
@@ -59,6 +65,40 @@ abstract final class TodoStore {
 
   static void remove(SettingsStore settings, String id) =>
       settings.remove(itemPrefix + id);
+
+  /// Removes the entry [id] but keeps its row as a marker that it was
+  /// removed, `{"removed": <time>}`.
+  ///
+  /// For entries the assistant wrote: their id comes from the chat and the
+  /// title ([stableId]), and the conversation that asked for one is still in
+  /// every device's memory of the chat for a while. Without the marker the
+  /// next read of that chat would write the entry the user just deleted back
+  /// onto the list. The marker has no title, so builds that do not know it
+  /// skip it as a row they cannot read, and nothing of the entry's words is
+  /// kept.
+  static void markRemoved(SettingsStore settings, String id, {DateTime? now}) =>
+      settings.setString(
+        itemPrefix + id,
+        jsonEncode({
+          'removed': (now ?? DateTime.now()).toUtc().toIso8601String(),
+        }),
+      );
+
+  /// Whether a row exists under [id]: an entry, open or done, or the marker
+  /// of one that was removed.
+  static bool known(SettingsStore settings, String id) =>
+      settings.getString(itemPrefix + id) != null;
+
+  /// When the row [value] marks a removed entry, the time it was removed.
+  static DateTime? removedAt(String value) {
+    try {
+      final json = jsonDecode(value);
+      if (json is! Map || json['removed'] is! String) return null;
+      return DateTime.tryParse(json['removed'] as String);
+    } on FormatException {
+      return null;
+    }
+  }
 
   /// The id an entry from [chatId] titled [title] gets on every device.
   ///
@@ -113,10 +153,12 @@ abstract final class TodoStore {
   /// was written. Safe to call any number of times, and called before every
   /// sync round, so a device never shares its list in the old shape.
   ///
+  /// Also forgets removal markers older than [removedKept].
+  ///
   /// An entry whose row already exists — synced in from another device that
   /// had the same entry — keeps that row. Two entries on this device with the
   /// same chat and title become one, the open one first, else the newest.
-  static bool migrate(SettingsStore settings) {
+  static bool migrate(SettingsStore settings, {DateTime? now}) {
     var changed = false;
     final legacy = settings.getJson(legacyItems);
     if (legacy != null) {
@@ -136,7 +178,20 @@ abstract final class TodoStore {
       settings.remove(legacyItems);
       changed = true;
     }
+    changed = _forgetOldRemovals(settings, now: now) || changed;
     return _migrateExcluded(settings) || changed;
+  }
+
+  /// Drops the removal markers older than [removedKept].
+  static bool _forgetOldRemovals(SettingsStore settings, {DateTime? now}) {
+    final cutoff = (now ?? DateTime.now()).subtract(removedKept);
+    final old = [
+      for (final MapEntry(:key, :value) in settings.all().entries)
+        if (key.startsWith(itemPrefix))
+          if (removedAt(value) case final at? when at.isBefore(cutoff)) key,
+    ];
+    old.forEach(settings.remove);
+    return old.isNotEmpty;
   }
 
   static bool _migrateExcluded(SettingsStore settings) {

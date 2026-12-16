@@ -154,6 +154,9 @@ class TodoList extends Notifier<List<TodoItem>> {
   }
 
   /// Writes [changed] and removes [removed], then publishes the list.
+  ///
+  /// A removed entry the assistant wrote leaves a marker behind (see
+  /// [TodoStore.markRemoved]), so the assistant does not write it back.
   void _write({
     Iterable<TodoItem> changed = const [],
     Iterable<String> removed = const [],
@@ -162,7 +165,10 @@ class TodoList extends Notifier<List<TodoItem>> {
     for (final item in changed) {
       byId[item.id] = item;
     }
-    removed.forEach(byId.remove);
+    final fromAi = {
+      for (final id in removed)
+        if (byId.remove(id)?.fromAi ?? false) id,
+    };
     var stored = false;
     try {
       final settings = ref.read(storesProvider).settings;
@@ -170,7 +176,11 @@ class TodoList extends Notifier<List<TodoItem>> {
         TodoStore.put(settings, item);
       }
       for (final id in removed) {
-        TodoStore.remove(settings, id);
+        if (fromAi.contains(id)) {
+          TodoStore.markRemoved(settings, id);
+        } else {
+          TodoStore.remove(settings, id);
+        }
       }
       stored = true;
     } on Object {
@@ -251,9 +261,64 @@ class TodoList extends Notifier<List<TodoItem>> {
       if (!i.done && i.chatId == chatId) i,
   ];
 
+  /// How many of a chat's finished entries the model is shown.
+  static const int finishedShown = 10;
+
+  /// The entries from [chatId] already done, most recently finished first —
+  /// what the model is told not to add again.
+  List<TodoItem> finishedFor(String chatId) {
+    final done = [
+      for (final i in state)
+        if (i.done && i.chatId == chatId) i,
+    ];
+    DateTime at(TodoItem i) => i.doneAt ?? i.createdAt;
+    done.sort((a, b) => at(b).compareTo(at(a)));
+    return done.take(finishedShown).toList();
+  }
+
+  /// Whether the assistant has written the entry [id] before: on the list,
+  /// open or done, or removed from it a short while ago.
+  bool _knownId(String id) {
+    if (state.any((i) => i.id == id)) return true;
+    try {
+      return TodoStore.known(ref.read(storesProvider).settings, id);
+    } on Object {
+      return false;
+    }
+  }
+
   /// What the assistant proposed, applied.
+  ///
+  /// Only to the chat's own entries: an id that is no longer on the list, or
+  /// is from another chat, is skipped. An entry the assistant wrote once and
+  /// that was since ticked off or removed — by the user or by the assistant —
+  /// is never written back as new, whatever the model proposes.
   void applyChanges(Chat chat, TodoChanges changes) {
+    TodoItem? ownEntry(String id) =>
+        state.where((i) => i.id == id && i.chatId == chat.id).firstOrNull;
+
+    final removed = [
+      for (final id in changes.remove)
+        if (ownEntry(id) case final item?) item.id,
+    ];
+    if (removed.isNotEmpty) _write(removed: removed);
+
+    for (final MapEntry(key: id, value: change) in changes.edit.entries) {
+      final item = ownEntry(id);
+      if (item == null || item.done) continue;
+      final title = change.title?.replaceAll(RegExp(r'\s+'), ' ').trim();
+      _write(
+        changed: [
+          item.copyWith(
+            title: title == null || title.isEmpty ? null : title,
+            due: change.due,
+          ),
+        ],
+      );
+    }
+
     for (final id in changes.complete) {
+      if (ownEntry(id) == null) continue;
       setDone(id, done: true);
     }
     // A title that is open anywhere on the list — typed by hand, or from
@@ -263,6 +328,8 @@ class TodoList extends Notifier<List<TodoItem>> {
         if (!i.done) i.title.toLowerCase(),
     };
     for (final proposal in changes.add) {
+      final title = proposal.title.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (_knownId(TodoStore.stableId(chat.id, title))) continue;
       if (!open.add(proposal.title.toLowerCase())) continue;
       add(
         proposal.title,
@@ -339,6 +406,8 @@ final todoAgentProvider = Provider<TodoAgent?>((ref) {
     endpoint: () => ref.read(autoReplyEndpointProvider),
     openItemsFor: (chatId) =>
         ref.read(todoListProvider.notifier).openFor(chatId),
+    finishedItemsFor: (chatId) =>
+        ref.read(todoListProvider.notifier).finishedFor(chatId),
     apply: (chat, changes) =>
         ref.read(todoListProvider.notifier).applyChanges(chat, changes),
     memory: (chat, recent) => ref.read(aiMemoryForPromptProvider)(chat, recent),
