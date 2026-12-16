@@ -169,7 +169,7 @@ class ContactProfileScreen extends ConsumerWidget {
                   subtitle: Text(
                     labels.isEmpty
                         ? l10n.contactNoLabels
-                        : (labels.toList()..sort()).join(', '),
+                        : (labels.toList()..sort()).join(l10n.listSeparator),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => showLabelSheet(context, ref, {chat.id}),
@@ -359,9 +359,13 @@ class _ProfileHeader extends ConsumerWidget {
             child: Text(
               chat.isMerged
                   ? context.l10n.chatMergedNetworks(
-                      chat.networks.map((n) => n.label).join(', '),
+                      chat.networks
+                          .map((n) => n.label)
+                          .join(context.l10n.listSeparator),
                     )
-                  : chat.networks.map((n) => n.label).join(', '),
+                  : chat.networks
+                        .map((n) => n.label)
+                        .join(context.l10n.listSeparator),
               style: context.text.labelMedium?.copyWith(
                 color: chat.isMerged
                     ? context.palette.mergedAccent

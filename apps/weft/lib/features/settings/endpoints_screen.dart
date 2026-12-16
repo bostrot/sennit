@@ -504,7 +504,9 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     if (keyFailures.isNotEmpty) {
       showWeftMessage(
         context,
-        context.l10n.endpointsKeychainRefused(keyFailures.join(', ')),
+        context.l10n.endpointsKeychainRefused(
+          keyFailures.join(context.l10n.listSeparator),
+        ),
       );
     }
     Navigator.of(context).pop();

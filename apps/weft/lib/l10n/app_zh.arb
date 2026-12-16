@@ -1556,6 +1556,7 @@
   "callBlockedUnknownPeer": "Sennit 尚未获知此对话的 Matrix 地址。",
   "networkNamesTwo": "{first} 和 {second}",
   "networkNamesMany": "{rest} 和 {last}",
+  "listSeparator": "、",
   "settingsBackupTitle": "备份",
   "settingsBackupSubtitle": "将聊天记录导出为加密文件，或从文件恢复",
   "backupTitle": "备份与恢复",

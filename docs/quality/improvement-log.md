@@ -49,6 +49,8 @@ and what was noticed but not done.
 
 - 2026-12-15 · Accessibility · A chat's row in the inbox and the Mac sidebar tells a screen reader (and the mute glyph's tooltip) "Muted until 15:30" for a timed mute, instead of only "muted" · PR_LINK
 
+- 2026-12-16 · Localization · Lists of names inside a sentence (networks, typing names, poll voters, labels, block and backup messages) use the language's own separator: "、" in Chinese, "، " in Arabic · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -197,6 +199,13 @@ and what was noticed but not done.
   first `flutter test`, or every test fails to load with "'AppL10n' isn't
   a type".
 
+- 2026-12-16 · #257 merged with no review comments; nothing closed
+  unmerged, no open PRs; the one open issue (#255) is store work. When
+  sweeping for a pattern such as `join(', ')`, do not pipe the grep through
+  `head` while ARB hits share the output, and grep again for the argument on
+  its own line: the first sweep here missed half the call sites (chat bar,
+  poll voters, search, the block dialog's second checkbox) for both reasons.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -292,7 +301,11 @@ and what was noticed but not done.
   so the fix is either a locale-aware twin in the app using `NumberFormat`, or
   a `decimalSeparator` parameter. Used by the share sheet, the attachment
   sheet and message bubbles.
-- **Chinese lists of three networks use ", ".** `networkNames` in
+- ~~**Chinese lists of three networks use ", ".**~~ Done 2026-12-16
+  (`listSeparator`, used by every list joined inside a sentence; Arabic got
+  `، ` with it). Left out: the MCP key's scope names (identifiers) and SMS
+  group thread titles built from phone numbers in the data layer.
+  Was: `networkNames` in
   `l10n_labels.dart` joins all but the last with `', '`; Chinese wants `、`.
   A `networkNamesSeparator` key (", " in most files, "、" in zh) would fix it.
 - ~~**Tap an avatar to see it full size.**~~ Done 2026-11-25 for the

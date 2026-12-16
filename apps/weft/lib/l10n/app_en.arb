@@ -9342,11 +9342,11 @@
   },
   "networkNamesMany": "{rest} and {last}",
   "@networkNamesMany": {
-    "description": "Joins three or more messenger names: the first ones are already comma-separated, and the last is added with the language's own 'and'.",
+    "description": "Joins three or more messenger names: the first ones are already joined with listSeparator, and the last is added with the language's own 'and'.",
     "placeholders": {
       "rest": {
         "type": "String",
-        "description": "All but the last name, already joined with commas. Never translated.",
+        "description": "All but the last name, already joined with listSeparator. Never translated.",
         "example": "WhatsApp, Signal"
       },
       "last": {
@@ -9355,6 +9355,10 @@
         "example": "Telegram"
       }
     }
+  },
+  "listSeparator": ", ",
+  "@listSeparator": {
+    "description": "Goes between the items of a list inside a sentence: messenger names, labels, busy times. English, German, Spanish, French, Portuguese and Hindi use a comma and a space; Chinese uses the enumeration comma '、' with no space; Arabic uses the Arabic comma '، ' followed by a space. Keep only the punctuation and its spacing."
   },
   "settingsBackupTitle": "Backup",
   "@settingsBackupTitle": {

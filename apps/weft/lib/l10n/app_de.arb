@@ -1555,6 +1555,7 @@
   "callBlockedUnknownPeer": "Sennit kennt für diese Unterhaltung noch keine Matrix-Adresse.",
   "networkNamesTwo": "{first} und {second}",
   "networkNamesMany": "{rest} und {last}",
+  "listSeparator": ", ",
   "settingsBackupTitle": "Sicherung",
   "settingsBackupSubtitle": "Verlauf in eine verschlüsselte Datei exportieren oder wiederherstellen",
   "backupTitle": "Sichern & wiederherstellen",

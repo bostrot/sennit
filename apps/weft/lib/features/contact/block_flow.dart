@@ -81,7 +81,7 @@ Future<bool> confirmAndBlock(
 /// blocked them too, and whatever part of the request did not happen.
 String blockOutcomeMessage(AppL10n l10n, String name, BlockOutcome outcome) {
   String join(List<ChatNetwork> networks) =>
-      networks.map((n) => n.label).join(', ');
+      networks.map((n) => n.label).join(l10n.listSeparator);
   return [
     outcome.blockedOnNetwork.isEmpty
         ? l10n.blockDone(name)
@@ -166,7 +166,9 @@ class _BlockDialogState extends State<BlockDialog> {
           if (hidden.isNotEmpty) ...[
             const SizedBox(height: WeftSpace.md),
             Text(
-              l10n.blockDialogHiddenOnly(hidden.map((n) => n.label).join(', ')),
+              l10n.blockDialogHiddenOnly(
+                hidden.map((n) => n.label).join(l10n.listSeparator),
+              ),
               style: muted,
             ),
           ],
@@ -187,7 +189,7 @@ class _BlockDialogState extends State<BlockDialog> {
               value: _onNetwork,
               title: Text(
                 l10n.blockDialogOnNetwork(
-                  remote.map((n) => n.label).join(', '),
+                  remote.map((n) => n.label).join(l10n.listSeparator),
                 ),
               ),
               subtitle: Text(l10n.blockDialogOnNetworkSubtitle),

@@ -823,7 +823,7 @@ class _HiddenNetworksSection extends ConsumerWidget {
         hidden.isEmpty
             ? l10n.settingsHiddenNetworksNone
             : l10n.settingsHiddenNetworksSome(
-                hidden.map((n) => n.label).join(', '),
+                hidden.map((n) => n.label).join(l10n.listSeparator),
               ),
       ),
       children: [

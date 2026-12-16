@@ -143,6 +143,8 @@ there is nowhere for a Traditional character to be correct. Full-width
 punctuation (`，` `。` `：` `「」`), no spaces between Han characters, and a
 space between Han and Latin or digits (`通过 Sennit 发送`). The `zh-traditional`
 and `zh-plural` lint rules check the first and the last of those.
+Lists of names inside a sentence take the enumeration comma `、`
+(`listSeparator`), so three messengers read `WhatsApp、Signal 和 Telegram`.
 
 ### Hindi
 
@@ -154,7 +156,8 @@ full stop is `।`. Plurals have `one` (which covers 0 and 1) and `other`.
 
 Modern Standard Arabic, addressed to one person in the masculine singular the
 way WhatsApp's Arabic does. Use the Arabic comma `،` and question mark `؟`, and
-`«»` for quotations. Plurals use `=1`, `=2`, `few` (3–10) and `other`; a
+`«»` for quotations; `listSeparator`, which joins lists of names, is
+`، ` for the same reason. Plurals use `=1`, `=2`, `few` (3–10) and `other`; a
 count of 3–10 takes a plural noun and 11+ a singular one, which is why `few`
 matters. The layout is right-to-left: check a new screen in `ar` before
 merging.

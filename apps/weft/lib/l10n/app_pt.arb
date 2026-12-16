@@ -1556,6 +1556,7 @@
   "callBlockedUnknownPeer": "O Sennit ainda não conhece um endereço Matrix para esta conversa.",
   "networkNamesTwo": "{first} e {second}",
   "networkNamesMany": "{rest} e {last}",
+  "listSeparator": ", ",
   "settingsBackupTitle": "Cópia de segurança",
   "settingsBackupSubtitle": "Exporte o seu histórico para um ficheiro cifrado, ou restaure um",
   "backupTitle": "Cópia e restauro",

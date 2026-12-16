@@ -265,7 +265,8 @@ extension WeftCallLabels on AppL10n {
 
   /// "WhatsApp", "WhatsApp and Signal", "WhatsApp, Signal and Telegram".
   ///
-  /// The list separator is the language's own, which is why this is not a
+  /// The list separator (`listSeparator`: "、" in Chinese, "، " in Arabic)
+  /// and the "and" are the language's own, which is why this is not a
   /// `join(', ')` at the call site.
   String networkNames(List<ChatNetwork> networks) {
     final names = networks.map((n) => n.label).toList(growable: false);
@@ -274,7 +275,7 @@ extension WeftCallLabels on AppL10n {
       1 => names.single,
       2 => networkNamesTwo(names.first, names.last),
       _ => networkNamesMany(
-        names.sublist(0, names.length - 1).join(', '),
+        names.sublist(0, names.length - 1).join(listSeparator),
         names.last,
       ),
     };

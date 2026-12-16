@@ -1555,6 +1555,7 @@
   "callBlockedUnknownPeer": "لا يعرف Sennit عنوان Matrix لهذه المحادثة بعد.",
   "networkNamesTwo": "{first} و{second}",
   "networkNamesMany": "{rest} و{last}",
+  "listSeparator": "، ",
   "settingsBackupTitle": "النسخ الاحتياطي",
   "settingsBackupSubtitle": "صدّر سجلك إلى ملف مشفّر، أو استعد واحدًا",
   "backupTitle": "النسخ والاستعادة",

@@ -458,7 +458,7 @@ class _ChatResultTile extends ConsumerWidget {
       label: semanticsSentence([
         chat.title,
         chat.isGroup ? context.l10n.searchResultGroup : null,
-        chat.networks.map((n) => n.label).join(', '),
+        chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
       ]),
       child: ListTile(
         // Tall enough for the face. A desktop's list tiles are compact — 30

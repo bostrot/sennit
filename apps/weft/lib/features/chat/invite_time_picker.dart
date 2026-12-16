@@ -68,8 +68,8 @@ Future<DateTime?> pickInviteTime(
         ? l10n.chatInviteFreeAllDay
         : l10n.chatInviteBusyHeader(
             busy.length > _maxSpansShown
-                ? '${spans.join(', ')}, …'
-                : spans.join(', '),
+                ? '${spans.join(l10n.listSeparator)}${l10n.listSeparator}…'
+                : spans.join(l10n.listSeparator),
           );
   }
 

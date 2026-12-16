@@ -159,6 +159,24 @@ void main() {
       expect(find.text('No votes yet'), findsOneWidget);
     });
 
+    testWidgets('lists voters with the language\'s own separator', (
+      tester,
+    ) async {
+      for (final (locale, viewVotes, expected) in const [
+        (Locale('zh'), '查看投票', 'Ann、Bob'),
+        (Locale('ar'), 'عرض الأصوات', 'Ann، Bob'),
+      ]) {
+        await pump(tester, PollCard(poll: poll(), own: false), locale: locale);
+        await tester.tap(find.text(viewVotes));
+        await tester.pumpAndSettle();
+
+        expect(find.text(expected), findsOneWidget, reason: '$locale');
+        expect(find.text('Ann, Bob'), findsNothing, reason: '$locale');
+        Navigator.of(tester.element(find.text(expected))).pop();
+        await tester.pumpAndSettle();
+      }
+    });
+
     testWidgets('right to left in Arabic, bars growing from the right', (
       tester,
     ) async {

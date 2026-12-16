@@ -314,7 +314,7 @@ Future<void> showPollVotesSheet(BuildContext context, PollData poll) {
                 Text(
                   (poll.voters[option.id] ?? const []).isEmpty
                       ? l10n.chatPollNoVotes
-                      : poll.voters[option.id]!.join(', '),
+                      : poll.voters[option.id]!.join(l10n.listSeparator),
                   style: context.text.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

@@ -453,7 +453,7 @@ String _proposalLabel(AppL10n l10n, MergeCandidate candidate) =>
       l10n.mergeSuggestionConfidence((candidate.score * 100).round()),
       if (candidate.signals.isNotEmpty)
         l10n.mergeSuggestionBecause(
-          candidate.signals.map(l10n.mergeSignal).join(', '),
+          candidate.signals.map(l10n.mergeSignal).join(l10n.listSeparator),
         ),
     ]);
 

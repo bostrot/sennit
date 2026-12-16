@@ -5598,7 +5598,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                         Text(
                           chat.isGroup
                               ? context.l10n.chatTypingNames(
-                                  typing.join(', '),
+                                  typing.join(context.l10n.listSeparator),
                                   typing.length,
                                 )
                               : context.l10n.chatTypingShort,
@@ -5614,7 +5614,9 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                           _withOnline(
                             context,
                             context.l10n.chatMergedNetworks(
-                              chat.networks.map((n) => n.label).join(', '),
+                              chat.networks
+                                  .map((n) => n.label)
+                                  .join(context.l10n.listSeparator),
                             ),
                             online: online,
                           ),
@@ -5842,12 +5844,15 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     final subtitle = switch ((typing.isNotEmpty, chat.isMerged)) {
       (true, _) =>
         chat.isGroup
-            ? context.l10n.chatTypingNames(typing.join(', '), typing.length)
+            ? context.l10n.chatTypingNames(
+                typing.join(context.l10n.listSeparator),
+                typing.length,
+              )
             : context.l10n.chatTypingShort,
       (_, true) => _withOnline(
         context,
         context.l10n.chatMergedNetworks(
-          chat.networks.map((n) => n.label).join(', '),
+          chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
         ),
         online: online,
       ),

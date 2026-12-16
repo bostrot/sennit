@@ -224,7 +224,7 @@ String? chatNetworkHint(AppL10n l10n, Chat chat) {
     1 => names.single,
     2 => l10n.networkNamesTwo(names.first, names.last),
     _ => l10n.networkNamesMany(
-      names.sublist(0, names.length - 1).join(', '),
+      names.sublist(0, names.length - 1).join(l10n.listSeparator),
       names.last,
     ),
   };

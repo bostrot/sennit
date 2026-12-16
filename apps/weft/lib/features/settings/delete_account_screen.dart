@@ -135,7 +135,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       builder: (context) => AlertDialog(
         title: Text(context.l10n.deleteAccountBridgesFailedTitle),
         content: Text(
-          context.l10n.deleteAccountBridgesFailedBody(networks.join(', ')),
+          context.l10n.deleteAccountBridgesFailedBody(
+            networks.join(context.l10n.listSeparator),
+          ),
         ),
         actions: [
           TextButton(

@@ -699,7 +699,11 @@ class _RestoreModeDialogState extends State<_RestoreModeDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (networks.isNotEmpty)
-              Text(l10n.backupRestoreManifestNetworks(networks.join(', '))),
+              Text(
+                l10n.backupRestoreManifestNetworks(
+                  networks.join(l10n.listSeparator),
+                ),
+              ),
             const SizedBox(height: WeftSpace.md),
             // One `RadioGroup` ancestor rather than a `groupValue` on each
             // tile: the per-tile form is deprecated, and the ancestor is what

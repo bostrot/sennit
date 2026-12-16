@@ -1555,6 +1555,7 @@
   "callBlockedUnknownPeer": "Sennit को इस बातचीत का Matrix पता अभी नहीं पता।",
   "networkNamesTwo": "{first} और {second}",
   "networkNamesMany": "{rest} और {last}",
+  "listSeparator": ", ",
   "settingsBackupTitle": "बैकअप",
   "settingsBackupSubtitle": "अपना इतिहास एन्क्रिप्टेड फ़ाइल में निकालें, या वापस लाएँ",
   "backupTitle": "बैकअप और रिस्टोर",
