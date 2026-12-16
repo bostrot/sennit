@@ -21,6 +21,7 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/billing_providers.dart'
     show kProOwnershipSetting, kSennitAiSubscriptionSetting;
 import '../../app/llm_settings.dart' show llmApiKeyOf;
+import '../../app/matrix_database_keys.dart';
 import '../../app/on_device_llm_providers.dart' show phoneLlm;
 import '../../app/l10n_labels.dart';
 import '../../app/labels.dart' show kChatLabelsKey, kLabelSchedulesKey;
@@ -381,7 +382,9 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     // still opening waits for it to close rather than opening beside it.
     _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
     final stores = await _openStores();
-    final session = WeftMatrixSession();
+    final session = WeftMatrixSession(
+      databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
+    );
     // A sync to post a notification is not the user opening Sennit.
     session.syncPresence = ownPresenceFor(
       share: stores.settings.getBool(
