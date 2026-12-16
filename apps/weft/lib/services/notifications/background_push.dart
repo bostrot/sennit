@@ -558,7 +558,7 @@ Future<NotificationAvatarLoader?> _avatarLoader(
       cacheDirectory: Directory(
         '${(await getApplicationCacheDirectory()).path}/notification-avatars',
       ),
-      headers: () => mediaAuthHeaders(session.client),
+      headers: (url) => mediaAuthHeadersFor(session.client, url),
     );
     return avatars.load;
   } on Object catch (error) {

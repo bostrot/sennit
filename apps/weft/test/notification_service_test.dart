@@ -2266,7 +2266,7 @@ void main() {
       Duration retryAfter = const Duration(minutes: 5),
     }) => MatrixNotificationAvatars(
       cacheDirectory: cache,
-      headers: () => headers,
+      headers: (_) => headers,
       retryAfter: retryAfter,
       client: MockClient((request) async {
         fetched.add(request.url);
@@ -2360,7 +2360,7 @@ void main() {
       final seen = <String?>[];
       final loader = MatrixNotificationAvatars(
         cacheDirectory: cache,
-        headers: () => {'Authorization': 'Bearer $token'},
+        headers: (_) => {'Authorization': 'Bearer $token'},
         client: MockClient((request) async {
           seen.add(request.headers['Authorization']);
           return http.Response.bytes([1], 200);
@@ -2370,6 +2370,31 @@ void main() {
       token = 'refreshed';
       await loader.load('https://example.org/thumb/b');
       expect(seen, ['Bearer old', 'Bearer refreshed']);
+    });
+
+    test('asks for the headers of the url it fetches', () async {
+      final asked = <Uri>[];
+      final seen = <String?>[];
+      final loader = MatrixNotificationAvatars(
+        cacheDirectory: cache,
+        headers: (url) {
+          asked.add(url);
+          return url.host == 'matrix.example.org'
+              ? {'Authorization': 'Bearer tok'}
+              : null;
+        },
+        client: MockClient((request) async {
+          seen.add(request.headers['Authorization']);
+          return http.Response.bytes([1], 200);
+        }),
+      );
+      await loader.load('https://matrix.example.org/thumb/a');
+      await loader.load('https://elsewhere.example.net/thumb/b');
+      expect(asked.map((u) => u.host), [
+        'matrix.example.org',
+        'elsewhere.example.net',
+      ]);
+      expect(seen, ['Bearer tok', null]);
     });
   });
 }
