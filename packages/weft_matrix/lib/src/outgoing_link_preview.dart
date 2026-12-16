@@ -172,9 +172,10 @@ Future<_EncryptedImage> _reuploadEncrypted(
     authenticatedMedia: await client.authenticatedMediaSupported(),
   );
   if (url == null) throw StateError('No download url for $mxc');
+  final uri = Uri.parse(url);
   final response = await client.httpClient.get(
-    Uri.parse(url),
-    headers: mediaAuthHeaders(client),
+    uri,
+    headers: mediaAuthHeadersFor(client, uri),
   );
   if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
     throw StateError('Preview image answered ${response.statusCode}');
