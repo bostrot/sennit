@@ -71,7 +71,7 @@ services:
     # below goes through to it.
 
   caddy:
-    image: caddy:2.11.9-alpine
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     logging: *logging
     depends_on:
@@ -95,7 +95,7 @@ services:
       start_period: 30s
 
   coturn:
-    image: coturn/coturn:4.19.2
+    image: coturn/coturn:4.19.2@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
     restart: unless-stopped
     logging: *logging
     ports:
@@ -140,7 +140,7 @@ services:
   # the endpoint the ntfy app hands it, and the homeserver pokes ntfy's Matrix
   # gateway. Not needed for the default push through Sennit's gateway.
   ntfy:
-    image: binwiederhier/ntfy:v2.38.3
+    image: binwiederhier/ntfy:v2.38.3@sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51
     profiles: [unifiedpush]
     restart: unless-stopped
     logging: *logging

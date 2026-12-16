@@ -12,6 +12,8 @@
 set -eu
 
 REPO="bostrot/sennit"
+# Apple team that signs the macOS releases.
+TEAM_ID="D4U2L824A5"
 VERSION="${VERSION:-}"
 
 say() { printf '%s\n' "$*"; }
@@ -40,13 +42,25 @@ else
 fi
 
 # Release assets are named <App>-<version>-<platform>.<ext>; matching on the
-# suffix keeps this working across renames of the app. The patterns start with
-# "-", so they go in through -e or grep reads them as options.
-url=$(curl -fsSL "$api" \
-  | grep -o '"browser_download_url": *"[^"]*"' \
-  | sed 's/.*"\(https[^"]*\)"/\1/' \
-  | grep -E -e "$pattern" | head -n 1) || true
-[ -n "$url" ] || die "no $os${arch:+ $arch} build in ${VERSION:-the latest} release of $REPO"
+# suffix keeps this working across renames of the app. Each asset's SHA-256 comes from the same API answer (GitHub computes it on upload); it is
+# the digest listed just before the asset's download URL.
+pick=$(curl -fsSL "$api" \
+  | grep -oE '"(digest|browser_download_url)": *"[^"]*"' \
+  | sed -E 's/^"([a-z_]+)": *"(.*)"$/\1 \2/' \
+  | PATTERN=$pattern awk '
+      $1 == "digest" { digest = $2; next }
+      $1 == "browser_download_url" {
+        if ($2 ~ /^https:\/\// && $2 ~ ENVIRON["PATTERN"]) { print digest, $2; exit }
+        digest = ""
+      }') || true
+want=${pick%% *}
+url=${pick#* }
+[ -n "$pick" ] && [ "$url" != "$pick" ] || die "no $os${arch:+ $arch} build in ${VERSION:-the latest} release of $REPO"
+case "$want" in
+  sha256:*) want=${want#sha256:} ;;
+  *) die "the release lists no SHA-256 for $(basename "$url"); not installing it" ;;
+esac
+printf '%s' "$want" | grep -Eq '^[0-9a-f]{64}$' || die "the release lists a malformed SHA-256 for $(basename "$url")"
 
 file=$(basename "$url")
 name=${file%%-*}
@@ -58,10 +72,25 @@ trap 'rm -rf "$tmp"' EXIT
 say "Downloading $file"
 curl -fL --progress-bar -o "$tmp/$file" "$url"
 
+if command -v sha256sum >/dev/null 2>&1; then
+  got=$(sha256sum "$tmp/$file" | cut -d' ' -f1)
+elif command -v shasum >/dev/null 2>&1; then
+  got=$(shasum -a 256 "$tmp/$file" | cut -d' ' -f1)
+else
+  die "sha256sum or shasum is required to check the download"
+fi
+[ "$got" = "$want" ] || die "$file does not match the release's SHA-256 ($got, expected $want); not installing it"
+
 if [ "$os" = macos ]; then
   ditto -x -k "$tmp/$file" "$tmp/x"
   app=$(find "$tmp/x" -maxdepth 1 -name '*.app' | head -n 1)
   [ -n "$app" ] || die "no .app inside $file"
+  # Release builds are signed with the project's Developer ID and notarized;
+  # anything else is not installed, and only then is the quarantine flag
+  # dropped below.
+  codesign --verify --deep --strict \
+    -R="anchor apple generic and certificate leaf[subject.OU] = \"$TEAM_ID\"" "$app" \
+    || die "$(basename "$app") is not signed by the Sennit developer ID; not installing it"
   dest="${PREFIX:-/Applications}"
   [ -w "$dest" ] || dest="$HOME/Applications"
   mkdir -p "$dest"

@@ -134,7 +134,8 @@ curl -fsSL https://raw.githubusercontent.com/bostrot/sennit/main/tooling/install
 ```
 
 Installs the app into `/Applications` (or `~/Applications` if that isn't
-writable). To do it by hand, download `*-macos.zip` from the release, unzip
+writable), after checking the download against the SHA-256 the release lists
+and the app's Developer ID signature. To do it by hand, download `*-macos.zip` from the release, unzip
 it and drag the app into Applications.
 
 </details>
@@ -149,7 +150,8 @@ irm https://raw.githubusercontent.com/bostrot/sennit/main/tooling/install/instal
 ```
 
 Installs for the current user into `%LOCALAPPDATA%\Programs` and adds a
-Start menu shortcut — no admin rights needed. To do it by hand, download
+Start menu shortcut — no admin rights needed. The download is checked against
+the SHA-256 the release lists first. To do it by hand, download
 `*-windows-x64.zip`, extract it anywhere and run `weft.exe`.
 
 </details>
@@ -174,7 +176,8 @@ curl -fsSL https://raw.githubusercontent.com/bostrot/sennit/main/tooling/install
 ```
 
 Installs into `~/.local/share`, links the binary into `~/.local/bin` and adds
-a desktop entry to your app launcher. To do it by hand, download
+a desktop entry to your app launcher, after checking the download against the
+SHA-256 the release lists. To do it by hand, download
 `*-linux-x64.tar.gz`, extract it and run `./weft`.
 
 </details>
