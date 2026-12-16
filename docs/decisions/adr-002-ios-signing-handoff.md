@@ -746,3 +746,16 @@ notification the extension delivers afterwards is not shown.
 
 The VoIP Services certificate and the `com.bostrot.weft.voip` pusher in the
 Phase 07 checklist are no longer needed.
+
+### Filtering granted (2026-12-16)
+
+Apple granted `com.apple.developer.usernotifications.filtering` for
+`com.bostrot.weft.NotificationService`. All three steps are done: *Notification
+(NSE) Filtering* is ticked on the App ID, the key is in
+`NotificationService.entitlements`, and the profiles were regenerated with
+`ios_signing.yml`, `action: profiles`, for the Distribution certificate in use.
+
+The app now creates its PushKit registry in
+`application(_:didFinishLaunchingWithOptions:)` as well, not only once the
+Flutter engine has attached the call channel: a launch for a handed-over call
+must be able to take the push before anything else has started.

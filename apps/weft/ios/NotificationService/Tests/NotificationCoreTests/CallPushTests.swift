@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 import XCTest
 
 @testable import NotificationCore
@@ -102,4 +103,65 @@ final class CallPushTests: XCTestCase {
     XCTAssertEqual(payload["video"] as? Bool, true)
     XCTAssertEqual(payload["room_id"] as? String, "!r:example.org")
   }
+
+  // MARK: - What is delivered
+
+  let presentation = PushPresentation(
+    threadId: "!r:example.org", title: "Anna", senderId: "@anna:example.org",
+    senderName: "Anna", body: "", isGroup: false)
+
+  func original() -> UNMutableNotificationContent {
+    let content = UNMutableNotificationContent()
+    content.title = "Sennit"
+    content.subtitle = "a room"
+    content.body = "New message"
+    content.userInfo = ["room_id": "!r:example.org", "event_id": "$e"]
+    return content
+  }
+
+  func call(video: Bool) -> CallPush {
+    from(event(invite(sdp: video ? videoSdp : audioSdp)))!
+  }
+
+  /// With the filtering entitlement an empty content is not shown, so a call
+  /// iOS took leaves nothing in Notification Centre beside the ring.
+  func testHandedOverCallDeliversNothingVisible() {
+    let delivered = call(video: false).delivery(
+      reported: true, presentation: presentation, callText: "Incoming call",
+      videoText: "Incoming video call", over: original())
+    XCTAssertEqual(delivered.title, "")
+    XCTAssertEqual(delivered.subtitle, "")
+    XCTAssertEqual(delivered.body, "")
+    XCTAssertNil(delivered.sound)
+    XCTAssertTrue(delivered.userInfo.isEmpty)
+  }
+
+  func testRefusedCallIsShownAsIncomingCallWithSound() {
+    let delivered = call(video: false).delivery(
+      reported: false, presentation: presentation, callText: "Incoming call",
+      videoText: "Incoming video call", over: original())
+    XCTAssertEqual(delivered.title, "Anna")
+    XCTAssertEqual(delivered.subtitle, "")
+    XCTAssertEqual(delivered.body, "Incoming call")
+    XCTAssertEqual(delivered.categoryIdentifier, "weft.call")
+    XCTAssertEqual(delivered.threadIdentifier, "!r:example.org")
+    XCTAssertNotNil(delivered.sound)
+    // The tap still opens the call's room.
+    XCTAssertEqual(delivered.userInfo["event_id"] as? String, "$e")
+  }
+
+  func testRefusedVideoCallSaysVideo() {
+    let delivered = call(video: true).delivery(
+      reported: false, presentation: presentation, callText: "Incoming call",
+      videoText: "Incoming video call", over: original())
+    XCTAssertEqual(delivered.body, "Incoming video call")
+  }
+
+  func testRefusedCallWithoutTheAppsWordsKeepsTheBody() {
+    let delivered = call(video: false).delivery(
+      reported: false, presentation: presentation, callText: nil, videoText: nil,
+      over: original())
+    XCTAssertEqual(delivered.body, "New message")
+  }
 }
+

@@ -81,13 +81,14 @@ final class WeftCallManager: NSObject {
   /// instead of ringing for [pushGraceSeconds].
   private var endedCallIds: [String] = []
 
-  /// Whether the answer button was pressed before Dart was listening.
+  /// What happened before Dart was listening, in order.
   ///
-  /// A cold launch from the CallKit UI is the case: the user taps answer, iOS
-  /// starts the app, and `CXAnswerCallAction` arrives long before the Flutter
-  /// engine has a handler on the channel. Held and replayed, the same way
-  /// `MainActivity` replays a cold-start share intent.
-  private var pendingAction: (method: String, arguments: [String: Any])?
+  /// A cold launch is the case: the extension hands over a call, iOS starts
+  /// the app, the VoIP push and then the user's answer arrive long before the
+  /// Flutter engine has a handler on the channel. Held and replayed, the same
+  /// way `MainActivity` replays a cold-start share intent — all of them, so
+  /// the answer does not push the call it answers out of the queue.
+  private var pendingActions: [(method: String, arguments: [String: Any])] = []
 
   @objc static let shared = WeftCallManager()
 
@@ -128,9 +129,12 @@ final class WeftCallManager: NSObject {
 
     // Replay whatever the user pressed before Dart existed. Dispatched rather
     // than sent inline so the handler above is fully installed first.
-    if let pending = pendingAction {
-      pendingAction = nil
-      DispatchQueue.main.async { channel.invokeMethod(pending.method, arguments: pending.arguments) }
+    let pending = pendingActions
+    pendingActions = []
+    if !pending.isEmpty {
+      DispatchQueue.main.async {
+        for action in pending { channel.invokeMethod(action.method, arguments: action.arguments) }
+      }
     }
 
     registerForVoipPushes()
@@ -150,7 +154,12 @@ final class WeftCallManager: NSObject {
   /// That hand-over needs the filtering entitlement on the extension; without
   /// it the extension shows "Incoming call" instead — see
   /// `docs/decisions/adr-002-ios-signing-handoff.md`.
-  private func registerForVoipPushes() {
+  ///
+  /// Called from `application(_:didFinishLaunchingWithOptions:)` as well as
+  /// when the channel attaches: a launch for a handed-over call may not start
+  /// the Flutter engine before PushKit wants the call reported, and a VoIP
+  /// push with no registry to take it gets the app terminated.
+  @objc func registerForVoipPushes() {
     guard voipRegistry == nil else { return }
     let registry = PKPushRegistry(queue: .main)
     registry.delegate = self
@@ -380,7 +389,7 @@ final class WeftCallManager: NSObject {
   /// Sends an action to Dart, holding it when there is nothing listening yet.
   private func send(_ method: String, _ arguments: [String: Any]) {
     guard let channel else {
-      pendingAction = (method, arguments)
+      pendingActions.append((method, arguments))
       return
     }
     channel.invokeMethod(method, arguments: arguments)

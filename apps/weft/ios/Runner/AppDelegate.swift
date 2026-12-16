@@ -23,6 +23,10 @@ import flutter_local_notifications
     // Crash and hang reports iOS collects for us, delivered about once a day
     // and kept on the device for "Send debug log". Nothing is sent.
     WeftDiagnostics.subscribe()
+    // Before the Flutter engine: a call the notification extension hands
+    // over wakes the app through PushKit, and the registry has to exist by
+    // the time that push is delivered.
+    WeftCallManager.shared.registerForVoipPushes()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

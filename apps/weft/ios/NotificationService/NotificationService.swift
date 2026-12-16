@@ -128,16 +128,9 @@ class NotificationService: UNNotificationServiceExtension {
         continuation.resume(returning: error == nil)
       }
     }
-    if reported { return UNNotificationContent() }
-
-    let content = original.mutableCopy() as? UNMutableNotificationContent ?? original
-    content.threadIdentifier = presentation.threadId
-    content.title = presentation.senderName
-    content.subtitle = ""
-    content.body = (call.video ? incomingVideoCallText : incomingCallText) ?? content.body
-    content.categoryIdentifier = "weft.call"
-    content.sound = .default
-    return content
+    return call.delivery(
+      reported: reported, presentation: presentation,
+      callText: incomingCallText, videoText: incomingVideoCallText, over: original)
   }
 
   /// The resolved notification on top of a copy of [original]: the plain title, subtitle

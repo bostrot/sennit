@@ -20,5 +20,12 @@
 	     group's, through INSendMessageIntent. -->
 	<key>com.apple.developer.usernotifications.communication</key>
 	<true/>
+	<!-- Notification filtering, granted by Apple on request: what lets the
+	     extension hand a call to the app with
+	     CXProvider.reportNewIncomingVoIPPushPayload, and deliver an empty
+	     notification that is not shown. See adr-002, "Calls from the
+	     notification service extension". -->
+	<key>com.apple.developer.usernotifications.filtering</key>
+	<true/>
 </dict>
 </plist>

@@ -26,8 +26,9 @@ the same message:
 
 4. A live `m.call.invite` for this account is not shown as a message: it is
    handed to the app with `CXProvider.reportNewIncomingVoIPPushPayload`
-   (`Core/CallPush.swift`), and CallKit rings. If iOS refuses — the filtering
-   entitlement is not granted yet — it is shown as "Incoming call" with sound.
+   (`Core/CallPush.swift`), and CallKit rings; the empty notification the
+   extension delivers after it is not shown. If iOS refuses, it is shown as
+   "Incoming call" with sound.
 
 Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
 a day, at most 200).
@@ -76,6 +77,7 @@ UserNotifications and Intents.
 ## Signing
 
 `NotificationService.entitlements`: the App Group, the shared keychain group and
-Communication Notifications. Calls need the filtering entitlement as well,
-which Apple grants on request. The portal side is in
+Communication Notifications, and notification filtering
+(`com.apple.developer.usernotifications.filtering`, granted by Apple on request)
+for calls. The portal side is in
 `docs/decisions/adr-002-ios-signing-handoff.md`, *Communication notifications*.

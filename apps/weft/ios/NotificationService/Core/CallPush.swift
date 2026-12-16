@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// An `m.call.invite` found behind a push, as CallKit needs it to ring.
 ///
@@ -93,5 +94,34 @@ struct CallPush: Equatable {
     case let double as Double: return Int(double)
     default: return nil
     }
+  }
+}
+
+extension CallPush {
+  /// What the extension delivers once it has tried to hand the call over.
+  ///
+  /// [reported]: iOS took it, and CallKit rings. Then an empty content, which
+  /// with `com.apple.developer.usernotifications.filtering` on the extension is
+  /// not shown at all — the ring is the notification. Otherwise "Incoming
+  /// call" (or [videoText]) under the caller's name, with sound, over a copy of
+  /// [original], so the phone still rings in some form and a tap opens the
+  /// call in the app. A missing text keeps [original]'s body.
+  func delivery(
+    reported: Bool,
+    presentation: PushPresentation,
+    callText: String?,
+    videoText: String?,
+    over original: UNNotificationContent
+  ) -> UNNotificationContent {
+    if reported { return UNNotificationContent() }
+    let content =
+      original.mutableCopy() as? UNMutableNotificationContent ?? UNMutableNotificationContent()
+    content.threadIdentifier = presentation.threadId
+    content.title = presentation.senderName
+    content.subtitle = ""
+    content.body = (video ? videoText : callText) ?? content.body
+    content.categoryIdentifier = "weft.call"
+    content.sound = .default
+    return content
   }
 }
