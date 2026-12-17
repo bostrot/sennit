@@ -20,8 +20,14 @@ import 'package:weft_design/weft_design.dart';
 class _MemoryPinStore implements AppLockPinStore {
   String? value;
 
+  /// Makes [read] throw, as a keychain that refuses does.
+  bool broken = false;
+
   @override
-  Future<String?> read() async => value;
+  Future<String?> read() async {
+    if (broken) throw StateError('keychain unavailable');
+    return value;
+  }
 
   @override
   Future<void> write(String? value) async => this.value = value;
@@ -103,8 +109,10 @@ void main() {
     late WeftStores stores;
     late _MemoryPinStore pins;
     late _FakeBiometrics biometrics;
+    late int resets;
 
     setUp(() async {
+      resets = 0;
       stores = WeftStores.inMemory();
       pins = _MemoryPinStore()..value = await _hasher.hash('2468');
       biometrics = _FakeBiometrics(answer: false);
@@ -117,6 +125,11 @@ void main() {
         appLockPinStoreProvider.overrideWithValue(pins),
         appLockPinHasherProvider.overrideWithValue(_hasher),
         appLockBiometricsProvider.overrideWithValue(biometrics),
+        appLockResetProvider.overrideWithValue(() async {
+          resets++;
+          stores.settings.setBool(AppLockSettings.enabled, value: false);
+          await pins.write(null);
+        }),
       ],
       child: MaterialApp(
         localizationsDelegates: weftLocalizationsDelegates,
@@ -153,6 +166,86 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(LockScreen), findsNothing);
       expect(find.text('inbox'), findsOneWidget);
+    });
+
+    testWidgets('stays locked when the PIN is missing', (tester) async {
+      pins.value = null;
+      stores.settings.setBool(AppLockSettings.enabled, value: true);
+      await tester.pumpWidget(app(const Text('inbox')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.appLockPinUnreadable), findsOneWidget);
+
+      for (final pin in ['1111', '2468']) {
+        await tester.enterText(find.byType(TextField), pin);
+        await tester.tap(find.text(en.appLockUnlock));
+        await tester.pumpAndSettle();
+        expect(find.byType(LockScreen), findsOneWidget);
+      }
+    });
+
+    testWidgets('stays locked when the PIN cannot be read', (tester) async {
+      pins.broken = true;
+      stores.settings.setBool(AppLockSettings.enabled, value: true);
+      await tester.pumpWidget(app(const Text('inbox')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.appLockPinUnreadable), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), '2468');
+      await tester.tap(find.text(en.appLockUnlock));
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsOneWidget);
+
+      // A keychain that answers again lets the right PIN through.
+      pins.broken = false;
+      await tester.enterText(find.byType(TextField), '2468');
+      await tester.tap(find.text(en.appLockUnlock));
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsNothing);
+    });
+
+    testWidgets('a missing PIN still opens with biometrics', (tester) async {
+      pins.value = null;
+      biometrics.answer = true;
+      stores.settings
+        ..setBool(AppLockSettings.enabled, value: true)
+        ..setBool(AppLockSettings.biometrics, value: true);
+      await tester.pumpWidget(app(const Text('inbox')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LockScreen), findsNothing);
+    });
+
+    testWidgets('a missing PIN offers a reset, only after confirming', (
+      tester,
+    ) async {
+      pins.value = null;
+      stores.settings.setBool(AppLockSettings.enabled, value: true);
+      await tester.pumpWidget(app(const Text('inbox')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(en.appLockReset));
+      await tester.pumpAndSettle();
+      expect(find.text(en.appLockResetTitle), findsOneWidget);
+      await tester.tap(find.text(en.commonCancel));
+      await tester.pumpAndSettle();
+      expect(resets, 0);
+      expect(find.byType(LockScreen), findsOneWidget);
+
+      await tester.tap(find.text(en.appLockReset));
+      await tester.pumpAndSettle();
+      expect(resets, 0);
+      await tester.ensureVisible(find.text(en.appLockReset));
+      await tester.tap(find.text(en.appLockReset));
+      await tester.pumpAndSettle();
+      expect(resets, 1);
+      expect(find.byType(LockScreen), findsNothing);
+    });
+
+    testWidgets('a PIN that can be read offers no reset', (tester) async {
+      stores.settings.setBool(AppLockSettings.enabled, value: true);
+      await tester.pumpWidget(app(const Text('inbox')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.appLockReset), findsNothing);
+      expect(find.text(en.appLockPinUnreadable), findsNothing);
     });
 
     testWidgets('makes you wait after five wrong PINs', (tester) async {

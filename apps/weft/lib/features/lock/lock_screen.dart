@@ -193,6 +193,15 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   String? _error;
   bool _checking = false;
   bool _biometrics = false;
+
+  /// The stored PIN is missing or the keychain refused it. The lock stays
+  /// shut either way; this only decides whether the reset is offered.
+  bool _pinUnreadable = false;
+
+  /// The reset was asked for and waits for its confirmation. Asked here
+  /// rather than in a dialog: the lock sits above the navigator.
+  bool _confirmingReset = false;
+  bool _resetting = false;
   int _wrong = 0;
   DateTime? _waitUntil;
   Timer? _waitTimer;
@@ -201,6 +210,21 @@ class _LockScreenState extends ConsumerState<LockScreen> {
   void initState() {
     super.initState();
     unawaited(_offerBiometrics());
+    unawaited(_readPin());
+  }
+
+  /// The stored PIN hash, or null when there is none or it cannot be read.
+  Future<String?> _readPin() async {
+    String? stored;
+    try {
+      stored = await ref.read(appLockPinStoreProvider).read();
+    } on Object {
+      stored = null;
+    }
+    if (mounted && _pinUnreadable != (stored == null)) {
+      setState(() => _pinUnreadable = stored == null);
+    }
+    return stored;
   }
 
   @override
@@ -245,9 +269,11 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     final pin = _pin.text;
     if (_checking || _waiting || pin.isEmpty) return;
     setState(() => _checking = true);
-    final stored = await ref.read(appLockPinStoreProvider).read();
+    final stored = await _readPin();
+    // No PIN to compare against opens nothing: the keychain entry is the part
+    // of the lock someone else could remove.
     final ok =
-        stored == null ||
+        stored != null &&
         await ref.read(appLockPinHasherProvider).verify(pin, stored);
     if (!mounted) return;
     if (ok) {
@@ -273,6 +299,18 @@ class _LockScreenState extends ConsumerState<LockScreen> {
       }
     });
     _focus.requestFocus();
+  }
+
+  Future<void> _reset() async {
+    setState(() => _resetting = true);
+    try {
+      await ref.read(appLockResetProvider)();
+    } finally {
+      if (mounted) setState(() => _resetting = false);
+    }
+    // Nothing is left to guard; the gate has nothing to hide.
+    ref.read(appLockSessionProvider.notifier).unlock();
+    ref.read(settingsRevisionProvider.notifier).bump();
   }
 
   @override
@@ -328,6 +366,64 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                       onPressed: _useBiometrics,
                       icon: const Icon(Icons.fingerprint_rounded),
                       label: Text(l10n.appLockUseBiometrics),
+                    ),
+                  ],
+                  if (_pinUnreadable && !_confirmingReset) ...[
+                    const SizedBox(height: WeftSpace.lg),
+                    Text(
+                      l10n.appLockPinUnreadable,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: WeftSpace.sm),
+                    TextButton(
+                      onPressed: () => setState(() => _confirmingReset = true),
+                      style: TextButton.styleFrom(
+                        foregroundColor: context.colors.error,
+                      ),
+                      child: Text(l10n.appLockReset),
+                    ),
+                  ],
+                  if (_pinUnreadable && _confirmingReset) ...[
+                    const SizedBox(height: WeftSpace.lg),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        l10n.appLockResetTitle,
+                        style: context.text.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    const SizedBox(height: WeftSpace.sm),
+                    Text(
+                      l10n.appLockResetBody,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: WeftSpace.sm),
+                    OverflowBar(
+                      alignment: MainAxisAlignment.center,
+                      spacing: WeftSpace.sm,
+                      children: [
+                        TextButton(
+                          onPressed: _resetting
+                              ? null
+                              : () => setState(() => _confirmingReset = false),
+                          child: Text(l10n.commonCancel),
+                        ),
+                        FilledButton(
+                          onPressed: _resetting ? null : _reset,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: context.colors.error,
+                            foregroundColor: context.colors.onError,
+                          ),
+                          child: Text(l10n.appLockReset),
+                        ),
+                      ],
                     ),
                   ],
                 ],

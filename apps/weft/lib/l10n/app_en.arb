@@ -12927,6 +12927,24 @@
   "@appLockBiometricReason": {
     "description": "Reason shown in the system's fingerprint / Face ID / Windows Hello prompt. Short imperative."
   },
+  "appLockPinUnreadable": "Your PIN can’t be read on this device. Reset Sennit to sign in again.",
+  "@appLockPinUnreadable": {
+    "description": "On the lock screen, below the PIN field, when the stored PIN is missing or cannot be read. The lock stays shut; the reset button below it is the way out."
+  },
+  "appLockReset": "Reset Sennit",
+  "@appLockReset": {
+    "description": "Button on the lock screen and in its confirmation dialog: signs out and deletes this device's local data. Keep short.",
+    "maxLength": 32
+  },
+  "appLockResetTitle": "Reset Sennit on this device?",
+  "@appLockResetTitle": {
+    "description": "Title of the dialog confirming the reset from the lock screen.",
+    "maxLength": 60
+  },
+  "appLockResetBody": "This signs you out and removes your chats, keys and settings from this device. Your messages stay on the server; encrypted ones need your recovery key.",
+  "@appLockResetBody": {
+    "description": "Body of the dialog confirming the reset from the lock screen. Says what is lost on this device and what stays on the server."
+  },
   "settingsUsageStatsTitle": "Share anonymous usage statistics",
   "@settingsUsageStatsTitle": {
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
