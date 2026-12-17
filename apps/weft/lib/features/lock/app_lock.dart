@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../services/account/account_deletion.dart';
 
 /// The app lock's settings, all of this device's alone.
 ///
@@ -123,6 +125,27 @@ class AppLockPinHasher {
     return key.extractBytes();
   }
 }
+
+/// The way out when the PIN cannot be read: this device signed out and
+/// emptied, the lock with it.
+///
+/// A lock whose PIN is gone must not open — the keychain entry is the one
+/// part of the lock someone else could remove — and must not trap its owner
+/// either. So it offers what clearing the app's data in the system settings
+/// would do anyway, and asks the server to end the session first, so the
+/// sign-in held on this device stops working as well.
+final appLockResetProvider = Provider<Future<void> Function()>(
+  (ref) => () async {
+    try {
+      await ref.read(matrixSessionProvider).logout();
+    } on Object {
+      // Offline, or a token the server no longer knows. The local clear-out
+      // below still happens; the device stays in the account's device list
+      // until it is removed from another one.
+    }
+    await wipeLocalData(ref);
+  },
+);
 
 final appLockPinHasherProvider = Provider<AppLockPinHasher>(
   (ref) => const AppLockPinHasher(),
