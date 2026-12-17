@@ -174,15 +174,31 @@ class SecretStore {
   /// All but [matrixDatabaseKey]: the database it opens stays open, emptied,
   /// and a sign-in after this writes into it. Its key gone, the next start
   /// could not read that sign-in back and would sign the user out again.
+  ///
+  /// One entry at a time rather than wiping the store and writing the key
+  /// back: the push handler may open the database in between, and a key
+  /// missing even for that moment makes it start a new, empty database.
   Future<void> deleteAll() async {
-    String? databaseKey;
+    Iterable<String> keys;
     try {
-      databaseKey = await readMatrixDatabaseKey();
+      keys = (await _storage.readAll()).keys;
     } on Object {
-      databaseKey = null;
+      // The store does not read back (damaged entries): wipe it as a whole
+      // and keep the database key as well as that allows.
+      String? databaseKey;
+      try {
+        databaseKey = await readMatrixDatabaseKey();
+      } on Object {
+        databaseKey = null;
+      }
+      await _storage.deleteAll();
+      if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
+      return;
     }
-    await _storage.deleteAll();
-    if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
+    for (final key in keys) {
+      if (key == matrixDatabaseKey) continue;
+      await _storage.delete(key: key);
+    }
   }
 }
 
