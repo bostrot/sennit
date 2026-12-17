@@ -51,7 +51,7 @@ and what was noticed but not done.
 
 - 2026-12-16 · Localization · Lists of names inside a sentence (networks, typing names, poll voters, labels, block and backup messages) use the language's own separator: "、" in Chinese, "، " in Arabic · https://github.com/bostrot/sennit/pull/267
 
-- 2026-12-17 · User experience · A voice note that can't be transcribed because no voice model or endpoint is set up says "Transcription not set up" with a Set up button (local models, or Pro where locked) instead of "Couldn't transcribe · Retry"; the line wraps instead of overflowing at large text · PR_LINK
+- 2026-12-17 · User experience · A voice note that can't be transcribed because no voice model or endpoint is set up says "Transcription not set up" with a Set up button (local models, or Pro where locked) instead of "Couldn't transcribe · Retry"; the line wraps instead of overflowing at large text · https://github.com/bostrot/sennit/pull/279
 
 ## Lessons from reviews
 
