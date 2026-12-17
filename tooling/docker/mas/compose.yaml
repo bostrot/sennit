@@ -22,7 +22,11 @@ services:
       retries: 30
 
   mas:
-    image: ghcr.io/element-hq/matrix-authentication-service:latest
+    # Pinned: 1.31.1 adds CSRF protection to the GraphQL API
+    # (GHSA-fvp4-5fmc-7qx7), which refuses the plain JSON request
+    # oauth_mas_test.dart makes to allow the cross-signing reset. Unpin once
+    # the test sends what the account page now sends.
+    image: ghcr.io/element-hq/matrix-authentication-service:1.31.0@sha256:6010a05083a0a05458acbd534a55d040e73a3ea181a2c2f0b1c1abc7a2c37469
     command: ["server", "--config", "/data/config.yaml"]
     volumes:
       - ./data/mas:/data:ro

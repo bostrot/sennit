@@ -423,6 +423,7 @@
   "uploadSending": "Envoi…",
   "uploadCancelled": "Annulé",
   "uploadFailed": "Échec de l’envoi",
+  "uploadFailedSignedOut": "Déconnecté. Reconnectez-vous pour envoyer",
   "uploadPercent": "{percent} %",
   "attachmentPreviewSendCount": "{count, plural, =1{Envoyer 1 fichier} other{Envoyer {count} fichiers}}",
   "attachmentPreviewSizeTo": "{size} vers {chat}",

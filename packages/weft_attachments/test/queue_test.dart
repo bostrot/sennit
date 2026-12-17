@@ -545,6 +545,152 @@ void main() {
     });
   });
 
+  group('a task got ready inside its loader', () {
+    test(
+      'is shown at once and goes with the plan the loader gave it',
+      () async {
+        final transport = FakeTransport();
+        final queue = UploadQueue(transport: transport);
+        addTearDown(queue.dispose);
+        final ready = Completer<void>();
+        final scaled = planFor(filename: 'photo.jpg', sizeBytes: 900);
+
+        final task = queue.enqueue(
+          planFor(filename: 'photo.png'),
+          roomId: '!room:example.org',
+          id: 'task-1',
+          loadPayload: () async {
+            await ready.future;
+            queue.replacePlan('task-1', scaled);
+            return const UploadPayload(bytes: [1, 2, 3]);
+          },
+        );
+        await pump();
+
+        // On screen while it is still being got ready, as the file picked.
+        expect(queue.task(task.id)!.state, UploadState.hashing);
+        expect(queue.task(task.id)!.plan.filename, 'photo.png');
+        expect(transport.calls, isEmpty);
+
+        ready.complete();
+        await pump();
+        expect(queue.task(task.id)!.plan, same(scaled));
+        expect(transport.last.mimeType, scaled.mimeType);
+        transport.last.succeed();
+        await pump();
+        expect(queue.task(task.id)!.state, UploadState.sent);
+        expect(queue.task(task.id)!.plan, same(scaled));
+      },
+    );
+
+    test('a finished task keeps its plan', () async {
+      final queue = UploadQueue(transport: FakeTransport(autoComplete: true));
+      addTearDown(queue.dispose);
+      final plan = planFor();
+      final task = queue.enqueue(
+        plan,
+        roomId: '!room:example.org',
+        loadPayload: payload(),
+      );
+      await pump();
+
+      expect(queue.replacePlan(task.id, planFor(filename: 'x.png')), isFalse);
+      expect(queue.task(task.id)!.plan, same(plan));
+    });
+
+    test('a file that cannot go fails for good with its reason', () async {
+      final transport = FakeTransport();
+      final queue = UploadQueue(transport: transport, delay: (_) async {});
+      addTearDown(queue.dispose);
+      const rejection = UploadRejection(
+        reason: UploadRejectionReason.tooLarge,
+        message: 'Too large',
+        sizeBytes: 2000,
+        limitBytes: 1000,
+      );
+
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: () async => throw const UploadRejectedException(rejection),
+      );
+      await pump();
+
+      final failed = queue.task(task.id)!;
+      expect(failed.state, UploadState.failed);
+      expect(failed.rejection, same(rejection));
+      expect(failed.attempts, 1, reason: 'not retried by itself');
+      expect(transport.calls, isEmpty);
+    });
+  });
+
+  group('a task whose message could not be sent', () {
+    test('reads as failed, and as sent again for another go', () async {
+      final queue = UploadQueue(transport: FakeTransport(autoComplete: true));
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: payload(file: key),
+      );
+      await pump();
+      final sent = queue.task(task.id)!;
+      expect(sent.state, UploadState.sent);
+
+      expect(queue.markFailed(task.id), isTrue);
+      final failed = queue.task(task.id)!;
+      expect(failed.state, UploadState.failed);
+      expect(failed.canRetry, isTrue);
+      expect(failed.uri, sent.uri, reason: 'the bytes stay on the server');
+
+      expect(queue.markSent(task.id), isTrue);
+      final again = queue.task(task.id)!;
+      expect(again.state, UploadState.sent);
+      expect(again.uri, sent.uri);
+      expect(again.file, key);
+      expect(again.failure, isNull);
+    });
+
+    test('only an uploaded task can be marked so', () async {
+      final queue = UploadQueue(transport: FakeTransport());
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: payload(),
+      );
+      await pump();
+
+      expect(queue.markFailed(task.id), isFalse);
+      expect(queue.markSent(task.id), isFalse);
+      expect(queue.markFailed('nope'), isFalse);
+    });
+  });
+
+  group('a failure the server answered', () {
+    test('keeps its status code for the app to word', () async {
+      final transport = FakeTransport();
+      final queue = UploadQueue(transport: transport, maxAttempts: 1);
+      addTearDown(queue.dispose);
+      final task = queue.enqueue(
+        planFor(),
+        roomId: '!room:example.org',
+        loadPayload: payload(),
+      );
+      await pump();
+      transport.last.throwRaw(
+        const AttachmentTransportException(
+          'Your session has expired.',
+          statusCode: 401,
+          retryable: false,
+        ),
+      );
+      await pump();
+
+      expect(queue.task(task.id)!.failureStatusCode, 401);
+    });
+  });
+
   group('a failed task', () {
     test('stays in the queue with its plan intact', () async {
       final transport = FakeTransport();

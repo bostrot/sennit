@@ -80,6 +80,20 @@ class AttachmentTransportException implements Exception {
 /// the whole reason the queue's retry and cancellation rules can be tested in
 /// milliseconds against a fake. The real implementation lands in Phase 02 and
 /// wraps the Matrix SDK's upload.
+/// Thrown by an [UploadPayloadLoader] that found, once the file was ready, a
+/// reason it cannot go at all — a photo still too large after scaling down.
+///
+/// The task fails for good with [rejection] on it, so the app can word the
+/// reason in the user's language instead of showing a transport sentence.
+class UploadRejectedException implements Exception {
+  const UploadRejectedException(this.rejection);
+
+  final UploadRejection rejection;
+
+  @override
+  String toString() => 'UploadRejectedException(${rejection.reason.name})';
+}
+
 abstract class AttachmentTransport {
   /// Stable identifier, recorded with each upload.
   String get id;
@@ -201,6 +215,8 @@ class UploadTask {
     this.failure,
     this.uri,
     this.file,
+    this.failureStatusCode,
+    this.rejection,
   });
 
   /// Unique within one queue, and the handle [UploadQueue.cancel],
@@ -236,6 +252,13 @@ class UploadTask {
   /// produced. Feeds `UploadPlan.toEventContent(uri: ..., file: ...)`.
   final EncryptedFileInfo? file;
 
+  /// The HTTP status the server failed this upload with, when it answered:
+  /// lets the app say "sign in again" rather than a generic failure.
+  final int? failureStatusCode;
+
+  /// Why the file cannot be sent at all, when that is why it failed.
+  final UploadRejection? rejection;
+
   /// Whether nothing further will happen without a new instruction.
   bool get isTerminal => state.isTerminal;
 
@@ -249,23 +272,28 @@ class UploadTask {
   /// alone", as everywhere else in the workspace. Requeueing builds a fresh
   /// task instead, which is also the honest description of what it is.
   UploadTask copyWith({
+    UploadPlan? plan,
     UploadState? state,
     double? progress,
     int? attempts,
     String? failure,
     String? uri,
     EncryptedFileInfo? file,
+    int? failureStatusCode,
+    UploadRejection? rejection,
   }) {
     return UploadTask(
       id: id,
       roomId: roomId,
-      plan: plan,
+      plan: plan ?? this.plan,
       state: state ?? this.state,
       progress: progress ?? this.progress,
       attempts: attempts ?? this.attempts,
       failure: failure ?? this.failure,
       uri: uri ?? this.uri,
       file: file ?? this.file,
+      failureStatusCode: failureStatusCode ?? this.failureStatusCode,
+      rejection: rejection ?? this.rejection,
     );
   }
 
@@ -277,6 +305,7 @@ class UploadTask {
       other is UploadTask &&
       other.id == id &&
       other.roomId == roomId &&
+      identical(other.plan, plan) &&
       other.state == state &&
       other.progress == progress &&
       other.attempts == attempts &&
@@ -285,7 +314,7 @@ class UploadTask {
 
   @override
   int get hashCode =>
-      Object.hash(id, roomId, state, progress, attempts, failure, uri);
+      Object.hash(id, roomId, plan, state, progress, attempts, failure, uri);
 
   @override
   String toString() =>
@@ -407,6 +436,62 @@ class UploadQueue {
     _emit();
     _pump();
     return task;
+  }
+
+  /// Swaps the plan of a task that is not finished for [plan]: the same file
+  /// as it will actually go — scaled down, measured, the server's limit known.
+  ///
+  /// What lets a task be on screen the moment the user sends, while the file
+  /// is still being got ready inside its payload loader. Returns false when
+  /// there is no such task or it has already finished.
+  bool replacePlan(String taskId, UploadPlan plan) {
+    final index = _indexOf(taskId);
+    if (index < 0 || _tasks[index].isTerminal) return false;
+    _tasks[index] = _tasks[index].copyWith(plan: plan);
+    _emit();
+    return true;
+  }
+
+  /// Marks an uploaded task failed because what was to follow it — the
+  /// message event carrying its URI — could not be sent.
+  ///
+  /// The URI and key material stay, so the caller can send the event again
+  /// after [markSent] without uploading the bytes a second time. Returns false
+  /// unless the task's bytes are up.
+  bool markFailed(String taskId, {String? failure}) {
+    final index = _indexOf(taskId);
+    if (index < 0) return false;
+    final current = _tasks[index];
+    if (current.state != UploadState.sent || current.uri == null) return false;
+    _tasks[index] = current.copyWith(
+      state: UploadState.failed,
+      failure: failure,
+    );
+    _emit();
+    return true;
+  }
+
+  /// Undoes [markFailed] for another go at the event: the task reads as sent,
+  /// and uploaded, again. Returns false unless it was marked so.
+  bool markSent(String taskId) {
+    final index = _indexOf(taskId);
+    if (index < 0) return false;
+    final current = _tasks[index];
+    if (current.state != UploadState.failed || current.uri == null) {
+      return false;
+    }
+    _tasks[index] = UploadTask(
+      id: current.id,
+      roomId: current.roomId,
+      plan: current.plan,
+      state: UploadState.sent,
+      progress: 1,
+      attempts: current.attempts,
+      uri: current.uri,
+      file: current.file,
+    );
+    _emit();
+    return true;
   }
 
   /// Stops [taskId], whether it is waiting, hashing, uploading or backing off.
@@ -541,9 +626,11 @@ class UploadQueue {
           (t) => t.copyWith(state: UploadState.uploading, file: payload.file),
         );
 
+        // Read after the loader, which may have replaced the plan.
+        final plan = task(taskId)?.plan ?? current.plan;
         final uri = await _transport.upload(
           payload.bytes,
-          mimeType: current.plan.mimeType,
+          mimeType: plan.mimeType,
           uploadId: taskId,
           onProgress: (sent, total) => _reportProgress(taskId, sent, total),
         );
@@ -561,6 +648,18 @@ class UploadQueue {
       } on Object catch (error) {
         if (_isCancelled(taskId)) return;
 
+        if (error is UploadRejectedException) {
+          _update(
+            taskId,
+            (t) => t.copyWith(
+              state: UploadState.failed,
+              failure: error.rejection.message,
+              rejection: error.rejection,
+            ),
+          );
+          return;
+        }
+
         final retryable = error is AttachmentTransportException
             ? error.retryable
             // Anything else came from the payload loader, or from a transport
@@ -574,7 +673,13 @@ class UploadQueue {
         if (!retryable || attempt >= maxAttempts) {
           _update(
             taskId,
-            (t) => t.copyWith(state: UploadState.failed, failure: message),
+            (t) => t.copyWith(
+              state: UploadState.failed,
+              failure: message,
+              failureStatusCode: error is AttachmentTransportException
+                  ? error.statusCode
+                  : null,
+            ),
           );
           return;
         }

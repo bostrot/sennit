@@ -424,6 +424,7 @@
   "uploadSending": "Enviando…",
   "uploadCancelled": "Cancelado",
   "uploadFailed": "Falha no envio",
+  "uploadFailedSignedOut": "Sessão encerrada. Entre de novo para enviar",
   "uploadPercent": "{percent}%",
   "attachmentPreviewSendCount": "{count, plural, =1{Enviar 1 arquivo} other{Enviar {count} arquivos}}",
   "attachmentPreviewSizeTo": "{size} para {chat}",

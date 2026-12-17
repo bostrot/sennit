@@ -1982,7 +1982,20 @@ class UploadProgressBubble extends StatelessWidget {
             ),
           ),
         ),
-        if (task.canRetry)
+        // The caption goes with the picture, so it is on screen with it from
+        // the moment the user sends, not only once the upload is done.
+        if (plan.caption case final caption?)
+          Padding(
+            padding: const EdgeInsets.only(top: WeftSpace.sm),
+            child: Text(
+              caption,
+              key: const ValueKey('upload-caption'),
+              style: context.text.bodyMedium?.copyWith(color: onBubble),
+            ),
+          ),
+        // Not for a file that cannot go at all: trying again would only be
+        // refused again.
+        if (task.canRetry && task.rejection == null)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -2017,7 +2030,14 @@ class UploadProgressBubble extends StatelessWidget {
       UploadState.retrying => l10n.uploadRetrying(task.attempts + 1),
       UploadState.sent => l10n.uploadSending,
       UploadState.cancelled => l10n.uploadCancelled,
-      UploadState.failed => task.failure ?? l10n.uploadFailed,
+      UploadState.failed => switch (task) {
+        UploadTask(rejection: final rejection?) => l10n.attachmentRejection(
+          rejection,
+        ),
+        // Refused for its token even after renewing it: really signed out.
+        UploadTask(failureStatusCode: 401) => l10n.uploadFailedSignedOut,
+        _ => task.failure ?? l10n.uploadFailed,
+      },
     };
   }
 
