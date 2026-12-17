@@ -49,6 +49,33 @@ typedef ThumbnailRasteriser =
 /// The server's answer to an upload that went through a [BackgroundUploader].
 typedef BackgroundUploadResponse = ({int statusCode, String body});
 
+/// Brings the session's access token up to date before a raw request:
+/// renews it when it is about to expire, or, with [rejected], because the
+/// server has just refused it.
+///
+/// The SDK renews a short-lived token only from its sync loop, and that loop
+/// is paused while Sennit is in the background. A photo shared in, or picked
+/// right after coming back, would otherwise go up with a token that expired
+/// meanwhile and fail as "Your session has expired" with nothing wrong.
+typedef AccessTokenRenewer = Future<void> Function({required bool rejected});
+
+/// [AccessTokenRenewer] for a live SDK client, through the SDK's own soft
+/// logout handling, so a renewal that sync starts at the same moment is
+/// shared rather than spending the single-use refresh token twice.
+///
+/// Does nothing for a session without a refresh token: its token does not
+/// expire, and a refusal of it is a real sign-out.
+Future<void> renewClientAccessToken(
+  sdk.Client client, {
+  required bool rejected,
+}) async {
+  if (client.accessTokenExpiresAt == null) return;
+  // "Expires within" a century is how the SDK is asked to renew now.
+  await client.ensureNotSoftLoggedOut(
+    rejected ? const Duration(days: 36500) : const Duration(minutes: 1),
+  );
+}
+
 /// Hands an upload's body to the operating system, so it carries on while the
 /// app is suspended.
 ///
@@ -156,10 +183,12 @@ class MatrixAttachmentTransport implements AttachmentTransport {
     AttachmentEncryptor encryptor = sdk.encryptFile,
     ThumbnailRasteriser rasteriser = rasteriseThumbnail,
     BackgroundUploader? backgroundUploader,
+    AccessTokenRenewer? renewAccessToken,
   }) : _session = session,
        _encryptor = encryptor,
        _rasteriser = rasteriser,
-       _background = backgroundUploader;
+       _background = backgroundUploader,
+       _renew = renewAccessToken;
 
   /// Convenience for the common case: transport over a live SDK client.
   factory MatrixAttachmentTransport.forClient(
@@ -168,12 +197,15 @@ class MatrixAttachmentTransport implements AttachmentTransport {
   }) => MatrixAttachmentTransport(
     session: MatrixApiSession.forClient(client),
     backgroundUploader: backgroundUploader,
+    renewAccessToken: ({required bool rejected}) =>
+        renewClientAccessToken(client, rejected: rejected),
   );
 
   final MatrixApiSession _session;
   final AttachmentEncryptor _encryptor;
   final ThumbnailRasteriser _rasteriser;
   final BackgroundUploader? _background;
+  final AccessTokenRenewer? _renew;
 
   /// Ids the user has abandoned. Checked between chunks, which is what makes a
   /// cancel during a 200 MB video actually stop the upstream rather than merely
@@ -316,8 +348,53 @@ class MatrixAttachmentTransport implements AttachmentTransport {
     // attempt would abort the new one before it started.
     _cancelled.remove(uploadId);
 
-    final baseUrl = _session.baseUrl;
+    await _renewToken(rejected: false);
     final token = _session.accessToken;
+    try {
+      return await _uploadOnce(
+        bytes,
+        token: token,
+        mimeType: mimeType,
+        uploadId: uploadId,
+        onProgress: onProgress,
+      );
+    } on AttachmentTransportException catch (error) {
+      // Refused for its token: once, with a renewed one. A token that expired
+      // a moment ago is not a sign-out, and the bytes are still in hand.
+      if (error.statusCode != 401 || _isCancelled(uploadId)) rethrow;
+      if (_session.accessToken == token) await _renewToken(rejected: true);
+      final renewed = _session.accessToken;
+      if (renewed == null || renewed == token) rethrow;
+      return _uploadOnce(
+        bytes,
+        token: renewed,
+        mimeType: mimeType,
+        uploadId: uploadId,
+        onProgress: onProgress,
+      );
+    }
+  }
+
+  /// [AccessTokenRenewer], where this transport has one; a renewal that fails
+  /// leaves the token as it was, and the server's answer to it decides.
+  Future<void> _renewToken({required bool rejected}) async {
+    final renew = _renew;
+    if (renew == null) return;
+    try {
+      await renew(rejected: rejected);
+    } on Object catch (error) {
+      debugPrint('weft: access token renewal failed: ${error.runtimeType}');
+    }
+  }
+
+  Future<String> _uploadOnce(
+    List<int> bytes, {
+    required String? token,
+    required String mimeType,
+    required String uploadId,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final baseUrl = _session.baseUrl;
     if (baseUrl == null || token == null || token.isEmpty) {
       throw const AttachmentTransportException(
         'You are not signed in, so this file cannot be sent.',
@@ -457,6 +534,8 @@ class MatrixAttachmentTransport implements AttachmentTransport {
   Future<int?> _resolveMaxUploadBytes() async {
     final baseUrl = _session.baseUrl;
     if (baseUrl == null) return null;
+    // The config endpoint wants the token too, and is asked first.
+    await _renewToken(rejected: false);
 
     try {
       final authenticated = await _authenticatedMediaSupported(baseUrl);

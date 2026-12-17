@@ -23,7 +23,9 @@ class _Flaky extends ImageProvider<_Flaky> {
 
   Future<ImageInfo> _load(_Flaky key) async {
     server.requests++;
-    if (server.down) {
+    final down = server.down;
+    await server.hold?.future;
+    if (down) {
       // As NetworkImage does: a failure is not kept in the cache.
       scheduleMicrotask(() => PaintingBinding.instance.imageCache.evict(key));
       throw StateError('502');
@@ -46,6 +48,9 @@ class _Flaky extends ImageProvider<_Flaky> {
 class _Server {
   bool down = true;
   int requests = 0;
+
+  /// Keeps an answer back until completed: a request still in flight.
+  Completer<void>? hold;
 }
 
 void main() {
@@ -59,14 +64,29 @@ void main() {
 
   tearDown(() => weftAvatarImageOverride = null);
 
-  Future<void> pumpAvatar(WidgetTester tester) => tester.pumpWidget(
+  Future<void> pumpAvatar(
+    WidgetTester tester, {
+    Map<String, String>? headers,
+    bool shown = true,
+  }) => tester.pumpWidget(
     MaterialApp(
       theme: WeftTheme.build(),
-      home: const Center(
-        child: WeftAvatar(label: 'Anna Maven', imageUrl: 'https://x/a.png'),
+      home: Center(
+        child: shown
+            ? WeftAvatar(
+                label: 'Anna Maven',
+                imageUrl: 'https://x/a.png',
+                imageHeaders: headers,
+              )
+            : const SizedBox.shrink(),
       ),
     ),
   );
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+  }
 
   bool showsPicture(WidgetTester tester) => tester
       .widgetList<RawImage>(find.byType(RawImage))
@@ -105,5 +125,80 @@ void main() {
     await tester.pump();
     expect(server.requests, 2);
     expect(showsPicture(tester), isTrue);
+  });
+
+  // An inbox row scrolled away before its retry must not leave its failure in
+  // the image cache for the next row showing the same person.
+  testWidgets('a failed picture is not kept for the next avatar', (
+    tester,
+  ) async {
+    await tester.runAsync(() => pumpAvatar(tester));
+    await settle(tester);
+    expect(server.requests, 1);
+    expect(showsPicture(tester), isFalse);
+
+    await tester.runAsync(() => pumpAvatar(tester, shown: false));
+    server.down = false;
+    await tester.runAsync(() => pumpAvatar(tester));
+    await settle(tester);
+    expect(server.requests, 2);
+    expect(showsPicture(tester), isTrue);
+  });
+
+  // An expired token answers 401 until the session refreshes it; the new
+  // token arrives as new headers, and the picture is asked for again then
+  // rather than after the pause.
+  testWidgets('a failed picture is fetched again when the headers change', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => pumpAvatar(tester, headers: const {'authorization': 'old'}),
+    );
+    await settle(tester);
+    expect(server.requests, 1);
+
+    server.down = false;
+    await tester.runAsync(
+      () => pumpAvatar(tester, headers: const {'authorization': 'new'}),
+    );
+    await settle(tester);
+    expect(server.requests, 2);
+    expect(showsPicture(tester), isTrue);
+  });
+
+  testWidgets('a request in flight when the headers change is asked again', (
+    tester,
+  ) async {
+    server.hold = Completer<void>();
+    await tester.runAsync(
+      () => pumpAvatar(tester, headers: const {'authorization': 'old'}),
+    );
+    await settle(tester);
+    expect(server.requests, 1);
+
+    server.down = false;
+    await tester.runAsync(
+      () => pumpAvatar(tester, headers: const {'authorization': 'new'}),
+    );
+    server.hold!.complete();
+    for (var i = 0; i < 3; i++) {
+      await settle(tester);
+    }
+    expect(server.requests, 2);
+    expect(showsPicture(tester), isTrue);
+  });
+
+  testWidgets('equal headers in a new map do not fetch again', (tester) async {
+    await tester.runAsync(
+      () => pumpAvatar(tester, headers: {'authorization': 'same'}),
+    );
+    await settle(tester);
+    expect(server.requests, 1);
+
+    await tester.runAsync(
+      () => pumpAvatar(tester, headers: {'authorization': 'same'}),
+    );
+    await settle(tester);
+    expect(server.requests, 1);
   });
 }
