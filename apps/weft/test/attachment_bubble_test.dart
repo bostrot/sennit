@@ -1075,6 +1075,98 @@ void main() {
       expect(retried, isTrue);
     });
 
+    testWidgets('the caption is in the bubble while the photo uploads', (
+      tester,
+    ) async {
+      await pumpBubble(
+        tester,
+        UploadProgressBubble(
+          task: UploadTask(
+            id: 'upload-0',
+            roomId: roomId,
+            plan:
+                planUpload(
+                      photo(),
+                      encrypted: false,
+                      maxUploadBytes: 0,
+                      caption: 'Sunset at the harbour',
+                    )
+                    as UploadPlan,
+            state: UploadState.hashing,
+          ),
+          own: true,
+          onCancel: () {},
+          onRetry: () {},
+        ),
+      );
+
+      expect(find.text('Sunset at the harbour'), findsOneWidget);
+      expect(find.text('Preparing · 94 kB'), findsOneWidget);
+    });
+
+    testWidgets('a file that cannot go says why, with no retry', (
+      tester,
+    ) async {
+      const sentence =
+          'This file is 2.0 MB, and the server accepts at most 1.0 MB.';
+      await pumpBubble(
+        tester,
+        UploadProgressBubble(
+          task: UploadTask(
+            id: 'upload-0',
+            roomId: roomId,
+            plan: planFor(photo()),
+            state: UploadState.failed,
+            attempts: 1,
+            failure: sentence,
+            rejection: const UploadRejection(
+              reason: UploadRejectionReason.tooLarge,
+              message: sentence,
+              sizeBytes: 2 * 1000 * 1000,
+              limitBytes: 1000 * 1000,
+            ),
+          ),
+          own: true,
+          onCancel: () {},
+          onRetry: () {},
+        ),
+      );
+
+      // Worded by the app from the reason, not the package's sentence.
+      expect(find.text(sentence), findsNothing);
+      expect(
+        find.textContaining('and the server accepts at most'),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
+    });
+
+    testWidgets('an upload refused for a session that ended says sign in', (
+      tester,
+    ) async {
+      await pumpBubble(
+        tester,
+        UploadProgressBubble(
+          task: UploadTask(
+            id: 'upload-0',
+            roomId: roomId,
+            plan: planFor(photo()),
+            state: UploadState.failed,
+            attempts: 1,
+            failure:
+                'Your session has expired. Sign in again to send this file.',
+            failureStatusCode: 401,
+          ),
+          own: true,
+          onCancel: () {},
+          onRetry: () {},
+        ),
+      );
+
+      expect(find.text('Signed out. Sign in again to send'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
     testWidgets('a cancelled upload can also be revived', (tester) async {
       await pumpBubble(
         tester,

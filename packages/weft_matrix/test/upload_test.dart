@@ -320,6 +320,144 @@ void main() {
       );
     });
 
+    test('renews an expiring token before the upload goes', () async {
+      // The SDK renews short-lived tokens only from sync, which is paused in
+      // the background: a photo picked on return would go with a stale one.
+      final session = _FakeSession(
+        MockClient((_) async => _uriResponse('mxc://example.org/abc')),
+      )..accessToken = 'expired';
+      final renewals = <bool>[];
+      final transport = MatrixAttachmentTransport(
+        session: session,
+        renewAccessToken: ({required bool rejected}) async {
+          renewals.add(rejected);
+          session.accessToken = 'renewed';
+        },
+      );
+
+      await transport.upload(
+        _bytes(8),
+        mimeType: 'image/jpeg',
+        uploadId: 'task-1',
+      );
+
+      expect(renewals, [false]);
+      expect(session.lastAuthorization, 'Bearer renewed');
+    });
+
+    test('a refused token is renewed and the upload sent once more', () async {
+      final sent = <String?>[];
+      final session = _FakeSession(
+        MockClient((request) async {
+          sent.add(request.headers['authorization']);
+          return request.headers['authorization'] == 'Bearer renewed'
+              ? _uriResponse('mxc://example.org/abc')
+              : http.Response(
+                  '{"errcode":"M_UNKNOWN_TOKEN","error":"Expired"}',
+                  401,
+                );
+        }),
+      )..accessToken = 'expired';
+      final renewals = <bool>[];
+      final transport = MatrixAttachmentTransport(
+        session: session,
+        renewAccessToken: ({required bool rejected}) async {
+          renewals.add(rejected);
+          if (rejected) session.accessToken = 'renewed';
+        },
+      );
+
+      final uri = await transport.upload(
+        _bytes(8),
+        mimeType: 'image/jpeg',
+        uploadId: 'task-1',
+      );
+
+      expect(uri, 'mxc://example.org/abc');
+      expect(renewals, [false, true]);
+      expect(sent, ['Bearer expired', 'Bearer renewed']);
+    });
+
+    test('a token renewed meanwhile is used without renewing again', () async {
+      final sent = <String?>[];
+      late final _FakeSession session;
+      session = _FakeSession(
+        MockClient((request) async {
+          sent.add(request.headers['authorization']);
+          if (sent.length == 1) {
+            // Sync renewed it while this request was on the wire.
+            session.accessToken = 'renewed';
+            return http.Response('{"errcode":"M_UNKNOWN_TOKEN"}', 401);
+          }
+          return _uriResponse('mxc://example.org/abc');
+        }),
+      )..accessToken = 'expired';
+      final renewals = <bool>[];
+      final transport = MatrixAttachmentTransport(
+        session: session,
+        renewAccessToken: ({required bool rejected}) async =>
+            renewals.add(rejected),
+      );
+
+      final uri = await transport.upload(
+        _bytes(8),
+        mimeType: 'image/jpeg',
+        uploadId: 'task-1',
+      );
+
+      expect(uri, 'mxc://example.org/abc');
+      expect(renewals, [false]);
+      expect(sent, ['Bearer expired', 'Bearer renewed']);
+    });
+
+    test('a token refused again still says to sign in again', () async {
+      final session = _FakeSession(
+        MockClient(
+          (_) async => http.Response('{"errcode":"M_UNKNOWN_TOKEN"}', 401),
+        ),
+      )..accessToken = 'revoked';
+      var renewals = 0;
+      final transport = MatrixAttachmentTransport(
+        session: session,
+        renewAccessToken: ({required bool rejected}) async {
+          renewals++;
+          if (rejected) session.accessToken = 'also-revoked';
+        },
+      );
+
+      await expectLater(
+        transport.upload(_bytes(8), mimeType: 'image/jpeg', uploadId: 't'),
+        throwsA(
+          isA<AttachmentTransportException>()
+              .having((e) => e.statusCode, 'statusCode', 401)
+              .having((e) => e.message, 'message', contains('Sign in again')),
+        ),
+      );
+      expect(renewals, 2);
+    });
+
+    test('a refused token is renewed for a background upload too', () async {
+      final background = _FakeBackgroundUploader(
+        threshold: 0,
+        answer: (statusCode: 401, body: '{"errcode":"M_UNKNOWN_TOKEN"}'),
+      );
+      final session = _FakeSession(MockClient((_) async => _uriResponse('x')))
+        ..accessToken = 'expired';
+      final transport = MatrixAttachmentTransport(
+        session: session,
+        backgroundUploader: background,
+        renewAccessToken: ({required bool rejected}) async {
+          if (rejected) session.accessToken = 'renewed';
+        },
+      );
+
+      await expectLater(
+        transport.upload(_bytes(8), mimeType: 'image/jpeg', uploadId: 't'),
+        throwsA(isA<AttachmentTransportException>()),
+      );
+      expect(background.headers?['authorization'], 'Bearer renewed');
+    });
+
     test('403 surfaces the server sentence when there is one', () async {
       await expectLater(
         _uploadAgainst(
