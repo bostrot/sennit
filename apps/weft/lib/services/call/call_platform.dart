@@ -18,8 +18,10 @@ import 'call_service.dart';
 /// `onHold`/`onUnhold`. Keeping them apart is what stops the platform bridge
 /// growing a `switchCamera` nothing will ever call.
 abstract interface class CallPlatformActions {
-  /// Answers the ringing call. Video is whatever the caller offered — the
-  /// system's answer button carries no opinion about the camera.
+  /// Answers the ringing call, with the camera off. The system's answer
+  /// button — a notification, a headset, a watch, the lock screen — says
+  /// nothing about the camera, so it stays off until the user turns it on in
+  /// the call; Sennit's own sheet has a separate button to answer with video.
   Future<void> accept();
 
   /// Declines a ringing call. `m.call.reject`.
@@ -52,7 +54,7 @@ class CallServicePlatformActions implements CallPlatformActions {
   final CallService _service;
 
   @override
-  Future<void> accept() => _service.accept();
+  Future<void> accept() => _service.accept(video: false);
 
   @override
   Future<void> decline() => _service.decline();

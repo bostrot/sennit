@@ -348,8 +348,8 @@ void main() {
       tester,
     ) async {
       // The gate is on the camera and not on the renegotiation: WebRTC needs a
-      // prompt answer, so `weft_call` has already answered and the camera is
-      // already capturing by the time a person can be asked anything.
+      // prompt answer, so `weft_call` has already answered — with the camera
+      // off. Saying no leaves it off and touches nothing.
       final controls = RecordingControls();
       await pumpCallScreen(
         tester,
@@ -369,16 +369,16 @@ void main() {
       await tester.pump();
 
       expect(find.text('Anna turned on video'), findsOneWidget);
-      expect(find.text('Your camera is on as well.'), findsOneWidget);
+      expect(find.text('Your camera stays off.'), findsOneWidget);
 
-      await tester.tap(find.text('Turn mine off'));
+      await tester.tap(find.text('Not now'));
       await tester.pump();
 
-      expect(controls.actions, ['setCameraEnabled(false)']);
+      expect(controls.actions, isEmpty);
       expect(find.text('Anna turned on video'), findsNothing);
     });
 
-    testWidgets('keeping the camera on dismisses the prompt too', (
+    testWidgets('turning the camera on dismisses the prompt too', (
       tester,
     ) async {
       final controls = RecordingControls();
@@ -397,7 +397,7 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Keep it'));
+      await tester.tap(find.text('Turn mine on'));
       await tester.pump();
 
       expect(controls.actions, ['setCameraEnabled(true)']);

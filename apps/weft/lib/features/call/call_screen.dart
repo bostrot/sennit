@@ -283,7 +283,8 @@ class _CallScreenBodyState extends State<CallScreenBody> {
                   _VideoRequestPrompt(
                     peer: session.peer.label,
                     onKeep: () => _keepMyCamera(on: true),
-                    onRefuse: () => _keepMyCamera(on: false),
+                    // The camera is already off; saying no only closes this.
+                    onRefuse: () => setState(() => _askAboutVideo = false),
                   ),
                 _CallControlBar(
                   state: widget.state,
@@ -591,8 +592,9 @@ class _VideoRequestPrompt extends StatelessWidget {
   Widget build(BuildContext context) {
     // Live: this appears mid-call, in response to something the far end did,
     // while the user's attention is on the conversation rather than the screen
-    // — and the thing it is asking about is whether this device keeps sending
-    // a picture of the room they are in.
+    // — and the thing it is asking about is whether this device starts
+    // sending a picture of the room they are in. The camera stays off until
+    // the answer is yes.
     return Semantics(
       liveRegion: true,
       child: Padding(
@@ -616,7 +618,7 @@ class _VideoRequestPrompt extends StatelessWidget {
                 ),
                 const SizedBox(height: WeftSpace.xs),
                 Text(
-                  context.l10n.callYourCameraOnToo,
+                  context.l10n.callYourCameraStaysOff,
                   style: context.text.bodySmall?.copyWith(
                     color: context.colors.onSurfaceVariant,
                   ),
@@ -627,12 +629,12 @@ class _VideoRequestPrompt extends StatelessWidget {
                   children: [
                     TextButton(
                       onPressed: onRefuse,
-                      child: Text(context.l10n.callTurnMineOff),
+                      child: Text(context.l10n.commonNotNow),
                     ),
                     const SizedBox(width: WeftSpace.sm),
                     FilledButton(
                       onPressed: onKeep,
-                      child: Text(context.l10n.callKeepIt),
+                      child: Text(context.l10n.callTurnMineOn),
                     ),
                   ],
                 ),

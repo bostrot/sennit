@@ -112,6 +112,11 @@ class CallStateMachine {
   /// candidates can be applied instead of buffered.
   bool _remoteDescriptionApplied = false;
 
+  /// True once a description we sent carried our own camera. Until then the
+  /// session has no video going out from here, and turning the camera on has
+  /// to renegotiate rather than only start capturing.
+  bool _cameraNegotiated = false;
+
   DateTime? _inviteSentAt;
   DateTime? _inviteReceivedAt;
   Duration _inviteLifetime = kDefaultInviteLifetime;
@@ -379,16 +384,21 @@ class CallStateMachine {
   void _onNegotiate(CallNegotiateSignal signal, List<CallIntent> out) {
     if (_state != CallState.connected && _state != CallState.onHold) return;
     _applyRemoteStreams(signal.streamMetadata);
+    final call = _session!;
 
     switch (signal.description.type) {
       case SdpType.offer:
         // The far end wants to change the session — adding video, typically.
-        // Answered automatically: WebRTC requires a prompt answer, and the
-        // user-facing "accept video?" gate belongs in the UI, which decides
-        // whether to send its own camera rather than whether to renegotiate.
+        // Answered automatically, because WebRTC requires a prompt answer, but
+        // never with our camera: the far end turning theirs on is not this
+        // user turning on theirs. The answer receives their video; sending
+        // ours waits for [SetCameraEnabled], which the UI asks for.
         _negotiation = _Negotiation.remoteOffer(video: signal.video);
         out.add(
-          CreateAnswer(remoteOffer: signal.description, video: signal.video),
+          CreateAnswer(
+            remoteOffer: signal.description,
+            video: signal.video && call.cameraOn && call.videoEnabled,
+          ),
         );
       case SdpType.answer:
         // The answer to a renegotiation we started.
@@ -506,6 +516,20 @@ class CallStateMachine {
     if (call.cameraOn == action.enabled) return;
     _session = call.copyWith(cameraOn: action.enabled);
     out.add(ApplyVideo(action.enabled));
+
+    // A video call this side has not sent video in yet — answered on voice
+    // only, or upgraded by the far end — has no camera in its session, so
+    // the camera only reaches the far end through a new offer.
+    final settled = _state == CallState.connected || _state == CallState.onHold;
+    if (action.enabled &&
+        call.videoEnabled &&
+        !_cameraNegotiated &&
+        settled &&
+        _negotiation == null) {
+      _negotiation = _Negotiation.localVideo(video: true);
+      out.add(const CreateOffer(video: true));
+      return;
+    }
     _announceStreams(out);
   }
 
@@ -558,6 +582,9 @@ class CallStateMachine {
     if (call == null) return;
     final description = action.description;
     _localStreamIds = sdpStreamIds(description.sdp);
+    if (_negotiation == null && call.cameraOn && call.videoEnabled) {
+      _cameraNegotiated = true;
+    }
 
     // A renegotiation in flight takes precedence: mid-call descriptions travel
     // in `m.call.negotiate`, never in a second invite or answer.
@@ -659,8 +686,11 @@ class CallStateMachine {
     // separate from the call's lifecycle. Undo the optimistic local change and
     // stay on whatever was already negotiated.
     if (pending.kind == _NegotiationKind.localVideo) {
-      out.add(ApplyVideo(call.videoEnabled));
-      _session = call.copyWith(cameraOn: call.videoEnabled);
+      // Back to what was there before: off for an upgrade, or for a camera
+      // that never reached the far end; on for a downgrade.
+      final camera = call.videoEnabled && pending.video != true;
+      out.add(ApplyVideo(camera));
+      _session = call.copyWith(cameraOn: camera);
     }
     if (pending.kind == _NegotiationKind.hold) {
       _state = pending.onHold == true ? CallState.connected : CallState.onHold;
@@ -767,9 +797,18 @@ class CallStateMachine {
     final call = _session;
     if (call == null) return;
     final video = pending.video;
-    if (video != null && call.videoEnabled != video) {
-      _session = call.copyWith(videoEnabled: video, cameraOn: video);
+    if (video == null) return;
+    // Our camera follows only what this side asked for. A far end adding
+    // video leaves it as it was; a far end dropping video turns it off.
+    final camera = pending.kind == _NegotiationKind.localVideo
+        ? video
+        : video && call.cameraOn;
+    if (call.cameraOn && !camera) out.add(const ApplyVideo(false));
+    if (call.videoEnabled != video || call.cameraOn != camera) {
+      _session = call.copyWith(videoEnabled: video, cameraOn: camera);
     }
+    if (!video) _cameraNegotiated = false;
+    if (video && camera) _cameraNegotiated = true;
   }
 
   /// Keep [CallSession.state] in step with the machine's own state. They are
@@ -828,6 +867,7 @@ class CallStateMachine {
     _localCandidates.reopen();
     _localDescriptionSent = false;
     _remoteDescriptionApplied = false;
+    _cameraNegotiated = false;
     _inviteSentAt = null;
     _inviteReceivedAt = null;
     _inviteLifetime = kDefaultInviteLifetime;

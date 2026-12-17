@@ -115,9 +115,96 @@ void main() {
       final offered = call.handle(negotiateFrom(reofferSdp));
       final createAnswer = offered.media.single as CreateAnswer;
       expect(createAnswer.remoteOffer, reofferSdp);
-      expect(createAnswer.video, isTrue);
       expect(offered.signalling, isEmpty);
       expect(call.state, CallState.connected);
+    });
+
+    test('the far end adding video never turns our camera on', () {
+      final call = CallHarness()..outgoingConnected();
+
+      final offered = call.handle(negotiateFrom(reofferSdp));
+      expect((offered.media.single as CreateAnswer).video, isFalse);
+
+      final answered = call.handle(const LocalDescriptionReady(reanswerSdp));
+      expect(answered.media.whereType<ApplyVideo>(), isEmpty);
+      expect(call.session!.videoEnabled, isTrue, reason: 'we see theirs');
+      expect(call.session!.cameraOn, isFalse, reason: 'they do not see ours');
+    });
+
+    test('turning the camera on afterwards offers it to the far end', () {
+      // The answer above received video and sent none, so capture alone would
+      // reach nobody: the camera goes out in a new offer.
+      final call = CallHarness()
+        ..outgoingConnected()
+        ..handle(negotiateFrom(reofferSdp))
+        ..handle(const LocalDescriptionReady(reanswerSdp));
+
+      final on = call.handle(const SetCameraEnabled(true));
+      expect(typesOf(on.intents), [ApplyVideo, CreateOffer]);
+      expect((on.media.first as ApplyVideo).enabled, isTrue);
+      expect((on.media.last as CreateOffer).video, isTrue);
+
+      final sent = call.handle(const LocalDescriptionReady(reofferSdp));
+      expect((sent.signalling.single as SendNegotiate).video, isTrue);
+      call.handle(negotiateFrom(reanswerSdp));
+      expect(call.session!.cameraOn, isTrue);
+      expect(call.session!.videoEnabled, isTrue);
+
+      // Negotiated once, the camera is a plain toggle from here.
+      final off = call.handle(const SetCameraEnabled(false));
+      expect((off.media.single as ApplyVideo).enabled, isFalse);
+      final back = call.handle(const SetCameraEnabled(true));
+      expect((back.media.single as ApplyVideo).enabled, isTrue);
+    });
+
+    test('a camera that fails to renegotiate goes back off', () {
+      final call = CallHarness()
+        ..outgoingConnected()
+        ..handle(negotiateFrom(reofferSdp))
+        ..handle(const LocalDescriptionReady(reanswerSdp))
+        ..handle(const SetCameraEnabled(true))
+        ..handle(const LocalDescriptionReady(reofferSdp));
+
+      final failed = call.handle(const NegotiationFailed());
+      expect((failed.media.single as ApplyVideo).enabled, isFalse);
+      expect(call.session!.cameraOn, isFalse);
+      expect(call.session!.videoEnabled, isTrue);
+    });
+
+    test('a renegotiation in a video call keeps our camera as it is', () {
+      final call = CallHarness()..outgoingConnected(video: true);
+      final offered = call.handle(negotiateFrom(reofferSdp));
+      expect((offered.media.single as CreateAnswer).video, isTrue);
+      call.handle(const LocalDescriptionReady(reanswerSdp));
+      expect(call.session!.cameraOn, isTrue);
+
+      call.handle(const SetCameraEnabled(false));
+      final again = call.handle(negotiateFrom(reofferSdp));
+      expect((again.media.single as CreateAnswer).video, isFalse);
+      call.handle(const LocalDescriptionReady(reanswerSdp));
+      expect(call.session!.cameraOn, isFalse);
+    });
+
+    test('the far end dropping video stops our camera', () {
+      final call = CallHarness()..outgoingConnected(video: true);
+      call.handle(negotiateFrom(reofferSdp, video: false));
+
+      final answered = call.handle(const LocalDescriptionReady(reanswerSdp));
+      expect(answered.media.whereType<ApplyVideo>().single.enabled, isFalse);
+      expect(call.session!.videoEnabled, isFalse);
+      expect(call.session!.cameraOn, isFalse);
+    });
+
+    test('a video call answered on voice offers the camera when turned on', () {
+      final call = CallHarness()
+        ..ring(video: true)
+        ..handle(const AcceptCall(video: false))
+        ..handle(const LocalDescriptionReady(answerSdp))
+        ..handle(const MediaConnected());
+      expect(call.session!.cameraOn, isFalse);
+
+      final on = call.handle(const SetCameraEnabled(true));
+      expect(typesOf(on.intents), [ApplyVideo, CreateOffer]);
     });
 
     test(

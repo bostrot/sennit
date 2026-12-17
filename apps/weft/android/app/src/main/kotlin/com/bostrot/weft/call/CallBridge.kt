@@ -338,6 +338,9 @@ object CallBridge {
     /// Whether a call is ringing or running, for [CallLockScreen].
     fun hasCall(): Boolean = callId != null
 
+    /// The call Telecom or Dart reported last, while it lasts.
+    fun currentCallId(): String? = callId
+
     /// The notification's Answer button, arriving at the activity it opened.
     /// Through the connection when Telecom holds one, which is what a headset
     /// button would do: active, foreground service, then Dart.
