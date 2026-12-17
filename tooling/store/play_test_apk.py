@@ -64,9 +64,14 @@ def upload(token, bundle):
                  'Content-Type': 'application/octet-stream'})
     with urllib.request.urlopen(request, timeout=600) as response:
         response.read()
-    # Nothing in this edit asks for review; the flag keeps it from sending
-    # anything else that is waiting.
-    call('POST', f'{PLAY}/edits/{edit}:commit?changesNotSentForReview=true', token)
+    # Nothing in this edit asks for review. Play wants the flag only while
+    # it holds changes back for review, and refuses it otherwise.
+    try:
+        call('POST', f'{PLAY}/edits/{edit}:commit', token)
+    except ApiError as error:
+        if 'changesNotSentForReview' not in str(error):
+            raise
+        call('POST', f'{PLAY}/edits/{edit}:commit?changesNotSentForReview=true', token)
 
 
 def universal_apk(token, code, out):
