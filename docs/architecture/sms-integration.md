@@ -523,6 +523,37 @@ should show. `main.dart` currently routes the link to the inbox with a
 `debugPrint`, the same honest placeholder `OpenUserLink` uses. The composer it
 should open is unbuilt.
 
+## iPhone: TelephonyMessagingKit
+
+On iOS 26 and later, in the EU, the user can pick Sennit as the default
+carrier messaging app in Settings (Default Apps). The app is signed with
+`com.apple.developer.carrier-messaging-app` (the "Default Carrier Messaging
+App" capability on the `com.bostrot.weft` App ID) and
+`ios/Runner/SmsChannel.swift` answers the same `com.bostrot.weft/sms` channel
+with the same methods and maps as `SmsBridge.kt`, so nothing above
+`SmsPlatform` knows which phone it runs on. What differs:
+
+- **No system store.** TelephonyMessagingKit hands each SMS, MMS and RCS
+  message over once and keeps no history, so Sennit stores them itself:
+  JSON files under `Application Support/sms`, readable after first unlock,
+  excluded from backups. Nothing leaves the phone except what the carrier
+  carries. Messages that arrived in another app before the switch are not
+  readable and stay there.
+- **No dialog.** `requestRole` answers `unavailable`; the screen shows where
+  in Settings the choice is (`roleInSettings`) and opens Default Apps.
+- **RCS is carried, not lost.** Incoming RCS text joins the sender's thread;
+  sending tries RCS when the recipient's capabilities allow chat and falls
+  back to SMS (`carriesRcs`). RCS file transfers and group chats are stored
+  as placeholders and cannot be replied to yet.
+- **Notifications are Sennit's.** iOS posts none for a carrier messaging app,
+  so the Swift side posts a local one, and stores the message, even when the
+  system launched the app in the background with no Flutter engine.
+- **Weak-linked.** `TelephonyMessagingKit` is linked with `-weak_framework`
+  so builds still launch on iOS 16 to 25, where the status is "unsupported".
+
+Ids are counters, never numbers, so logs, file names and room ids carry no
+phone number.
+
 ## Tests
 
 **94 in `weft_sms`**, pure Dart, no device: `identity_test` 24, `segment_test`
