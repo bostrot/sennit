@@ -540,6 +540,9 @@ class StoreBackupSink implements BackupSink {
   Future<MediaWriter?> beginMedia(String sha256, int sizeBytes) async {
     final directory = _media;
     if (directory == null) return null;
+    // The hash names the staging file, and it comes from an untrusted archive:
+    // anything but lowercase hex could point outside the staging directory.
+    if (!isMediaContentHash(sha256)) return null;
 
     // Content-addressed staging, so the same photo arriving twice in one
     // archive costs one write — and so a restore that is re-run does not
@@ -564,6 +567,7 @@ class StoreBackupSink implements BackupSink {
     final folder = _sanitise(ref.eventId);
     final name = _sanitise(p.basename(ref.fileName));
     final target = File(p.join(root.path, folder, name));
+    if (!p.isWithin(root.path, target.path)) return false;
 
     if (target.existsSync() && target.lengthSync() > 0) return false;
 
@@ -670,5 +674,9 @@ class _FileMediaWriter implements MediaWriter {
 /// input, here it is about an untrusted archive.
 String _sanitise(String value) {
   final cleaned = value.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-  return cleaned.isEmpty ? 'attachment' : cleaned;
+  // `.` and `..` survive the character filter but are not names.
+  if (cleaned.isEmpty || RegExp(r'^\.+$').hasMatch(cleaned)) {
+    return 'attachment';
+  }
+  return cleaned;
 }
