@@ -27,6 +27,10 @@ import flutter_local_notifications
     // over wakes the app through PushKit, and the registry has to exist by
     // the time that push is delivered.
     WeftCallManager.shared.registerForVoipPushes()
+    // Before the Flutter engine too: with Sennit as the default carrier
+    // messaging app, an incoming text can launch the app in the background,
+    // and TelephonyMessagingKit discards what nobody picks up in time.
+    WeftSms.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -147,6 +151,11 @@ import flutter_local_notifications
     // "Send debug log": the device and the build. Costs nothing until used.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftDiagnostics") {
       WeftDiagnostics.register(with: registrar)
+    }
+    // SMS, MMS and RCS on iOS 26 and later. Registered on every iOS so Dart
+    // gets an answer ("not supported") instead of a missing plugin.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSms") {
+      WeftSms.register(with: registrar)
     }
   }
 }

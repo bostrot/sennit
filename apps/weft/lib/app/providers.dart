@@ -89,14 +89,17 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return repository;
 });
 
-/// SMS as one more source in the merged inbox, on the one platform that has it.
+/// SMS as one more source in the merged inbox, on the platforms that have it:
+/// Android, and an iPhone on iOS 26 or later where the user picked Sennit as
+/// the default carrier messaging app (TelephonyMessagingKit, EU only). Older
+/// iPhones answer "not supported" through the same channel.
 ///
 /// Null everywhere else — and null is not a degraded state. Weft is a Matrix
-/// client that can also carry SMS: on a desktop, on iOS, and on an Android
-/// phone where the user declined the default-app role, the SMS network is
-/// simply absent from the inbox and nothing else changes.
+/// client that can also carry SMS: on a desktop, and on a phone where the user
+/// did not make Sennit the messaging app, the SMS network is simply absent
+/// from the inbox and nothing else changes.
 final smsRepositoryProvider = Provider<SmsChatRepository?>((ref) {
-  if (kNoMatrix || defaultTargetPlatform != TargetPlatform.android) return null;
+  if (kNoMatrix || !smsPlatformAvailable(defaultTargetPlatform)) return null;
 
   final platform = SmsPlatform();
   final repository = SmsChatRepository(
@@ -114,6 +117,10 @@ final smsRepositoryProvider = Provider<SmsChatRepository?>((ref) {
   });
   return repository;
 });
+
+/// Whether [platform] has an SMS channel at all: Android, and iOS.
+bool smsPlatformAvailable(TargetPlatform platform) =>
+    platform == TargetPlatform.android || platform == TargetPlatform.iOS;
 
 /// The stored country calling code, or null when there isn't one.
 ///

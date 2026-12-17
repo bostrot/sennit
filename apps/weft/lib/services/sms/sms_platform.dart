@@ -85,6 +85,8 @@ class SmsPlatformStatus {
     this.roleAvailable = false,
     this.hasPermissions = false,
     this.defaultPackage,
+    this.roleInSettings = false,
+    this.carriesRcs = false,
   });
 
   /// The answer for a platform with no SMS channel at all.
@@ -121,6 +123,16 @@ class SmsPlatformStatus {
   /// The package that currently holds the role, for an explanatory sentence.
   final String? defaultPackage;
 
+  /// Whether the role is given in the system's Settings rather than in a
+  /// dialog Sennit can raise: an iPhone, where the user picks the default
+  /// carrier messaging app under Default Apps.
+  final bool roleInSettings;
+
+  /// Whether Sennit itself carries RCS on this phone: an iPhone where Sennit
+  /// is the default carrier messaging app and the carrier offers RCS. Never
+  /// true on Android, which has no RCS API for a third-party app.
+  final bool carriesRcs;
+
   bool get isReady => availability == SmsAvailability.ready;
 
   /// Decodes the platform's map, defaulting to [unsupported].
@@ -147,6 +159,8 @@ class SmsPlatformStatus {
               (map['canRequestRole'] == true || map['isDefault'] == true)),
       hasPermissions: map['hasPermissions'] == true,
       defaultPackage: map['defaultPackage'] as String?,
+      roleInSettings: map['roleInSettings'] == true,
+      carriesRcs: map['carriesRcs'] == true,
     );
   }
 
@@ -157,7 +171,9 @@ class SmsPlatformStatus {
       other.canRequestRole == canRequestRole &&
       other.roleAvailable == roleAvailable &&
       other.hasPermissions == hasPermissions &&
-      other.defaultPackage == defaultPackage;
+      other.defaultPackage == defaultPackage &&
+      other.roleInSettings == roleInSettings &&
+      other.carriesRcs == carriesRcs;
 
   @override
   int get hashCode => Object.hash(
@@ -166,6 +182,8 @@ class SmsPlatformStatus {
     roleAvailable,
     hasPermissions,
     defaultPackage,
+    roleInSettings,
+    carriesRcs,
   );
 
   @override
@@ -254,7 +272,9 @@ abstract interface class SmsGateway {
   Future<void> drainPending();
 }
 
-/// `com.bostrot.weft/sms` — Android's telephony stack, as Dart types.
+/// `com.bostrot.weft/sms` — Android's telephony stack, or TelephonyMessagingKit
+/// on an iPhone (`SmsChannel.swift`), as Dart types. Both sides answer the
+/// same methods with the same maps.
 ///
 /// Nothing here decides anything. Normalising a number, counting segments,
 /// mapping a provider row's type and status onto a [DeliveryState] and judging
@@ -403,7 +423,8 @@ class SmsPlatform implements SmsGateway {
     try {
       return await _channel.invokeMethod<T>(method, arguments);
     } on MissingPluginException {
-      // No SMS channel: every platform but Android, and the normal case.
+      // No SMS channel: every platform but Android and iOS, and the normal
+      // case.
       return null;
     } on PlatformException catch (error) {
       // The role or its permissions changed under the call. Logged rather than
