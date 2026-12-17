@@ -24,6 +24,7 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../services/attachments/media_exporter.dart';
 import '../../services/attachments/media_windows.dart';
+import 'media_save_failure.dart';
 import 'media_viewer.dart';
 
 /// `main` for an engine started as a media window: `[_, windowId, request]`.
@@ -106,8 +107,11 @@ class MediaWindowViewer extends ConsumerWidget {
         showWeftMessage(context, l10n.mediaSavedTo(path));
       }
     } on Object catch (error) {
-      debugPrint('weft: saving from a media window failed: $error');
-      if (context.mounted) showWeftMessage(context, l10n.mediaSaveFailed);
+      final reason = saveFailureOf(error, staging: false);
+      debugPrint(saveFailureLogLine(error, reason));
+      if (context.mounted) {
+        showWeftMessage(context, mediaSaveFailureText(l10n, reason));
+      }
     }
   }
 

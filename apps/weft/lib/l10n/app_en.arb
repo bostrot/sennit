@@ -2584,6 +2584,18 @@
   "@mediaSaveFailed": {
     "description": "Toast shown when writing an attachment to disk failed."
   },
+  "mediaSaveFailedDownload": "Could not save this file: it did not download. Check the connection and try again.",
+  "@mediaSaveFailedDownload": {
+    "description": "Toast when saving an attachment failed because its bytes never downloaded (offline, refused by the server, or would not decrypt)."
+  },
+  "mediaSaveFailedNoSpace": "Could not save this file: the device is out of storage.",
+  "@mediaSaveFailedNoSpace": {
+    "description": "Toast when saving an attachment failed because the device storage is full."
+  },
+  "mediaSaveFailedStorage": "Could not save this file: storage would not accept it.",
+  "@mediaSaveFailedStorage": {
+    "description": "Toast when saving an attachment failed because the destination (Downloads, a folder) refused the write."
+  },
   "mediaShareFailed": "Could not share this file.",
   "@mediaShareFailed": {
     "description": "Toast shown when handing an attachment to the system share sheet failed."

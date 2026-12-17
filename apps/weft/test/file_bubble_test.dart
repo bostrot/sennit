@@ -64,14 +64,27 @@ class _ManualStore implements MediaFileStore {
 }
 
 class _Exporter implements MediaExporter {
+  _Exporter({this.failure});
+
+  /// Thrown from [save] instead of saving, when set.
+  final Object? failure;
+
   String? suggestedName;
+  String? mimeType;
 
   @override
   bool get canSave => true;
 
   @override
-  Future<String?> save(File file, {required String suggestedName}) async {
+  Future<String?> save(
+    File file, {
+    required String suggestedName,
+    String? mimeType,
+  }) async {
     this.suggestedName = suggestedName;
+    this.mimeType = mimeType;
+    final failure = this.failure;
+    if (failure != null) throw failure;
     return '/Downloads/$suggestedName';
   }
 
@@ -324,8 +337,40 @@ void main() {
       await tester.tap(find.byTooltip('Save report.pdf'));
       await tester.pumpAndSettle();
       expect(exporter.suggestedName, 'report.pdf');
+      expect(exporter.mimeType, 'application/pdf');
       expect(find.text('Saved to /Downloads/report.pdf'), findsOneWidget);
     });
+
+    // A received file is saved from its bubble on every platform; when that
+    // fails the toast says why, not just that it did.
+    for (final (failure, text) in [
+      (
+        const MediaSaveException(SaveFailure.noSpace, 'no_space'),
+        'Could not save this file: the device is out of storage.',
+      ),
+      (
+        const MediaSaveException(SaveFailure.storage, 'write_failed'),
+        'Could not save this file: storage would not accept it.',
+      ),
+      (UnimplementedError(), 'Could not save this file.'),
+    ]) {
+      testWidgets('a save that fails with $failure says why', (tester) async {
+        final dir = Directory.systemTemp.createTempSync('file_bubble');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        final staged = File('${dir.path}/report.pdf')
+          ..writeAsBytesSync('%PDF-1.4\n'.codeUnits);
+        await pump(
+          tester,
+          AttachmentBubble(message: file(), own: false, onOpen: () {}),
+          store: _ManualStore(alreadyStaged: staged),
+          exporter: _Exporter(failure: failure),
+        );
+
+        await tester.tap(find.byTooltip('Save report.pdf'));
+        await tester.pumpAndSettle();
+        expect(find.text(text), findsOneWidget);
+      });
+    }
 
     testWidgets('automatic download fetches a small file by itself', (
       tester,

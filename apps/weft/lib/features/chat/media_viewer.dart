@@ -31,6 +31,7 @@ import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/video_surface.dart';
 import 'attachment_bubble.dart';
 import 'image_ai_sheet.dart';
+import 'media_save_failure.dart';
 
 /// Kinds the viewer can actually show a picture of.
 ///
@@ -297,19 +298,19 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
 
     final exporter = ref.read(mediaExporterProvider);
     try {
+      final mimeType = stagedMimeType(file);
       final path = await exporter.save(
         file,
-        suggestedName: attachmentFileName(
-          message,
-          mimeType: stagedMimeType(file),
-        ),
+        suggestedName: attachmentFileName(message, mimeType: mimeType),
+        mimeType: mimeType,
       );
       // Null is the user cancelling the dialog, which is not an outcome worth
       // reporting back to them.
       if (path != null) _report(l10n.mediaSavedTo(path));
     } on Object catch (error) {
-      debugPrint('weft: saving ${message.eventId} failed: $error');
-      _report(l10n.mediaSaveFailed);
+      final reason = saveFailureOf(error, staging: false);
+      debugPrint(saveFailureLogLine(error, reason));
+      _report(mediaSaveFailureText(l10n, reason));
     }
   }
 

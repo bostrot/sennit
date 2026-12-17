@@ -45,7 +45,11 @@ class _FakeExporter implements MediaExporter {
   bool get canSave => true;
 
   @override
-  Future<String?> save(File file, {required String suggestedName}) async {
+  Future<String?> save(
+    File file, {
+    required String suggestedName,
+    String? mimeType,
+  }) async {
     this.suggestedName = suggestedName;
     return '/tmp/out.png';
   }

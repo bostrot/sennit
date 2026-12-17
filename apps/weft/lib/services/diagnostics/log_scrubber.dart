@@ -173,6 +173,10 @@ final List<(RegExp, String Function(Match))> _rules = [
     RegExp(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+'),
     (_) => '<email>',
   ),
+  // The Matrix SDK names the account it signed in with by its bare
+  // localpart ("Successfully connected as alice with …"), which no rule
+  // below would recognise as a user.
+  (RegExp(r'\b(connected as) [^\s<>]+'), (m) => '${m[1]} <user>'),
   // Matrix ids: user, room, alias and room-version-1/2 event ids carry a
   // server; later event ids are a long base64 string after `$`.
   (

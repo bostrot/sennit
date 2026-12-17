@@ -233,6 +233,14 @@ void main() {
       expect(out, contains('mxc://<media>'));
       expect(out, contains('https://<host>/<path>'));
     });
+
+    test('the SDK naming the account it signed in as', () {
+      final out = scrubLogLine(
+        'Successfully connected as alicesmith with https://matrix.example.org',
+      );
+      expect(out, isNot(contains('alicesmith')));
+      expect(out, 'Successfully connected as <user> with https://<host>');
+    });
   });
 
   group('the quote rule keeps', () {

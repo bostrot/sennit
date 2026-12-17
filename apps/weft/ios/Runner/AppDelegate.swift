@@ -139,6 +139,10 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSaveContact") {
       WeftSaveContact.register(with: registrar)
     }
+    // Saving a received file to Files. Costs nothing until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSaveFile") {
+      WeftSaveFile.register(with: registrar)
+    }
     // Whether the network is metered, for "Prefetch media". Starts watching
     // the path now so the first question has an answer.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftNetwork") {
@@ -376,6 +380,82 @@ enum WeftSaveContact {
 
     @objc func close() {
       navigation?.dismiss(animated: true)
+    }
+  }
+}
+
+/// `com.bostrot.weft/save_file`: a received file out to Files.
+///
+/// `export` opens the system's "Save to Files" sheet on a copy of the file at
+/// `path`, named as it should be saved, and answers the name it was saved
+/// under, or nil when the person cancelled. `file_selector` has no save
+/// dialog on iOS, which is why Save goes through here.
+enum WeftSaveFile {
+  /// Held here because the picker keeps only a weak reference to it.
+  private static var pending: Delegate?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/save_file", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "export" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let arguments = call.arguments as? [String: Any] ?? [:]
+      guard let path = arguments["path"] as? String else {
+        result(FlutterError(code: "bad_arguments", message: nil, details: nil))
+        return
+      }
+      guard let presenter = topViewController() else {
+        result(FlutterError(code: "no_presenter", message: nil, details: nil))
+        return
+      }
+      // A second Save before the first sheet closed: the first one's answer
+      // is that nothing was saved.
+      pending?.finish(nil)
+      let picker = UIDocumentPickerViewController(
+        forExporting: [URL(fileURLWithPath: path)], asCopy: true)
+      let delegate = Delegate { answer in
+        pending = nil
+        result(answer)
+      }
+      pending = delegate
+      picker.delegate = delegate
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  private static func topViewController() -> UIViewController? {
+    let window = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    var top = window?.rootViewController
+    while let presented = top?.presentedViewController { top = presented }
+    return top
+  }
+
+  private final class Delegate: NSObject, UIDocumentPickerDelegate {
+    private var done: ((String?) -> Void)?
+
+    init(done: @escaping (String?) -> Void) {
+      self.done = done
+    }
+
+    func finish(_ answer: String?) {
+      done?(answer)
+      done = nil
+    }
+
+    func documentPicker(
+      _ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]
+    ) {
+      finish(urls.first?.lastPathComponent)
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+      finish(nil)
     }
   }
 }

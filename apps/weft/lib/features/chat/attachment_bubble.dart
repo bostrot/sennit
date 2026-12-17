@@ -34,6 +34,7 @@ import '../../services/attachments/video_preview.dart';
 import '../../services/attachments/video_surface.dart';
 import '../../services/audio/voice_player.dart';
 import '../../services/models/model_transport.dart';
+import 'media_save_failure.dart';
 import 'rich_text_view.dart';
 
 /// The hero tag joining a bubble's thumbnail to its full-screen self.
@@ -1346,27 +1347,37 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
   Future<void> _save() async {
     final l10n = context.l10n;
     final message = widget.message;
+    final File file;
     try {
-      final file = await ref
+      file = await ref
           .read(mediaFileStoreProvider)
           .stage(message, repository: ref.read(chatRepositoryProvider));
+    } on Object catch (error) {
+      _saveFailed(l10n, error, staging: true);
+      return;
+    }
+    try {
+      final mimeType = stagedMimeType(file);
       final path = await ref
           .read(mediaExporterProvider)
           .save(
             file,
-            suggestedName: attachmentFileName(
-              message,
-              mimeType: stagedMimeType(file),
-            ),
+            suggestedName: attachmentFileName(message, mimeType: mimeType),
+            mimeType: mimeType,
           );
       // Null is the user cancelling the dialog, not an outcome to report.
       if (path != null && mounted) {
         showWeftMessage(context, l10n.mediaSavedTo(path));
       }
     } on Object catch (error) {
-      debugPrint('weft: saving ${message.eventId} failed: $error');
-      if (mounted) showWeftMessage(context, l10n.mediaSaveFailed);
+      _saveFailed(l10n, error, staging: false);
     }
+  }
+
+  void _saveFailed(AppL10n l10n, Object error, {required bool staging}) {
+    final reason = saveFailureOf(error, staging: staging);
+    debugPrint(saveFailureLogLine(error, reason));
+    if (mounted) showWeftMessage(context, mediaSaveFailureText(l10n, reason));
   }
 
   VoidCallback? get _onTap => switch (_status) {

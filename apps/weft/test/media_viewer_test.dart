@@ -157,7 +157,11 @@ class _FakeExporter implements MediaExporter {
   int shares = 0;
 
   @override
-  Future<String?> save(File file, {required String suggestedName}) async {
+  Future<String?> save(
+    File file, {
+    required String suggestedName,
+    String? mimeType,
+  }) async {
     this.suggestedName = suggestedName;
     savedMimeType = stagedMimeType(file);
     return savedPath;
