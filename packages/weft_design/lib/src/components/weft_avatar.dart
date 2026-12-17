@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io' show File;
 
-import 'package:flutter/foundation.dart' show Uint8List;
+import 'package:flutter/foundation.dart' show Uint8List, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -168,6 +168,7 @@ class WeftAvatar extends StatelessWidget {
             ClipOval(
               child: _AvatarPicture(
                 url: imageUrl!,
+                headers: imageHeaders,
                 image: ResizeImage.resizeIfNeeded(
                   (inner * 3).round(),
                   null,
@@ -320,14 +321,23 @@ class _Badged extends StatelessWidget {
 /// outage of a minute therefore left every picture on screen as initials until
 /// the app was restarted. So a failure is retried with a growing pause, and at
 /// once when the app comes back to the foreground.
+///
+/// And at once when [headers] change. An OAuth session's access token expires
+/// every few minutes, and a launch or a resume asks for every picture on
+/// screen with the stored one before the session has fetched a new one: each
+/// answers 401. The new token arrives here as new headers, but a
+/// [NetworkImage] is equal to one with other headers, so the [Image] would not
+/// ask again by itself and the faces stayed initials until the pause ran out.
 class _AvatarPicture extends StatefulWidget {
   const _AvatarPicture({
     required this.url,
+    required this.headers,
     required this.image,
     required this.size,
   });
 
   final String url;
+  final Map<String, String>? headers;
   final ImageProvider image;
   final double size;
 
@@ -342,6 +352,15 @@ class _AvatarPictureState extends State<_AvatarPicture>
   bool _failed = false;
   Timer? _retry;
 
+  /// The headers the picture was last asked for with.
+  Map<String, String>? _askedWith;
+
+  @override
+  void initState() {
+    super.initState();
+    _askedWith = widget.headers;
+  }
+
   /// 5 s, 10 s, 20 s … up to five minutes, then every five minutes.
   Duration get _pause =>
       Duration(seconds: (5 << _attempt.clamp(0, 6)).clamp(5, 300));
@@ -349,8 +368,18 @@ class _AvatarPictureState extends State<_AvatarPicture>
   @override
   void didUpdateWidget(_AvatarPicture oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) _reset();
+    if (oldWidget.url != widget.url) {
+      _reset();
+      _askedWith = widget.headers;
+    } else if (_failed && _headersChanged) {
+      // Rebuilding anyway: no setState, and no waiting for the timer.
+      _retry?.cancel();
+      _askAgain();
+      WidgetsBinding.instance.removeObserver(this);
+    }
   }
+
+  bool get _headersChanged => !mapEquals(_askedWith, widget.headers);
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -359,6 +388,12 @@ class _AvatarPictureState extends State<_AvatarPicture>
 
   void _onError() {
     if (_failed) return;
+    // Asked with a token that has been replaced since: ask with the new one
+    // now. It is not the server that is down.
+    if (_headersChanged) {
+      setState(_askAgain);
+      return;
+    }
     _failed = true;
     WidgetsBinding.instance.addObserver(this);
     _retry = Timer(_pause, _again);
@@ -367,12 +402,16 @@ class _AvatarPictureState extends State<_AvatarPicture>
   void _again() {
     _retry?.cancel();
     if (!mounted) return;
-    unawaited(widget.image.evict());
-    setState(() {
-      _attempt++;
-      _failed = false;
-    });
+    setState(_askAgain);
     WidgetsBinding.instance.removeObserver(this);
+  }
+
+  /// A new [Image] for the picture, with the headers there are now.
+  void _askAgain() {
+    unawaited(widget.image.evict());
+    _attempt++;
+    _failed = false;
+    _askedWith = widget.headers;
   }
 
   void _reset() {
