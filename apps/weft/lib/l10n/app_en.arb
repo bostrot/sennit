@@ -4395,7 +4395,7 @@
     "description": "Tooltip on the refresh button of the SMS screen, for the user who granted the role in Android's own settings and came back. Keep under ~20 chars.",
     "maxLength": 40
   },
-  "smsUnsupportedDevice": "This device has no SMS. Sennit carries SMS only on Android, where the system can hand one app the messaging role — everywhere else your conversations arrive over Matrix and its bridges.",
+  "smsUnsupportedDevice": "This device has no SMS. Sennit carries SMS on Android phones and on iPhones with iOS 26 or later in the EU — everywhere else your conversations arrive over Matrix and its bridges.",
   "@smsUnsupportedDevice": {
     "description": "Shown in place of the whole SMS screen on a device that cannot carry SMS. 'Sennit' is the app's name and 'Matrix' the protocol; neither is translated."
   },
@@ -4558,6 +4558,23 @@
   "@smsTurnRcsOff": {
     "description": "The confirming button of the RCS warning dialog. Deliberately says the cost rather than just 'Continue'. Keep under ~34 chars.",
     "maxLength": 55
+  },
+  "smsStateChooseInSettings": "Sennit is not your messaging app, so the SMS network is absent from your inbox. On an iPhone with iOS 26 or later in the EU, you can choose Sennit in Settings under Default Apps.",
+  "@smsStateChooseInSettings": {
+    "description": "The sentence under the SMS screen's first heading on an iPhone where Sennit is not the default messaging app. iOS has no dialog for this; the user picks the app in Settings under Default Apps (use the name iOS uses for that Settings section in this language). 'Sennit' is the app's name and is never translated."
+  },
+  "smsRoleSubtitleIos": "iOS hands the default messaging app every SMS, MMS and RCS message sent to the number of this iPhone. Sennit keeps them on this iPhone only (not on a server, not on a bridge, not in a backup) and sends your replies through your carrier. Messages already in another app stay there.",
+  "@smsRoleSubtitleIos": {
+    "description": "What becoming the default messaging app means on an iPhone (TelephonyMessagingKit): every SMS, MMS and RCS message goes to it, and Sennit keeps them on the device only. 'Sennit' is the app's name and is never translated."
+  },
+  "smsOpenDefaultApps": "Open Default Apps",
+  "@smsOpenDefaultApps": {
+    "description": "Button on an iPhone that opens the Default Apps section of the Settings app (use the name iOS uses for it in this language). Keep under ~30 chars.",
+    "maxLength": 54
+  },
+  "smsRcsOnIphone": "Sennit sends and receives RCS itself on this iPhone where your carrier offers it, and uses SMS where it does not.",
+  "@smsRcsOnIphone": {
+    "description": "Under the RCS heading on an iPhone: Sennit carries RCS itself where the carrier offers it, otherwise SMS. 'Sennit' is the app's name and is never translated."
   },
   "commonConfirm": "Confirm",
   "@commonConfirm": {
