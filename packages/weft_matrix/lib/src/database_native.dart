@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -84,6 +85,15 @@ Future<Database> openWeftMatrixDatabase(
   if (keys == null || path == inMemoryDatabasePath) {
     return openWeftSqfliteDatabase(path);
   }
+  // The app and its push handler start at the same moment often enough, and
+  // each opens the database on its own. Unserialised, on the first start
+  // after the update both found no key, each kept one of its own, one
+  // encrypted the file with its key while the keychain ended up holding the
+  // other's, and the next open threw the database away as unreadable.
+  return _whileHoldingOpenLock(path, () => _openWithKey(path, keys));
+}
+
+Future<Database> _openWithKey(String path, MatrixDatabaseKeyStore keys) async {
   final file = File(path);
   final encrypted = file.existsSync() && !_isPlainSqlite(file);
 
@@ -118,7 +128,16 @@ Future<Database> openWeftMatrixDatabase(
   }
 
   if (file.existsSync() && _isPlainSqlite(file)) {
-    await _encryptInPlace(path, key);
+    try {
+      await _encryptInPlace(path, key);
+    } on DatabaseException catch (error) {
+      // Another connection still has the plain file open (one from a start
+      // whose keychain did not answer), so it cannot be rewritten now. It
+      // opens plain this time; the key is kept and a later start encrypts it.
+      if (!_isPlainSqlite(file)) rethrow;
+      debugPrint('weft: the Matrix database stays plain for now: $error');
+      return openWeftSqfliteDatabase(path);
+    }
   }
 
   try {
@@ -132,6 +151,70 @@ Future<Database> openWeftMatrixDatabase(
     );
     await _deleteDatabaseFiles(path);
     return openWeftSqfliteDatabase(path, hexKey: key);
+  }
+}
+
+/// Runs [body] while no other isolate or process is opening the database at
+/// [path].
+///
+/// A lock file beside the database, created exclusively, so it holds across
+/// isolates of one process too (record locks do not). It names the process
+/// that holds it: one left by a process that has since died is taken over at
+/// once, and the holder keeps it fresh, so one not touched for a minute — an
+/// isolate that died holding it — is taken over too.
+Future<T> _whileHoldingOpenLock<T>(
+  String path,
+  Future<T> Function() body,
+) async {
+  final lock = File('$path.lock');
+  final owner = '$pid';
+  while (true) {
+    try {
+      lock.parent.createSync(recursive: true);
+      lock.createSync(exclusive: true);
+      lock.writeAsStringSync(owner, flush: true);
+      break;
+    } on FileSystemException {
+      if (_isStaleLock(lock, owner)) {
+        try {
+          lock.deleteSync();
+        } on FileSystemException {
+          // Someone else took it over first.
+        }
+        continue;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+  }
+  final keepFresh = Timer.periodic(const Duration(seconds: 10), (_) {
+    try {
+      lock.setLastModifiedSync(DateTime.now());
+    } on FileSystemException {
+      // Gone already; nothing left to keep fresh.
+    }
+  });
+  try {
+    return await body();
+  } finally {
+    keepFresh.cancel();
+    try {
+      lock.deleteSync();
+    } on FileSystemException {
+      // Taken over as stale meanwhile; it is the other holder's now.
+    }
+  }
+}
+
+bool _isStaleLock(File lock, String owner) {
+  try {
+    final holder = lock.readAsStringSync();
+    // Empty: just created, its holder not written yet.
+    if (holder.isNotEmpty && holder != owner) return true;
+    return DateTime.now().difference(lock.lastModifiedSync()) >
+        const Duration(minutes: 1);
+  } on FileSystemException {
+    // Released between the attempt and this look; try again.
+    return false;
   }
 }
 

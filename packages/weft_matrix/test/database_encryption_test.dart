@@ -9,9 +9,12 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'
+    show OpenDatabaseOptions, databaseFactoryFfi;
 import 'package:weft_matrix/weft_matrix.dart';
 
 class _MemoryKeys implements MatrixDatabaseKeyStore {
@@ -33,6 +36,44 @@ class _MemoryKeys implements MatrixDatabaseKeyStore {
     if (!forgetful) value = key;
   }
 }
+
+/// One keychain item that several isolates share, as the app and its push
+/// handler share the real one. Writing takes [writeDelay], so two first
+/// starts can overlap the way they do on a phone.
+class _FileKeys implements MatrixDatabaseKeyStore {
+  _FileKeys(this.path, {this.writeDelay = Duration.zero});
+
+  final String path;
+  final Duration writeDelay;
+
+  @override
+  Future<String?> read() async {
+    final file = File(path);
+    return file.existsSync() ? file.readAsStringSync() : null;
+  }
+
+  @override
+  Future<void> write(String key) async {
+    await Future<void>.delayed(writeDelay);
+    File(path).writeAsStringSync(key);
+  }
+}
+
+/// Opens the database in its own isolate and counts the rows of `t`.
+Future<String> _openElsewhere(String path, String keyPath, int delayMs) =>
+    Isolate.run(() async {
+      try {
+        final db = await openWeftMatrixDatabase(
+          path,
+          keys: _FileKeys(keyPath, writeDelay: Duration(milliseconds: delayMs)),
+        );
+        final rows = await db.rawQuery('SELECT count(*) AS n FROM t');
+        await db.close();
+        return 'rows ${rows.first['n']}';
+      } on Object catch (error) {
+        return 'error $error';
+      }
+    });
 
 const _plainHeader = 'SQLite format 3';
 
@@ -215,4 +256,73 @@ void main() {
     await db.close();
     expect(isPlain(), isTrue);
   });
+
+  // The app and its push handler both opening the plain file of an install
+  // from before encryption, on the first start after the update. Each found
+  // no key and kept one of its own; the file ended up encrypted with one key
+  // and the keychain holding the other, so the next start threw the
+  // database away. The second writer's delay walks the overlap through.
+  for (final delayMs in const [0, 15, 40, 90]) {
+    test('two first starts at once lose nothing (second key write '
+        'after ${delayMs}ms)', () async {
+      final db = await openWeftSqfliteDatabase(path);
+      await db.execute('CREATE TABLE t (v TEXT)');
+      final batch = db.batch();
+      for (var i = 0; i < 2000; i++) {
+        batch.insert('t', {'v': 'syt_secret_token $i'});
+      }
+      await batch.commit(noResult: true);
+      await db.close();
+      final keyPath = p.join(dir.path, 'key');
+
+      final both = await Future.wait([
+        _openElsewhere(path, keyPath, 0),
+        _openElsewhere(path, keyPath, delayMs),
+      ]);
+      expect(both, ['rows 2000', 'rows 2000']);
+      expect(isPlain(), isFalse);
+      // The next start, alone, with what the keychain kept.
+      expect(await _openElsewhere(path, keyPath, 0), 'rows 2000');
+      expect(File('$path.lock').existsSync(), isFalse);
+    });
+  }
+
+  test('a lock left by a process that died is taken over', () async {
+    await plainInstall();
+    // No process has this id; a real one that died leaves its own.
+    File('$path.lock').writeAsStringSync('-1');
+
+    final keys = _MemoryKeys();
+    final db = await openWeftMatrixDatabase(path, keys: keys);
+    expect(await secrets(db), ['syt_secret_token']);
+    await db.close();
+    expect(isPlain(), isFalse);
+    expect(File('$path.lock').existsSync(), isFalse);
+  });
+
+  test(
+    'a plain file still open elsewhere opens plain, encrypted later',
+    () async {
+      await plainInstall();
+      // A connection from a start whose keychain did not answer.
+      final other = await databaseFactoryFfi.openDatabase(
+        path,
+        options: OpenDatabaseOptions(singleInstance: false),
+      );
+      await other.rawQuery('SELECT count(*) FROM t');
+
+      final keys = _MemoryKeys();
+      final db = await openWeftMatrixDatabase(path, keys: keys);
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+      await other.close();
+      expect(isPlain(), isTrue);
+      expect(keys.value, isNotNull);
+
+      final later = await openWeftMatrixDatabase(path, keys: keys);
+      expect(await secrets(later), ['syt_secret_token']);
+      await later.close();
+      expect(isPlain(), isFalse);
+    },
+  );
 }
