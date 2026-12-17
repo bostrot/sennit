@@ -394,6 +394,60 @@ void main() {
       }
     });
 
+    // Every address Sennit builds for a picture is fetched with the token, so
+    // the check must pass each of them, whatever the homeserver URL looks
+    // like: a port, a trailing slash, capitals, plain http on a LAN server,
+    // media from another server, and an address that comes back through the
+    // builder a second time.
+    test('passes every address built for the homeserver', () {
+      for (final homeserver in [
+        'https://matrix.example.org',
+        'https://matrix.example.org/',
+        'https://Matrix.Example.org',
+        'https://matrix.example.org:443',
+        'https://matrix.example.org:8448',
+        'http://192.168.1.20:8008',
+      ]) {
+        final client = clientAt(homeserver, token: 'tok');
+        for (final media in [
+          mxc,
+          'mxc://matrix.example.org/own',
+          'mxc://media.example.net:8448/remote',
+        ]) {
+          for (final authenticated in [true, false]) {
+            final built = [
+              mxcToThumbnailUrl(
+                client,
+                media,
+                authenticatedMedia: authenticated,
+              ),
+              mxcToDownloadUrl(
+                client,
+                media,
+                authenticatedMedia: authenticated,
+              ),
+            ];
+            for (final url in built) {
+              final reason = '$homeserver $media $url';
+              expect(url, isNotNull, reason: reason);
+              expect(mediaAuthHeadersFor(client, Uri.parse(url!)), {
+                'authorization': 'Bearer tok',
+              }, reason: reason);
+              expect(
+                mxcToThumbnailUrl(
+                  client,
+                  url,
+                  authenticatedMedia: authenticated,
+                ),
+                url,
+                reason: reason,
+              );
+            }
+          }
+        }
+      }
+    });
+
     test('is null without a homeserver', () {
       expect(
         mediaAuthHeadersFor(
