@@ -308,11 +308,17 @@ class _MasBrowser {
     final request = await _client.postUrl(url);
     request.followRedirects = false;
     request.headers.contentType = ContentType.json;
+    // What the account page's own fetch sends; MAS 1.31 turns away a
+    // GraphQL request without it as cross-site.
+    request.headers.set('sec-fetch-site', 'same-origin');
     _sendCookies(request);
     request.write(jsonEncode(body));
     final response = await request.close();
     _keepCookies(response);
     final text = await response.transform(utf8.decoder).join();
+    if (response.statusCode != 200) {
+      throw StateError('$url: ${response.statusCode} $text');
+    }
     return jsonDecode(text) as Map<String, Object?>;
   }
 
