@@ -2483,6 +2483,11 @@
     "description": "Status line for an upload that failed with no message from the server to show instead. Keep under ~20 chars.",
     "maxLength": 40
   },
+  "uploadFailedSignedOut": "Signed out. Sign in again to send",
+  "@uploadFailedSignedOut": {
+    "description": "Status line for an upload the server refused because the session has ended, even after renewing it. The user has to sign in again. Keep short.",
+    "maxLength": 48
+  },
   "uploadPercent": "{percent}%",
   "@uploadPercent": {
     "description": "Screen-reader value of an upload's progress bar. A bare percentage; a `LinearProgressIndicator` says nothing on its own.",

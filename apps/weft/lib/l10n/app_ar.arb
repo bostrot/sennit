@@ -423,6 +423,7 @@
   "uploadSending": "جارٍ الإرسال…",
   "uploadCancelled": "أُلغي",
   "uploadFailed": "فشل الرفع",
+  "uploadFailedSignedOut": "تم تسجيل الخروج. سجّل الدخول مجددًا للإرسال",
   "uploadPercent": "{percent}%",
   "attachmentPreviewSendCount": "{count, plural, =1{إرسال ملف واحد} =2{إرسال ملفين} few{إرسال {count} ملفات} other{إرسال {count} ملفًا}}",
   "attachmentPreviewSizeTo": "{size} إلى {chat}",

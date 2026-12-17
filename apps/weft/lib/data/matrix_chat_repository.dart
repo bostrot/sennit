@@ -2612,62 +2612,116 @@ class MatrixChatRepository
       throw StateError('Sennit cannot send MMS attachments yet');
     }
     final room = _roomFor(target);
+
+    // On screen straight away. Scaling a camera photo down and asking the
+    // server for its limit take seconds on a phone, and the user used to look
+    // at an empty chat for all of them, as if nothing had been sent. This plan
+    // is the file as picked; the task's loader swaps in the one it goes as.
+    final provisional = planUpload(
+      source,
+      encrypted: room.encrypted,
+      // Unknown here: the limit is checked once the file is ready.
+      maxUploadBytes: 0,
+      isVoiceNote: isVoiceNote,
+      durationMs: durationMs,
+      caption: caption,
+    );
+    if (provisional is UploadRejection) {
+      throw AttachmentRejectedException(provisional);
+    }
+
     // Started while the caption was written: the scaled-down copy is already
     // made, and the upload is done or under way. Only for the same room, and
     // never for a voice note, whose plan carries what the recorder knew.
     final prepared = _prepared.remove(source);
-    final planned =
+    final usable =
         prepared != null &&
-            prepared.roomId == room.id &&
-            !isVoiceNote &&
-            durationMs == null
-        ? await prepared.planned
-        : null;
+        prepared.roomId == room.id &&
+        !isVoiceNote &&
+        durationMs == null;
+    if (prepared != null && !usable) _dropPrepared(prepared);
+
+    // The id is allocated here rather than by the queue because the payload
+    // loader needs it before `enqueue` returns: it is what the thumbnail's own
+    // upload is keyed to, and therefore what one `cancel` has to reach.
+    final taskId = 'upload-${_nextUploadId++}';
+    Future<_ReadyUpload>? readying;
+    _uploads.enqueue(
+      provisional as UploadPlan,
+      roomId: room.id,
+      id: taskId,
+      loadPayload: () async {
+        // Once per task: a retry reuses the scaled-down copy and its plan.
+        final ready = await (readying ??=
+            _readyUpload(
+              source,
+              network: target.network,
+              encrypted: room.encrypted,
+              prepared: usable ? prepared : null,
+              isVoiceNote: isVoiceNote,
+              durationMs: durationMs,
+              caption: caption,
+            ).catchError((Object error) {
+              readying = null;
+              throw error;
+            }));
+        _uploads.replacePlan(taskId, ready.plan);
+        final early = ready.early;
+        return early == null
+            ? _loadPayload(ready.plan, taskId)
+            : _loadPreparedPayload(ready.plan, taskId, early);
+      },
+    );
+    // Returns on acceptance, not on arrival: awaiting the bytes here would put
+    // a twenty-photo share through the picker one file at a time.
+  }
+
+  /// The file as it will go: scaled down, planned against the server's
+  /// limit, and with the upload the preview sheet started, when one did and
+  /// it is still good for this plan. Throws [UploadRejectedException] for a
+  /// file that cannot go at all.
+  Future<_ReadyUpload> _readyUpload(
+    AttachmentSource source, {
+    required ChatNetwork network,
+    required bool encrypted,
+    required _PreparedUpload? prepared,
+    required bool isVoiceNote,
+    required int? durationMs,
+    required String? caption,
+  }) async {
+    final planned = prepared == null ? null : await prepared.planned;
     if (prepared != null && planned == null) _dropPrepared(prepared);
     final maxUploadBytes =
         planned?.maxUploadBytes ?? await _transport.maxUploadBytes();
-    source =
+    final ready =
         planned?.source ??
         await _shrinkForSending(
           source,
-          network: target.network,
+          network: network,
           maxUploadBytes: maxUploadBytes,
         );
 
-    // Every branch of the decision belongs to `weft_attachments`; this supplies
-    // only the two things it cannot know — whether the destination room is
-    // encrypted, and what the homeserver will accept.
+    // Every branch of the decision belongs to `weft_attachments`; this
+    // supplies only the two things it cannot know — whether the destination
+    // room is encrypted, and what the homeserver will accept.
     final decision = planUpload(
-      source,
-      encrypted: room.encrypted,
+      ready,
+      encrypted: encrypted,
       maxUploadBytes: maxUploadBytes,
       isVoiceNote: isVoiceNote,
       durationMs: durationMs,
       caption: caption,
     );
     if (decision is UploadRejection) {
-      throw AttachmentRejectedException(decision);
+      if (planned != null) _dropPrepared(prepared!);
+      throw UploadRejectedException(decision);
     }
     final plan = decision as UploadPlan;
-
-    // The id is allocated here rather than by the queue because the payload
-    // loader needs it before `enqueue` returns: it is what the thumbnail's own
-    // upload is keyed to, and therefore what one `cancel` has to reach.
-    final taskId = 'upload-${_nextUploadId++}';
     final early = planned != null && plan.encrypted == planned.encrypted
         ? prepared!.uploaded
         : null;
     if (planned != null && early == null) _dropPrepared(prepared!);
-    _uploads.enqueue(
-      plan,
-      roomId: room.id,
-      id: taskId,
-      loadPayload: early == null
-          ? () => _loadPayload(plan, taskId)
-          : () => _loadPreparedPayload(plan, taskId, early),
-    );
-    // Returns on acceptance, not on arrival: awaiting the bytes here would put
-    // a twenty-photo share through the picker one file at a time.
+    return _ReadyUpload(plan: plan, early: early);
   }
 
   /// Uploads started from the preview sheet, by the source the user picked.
@@ -2971,6 +3025,9 @@ class MatrixChatRepository
         'weft: attachment event for ${task.id} failed to send: $error',
       );
       _undispatchable.add(task.id);
+      // Failed, with a retry, on screen: left as it was, the bubble said
+      // "Sending…" for good.
+      _uploads.markFailed(task.id);
     }
   }
 
@@ -3038,6 +3095,7 @@ class MatrixChatRepository
     // it is the whole retry, and pushing the bytes again would leave an orphan
     // copy on the media repo.
     if (_undispatchable.remove(taskId)) {
+      _uploads.markSent(taskId);
       final task = _uploads.task(taskId);
       if (task != null) await _sendUploadedEvent(task);
       return;
@@ -3047,7 +3105,8 @@ class MatrixChatRepository
 
   @override
   Future<void> cancelUpload(String taskId) async {
-    _uploads.cancel(taskId);
+    // One that has already failed or been cancelled is cleared off the chat.
+    if (!_uploads.cancel(taskId)) _uploads.remove(taskId);
     _thumbnails.remove(taskId);
     _measured.remove(taskId);
     _undispatchable.remove(taskId);
@@ -5118,6 +5177,16 @@ class _PreparedResult {
 /// The upload queue's transport, which answers at once for a task whose file
 /// went up early (see [MatrixChatRepository.prepareAttachments]) and
 /// otherwise uploads.
+/// What [MatrixChatRepository._readyUpload] hands an upload task.
+class _ReadyUpload {
+  const _ReadyUpload({required this.plan, required this.early});
+
+  final UploadPlan plan;
+
+  /// The preview sheet's upload of the same bytes, when it can be used.
+  final Future<_PreparedResult?>? early;
+}
+
 class _PreUploadedTransport implements AttachmentTransport {
   _PreUploadedTransport(this._inner, this._preUploaded);
 

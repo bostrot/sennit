@@ -423,6 +423,7 @@
   "uploadSending": "Wird gesendet…",
   "uploadCancelled": "Abgebrochen",
   "uploadFailed": "Upload fehlgeschlagen",
+  "uploadFailedSignedOut": "Abgemeldet. Zum Senden neu anmelden",
   "uploadPercent": "{percent} %",
   "attachmentPreviewSendCount": "{count, plural, =1{1 Datei senden} other{{count} Dateien senden}}",
   "attachmentPreviewSizeTo": "{size} an {chat}",
