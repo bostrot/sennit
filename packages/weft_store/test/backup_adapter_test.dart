@@ -459,6 +459,47 @@ void main() {
         reason: 'exactly one file, inside the media root',
       );
     });
+
+    test('a media hash that is not a hash writes nothing', () async {
+      final to = mediaDir('media');
+      final sink = StoreBackupSink(database: target, mediaDirectory: to);
+      await sink.begin(ImportMode.merge);
+      for (final hash in ['../../escaped', '/tmp/escaped', 'A' * 64, 'a']) {
+        expect(await sink.beginMedia(hash, 4), isNull, reason: hash);
+      }
+      await sink.commit();
+
+      expect(File(p.join(workspace.path, 'escaped')).existsSync(), isFalse);
+      expect(to.listSync(recursive: true).whereType<File>(), isEmpty);
+    });
+
+    test('dot-only path parts stay inside the media directory', () async {
+      final to = Directory(p.join(workspace.path, 'app', 'media'))
+        ..createSync(recursive: true);
+      final bytes = List<int>.filled(16, 3);
+      final hash = mediaContentHash(bytes);
+
+      final sink = StoreBackupSink(database: target, mediaDirectory: to);
+      await sink.begin(ImportMode.merge);
+      final writer = await sink.beginMedia(hash, bytes.length);
+      await writer!.add(bytes);
+      await writer.finish();
+      await sink.apply(
+        MediaRefRecord(eventId: '..', sha256: hash, fileName: 'outside.jpg'),
+      );
+      await sink.apply(
+        MediaRefRecord(eventId: '.', sha256: hash, fileName: '..'),
+      );
+      await sink.commit();
+
+      expect(
+        File(p.join(workspace.path, 'app', 'outside.jpg')).existsSync(),
+        isFalse,
+      );
+      for (final file in to.listSync(recursive: true).whereType<File>()) {
+        expect(p.isWithin(to.path, file.path), isTrue, reason: file.path);
+      }
+    });
   });
 
   group('rollback', () {

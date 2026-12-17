@@ -519,7 +519,7 @@ final class MediaRecord extends BackupRecord {
   /// blob disagree about where the next record starts.
   static MediaRecord? fromJson(Map<Object?, Object?> raw) {
     final hash = raw['sha256'];
-    if (hash is! String || hash.isEmpty) return null;
+    if (hash is! String || !isMediaContentHash(hash)) return null;
     final size = raw['sizeBytes'];
     return MediaRecord(
       sha256: hash,
@@ -562,7 +562,7 @@ final class MediaRefRecord extends BackupRecord {
     final hash = raw['sha256'];
     final name = raw['fileName'];
     if (eventId is! String || eventId.isEmpty) return null;
-    if (hash is! String || hash.isEmpty) return null;
+    if (hash is! String || !isMediaContentHash(hash)) return null;
     if (name is! String || name.isEmpty) return null;
     return MediaRefRecord(eventId: eventId, sha256: hash, fileName: name);
   }
@@ -592,6 +592,12 @@ final class PersonNoteRecord extends BackupRecord {
 }
 
 // ---------------------------------------------------------------- decoding
+
+final _mediaContentHash = RegExp(r'^[0-9a-f]{64}$');
+
+/// Whether [value] has the shape `mediaContentHash` produces: 64 lowercase hex
+/// digits. Restore names files after the hash, so nothing else is accepted.
+bool isMediaContentHash(String value) => _mediaContentHash.hasMatch(value);
 
 /// [json] as a record, or null when it is not usable at all.
 ///
