@@ -4980,6 +4980,20 @@
     "description": "Short line under a voice message whose transcription failed, followed by a Retry button. The reason is in a tooltip. Keep under ~22 chars.",
     "maxLength": 40
   },
+  "attachmentTranscriptionNotSetUp": "Transcription not set up",
+  "@attachmentTranscriptionNotSetUp": {
+    "description": "Short line under a voice message that could not be transcribed because no on-device voice model is downloaded and no transcription endpoint is set up; followed by the Set up button. Keep under ~26 chars.",
+    "maxLength": 40
+  },
+  "attachmentTranscriptionSetUp": "Set up",
+  "@attachmentTranscriptionSetUp": {
+    "description": "Small button after 'Transcription not set up' under a voice message, and the action on the matching snackbar: opens the local models screen (or the Pro screen where transcription is locked). A verb, very short.",
+    "maxLength": 16
+  },
+  "chatTranscriptionNotSetUp": "Transcription isn’t set up yet.",
+  "@chatTranscriptionNotSetUp": {
+    "description": "Snackbar after tapping Transcribe on a voice message when no on-device voice model is downloaded and no endpoint is set up; it has a 'Set up' action."
+  },
   "endpointsTranscriptionLanguageField": "Spoken language",
   "@endpointsTranscriptionLanguageField": {
     "description": "Label of the dropdown on the endpoints screen that sets which language voice messages are spoken in, sent to the transcription model. Keep under ~30 chars."

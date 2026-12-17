@@ -60,6 +60,7 @@ class TranscriptionFailure {
     required this.at,
     this.retryable = false,
     this.unsupportedLanguage,
+    this.needsSetup = false,
   });
 
   final String message;
@@ -69,6 +70,10 @@ class TranscriptionFailure {
   /// The language no on-device model here transcribes, when that was why:
   /// the bubble says so in the reader's language rather than [message].
   final String? unsupportedLanguage;
+
+  /// Nothing could transcribe it: no model downloaded, no endpoint set up.
+  /// The bubble offers to set that up instead of a retry.
+  final bool needsSetup;
 }
 
 /// Transcribes voice messages and remembers the result.
@@ -135,6 +140,13 @@ class TranscriptionService implements VoiceTranscripts {
 
   /// Why [eventId] could not be transcribed, or null.
   TranscriptionFailure? failure(String eventId) => _failed[eventId];
+
+  /// Drops what went wrong with [eventId], once whatever caused it — no
+  /// model, no endpoint — has been set up, so its bubble offers to
+  /// transcribe again.
+  void forgetFailure(String eventId) {
+    if (_failed.remove(eventId) != null) _changed();
+  }
 
   /// Whether [eventId] is being transcribed right now.
   bool isTranscribing(String eventId) => _running.containsKey(eventId);
@@ -231,6 +243,7 @@ class TranscriptionService implements VoiceTranscripts {
           unsupportedLanguage: error is UnsupportedTranscriptionLanguage
               ? error.language
               : null,
+          needsSetup: error is TranscriptionNotSetUp,
         );
         debugPrint(
           'weft: transcription failed for ${message.eventId}: '
@@ -250,7 +263,7 @@ class TranscriptionService implements VoiceTranscripts {
   }) async {
     final provider = await _ref.read(transcriptionProviderProvider.future);
     if (provider == null) {
-      throw const TranscriptionException(
+      throw const TranscriptionNotSetUp(
         'No transcription set up yet. Either download a Whisper model under '
         'Settings → Endpoints → Local models and switch it on for voice, or '
         'configure an endpoint.',

@@ -28,6 +28,7 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     String? error,
+    bool needsSetup = false,
     bool transcribing = false,
     VoidCallback? onTranscribe,
   }) => pumpWeft(
@@ -40,6 +41,7 @@ void main() {
           transcribing: transcribing,
           onTranscribe: onTranscribe,
           transcriptionError: error,
+          transcriptionNeedsSetup: needsSetup,
         ),
       ),
     ),
@@ -67,6 +69,66 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('transcription-retry')));
     expect(retried, 1);
   });
+
+  testWidgets('with nothing set up, the line says so and offers Set up', (
+    tester,
+  ) async {
+    var tapped = 0;
+    await pump(
+      tester,
+      error: 'The on-device model is not installed.',
+      needsSetup: true,
+      onTranscribe: () => tapped++,
+    );
+
+    expect(find.text(en.attachmentTranscriptionNotSetUp), findsOneWidget);
+    expect(find.text(en.attachmentTranscriptionFailed), findsNothing);
+    expect(find.text(en.commonRetry), findsNothing);
+    // The English instructions are not put in front of the reader.
+    expect(
+      find.byTooltip('The on-device model is not installed.'),
+      findsNothing,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('transcription-set-up')));
+    expect(tapped, 1);
+    expect(find.text(en.attachmentTranscriptionSetUp), findsOneWidget);
+  });
+
+  for (final needsSetup in [true, false]) {
+    final button = needsSetup ? 'transcription-set-up' : 'transcription-retry';
+    testWidgets('the $button line fits a narrow bubble in German at 200%', (
+      tester,
+    ) async {
+      await pumpWeft(
+        tester,
+        Material(
+          child: Center(
+            child: SizedBox(
+              width: 240,
+              child: AttachmentTranscript(
+                message: voice,
+                own: false,
+                transcribing: false,
+                onTranscribe: () {},
+                transcriptionError: 'x',
+                transcriptionNeedsSetup: needsSetup,
+              ),
+            ),
+          ),
+        ),
+        size: const Size(320, 400),
+        variant: const WeftGoldenVariant(
+          name: 'de_200',
+          locale: Locale('de'),
+          textScale: 2,
+        ),
+      );
+      // A Row here overflowed by 150 px with "Erneut versuchen".
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(ValueKey(button)), findsOneWidget);
+    });
+  }
 
   testWidgets('without a failure the Transcribe action is offered', (
     tester,

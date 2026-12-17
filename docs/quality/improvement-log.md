@@ -51,6 +51,8 @@ and what was noticed but not done.
 
 - 2026-12-16 · Localization · Lists of names inside a sentence (networks, typing names, poll voters, labels, block and backup messages) use the language's own separator: "、" in Chinese, "، " in Arabic · https://github.com/bostrot/sennit/pull/267
 
+- 2026-12-17 · User experience · A voice note that can't be transcribed because no voice model or endpoint is set up says "Transcription not set up" with a Set up button (local models, or Pro where locked) instead of "Couldn't transcribe · Retry"; the line wraps instead of overflowing at large text · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -209,6 +211,15 @@ and what was noticed but not done.
   reading before pushing again: `embedding_backfill_test`'s "database has
   already been closed" was a real race (`drainAll` reading `pending` after
   `dispose`), and the provider's `onEmbed` hook made it fail every time.
+
+- 2026-12-17 · #267 merged with no review comments; nothing closed
+  unmerged, no open `daily-improvement` PRs. Issue #268 (from a Windows
+  user) had two parts; the transcription one fit a run, the Windows audio
+  one did not (backlog). A reason kept only in a `Tooltip` is invisible on
+  a phone, where nobody hovers: the bubble's English failure reason had
+  been "shown" that way. A width-and-text-scale test (240 pt, German, 2×)
+  found the bubble's existing Retry line overflowing by 150 px — run the
+  same test against the old layout before assuming a new string caused it.
 
 ## Ideas backlog
 
@@ -411,3 +422,14 @@ and what was noticed but not done.
   wider than the 280pt menu. The phone sheet's `ListTile`s already wrap.
   Worth a look whether other `PopupMenuItem` rows built as a bare
   `Row(Icon, Text)` (inbox menu, Mac toolbar menus) have the same edge.
+- **Voice notes do not play on Windows (#268, first half).** `just_audio`
+  has no Windows implementation of its own and the app registers none, so
+  the play button does nothing there. Adding `just_audio_media_kit` (or
+  `just_audio_windows`) is a dependency change that needs a Windows build
+  and a real device to verify, plus a look at what it bundles (libmpv) and
+  its licence; until then, hiding the button on Windows with a short
+  "Can't play voice messages on Windows yet" would at least not look broken.
+- **Set up straight to the right model.** The bubble's new Set up button
+  opens Local models; it could scroll to (or highlight) the voice model
+  section, and on a build where the on-device runtime is missing it could
+  open Endpoints instead.

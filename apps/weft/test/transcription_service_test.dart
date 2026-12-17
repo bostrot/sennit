@@ -258,6 +258,51 @@ void main() {
       expect(transcript.text, 'it worked');
       expect(service.failure(r'$v1'), isNull);
     });
+
+    test('nothing set up to transcribe is kept as such, by tap', () async {
+      final container = await containerWith(null);
+      final service = container.read(transcriptionServiceProvider);
+
+      await expectLater(
+        service.transcribe(_voice(r'$v1')),
+        throwsA(isA<TranscriptionNotSetUp>()),
+      );
+
+      final failure = service.failure(r'$v1');
+      expect(failure?.needsSetup, isTrue);
+      expect(failure?.retryable, isFalse);
+
+      service.forgetFailure(r'$v1');
+      expect(service.failure(r'$v1'), isNull);
+    });
+
+    test('a model that is not downloaded needs setting up too', () async {
+      final provider = _FakeProvider(
+        (_) => Future.error(
+          const TranscriptionNotSetUp('The on-device model is not installed.'),
+        ),
+      );
+      final container = await containerWith(provider, auto: true);
+      final service = container.read(transcriptionServiceProvider);
+
+      await service.onArrival(_voice(r'$v1'));
+
+      final failure = service.failure(r'$v1');
+      expect(failure?.needsSetup, isTrue);
+      expect(failure?.retryable, isFalse);
+    });
+
+    test('other failures do not ask to be set up', () async {
+      final provider = _FakeProvider(
+        (_) => Future.error(const TranscriptionException('refused')),
+      );
+      final container = await containerWith(provider, auto: true);
+      final service = container.read(transcriptionServiceProvider);
+
+      await service.onArrival(_voice(r'$v1'));
+
+      expect(service.failure(r'$v1')?.needsSetup, isFalse);
+    });
   });
 
   group('for AI features', () {

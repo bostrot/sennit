@@ -16,7 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_transcribe/weft_transcribe.dart'
-    show UnsupportedTranscriptionLanguage;
+    show TranscriptionNotSetUp, UnsupportedTranscriptionLanguage;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'package:weft_matrix/weft_matrix.dart'
@@ -100,6 +100,7 @@ import '../../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../settings/contacts_access.dart' show SmsContactsBanner;
 import '../settings/endpoints_screen.dart';
 import '../settings/integrations_screen.dart';
+import '../settings/models_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
 import 'composer_link_preview.dart';
@@ -3497,6 +3498,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                                   message.eventId,
                                                 ),
                                               ),
+                                          transcriptionNeedsSetup:
+                                              transcripts
+                                                  .failure(message.eventId)
+                                                  ?.needsSetup ??
+                                              false,
                                           onOpen:
                                               !widget.preview &&
                                                   rendersAsAttachment(message)
@@ -3509,7 +3515,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                                               message.canTranscribe &&
                                                   message.transcript == null &&
                                                   !transcripts.excludes(message)
-                                              ? () => _transcribe(message)
+                                              ? () =>
+                                                    _transcribeOrSetUp(message)
                                               : null,
                                           onRetranscribe:
                                               message.canTranscribe &&
@@ -4062,6 +4069,35 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
   }
 
+  /// The bubble's Transcribe button: a retry, or the way to set
+  /// transcription up when that is why the last try failed.
+  Future<void> _transcribeOrSetUp(WeftMessage message) {
+    final failure = ref
+        .read(transcriptionServiceProvider)
+        .failure(message.eventId);
+    return failure?.needsSetup ?? false
+        ? _setUpTranscription(message)
+        : _transcribe(message);
+  }
+
+  /// Goes where transcription is set up, after a voice message failed for
+  /// want of a model or an endpoint: the Pro screen in a build where
+  /// transcription is locked, the local models otherwise. Back from there
+  /// with something usable, the bubble offers Transcribe again — it does not
+  /// start by itself, so nothing is sent anywhere the user did not tap for.
+  Future<void> _setUpTranscription(WeftMessage message) async {
+    if (!ref.read(proControllerProvider).unlocks(ProFeature.transcription)) {
+      pushProScreen(context);
+      return;
+    }
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ModelsScreen()));
+    if (!mounted) return;
+    final service = ref.read(transcriptionServiceProvider);
+    if (await service.isConfigured) service.forgetFailure(message.eventId);
+  }
+
   Future<void> _transcribe(WeftMessage message, {String? language}) async {
     if (_transcribing.contains(message.eventId)) return;
     setState(() => _transcribing.add(message.eventId));
@@ -4083,6 +4119,22 @@ class _ChatViewState extends ConsumerState<ChatView> {
         context,
         context.l10n.attachmentTranscriptLabel(transcript.text),
       );
+    } on TranscriptionNotSetUp {
+      // The model's English instructions are no use in a snackbar: say it in
+      // the reader's language, with the way to fix it one tap away.
+      if (!mounted) return;
+      final l10n = context.l10n;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(l10n.chatTranscriptionNotSetUp),
+            action: SnackBarAction(
+              label: l10n.attachmentTranscriptionSetUp,
+              onPressed: () => unawaited(_setUpTranscription(message)),
+            ),
+          ),
+        );
     } on UnsupportedTranscriptionLanguage catch (e) {
       if (!mounted) return;
       _showMessage(
@@ -6460,6 +6512,7 @@ class _MessageBubble extends ConsumerWidget {
     this.onOpen,
     this.onTranscribe,
     this.transcriptionError,
+    this.transcriptionNeedsSetup = false,
     this.onRetranscribe,
     this.onActions,
     this.onActionsAt,
@@ -6636,6 +6689,10 @@ class _MessageBubble extends ConsumerWidget {
   /// Why the last transcription of this message failed, shown with a
   /// retry; null when it did not.
   final String? transcriptionError;
+
+  /// Whether it failed because nothing is set up to transcribe: the line
+  /// says so and [onTranscribe] sets it up instead of retrying.
+  final bool transcriptionNeedsSetup;
 
   /// Long-press action on an existing transcript.
   final VoidCallback? onRetranscribe;
@@ -7121,6 +7178,8 @@ class _MessageBubble extends ConsumerWidget {
                                 transcribing: transcribing,
                                 onTranscribe: onTranscribe,
                                 transcriptionError: transcriptionError,
+                                transcriptionNeedsSetup:
+                                    transcriptionNeedsSetup,
                                 onRetranscribe: onRetranscribe,
                                 // A caption is message text under a picture, so
                                 // it takes the same accent and the same handlers
@@ -7158,6 +7217,8 @@ class _MessageBubble extends ConsumerWidget {
                                 transcribing: transcribing,
                                 onTranscribe: onTranscribe,
                                 transcriptionError: transcriptionError,
+                                transcriptionNeedsSetup:
+                                    transcriptionNeedsSetup,
                                 onRetranscribe: onRetranscribe,
                               )
                             else ...[
@@ -7415,6 +7476,7 @@ class _VoiceContent extends ConsumerWidget {
     this.transcribing = false,
     this.onTranscribe,
     this.transcriptionError,
+    this.transcriptionNeedsSetup = false,
     this.onRetranscribe,
   });
 
@@ -7426,6 +7488,10 @@ class _VoiceContent extends ConsumerWidget {
   /// Why the last transcription of this message failed, shown with a
   /// retry; null when it did not.
   final String? transcriptionError;
+
+  /// Whether it failed because nothing is set up to transcribe: the line
+  /// says so and [onTranscribe] sets it up instead of retrying.
+  final bool transcriptionNeedsSetup;
   final VoidCallback? onRetranscribe;
 
   Future<void> _toggle(BuildContext context, WidgetRef ref) async {
@@ -7605,6 +7671,7 @@ class _VoiceContent extends ConsumerWidget {
           transcribing: transcribing,
           onTranscribe: onTranscribe,
           transcriptionError: transcriptionError,
+          transcriptionNeedsSetup: transcriptionNeedsSetup,
           onRetranscribe: onRetranscribe,
         ),
       ],

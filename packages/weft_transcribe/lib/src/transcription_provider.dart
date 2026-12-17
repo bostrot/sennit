@@ -23,6 +23,15 @@ class TranscriptionException implements Exception {
   String toString() => 'TranscriptionException: $message';
 }
 
+/// Thrown when nothing can transcribe yet: the on-device model is not
+/// downloaded, or no model or endpoint is set up at all.
+///
+/// Its own type so the app can say so in the reader's language and offer to
+/// set it up, rather than show [message] and a retry that cannot help.
+class TranscriptionNotSetUp extends TranscriptionException {
+  const TranscriptionNotSetUp(super.message);
+}
+
 /// A voice message ready to transcribe.
 @immutable
 class TranscriptionRequest {

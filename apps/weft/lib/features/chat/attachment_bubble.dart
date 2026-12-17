@@ -129,6 +129,7 @@ class AttachmentBubble extends StatelessWidget {
     this.transcribing = false,
     this.onTranscribe,
     this.transcriptionError,
+    this.transcriptionNeedsSetup = false,
     this.onRetranscribe,
     this.accent,
     this.onTapLink,
@@ -151,6 +152,10 @@ class AttachmentBubble extends StatelessWidget {
   /// Why the last transcription of this message failed, shown with a
   /// retry; null when it did not.
   final String? transcriptionError;
+
+  /// Whether it failed because nothing is set up to transcribe: the line
+  /// says so and [onTranscribe] sets it up instead of retrying.
+  final bool transcriptionNeedsSetup;
   final VoidCallback? onRetranscribe;
 
   /// Link and mention colour for a caption, matching the text bubble's. Null
@@ -184,6 +189,7 @@ class AttachmentBubble extends StatelessWidget {
         transcribing: transcribing,
         onTranscribe: onTranscribe,
         transcriptionError: transcriptionError,
+        transcriptionNeedsSetup: transcriptionNeedsSetup,
         onRetranscribe: onRetranscribe,
         accent: accent,
         onTapLink: onTapLink,
@@ -818,6 +824,7 @@ class _AudioAttachment extends ConsumerWidget {
     required this.transcribing,
     this.onTranscribe,
     this.transcriptionError,
+    this.transcriptionNeedsSetup = false,
     this.onRetranscribe,
     this.accent,
     this.onTapLink,
@@ -832,6 +839,10 @@ class _AudioAttachment extends ConsumerWidget {
   /// Why the last transcription of this message failed, shown with a
   /// retry; null when it did not.
   final String? transcriptionError;
+
+  /// Whether it failed because nothing is set up to transcribe: the line
+  /// says so and [onTranscribe] sets it up instead of retrying.
+  final bool transcriptionNeedsSetup;
   final VoidCallback? onRetranscribe;
   final Color? accent;
   final void Function(String url, String label)? onTapLink;
@@ -957,6 +968,7 @@ class _AudioAttachment extends ConsumerWidget {
           transcribing: transcribing,
           onTranscribe: onTranscribe,
           transcriptionError: transcriptionError,
+          transcriptionNeedsSetup: transcriptionNeedsSetup,
           onRetranscribe: onRetranscribe,
         ),
       ],
@@ -1629,6 +1641,7 @@ class AttachmentTranscript extends StatelessWidget {
     required this.transcribing,
     this.onTranscribe,
     this.transcriptionError,
+    this.transcriptionNeedsSetup = false,
     this.onRetranscribe,
   });
 
@@ -1640,6 +1653,10 @@ class AttachmentTranscript extends StatelessWidget {
   /// Why the last transcription of this message failed, shown with a
   /// retry; null when it did not.
   final String? transcriptionError;
+
+  /// Whether it failed because nothing is set up to transcribe: the line
+  /// says so and [onTranscribe] sets it up instead of retrying.
+  final bool transcriptionNeedsSetup;
 
   /// Long-press action on an existing transcript.
   final VoidCallback? onRetranscribe;
@@ -1691,29 +1708,44 @@ class AttachmentTranscript extends StatelessWidget {
           // Failed, and said so: an automatic transcription that went wrong
           // used to leave the bubble looking as if nothing had been tried.
           // The reason is the server's or the model's words, so it is the
-          // tooltip, and the line itself stays short and translated.
+          // tooltip, and the line itself stays short and translated. With
+          // nothing set up to transcribe, the line says that itself and the
+          // button goes where it is set up: a retry could not help.
           Tooltip(
-            message: transcriptionError,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            message: transcriptionNeedsSetup ? '' : transcriptionError,
+            // A Wrap, not a Row: at a large text size in a narrow bubble the
+            // button goes under the line instead of overflowing it.
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: WeftSpace.xs,
               children: [
-                Icon(
-                  Icons.error_outline_rounded,
-                  size: 14,
-                  color: palette.muted(onBubble, bubble, alpha: 0.8),
-                ),
-                const SizedBox(width: WeftSpace.xs),
-                Flexible(
-                  child: Text(
-                    context.l10n.attachmentTranscriptionFailed,
-                    style: context.text.labelSmall?.copyWith(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 14,
                       color: palette.muted(onBubble, bubble, alpha: 0.8),
                     ),
-                  ),
+                    const SizedBox(width: WeftSpace.xs),
+                    Flexible(
+                      child: Text(
+                        transcriptionNeedsSetup
+                            ? context.l10n.attachmentTranscriptionNotSetUp
+                            : context.l10n.attachmentTranscriptionFailed,
+                        style: context.text.labelSmall?.copyWith(
+                          color: palette.muted(onBubble, bubble, alpha: 0.8),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: WeftSpace.xs),
                 TextButton(
-                  key: const ValueKey('transcription-retry'),
+                  key: ValueKey(
+                    transcriptionNeedsSetup
+                        ? 'transcription-set-up'
+                        : 'transcription-retry',
+                  ),
                   onPressed: onTranscribe,
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
@@ -1722,7 +1754,9 @@ class AttachmentTranscript extends StatelessWidget {
                     minimumSize: const Size(0, 28),
                   ),
                   child: Text(
-                    context.l10n.commonRetry,
+                    transcriptionNeedsSetup
+                        ? context.l10n.attachmentTranscriptionSetUp
+                        : context.l10n.commonRetry,
                     style: context.text.labelSmall?.copyWith(
                       color: onBubble,
                       fontWeight: FontWeight.w600,

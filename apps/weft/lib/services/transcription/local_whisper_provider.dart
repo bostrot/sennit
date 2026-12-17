@@ -66,7 +66,7 @@ class LocalWhisperProvider implements TranscriptionProvider {
   @override
   Future<Transcript> transcribe(TranscriptionRequest request) async {
     if (!File(modelPath).existsSync()) {
-      throw const TranscriptionException(
+      throw const TranscriptionNotSetUp(
         'The on-device model is not installed. Download it in '
         'Settings → Endpoints → Local models.',
       );
