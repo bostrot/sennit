@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:weft_call/weft_call.dart';
 
 import 'call_audio.dart';
+import 'call_diagnostics.dart';
 import 'call_video.dart';
 import 'sdp_codecs.dart';
 
@@ -96,6 +97,11 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   String? _localSdp;
   bool _disposed = false;
 
+  /// What this side gathered and what the far end sent, by type and
+  /// transport only, for the line logged when the connection fails.
+  final CandidateTally _localTally = CandidateTally();
+  final CandidateTally _remoteTally = CandidateTally();
+
   /// The local camera and microphone, for the call screen's preview. Null until
   /// media has been opened.
   @override
@@ -124,6 +130,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     final offer = await connection.createOffer(_offerConstraints);
     await connection.setLocalDescription(offer);
     _localSdp = offer.sdp;
+    _logSdp('local offer', offer.sdp);
     return _describe(offer, SdpType.offer);
   }
 
@@ -134,11 +141,13 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   }) async {
     final connection = await _ensureConnection(video: video);
     await _pinAudio();
+    _logSdp('remote offer', remoteOffer.sdp);
     await connection.setRemoteDescription(_toRtc(remoteOffer));
     _remoteSdp = remoteOffer.sdp;
     final answer = await connection.createAnswer(_offerConstraints);
     await connection.setLocalDescription(answer);
     _localSdp = answer.sdp;
+    _logSdp('local answer', answer.sdp);
     // Our own answer is what the two sides settled on, so it carries the codecs
     // just as the far end's would.
     _codecs = codecSummaryFromSdp(answer.sdp ?? '') ?? _codecs;
@@ -154,6 +163,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
       );
     }
     await _pinAudio();
+    _logSdp('remote ${description.type.wireType}', description.sdp);
     await connection.setRemoteDescription(_toRtc(description));
     _remoteSdp = description.sdp;
     if (description.type == SdpType.answer) {
@@ -168,6 +178,9 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
       throw StateError('No peer connection to add a candidate to.');
     }
     final usable = usableRemoteCandidate(candidate, remoteSdp: _remoteSdp);
+    final shape = candidateShape(candidate.candidate);
+    _remoteTally.add(shape);
+    debugPrint('weft: call remote candidate $shape');
     if (usable == null) {
       // The shape, never the candidate: it carries the far end's addresses.
       if (candidate.candidate.trim().isNotEmpty) {
@@ -281,6 +294,7 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
       return existing;
     }
 
+    debugPrint('weft: call ice servers: ${describeIceServers(_iceServers)}');
     final connection = await _peerConnections({
       'iceServers': _iceServers,
       // Unified plan is what every other client negotiates in; plan-b would
@@ -291,6 +305,10 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
     connection.onIceCandidate = _onIceCandidate;
     connection.onIceGatheringState = _onGatheringState;
     connection.onConnectionState = _onConnectionState;
+    connection.onIceConnectionState = (state) =>
+        debugPrint('weft: call ice connection ${_stateName(state.name)}');
+    connection.onSignalingState = (state) =>
+        debugPrint('weft: call signaling ${_stateName(state.name)}');
     connection.onTrack = _onTrack;
 
     _peerConnection = connection;
@@ -328,6 +346,9 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
 
   void _onIceCandidate(rtc.RTCIceCandidate candidate) {
     if (_candidates.isClosed) return;
+    final shape = candidateShape(candidate.candidate ?? '');
+    _localTally.add(shape);
+    debugPrint('weft: call local candidate $shape');
     _candidates.add(
       IceCandidate(
         candidate: candidate.candidate ?? '',
@@ -338,6 +359,10 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
   }
 
   void _onGatheringState(rtc.RTCIceGatheringState state) {
+    debugPrint(
+      'weft: call ice gathering ${_stateName(state.name)}'
+      '${state == rtc.RTCIceGatheringState.RTCIceGatheringStateComplete ? ' · local $_localTally' : ''}',
+    );
     if (state != rtc.RTCIceGatheringState.RTCIceGatheringStateComplete) return;
     if (_candidates.isClosed) return;
     // MSC2746's end-of-candidates marker. Some platforms deliver it as a null
@@ -360,7 +385,51 @@ class WebRTCMediaEngine implements MediaEngine, CallVideoSource {
 
   void _onConnectionState(rtc.RTCPeerConnectionState state) {
     if (_connectionStates.isClosed) return;
-    _connectionStates.add(mediaConnectionState(state));
+    debugPrint('weft: call peer connection ${_stateName(state.name)}');
+    if (state != rtc.RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+      _connectionStates.add(mediaConnectionState(state));
+      return;
+    }
+    // The call ends on this, and the connection with it: what WebRTC knew
+    // about why has to be read first or it is gone.
+    unawaited(() async {
+      await _logFailure();
+      if (!_connectionStates.isClosed) {
+        _connectionStates.add(MediaConnectionState.failed);
+      }
+    }());
+  }
+
+  /// One line saying why the connection failed: which candidates there were,
+  /// how far their checks got, and whether ICE or DTLS gave up.
+  Future<void> _logFailure() async {
+    final connection = _peerConnection;
+    var stats = 'unavailable';
+    if (connection != null) {
+      try {
+        final reports = await connection.getStats().timeout(
+          const Duration(seconds: 2),
+        );
+        stats = summarizeStats(
+          reports.map(
+            (r) => StatsEntry(id: r.id, type: r.type, values: r.values),
+          ),
+        );
+      } on Object catch (error) {
+        stats = 'unavailable (${error.runtimeType})';
+      }
+    }
+    debugPrint(
+      'weft: call failed · gathered $_localTally · '
+      'received $_remoteTally · relay '
+      '${_iceServers.isEmpty ? 'none configured' : (_localTally.hasRelay ? 'gathered' : 'configured, none gathered')}'
+      ' · $stats',
+    );
+  }
+
+  void _logSdp(String what, String? sdp) {
+    if (sdp == null) return;
+    debugPrint('weft: call $what: ${sdpShape(sdp)}');
   }
 
   void _onTrack(rtc.RTCTrackEvent event) {
@@ -480,6 +549,24 @@ List<String> _mids(String sdp) {
     }
   }
   return mids;
+}
+
+/// `RTCIceConnectionStateChecking` → `checking`.
+String _stateName(String enumName) {
+  for (final prefix in const [
+    'RTCIceConnectionState',
+    'RTCIceGatheringState',
+    'RTCPeerConnectionState',
+    'RTCSignalingState',
+  ]) {
+    if (enumName.startsWith(prefix)) {
+      final rest = enumName.substring(prefix.length);
+      return rest.isEmpty
+          ? enumName
+          : rest[0].toLowerCase() + rest.substring(1);
+    }
+  }
+  return enumName;
 }
 
 @visibleForTesting

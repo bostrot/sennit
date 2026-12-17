@@ -361,10 +361,15 @@ class CallService {
   Future<void> _handle(CallInput input) async {
     final before = _machine.state;
     final transition = _machine.handle(input);
-    _breadcrumb(
-      '${input.runtimeType}: ${before.name} → ${_machine.state.name}'
-      '${_machine.session?.endReason == null ? '' : ' (${_machine.session!.endReason!.name})'}',
-    );
+    // A tick that changed nothing is the clock, not a step of a call. It comes
+    // every second whether or not there is a call, and each breadcrumb is a
+    // write to disk: logged, it filled the log and kept the phone awake.
+    if (input is! Tick || !transition.isNoOp) {
+      _breadcrumb(
+        '${input.runtimeType}: ${before.name} → ${_machine.state.name}'
+        '${_machine.session?.endReason == null ? '' : ' (${_machine.session!.endReason!.name})'}',
+      );
+    }
     await _execute(transition);
     _updateDeadlines(transition);
     await _reconcileAudio();
@@ -611,6 +616,16 @@ class CallService {
         // moment a user starts pressing buttons.
         _publish();
       case MediaConnectionState.failed:
+        // Before the call has ever connected, "failed" is not final. It means
+        // every candidate pair tried so far is gone, and that happens while the
+        // far end is still applying the answer and has not started checking
+        // yet: its checks, and any candidates it still trickles, form new pairs
+        // and WebRTC goes back to checking. Ending here hung up calls a moment
+        // before they could connect. The ICE deadline still bounds the wait.
+        if (_machine.state == CallState.connecting && _iceDeadline != null) {
+          debugPrint('weft: call ice failed before connecting; still waiting');
+          return;
+        }
         unawaited(_dispatch(const MediaFailed()));
       case MediaConnectionState.connecting:
       case MediaConnectionState.closed:

@@ -595,6 +595,46 @@ void main() {
       expect(harness.state.reconnecting, isFalse);
     });
 
+    test('a connection that fails before it ever connected is given until '
+        'the ICE deadline', () async {
+      final harness = CallHarness();
+      addTearDown(harness.dispose);
+
+      await harness.service.placeCall(roomId: room, peer: annaPeer);
+      await pumpEventQueue();
+      harness.signal(harness.answer());
+      await pumpEventQueue();
+      expect(harness.session?.state, CallState.connecting);
+
+      // Every pair tried so far failed while the far end was still applying
+      // the answer. Its own checks form new pairs, so this is not the end yet.
+      harness.engine.states.add(MediaConnectionState.failed);
+      await pumpEventQueue();
+      expect(harness.session?.state, CallState.connecting);
+
+      harness.engine.states.add(MediaConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.session?.state, CallState.connected);
+    });
+
+    test('a connection that fails before connecting and never recovers ends '
+        'at the ICE deadline', () async {
+      final harness = CallHarness();
+      addTearDown(harness.dispose);
+
+      await harness.service.placeCall(roomId: room, peer: annaPeer);
+      await pumpEventQueue();
+      harness.signal(harness.answer());
+      await pumpEventQueue();
+      harness.engine.states.add(MediaConnectionState.failed);
+      await pumpEventQueue();
+
+      harness.advance(const Duration(seconds: 31));
+      await harness.tick();
+
+      expect(harness.session?.endReason, CallEndReason.iceFailed);
+    });
+
     test('a peer connection that fails outright does not wait', () async {
       final harness = CallHarness();
       addTearDown(harness.dispose);
@@ -955,6 +995,28 @@ a=rtpmap:96 VP8/90000
 
     test('unreadable SDP leaves the existing summary alone', () {
       expect(codecSummaryFromSdp('v=0\r\no=- 0 0 IN IP4 0.0.0.0'), isNull);
+    });
+  });
+
+  group('debug log', () {
+    test('an idle tick writes nothing; a step of a call does', () async {
+      final printed = <String>[];
+      final original = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) printed.add(message);
+      };
+      addTearDown(() => debugPrint = original);
+
+      final harness = CallHarness();
+      addTearDown(harness.dispose);
+
+      for (var i = 0; i < 5; i++) {
+        await harness.tick();
+      }
+      expect(printed.where((line) => line.contains('Tick')), isEmpty);
+
+      await harness.service.placeCall(roomId: room, peer: annaPeer);
+      expect(printed.where((line) => line.contains('PlaceCall')), isNotEmpty);
     });
   });
 }
