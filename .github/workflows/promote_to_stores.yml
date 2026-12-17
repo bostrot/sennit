@@ -1,24 +1,28 @@
 name: Promote to the stores
 
-# Every night at 03:00 Berlin time, the newest build testers have — Play's
+# Every Saturday at 03:00 Berlin time, the newest build testers have — Play's
 # internal track, TestFlight — goes to Google Play's open testing track, to
 # Play production as a staged rollout, and to App Review, provided it landed
-# since the night before, is newer than what the store has, and CI and its
-# deploy passed on its commit. Last night's staged production rollout is
-# completed first. The rules are
+# within the week since the last run, is newer than what the store has, and
+# CI and its deploy passed on its commit. Last week's staged production
+# rollout is completed first. The nightly uploads to TestFlight and Play's
+# internal track are not this workflow and stay nightly. The rules are
 # tooling/store/promote.py's; why they are what they are is
-# docs/decisions/adr-005-daily-store-promotion.md.
+# docs/decisions/adr-005-daily-store-promotion.md, made weekly by
+# docs/decisions/adr-007-weekly-store-promotion.md.
 #
 # Off until the STORE_PROMOTION_ENABLED repository variable is `true`: until
 # then the scheduled runs are skipped, and a manual run can only be a dry
 # run, which reads both stores and prints what it would do.
 on:
-  # GitHub's cron is UTC. 03:00 in Berlin is 02:00 UTC in winter and 01:00
-  # UTC in summer, so both are scheduled and the script lets only the one
-  # whose slot is 03:00 Berlin that day go on.
+  # GitHub's cron is UTC. Saturday 03:00 in Berlin is 02:00 UTC in winter
+  # and 01:00 UTC in summer, so both are scheduled (on Saturday, which it is
+  # in UTC too at that hour) and the script lets only the one whose slot is
+  # 03:00 Berlin that day go on. promote.py's PROMOTION_WEEKDAY names the
+  # same day; a test keeps the two in step.
   schedule:
-    - cron: '0 1 * * *'
-    - cron: '0 2 * * *'
+    - cron: '0 1 * * 6'
+    - cron: '0 2 * * 6'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -32,7 +36,7 @@ on:
         default: all
       max_age_hours:
         description: Only builds that reached testers this many hours ago or less (0 = any age)
-        default: '26'
+        default: '192'
       audit:
         description: Also list what each store still wants before the first public release
         type: boolean
@@ -105,7 +109,7 @@ jobs:
           PLAY_AUTO_OPTIN_DONE: ${{ vars.PLAY_AUTO_OPTIN_DONE }}
           STORE: ${{ inputs.store || 'all' }}
           SCHEDULE: ${{ github.event.schedule }}
-          MAX_AGE_HOURS: ${{ inputs.max_age_hours || '26' }}
+          MAX_AGE_HOURS: ${{ inputs.max_age_hours || '192' }}
           # Changes anything only with the switch on, and then only on the
           # schedule or a manual run with dry_run off.
           APPLY: ${{ vars.STORE_PROMOTION_ENABLED == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && '--apply' || '' }}

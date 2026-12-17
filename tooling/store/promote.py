@@ -4,16 +4,18 @@
     promote.py [play|appstore|all] [--apply] [--audit]
                [--schedule CRON] [--max-age-hours N] [--play-tracks TRACKS]
 
-Run every night by promote_to_stores.yml; see
-docs/decisions/adr-005-daily-store-promotion.md for why it decides what it
+Run every Saturday at 03:00 Berlin by promote_to_stores.yml; see
+docs/decisions/adr-005-daily-store-promotion.md and
+docs/decisions/adr-007-weekly-store-promotion.md for why it decides what it
 decides. Per store, it takes the newest build on the test track — Play's
 internal track, TestFlight — and promotes it when all of these hold:
 
 1. it is newer, by build number, than anything the target already has —
    the Play track, the App Store or App Review — which is what makes a
    second run a no-op;
-2. it landed on the test track within the last N hours (default 26: one
-   night's window, plus GitHub's habit of starting scheduled runs late);
+2. it landed on the test track within the last N hours (default 192: the
+   week since the last run, plus a day for GitHub's habit of starting
+   scheduled runs late);
 3. CI passed on the commit it was built from, and the deploy workflow that
    uploaded it succeeded on that commit.
 
@@ -32,7 +34,7 @@ nothing. Play's would-be release is still checked by Play itself, in an
 edit that is validated and then deleted, never committed.
 
 On Play the build goes to two tracks, in one edit that is committed once,
-so the night sends Google one set of changes to review:
+so the week sends Google one set of changes to review:
 
 - open testing, `beta`, to everyone at once;
 - `production`, as a staged rollout to PLAY_PRODUCTION_ROLLOUT of users
@@ -40,13 +42,15 @@ so the night sends Google one set of changes to review:
   keeps. The first release on production cannot be staged, so it goes to
   everyone.
 
-Before that, a staged production rollout that has been out a night is
-completed: when its build landed on the internal track 24 hours ago or more
-(Play does not say when a rollout started; the nightly run that started it
-came after the landing, and the one now running is the next), it goes to
-100 % and becomes the completed release. If a newer build goes out the same
-night, it is staged next to that one. A staged release not yet out a night
-(only after a promotion by hand) is replaced by the newer one, as Play does:
+Before that, a staged production rollout that has been out a week is
+completed: when its build landed on the internal track 144 hours (six days)
+ago or more (Play does not say when a rollout started; last week's run that
+started it came after the landing, and the one now running is the next, at
+least six and a half days later even when GitHub starts one of them late),
+it goes to 100 % and becomes the completed release. If a newer build goes
+out the same run, it is staged next to that one. A staged release not yet
+out a week (only after a promotion by hand) is replaced by the newer one, as
+Play does:
 the release it replaces is dropped, the users who got it keep it until the
 new one reaches them, and the completed release stays everyone else's. A
 halted rollout stops production until someone resumes or replaces it in the
@@ -64,8 +68,9 @@ public release, as far as the APIs can tell.
 
 `--schedule` is the cron line of the scheduled run that started this
 (`github.event.schedule`). GitHub's cron is UTC and Berlin is not, so the
-workflow is scheduled at 01:00 and 02:00 UTC and only the run whose slot is
-03:00 in Berlin on that day goes on; the other one exits early.
+workflow is scheduled at 01:00 and 02:00 UTC on Saturdays and only the run
+whose slot is 03:00 in Berlin on that day goes on; the other one exits
+early.
 
 Credentials as for iap_products.py: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON;
 APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID and
@@ -93,14 +98,22 @@ from listings import LOCALES, whats_new
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BERLIN = ZoneInfo('Europe/Berlin')
 PROMOTION_HOUR = 3
-DEFAULT_MAX_AGE_HOURS = 26
+# Saturday, as datetime.weekday() counts (Monday is 0): the morning after
+# Friday's nightly build, once testers have had the week's builds.
+PROMOTION_WEEKDAY = 5
+# The week since the last run, plus a day for GitHub's late starts. Rule 1
+# keeps a build from going twice, so the slack cannot cause that.
+DEFAULT_MAX_AGE_HOURS = 192
 # Open testing to everyone, production staged.
 DEFAULT_PLAY_TRACKS = ('beta', 'production')
 STAGED_TRACK = 'production'
 DEFAULT_PRODUCTION_ROLLOUT = 0.2
-# How long a staged production rollout runs before the nightly run
-# completes it.
-STAGED_HOURS = 24
+# How long after its build landed a staged production rollout is completed:
+# six days, so the weekly run completes last week's rollout even when GitHub
+# started that run late and starts this one on time (runs are at least
+# 7 days less GitHub's ~12 h of lateness apart), while a rollout started by
+# hand mid-week stays staged.
+STAGED_HOURS = 144
 
 PLAY_LIMIT = 500
 
@@ -113,7 +126,7 @@ BUILD_OFFSET = 1000
 LAST_COUNT_BUILD = 550
 DEPLOY_WORKFLOW = {'play': 'deploy_internal.yml', 'appstore': 'deploy_testflight.yml'}
 
-# App Store version states, by what they mean for tonight's run.
+# App Store version states, by what they mean for this run.
 LIVE = {
     'READY_FOR_SALE', 'READY_FOR_DISTRIBUTION', 'REPLACED_WITH_NEW_VERSION',
     'REMOVED_FROM_SALE', 'DEVELOPER_REMOVED_FROM_SALE',
@@ -129,19 +142,27 @@ NEEDS_A_PERSON = {'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'}
 
 def promotion_slot(schedule, now):
     """Whether the scheduled run `schedule` (a cron line, or None for a run
-    started by hand) is tonight's 03:00 in Berlin.
+    started by hand) is this week's Saturday 03:00 in Berlin.
 
-    The slot, not the clock: GitHub starts scheduled runs late, sometimes by
-    an hour, and the 01:00 UTC run starting at 02:05 must not count as the
-    02:00 one. Its date is the day the run started, in UTC."""
+    The slot, not the clock: GitHub starts scheduled runs late, often by
+    hours, and the 01:00 UTC run starting at 02:05 must not count as the
+    02:00 one. Its date is the last day, on or before the day the run started
+    (in UTC), that falls on the cron line's weekday, so a run started late
+    enough to cross midnight still keeps its slot."""
     if not schedule:
         return True
     fields = schedule.split()
-    if len(fields) != 5 or not fields[0].isdigit() or not fields[1].isdigit():
-        raise ValueError(f'expected a cron line with a fixed minute and hour: {schedule!r}')
+    if len(fields) != 5 or not all(fields[i].isdigit() for i in (0, 1, 4)):
+        raise ValueError('expected a cron line with a fixed minute, hour and weekday: '
+                         f'{schedule!r}')
     utc = now.astimezone(datetime.timezone.utc)
     slot = utc.replace(hour=int(fields[1]), minute=int(fields[0]), second=0, microsecond=0)
-    return slot.astimezone(BERLIN).hour == PROMOTION_HOUR
+    # Cron counts Sunday as 0 (or 7), datetime Monday as 0.
+    weekday = (int(fields[4]) - 1) % 7
+    while slot.weekday() != weekday:
+        slot -= datetime.timedelta(days=1)
+    berlin = slot.astimezone(BERLIN)
+    return berlin.hour == PROMOTION_HOUR and berlin.weekday() == PROMOTION_WEEKDAY
 
 
 def version_key(version):
@@ -164,7 +185,7 @@ class Candidate:
 class Decision:
     promote: bool
     reason: str
-    # A refusal someone has to look at fails the run; a quiet night does not.
+    # A refusal someone has to look at fails the run; a quiet week does not.
     failed: bool = False
     steps: list = field(default_factory=list)
 
@@ -183,7 +204,7 @@ def decide(candidate, store_build, now, max_age_hours):
         if age > datetime.timedelta(hours=max_age_hours):
             hours = int(age.total_seconds() // 3600)
             return Decision(False, f'{label} landed {hours} h ago, before this '
-                                   f'run\'s {max_age_hours} h window; nothing new today')
+                                   f'run\'s {max_age_hours} h window; nothing new this week')
     if candidate.sha is None:
         return Decision(False, f'no commit on main has the build number {candidate.build}',
                         failed=True)
@@ -199,7 +220,7 @@ def decide(candidate, store_build, now, max_age_hours):
 def auto_gate(decision, candidate, opted_in):
     """Holds back a Play promotion of a build that declares Android Auto
     until the Auto form factor is opted in (`opted_in`, PLAY_AUTO_OPTIN_DONE):
-    without it Google rejects the release. A quiet night, not a failure."""
+    without it Google rejects the release. A quiet week, not a failure."""
     if not decision.promote or not candidate.android_auto or opted_in:
         return decision
     return Decision(False, f'{candidate.version} ({candidate.build}) declares Android Auto '
@@ -260,7 +281,7 @@ def percent(fraction):
 
 
 def play_plan(track, target, release, decision, rollout, staged_landed, now):
-    """What tonight does to one Play track: (Decision, the releases the
+    """What this run does to one Play track: (Decision, the releases the
     track should list afterwards, or None to leave it as it is).
 
     `decision` is decide()'s verdict on the candidate `release` for this
@@ -290,7 +311,7 @@ def play_plan(track, target, release, decision, rollout, staged_landed, now):
             done = {k: v for k, v in staged.items() if k != 'userFraction'}
             done['status'] = 'completed'
             steps.append(('complete', staged))
-            reasons.append(f'{label} has been out a night: completing it, to 100 %')
+            reasons.append(f'{label} has been out a week: completing it, to 100 %')
             completed, staged = [done], None
         else:
             hours = int((now - staged_landed).total_seconds() // 3600)
@@ -359,7 +380,7 @@ def appstore_plan(candidate, versions, now, max_age_hours):
     if busy:
         _, string, state, _ = busy[0]
         return Decision(False, f'version {string} is {state}; Apple takes one version at '
-                               f'a time, so {label} waits for the next night')
+                               f'a time, so {label} waits for next week\'s run')
 
     editable = [v for v in versions if v[2] in EDITABLE]
     steps = []
@@ -544,7 +565,7 @@ IN_REVIEW = re.compile(r'\b(?:in|under) review\b|being reviewed|IN_REVIEW', re.I
 def play_commit(token, base):
     """Commits the edit `base`, unless changes sent earlier are still in
     Google's review: a commit then would withdraw them and restart the review
-    with this edit, and a nightly promotion would keep any release from ever
+    with this edit, and a weekly promotion would keep any release from ever
     getting through. Returns False when Play refused for that reason."""
     params = {'changesInReviewBehavior': 'ERROR_IF_IN_REVIEW'}
     if os.environ.get('PLAY_CHANGES_NOT_SENT_FOR_REVIEW') == 'true':
@@ -612,13 +633,13 @@ def play(apply, audit, now, max_age_hours, rollout, tracks):
                 log('play', f'{IN_REVIEW_SKIP}: Play still reviews what was sent '
                             'earlier; committing would withdraw it and restart the '
                             'review, so Play (beta and production alike) waits for '
-                            'another night')
+                            'next week\'s run')
                 planned = []
         elif planned:
             log('play', 'dry run: not committed. Whether Play still reviews an earlier '
                         'release it says only at commit; if it does, the real run '
                         f'logs "{IN_REVIEW_SKIP}" and leaves Play alone')
-        log('play', f'--- tonight on Play{"" if apply else " (dry run)"}: '
+        log('play', f'--- this run on Play{"" if apply else " (dry run)"}: '
                     f'{"; ".join(planned) or "nothing"} ---')
         return Decision(bool(planned), 'play', failed=failed)
     finally:
@@ -759,7 +780,7 @@ def appstore(apply, audit, now, max_age_hours):
     for reason in skipped:
         log('appstore', f'skipped: {reason}')
     if newest and newest is not newest_eligible and newest['state'] == 'VALID':
-        # What tonight would have done, had the newest build been eligible.
+        # What this run would have done, had the newest build been eligible.
         what_if = Candidate(newest['version'], newest['build'], landed=newest['uploaded'])
         check_commit(what_if, 'appstore')
         plan = appstore_plan(what_if, versions, now, max_age_hours)
@@ -1112,7 +1133,7 @@ def main(argv):
 
     now = datetime.datetime.now(datetime.timezone.utc)
     if not promotion_slot(schedule, now):
-        print(f'the {schedule!r} slot is not {PROMOTION_HOUR}:00 in Berlin today; '
+        print(f'the {schedule!r} slot is not Saturday {PROMOTION_HOUR}:00 in Berlin; '
               'the other scheduled run is the one')
         return
     rollout = float(os.environ.get('PLAY_PRODUCTION_ROLLOUT') or DEFAULT_PRODUCTION_ROLLOUT)

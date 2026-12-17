@@ -33,7 +33,7 @@ The App Store keeps name and subtitle on the app info and the rest on a
 version, and only an editable one (Prepare for Submission) takes changes; a
 live version only takes its promotional text. So the description, keywords
 and screenshots go on the editable version — `--create-version` makes one
-when there is none, which the nightly promote.py then picks up — and a
+when there is none, which the weekly promote.py then picks up — and a
 new localization gets the release notes as "What's New", which Apple wants on
 every language of an update: `docs/release-notes/<version>.play.<locale>.md`
 where it exists, else WHATS_NEW below. Nothing is submitted for review.

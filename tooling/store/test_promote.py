@@ -1,11 +1,12 @@
 """Tests for promote.py's decisions: which build, whether it is already out,
-and whether tonight's run is the 03:00 Berlin one.
+and whether this run is the Saturday 03:00 Berlin one.
 
     python3 -m unittest discover -s tooling/store
 """
 
 import datetime
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +26,8 @@ def at(text):
 
 
 NOW = at('2026-11-21T02:04:00')
+# The weekly run's window, 192 h.
+WINDOW = promote.DEFAULT_MAX_AGE_HOURS
 
 
 def tested(build=412, version='1.0.16', hours_ago=5):
@@ -32,69 +35,109 @@ def tested(build=412, version='1.0.16', hours_ago=5):
                      sha='a' * 40, ci_green=True, deployed=True)
 
 
+WORKFLOW = os.path.join(promote.REPO, '.github', 'workflows', 'promote_to_stores.yml')
+WINTER, SUMMER = '0 2 * * 6', '0 1 * * 6'
+
+
+def workflow_crons():
+    with open(WORKFLOW) as workflow:
+        return re.findall(r"^\s*- cron: '([^']+)'", workflow.read(), re.MULTILINE)
+
+
 class PromotionSlotTest(unittest.TestCase):
+    # 2026-11-21 and 2026-07-04 are Saturdays.
     def test_winter_runs_at_two_utc(self):
-        self.assertFalse(promotion_slot('0 1 * * *', at('2026-11-21T01:00:00')))
-        self.assertTrue(promotion_slot('0 2 * * *', at('2026-11-21T02:00:00')))
+        self.assertFalse(promotion_slot(SUMMER, at('2026-11-21T01:00:00')))
+        self.assertTrue(promotion_slot(WINTER, at('2026-11-21T02:00:00')))
 
     def test_summer_runs_at_one_utc(self):
-        self.assertTrue(promotion_slot('0 1 * * *', at('2026-07-01T01:00:00')))
-        self.assertFalse(promotion_slot('0 2 * * *', at('2026-07-01T02:00:00')))
+        self.assertTrue(promotion_slot(SUMMER, at('2026-07-04T01:00:00')))
+        self.assertFalse(promotion_slot(WINTER, at('2026-07-04T02:00:00')))
 
     def test_a_late_start_keeps_its_slot(self):
         # The 01:00 UTC winter run starting an hour late is still 02:00 Berlin.
-        self.assertFalse(promotion_slot('0 1 * * *', at('2026-11-21T02:10:00')))
-        self.assertTrue(promotion_slot('0 2 * * *', at('2026-11-21T02:59:00')))
+        self.assertFalse(promotion_slot(SUMMER, at('2026-11-21T02:10:00')))
+        self.assertTrue(promotion_slot(WINTER, at('2026-11-21T02:59:00')))
+        # GitHub starts this repository's night runs ten hours late and more.
+        self.assertTrue(promotion_slot(WINTER, at('2026-11-21T13:30:00')))
 
-    def test_exactly_one_slot_on_every_day_of_the_year(self):
+    def test_a_start_after_midnight_keeps_its_saturday(self):
+        self.assertTrue(promotion_slot(WINTER, at('2026-11-22T01:00:00')))
+        self.assertFalse(promotion_slot(SUMMER, at('2026-11-22T01:00:00')))
+
+    def test_only_saturday(self):
+        self.assertFalse(promotion_slot('0 2 * * 5', at('2026-11-20T02:00:00')))
+        self.assertFalse(promotion_slot('0 2 * * 0', at('2026-11-22T02:00:00')))
+
+    def test_the_workflow_runs_the_two_saturday_slots(self):
+        self.assertEqual(sorted(workflow_crons()), sorted([SUMMER, WINTER]))
+
+    def test_exactly_one_slot_on_every_saturday_of_the_year(self):
+        crons = workflow_crons()
         day = at('2026-01-01T00:00:00')
+        saturdays = 0
         while day.year == 2026:
-            slots = [promotion_slot(cron, day.replace(hour=hour))
-                     for cron, hour in (('0 1 * * *', 1), ('0 2 * * *', 2))]
-            self.assertEqual(slots.count(True), 1, day.date())
+            # GitHub fires a cron line only on its weekday (cron: Sunday is 0).
+            fired = [cron for cron in crons if int(cron.split()[4]) == (day.weekday() + 1) % 7]
+            slots = [promotion_slot(cron, day.replace(hour=int(cron.split()[1])))
+                     for cron in fired]
+            self.assertEqual(slots.count(True), 1 if day.weekday() == 5 else 0, day.date())
+            saturdays += day.weekday() == 5
             day += datetime.timedelta(days=1)
+        self.assertEqual(saturdays, 52)
 
-    def test_the_days_the_clocks_change(self):
-        # 2026-03-29: CEST from 01:00 UTC, so 01:00 UTC is already 03:00.
-        self.assertTrue(promotion_slot('0 1 * * *', at('2026-03-29T01:00:00')))
-        # 2026-10-25: CET again from 01:00 UTC, so 02:00 UTC is 03:00.
-        self.assertTrue(promotion_slot('0 2 * * *', at('2026-10-25T02:00:00')))
+    def test_the_saturdays_around_the_clock_changes(self):
+        # CEST starts on Sunday 2026-03-29 and ends on Sunday 2026-10-25.
+        self.assertTrue(promotion_slot(WINTER, at('2026-03-28T02:00:00')))
+        self.assertTrue(promotion_slot(SUMMER, at('2026-04-04T01:00:00')))
+        self.assertTrue(promotion_slot(SUMMER, at('2026-10-24T01:00:00')))
+        self.assertTrue(promotion_slot(WINTER, at('2026-10-31T02:00:00')))
 
     def test_a_manual_run_always_goes_on(self):
-        self.assertTrue(promotion_slot(None, at('2026-11-21T14:00:00')))
-        self.assertTrue(promotion_slot('', at('2026-11-21T14:00:00')))
+        self.assertTrue(promotion_slot(None, at('2026-11-18T14:00:00')))
+        self.assertTrue(promotion_slot('', at('2026-11-18T14:00:00')))
 
-    def test_a_cron_line_without_a_fixed_hour_is_refused(self):
-        with self.assertRaises(ValueError):
-            promotion_slot('0 * * * *', NOW)
+    def test_a_cron_line_without_a_fixed_hour_or_weekday_is_refused(self):
+        for cron in ('0 * * * 6', '0 2 * * *'):
+            with self.assertRaises(ValueError):
+                promotion_slot(cron, NOW)
+
+    def test_the_manual_window_default_is_the_scripts(self):
+        with open(WORKFLOW) as workflow:
+            text = workflow.read()
+        self.assertEqual(re.findall(r"default: '(\d+)'", text), [str(promote.DEFAULT_MAX_AGE_HOURS)])
+        self.assertIn(f"inputs.max_age_hours || '{promote.DEFAULT_MAX_AGE_HOURS}'", text)
 
 
 class DecideTest(unittest.TestCase):
     def test_a_new_tested_build_goes_out(self):
-        decision = decide(tested(), 400, NOW, 26)
+        decision = decide(tested(), 400, NOW, WINDOW)
         self.assertTrue(decision.promote, decision.reason)
         self.assertFalse(decision.failed)
 
     def test_the_first_release_goes_out(self):
-        self.assertTrue(decide(tested(), None, NOW, 26).promote)
+        self.assertTrue(decide(tested(), None, NOW, WINDOW).promote)
 
     def test_nothing_on_the_test_track(self):
-        decision = decide(None, 400, NOW, 26)
+        decision = decide(None, 400, NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
 
     def test_a_build_the_store_has_is_not_promoted_twice(self):
         for store in (412, 413):
-            decision = decide(tested(412), store, NOW, 26)
+            decision = decide(tested(412), store, NOW, WINDOW)
             self.assertFalse(decision.promote)
             self.assertFalse(decision.failed)
             self.assertIn('not newer', decision.reason)
 
-    def test_a_build_from_before_the_window_is_not_new_today(self):
-        decision = decide(tested(hours_ago=30), 400, NOW, 26)
+    def test_a_build_from_earlier_this_week_goes_out(self):
+        self.assertTrue(decide(tested(hours_ago=6 * 24), 400, NOW, WINDOW).promote)
+
+    def test_a_build_from_before_the_window_is_not_new_this_week(self):
+        decision = decide(tested(hours_ago=9 * 24), 400, NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
-        self.assertIn('nothing new today', decision.reason)
+        self.assertIn('nothing new this week', decision.reason)
 
     def test_no_window_promotes_any_age(self):
         self.assertTrue(decide(tested(hours_ago=300), 400, NOW, 0).promote)
@@ -102,7 +145,7 @@ class DecideTest(unittest.TestCase):
     def test_red_ci_blocks_and_fails_the_run(self):
         candidate = tested()
         candidate.ci_green = False
-        decision = decide(candidate, 400, NOW, 26)
+        decision = decide(candidate, 400, NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertTrue(decision.failed)
         self.assertIn('CI', decision.reason)
@@ -110,25 +153,25 @@ class DecideTest(unittest.TestCase):
     def test_a_failed_deploy_blocks(self):
         candidate = tested()
         candidate.deployed = False
-        decision = decide(candidate, 400, NOW, 26)
+        decision = decide(candidate, 400, NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertTrue(decision.failed)
 
     def test_a_build_number_with_no_commit_blocks(self):
         candidate = tested()
         candidate.sha = None
-        self.assertTrue(decide(candidate, 400, NOW, 26).failed)
+        self.assertTrue(decide(candidate, 400, NOW, WINDOW).failed)
 
 
 class AutoGateTest(unittest.TestCase):
     def test_a_build_without_auto_goes_out(self):
         candidate = tested()
-        self.assertTrue(auto_gate(decide(candidate, 400, NOW, 26), candidate, False).promote)
+        self.assertTrue(auto_gate(decide(candidate, 400, NOW, WINDOW), candidate, False).promote)
 
     def test_auto_waits_for_the_opt_in_quietly(self):
         candidate = tested()
         candidate.android_auto = True
-        decision = auto_gate(decide(candidate, 400, NOW, 26), candidate, False)
+        decision = auto_gate(decide(candidate, 400, NOW, WINDOW), candidate, False)
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
         self.assertIn('PLAY_AUTO_OPTIN_DONE', decision.reason)
@@ -136,13 +179,13 @@ class AutoGateTest(unittest.TestCase):
     def test_auto_goes_out_once_opted_in(self):
         candidate = tested()
         candidate.android_auto = True
-        self.assertTrue(auto_gate(decide(candidate, 400, NOW, 26), candidate, True).promote)
+        self.assertTrue(auto_gate(decide(candidate, 400, NOW, WINDOW), candidate, True).promote)
 
     def test_a_refusal_keeps_its_reason(self):
         candidate = tested()
         candidate.android_auto = True
         candidate.ci_green = False
-        decision = auto_gate(decide(candidate, 400, NOW, 26), candidate, False)
+        decision = auto_gate(decide(candidate, 400, NOW, WINDOW), candidate, False)
         self.assertTrue(decision.failed)
         self.assertIn('CI', decision.reason)
 
@@ -196,8 +239,8 @@ def rel(code, status, fraction=None, name=None):
 
 
 class PlayPlanTest(unittest.TestCase):
-    """Nightly: beta gets the build at 100 %, production gets it staged, and
-    a staged production rollout that has been out a night is completed."""
+    """Weekly: beta gets the build at 100 %, production gets it staged, and
+    a staged production rollout that has been out a week is completed."""
 
     new = rel(420, 'completed')
 
@@ -223,9 +266,9 @@ class PlayPlanTest(unittest.TestCase):
                          [(['420'], 'inProgress', 0.2), (['400'], 'completed', None)])
         self.assertEqual(decision.steps, [('promote', self.new, 0.2)])
 
-    def test_a_rollout_out_a_night_is_completed_before_the_new_one(self):
+    def test_last_weeks_rollout_is_completed_before_the_new_one(self):
         decision, after = self.plan('production', [
-            rel(410, 'inProgress', 0.2), rel(400, 'completed')], landed_hours_ago=30)
+            rel(410, 'inProgress', 0.2), rel(400, 'completed')], landed_hours_ago=8 * 24)
         self.assertEqual(self.kinds(decision), ['complete', 'promote'])
         self.assertTrue(decision.promote)
         self.assertEqual([(r['versionCodes'], r['status'], r.get('userFraction'))
@@ -235,26 +278,34 @@ class PlayPlanTest(unittest.TestCase):
         self.assertEqual(after[1]['releaseNotes'], [{'language': 'en-US', 'text': '• 410'}])
         self.assertNotIn('userFraction', after[1])
 
-    def test_a_night_without_a_new_build_still_completes(self):
+    def test_a_week_without_a_new_build_still_completes(self):
         decision, after = self.plan('production', [
             rel(410, 'inProgress', 0.2), rel(400, 'completed')],
-            promote=False, landed_hours_ago=24)
+            promote=False, landed_hours_ago=promote.STAGED_HOURS)
         self.assertEqual(self.kinds(decision), ['complete'])
         self.assertTrue(decision.promote)
         self.assertEqual([(r['versionCodes'], r['status']) for r in after],
                          [(['410'], 'completed')])
 
-    def test_a_rollout_under_a_day_old_stays_staged(self):
+    def test_the_shortest_gap_between_two_weekly_runs_completes(self):
+        # Last week's run started 12 h late, this one on time: its build
+        # landed before it, so at least 7 days less 12 h ago.
+        decision, _ = self.plan('production', [
+            rel(410, 'inProgress', 0.2), rel(400, 'completed')],
+            promote=False, landed_hours_ago=7 * 24 - 12)
+        self.assertEqual(self.kinds(decision), ['complete'])
+
+    def test_a_rollout_started_by_hand_mid_week_stays_staged(self):
         decision, after = self.plan('production', [
             rel(410, 'inProgress', 0.2), rel(400, 'completed')],
-            promote=False, landed_hours_ago=10)
+            promote=False, landed_hours_ago=3 * 24)
         self.assertFalse(decision.promote)
         self.assertIsNone(after)
         self.assertIn('stays staged', decision.reason)
 
-    def test_a_newer_build_replaces_a_rollout_under_a_day_old(self):
+    def test_a_newer_build_replaces_a_rollout_under_a_week_old(self):
         decision, after = self.plan('production', [
-            rel(410, 'inProgress', 0.2), rel(400, 'completed')], landed_hours_ago=10)
+            rel(410, 'inProgress', 0.2), rel(400, 'completed')], landed_hours_ago=3 * 24)
         self.assertEqual(self.kinds(decision), ['promote'])
         self.assertEqual([(r['versionCodes'], r['status']) for r in after],
                          [(['420'], 'inProgress'), (['400'], 'completed')])
@@ -302,11 +353,11 @@ def version(state, string='1.0.16', build=None, vid='v1'):
     return (vid, string, state, build)
 
 
-class PlayNightTest(unittest.TestCase):
+class PlayRunTest(unittest.TestCase):
     """play() end to end against a mocked Play: one edit for both tracks,
     committed once, or not at all while Play still reviews earlier changes."""
 
-    def night(self, refuse_commit=False, auto=False, env=None):
+    def run_play(self, refuse_commit=False, auto=False, env=None):
         tracks = {
             'internal': {'releases': [{'name': '1.0.17', 'versionCodes': ['420'],
                                        'status': 'completed', 'releaseNotes': []}]},
@@ -333,7 +384,7 @@ class PlayNightTest(unittest.TestCase):
         def check(candidate, store):
             candidate.sha = 'abc'
             candidate.ci_green = candidate.deployed = True
-            candidate.landed = NOW - datetime.timedelta(hours=30 if candidate.build == 412 else 5)
+            candidate.landed = NOW - datetime.timedelta(hours=8 * 24 if candidate.build == 412 else 5)
 
         with mock.patch.object(promote, 'call', call), \
                 mock.patch.object(promote, 'play_token', lambda: 'token'), \
@@ -342,11 +393,11 @@ class PlayNightTest(unittest.TestCase):
                 mock.patch.object(promote, 'declares_android_auto', lambda sha: auto), \
                 mock.patch.dict(os.environ, env or {'PLAY_AUTO_OPTIN_DONE': ''}), \
                 mock.patch('builtins.print'):
-            decision = promote.play(True, False, NOW, 26, 0.2, ['beta', 'production'])
+            decision = promote.play(True, False, NOW, WINDOW, 0.2, ['beta', 'production'])
         return decision, calls
 
     def test_both_tracks_and_the_completion_in_one_commit(self):
-        decision, calls = self.night()
+        decision, calls = self.run_play()
         self.assertTrue(decision.promote)
         self.assertEqual([c for c in calls if c[0] == 'POST' and c[1] == 'edits'],
                          [('POST', 'edits')])
@@ -354,17 +405,17 @@ class PlayNightTest(unittest.TestCase):
         self.assertEqual(len([c for c in calls if ':commit' in c[1]]), 1)
         self.assertNotIn('DELETE', [c[0] for c in calls])
 
-    def test_an_auto_build_waits_but_last_nights_rollout_completes(self):
-        decision, calls = self.night(auto=True)
+    def test_an_auto_build_waits_but_last_weeks_rollout_completes(self):
+        decision, calls = self.run_play(auto=True)
         self.assertTrue(decision.promote)
         self.assertEqual([c[1] for c in calls if c[0] == 'PUT'], ['production'])
 
     def test_an_auto_build_goes_out_once_opted_in(self):
-        _, calls = self.night(auto=True, env={'PLAY_AUTO_OPTIN_DONE': 'true'})
+        _, calls = self.run_play(auto=True, env={'PLAY_AUTO_OPTIN_DONE': 'true'})
         self.assertEqual([c[1] for c in calls if c[0] == 'PUT'], ['beta', 'production'])
 
-    def test_changes_in_review_hold_back_the_whole_night(self):
-        decision, calls = self.night(refuse_commit=True)
+    def test_changes_in_review_hold_back_the_whole_run(self):
+        decision, calls = self.run_play(refuse_commit=True)
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
         self.assertIn('DELETE', [c[0] for c in calls])
@@ -399,7 +450,7 @@ class PlayCommitTest(unittest.TestCase):
         self.assertIn('changesInReviewBehavior=ERROR_IF_IN_REVIEW', calls[0])
         self.assertIn('changesNotSentForReview=true', calls[0])
 
-    def test_changes_in_review_skip_the_night(self):
+    def test_changes_in_review_skip_the_run(self):
         committed, _ = self.commit(self.refusal(
             '{"error": {"code": 400, "message": "Changes are currently in review and '
             'cannot be committed.", "status": "FAILED_PRECONDITION"}}'))
@@ -418,7 +469,7 @@ class AppStorePlanTest(unittest.TestCase):
 
     def test_the_first_version_uses_the_open_one_without_whats_new(self):
         decision = appstore_plan(tested(), [version('PREPARE_FOR_SUBMISSION', '1.0')],
-                                 NOW, 26)
+                                 NOW, WINDOW)
         self.assertTrue(decision.promote, decision.reason)
         self.assertEqual(decision.steps[0], ('rename_version', 'v1', '1.0.16'))
         self.assertIn('no_whats_new_on_first_version', self.kinds(decision))
@@ -426,7 +477,7 @@ class AppStorePlanTest(unittest.TestCase):
 
     def test_an_update_creates_a_version_with_whats_new(self):
         decision = appstore_plan(tested(), [version('READY_FOR_SALE', '1.0.15', 405)],
-                                 NOW, 26)
+                                 NOW, WINDOW)
         self.assertTrue(decision.promote, decision.reason)
         self.assertEqual(decision.steps[0], ('create_version', None, '1.0.16'))
         self.assertIn('whats_new', self.kinds(decision))
@@ -437,13 +488,13 @@ class AppStorePlanTest(unittest.TestCase):
         decision = appstore_plan(tested(), [
             version('READY_FOR_SALE', '1.0.15', 405, 'old'),
             version('PREPARE_FOR_SUBMISSION', '1.0.16', 412, 'new'),
-        ], NOW, 26)
+        ], NOW, WINDOW)
         self.assertTrue(decision.promote, decision.reason)
         self.assertEqual(decision.steps[0], ('use_version', 'new', '1.0.16'))
 
     def test_the_build_in_review_is_not_submitted_again(self):
         for state in ('WAITING_FOR_REVIEW', 'IN_REVIEW', 'PENDING_APPLE_RELEASE'):
-            decision = appstore_plan(tested(), [version(state, '1.0.16', 412)], NOW, 26)
+            decision = appstore_plan(tested(), [version(state, '1.0.16', 412)], NOW, WINDOW)
             self.assertFalse(decision.promote, state)
             self.assertFalse(decision.failed, state)
 
@@ -451,25 +502,25 @@ class AppStorePlanTest(unittest.TestCase):
         decision = appstore_plan(tested(), [
             version('READY_FOR_SALE', '1.0.14', 390, 'live'),
             version('IN_REVIEW', '1.0.15', 405, 'review'),
-        ], NOW, 26)
+        ], NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
         self.assertIn('waits', decision.reason)
 
     def test_a_rejection_stops_the_line(self):
-        decision = appstore_plan(tested(), [version('REJECTED', '1.0.15', 405)], NOW, 26)
+        decision = appstore_plan(tested(), [version('REJECTED', '1.0.15', 405)], NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertTrue(decision.failed)
 
     def test_a_newer_build_of_a_released_version_needs_a_bump(self):
         decision = appstore_plan(tested(412, '1.0.16'),
-                                 [version('READY_FOR_SALE', '1.0.16', 410)], NOW, 26)
+                                 [version('READY_FOR_SALE', '1.0.16', 410)], NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertTrue(decision.failed)
 
     def test_what_is_on_sale_is_not_promoted_again(self):
         decision = appstore_plan(tested(412), [version('READY_FOR_SALE', '1.0.16', 412)],
-                                 NOW, 26)
+                                 NOW, WINDOW)
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
 
@@ -482,7 +533,7 @@ class AppStoreChoiceTest(unittest.TestCase):
         return {'id': f'b{number}', 'build': number, 'version': version,
                 'uploaded': NOW - datetime.timedelta(hours=hours_ago)}
 
-    def choose(self, builds, green, versions=(), max_age_hours=26):
+    def choose(self, builds, green, versions=(), max_age_hours=WINDOW):
         checked = []
 
         def check(candidate):
@@ -523,13 +574,13 @@ class AppStoreChoiceTest(unittest.TestCase):
 
     def test_a_green_build_outside_the_window_still_fails_for_the_red_one(self):
         (_, _, decision, skipped), checked = self.choose(
-            [self.build(469, hours_ago=40), self.build(487)], green={469})
+            [self.build(469, hours_ago=9 * 24), self.build(487)], green={469})
         self.assertFalse(decision.promote)
         self.assertTrue(decision.failed)
         self.assertIn('window', decision.reason)
         self.assertIn('CI did not pass', decision.reason)
 
-    def test_an_older_build_the_store_has_is_a_quiet_night_without_skips(self):
+    def test_an_older_build_the_store_has_is_a_quiet_week_without_skips(self):
         (_, _, decision, skipped), checked = self.choose(
             [self.build(469)], green={469},
             versions=[version('WAITING_FOR_REVIEW', '1.0.26', 469)])

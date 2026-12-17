@@ -2,7 +2,7 @@
 type: decision
 title: 'ADR-005: daily promotion from the test tracks to the stores'
 created: 2026-11-20
-status: accepted
+status: amended
 tags:
   - release
   - play
@@ -11,11 +11,19 @@ tags:
 related:
   - '[[ADR-002-ios-signing-handoff]]'
   - '[[ADR-004-sennit-pro]]'
+  - '[[ADR-007-weekly-store-promotion]]'
 ---
 
 # ADR-005: daily promotion from the test tracks to the stores
 
-**Status:** accepted, built, switched off · **Date:** 2026-11-20
+**Status:** accepted, built, switched off · **Date:** 2026-11-20 ·
+**Amended by:** [[ADR-007-weekly-store-promotion]] (2026-12-17)
+
+> Since ADR-007 the promotion runs **weekly**, on Saturday at 03:00 Berlin
+> time, not every night: the window is 192 hours, a staged production
+> rollout is completed after six days, and "the next night" below means
+> next Saturday's run. The nightly uploads to Play internal and TestFlight
+> are unchanged. The rest of this record still holds and is kept as written.
 
 ## Context
 

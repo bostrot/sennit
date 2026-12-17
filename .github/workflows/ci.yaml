@@ -161,7 +161,7 @@ jobs:
 
   store-tooling:
     name: Store tooling tests (Python)
-    # What decides which build goes public each night: see
+    # What decides which build goes public each week: see
     # tooling/store/promote.py. Python and git, no Flutter.
     runs-on: ubuntu-latest
     steps:

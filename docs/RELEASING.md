@@ -64,7 +64,7 @@ same everywhere and no workflow waits for another:
 | `release.yml` (version bump on `main`, or tag `v*`) | the release body (`--github`); the app asset, into every platform build |
 | `deploy_internal.yml` (version bump on `main`) | Play's `whatsnew-<language>`, from the short Play text; the app asset |
 | `deploy_testflight.yml` (version bump on `main`) | the app asset; after the upload, "What to Test" and "What's New" through `tooling/store/build_notes.py` |
-| `promote_to_stores.yml` (nightly, 03:00 Berlin) | nothing new: Play open testing and production get the internal release's "What's new"; the App Store version gets "What's New" from the script, run on the build's commit |
+| `promote_to_stores.yml` (weekly, Saturday 03:00 Berlin) | nothing new: Play open testing and production get the internal release's "What's new"; the App Store version gets "What's New" from the script, run on the build's commit |
 
 ### Play's short text
 
@@ -80,13 +80,13 @@ TestFlight and the app.
 `release.sh` refuses to cut a release without both files, and CI
 (`release_notes.py --check`, in the store tooling job) fails when the
 pubspec version, or any version with notes since 1.0.25, lacks one or goes
-over 500. The 03:00 promotion copies the internal release's notes, so open
+over 500. The Saturday promotion copies the internal release's notes, so open
 testing and production get the same short text.
 
 A release already on a track with the wrong text: fix the files on `main`,
 then run the **Play release notes** workflow (`play_release_notes.yml`) with
 the version and track — dry run first. It changes only the notes of that
-release; fixing `internal` before 03:00 fixes the beta and production
+release; fixing `internal` before the Saturday run fixes the beta and production
 releases it is promoted to.
 
 The app asset is `apps/weft/assets/release_notes.json`. The committed copy is
@@ -282,63 +282,71 @@ A build uploaded without the key (1.0.32 and earlier) is answered the same
 way: open it, choose **Provide Export Compliance Documentation**, and give
 the answers above, or copy the answer over the API as `promote.py` does.
 
-### Going public, every night
+### Going public, every week
 
-`promote_to_stores.yml` runs at 03:00 Berlin time and takes the newest build
-testers have to the public: Play's internal-track release to the **open
+Testers get a build every night: the nightly uploads to Play's internal
+track and TestFlight are unchanged. The public gets one a week:
+`promote_to_stores.yml` runs on **Saturday at 03:00 Berlin time** and takes
+the newest build testers have to the public: Play's internal-track release to the **open
 testing** track (everyone) and to **production** as a staged rollout (20 %),
 and the newest eligible TestFlight build to **App Review**, released
 automatically once approved. A build goes only when it is newer than what the
-track or store has, reached testers within the last 26 hours, and CI and its
-deploy passed on its commit. Apple reviews one version at a time, so a build
-that finds another in review waits for the next night. The rules, and why:
-[[adr-005-daily-store-promotion]].
+track or store has, reached testers within the last 192 hours (the week
+since the last run, plus a day because GitHub starts this repository's
+night runs about ten hours late), and CI and its deploy passed on its
+commit. Apple reviews one version at a time, so a build that finds another
+in review waits for next week's run (or a manual run once the review is
+done). The rules, and why: [[adr-005-daily-store-promotion]], made weekly by
+[[adr-007-weekly-store-promotion]].
 
 #### Play production's staged rollout
 
-Each night, before anything new goes to production:
+Each Saturday, before anything new goes to production:
 
-1. A staged production release that has been out a night is **completed**
+1. A staged production release that has been out a week is **completed**
    (100 %) and becomes the release everyone has. Play does not say when a
-   rollout started, so "a night" is: its build landed on the internal track
-   24 hours ago or more. A nightly run only promotes builds that landed
-   before it, so the next night's run always finds it old enough. A build
-   promoted by hand long after it landed (`max_age_hours=0`) is completed
-   by the next nightly run, however soon that is.
+   rollout started, so "a week" is: its build landed on the internal track
+   144 hours (six days) ago or more. A run only promotes builds that landed
+   before it, and two weekly runs are at least six and a half days apart
+   even when GitHub starts the first one late, so the next Saturday's run
+   always finds last week's rollout old enough. A build promoted by hand
+   mid-week stays staged until its build is six days old, or is replaced
+   by the next Saturday's build.
 2. The new build, if there is one, goes out **staged** to
    `PLAY_PRODUCTION_ROLLOUT` (default `0.2`) next to the release just
    completed, which stays everyone else's and the fallback.
 
-So a build reaches 20 % of production the night after it reached testers,
-and 100 % the night after that, unless a newer build has replaced it at
-20 % in the meantime: with a release every day, production is always one
-completed build plus the newest at 20 %. A staged release less than a night
-old (only after a promotion by hand) is **replaced** by a newer one, as
+So the week's newest build reaches 20 % of production on Saturday, and
+100 % the Saturday after, when the next week's build takes its place at
+20 %: production is always one completed build plus the newest at 20 %. A
+staged release less than six days old (only after a promotion by hand) is
+**replaced** by a newer one, as
 Play does it: users who already got it keep it until the newer one reaches
 them, everyone else keeps the completed release. A **halted** rollout stops
 the production line, beta goes on: resume it, or release something else,
 in the Console. To stop a bad build from going to 100 %, halt it in the
-Console before 03:00.
+Console before the Saturday run.
 
 Play cannot stage the first release on a track, so while production has
 no completed release the promotion sends the build there to everyone; from
 the next one on, production is staged again.
 
-The nightly run does not read Play vitals (crash and ANR rates) before
+The weekly run does not read Play vitals (crash and ANR rates) before
 completing: the Play Developer Reporting API needs its own scope and the
 service account's access to it. Watch Android vitals for the staged build
-during its night, and halt it if they spike.
+during its week, and halt it if they spike.
 
 Both tracks, and the completion, go into one edit that Play validates and
 the run commits once. Play reviews one set of changes at a time, so a
-second commit the same night would land on the first one's review; one
+second commit the same run would land on the first one's review; one
 commit sends beta and production to review together. A refusal by Play's
-validation therefore holds back both tracks that night, and fails the run.
+validation therefore holds back both tracks that week, and fails the run.
 While earlier changes are still in Google's review (see below), the commit
-is refused and the whole night waits: no beta, no completion, no new staged
-release. The next night that commits completes a staged release that is by
-then more than 24 hours old and stages the newest build, so a slow review
-stretches a build's time at 20 % but never skips its completion.
+is refused and the whole run waits: no beta, no completion, no new staged
+release. The next run that commits (next Saturday's, or a manual one once
+the review is through) completes a staged release that is by then more
+than six days old and stages the newest build, so a slow review stretches
+a build's time at 20 % but never skips its completion.
 
 The run's log says per track what is there, what happens and why, for
 example:
@@ -346,10 +354,10 @@ example:
 ```text
 play: --- production ---
 play: production now: 1.0.25 (461) inProgress 20 %, 1.0.24 (439) completed
-play: 1.0.25 (461) at 20 % has been out a night: completing it, to 100 %; 1.0.26 (470) goes out
+play: 1.0.25 (461) at 20 % has been out a week: completing it, to 100 %; 1.0.26 (470) goes out
 play: plan: complete the staged 1.0.25 (461) on production: 20 % -> 100 %
 play: plan: promote 1.0.26 (470) to production, staged to 20 %
-play: --- tonight on Play (dry run): promote 1.0.26 (470) to beta, to everyone; complete the staged 1.0.25 (461) on production: 20 % -> 100 %; promote 1.0.26 (470) to production, staged to 20 % ---
+play: --- this run on Play (dry run): promote 1.0.26 (470) to beta, to everyone; complete the staged 1.0.25 (461) on production: 20 % -> 100 %; promote 1.0.26 (470) to production, staged to 20 % ---
 ```
 
 It is **off** until the repository variable `STORE_PROMOTION_ENABLED` is
@@ -369,7 +377,7 @@ the App Store rather than internal-only ones; they still reach only the
 internal tester group until a promotion submits them. Optional variables:
 `PLAY_PRODUCTION_ROLLOUT` (default `0.2`; `1` releases production to
 everyone at once), `PLAY_PROMOTION_TRACKS` (default `beta,production`;
-`beta` takes production out of the nightly run),
+`beta` takes production out of the weekly run),
 `PLAY_CHANGES_NOT_SENT_FOR_REVIEW=true` when Play asks for it (it holds the
 internal upload's changes back from review too).
 
@@ -379,7 +387,7 @@ rejects it unless the Android Auto form factor is opted in under Setup →
 Advanced settings → Form factors, and the Console offers that only once a
 bundle declaring Auto is in the app library, so the first such build stays
 on the internal track. Opt in, accept the Android for Cars terms, then set
-the variable; the nightly log says why it held a build back. The App Store
+the variable; the weekly run's log says why it held a build back. The App Store
 is unaffected.
 
 Play, like Apple, gets one release in review at a time. A commit while
@@ -389,9 +397,10 @@ through: 1.0.18 to 1.0.24 each went to open testing and were replaced the
 next night before review ended, and open testing stayed on 1.0.9. So the
 promotion commits with `changesInReviewBehavior=ERROR_IF_IN_REVIEW`; when
 Play answers that something is still in review, Play is left alone that
-night (`play: previous release still in review, not replacing`, and the run
-stays green) and the App Store part goes on. The next night takes the newest
-build again. Play says this only at commit, so a dry run cannot tell.
+run (`play: previous release still in review, not replacing`, and the run
+stays green) and the App Store part goes on. Next week's run takes the
+newest build again. A weekly run also leaves a week for each review, so
+the queue rarely blocks. Play says this only at commit, so a dry run cannot tell.
 
 Export compliance is copied from the newest build a person answered (see
 above), so answer one build by hand first and keep the answer the same.

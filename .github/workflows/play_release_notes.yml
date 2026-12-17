@@ -4,7 +4,7 @@ name: Play release notes
 # docs/release-notes/<version>.play*.md on main: for a release that went out
 # with a wrong or cut text. Only the notes change — see
 # tooling/store/play_notes.py. Promoting an internal release copies its
-# notes, so fixing internal before 03:00 fixes the next beta too.
+# notes, so fixing internal before Saturday 03:00 fixes the next beta too.
 on:
   workflow_dispatch:
     inputs:
