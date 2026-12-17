@@ -30,7 +30,8 @@ void main() {
   });
 
   test('both stores number a commit the same way', () {
-    const scheme = r'--build-number="$(../../tooling/scripts/build_number.sh)"';
+    const scheme =
+        r'''--build-number="${{ inputs.test_build || '$(../../tooling/scripts/build_number.sh)' }}"''';
     expect(workflow, contains(scheme));
     expect(play, contains(scheme));
     // A shallow clone counts one commit, every time.
@@ -43,7 +44,8 @@ void main() {
       expect(
         file,
         contains(
-          "if: \${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}",
+          "if: \${{ github.ref != 'refs/heads/main' && !inputs.dry_run "
+          '&& !inputs.test_build }}',
         ),
       );
     }
@@ -70,8 +72,8 @@ void main() {
       workflow,
       contains(
         '<key>testFlightInternalTestingOnly</key>'
-        "<\${{ (inputs.app_store || vars.STORE_PROMOTION_ENABLED == 'true') "
-        "&& 'false' || 'true' }}/>",
+        "<\${{ (!inputs.test_build && (inputs.app_store || "
+        "vars.STORE_PROMOTION_ENABLED == 'true')) && 'false' || 'true' }}/>",
       ),
     );
     expect(workflow, contains('default: false'));

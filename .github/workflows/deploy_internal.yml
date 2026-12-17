@@ -19,6 +19,10 @@ on:
         description: Build and sign the bundle, but do not upload it
         type: boolean
         default: false
+      test_build:
+        description: Version code for a Play-signed test APK of this branch, on no track (one main passed without uploading)
+        type: string
+        default: ''
 
 # Two uploads racing for the internal track would both build, and the slower
 # one would be refused for a version code Play has already seen.
@@ -54,10 +58,25 @@ jobs:
         # stays the highest, and main's builds are refused below it — on
         # Play as "does not allow any existing users to upgrade". A branch
         # can still build and sign with dry_run.
-        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}
+        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run && !inputs.test_build }}
         run: |
           echo "::error::Only main uploads to the shared test tracks; run ${{ github.ref_name }} with dry_run"
           exit 1
+
+      - name: A test build takes a number main has passed
+        # The bundle goes to no track (tooling/store/play_test_apk.py), and
+        # main never uploads this number again.
+        if: ${{ inputs.test_build }}
+        env:
+          TEST_BUILD: ${{ inputs.test_build }}
+        run: |
+          [[ "$TEST_BUILD" =~ ^[0-9]+$ ]] || { echo "::error::test_build must be a number"; exit 1; }
+          git fetch -q origin main
+          main_number=$(tooling/scripts/build_number.sh origin/main)
+          if [ "$TEST_BUILD" -ge "$main_number" ]; then
+            echo "::error::$TEST_BUILD is not below main's $main_number"
+            exit 1
+          fi
 
       - name: Check for version change
         id: check_version
@@ -233,7 +252,7 @@ jobs:
         # code and the second is refused, which is the right answer to
         # uploading the same build twice. Needs the full history: see
         # `fetch-depth: 0` above.
-        run: flutter build appbundle --release --build-number="$(../../tooling/scripts/build_number.sh)" --dart-define-from-file="$RUNNER_TEMP/build_info.json" --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }} --dart-define=SENNIT_STORE=play
+        run: flutter build appbundle --release --build-number="${{ inputs.test_build || '$(../../tooling/scripts/build_number.sh)' }}" --dart-define-from-file="$RUNNER_TEMP/build_info.json" --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }} --dart-define=SENNIT_STORE=play
         working-directory: apps/weft
 
       - name: Show the bundle's signer
@@ -249,8 +268,25 @@ jobs:
           ! keytool -printcert -jarfile apps/weft/build/app/outputs/bundle/release/app-release.aab \
             | grep -q 'CN=Android Debug'
 
+      - name: Make a Play-signed test APK, on no track
+        if: ${{ inputs.test_build && !inputs.dry_run }}
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          python3 tooling/store/play_test_apk.py \
+            apps/weft/build/app/outputs/bundle/release/app-release.aab \
+            "${{ inputs.test_build }}" "$RUNNER_TEMP/sennit-test-${{ inputs.test_build }}.apk"
+
+      - name: Keep the test APK
+        if: ${{ inputs.test_build && !inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: sennit-test-${{ inputs.test_build }}
+          path: ${{ runner.temp }}/sennit-test-${{ inputs.test_build }}.apk
+          retention-days: 7
+
       - name: Upload to Play Store
-        if: steps.check_version.outputs.changed == 'true' && !inputs.dry_run
+        if: steps.check_version.outputs.changed == 'true' && !inputs.dry_run && !inputs.test_build
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}

@@ -30,6 +30,10 @@ on:
         description: Archive and sign an IPA, but do not upload it
         type: boolean
         default: false
+      test_build:
+        description: Build number for an internal-only test build of this branch (one main passed without uploading)
+        type: string
+        default: ''
 
 # Two archives of one commit carry one build number, and App Store Connect
 # refuses the second.
@@ -62,10 +66,25 @@ jobs:
         # stays the highest, and main's builds are refused below it — on
         # Play as "does not allow any existing users to upgrade". A branch
         # can still build and sign with dry_run.
-        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run }}
+        if: ${{ github.ref != 'refs/heads/main' && !inputs.dry_run && !inputs.test_build }}
         run: |
           echo "::error::Only main uploads to the shared test tracks; run ${{ github.ref_name }} with dry_run"
           exit 1
+
+      - name: A test build takes a number main has passed
+        # Internal only and a number main never uploads again: no App Store
+        # submission can pick it, and main's later builds sit above it.
+        if: ${{ inputs.test_build }}
+        env:
+          TEST_BUILD: ${{ inputs.test_build }}
+        run: |
+          [[ "$TEST_BUILD" =~ ^[0-9]+$ ]] || { echo "::error::test_build must be a number"; exit 1; }
+          git fetch -q origin main
+          main_number=$(tooling/scripts/build_number.sh origin/main)
+          if [ "$TEST_BUILD" -ge "$main_number" ]; then
+            echo "::error::$TEST_BUILD is not below main's $main_number"
+            exit 1
+          fi
 
       - name: Select Xcode 26
         # Explicit rather than the image default, which is the image's to
@@ -170,7 +189,7 @@ jobs:
         run: |
           ../../tooling/scripts/build_info.sh > "$RUNNER_TEMP/build_info.json"
           flutter build ios --release --config-only --no-codesign \
-            --build-number="$(../../tooling/scripts/build_number.sh)" \
+            --build-number="${{ inputs.test_build || '$(../../tooling/scripts/build_number.sh)' }}" \
             --dart-define-from-file="$RUNNER_TEMP/build_info.json" \
             --dart-define=BRAID_EDITION=${{ vars.BRAID_STORE_EDITION || 'community' }} \
             --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }} \
@@ -265,7 +284,7 @@ jobs:
             $(python3 tooling/store/ios_signing.py export-profiles)
             </dict>
             <key>manageAppVersionAndBuildNumber</key><false/>
-            <key>testFlightInternalTestingOnly</key><${{ (inputs.app_store || vars.STORE_PROMOTION_ENABLED == 'true') && 'false' || 'true' }}/>
+            <key>testFlightInternalTestingOnly</key><${{ (!inputs.test_build && (inputs.app_store || vars.STORE_PROMOTION_ENABLED == 'true')) && 'false' || 'true' }}/>
           </dict>
           </plist>
           EOF
@@ -293,7 +312,7 @@ jobs:
         # Connect only lists a build a few minutes after it arrives, and this
         # waits for it. "What's New" lands on the App Store version of the
         # same number when one is open for editing; see the script.
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && !inputs.test_build }}
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

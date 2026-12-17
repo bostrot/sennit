@@ -72,7 +72,9 @@ void main() {
     final run = _input(_step(workflow, 'Build App Bundle'), 'run');
     expect(
       run,
-      contains(r'--build-number=$(../../tooling/scripts/build_number.sh)'),
+      contains(
+        r'--build-number=${{ inputs.test_build || $(../../tooling/scripts/build_number.sh) }}',
+      ),
     );
     expect(run, isNot(contains('date +%s')));
     // A shallow clone counts one commit, every time.
