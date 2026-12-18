@@ -23,6 +23,7 @@ import '../../app/billing_providers.dart'
 import '../../app/llm_settings.dart' show llmApiKeyOf;
 import '../../app/on_device_llm_providers.dart' show phoneLlm;
 import '../../app/l10n_labels.dart';
+import '../../app/labels.dart' show kChatLabelsKey, kLabelSchedulesKey;
 import '../../app/localisation.dart';
 
 import '../../app/stores.dart';
@@ -413,6 +414,12 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       chatForRoom: chatForRoom,
       policy: () => NotificationPolicy.fromJson(
         stores.settings.getJson(WeftSettings.notifyPolicy),
+      ),
+      // The same two blobs the UI reads, so a Work chat on a Saturday is as
+      // muted here as it is with the app open.
+      labels: () => LabelSchedules.fromJson(
+        labels: stores.settings.getJson(kChatLabelsKey),
+        schedules: stores.settings.getJson(kLabelSchedulesKey),
       ),
     );
     final sounds = await NotificationSoundLibrary.open();

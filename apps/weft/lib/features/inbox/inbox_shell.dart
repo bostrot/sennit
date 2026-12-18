@@ -37,6 +37,7 @@ import 'snooze_sheet.dart';
 import 'unread_threads_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
+import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/sennit_web_screen.dart' show SennitWebIndicator;
 import '../settings/settings_screen.dart';
 
@@ -1487,18 +1488,32 @@ class _LabelFilterRow extends ConsumerWidget {
     final labels = ref.read(chatLabelsProvider.notifier).all;
     if (labels.isEmpty) return const SizedBox.shrink();
     final selected = ref.watch(labelFilterProvider);
+    final offDuty = ref.watch(hiddenLabelsProvider);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.sm),
       child: _ChipStrip(
         children: [
           for (final label in labels)
-            FilterChip(
-              label: Text(label),
-              selected: selected == label,
-              visualDensity: VisualDensity.compact,
-              onSelected: (_) =>
-                  ref.read(labelFilterProvider.notifier).select(label),
+            // A long press opens the label's active hours — the one place
+            // a label is already under the user's finger.
+            GestureDetector(
+              onLongPress: () => openLabelSchedule(context, label),
+              child: FilterChip(
+                // Off duty: its chats are out of the main list until the
+                // hours start again, and the moon says why they went.
+                avatar: offDuty.contains(label)
+                    ? Icon(
+                        Icons.bedtime_outlined,
+                        semanticLabel: context.l10n.labelOffDutyHint,
+                      )
+                    : null,
+                label: Text(label),
+                selected: selected == label,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_) =>
+                    ref.read(labelFilterProvider.notifier).select(label),
+              ),
             ),
         ],
       ),

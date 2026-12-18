@@ -824,6 +824,7 @@ String _suppressionLabel(
   NotificationSuppression.sourceMuted => l10n.suppressionSourceMuted,
   NotificationSuppression.mentionsOnly => l10n.suppressionMentionsOnly,
   NotificationSuppression.quietHours => l10n.suppressionQuietHours,
+  NotificationSuppression.labelOffHours => l10n.suppressionLabelOffHours,
   // The remaining reasons cannot fire for a synthetic message — it is not
   // yours, not redacted, not a state event, has no read marker and is not
   // deduped — so there is nothing for the user to act on if one ever does.

@@ -22,6 +22,7 @@ import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
+import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/settings_screen.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
@@ -270,6 +271,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     ref.watch(chatLabelsProvider);
     final labels = ref.read(chatLabelsProvider.notifier).all;
     final labelFilter = ref.watch(labelFilterProvider);
+    final offDuty = ref.watch(hiddenLabelsProvider);
 
     // "All" is the absence of every narrowing, which is also what makes it the
     // way back: one click from any state.
@@ -412,11 +414,18 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
             children: [
               for (final label in labels)
                 MacSidebarRow(
-                  icon: Icons.label_outline_rounded,
+                  icon: offDuty.contains(label)
+                      ? Icons.bedtime_outlined
+                      : Icons.label_outline_rounded,
                   label: label,
                   selected: labelFilter == label,
                   onTap: () =>
                       ref.read(labelFilterProvider.notifier).select(label),
+                  semanticsLabel: offDuty.contains(label)
+                      ? context.l10n.labelOffDutySemantics(label)
+                      : null,
+                  // A right click opens the label's active hours.
+                  onSecondaryTapUp: (_) => openLabelSchedule(context, label),
                 ),
             ],
           ),

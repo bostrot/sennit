@@ -2,6 +2,8 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'label_schedule.dart';
+
 /// Why a message produced no notification.
 ///
 /// Every value here is a rule a user can reason about — "I muted that", "I read
@@ -78,6 +80,11 @@ enum NotificationSuppression {
   /// Mentions-only mode is on for this chat and the body does not mention the
   /// user.
   mentionsOnly,
+
+  /// Every label the chat carries is outside its active hours with "mute
+  /// notifications" on — Work chats on a Saturday. A mute like any other, so a
+  /// mention gets through when [NotificationPolicy.mentionsBypassMute].
+  labelOffHours,
 
   /// Quiet hours are in force and nothing exempted this message from them.
   quietHours,
@@ -887,6 +894,9 @@ class NotificationDedupe {
 /// cannot cheaply answer it — a background push isolate with no timeline —
 /// should not be forced to invent an answer that changes ordinary behaviour.
 ///
+/// [labels] carries the user's label schedules. Null — the default — is no
+/// schedule at all.
+///
 /// [chatOpen] is whether [chat] is on screen right now. False by default for
 /// the same reason: only the foreground app can know, and everything else
 /// behaves as it always has.
@@ -907,6 +917,7 @@ NotificationDecision evaluateNotification({
   NotificationDedupe? dedupe,
   bool isFirstFromSender = true,
   bool chatOpen = false,
+  LabelSchedules? labels,
 }) {
   // Before anything else, so that a second delivery of an event already
   // decided on is reported as a duplicate whatever the first verdict was.
@@ -1012,6 +1023,16 @@ NotificationDecision evaluateNotification({
   if ((chat.sourceFor(message.network)?.muted ?? false) && !bypassesMute) {
     return const NotificationDecision.suppress(
       NotificationSuppression.sourceMuted,
+    );
+  }
+
+  // After the chat's own mutes, which name the setting more precisely, and
+  // before mentions-only and quiet hours: off duty is a mute, so it breaks the
+  // same way one does — a mention or a reply to the user still notifies when
+  // mentions break through mutes.
+  if ((labels?.isMutedAt(chat.id, now) ?? false) && !bypassesMute) {
+    return const NotificationDecision.suppress(
+      NotificationSuppression.labelOffHours,
     );
   }
 

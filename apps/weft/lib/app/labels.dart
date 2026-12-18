@@ -1,9 +1,21 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:collection/collection.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'stores.dart';
 
-const String _labelsKey = 'labels.by_chat';
+/// Settings key of the labels on each chat. Read by the background push
+/// isolate too, which has no providers.
+const String kChatLabelsKey = 'labels.by_chat';
+
+/// Settings key of each label's active hours. Synced, like the labels.
+const String kLabelSchedulesKey = 'labels.schedules';
+
+const String _labelsKey = kChatLabelsKey;
 
 /// User-made labels on chats — "Work", "Family", "Verein" — and the filter
 /// built on them.
@@ -17,17 +29,9 @@ class ChatLabels extends Notifier<Map<String, Set<String>>> {
   Map<String, Set<String>> build() {
     // Device sync brings labels set on another device.
     ref.watch(settingsRevisionProvider);
-    final json = storesOrNull(ref)?.settings.getJson(_labelsKey);
-    final byChat = json?['chats'];
-    if (byChat is! Map) return const {};
-    return {
-      for (final entry in byChat.entries)
-        if (entry.value is List)
-          entry.key as String: {
-            for (final label in entry.value as List)
-              if (label is String && label.isNotEmpty) label,
-          },
-    };
+    return LabelSchedules.labelsFromJson(
+      storesOrNull(ref)?.settings.getJson(_labelsKey),
+    );
   }
 
   /// Every label anywhere, sorted — what the filter row offers.
@@ -110,3 +114,120 @@ class LabelFilter extends Notifier<String?> {
 final labelFilterProvider = NotifierProvider<LabelFilter, String?>(
   LabelFilter.new,
 );
+
+/// Each label's active hours, keyed by label name.
+///
+/// Its own settings key rather than a field in the labels blob, so labelling a
+/// chat and editing hours on two devices at once cannot overwrite each other.
+class LabelSchedulesNotifier extends Notifier<Map<String, LabelSchedule>> {
+  @override
+  Map<String, LabelSchedule> build() {
+    ref.watch(settingsRevisionProvider);
+    return LabelSchedules.schedulesFromJson(
+      storesOrNull(ref)?.settings.getJson(kLabelSchedulesKey),
+    );
+  }
+
+  /// Sets [label]'s hours, or removes them when [schedule] is null.
+  ///
+  /// The offset is stamped with this device's on every write, as quiet hours
+  /// do, so the background isolate reads the hours in the user's timezone.
+  void set(String label, LabelSchedule? schedule) {
+    final next = {...state};
+    if (schedule == null) {
+      next.remove(label);
+    } else {
+      next[label] = schedule.copyWith(
+        offsetMinutes: clock.now().timeZoneOffset.inMinutes,
+      );
+    }
+    _write(next);
+  }
+
+  /// Re-stamps every schedule with [offsetMinutes] when it has drifted — a
+  /// change to or from summer time, or a flight — so a notification decided
+  /// in the background keeps agreeing with the inbox. Writes only on a change.
+  void restampOffset(int offsetMinutes) {
+    if (state.values.every((s) => s.offsetMinutes == offsetMinutes)) return;
+    _write({
+      for (final entry in state.entries)
+        entry.key: entry.value.copyWith(offsetMinutes: offsetMinutes),
+    });
+  }
+
+  void _write(Map<String, LabelSchedule> next) {
+    final settings = storesOrNull(ref)?.settings;
+    if (settings != null) {
+      if (next.isEmpty) {
+        settings.remove(kLabelSchedulesKey);
+      } else {
+        settings.setJson(
+          kLabelSchedulesKey,
+          LabelSchedules.schedulesToJson(next),
+        );
+      }
+    }
+    state = next;
+  }
+}
+
+final labelSchedulesProvider =
+    NotifierProvider<LabelSchedulesNotifier, Map<String, LabelSchedule>>(
+      LabelSchedulesNotifier.new,
+    );
+
+/// The labels and their hours together, as the notification pipeline and the
+/// inbox ask about them.
+final labelSchedulesBookProvider = Provider<LabelSchedules>((ref) {
+  final schedules = ref.watch(labelSchedulesProvider);
+  if (schedules.isEmpty) return LabelSchedules.none;
+  return LabelSchedules(
+    labelsByChat: ref.watch(chatLabelsProvider),
+    schedules: schedules,
+  );
+});
+
+/// The labels whose chats are out of the inbox right now.
+///
+/// Checked once a minute, and only while some label has hours: a label's
+/// hours start and end on the minute, and with no schedules there is nothing
+/// to tick for. Publishes only when the set changes, so the inbox is not
+/// rebuilt every minute.
+class HiddenLabelsNotifier extends Notifier<Set<String>> {
+  static const SetEquality<String> _equality = SetEquality();
+
+  @override
+  Set<String> build() {
+    final schedules = ref.watch(labelSchedulesProvider);
+    if (schedules.isEmpty) return const {};
+    final timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
+    ref.onDispose(timer.cancel);
+    return _compute(schedules);
+  }
+
+  Set<String> _compute(Map<String, LabelSchedule> schedules) =>
+      LabelSchedules(schedules: schedules).hiddenLabelsAt(clock.now());
+
+  void _tick() {
+    // Once per run, and again when this device's own offset moves — never on
+    // every tick, or two synced devices in different timezones would take
+    // turns rewriting the schedules once a minute.
+    final offset = clock.now().timeZoneOffset.inMinutes;
+    if (_stampedOffset != offset) {
+      _stampedOffset = offset;
+      ref.read(labelSchedulesProvider.notifier).restampOffset(offset);
+    }
+    final next = _compute(ref.read(labelSchedulesProvider));
+    if (!_equality.equals(next, state)) state = next;
+  }
+}
+
+/// This device's offset when it last re-stamped the schedules. Top-level
+/// rather than a field: a notifier is rebuilt, and so recreated, by the very
+/// write the re-stamp makes.
+int? _stampedOffset;
+
+final hiddenLabelsProvider =
+    NotifierProvider<HiddenLabelsNotifier, Set<String>>(
+      HiddenLabelsNotifier.new,
+    );

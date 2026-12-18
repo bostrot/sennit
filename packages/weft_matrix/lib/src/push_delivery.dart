@@ -213,6 +213,11 @@ typedef NotificationPolicyLookup = NotificationPolicy Function();
 /// screen changes far more often than anything else the pipeline reads.
 typedef ChatOpenLookup = bool Function(String chatId);
 
+/// The user's label schedules, read per message for the same reason as
+/// [NotificationPolicyLookup]: hours changed in settings apply to the next
+/// message.
+typedef LabelSchedulesLookup = LabelSchedules Function();
+
 /// How long a message that arrived on sync waits for that sync to finish
 /// before it is released anyway.
 ///
@@ -298,6 +303,7 @@ class MatrixNotificationPipeline {
     required ChatForRoom chatForRoom,
     required NotificationPolicyLookup policy,
     ChatOpenLookup? isChatOpen,
+    LabelSchedulesLookup? labels,
     NotificationDedupe? dedupe,
     DateTime Function()? now,
     WeftNotifyStrings Function()? words,
@@ -305,6 +311,7 @@ class MatrixNotificationPipeline {
        _chatForRoom = chatForRoom,
        _policy = policy,
        _isChatOpen = isChatOpen,
+       _labels = labels,
        _dedupe = dedupe ?? NotificationDedupe(),
        _now = now ?? DateTime.now,
        _words = words ?? _englishWords;
@@ -316,6 +323,10 @@ class MatrixNotificationPipeline {
   /// Null wherever there is no screen to ask about — the background isolate,
   /// and every test that is not about this.
   final ChatOpenLookup? _isChatOpen;
+
+  /// Null when the caller has no labels to offer — every test that is not
+  /// about them.
+  final LabelSchedulesLookup? _labels;
   final NotificationDedupe _dedupe;
 
   /// Chats that have already had their one notification as a pending request.
@@ -453,6 +464,7 @@ class MatrixNotificationPipeline {
       // Never for a synthetic message: the test button must not be answered
       // with "you are looking at it" by whatever happens to be on screen.
       chatOpen: dedupe && (_isChatOpen?.call(chat.id) ?? false),
+      labels: _labels?.call(),
     );
 
     if (decision case final DeliveredDecision delivered) {

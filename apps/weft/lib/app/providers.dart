@@ -805,6 +805,12 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
   final label = ref.watch(labelFilterProvider);
   final labels = ref.watch(chatLabelsProvider.notifier);
   ref.watch(chatLabelsProvider);
+  // Labels outside their active hours with "hide from inbox" on. Only the
+  // unfiltered inbox drops their chats: picking the label itself shows them,
+  // so an off-duty chat is one tap away rather than gone.
+  final offDuty = label == null
+      ? ref.watch(hiddenLabelsProvider)
+      : const <String>{};
   // The broadcast group leaves the list in `rings` mode (its content lives
   // in the story row) and in `off` mode (the user asked for none of it);
   // only `group` mode shows it as an ordinary conversation.
@@ -858,6 +864,7 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
               !service.contains(c.id) &&
               !statusChatIds.contains(c.id) &&
               (label == null || labels.ofChat(c.id).contains(label)) &&
+              !_offDuty(labels.ofChat(c.id), offDuty) &&
               (filter.isNotEmpty ||
                   hiddenFromAll.isEmpty ||
                   c.networks.isEmpty ||
@@ -903,6 +910,14 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
   // a sync that changed a row and not by every sync there is.
   return ref.read(_visibleChatsMemo)(sorted);
 });
+
+/// Whether a chat carrying [chatLabels] is out of the inbox because every one
+/// of them is off duty. One label still on keeps the chat — see
+/// `LabelSchedules` for why.
+bool _offDuty(Set<String> chatLabels, Set<String> offDuty) =>
+    offDuty.isNotEmpty &&
+    chatLabels.isNotEmpty &&
+    chatLabels.every(offDuty.contains);
 
 /// Conversations waiting for the user to accept or decline them.
 ///

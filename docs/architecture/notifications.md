@@ -304,10 +304,34 @@ keeps it, and the bot's ✅ on it, out of the conversation and the inbox order.
 Rule order inside `evaluateNotification` is first-match-wins and the match is
 reported as *the* reason: duplicate → own → redacted → state event → bridge
 notice → globally disabled → reactions off → stale reaction → already read → network disabled →
-network muted → chat muted → source muted → mentions-only → quiet hours. So a
+network muted → chat muted → source muted → label off hours → mentions-only →
+quiet hours. So a
 muted chat during quiet hours reads as "That chat is muted" — the setting the
 user would actually go and change, which is what the settings screen's test
 button prints back at them.
+
+### Label active hours
+
+A label (Work, Family) can have active hours: weekdays plus a time of day,
+stored per label under `labels.schedules` beside the labels themselves
+(`labels.by_chat`), and synced with them. Outside the hours its chats can leave
+the inbox, stop notifying, or both. `LabelSchedules` in `weft_notify` answers
+both questions, so the inbox (`visibleChatsProvider` via `hiddenLabelsProvider`)
+and the notification rules share one implementation; the background push isolate
+builds the same object from the same two settings rows.
+
+- **Time zone.** Like quiet hours, the hours are minutes since midnight plus the
+  UTC offset of the device that wrote them, so a background isolate with no
+  timezone reaches the inbox's verdict. The UI isolate re-stamps the offset once
+  per run and whenever its own offset moves (summer time, travel).
+- **Several labels.** A chat is off only when *every* label it carries is off
+  for that choice; a label without hours keeps the chat on.
+- **Mentions.** Off hours is a mute (`labelOffHours`) and breaks like one: a
+  mention or a reply to the user notifies when `mentionsBypassMute` is on, and
+  nothing does when it is off.
+- **Never sent to the server.** Like quiet hours, it is local policy, not a push
+  rule, so other clients are not silenced. The iOS notification service
+  extension does not evaluate the policy and is not affected.
 
 `reactionsOff` and `staleReaction` cover the one kind of notice that is not a
 message; see [Reactions to the user's messages](#reactions-to-the-users-messages).

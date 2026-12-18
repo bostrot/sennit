@@ -1287,7 +1287,7 @@ void main() {
       void Function(_FakeStore store)? setUpStore,
     }) async {
       // Tall enough for the settings list to build every badged row.
-      tester.view.physicalSize = const Size(600, 3600);
+      tester.view.physicalSize = const Size(600, 4000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final stores = WeftStores.inMemory();

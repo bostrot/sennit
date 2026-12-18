@@ -392,6 +392,42 @@ void main() {
       await pipeline.dispose();
     });
 
+    test('a label outside its active hours mutes the chat', () async {
+      LabelSchedules labels(int startHour) => LabelSchedules(
+        labelsByChat: {
+          _chat().id: {'Work'},
+        },
+        schedules: {
+          'Work': LabelSchedule(
+            days: const {DateTime.monday},
+            startMinute: startHour * 60,
+            endMinute: (startHour + 1) * 60,
+          ),
+        },
+      );
+      var book = labels(13);
+      final pipeline = MatrixNotificationPipeline(
+        session: _FakeSession(),
+        chatForRoom: (_) => _chat(),
+        policy: NotificationPolicy.new,
+        labels: () => book,
+        now: () => now,
+      );
+      final posted = <MatrixNotification>[];
+      pipeline.notifications.listen(posted.add);
+
+      final off = await pipeline.handleMessage(_message());
+      expect(off?.suppression, NotificationSuppression.labelOffHours);
+
+      // Read per message: hours changed in settings apply to the next one.
+      book = labels(12);
+      final on = await pipeline.handleMessage(_message(eventId: r'$2'));
+      await pumpEventQueue();
+      expect(on?.delivers, isTrue);
+      expect(posted, hasLength(1));
+      await pipeline.dispose();
+    });
+
     test('a mention is carried through to the rendered notification', () async {
       final pipeline = _pipelineFor(_FakeSession(), now: now);
       final posted = <MatrixNotification>[];

@@ -15766,5 +15766,119 @@
   "@groupLeaveConfirm": {
     "description": "The confirming button of the leave-group dialog.",
     "maxLength": 16
+  },
+  "labelsTitle": "Labels",
+  "@labelsTitle": {
+    "description": "Title of the settings row and screen listing the user's chat labels (e.g. Work, Family) with their active hours. Use the word the app already uses for a chat label. Keep under ~24 chars."
+  },
+  "labelsSettingsSubtitle": "Active hours for Work, Family and your other labels",
+  "@labelsSettingsSubtitle": {
+    "description": "Subtitle under 'Labels' in settings. Work and Family are example label names. May wrap to two lines; keep under ~60 chars."
+  },
+  "labelsExplanation": "Give a label active hours, and outside them its chats can leave the inbox, stop notifying, or both. A chat with several labels is only affected when all of them are outside their hours.",
+  "@labelsExplanation": {
+    "description": "Explanation at the top of the Labels screen."
+  },
+  "labelsEmpty": "No labels yet. Select chats in the inbox and tap Label to add one.",
+  "@labelsEmpty": {
+    "description": "Shown on the Labels screen when no chat has a label. 'Label' is the inbox selection action that adds one."
+  },
+  "labelScheduleAlways": "Always on",
+  "@labelScheduleAlways": {
+    "description": "Subtitle of a label with no active hours: its chats are always shown and notify."
+  },
+  "labelScheduleSummary": "{days}, {start}–{end}",
+  "@labelScheduleSummary": {
+    "description": "Subtitle of a label with active hours, e.g. 'Mon–Fri, 09:00–18:00'.",
+    "placeholders": {
+      "days": {
+        "type": "String",
+        "example": "Mon–Fri"
+      },
+      "start": {
+        "type": "String",
+        "example": "09:00"
+      },
+      "end": {
+        "type": "String",
+        "example": "18:00"
+      }
+    }
+  },
+  "labelScheduleSummaryAllDay": "{days}, all day",
+  "@labelScheduleSummaryAllDay": {
+    "description": "Subtitle of a label active all day on some days, e.g. 'Mon–Fri, all day'.",
+    "placeholders": {
+      "days": {
+        "type": "String",
+        "example": "Mon–Fri"
+      }
+    }
+  },
+  "labelScheduleActiveHoursTitle": "Active hours",
+  "@labelScheduleActiveHoursTitle": {
+    "description": "Switch on a label's screen that gives it active hours. Keep under ~30 chars."
+  },
+  "labelScheduleActiveHoursSubtitle": "Only show and notify these chats on the days and at the times below",
+  "@labelScheduleActiveHoursSubtitle": {
+    "description": "Subtitle under the 'Active hours' switch."
+  },
+  "labelScheduleDaysTitle": "Days",
+  "@labelScheduleDaysTitle": {
+    "description": "Section title above the weekday chips of a label's active hours. One word."
+  },
+  "labelScheduleDaysSubtitle": "Hours that run past midnight belong to the day they start on. The same start and end time means all day.",
+  "@labelScheduleDaysSubtitle": {
+    "description": "Section subtitle under 'Days' explaining how hours past midnight and equal start/end times are read."
+  },
+  "labelScheduleStartLabel": "Active hours start",
+  "@labelScheduleStartLabel": {
+    "description": "Screen-reader-only name for the row setting when a label's active hours begin."
+  },
+  "labelScheduleEndLabel": "Active hours end",
+  "@labelScheduleEndLabel": {
+    "description": "Screen-reader-only name for the row setting when a label's active hours end."
+  },
+  "labelScheduleOutsideTitle": "Outside active hours",
+  "@labelScheduleOutsideTitle": {
+    "description": "Section title above the two choices of what happens outside a label's active hours."
+  },
+  "labelScheduleOutsideSubtitle": "Choose either or both. Times follow your time zone.",
+  "@labelScheduleOutsideSubtitle": {
+    "description": "Section subtitle under 'Outside active hours'."
+  },
+  "labelScheduleHideTitle": "Hide from inbox",
+  "@labelScheduleHideTitle": {
+    "description": "Switch: outside active hours, the label's chats leave the inbox list. Keep under ~30 chars."
+  },
+  "labelScheduleHideSubtitle": "Still shown when you pick this label",
+  "@labelScheduleHideSubtitle": {
+    "description": "Subtitle under 'Hide from inbox': the chats still show when the user filters by the label."
+  },
+  "labelScheduleMuteTitle": "Mute notifications",
+  "@labelScheduleMuteTitle": {
+    "description": "Switch: outside active hours, the label's chats do not notify. Keep under ~30 chars."
+  },
+  "labelScheduleMuteSubtitle": "Like muting the chats: mentions and replies to you still come through if mentions break through a mute",
+  "@labelScheduleMuteSubtitle": {
+    "description": "Subtitle under 'Mute notifications'. Refers to the 'Mentions break through a mute' notification setting."
+  },
+  "labelOffDutyHint": "Outside active hours",
+  "@labelOffDutyHint": {
+    "description": "Screen-reader name of the moon icon on a label chip whose active hours are over."
+  },
+  "labelOffDutySemantics": "{label}, outside active hours",
+  "@labelOffDutySemantics": {
+    "description": "Screen-reader name of a label row in the Mac sidebar whose active hours are over.",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "Work"
+      }
+    }
+  },
+  "suppressionLabelOffHours": "Its labels are outside their active hours.",
+  "@suppressionLabelOffHours": {
+    "description": "Why a test notification was not shown: the chat's labels are outside their active hours. One sentence."
   }
 }

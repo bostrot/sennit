@@ -26,6 +26,7 @@ import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
 import 'image_reader_providers.dart';
 import 'l10n_labels.dart';
+import 'labels.dart';
 import 'localisation.dart';
 import 'person_memory_providers.dart';
 import 'nickname_providers.dart';
@@ -345,6 +346,9 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     policy: () => ref.read(notificationPolicyProvider),
     // A message landing in the conversation on screen has been seen already.
     isChatOpen: ref.watch(openChatsProvider).isOpen,
+    // Read per message, like the policy: hours changed in settings apply to
+    // the next one.
+    labels: () => ref.read(labelSchedulesBookProvider),
   );
 
   final sounds = await ref.watch(notificationSoundLibraryProvider.future);
