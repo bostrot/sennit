@@ -10,6 +10,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -198,10 +199,17 @@ class MediaFileStore {
   MediaFileStore({
     ModelDownloadTransport? transport,
     Future<Directory> Function()? directory,
-  }) : _transport = transport ?? BackgroundModelDownloadTransport(),
+  }) : _transport = transport ?? defaultTransport(),
        _directory = directory ?? _defaultDirectory;
 
   final ModelDownloadTransport _transport;
+
+  /// What [stage] downloads through unless told otherwise: the background
+  /// service, without a notification. Opening a photo is not a download the
+  /// user asked to be told about.
+  @visibleForTesting
+  static ModelDownloadTransport defaultTransport() =>
+      BackgroundModelDownloadTransport.media();
   final Future<Directory> Function() _directory;
 
   /// Stagings still in flight, by event id. The bubble pulling a poster frame

@@ -8,6 +8,16 @@ import 'package:path_provider/path_provider.dart';
 
 import 'model_transport.dart';
 
+/// The task group a chat attachment's download runs under.
+///
+/// Configured with no notification at all: opening a photo, swiping through
+/// an album or loading a story stages each file through this service, and
+/// before it had a group of its own every one of them left an "image.jpg —
+/// Download finished" notification behind, as if it had been saved somewhere.
+/// The file only ever goes into the app's own storage; the bubble and the
+/// viewer show its progress, and Save says where a copy went.
+const String kMediaDownloadGroup = 'media-download';
+
 /// Hands the download to the operating system so it survives the app going
 /// away.
 ///
@@ -19,8 +29,45 @@ import 'model_transport.dart';
 /// Either way the user can leave, lock the phone, and come back to a finished
 /// model instead of a download that silently died at 60%.
 class BackgroundModelDownloadTransport implements ModelDownloadTransport {
-  BackgroundModelDownloadTransport({ModelDownloadTransport? fallback})
-    : _fallback = fallback ?? HttpModelDownloadTransport();
+  /// [group] null is a model download, with the progress and "finished"
+  /// notifications that make leaving the app safe. Any other group runs
+  /// silently: see [BackgroundModelDownloadTransport.media].
+  BackgroundModelDownloadTransport({
+    ModelDownloadTransport? fallback,
+    this.group,
+    FileDownloader? downloader,
+    Future<Directory> Function()? supportDirectory,
+    bool? supported,
+  }) : _fallback = fallback ?? HttpModelDownloadTransport(),
+       _downloader = downloader,
+       _supportDirectory = supportDirectory ?? getApplicationSupportDirectory,
+       _supported = supported;
+
+  /// For chat attachments: no notification, in [kMediaDownloadGroup].
+  BackgroundModelDownloadTransport.media({
+    ModelDownloadTransport? fallback,
+    FileDownloader? downloader,
+    Future<Directory> Function()? supportDirectory,
+    bool? supported,
+  }) : this(
+         fallback: fallback,
+         group: kMediaDownloadGroup,
+         downloader: downloader,
+         supportDirectory: supportDirectory,
+         supported: supported,
+       );
+
+  /// The plugin's task group, or null for its default one.
+  final String? group;
+
+  /// Whether this transport's downloads raise notifications.
+  bool get notifies => group == null;
+
+  final FileDownloader? _downloader;
+  final Future<Directory> Function() _supportDirectory;
+  final bool? _supported;
+
+  FileDownloader get _files => _downloader ?? FileDownloader();
 
   /// Used on desktop and for any target the plugin cannot address — it insists
   /// on paths relative to a known base directory, because the OS download
@@ -37,7 +84,16 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
     if (_configured) return;
     _configured = true;
 
-    FileDownloader().configureNotification(
+    final group = this.group;
+    if (group != null) {
+      // No arguments is no notification, for this group only: the model
+      // downloads' configuration below is the default one, and the plugin
+      // looks for a task's group before it falls back to the default.
+      _files.configureNotificationForGroup(group);
+      return;
+    }
+
+    _files.configureNotification(
       running: const TaskNotification(
         '{displayName}',
         'Downloading — {progress}. Safe to leave the app.',
@@ -52,13 +108,11 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
     // permission does something for the user. A refusal is not fatal — the
     // download still runs, Android just cannot show its progress.
     try {
-      final status = await FileDownloader().permissions.status(
+      final status = await _files.permissions.status(
         PermissionType.notifications,
       );
       if (status == PermissionStatus.undetermined) {
-        await FileDownloader().permissions.request(
-          PermissionType.notifications,
-        );
+        await _files.permissions.request(PermissionType.notifications);
       }
     } catch (error) {
       debugPrint('Notification permission request failed: $error');
@@ -76,7 +130,7 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
     Future<bool> Function()? shouldContinue,
     bool requiresWiFi = false,
   }) async {
-    if (!isSupportedHere) {
+    if (!(_supported ?? isSupportedHere)) {
       return _fallback.download(
         url: url,
         target: target,
@@ -88,7 +142,7 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
       );
     }
 
-    final support = await getApplicationSupportDirectory();
+    final support = await _supportDirectory();
     if (!p.isWithin(support.path, target.path)) {
       return _fallback.download(
         url: url,
@@ -108,6 +162,7 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
       filename: p.basename(target.path),
       directory: p.relative(target.parent.path, from: support.path),
       baseDirectory: BaseDirectory.applicationSupport,
+      group: group ?? FileDownloader.defaultGroup,
       headers: headers,
       displayName: displayName,
       updates: Updates.statusAndProgress,
@@ -125,12 +180,12 @@ class BackgroundModelDownloadTransport implements ModelDownloadTransport {
       watchdog = Timer.periodic(const Duration(milliseconds: 500), (_) async {
         if (cancelling || await shouldContinue()) return;
         cancelling = true;
-        await FileDownloader().cancelTaskWithId(task.taskId);
+        await _files.cancelTaskWithId(task.taskId);
       });
     }
 
     try {
-      final result = await FileDownloader().download(
+      final result = await _files.download(
         task,
         onProgress: (fraction) {
           // Negative values are the plugin's way of signalling waiting,
