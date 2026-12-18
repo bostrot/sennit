@@ -438,14 +438,16 @@ jobs:
       - name: Start the OAuth homeserver
         run: ./tooling/docker/mas/setup.sh
       # The integration tests drive a real Flutter engine, so they need a
-      # desktop target and a display even though nothing is rendered.
+      # desktop target and a display even though nothing is rendered. libmpv
+      # is what the Linux app plays voice notes with; `voice_playback_test`
+      # decodes a real Ogg/Opus clip through it.
       - name: Install Linux desktop toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libstdc++-12-dev libsecret-1-dev \
             libsqlite3-dev libjpeg-dev xvfb gnome-keyring dbus-x11 pulseaudio libpulse-dev \
-            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev
+            libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libmpv-dev
       - run: flutter config --enable-linux-desktop
       - run: flutter pub get
       # WEFT_DEMO is what `attachment_flow_test` drives the app in; the

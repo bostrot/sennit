@@ -5,6 +5,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -92,6 +93,10 @@ enum VoicePlaybackProblem {
 
   /// This platform has no audio backend at all, so nothing was tried.
   unsupportedPlatform,
+
+  /// The desktop backend did not start: on Linux, libmpv is not installed;
+  /// on Windows, the libmpv that ships beside the app would not load.
+  backendUnavailable,
 }
 
 /// Thrown by [VoicePlayer.toggle]; the bubble words [problem] in the
@@ -107,20 +112,66 @@ class VoicePlaybackException implements Exception {
 
 /// Whether this build can play audio at all.
 ///
-/// `just_audio` brings its own backends for Android, iOS, macOS and the web
-/// only. On Windows and Linux none is registered, so the play button did
-/// nothing at all there (#268).
+/// `just_audio` brings its own backends for Android, iOS, macOS and the web.
+/// Windows and Linux play through libmpv instead ([usesDesktopAudioBackend]);
+/// before that the play button did nothing at all there (#268).
 bool voicePlaybackSupported({TargetPlatform? platform, bool isWeb = kIsWeb}) {
   if (isWeb) return true;
   return switch (platform ?? defaultTargetPlatform) {
     TargetPlatform.android ||
     TargetPlatform.iOS ||
-    TargetPlatform.macOS => true,
+    TargetPlatform.macOS ||
     TargetPlatform.windows ||
-    TargetPlatform.linux ||
+    TargetPlatform.linux => true,
     TargetPlatform.fuchsia => false,
   };
 }
+
+/// Whether audio here goes through libmpv (`just_audio_media_kit`) rather
+/// than `just_audio`'s own backend: Windows and Linux only.
+bool usesDesktopAudioBackend({TargetPlatform? platform, bool isWeb = kIsWeb}) {
+  if (isWeb) return false;
+  return switch (platform ?? defaultTargetPlatform) {
+    TargetPlatform.windows || TargetPlatform.linux => true,
+    _ => false,
+  };
+}
+
+/// Starts the audio backend `just_audio` lacks on Windows and Linux.
+///
+/// Started on the first play rather than at launch: a Linux system without
+/// libmpv still opens the app, and only the play button says what is missing.
+abstract interface class DesktopAudioBackend {
+  /// True once the backend is ready; false if it cannot start on this system.
+  /// Only the first call does any work.
+  bool ensureReady();
+}
+
+/// libmpv through media_kit. The Windows build ships `libmpv-2.dll` beside
+/// the app (`media_kit_libs_windows_audio`); Linux uses the system's libmpv,
+/// the same way it uses the system's FFmpeg.
+class MediaKitAudioBackend implements DesktopAudioBackend {
+  bool? _ready;
+
+  @override
+  bool ensureReady() {
+    return _ready ??= () {
+      try {
+        JustAudioMediaKit.ensureInitialized(linux: true, windows: true);
+        return true;
+      } on Object catch (error) {
+        // The library's own message: which file it looked for, no user data.
+        debugPrint('weft: audio backend unavailable: $error');
+        return false;
+      }
+    }();
+  }
+}
+
+/// The desktop audio backend. Overridden in tests.
+final desktopAudioBackendProvider = Provider<DesktopAudioBackend>(
+  (ref) => MediaKitAudioBackend(),
+);
 
 /// Plays voice messages and audio attachments.
 ///
@@ -185,6 +236,12 @@ class VoicePlayer extends Notifier<VoicePlayback> {
     if (!voicePlaybackSupported()) {
       throw const VoicePlaybackException(
         VoicePlaybackProblem.unsupportedPlatform,
+      );
+    }
+    if (usesDesktopAudioBackend() &&
+        !ref.read(desktopAudioBackendProvider).ensureReady()) {
+      throw const VoicePlaybackException(
+        VoicePlaybackProblem.backendUnavailable,
       );
     }
     final serial = ++_requestSerial;

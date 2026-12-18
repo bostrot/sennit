@@ -440,6 +440,7 @@
   "audioPlaybackNotDownloaded": "Die Audiodatei wurde nicht geladen. Prüfe die Verbindung und versuche es erneut.",
   "audioPlaybackFailed": "Diese Audiodatei lässt sich nicht abspielen.",
   "audioPlaybackUnsupported": "Sennit kann unter {platform} noch keine Audiodateien abspielen.",
+  "audioPlaybackNeedsLibmpv": "Installiere zum Abspielen von Audio das libmpv-Paket deiner Distribution.",
   "mediaShareFailed": "Diese Datei konnte nicht geteilt werden.",
   "mediaOpenInWindow": "In neuem Fenster öffnen",
   "mediaWindowFailed": "Neues Fenster konnte nicht geöffnet werden.",

@@ -440,6 +440,7 @@
   "audioPlaybackNotDownloaded": "ऑडियो डाउनलोड नहीं हो सका। कनेक्शन जाँचें और फिर कोशिश करें।",
   "audioPlaybackFailed": "यह ऑडियो चलाया नहीं जा सका।",
   "audioPlaybackUnsupported": "Sennit अभी {platform} पर ऑडियो नहीं चला सकता।",
+  "audioPlaybackNeedsLibmpv": "ऑडियो चलाने के लिए अपने डिस्ट्रीब्यूशन का libmpv पैकेज इंस्टॉल करें।",
   "mediaShareFailed": "यह फ़ाइल शेयर नहीं हो सकी।",
   "mediaOpenInWindow": "नई विंडो में खोलें",
   "mediaWindowFailed": "नई विंडो नहीं खुल सकी।",

@@ -17,10 +17,17 @@ String voicePlaybackFailureText(
   TargetPlatform? platform,
 }) {
   final problem = error is VoicePlaybackException ? error.problem : null;
+  final os = platform ?? defaultTargetPlatform;
   return switch (problem) {
     VoicePlaybackProblem.notDownloaded => l10n.audioPlaybackNotDownloaded,
-    VoicePlaybackProblem.unsupportedPlatform => l10n.audioPlaybackUnsupported(
-      _platformName(platform ?? defaultTargetPlatform),
+    // Linux plays through the system's libmpv, so the fix is the user's to
+    // make. Elsewhere the library ships with the app, and there is nothing
+    // to install: say plainly that audio does not play here.
+    VoicePlaybackProblem.backendUnavailable when os == TargetPlatform.linux =>
+      l10n.audioPlaybackNeedsLibmpv,
+    VoicePlaybackProblem.unsupportedPlatform ||
+    VoicePlaybackProblem.backendUnavailable => l10n.audioPlaybackUnsupported(
+      _platformName(os),
     ),
     VoicePlaybackProblem.cannotDecode || null => l10n.audioPlaybackFailed,
   };

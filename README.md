@@ -165,8 +165,8 @@ Releases ship an x64 build; on arm64,
 Install the runtime libraries first:
 
 ```bash
-sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0     # Debian / Ubuntu
-sudo dnf install gtk3 libsecret sqlite-libs                # Fedora
+sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0 libmpv2   # Debian / Ubuntu
+sudo dnf install gtk3 libsecret sqlite-libs mpv-libs              # Fedora
 ```
 
 Then:

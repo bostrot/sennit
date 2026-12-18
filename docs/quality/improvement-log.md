@@ -433,21 +433,13 @@ and what was noticed but not done.
   wider than the 280pt menu. The phone sheet's `ListTile`s already wrap.
   Worth a look whether other `PopupMenuItem` rows built as a bare
   `Row(Icon, Text)` (inbox menu, Mac toolbar menus) have the same edge.
-- **Voice notes do not play on Windows (#268, first half).** Half done
-  2026-12-18: the play button now says "Sennit can't play audio on
-  Windows yet" (Linux too, which has no backend either) before downloading
-  anything (`voicePlaybackSupported`). Still left: an actual backend.
-  `just_audio_media_kit` 2.x (https://pub.dev/packages/just_audio_media_kit)
-  covers both with `media_kit_libs_windows_audio` / `media_kit_libs_linux`
-  and one `JustAudioMediaKit.ensureInitialized()`; play, pause, seek and
-  speed are supported. Flip `voicePlaybackSupported` once it is in.
-  Was: `just_audio`
-  has no Windows implementation of its own and the app registers none, so
-  the play button does nothing there. Adding `just_audio_media_kit` (or
-  `just_audio_windows`) is a dependency change that needs a Windows build
-  and a real device to verify, plus a look at what it bundles (libmpv) and
-  its licence; until then, hiding the button on Windows with a short
-  "Can't play voice messages on Windows yet" would at least not look broken.
+- **Voice notes do not play on Windows (#268).** Done 2026-12-18:
+  Windows and Linux play through `just_audio_media_kit` (libmpv), started on
+  the first play. Windows bundles an audio-only `libmpv-2.dll`; Linux uses
+  the system's libmpv and the play button says to install it when it is
+  missing. Left: the Linux tar.gz still relies on system libraries (FFmpeg,
+  now libmpv) rather than bundling them; a Flatpak or AppImage would carry
+  them.
 - **Set up straight to the right model.** The bubble's new Set up button
   opens Local models; it could scroll to (or highlight) the voice model
   section, and on a build where the on-device runtime is missing it could

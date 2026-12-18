@@ -127,5 +127,5 @@ EOF
     *":$prefix/bin:"*) say "Run it with:  $lower" ;;
     *) say "Run it with:  $prefix/bin/$lower  (add $prefix/bin to PATH for '$lower')" ;;
   esac
-  say "Needs GTK 3, libsecret and SQLite — e.g. sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0"
+  say "Needs GTK 3, libsecret, SQLite and libmpv (for audio) — e.g. sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0 libmpv2"
 fi

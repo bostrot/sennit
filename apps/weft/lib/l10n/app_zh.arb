@@ -441,6 +441,7 @@
   "audioPlaybackNotDownloaded": "无法下载音频。请检查网络连接后重试。",
   "audioPlaybackFailed": "无法播放此音频。",
   "audioPlaybackUnsupported": "Sennit 暂不支持在 {platform} 上播放音频。",
+  "audioPlaybackNeedsLibmpv": "要播放音频，请安装你的发行版提供的 libmpv 软件包。",
   "mediaShareFailed": "无法分享此文件。",
   "mediaOpenInWindow": "在新窗口中打开",
   "mediaWindowFailed": "无法打开新窗口。",

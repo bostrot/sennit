@@ -79,6 +79,14 @@ dependencies:
   # platforms may refuse the container, which surfaces as a readable error
   # rather than a dead button.
   just_audio: ^0.10.6
+  # just_audio has no backend on Windows or Linux; there it plays through
+  # libmpv, which decodes the ogg/opus of bridged voice notes (#268).
+  # Registered on the first play, on those two only (`voice_player.dart`).
+  # The Windows build bundles an audio-only libmpv-2.dll (about 15 MB, 7 MB
+  # zipped); Linux loads the system's libmpv, like it does FFmpeg. MIT.
+  just_audio_media_kit: ^2.1.0
+  media_kit_libs_linux: ^1.2.1
+  media_kit_libs_windows_audio: ^1.0.9
   # Directly, only for the Android audio attributes that move a playing voice
   # note to the earpiece when the phone is raised. See `voice_earpiece.dart`.
   audio_session: ^0.2.4

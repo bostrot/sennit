@@ -75,6 +75,12 @@ set_target_properties(${BINARY_NAME}
 # because it puts the library where the plugin looks.
 include(onnxruntime.cmake)
 
+# media_kit_libs_linux would download mimalloc from GitHub and build it on
+# every build, for media_kit_video's allocator override. Sennit only plays
+# audio (just_audio_media_kit), which needs none of it: libmpv is the
+# system's, loaded when the first voice message plays.
+set(MIMALLOC_USE_STATIC_LIBS OFF)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)

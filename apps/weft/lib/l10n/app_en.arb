@@ -2614,6 +2614,10 @@
       }
     }
   },
+  "audioPlaybackNeedsLibmpv": "To play audio, install your distribution’s libmpv package.",
+  "@audioPlaybackNeedsLibmpv": {
+    "description": "Toast shown on Linux when the play button on a voice message or audio attachment is tapped but the system has no libmpv, the library Sennit plays audio with. 'libmpv' is a package name and is never translated."
+  },
   "mediaShareFailed": "Could not share this file.",
   "@mediaShareFailed": {
     "description": "Toast shown when handing an attachment to the system share sheet failed."

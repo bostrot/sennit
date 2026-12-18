@@ -441,6 +441,7 @@
   "audioPlaybackNotDownloaded": "Não foi possível baixar o áudio. Verifique a conexão e tente de novo.",
   "audioPlaybackFailed": "Não foi possível reproduzir este áudio.",
   "audioPlaybackUnsupported": "O Sennit ainda não reproduz áudio no {platform}.",
+  "audioPlaybackNeedsLibmpv": "Para reproduzir áudio, instale o pacote libmpv da sua distribuição.",
   "mediaShareFailed": "Não foi possível compartilhar este arquivo.",
   "mediaOpenInWindow": "Abrir em nova janela",
   "mediaWindowFailed": "Não foi possível abrir uma nova janela.",
