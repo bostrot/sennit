@@ -1,6 +1,8 @@
 import 'package:meta/meta.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import 'spoilers.dart';
+
 /// A single `m.annotation`, as it arrived off one source room's timeline.
 ///
 /// Reactions never pass through the message mapper — `mapEvent` filters to
@@ -409,8 +411,8 @@ String replyPreviewText(
 }) {
   if (message.redacted) return '';
 
-  final collapsed = stripReplyFallback(
-    message.body,
+  final collapsed = _quotableText(
+    message,
   ).replaceAll(RegExp(r'\s+'), ' ').trim();
   if (collapsed.length <= maxLength) return collapsed;
 
@@ -420,6 +422,14 @@ String replyPreviewText(
   if (runes.length <= maxLength) return collapsed;
   return '${String.fromCharCodes(runes.take(maxLength)).trimRight()}…';
 }
+
+/// [message]'s body for quoting it: the plain body as it was sent, unless a
+/// spoiler is in it. Then it is the formatted body's text with each spoiler
+/// as [spoilerFallback], since a plain body from another client may well
+/// spell the secret out — and a chip or a thread title is not where the
+/// reader chose to reveal it. A renderer swaps the fallback for its own word.
+String _quotableText(WeftMessage message) =>
+    stripReplyFallback(spoilerSafePreview(message).body);
 
 /// Longest a thread title taken from a root message's body may be.
 ///

@@ -22,6 +22,7 @@ import 'package:weft_call/weft_call.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_notify/weft_notify.dart';
+import 'package:weft_richtext/weft_richtext.dart' show spoilerFallback;
 import 'package:weft_search/weft_search.dart';
 
 import '../services/ai/auto_reply_service.dart';
@@ -245,6 +246,7 @@ WeftNotifyStrings weftNotifyStringsFrom(AppL10n l10n) => WeftNotifyStrings(
   reactedHidden: (name, others) => others == 0
       ? l10n.notificationReactedHiddenOne(name)
       : l10n.notificationReactedHiddenMany(others, name),
+  spoiler: l10n.notificationSpoiler,
 );
 
 /// Whether a conversation can carry a call, in the reader's language.
@@ -301,4 +303,13 @@ extension WeftQuickMessageLabels on AppL10n {
     final preset = message.preset;
     return preset == null ? '' : quickMessagePreset(preset);
   }
+}
+
+/// Spoilers, as the reader's language names them.
+extension WeftSpoilerLabels on AppL10n {
+  /// [text] with each [spoilerFallback] — what `weft_richtext` puts in place
+  /// of a spoiler when it quotes a message as one line — in the reader's
+  /// language.
+  String withSpoilerWord(String text) =>
+      text.replaceAll(spoilerFallback, notificationSpoiler);
 }

@@ -183,12 +183,22 @@ final class RichRule extends RichSpan {
 /// somewhere else, because a remote `src` is a tracking pixel that fires the
 /// moment the timeline scrolls past it, and the reader never chose to fetch it.
 final class RichImage extends RichSpan {
-  const RichImage({required this.src, this.alt = '', this.width, this.height});
+  const RichImage({
+    required this.src,
+    this.alt = '',
+    this.width,
+    this.height,
+    this.style = RichStyle.plain,
+  });
 
   final String src;
   final String alt;
   final int? width;
   final int? height;
+
+  /// The style around the image. Only [RichStyle.spoiler] means anything for
+  /// one: an emoji under a spoiler is as hidden as the words beside it.
+  final RichStyle style;
 
   @override
   String get plainText => alt;
@@ -199,10 +209,11 @@ final class RichImage extends RichSpan {
       other.src == src &&
       other.alt == alt &&
       other.width == width &&
-      other.height == height;
+      other.height == height &&
+      other.style == style;
 
   @override
-  int get hashCode => Object.hash(src, alt, width, height);
+  int get hashCode => Object.hash(src, alt, width, height, style);
 
   @override
   String toString() => 'RichImage($src, alt: ${_quote(alt)})';

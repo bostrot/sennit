@@ -30,4 +30,5 @@ export 'src/outgoing_mentions.dart';
 export 'src/parse.dart';
 export 'src/relations.dart';
 export 'src/span.dart';
+export 'src/spoilers.dart';
 export 'src/url_policy.dart';

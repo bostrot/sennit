@@ -48,6 +48,7 @@ class WeftDesignStrings {
     this.messageUndecryptable = 'Encrypted message',
     this.mentioned = 'mentions you',
     this.onNetwork = _englishOnNetwork,
+    this.spoiler = spoilerFallbackText,
   });
 
   /// Screen-reader hint for the long-press that starts multi-select.
@@ -121,6 +122,10 @@ class WeftDesignStrings {
   /// the one network they are reached on.
   final String Function(String network) onNetwork;
 
+  /// What the preview line says in place of a spoiler, which the app has
+  /// already replaced with [spoilerFallbackText] there.
+  final String spoiler;
+
   /// Readable English, for a component with no scope above it.
   static const WeftDesignStrings english = WeftDesignStrings(
     selectHint: 'select',
@@ -137,6 +142,11 @@ class WeftDesignStrings {
     reply: 'Reply',
   );
 }
+
+/// The placeholder a preview carries where a spoiler was, and the one
+/// `weft_richtext` writes as `spoilerFallback`: the Matrix fallback for a
+/// spoiler, swapped for [WeftDesignStrings.spoiler] when the row is drawn.
+const String spoilerFallbackText = '[Spoiler]';
 
 String _englishMergedAcross(int count, String networks) =>
     'merged across $count networks: $networks';

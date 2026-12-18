@@ -387,6 +387,47 @@ void main() {
         isNot(Colors.transparent),
       );
     });
+
+    testWidgets('a mention under a spoiler is covered text, not a pill', (
+      tester,
+    ) async {
+      // A pill is tinted and opens a profile: even with its name covered it
+      // would give away that someone is named, and who.
+      RichMention? opened;
+      await pump(
+        tester,
+        html(
+          '<span data-mx-spoiler="">'
+          '<a href="https://matrix.to/#/@bob:example.org">Bob</a></span>',
+        ),
+        onTapMention: (mention) => opened = mention,
+      );
+
+      expect(find.byType(WeftFocusable), findsNothing);
+      final covered = spansFor(tester, 'Bob').single;
+      expect(covered.style?.color, Colors.transparent);
+
+      await tapSpan(tester, 'Bob');
+      expect(opened, isNull);
+      // Revealed, it is the pill it always was.
+      expect(find.byType(WeftFocusable), findsOneWidget);
+    });
+
+    testWidgets('a custom emoji under a spoiler is covered too', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        html(
+          '<span data-mx-spoiler="">'
+          '<img src="mxc://example.org/cake" alt=":cake:"></span>',
+        ),
+      );
+      expect(
+        spansFor(tester, ':cake:').single.style?.color,
+        Colors.transparent,
+      );
+    });
   });
 
   group('hostile bodies', () {

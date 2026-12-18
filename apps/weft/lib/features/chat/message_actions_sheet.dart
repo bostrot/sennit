@@ -246,7 +246,7 @@ class _MessageActionsSheet extends StatelessWidget {
             : context.l10n.messageActionsSemantics(message.senderName),
         message.redacted
             ? context.l10n.chatMessageDeleted
-            : replyPreviewText(message),
+            : context.l10n.withSpoilerWord(replyPreviewText(message)),
       ]),
       child: SafeArea(
         top: false,

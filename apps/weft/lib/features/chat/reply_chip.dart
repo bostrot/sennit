@@ -174,7 +174,7 @@ class ReplyChip extends StatelessWidget {
   String _body(AppL10n l10n) {
     if (preview.isStub) return l10n.replyChipStubBody;
     if (preview.redacted) return l10n.chatMessageDeleted;
-    if (preview.body.isNotEmpty) return preview.body;
+    if (preview.body.isNotEmpty) return l10n.withSpoilerWord(preview.body);
     return l10n.messageKind(preview.kind ?? MessageKind.text);
   }
 }

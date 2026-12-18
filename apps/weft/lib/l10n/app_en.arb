@@ -9025,6 +9025,11 @@
     "description": "What a notification says instead of the message when 'Show message text on the lock screen' is off. The sender and the conversation are still shown — only the words are replaced, which is what that setting actually promises. Keep under ~20 chars.",
     "maxLength": 40
   },
+  "notificationSpoiler": "[Spoiler]",
+  "@notificationSpoiler": {
+    "description": "Shown in a notification, on the lock screen and in the inbox's last-message line in place of text the sender hid as a spoiler, so the secret is not given away before the reader reveals it. Keep the brackets if they suit the script.",
+    "maxLength": 24
+  },
   "notificationReaction": "Reacted {emoji} to “{message}”",
   "@notificationReaction": {
     "description": "Body of a notification telling the user someone reacted to their message. The sender's name is shown separately as the notification title. {emoji} is the reaction, {message} the user's own message it was put on (may be cut short).",
@@ -13276,6 +13281,31 @@
   "@composerPickerTooltip": {
     "description": "Tooltip and accessible name of the composer button that opens the emoji and stickers panel. Keep under ~24 chars.",
     "maxLength": 40
+  },
+  "composerFormatBold": "Bold",
+  "@composerFormatBold": {
+    "description": "Composer formatting menu item (text selection toolbar, right-click menu) and keyboard-shortcut description: makes the selected text bold. One word where possible.",
+    "maxLength": 24
+  },
+  "composerFormatItalic": "Italic",
+  "@composerFormatItalic": {
+    "description": "Composer formatting menu item and keyboard-shortcut description: makes the selected text italic. One word where possible.",
+    "maxLength": 24
+  },
+  "composerFormatStrikethrough": "Strikethrough",
+  "@composerFormatStrikethrough": {
+    "description": "Composer formatting menu item and keyboard-shortcut description: strikes the selected text through. Short.",
+    "maxLength": 24
+  },
+  "composerFormatCode": "Code",
+  "@composerFormatCode": {
+    "description": "Composer formatting menu item and keyboard-shortcut description: formats the selected text as inline code (monospace). One word where possible.",
+    "maxLength": 24
+  },
+  "composerFormatSpoiler": "Spoiler",
+  "@composerFormatSpoiler": {
+    "description": "Composer formatting menu item and keyboard-shortcut description: hides the selected text as a spoiler, which the reader has to tap to reveal. Use the word messengers in this language use for 'spoiler'.",
+    "maxLength": 24
   },
   "composerPickerEmoji": "Emoji",
   "@composerPickerEmoji": {

@@ -5,6 +5,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
+import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../chat/chat_view.dart';
@@ -410,7 +411,10 @@ class _RequestCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final preview = chat.lastMessage?.body.trim();
+    final preview = switch (chat.lastMessage?.body.trim()) {
+      final body? => l10n.withSpoilerWord(body),
+      null => null,
+    };
     final selecting = checked != null;
 
     return Card(

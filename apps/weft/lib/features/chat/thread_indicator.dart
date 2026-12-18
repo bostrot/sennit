@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 
 /// The way into a thread, drawn under the message it hangs off.
@@ -39,7 +40,10 @@ class ThreadIndicator extends StatelessWidget {
     final l10n = context.l10n;
     final palette = context.palette;
     final latest = thread.latestReply;
-    final title = thread.title;
+    final title = switch (thread.title) {
+      final title? => context.l10n.withSpoilerWord(title),
+      null => null,
+    };
 
     // The count is the one thing always worth saying, and it is said first
     // because it is what the eye is looking for. The name follows it when there

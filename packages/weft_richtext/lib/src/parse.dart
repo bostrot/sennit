@@ -7,6 +7,7 @@ import 'bridge_buttons.dart';
 import 'links.dart';
 import 'mentions.dart';
 import 'span.dart';
+import 'spoilers.dart';
 import 'url_policy.dart';
 
 /// Tags whose *content* is discarded along with the tag.
@@ -189,11 +190,23 @@ RichDocument parseMessageDocument({
 /// notifies as "meet at six" rather than as its tags. A reply notifies as what
 /// the sender just said, not as the message they said it about. A bridge's
 /// text stand-in for buttons is left out, as the bubble leaves it out.
-String plainMessageText({required String body, String? formattedBody}) =>
-    parseMessageContent(
-      body: body,
-      formattedBody: formattedBody,
-    ).document.plainText;
+///
+/// With a [spoilerMask], every spoiler says that instead of what it hides —
+/// what a surface the reader never chose to reveal anything on wants: a
+/// notification, a lock screen, the inbox line.
+String plainMessageText({
+  required String body,
+  String? formattedBody,
+  String? spoilerMask,
+}) {
+  final document = parseMessageContent(
+    body: body,
+    formattedBody: formattedBody,
+  ).document;
+  return spoilerMask == null
+      ? document.plainText
+      : hideSpoilers(document, spoilerMask).plainText;
+}
 
 /// Everything [message] says as plain text: its projected body, plus any
 /// transcript, joined the way [WeftMessage.searchableText] joins them.
@@ -289,7 +302,7 @@ List<RichSpan> _walkNode(dom.Node node, RichStyle style) {
     case 'span':
       return _walkNodes(node.nodes, _spanStyle(node, style));
     case 'img':
-      return _image(node);
+      return _image(node, style);
 
     // Cells keep their text but lose their grid; a space stops two cells
     // running into one word.
@@ -411,7 +424,7 @@ List<RichSpan> _anchor(dom.Element element, RichStyle style) {
   ];
 }
 
-List<RichSpan> _image(dom.Element element) {
+List<RichSpan> _image(dom.Element element, RichStyle style) {
   final src = sanitizeMxcUrl(element.attributes['src']);
   if (src == null) return const [];
   return [
@@ -420,6 +433,7 @@ List<RichSpan> _image(dom.Element element) {
       alt: _collapseWhitespace(element.attributes['alt'] ?? '').trim(),
       width: _positiveInt(element.attributes['width']),
       height: _positiveInt(element.attributes['height']),
+      style: style,
     ),
   ];
 }

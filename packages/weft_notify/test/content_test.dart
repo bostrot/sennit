@@ -751,4 +751,33 @@ void main() {
       );
     });
   });
+
+  group('spoilers', () {
+    final spoiler = msg(
+      body: 'the twist: she was the cat',
+      formattedBody:
+          'the twist: <span data-mx-spoiler="">she was the cat</span>',
+    );
+
+    test('a notification never shows what a spoiler hides', () {
+      final body = renderNotificationBody(spoiler);
+      expect(body, 'the twist: [Spoiler]');
+      expect(body, isNot(contains('cat')));
+    });
+
+    test('the mask is the reader\'s word for it', () {
+      const words = WeftNotifyStrings(
+        hiddenPreview: 'Neue Nachricht',
+        messageKind: _kind,
+        spoiler: '[Versteckt]',
+      );
+      expect(
+        renderNotificationBody(spoiler, words: words),
+        'the twist: [Versteckt]',
+      );
+      expect(render(message: spoiler).body, isNot(contains('cat')));
+    });
+  });
 }
+
+String _kind(MessageKind kind) => kind.name;

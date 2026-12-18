@@ -721,8 +721,23 @@ class MatrixChatRepository
             threadRootEventId: threadRootEventId,
             threadLastEventId: threadLastEventId,
           );
+    // A spoiler has to keep its words out of `body`, which `sendTextEvent`
+    // fills with the markdown as typed; so a message with one is built here.
+    Future<String?> send(Map<String, Object?> content) => room.sendEvent(
+      {...withSpoilerFallback(content), ...extra},
+      txid: txid,
+      inReplyTo: inReplyTo,
+      editEventId: editEventId,
+      threadRootEventId: threadRootEventId,
+      threadLastEventId: threadLastEventId,
+    );
+    final spoilered = mayHaveSpoiler(body);
     final ids = linkedUserIds(body);
-    if (ids.isEmpty) return plain();
+    if (ids.isEmpty) {
+      return spoilered
+          ? send(textEventContent(room, body, const {}, inReplyTo: inReplyTo))
+          : plain();
+    }
     // Members are lazy-loaded; ask for the ones named so the pill carries
     // their name in this room rather than whatever the link was labelled.
     final names = <String, String>{};
@@ -740,15 +755,12 @@ class MatrixChatRepository
       convertLinebreaks: _client.convertLinebreaksInFormatting,
       enableLatex: _client.enableLatexMarkdown,
     );
-    if (content == null) return plain();
-    return room.sendEvent(
-      {...content, ...extra},
-      txid: txid,
-      inReplyTo: inReplyTo,
-      editEventId: editEventId,
-      threadRootEventId: threadRootEventId,
-      threadLastEventId: threadLastEventId,
-    );
+    if (content == null) {
+      return spoilered
+          ? send(textEventContent(room, body, const {}, inReplyTo: inReplyTo))
+          : plain();
+    }
+    return send(content);
   }
 
   @override
@@ -4469,8 +4481,9 @@ class MatrixChatRepository
       edit: edit,
       isOwnSender: (_) => own,
     );
-    _previewCache[room.id] = (key, mapped);
-    return mapped;
+    final safe = mapped == null ? null : spoilerSafePreview(mapped);
+    _previewCache[room.id] = (key, safe);
+    return safe;
   }
 
   /// The reaction preview, cached the same way and for the same reason.

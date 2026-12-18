@@ -25,6 +25,7 @@ class WeftNotifyStrings {
     this.reactionHidden = 'Reacted to your message',
     this.reactedTo = _englishReactedTo,
     this.reactedHidden = _englishReactedHidden,
+    this.spoiler = '[Spoiler]',
   });
 
   /// What a notification says instead of the message when previews are off.
@@ -51,6 +52,10 @@ class WeftNotifyStrings {
 
   /// The same with previews off: no emoji and no message, only who.
   final String Function(String name, int others) reactedHidden;
+
+  /// What a notification says in place of a spoiler. A lock screen is the
+  /// last place to give one away: the reader has not tapped anything yet.
+  final String spoiler;
 
   static const WeftNotifyStrings english = WeftNotifyStrings(
     hiddenPreview: 'New message',

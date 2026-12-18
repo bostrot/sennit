@@ -35,6 +35,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:weft_domain/weft_domain.dart';
 
+import '../features/chat/composer_formatting.dart';
 import '../features/inbox/new_chat_sheet.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -398,6 +399,11 @@ List<WeftKeyBinding> weftKeyBindings(
       description: l10n.shortcutEditLastMessage,
       activators: const [SingleActivator(LogicalKeyboardKey.arrowUp)],
     ),
+    for (final format in ComposerFormat.values)
+      WeftKeyBinding(
+        description: format.label(l10n),
+        activators: [_formatActivator(format, meta)],
+      ),
     // The conversation's. Bare letters, which is safe only because they are
     // bound around the message list and never around the composer: with the
     // caret in the field, R is an R.
@@ -581,6 +587,30 @@ const Map<ShortcutActivator, Intent> messageCopyShortcuts = {
 /// forwards it, which is what lets Shift+Enter mean something different from
 /// Enter. A soft keyboard sends no key events at all and still goes through
 /// `onSubmitted`, so a phone is unaffected either way.
+/// Asks the composer to apply a [ComposerFormat] to its selection.
+class FormatComposerIntent extends Intent {
+  const FormatComposerIntent(this.format);
+
+  final ComposerFormat format;
+}
+
+/// The keys for the composer's formats: ⌘ on Apple platforms, Ctrl
+/// elsewhere. Only the one modifier per platform, unlike paste: Ctrl+B and
+/// Ctrl+E move the caret in a Mac text field and must keep doing so.
+Map<ShortcutActivator, Intent> composerFormatShortcuts({bool? useMetaKey}) => {
+  for (final format in ComposerFormat.values)
+    _formatActivator(format, useMetaKey ?? _platformUsesMetaKey):
+        FormatComposerIntent(format),
+};
+
+SingleActivator _formatActivator(ComposerFormat format, bool meta) =>
+    SingleActivator(
+      format.key,
+      meta: meta,
+      control: !meta,
+      shift: format.shift,
+    );
+
 /// [composerShortcutsFor] with Return bound to sending, which is what it was
 /// before the behaviour became a setting.
 const Map<ShortcutActivator, Intent> composerShortcuts = {

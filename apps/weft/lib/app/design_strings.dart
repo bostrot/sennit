@@ -34,4 +34,5 @@ WeftDesignStrings weftDesignStringsFrom(AppL10n l10n) => WeftDesignStrings(
   messageUndecryptable: l10n.chatMessageUndecryptable,
   mentioned: l10n.chatTileMentioned,
   onNetwork: l10n.avatarOnNetwork,
+  spoiler: l10n.notificationSpoiler,
 );

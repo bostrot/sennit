@@ -558,6 +558,9 @@ class _RichTextViewState extends State<RichTextView> {
         case RichImage():
           out.add(_image(span, style));
 
+        case RichMention() when span.style.spoiler && !_spoilersRevealed:
+          out.add(_hiddenMention(span, style));
+
         case RichMention():
           out.add(_mention(span, style));
 
@@ -664,6 +667,11 @@ class _RichTextViewState extends State<RichTextView> {
   InlineSpan _image(RichImage image, TextStyle style) {
     final label = image.alt.trim();
     if (label.isEmpty) return const TextSpan(text: '');
+    // Under a spoiler an emoji is covered like the words around it: its name
+    // in a softer colour would be the one thing left showing through.
+    if (image.style.spoiler && !_spoilersRevealed) {
+      return _run(RichTextRun(label, style: image.style), style);
+    }
     return TextSpan(
       text: label,
       style: style.copyWith(
@@ -671,6 +679,13 @@ class _RichTextViewState extends State<RichTextView> {
       ),
     );
   }
+
+  /// A mention under a spoiler, not yet revealed: the name as covered text
+  /// rather than a pill. A pill is tinted in the accent colour and tappable,
+  /// so even with its name covered it would say "someone is named here" and
+  /// open their profile — both things the sender meant to keep hidden.
+  InlineSpan _hiddenMention(RichMention mention, TextStyle style) =>
+      _run(RichTextRun(mention.display, style: mention.style), style);
 
   InlineSpan _mention(RichMention mention, TextStyle style) {
     // `@room` is louder on purpose: it is the one mention that pings everybody,

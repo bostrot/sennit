@@ -103,6 +103,7 @@ import '../settings/integrations_screen.dart';
 import '../settings/models_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
+import 'composer_formatting.dart';
 import 'composer_link_preview.dart';
 import 'deleted_runs.dart';
 import 'paperless_picker_sheet.dart';
@@ -2361,7 +2362,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void _startEdit(WeftMessage message) {
     // The fallback goes: an edit of a reply must not put the quoted context
     // back into the words the user is about to re-send.
-    _composer.text = stripReplyFallback(message.body);
+    // The body as typed, with any spoiler's words put back between its bars.
+    _composer.text = editableMessageText(
+      body: message.body,
+      formattedBody: message.formattedBody,
+    );
     _composer.selection = TextSelection.collapsed(
       offset: _composer.text.length,
     );
@@ -3170,7 +3175,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
       // reader has opened — a call started from inside "Bugs" is a call to the
       // whole group, which is not what the button appears to offer there.
       appBar: rootId != null
-          ? _ThreadAppBar(chat: chat, title: _threadTitleFor(rootId, grouping))
+          ? _ThreadAppBar(
+              chat: chat,
+              title: switch (_threadTitleFor(rootId, grouping)) {
+                final title? => context.l10n.withSpoilerWord(title),
+                null => null,
+              },
+            )
           : _searchOpen
           ? ChatSearchBar(
               mac: context.isMac,
@@ -8010,13 +8021,16 @@ class _Composer extends StatelessWidget {
                                 softKeyboardShown: softKeyboardShown,
                               );
                               return Shortcuts(
-                                shortcuts: kIsWeb
-                                    ? browserComposerShortcutsFor(
-                                        sendOnEnter: returnSends,
-                                      )
-                                    : composerShortcutsFor(
-                                        sendOnEnter: returnSends,
-                                      ),
+                                shortcuts: {
+                                  ...kIsWeb
+                                      ? browserComposerShortcutsFor(
+                                          sendOnEnter: returnSends,
+                                        )
+                                      : composerShortcutsFor(
+                                          sendOnEnter: returnSends,
+                                        ),
+                                  ...composerFormatShortcuts(),
+                                },
                                 child: Actions(
                                   actions: <Type, Action<Intent>>{
                                     // Disabled — so ↑ moves the caret as ever —
@@ -8052,6 +8066,17 @@ class _Composer extends StatelessWidget {
                                         CallbackAction<PasteIntoComposerIntent>(
                                           onInvoke: (_) {
                                             onPaste();
+                                            return null;
+                                          },
+                                        ),
+                                    FormatComposerIntent:
+                                        CallbackAction<FormatComposerIntent>(
+                                          onInvoke: (intent) {
+                                            controller.value =
+                                                applyComposerFormat(
+                                                  controller.value,
+                                                  intent.format,
+                                                );
                                             return null;
                                           },
                                         ),
@@ -8109,6 +8134,23 @@ class _Composer extends StatelessWidget {
                                             // the line.
                                             textInputAction: softReturn,
                                             onSubmitted: (_) => onSend(),
+                                            // The selection toolbar on a phone
+                                            // and the right-click menu on a
+                                            // desktop, with the formats added.
+                                            contextMenuBuilder:
+                                                (
+                                                  context,
+                                                  state,
+                                                ) => composerContextMenu(
+                                                  context,
+                                                  state,
+                                                  onFormat: (format) =>
+                                                      controller.value =
+                                                          applyComposerFormat(
+                                                            controller.value,
+                                                            format,
+                                                          ),
+                                                ),
                                             decoration: InputDecoration(
                                               hintText: _fieldHint(
                                                 context.l10n,

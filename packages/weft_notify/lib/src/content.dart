@@ -515,6 +515,8 @@ String _bodyForKind(WeftNotifyStrings words, WeftMessage message) {
   final body = plainMessageText(
     body: message.body,
     formattedBody: message.formattedBody,
+    // A spoiler stays covered until the reader uncovers it in the bubble.
+    spoilerMask: words.spoiler,
   ).trim();
   return switch (message.kind) {
     // Media bodies are the filename for most senders and the caption for the

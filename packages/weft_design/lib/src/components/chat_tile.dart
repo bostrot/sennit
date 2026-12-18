@@ -699,7 +699,9 @@ class _ChatTileState extends State<ChatTile> {
   /// preview line reads as a conversation with no messages in it, which is the
   /// one thing it is not.
   static String _ownWords(WeftDesignStrings words, WeftMessage last) {
-    final own = stripReplyFallback(last.body).trim();
+    final own = stripReplyFallback(
+      last.body,
+    ).replaceAll(spoilerFallbackText, words.spoiler).trim();
     if (own.isNotEmpty) return own;
     return last.replyToEventId != null ? words.reply : '';
   }
