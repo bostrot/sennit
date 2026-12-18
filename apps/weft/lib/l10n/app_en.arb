@@ -2596,6 +2596,24 @@
   "@mediaSaveFailedStorage": {
     "description": "Toast when saving an attachment failed because the destination (Downloads, a folder) refused the write."
   },
+  "audioPlaybackNotDownloaded": "Could not download the audio. Check the connection and try again.",
+  "@audioPlaybackNotDownloaded": {
+    "description": "Toast shown when the play button on a voice message or audio attachment was tapped but the audio could not be fetched (offline, or it would not decrypt)."
+  },
+  "audioPlaybackFailed": "Could not play this audio.",
+  "@audioPlaybackFailed": {
+    "description": "Toast shown when a voice message or audio attachment arrived but the device could not play it."
+  },
+  "audioPlaybackUnsupported": "Sennit can’t play audio on {platform} yet.",
+  "@audioPlaybackUnsupported": {
+    "description": "Toast shown when the play button on a voice message or audio attachment is tapped on a desktop system Sennit cannot play audio on yet. 'Sennit' is the app's name and is never translated.",
+    "placeholders": {
+      "platform": {
+        "type": "String",
+        "example": "Windows"
+      }
+    }
+  },
   "mediaShareFailed": "Could not share this file.",
   "@mediaShareFailed": {
     "description": "Toast shown when handing an attachment to the system share sheet failed."

@@ -81,6 +81,47 @@ class VoicePlayback {
   }
 }
 
+/// Why a voice message did not play, for the toast that says so.
+enum VoicePlaybackProblem {
+  /// The audio never arrived: offline, or an attachment that would not
+  /// decrypt.
+  notDownloaded,
+
+  /// It arrived, but the platform's decoder refused it.
+  cannotDecode,
+
+  /// This platform has no audio backend at all, so nothing was tried.
+  unsupportedPlatform,
+}
+
+/// Thrown by [VoicePlayer.toggle]; the bubble words [problem] in the
+/// reader's language.
+class VoicePlaybackException implements Exception {
+  const VoicePlaybackException(this.problem);
+
+  final VoicePlaybackProblem problem;
+
+  @override
+  String toString() => 'VoicePlaybackException(${problem.name})';
+}
+
+/// Whether this build can play audio at all.
+///
+/// `just_audio` brings its own backends for Android, iOS, macOS and the web
+/// only. On Windows and Linux none is registered, so the play button did
+/// nothing at all there (#268).
+bool voicePlaybackSupported({TargetPlatform? platform, bool isWeb = kIsWeb}) {
+  if (isWeb) return true;
+  return switch (platform ?? defaultTargetPlatform) {
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.macOS => true,
+    TargetPlatform.windows ||
+    TargetPlatform.linux ||
+    TargetPlatform.fuchsia => false,
+  };
+}
+
 /// Plays voice messages and audio attachments.
 ///
 /// The bytes come through the repository's [ChatRepository.attachmentBytes],
@@ -110,8 +151,9 @@ class VoicePlayer extends Notifier<VoicePlayback> {
 
   /// Play, pause, or resume [message]. The play button's only entry point.
   ///
-  /// Throws with a readable message when the audio cannot be fetched or the
-  /// platform cannot decode it; the caller shows it as a toast.
+  /// Throws a [VoicePlaybackException] when this platform cannot play audio,
+  /// the audio cannot be fetched or it cannot be decoded; the caller words it
+  /// as a toast.
   Future<void> toggle(WeftMessage message) async {
     final player = _player;
     if (state.eventId == message.eventId && player != null) {
@@ -138,6 +180,13 @@ class VoicePlayer extends Notifier<VoicePlayback> {
   }
 
   Future<void> _start(WeftMessage message) async {
+    // Said before anything is downloaded: there is no point fetching a note
+    // that cannot be played, and no backend to tell us later.
+    if (!voicePlaybackSupported()) {
+      throw const VoicePlaybackException(
+        VoicePlaybackProblem.unsupportedPlatform,
+      );
+    }
     final serial = ++_requestSerial;
     await _teardown();
     final speed = state.speed;
@@ -153,7 +202,7 @@ class VoicePlayer extends Notifier<VoicePlayback> {
     if (serial != _requestSerial) return;
     if (bytes == null) {
       state = VoicePlayback.idle(speed: speed);
-      throw Exception('The audio could not be downloaded.');
+      throw const VoicePlaybackException(VoicePlaybackProblem.notDownloaded);
     }
 
     // Spilled to disk rather than streamed from memory: every platform backend
@@ -173,7 +222,7 @@ class VoicePlayer extends Notifier<VoicePlayback> {
       if (serial == _requestSerial) {
         state = VoicePlayback.idle(speed: speed);
       }
-      throw Exception('This platform cannot decode this voice message.');
+      throw const VoicePlaybackException(VoicePlaybackProblem.cannotDecode);
     }
     if (serial != _requestSerial) {
       await player.dispose();

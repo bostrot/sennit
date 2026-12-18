@@ -53,6 +53,8 @@ and what was noticed but not done.
 
 - 2026-12-17 · User experience · A voice note that can't be transcribed because no voice model or endpoint is set up says "Transcription not set up" with a Set up button (local models, or Pro where locked) instead of "Couldn't transcribe · Retry"; the line wraps instead of overflowing at large text · https://github.com/bostrot/sennit/pull/279
 
+- 2026-12-18 · Bug fix · Tapping play on a voice message or audio file on Windows or Linux says "Sennit can't play audio on Windows yet" instead of doing nothing, and a failed download or decode is told in the reader's language rather than as an English exception · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -220,6 +222,15 @@ and what was noticed but not done.
   been "shown" that way. A width-and-text-scale test (240 pt, German, 2×)
   found the bubble's existing Retry line overflowing by 150 px — run the
   same test against the old layout before assuming a new string caused it.
+
+- 2026-12-18 · #279 merged with no review comments; nothing closed
+  unmerged; open PRs are two drafts unrelated to this. An exception whose
+  English message a widget shows with `'$e'` is a hard-coded literal the
+  l10n audit cannot see (the voice player's "could not be downloaded" had
+  been reaching every locale that way): grep for `replaceFirst('Exception: '`
+  and `'$e'` in `showWeftMessage` calls. `just_audio` has no backend on
+  Windows or Linux, which the pubspec alone does not tell you — check
+  `pubspec.lock` for `just_audio_*` federated packages.
 
 ## Ideas backlog
 
@@ -422,7 +433,11 @@ and what was noticed but not done.
   wider than the 280pt menu. The phone sheet's `ListTile`s already wrap.
   Worth a look whether other `PopupMenuItem` rows built as a bare
   `Row(Icon, Text)` (inbox menu, Mac toolbar menus) have the same edge.
-- **Voice notes do not play on Windows (#268, first half).** `just_audio`
+- **Voice notes do not play on Windows (#268, first half).** Half done
+  2026-12-18: the play button now says "Sennit can't play audio on
+  Windows yet" (Linux too, which has no backend either) before downloading
+  anything (`voicePlaybackSupported`). Still left: an actual backend.
+  Was: `just_audio`
   has no Windows implementation of its own and the app registers none, so
   the play button does nothing there. Adding `just_audio_media_kit` (or
   `just_audio_windows`) is a dependency change that needs a Windows build

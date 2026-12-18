@@ -36,6 +36,7 @@ import '../../services/audio/voice_player.dart';
 import '../../services/models/model_transport.dart';
 import 'media_save_failure.dart';
 import 'rich_text_view.dart';
+import 'voice_playback_problem.dart';
 
 /// The hero tag joining a bubble's thumbnail to its full-screen self.
 ///
@@ -854,7 +855,7 @@ class _AudioAttachment extends ConsumerWidget {
       await ref.read(voicePlayerProvider.notifier).toggle(message);
     } on Exception catch (e) {
       if (context.mounted) {
-        showWeftMessage(context, '$e'.replaceFirst('Exception: ', ''));
+        showWeftMessage(context, voicePlaybackFailureText(context.l10n, e));
       }
     }
   }

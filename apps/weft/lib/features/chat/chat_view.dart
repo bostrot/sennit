@@ -155,6 +155,7 @@ import 'thread_indicator.dart';
 import 'room_link.dart';
 import 'translation_sheet.dart';
 import 'unread_from.dart';
+import 'voice_playback_problem.dart';
 import 'voice_recording_bar.dart';
 import 'sms_composer_bar.dart';
 import 'network_disconnected_banner.dart';
@@ -7499,7 +7500,7 @@ class _VoiceContent extends ConsumerWidget {
       await ref.read(voicePlayerProvider.notifier).toggle(message);
     } on Exception catch (e) {
       if (context.mounted) {
-        showWeftMessage(context, '$e'.replaceFirst('Exception: ', ''));
+        showWeftMessage(context, voicePlaybackFailureText(context.l10n, e));
       }
     }
   }
