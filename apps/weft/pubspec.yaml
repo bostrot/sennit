@@ -115,6 +115,9 @@ dependencies:
   matrix: ^10.1.0
   path: ^1.9.1
   path_provider: ^2.1.6
+  # Directly for `getContainerPath`: custom notification sounds live in the
+  # App Group's Library/Sounds, where the service extension sees them too.
+  path_provider_foundation: ^2.6.0
   # Anonymous usage statistics for those who opt in, to Sennit's own Plausible
   # server; see `lib/services/analytics/usage_stats.dart`. Pinned to a commit
   # until 0.5.0, the first release that can send from the browser build, is

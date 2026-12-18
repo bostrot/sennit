@@ -9,6 +9,7 @@ import 'package:weft_share/weft_share.dart' show shareTargetSlotId;
 
 import '../../app/localisation.dart';
 import 'notification_channels.dart';
+import 'notification_sounds.dart';
 
 /// What a posted notification carries so a tap — or an action — can be acted on
 /// after the process that posted it has died.
@@ -176,6 +177,7 @@ class NotificationPresentation {
     required this.body,
     required this.payload,
     required this.details,
+    this.inAppSoundPath,
   });
 
   /// Renders one message.
@@ -200,6 +202,13 @@ class NotificationPresentation {
   /// the whole group; a DM falls back to the sender's face, which is the
   /// chat's.
   ///
+  /// [sound] is the file the user picked for this chat, or for every chat;
+  /// null plays the default. On Android it posts the message to that file's
+  /// channel, on iOS and macOS it names the file, and on Windows and Linux
+  /// the notification is posted quietly and [inAppSoundPath] says what the
+  /// app plays instead. [soundSupport] is the platform's way, a parameter
+  /// only so a test can ask for each.
+  ///
   /// [ownEventIds] are lines the user wrote — a reply sent from this
   /// notification. They carry no sender, which is how `MessagingStyle` (and
   /// the car reading it) knows they are the user's and not to be read out as
@@ -214,8 +223,15 @@ class NotificationPresentation {
     Set<String> ownEventIds = const {},
     List<String> aiReplies = const [],
     bool update = false,
+    NotificationSoundFile? sound,
+    CustomSoundSupport? soundSupport,
   }) {
     final thread = conversation.isEmpty ? [content] : conversation;
+    final custom = sound;
+    final playsInApp =
+        custom != null &&
+        (soundSupport ?? customSoundSupport) == CustomSoundSupport.inApp;
+    final soundChannel = custom == null ? null : soundChannelFor(custom);
     final avatarPath = avatarPaths[content.eventId];
     final largeIconPath =
         conversationAvatarPath ?? (isGroup ? null : avatarPath);
@@ -230,12 +246,17 @@ class NotificationPresentation {
       title: content.title,
       body: content.body,
       payload: NotificationPayload.forContent(content, suggestions: aiReplies),
+      inAppSoundPath: playsInApp && !silent && !update ? custom.path : null,
       details: NotificationDetails(
         android: AndroidNotificationDetails(
-          messageChannelFor(content.network).id,
-          content.network.label,
+          soundChannel?.id ?? messageChannelFor(content.network).id,
+          soundChannel?.name ?? content.network.label,
           channelDescription:
+              soundChannel?.description ??
               'Messages that arrive over ${content.network.label}.',
+          // Only read when the channel does not exist yet: a message posted
+          // by a process that has not made it creates it with its sound.
+          sound: soundChannel?.sound,
           groupKey: content.groupKey,
           // The conversation *is* the notification. Without this the shade
           // shows one line and the expanded form shows the same line again.
@@ -299,6 +320,7 @@ class NotificationPresentation {
           threadIdentifier: content.threadId,
           categoryIdentifier: kMessageCategoryId,
           presentSound: !silent && !update,
+          sound: custom?.name,
           presentBanner: update ? false : null,
           interruptionLevel: content.isMention
               ? InterruptionLevel.timeSensitive
@@ -309,6 +331,7 @@ class NotificationPresentation {
           threadIdentifier: content.threadId,
           categoryIdentifier: kMessageCategoryId,
           presentSound: !silent,
+          sound: custom?.name,
           subtitle: content.senderName,
         ),
         linux: LinuxNotificationDetails(
@@ -316,11 +339,12 @@ class NotificationPresentation {
           urgency: content.isMention
               ? LinuxNotificationUrgency.critical
               : LinuxNotificationUrgency.normal,
-          suppressSound: silent,
+          suppressSound: silent || playsInApp,
           icon: avatarPath == null ? null : FilePathLinuxIcon(avatarPath),
         ),
         windows: WindowsNotificationDetails(
           subtitle: content.senderName,
+          audio: playsInApp ? WindowsNotificationAudio.silent() : null,
           images: [
             if (avatarPath != null)
               WindowsImage(
@@ -474,6 +498,10 @@ class NotificationPresentation {
   final String body;
   final NotificationPayload payload;
   final NotificationDetails details;
+
+  /// The sound file the app plays itself as this is posted: Windows and
+  /// Linux, for a custom sound. Null everywhere else.
+  final String? inAppSoundPath;
 
   @override
   String toString() =>

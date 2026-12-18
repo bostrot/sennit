@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import 'notification_sounds.dart';
 
 /// The Android channel group every conversation channel sits under.
 ///
@@ -257,6 +258,24 @@ AndroidNotificationChannel messageChannelFor(
   // screen, which is a phone call, not a text message.
   importance: Importance.high,
 );
+
+/// The Android channel for messages that play [sound], the user's own file.
+///
+/// A channel per *file*, since Android fixes a channel's sound when it is
+/// made; a different file is a new name, so a new channel. It stands in for
+/// the network's channel for the chats that use the file, in the same
+/// "Messages" group.
+AndroidNotificationChannel soundChannelFor(NotificationSoundFile sound) {
+  final l10n = weftPlatformL10n();
+  return AndroidNotificationChannel(
+    sound.androidChannelId,
+    l10n.notificationChannelSound(sound.label),
+    description: l10n.notificationChannelSoundDescription(sound.label),
+    groupId: kMessagesChannelGroupId,
+    importance: Importance.high,
+    sound: UriAndroidNotificationSound(sound.androidUri),
+  );
+}
 
 /// Every channel Weft creates at startup.
 ///

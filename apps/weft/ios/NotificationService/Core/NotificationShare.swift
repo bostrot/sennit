@@ -52,6 +52,9 @@ enum WeftNotificationShare {
     /// The chat's picture, already an HTTP thumbnail URL.
     var avatar: String?
     var group: Bool
+    /// The sound file the chat plays, one the user picked; in the App
+    /// Group's `Library/Sounds`. Nil plays the default.
+    var sound: String?
   }
 
   /// The words a notification body is built from, in the app's language.
@@ -131,6 +134,25 @@ enum WeftNotificationShare {
     containerURL(fileManager: fileManager)?
       .appendingPathComponent("Library/Caches", isDirectory: true)
       .appendingPathComponent(avatarsName, isDirectory: true)
+  }
+
+  /// The App Group's `Library/Sounds`, where the app keeps the sounds the
+  /// user picked. iOS looks there for a sound named on a notification.
+  static func soundsURL(fileManager: FileManager = .default) -> URL? {
+    containerURL(fileManager: fileManager)?
+      .appendingPathComponent("Library/Sounds", isDirectory: true)
+  }
+
+  /// [name] when it is a bare file name and the file is in [folder]; nil
+  /// otherwise, which plays the default sound.
+  static func playableSound(
+    _ name: String?, in folder: URL?, fileManager: FileManager = .default
+  ) -> String? {
+    guard let name, let folder, !name.isEmpty, !name.hasPrefix("."),
+      name.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil
+    else { return nil }
+    let path = folder.appendingPathComponent(name).path
+    return fileManager.fileExists(atPath: path) ? name : nil
   }
 
   // MARK: Keychain

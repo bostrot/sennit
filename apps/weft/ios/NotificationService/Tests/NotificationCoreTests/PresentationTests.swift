@@ -42,6 +42,34 @@ final class PresentationTests: XCTestCase {
     XCTAssertNil(p.groupAvatar)
   }
 
+  func testTheChatsOwnSoundIsCarriedThrough() {
+    var room = Share.Room(chat: "c", title: "Anna", avatar: nil, group: false)
+    XCTAssertNil(make(event: message(["msgtype": "m.text", "body": "Hi"]), room: room, directory: directory()).sound)
+    room.sound = "bell-1a2b3c4d.wav"
+    let p = make(event: message(["msgtype": "m.text", "body": "Hi"]), room: room, directory: directory())
+    XCTAssertEqual(p.sound, "bell-1a2b3c4d.wav")
+  }
+
+  func testASoundIsPlayedOnlyWhenItsFileIsThere() throws {
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try Data([1, 2, 3]).write(to: folder.appendingPathComponent("bell-1a2b3c4d.wav"))
+
+    XCTAssertEqual(Share.playableSound("bell-1a2b3c4d.wav", in: folder), "bell-1a2b3c4d.wav")
+    XCTAssertNil(Share.playableSound("gone-00000000.wav", in: folder))
+    XCTAssertNil(Share.playableSound("../bell-1a2b3c4d.wav", in: folder))
+    XCTAssertNil(Share.playableSound(nil, in: folder))
+    XCTAssertNil(Share.playableSound("bell-1a2b3c4d.wav", in: nil))
+  }
+
+  func testARoomWithoutASoundStillDecodes() throws {
+    let json = #"{"chat":"c","title":"Anna","group":false}"#
+    let room = try JSONDecoder().decode(Share.Room.self, from: Data(json.utf8))
+    XCTAssertNil(room.sound)
+  }
+
   func testAGroupShowsTheMemberAndTheGroupPicture() {
     let room = Share.Room(chat: "!r:example.org", title: "Climbing", avatar: "https://hs/g", group: true)
     let p = make(event: message(["msgtype": "m.text", "body": "Tonight?"]), room: room, directory: directory())

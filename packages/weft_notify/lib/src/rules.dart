@@ -251,6 +251,7 @@ class ChatNotificationOverride {
     this.mentionsOnly,
     this.bypassQuietHours = false,
     this.silent = false,
+    this.sound,
   });
 
   /// Muted with no end date.
@@ -274,6 +275,11 @@ class ChatNotificationOverride {
   /// mute nothing is held back, and a mention is as quiet as the rest.
   final bool silent;
 
+  /// The file name of the sound this chat's notifications play, one the
+  /// user picked and Sennit keeps in its own storage. Null plays the sound
+  /// every chat plays, [NotificationPolicy.sound] or the system's.
+  final String? sound;
+
   /// Whether the chat is muted at [now].
   ///
   /// The boundary is exclusive: at exactly [mutedUntil] the mute has expired.
@@ -292,7 +298,8 @@ class ChatNotificationOverride {
       mutedUntil == null &&
       mentionsOnly == null &&
       !bypassQuietHours &&
-      !silent;
+      !silent &&
+      sound == null;
 
   ChatNotificationOverride copyWith({
     bool? muted,
@@ -300,6 +307,7 @@ class ChatNotificationOverride {
     Object? mentionsOnly = _sentinel,
     bool? bypassQuietHours,
     bool? silent,
+    Object? sound = _sentinel,
   }) {
     return ChatNotificationOverride(
       muted: muted ?? this.muted,
@@ -311,6 +319,7 @@ class ChatNotificationOverride {
           : mentionsOnly as bool?,
       bypassQuietHours: bypassQuietHours ?? this.bypassQuietHours,
       silent: silent ?? this.silent,
+      sound: identical(sound, _sentinel) ? this.sound : sound as String?,
     );
   }
 
@@ -321,6 +330,7 @@ class ChatNotificationOverride {
     if (mentionsOnly != null) 'mentionsOnly': mentionsOnly,
     if (bypassQuietHours) 'bypassQuietHours': true,
     if (silent) 'silent': true,
+    if (sound != null) 'sound': sound,
   };
 
   static ChatNotificationOverride? fromJson(Object? json) {
@@ -334,6 +344,7 @@ class ChatNotificationOverride {
       mentionsOnly: _asBool(json['mentionsOnly']),
       bypassQuietHours: _asBool(json['bypassQuietHours']) ?? false,
       silent: _asBool(json['silent']) ?? false,
+      sound: _asSoundName(json['sound']),
     );
   }
 
@@ -346,17 +357,24 @@ class ChatNotificationOverride {
       other.mutedUntil == mutedUntil &&
       other.mentionsOnly == mentionsOnly &&
       other.bypassQuietHours == bypassQuietHours &&
-      other.silent == silent;
+      other.silent == silent &&
+      other.sound == sound;
 
   @override
-  int get hashCode =>
-      Object.hash(muted, mutedUntil, mentionsOnly, bypassQuietHours, silent);
+  int get hashCode => Object.hash(
+    muted,
+    mutedUntil,
+    mentionsOnly,
+    bypassQuietHours,
+    silent,
+    sound,
+  );
 
   @override
   String toString() =>
       'ChatNotificationOverride(muted: $muted, until: $mutedUntil, '
       'mentionsOnly: $mentionsOnly, bypassQuietHours: $bypassQuietHours, '
-      'silent: $silent)';
+      'silent: $silent, sound: ${sound != null})';
 }
 
 /// Everything the user has said about when they want to be interrupted.
@@ -382,6 +400,7 @@ class NotificationPolicy {
     this.reactionsInDirectChats = true,
     this.reactionsInGroups = true,
     this.reactionsMakeSound = false,
+    this.sound,
     this.quietHours,
     Set<ChatNetwork> disabledNetworks = const {},
     Set<ChatNetwork> mutedNetworks = const {},
@@ -430,6 +449,22 @@ class NotificationPolicy {
   /// system's own settings — an app cannot make a channel louder after the
   /// fact.
   final bool reactionsMakeSound;
+
+  /// The file name of the sound every chat's message notifications play,
+  /// one the user picked and Sennit keeps in its own storage. Null is the
+  /// system's sound. A chat's own [ChatNotificationOverride.sound] wins.
+  final String? sound;
+
+  /// The sound [chatId]'s message notifications play: its own, else the one
+  /// every chat plays, else null for the system's.
+  String? soundFor(String chatId) => overrideFor(chatId).sound ?? sound;
+
+  /// Every sound file the policy refers to, so the ones it no longer does
+  /// can be deleted.
+  Set<String> get soundsInUse => {
+    ?sound,
+    for (final override in chats.values) ?override.sound,
+  };
 
   /// Whether a reaction in [chat] may notify at all.
   bool reactionsNotifyIn(Chat chat) =>
@@ -538,6 +573,7 @@ class NotificationPolicy {
     bool? reactionsInGroups,
     ReactionNotifications? reactionMode,
     bool? reactionsMakeSound,
+    Object? sound = _sentinel,
     Object? quietHours = _sentinel,
     Set<ChatNetwork>? disabledNetworks,
     Set<ChatNetwork>? mutedNetworks,
@@ -560,6 +596,7 @@ class NotificationPolicy {
         null => reactionsInGroups ?? this.reactionsInGroups,
       },
       reactionsMakeSound: reactionsMakeSound ?? this.reactionsMakeSound,
+      sound: identical(sound, _sentinel) ? this.sound : sound as String?,
       quietHours: identical(quietHours, _sentinel)
           ? this.quietHours
           : quietHours as QuietHours?,
@@ -577,6 +614,7 @@ class NotificationPolicy {
     'reactionsInDirectChats': reactionsInDirectChats,
     'reactionsInGroups': reactionsInGroups,
     'reactionsMakeSound': reactionsMakeSound,
+    if (sound != null) 'sound': sound,
     'quietHours': quietHours?.toJson(),
     'disabledNetworks': _networkIds(disabledNetworks),
     'mutedNetworks': _networkIds(mutedNetworks),
@@ -604,6 +642,7 @@ class NotificationPolicy {
       reactionsInDirectChats: _asBool(json['reactionsInDirectChats']) ?? true,
       reactionsInGroups: _asBool(json['reactionsInGroups']) ?? true,
       reactionsMakeSound: _asBool(json['reactionsMakeSound']) ?? false,
+      sound: _asSoundName(json['sound']),
       quietHours: QuietHours.fromJson(json['quietHours']),
       disabledNetworks: _networks(json['disabledNetworks']),
       mutedNetworks: _networks(json['mutedNetworks']),
@@ -653,6 +692,7 @@ class NotificationPolicy {
       other.reactionsInDirectChats == reactionsInDirectChats &&
       other.reactionsInGroups == reactionsInGroups &&
       other.reactionsMakeSound == reactionsMakeSound &&
+      other.sound == sound &&
       other.quietHours == quietHours &&
       _networkSetEquality.equals(other.disabledNetworks, disabledNetworks) &&
       _networkSetEquality.equals(other.mutedNetworks, mutedNetworks) &&
@@ -667,6 +707,7 @@ class NotificationPolicy {
     reactionsInDirectChats,
     reactionsInGroups,
     reactionsMakeSound,
+    sound,
     quietHours,
     _networkSetEquality.hash(disabledNetworks),
     _networkSetEquality.hash(mutedNetworks),
@@ -1091,6 +1132,15 @@ bool _isWordChar(int? codeUnit) {
 }
 
 bool? _asBool(Object? value) => value is bool ? value : null;
+
+/// A sound's file name, or null for anything that cannot be one: it names a
+/// file in Sennit's own sound folder, never a path, so a blob from elsewhere
+/// cannot point a notification at another file.
+String? _asSoundName(Object? value) {
+  if (value is! String || value.isEmpty || value.length > 128) return null;
+  if (value.startsWith('.')) return null;
+  return RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(value) ? value : null;
+}
 
 int? _asInt(Object? value) => switch (value) {
   final int v => v,

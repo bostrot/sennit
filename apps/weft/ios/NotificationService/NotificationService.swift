@@ -148,6 +148,12 @@ class NotificationService: UNNotificationServiceExtension {
     content.title = p.title
     content.subtitle = p.isGroup ? p.senderName : ""
     content.body = p.body
+    // The user's own sound for this chat, when its file is there.
+    if let sound = WeftNotificationShare.playableSound(
+      p.sound, in: WeftNotificationShare.soundsURL())
+    {
+      content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
+    }
 
     let sender = INPerson(
       personHandle: INPersonHandle(value: p.senderId, type: .unknown),

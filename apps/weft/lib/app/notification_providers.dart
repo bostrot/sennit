@@ -17,7 +17,10 @@ import '../services/notifications/notification_actions.dart'
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/notifications/conversation_clearer.dart';
 import '../services/notifications/notification_service.dart';
+import '../services/notifications/chat_sound_settings.dart'
+    show syncSoundChannels;
 import '../services/notifications/notification_share.dart';
+import '../services/notifications/notification_sounds.dart';
 import '../services/notifications/open_chats.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
@@ -91,6 +94,20 @@ class NotificationPolicyNotifier extends Notifier<NotificationPolicy> {
     ),
   );
 
+  /// Gives [chatId] a sound file of its own, or with null the sound every
+  /// chat plays. Picking a sound is also picking to hear it.
+  void setChatSound(String chatId, String? sound) => update(
+    state.withChatOverride(
+      chatId,
+      state
+          .overrideFor(chatId)
+          .copyWith(sound: sound, silent: sound == null ? null : false),
+    ),
+  );
+
+  /// The sound file every chat's messages play, or with null the system's.
+  void setSound(String? sound) => update(state.copyWith(sound: sound));
+
   /// Drops timed mutes whose hour is up.
   ///
   /// Nothing else removes them: a "mute for 1 hour" stops suppressing at the
@@ -112,6 +129,24 @@ final notificationPolicyProvider =
     NotifierProvider<NotificationPolicyNotifier, NotificationPolicy>(
       NotificationPolicyNotifier.new,
     );
+
+/// The folder of sound files the user picked; null where there is none.
+/// Overridden by a widget test with one in a temporary folder.
+final notificationSoundLibraryProvider =
+    FutureProvider<NotificationSoundLibrary?>(
+      (ref) => NotificationSoundLibrary.open(),
+    );
+
+/// Deletes the sound files and, on Android, the channels that no chat plays
+/// any more. Called after a sound was picked or reset.
+Future<void> tidyNotificationSounds(WidgetRef ref) async {
+  final keep = ref.read(notificationPolicyProvider).soundsInUse;
+  final library = await ref.read(notificationSoundLibraryProvider.future);
+  await library?.prune(keep);
+  await syncSoundChannels(
+    keep: {for (final name in keep) ?library?.resolve(name)},
+  );
+}
 
 /// Where notifications are posted. Overridden by a widget test with a fake.
 final notificationSinkProvider = Provider<NotificationSink>(
@@ -312,6 +347,7 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     isChatOpen: ref.watch(openChatsProvider).isOpen,
   );
 
+  final sounds = await ref.watch(notificationSoundLibraryProvider.future);
   final service = WeftNotificationService(
     sink: ref.watch(notificationSinkProvider),
     pipeline: pipeline,
@@ -332,6 +368,9 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     redactions: matrixRedactions(session.client),
     isRedacted: (roomId, eventId) =>
         matrixEventRedacted(session.client, roomId, eventId),
+    // Read per message, so a sound picked a moment ago plays on the next one.
+    soundFor: (chatId) =>
+        sounds?.resolve(ref.read(notificationPolicyProvider).soundFor(chatId)),
   );
 
   // AI answer chips on message notifications.

@@ -1,16 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
+import 'notification_sounds.dart';
 import 'push_registration.dart';
 
-/// Whether this platform lets the user pick a sound for one chat.
+/// Whether this platform also keeps a sound per conversation in its own
+/// settings, which Sennit can open.
 ///
-/// Android only: there a conversation's notifications can carry a sound of
-/// their own, chosen in the system's settings. iOS gives an app one sound for
-/// everything, and the desktops play whatever the system plays.
+/// Android only. A sound *file* the user picks is Sennit's own and works on
+/// every platform; see `notification_sounds.dart`.
 bool get canChooseChatSound => NotificationPlatform.isAndroid;
 
 /// Opens Android's notification settings for [chat], where its sound is
@@ -62,5 +64,39 @@ Future<bool> openReactionChannelSettings({
     return false;
   } on MissingPluginException {
     return false;
+  }
+}
+
+/// Makes the Android channels for the sounds in [keep] and deletes the ones
+/// for sounds no chat plays any more. Nothing on other platforms.
+///
+/// A message also makes its channel when it is posted on it, so this is the
+/// tidying half: a deleted channel is a sound that is no longer listed in
+/// Android's settings.
+Future<void> syncSoundChannels({
+  required Set<NotificationSoundFile> keep,
+  @visibleForTesting AndroidFlutterLocalNotificationsPlugin? android,
+}) async {
+  if (customSoundSupport != CustomSoundSupport.channel) return;
+  try {
+    final plugin =
+        android ??
+        FlutterLocalNotificationsPlugin()
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >();
+    if (plugin == null) return;
+    for (final sound in keep) {
+      await plugin.createNotificationChannel(soundChannelFor(sound));
+    }
+    final ids = {for (final sound in keep) sound.androidChannelId};
+    for (final channel in await plugin.getNotificationChannels() ?? const []) {
+      if (channel.id.startsWith(kSoundChannelPrefix) &&
+          !ids.contains(channel.id)) {
+        await plugin.deleteNotificationChannel(channelId: channel.id);
+      }
+    }
+  } on Object catch (error) {
+    debugPrint('weft: sound channels not updated: $error');
   }
 }

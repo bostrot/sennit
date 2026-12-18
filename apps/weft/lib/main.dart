@@ -452,11 +452,15 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final share = ref.read(notificationShareWriterProvider);
     final list = chats ?? ref.read(chatsProvider).value;
     if (share == null || list == null) return;
+    final policy = ref.read(notificationPolicyProvider);
+    final sounds = ref.read(notificationSoundLibraryProvider).value;
     unawaited(
       share.refresh(
         chats: list,
-        showPreviews: ref.read(notificationPolicyProvider).showPreviews,
+        showPreviews: policy.showPreviews,
         words: weftNotifyStringsFrom(weftPlatformL10n()),
+        // Only a file that is there: a missing one plays the default.
+        soundFor: (chatId) => sounds?.resolve(policy.soundFor(chatId))?.name,
       ),
     );
   }
@@ -1106,6 +1110,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // hides them in a push that arrives while it is closed, at once.
     ref.listen(
       notificationPolicyProvider,
+      (_, _) => _refreshNotificationShare(),
+    );
+    // And the sounds, once their folder is known.
+    ref.listen(
+      notificationSoundLibraryProvider,
       (_, _) => _refreshNotificationShare(),
     );
 

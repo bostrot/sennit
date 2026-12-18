@@ -658,6 +658,14 @@
             android:name="com.bostrot.weft.JavaCrashRecorder"
             android:authorities="${applicationId}.crashrecorder"
             android:exported="false"/>
+        <!-- The notification sounds the user picked, read-only, for the
+             system to play as a channel's sound; see
+             NotificationSoundProvider.kt. The authority is fixed, not
+             ${applicationId}: notification_sounds.dart names it. -->
+        <provider
+            android:name="com.bostrot.weft.NotificationSoundProvider"
+            android:authorities="com.bostrot.weft.sounds"
+            android:exported="true"/>
         <provider
             android:name="com.bostrot.weft.update.UpdateFileProvider"
             android:authorities="${applicationId}.updates"

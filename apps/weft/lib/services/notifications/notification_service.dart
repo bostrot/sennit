@@ -16,6 +16,7 @@ import '../ai/conversation_context.dart';
 import 'background_push.dart' show runBackgroundNotificationAction;
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
+import 'notification_sounds.dart';
 import 'push_registration.dart';
 
 /// How many of one chat's messages keep a notification of their own.
@@ -308,13 +309,19 @@ class LocalNotificationSink implements NotificationSink {
   }
 
   @override
-  Future<void> show(NotificationPresentation presentation) => _plugin.show(
-    id: presentation.id,
-    title: presentation.title,
-    body: presentation.body,
-    notificationDetails: presentation.details,
-    payload: presentation.payload.encode(),
-  );
+  Future<void> show(NotificationPresentation presentation) async {
+    await _plugin.show(
+      id: presentation.id,
+      title: presentation.title,
+      body: presentation.body,
+      notificationDetails: presentation.details,
+      payload: presentation.payload.encode(),
+    );
+    // Windows and Linux: the user's own sound, played here because the
+    // notification itself cannot play a file.
+    final sound = presentation.inAppSoundPath;
+    if (sound != null) unawaited(NotificationSoundPlayer.instance.alert(sound));
+  }
 
   @override
   Future<void> publishConversationShortcut({
@@ -583,6 +590,7 @@ class WeftNotificationService {
     Stream<WeftMessage>? conversations,
     Stream<MatrixRedaction>? redactions,
     RedactedEventCheck? isRedacted,
+    NotificationSoundFile? Function(String chatId)? soundFor,
   }) : _sink = sink,
        _pipeline = pipeline,
        _chatForRoom = chatForRoom,
@@ -591,10 +599,15 @@ class WeftNotificationService {
        _push = push,
        _conversations = conversations,
        _redactions = redactions,
-       _isRedacted = isRedacted;
+       _isRedacted = isRedacted,
+       _soundFor = soundFor;
 
   final NotificationSink _sink;
   final MatrixNotificationPipeline _pipeline;
+
+  /// The sound file a chat's messages play, the user's own pick; null, or a
+  /// file that has gone, plays the default sound.
+  final NotificationSoundFile? Function(String chatId)? _soundFor;
   final ChatForRoom? _chatForRoom;
   final NotificationAvatarLoader? _avatarLoader;
 
@@ -1507,6 +1520,7 @@ class WeftNotificationService {
     return NotificationPresentation.forMessage(
       content: content,
       silent: silent,
+      sound: _soundFor?.call(content.groupKey),
       update: update,
       isGroup: group,
       conversation: visible,

@@ -21,11 +21,14 @@ import '../../app/reply_reminder_providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../../services/notifications/chat_sound_settings.dart';
+import '../../services/notifications/notification_sounds.dart'
+    show canChooseSoundFile;
 import '../../services/notifications/push_registration.dart';
 import '../notifications/call_apps_screen.dart';
 import '../notifications/push_explanation_screen.dart';
 import '../../services/notifications/unified_push.dart';
 import 'muted_chats_screen.dart';
+import 'notification_sound_picker.dart';
 import 'reply_reminders_screen.dart';
 import 'settings_section.dart';
 
@@ -298,6 +301,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     _update((p) => p.copyWith(mentionsBypassMute: v)),
                 contentPadding: EdgeInsets.zero,
               ),
+              if (canChooseSoundFile) const NotificationSoundTile(),
               _ReactionsRow(
                 mode: policy.reactionMode,
                 onChanged: (mode) =>

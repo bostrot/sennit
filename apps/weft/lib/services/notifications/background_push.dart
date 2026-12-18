@@ -43,6 +43,7 @@ import 'headless_keep_alive.dart';
 import 'notification_actions.dart';
 import 'notification_channels.dart' show WeftNotificationActions;
 import 'notification_service.dart';
+import 'notification_sounds.dart';
 import 'reply_reminders.dart';
 import 'reply_suggester.dart';
 import '../schedule/scheduled_actions.dart';
@@ -414,6 +415,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         stores.settings.getJson(WeftSettings.notifyPolicy),
       ),
     );
+    final sounds = await NotificationSoundLibrary.open();
     final service = WeftNotificationService(
       sink: LocalNotificationSink(),
       pipeline: pipeline,
@@ -428,6 +430,12 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       // a push boots — leaves the notification it posted, or one an engine
       // before it did.
       redactions: matrixRedactions(session.client),
+      // The user's own sound, as the app plays it.
+      soundFor: (chatId) => sounds?.resolve(
+        NotificationPolicy.fromJson(
+          stores.settings.getJson(WeftSettings.notifyPolicy),
+        ).soundFor(chatId),
+      ),
     );
     // The same chips the UI engine adds, posted the same way — now, then
     // updated — under the same settings and budgets. On a phone without

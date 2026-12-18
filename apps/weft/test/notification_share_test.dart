@@ -59,6 +59,21 @@ const _climbing = Chat(
 
 void main() {
   group('notificationShareDirectory', () {
+    test('names the sound a chat plays, for the extension to play', () {
+      final directory = notificationShareDirectory(
+        chats: [_anna, _climbing],
+        showPreviews: true,
+        words: WeftNotifyStrings.english,
+        soundFor: (chatId) =>
+            chatId == 'merged:anna' ? 'bell-1a2b3c4d.wav' : null,
+      );
+      final rooms = directory['rooms']! as Map;
+      // Every leg of the chat, as the extension looks rooms up.
+      expect((rooms['!wa:hs'] as Map)['sound'], 'bell-1a2b3c4d.wav');
+      expect((rooms['!sig:hs'] as Map)['sound'], 'bell-1a2b3c4d.wav');
+      expect((rooms['!climb:hs'] as Map).containsKey('sound'), isFalse);
+    });
+
     test('lists every leg under its chat, as the extension decodes it', () {
       final directory = notificationShareDirectory(
         chats: [_anna, _climbing],

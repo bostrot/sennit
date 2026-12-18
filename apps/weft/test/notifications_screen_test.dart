@@ -269,6 +269,14 @@ void main() {
     );
   });
 
+  testWidgets('the sound every chat plays is offered beside the rest', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.ensureVisible(find.text('Notification sound'));
+    expect(find.widgetWithText(ListTile, 'Notification sound'), findsOneWidget);
+  });
+
   testWidgets('elsewhere reaction sound is a switch, off by default', (
     tester,
   ) async {

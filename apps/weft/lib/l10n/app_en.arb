@@ -11376,6 +11376,105 @@
   "@chatSoundChooseSubtitle": {
     "description": "Android only: says the sound is picked in Android's own settings for this chat. 'Android' is a product name."
   },
+  "soundChooseFile": "Choose sound file",
+  "@soundChooseFile": {
+    "description": "Button in notification settings that opens a file picker to pick the user's own notification sound file. Short."
+  },
+  "soundChooseFileSubtitle": "{formats} · up to {seconds} s",
+  "@soundChooseFileSubtitle": {
+    "description": "Under 'Choose sound file': which file types are accepted and how long a sound may be. 's' is the abbreviation for seconds.",
+    "placeholders": {
+      "formats": {
+        "type": "String",
+        "description": "File types, never translated.",
+        "example": "MP3, WAV, OGG"
+      },
+      "seconds": {
+        "type": "int",
+        "description": "Longest sound in seconds.",
+        "example": "30"
+      }
+    }
+  },
+  "soundPlay": "Play sound",
+  "@soundPlay": {
+    "description": "Tooltip of the button that plays the picked notification sound as a preview."
+  },
+  "soundStop": "Stop sound",
+  "@soundStop": {
+    "description": "Tooltip of the button that stops the notification sound preview."
+  },
+  "soundResetDefault": "Reset to default",
+  "@soundResetDefault": {
+    "description": "Removes the picked sound file so the default notification sound plays again."
+  },
+  "soundFileUnsupported": "Sennit can’t use this type of file as a notification sound.",
+  "@soundFileUnsupported": {
+    "description": "Shown when the picked file is not a type of audio file this device can use as a notification sound."
+  },
+  "soundFileTooLarge": "That file is larger than {megabytes} MB. Pick a smaller one.",
+  "@soundFileTooLarge": {
+    "description": "Shown when the picked sound file is too large.",
+    "placeholders": {
+      "megabytes": {
+        "type": "int",
+        "description": "Largest file size in megabytes.",
+        "example": "5"
+      }
+    }
+  },
+  "soundFileTooLong": "That sound is longer than {seconds} s. Pick a shorter one.",
+  "@soundFileTooLong": {
+    "description": "Shown when the picked sound plays for too long. 's' is the abbreviation for seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "int",
+        "description": "Longest sound in seconds.",
+        "example": "30"
+      }
+    }
+  },
+  "soundFileUnreadable": "This file couldn’t be played. Pick another one.",
+  "@soundFileUnreadable": {
+    "description": "Shown when the picked file could not be read or played."
+  },
+  "soundFileMissing": "Sound file missing, the default sound plays",
+  "@soundFileMissing": {
+    "description": "Under a picked notification sound whose file is gone (for example after a restore): the default sound plays instead."
+  },
+  "chatSoundAllChats": "Same as all chats: {sound}",
+  "@chatSoundAllChats": {
+    "description": "Under 'Default' in one chat's sound choices, when a sound file is set for all chats: names that sound.",
+    "placeholders": {
+      "sound": {
+        "type": "String",
+        "description": "The sound file's name, as the user picked it.",
+        "example": "bell"
+      }
+    }
+  },
+  "notificationChannelSound": "Messages · {sound}",
+  "@notificationChannelSound": {
+    "description": "Name of an Android notification channel for messages that play a sound file the user picked; shown in Android's own notification settings.",
+    "placeholders": {
+      "sound": {
+        "type": "String",
+        "description": "The sound file's name, as the user picked it.",
+        "example": "bell"
+      }
+    }
+  },
+  "notificationChannelSoundDescription": "Messages from chats that play the sound {sound}.",
+  "@notificationChannelSoundDescription": {
+    "description": "Description of that Android notification channel, shown in Android's own notification settings.",
+    "placeholders": {
+      "sound": {
+        "type": "String",
+        "description": "The sound file's name, as the user picked it.",
+        "example": "bell"
+      }
+    }
+  },
   "composeRecipientMissing": "Pick the chat to send your message to.",
   "@composeRecipientMissing": {
     "description": "Snackbar after a voice assistant (Google Assistant or Gemini) asked Sennit to send a message but named nobody. The inbox is showing."

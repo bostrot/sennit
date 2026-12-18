@@ -81,10 +81,15 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 /// merged contact's legs one thread on iOS as on Android
 /// (`notificationGroupKey`). The picture is [Chat.avatarUrl], already the
 /// homeserver thumbnail the inbox draws.
+///
+/// [soundFor] names the sound file a chat plays, one the user picked and
+/// that is in the App Group's `Library/Sounds`; null for the default. The
+/// extension names it on the notification it shows.
 Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
   required WeftNotifyStrings words,
+  String? Function(String chatId)? soundFor,
 }) => {
   'showPreviews': showPreviews,
   'labels': {
@@ -107,6 +112,7 @@ Map<String, Object?> notificationShareDirectory({
           if (chat.avatarUrl case final avatar? when avatar.isNotEmpty)
             'avatar': avatar,
           'group': chat.isGroup,
+          'sound': ?soundFor?.call(chat.id),
         },
   },
 };
@@ -185,6 +191,7 @@ class NotificationShareWriter {
     required Iterable<Chat> chats,
     required bool showPreviews,
     required WeftNotifyStrings words,
+    String? Function(String chatId)? soundFor,
   }) async {
     if (_session == null) return;
     final chatList = chats.toList();
@@ -197,6 +204,7 @@ class NotificationShareWriter {
         chats: chatList,
         showPreviews: showPreviews,
         words: words,
+        soundFor: soundFor,
       ),
     );
     if (json != _directory && await _gateway.setDirectory(json)) {
