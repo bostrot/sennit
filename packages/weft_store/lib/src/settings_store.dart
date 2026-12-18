@@ -160,6 +160,13 @@ abstract final class WeftSettings {
   /// list, so two devices hiding different messages at once both keep theirs.
   static const String hiddenMessagePrefix = 'hidden.';
 
+  /// One row per snoozed chat, keyed by this prefix and the chat id; the value
+  /// is `{"until": <ms since epoch, UTC>}`. The row stays after the time is up,
+  /// marking the chat as back from snooze, until the chat is opened. Rows
+  /// rather than one map, so two devices snoozing different chats at once both
+  /// keep theirs.
+  static const String snoozePrefix = 'snooze.';
+
   /// One row per message the user saved, keyed by this prefix and the event
   /// id; the value is a JSON snapshot of the message (see `SavedMessage`), so
   /// the list reads without the room's history loaded. Rows rather than one

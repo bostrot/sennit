@@ -2688,5 +2688,20 @@
   "callAppsHowOther": "في إعدادات إشعاراته، أوقف الرسائل واترك المكالمات مفعّلة.",
   "callAppsNone": "لا يوجد على هذا الجهاز تطبيق لأيٍّ من تطبيقات المراسلة المتصلة التي تدعم المكالمات.",
   "callAppsOpenFailed": "تعذّر فتح إعدادات ذلك التطبيق.",
-  "appErrorTitle": "حدث خطأ أثناء عرض هذه الشاشة"
+  "appErrorTitle": "حدث خطأ أثناء عرض هذه الشاشة",
+  "snoozeMenuItem": "تأجيل…",
+  "snoozeTooltip": "تأجيل",
+  "snoozeUnsnooze": "إلغاء التأجيل",
+  "snoozeSheetTitle": "تأجيل حتى",
+  "snoozeOneHour": "بعد ساعة",
+  "snoozeThisEvening": "هذا المساء",
+  "snoozeTomorrowMorning": "صباح الغد",
+  "snoozeNextWeek": "الأسبوع القادم",
+  "snoozePickTime": "اختيار التاريخ والوقت",
+  "snoozeSheetFootnote": "تغادر المحادثة صندوق الوارد وتبقى صامتة حتى ذلك الحين، ثم تعود إلى الأعلى. الرسائل الجديدة لا تعيدها قبل ذلك.",
+  "snoozeUndo": "تراجع",
+  "snoozedUntilTime": "مؤجلة حتى {time}",
+  "snoozedUntilDate": "مؤجلة حتى {when}",
+  "snoozeReturned": "عادت من التأجيل",
+  "inboxFilterSnoozed": "المؤجلة"
 }

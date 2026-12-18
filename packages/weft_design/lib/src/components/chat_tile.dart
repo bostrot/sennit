@@ -44,7 +44,18 @@ class ChatTile extends StatefulWidget {
     this.online = false,
     this.draft,
     this.mutedLabel,
+    this.snoozeLabel,
+    this.snoozeReturned = false,
   });
+
+  /// What the snooze glyph beside the title says — "Snoozed until 18:00" or
+  /// "Back from snooze" — or null for no glyph. Its tooltip and part of the
+  /// row's screen-reader sentence.
+  final String? snoozeLabel;
+
+  /// The chat has just come back from snooze: the glyph takes the accent
+  /// colour, so the row stands out from the ones that never left.
+  final bool snoozeReturned;
 
   /// What the mute glyph says when it has more to say than
   /// [WeftDesignStrings.muted] — "Muted until 15:30" for a mute with an end —
@@ -262,6 +273,7 @@ class _ChatTileState extends State<ChatTile> {
         chat.networks.firstOrNull?.label,
       if (chat.pinned) words.pinned,
       if (chat.muted) widget.mutedLabel ?? words.muted,
+      widget.snoozeLabel,
       if (_showsDelivery(last)) words.deliveryState(last!.deliveryState),
       // The glyph's meaning, as a clause. A screen reader gets "…, reply, see
       // you at six, …" where a sighted reader gets an arrow in front of the
@@ -396,6 +408,20 @@ class _ChatTileState extends State<ChatTile> {
                   Icons.notifications_off_rounded,
                   size: 13,
                   color: quiet,
+                ),
+              ),
+            ],
+            if (widget.snoozeLabel case final snooze?) ...[
+              const SizedBox(width: WeftSpace.xs),
+              Tooltip(
+                message: snooze,
+                child: Icon(
+                  Icons.snooze_rounded,
+                  size: 13,
+                  color:
+                      widget.snoozeReturned && ink != context.colors.onPrimary
+                      ? context.colors.primary
+                      : quiet,
                 ),
               ),
             ],

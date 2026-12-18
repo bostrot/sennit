@@ -2688,5 +2688,20 @@
   "callAppsHowOther": "Dans ses réglages de notifications, coupez les messages et gardez les appels.",
   "callAppsNone": "Aucune de vos messageries connectées avec appels n’a son app sur cet appareil.",
   "callAppsOpenFailed": "Impossible d’ouvrir les réglages de cette app.",
-  "appErrorTitle": "Un problème est survenu lors de l’affichage de cet écran"
+  "appErrorTitle": "Un problème est survenu lors de l’affichage de cet écran",
+  "snoozeMenuItem": "Reporter…",
+  "snoozeTooltip": "Reporter",
+  "snoozeUnsnooze": "Ne plus reporter",
+  "snoozeSheetTitle": "Reporter jusqu’à",
+  "snoozeOneHour": "Dans 1 heure",
+  "snoozeThisEvening": "Ce soir",
+  "snoozeTomorrowMorning": "Demain matin",
+  "snoozeNextWeek": "La semaine prochaine",
+  "snoozePickTime": "Choisir la date et l’heure",
+  "snoozeSheetFootnote": "La discussion quitte la boîte de réception et reste silencieuse jusque-là, puis revient tout en haut. Les nouveaux messages ne la font pas revenir plus tôt.",
+  "snoozeUndo": "Annuler",
+  "snoozedUntilTime": "Reportée jusqu’à {time}",
+  "snoozedUntilDate": "Reportée jusqu’au {when}",
+  "snoozeReturned": "De retour",
+  "inboxFilterSnoozed": "Reportées"
 }

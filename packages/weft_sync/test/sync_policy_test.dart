@@ -35,4 +35,8 @@ void main() {
     expect(SyncPolicy.syncsSetting('reactions.skin_tone'), isTrue);
     expect(SyncPolicy.syncsSetting('requests.accepted'), isTrue);
   });
+
+  test('snoozed chats travel, one row each', () {
+    expect(SyncPolicy.syncsSetting('snooze.!room:example.org'), isTrue);
+  });
 }

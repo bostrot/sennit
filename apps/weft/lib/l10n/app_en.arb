@@ -15496,5 +15496,93 @@
   "@appErrorTitle": {
     "description": "Shown full screen in place of a screen that failed to build, above a Try again button that rebuilds the app.",
     "maxLength": 80
+  },
+  "snoozeMenuItem": "Snooze…",
+  "@snoozeMenuItem": {
+    "description": "Item in a conversation's right-click menu: opens a sheet asking until when to snooze it (take it out of the inbox and silence it for a while, after which it comes back on top). The ellipsis says a choice follows. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "snoozeTooltip": "Snooze",
+  "@snoozeTooltip": {
+    "description": "Tooltip of the snooze button in the inbox selection toolbar and in the chat preview: asks until when to take the conversation out of the inbox and silence it. A verb. Keep under ~12 chars.",
+    "maxLength": 24
+  },
+  "snoozeUnsnooze": "Unsnooze",
+  "@snoozeUnsnooze": {
+    "description": "Menu item and tooltip: ends a conversation's snooze now, putting it back in the inbox and turning its notifications back on. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "snoozeSheetTitle": "Snooze until",
+  "@snoozeSheetTitle": {
+    "description": "Heading of the sheet that asks until when to snooze a conversation. Keep under ~32 chars.",
+    "maxLength": 48
+  },
+  "snoozeOneHour": "In 1 hour",
+  "@snoozeOneHour": {
+    "description": "Row in the snooze sheet: the conversation comes back in one hour. The exact time is shown beside it. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "snoozeThisEvening": "This evening",
+  "@snoozeThisEvening": {
+    "description": "Row in the snooze sheet: the conversation comes back at 18:00 today. The exact time is shown beside it. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "snoozeTomorrowMorning": "Tomorrow morning",
+  "@snoozeTomorrowMorning": {
+    "description": "Row in the snooze sheet: the conversation comes back at 08:00 tomorrow. The exact time is shown beside it. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "snoozeNextWeek": "Next week",
+  "@snoozeNextWeek": {
+    "description": "Row in the snooze sheet: the conversation comes back on Monday at 08:00. The exact day and time are shown beside it. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "snoozePickTime": "Pick date & time",
+  "@snoozePickTime": {
+    "description": "Row in the snooze sheet: opens a date picker and then a time picker to choose when the conversation comes back. Keep under ~28 chars.",
+    "maxLength": 40
+  },
+  "snoozeSheetFootnote": "The chat leaves your inbox and stays quiet until then, then comes back at the top. New messages don’t bring it back sooner.",
+  "@snoozeSheetFootnote": {
+    "description": "Small print under the snooze sheet's choices: what snoozing does."
+  },
+  "snoozeUndo": "Undo",
+  "@snoozeUndo": {
+    "description": "Action on the snack bar shown after a conversation was snoozed: ends the snooze again. Keep under ~10 chars.",
+    "maxLength": 20
+  },
+  "snoozedUntilTime": "Snoozed until {time}",
+  "@snoozedUntilTime": {
+    "description": "Says when a snoozed conversation comes back, when that is later today: the snack bar after snoozing, and the tooltip and screen-reader label of the snooze glyph next to the chat's name in the list of snoozed chats. Keep under ~24 chars.",
+    "maxLength": 40,
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "The clock time the snooze ends, already formatted for this locale.",
+        "example": "18:00"
+      }
+    }
+  },
+  "snoozedUntilDate": "Snoozed until {when}",
+  "@snoozedUntilDate": {
+    "description": "Says when a snoozed conversation comes back, when that is on a later day: the snack bar after snoozing, and the tooltip and screen-reader label of the snooze glyph next to the chat's name in the list of snoozed chats. Keep under ~30 chars.",
+    "maxLength": 48,
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "description": "The day and time the snooze ends, already formatted for this locale.",
+        "example": "Mon, 21 Dec 08:00"
+      }
+    }
+  },
+  "snoozeReturned": "Back from snooze",
+  "@snoozeReturned": {
+    "description": "Tooltip and screen-reader label of the highlighted snooze glyph on an inbox row whose snooze just ran out, so the chat is back at the top of the inbox. Shown until the chat is opened. Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "inboxFilterSnoozed": "Snoozed",
+  "@inboxFilterSnoozed": {
+    "description": "Filter chip above the inbox and row in the desktop sidebar: shows the snoozed conversations instead. Appears only while something is snoozed. Very tight — keep under ~12 chars.",
+    "maxLength": 24
   }
 }

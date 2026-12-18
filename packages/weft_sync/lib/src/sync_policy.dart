@@ -54,6 +54,8 @@ abstract final class SyncPolicy {
     'todo.',
     // Labels on chats.
     'labels.',
+    // Snoozed chats, one row each.
+    'snooze.',
     // The reactions sent lately and the skin tone the picker uses.
     'reactions.',
     // Message requests the user accepted on a bridged network.

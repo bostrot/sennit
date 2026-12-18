@@ -30,6 +30,7 @@ import 'labels.dart';
 import 'nickname_providers.dart';
 import 'reply_reminder_providers.dart' show replyReminderSettingsProvider;
 import 'session_providers.dart';
+import 'snooze.dart';
 import 'stores.dart';
 
 /// The active data source.
@@ -699,7 +700,12 @@ class ShowArchivedNotifier extends Notifier<bool> {
   @override
   bool build() => false;
 
-  void toggle() => state = !state;
+  void toggle() {
+    state = !state;
+    if (state && ref.read(showSnoozedProvider)) {
+      ref.read(showSnoozedProvider.notifier).toggle();
+    }
+  }
 }
 
 final showArchivedProvider = NotifierProvider<ShowArchivedNotifier, bool>(
@@ -820,11 +826,29 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
   // a whole person because one of their networks is tucked away would be
   // the wrong reading of the setting.
   final hiddenFromAll = ref.watch(hiddenFromAllProvider);
+  // A snoozed chat is out of every view but the snoozed one, however much
+  // happens in it, until its time is up; then it is back on top.
+  final snoozes = ref.watch(snoozeViewProvider);
+  if (ref.watch(showSnoozedProvider)) {
+    final snoozed = filterChats(
+      chats
+          .where((c) => snoozes.isSnoozed(c.id) && !service.contains(c.id))
+          .toList(),
+      filter,
+    );
+    // The one coming back soonest first.
+    snoozed.sort((a, b) {
+      final byTime = snoozes.active[a.id]!.compareTo(snoozes.active[b.id]!);
+      return byTime != 0 ? byTime : Chat.byActivity(a, b);
+    });
+    return ref.read(_visibleChatsMemo)(snoozed);
+  }
   final filtered = filterChats(
     chats
         .where(
           (c) =>
               c.archived == showArchived &&
+              !snoozes.isSnoozed(c.id) &&
               // Held out of the inbox proper, which is the whole feature: a
               // conversation from someone the user has never talked to should
               // be something they *choose* to look at, not a row that has
@@ -858,9 +882,21 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
 
   // Pinned first, then most recent activity — a message or a reaction, never
   // a profile picture or a room rename; see [Chat.lastActivityAt].
+  // A chat back from snooze sorts as if something happened in it the moment
+  // it came back, so it is at the top then and moves down like any other.
+  final returned = snoozes.returned;
   final sorted = [...filtered]
     ..sort((a, b) {
       if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+      if (returned.isNotEmpty) {
+        final ta = snoozeSortTime(a, returned[a.id]);
+        final tb = snoozeSortTime(b, returned[b.id]);
+        if (ta != tb) {
+          if (ta == null) return 1;
+          if (tb == null) return -1;
+          return tb.compareTo(ta);
+        }
+      }
       return Chat.byActivity(a, b);
     });
   // The same list object when nothing in it moved, so the inbox is rebuilt by
@@ -934,11 +970,14 @@ final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
   final statusChatIds = ref.watch(statusModeProvider) == StatusMode.group
       ? const <String>{}
       : ref.watch(statusChatIdsProvider);
+  // A snoozed chat is asked not to call for attention, badges included.
+  final snoozes = ref.watch(snoozeViewProvider);
 
   return ref.read(_unreadByNetworkMemo)(
     unreadByNetwork([
       for (final chat in chats)
         if (!chat.archived &&
+            !snoozes.isSnoozed(chat.id) &&
             !service.contains(chat.id) &&
             !statusChatIds.contains(chat.id))
           chat,

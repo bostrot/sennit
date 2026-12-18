@@ -2688,5 +2688,20 @@
   "callAppsHowOther": "En sus ajustes de notificaciones, desactiva los mensajes y deja las llamadas.",
   "callAppsNone": "Ninguna de tus apps de mensajería conectadas con llamadas está en este dispositivo.",
   "callAppsOpenFailed": "No se pudieron abrir los ajustes de esa app.",
-  "appErrorTitle": "Algo salió mal al mostrar esta pantalla"
+  "appErrorTitle": "Algo salió mal al mostrar esta pantalla",
+  "snoozeMenuItem": "Posponer…",
+  "snoozeTooltip": "Posponer",
+  "snoozeUnsnooze": "Dejar de posponer",
+  "snoozeSheetTitle": "Posponer hasta",
+  "snoozeOneHour": "En 1 hora",
+  "snoozeThisEvening": "Esta tarde",
+  "snoozeTomorrowMorning": "Mañana por la mañana",
+  "snoozeNextWeek": "La próxima semana",
+  "snoozePickTime": "Elegir fecha y hora",
+  "snoozeSheetFootnote": "El chat sale de tu bandeja y no avisa hasta entonces; luego vuelve arriba del todo. Los mensajes nuevos no lo traen antes.",
+  "snoozeUndo": "Deshacer",
+  "snoozedUntilTime": "Pospuesto hasta las {time}",
+  "snoozedUntilDate": "Pospuesto hasta el {when}",
+  "snoozeReturned": "De vuelta",
+  "inboxFilterSnoozed": "Pospuestos"
 }

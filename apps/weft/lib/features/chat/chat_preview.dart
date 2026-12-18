@@ -5,7 +5,9 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
+import '../../app/snooze.dart';
 import '../contact/block_flow.dart';
+import '../inbox/snooze_sheet.dart';
 
 import 'chat_view.dart';
 
@@ -226,6 +228,27 @@ class _PreviewFooter extends ConsumerWidget {
                 }
               },
               child: Text(context.l10n.blockAction),
+            ),
+          // A hold on a busy group is often the moment to put it away for a
+          // while; snoozing from here leaves it unread, as looking did.
+          if (ref.watch(snoozeViewProvider.select((v) => v.isSnoozed(chatId))))
+            IconButton(
+              key: const ValueKey('preview-unsnooze'),
+              tooltip: context.l10n.snoozeUnsnooze,
+              icon: const Icon(Icons.alarm_off_rounded),
+              onPressed: () => unsnoozeChatsFrom(ref, [chatId]),
+            )
+          else
+            IconButton(
+              key: const ValueKey('preview-snooze'),
+              tooltip: context.l10n.snoozeTooltip,
+              icon: const Icon(Icons.snooze_rounded),
+              onPressed: () async {
+                final navigator = Navigator.of(context);
+                if (await chooseAndSnooze(context, ref, [chatId])) {
+                  navigator.pop();
+                }
+              },
             ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),

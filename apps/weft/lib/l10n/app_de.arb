@@ -2688,5 +2688,20 @@
   "callAppsHowOther": "In den Benachrichtigungseinstellungen der App Nachrichten aus- und Anrufe anlassen.",
   "callAppsNone": "Keiner deiner verbundenen Messenger mit Anrufen ist als App auf diesem Gerät.",
   "callAppsOpenFailed": "Die Einstellungen der App ließen sich nicht öffnen.",
-  "appErrorTitle": "Beim Anzeigen dieses Bildschirms ist etwas schiefgelaufen"
+  "appErrorTitle": "Beim Anzeigen dieses Bildschirms ist etwas schiefgelaufen",
+  "snoozeMenuItem": "Zurückstellen…",
+  "snoozeTooltip": "Zurückstellen",
+  "snoozeUnsnooze": "Nicht mehr zurückstellen",
+  "snoozeSheetTitle": "Zurückstellen bis",
+  "snoozeOneHour": "In 1 Stunde",
+  "snoozeThisEvening": "Heute Abend",
+  "snoozeTomorrowMorning": "Morgen früh",
+  "snoozeNextWeek": "Nächste Woche",
+  "snoozePickTime": "Datum & Uhrzeit wählen",
+  "snoozeSheetFootnote": "Der Chat verschwindet bis dahin aus dem Posteingang und bleibt still, dann ist er wieder ganz oben. Neue Nachrichten holen ihn nicht früher zurück.",
+  "snoozeUndo": "Rückgängig",
+  "snoozedUntilTime": "Zurückgestellt bis {time}",
+  "snoozedUntilDate": "Zurückgestellt bis {when}",
+  "snoozeReturned": "Wieder da",
+  "inboxFilterSnoozed": "Zurückgestellt"
 }

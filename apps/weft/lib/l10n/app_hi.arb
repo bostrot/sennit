@@ -2688,5 +2688,20 @@
   "callAppsHowOther": "उसकी सूचना सेटिंग्स में मैसेज बंद करें और कॉल चालू रखें।",
   "callAppsNone": "आपके जुड़े कॉल वाले किसी मैसेंजर का ऐप इस डिवाइस पर नहीं है।",
   "callAppsOpenFailed": "उस ऐप की सेटिंग्स नहीं खुल सकीं।",
-  "appErrorTitle": "यह स्क्रीन दिखाने में कुछ गड़बड़ हो गई"
+  "appErrorTitle": "यह स्क्रीन दिखाने में कुछ गड़बड़ हो गई",
+  "snoozeMenuItem": "स्नूज़ करें…",
+  "snoozeTooltip": "स्नूज़ करें",
+  "snoozeUnsnooze": "स्नूज़ हटाएँ",
+  "snoozeSheetTitle": "कब तक स्नूज़ करें",
+  "snoozeOneHour": "1 घंटे में",
+  "snoozeThisEvening": "आज शाम",
+  "snoozeTomorrowMorning": "कल सुबह",
+  "snoozeNextWeek": "अगले हफ़्ते",
+  "snoozePickTime": "तारीख और समय चुनें",
+  "snoozeSheetFootnote": "तब तक चैट इनबॉक्स से हट जाएगी और कोई सूचना नहीं आएगी, फिर सबसे ऊपर लौट आएगी। नए संदेश इसे पहले वापस नहीं लाते।",
+  "snoozeUndo": "पहले जैसा करें",
+  "snoozedUntilTime": "{time} तक स्नूज़",
+  "snoozedUntilDate": "{when} तक स्नूज़",
+  "snoozeReturned": "स्नूज़ से वापस",
+  "inboxFilterSnoozed": "स्नूज़ किए गए"
 }

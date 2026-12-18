@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/snooze.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
 import '../../app/menus.dart';
@@ -254,6 +255,10 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     final unread = ref.watch(unreadByNetworkProvider);
     final quick = ref.watch(inboxQuickFilterProvider);
     final archived = ref.watch(showArchivedProvider);
+    final snoozed = ref.watch(showSnoozedProvider);
+    final snoozedCount = ref.watch(
+      snoozeViewProvider.select((v) => v.active.length),
+    );
     final badges = ref.watch(inboxMenuBadgesProvider);
     // As on the phone's header: once the first sync is in, ask the bridges
     // how their sign-ins are, for the Bridges row's count.
@@ -269,7 +274,11 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     // "All" is the absence of every narrowing, which is also what makes it the
     // way back: one click from any state.
     final nothingNarrowed =
-        quick == null && !archived && filter.isEmpty && labelFilter == null;
+        quick == null &&
+        !archived &&
+        !snoozed &&
+        filter.isEmpty &&
+        labelFilter == null;
 
     void clearAll() {
       if (quick != null) {
@@ -278,6 +287,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
       ref.read(networkFilterProvider.notifier).clear();
       ref.read(labelFilterProvider.notifier).select(null);
       if (archived) ref.read(showArchivedProvider.notifier).toggle();
+      if (snoozed) ref.read(showSnoozedProvider.notifier).toggle();
     }
 
     return MacSidebar(
@@ -339,9 +349,10 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           MacSidebarRow(
             icon: icon,
             label: label,
-            selected: quick == value && !archived,
+            selected: quick == value && !archived && !snoozed,
             onTap: () {
               if (archived) ref.read(showArchivedProvider.notifier).toggle();
+              if (snoozed) ref.read(showSnoozedProvider.notifier).toggle();
               ref.read(inboxQuickFilterProvider.notifier).toggle(value);
             },
           ),
@@ -359,6 +370,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           },
           onTap: () => ref.read(showArchivedProvider.notifier).toggle(),
         ),
+        // Only once something is snoozed, or while looking at them.
+        if (snoozedCount > 0 || snoozed)
+          MacSidebarRow(
+            icon: Icons.snooze_rounded,
+            label: context.l10n.inboxFilterSnoozed,
+            selected: snoozed,
+            onTap: () => ref.read(showSnoozedProvider.notifier).toggle(),
+          ),
         MacSidebarSection(
           title: context.l10n.macSidebarNetworks,
           expanded: _networksExpanded,
@@ -480,7 +499,9 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     final archived = ref.watch(showArchivedProvider);
     final networks = ref.watch(networkFilterProvider);
 
+    final snoozed = ref.watch(showSnoozedProvider);
     final title = switch ((archived, quick, networks.isEmpty)) {
+      _ when snoozed => context.l10n.inboxFilterSnoozed,
       // The archive of the networks picked in the sidebar, named as such.
       (true, _, false) => [
         context.l10n.macSidebarArchived,

@@ -2689,5 +2689,20 @@
   "callAppsHowOther": "在其通知设置中关闭消息，保留通话。",
   "callAppsNone": "已连接的支持通话的聊天应用都未安装在此设备上。",
   "callAppsOpenFailed": "无法打开该应用的设置。",
-  "appErrorTitle": "显示此界面时出了点问题"
+  "appErrorTitle": "显示此界面时出了点问题",
+  "snoozeMenuItem": "稍后提醒…",
+  "snoozeTooltip": "稍后提醒",
+  "snoozeUnsnooze": "取消稍后提醒",
+  "snoozeSheetTitle": "稍后提醒时间",
+  "snoozeOneHour": "1 小时后",
+  "snoozeThisEvening": "今晚",
+  "snoozeTomorrowMorning": "明天早上",
+  "snoozeNextWeek": "下周",
+  "snoozePickTime": "选择日期和时间",
+  "snoozeSheetFootnote": "在此之前，该聊天会离开收件箱且不发通知，到时再回到最上方。新消息不会让它提前回来。",
+  "snoozeUndo": "撤销",
+  "snoozedUntilTime": "稍后提醒至 {time}",
+  "snoozedUntilDate": "稍后提醒至 {when}",
+  "snoozeReturned": "已回到收件箱",
+  "inboxFilterSnoozed": "稍后提醒"
 }

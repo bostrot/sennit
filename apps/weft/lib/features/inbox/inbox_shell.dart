@@ -16,6 +16,7 @@ import '../../services/schedule/scheduled_actions.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/shortcuts.dart';
+import '../../app/snooze.dart';
 import '../bridges/bridges_screen.dart';
 import '../bridges/network_connection.dart';
 import '../calendar/calendar_screen.dart';
@@ -32,6 +33,7 @@ import 'mac_shell.dart';
 import 'mute_sheet.dart';
 import 'new_chat_sheet.dart';
 import 'requests_screen.dart';
+import 'snooze_sheet.dart';
 import 'unread_threads_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
@@ -55,6 +57,7 @@ Future<void> showChatContextMenu(
   // literals, in an app that is otherwise translated into six.
   final l10n = context.l10n;
   final muted = isChatMuted(ref, chat);
+  final snoozed = ref.read(snoozeViewProvider).isSnoozed(chat.id);
 
   PopupMenuItem<String> item(
     String value,
@@ -93,6 +96,11 @@ Future<void> showChatContextMenu(
       else
         // "Mute…": the ellipsis says a choice of how long follows.
         item('mute', Icons.notifications_off_outlined, l10n.inboxMenuMuteFor),
+      if (snoozed)
+        item('unsnooze', Icons.alarm_off_rounded, l10n.snoozeUnsnooze)
+      else
+        // "Snooze…": a choice of until when follows.
+        item('snooze', Icons.snooze_rounded, l10n.snoozeMenuItem),
       if (chat.archived)
         item('unarchive', Icons.unarchive_outlined, l10n.inboxUnarchive)
       else
@@ -131,6 +139,10 @@ Future<void> showChatContextMenu(
       await chooseAndMute(context, ref, [chat.id]);
     case 'unmute':
       await unmuteChatEverywhere(ref, chat.id, onServer: chat.muted);
+    case 'snooze':
+      await chooseAndSnooze(context, ref, [chat.id]);
+    case 'unsnooze':
+      unsnoozeChatsFrom(ref, [chat.id]);
     case 'archive':
       await repository.setArchived(chat.id, archived: true);
     case 'unarchive':
@@ -328,9 +340,23 @@ class LiveChatTile extends ConsumerWidget {
     // ("Muted until 15:30"), as the open chat's bar does. A push-rule mute
     // outlasts any timed one laid over it, so that stays plain "muted".
     final until = chat.muted ? null : ref.watch(timedMuteEndProvider(chat.id));
+    // Snoozed — seen only in the snoozed view — or just back from it.
+    final (snoozedUntil, returned) = ref.watch(
+      snoozeViewProvider.select(
+        (v) => (v.active[chat.id], v.returned.containsKey(chat.id)),
+      ),
+    );
+    final l10n = context.l10n;
     return ChatTile(
       chat: policyMuted && !chat.muted ? chat.copyWith(muted: true) : chat,
-      mutedLabel: until == null ? null : mutedUntilLabel(context.l10n, until),
+      // A snooze's mute is the snooze itself, which the row already says.
+      mutedLabel: until == null ? null : mutedUntilLabel(l10n, until),
+      snoozeLabel: snoozedUntil != null
+          ? snoozedUntilLabel(l10n, snoozedUntil)
+          : returned
+          ? l10n.snoozeReturned
+          : null,
+      snoozeReturned: snoozedUntil == null && returned,
       avatarHeaders: avatarHeaders,
       typing: typing,
       draft: draft,
@@ -817,6 +843,25 @@ class InboxSelectionBar extends ConsumerWidget {
                         );
                       },
                     ),
+                    if (ref.watch(showSnoozedProvider))
+                      IconButton(
+                        tooltip: l10n.snoozeUnsnooze,
+                        icon: const Icon(Icons.alarm_off_rounded),
+                        onPressed: () {
+                          unsnoozeChatsFrom(ref, selected);
+                          ref.read(chatSelectionProvider.notifier).clear();
+                        },
+                      )
+                    else
+                      IconButton(
+                        tooltip: l10n.snoozeTooltip,
+                        icon: const Icon(Icons.snooze_rounded),
+                        onPressed: () async {
+                          if (await chooseAndSnooze(context, ref, selected)) {
+                            ref.read(chatSelectionProvider.notifier).clear();
+                          }
+                        },
+                      ),
                     IconButton(
                       tooltip: l10n.inboxLabelTooltip,
                       icon: const Icon(Icons.label_outline_rounded),
@@ -1104,6 +1149,10 @@ class _FilterRows extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final quick = ref.watch(inboxQuickFilterProvider);
     final archived = ref.watch(showArchivedProvider);
+    final snoozed = ref.watch(showSnoozedProvider);
+    final snoozedCount = ref.watch(
+      snoozeViewProvider.select((v) => v.active.length),
+    );
 
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
@@ -1145,6 +1194,17 @@ class _FilterRows extends ConsumerWidget {
                 onSelected: (_) =>
                     ref.read(showArchivedProvider.notifier).toggle(),
               ),
+              // Only once something is snoozed, or while looking at them:
+              // an empty view is not worth a chip on every inbox.
+              if (snoozedCount > 0 || snoozed)
+                FilterChip(
+                  avatar: const Icon(Icons.snooze_rounded, size: 16),
+                  label: Text(context.l10n.inboxFilterSnoozed),
+                  selected: snoozed,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) =>
+                      ref.read(showSnoozedProvider.notifier).toggle(),
+                ),
               if (activeFilter.isNotEmpty)
                 ActionChip(
                   avatar: const Icon(Icons.close_rounded, size: 16),

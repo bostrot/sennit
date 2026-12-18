@@ -2689,5 +2689,20 @@
   "callAppsHowOther": "Nas configurações de notificação do app, desative as mensagens e mantenha as chamadas.",
   "callAppsNone": "Nenhum dos mensageiros conectados com chamadas tem o app neste dispositivo.",
   "callAppsOpenFailed": "Não foi possível abrir as configurações desse app.",
-  "appErrorTitle": "Algo deu errado ao mostrar esta tela"
+  "appErrorTitle": "Algo deu errado ao mostrar esta tela",
+  "snoozeMenuItem": "Adiar…",
+  "snoozeTooltip": "Adiar",
+  "snoozeUnsnooze": "Deixar de adiar",
+  "snoozeSheetTitle": "Adiar até",
+  "snoozeOneHour": "Daqui a 1 hora",
+  "snoozeThisEvening": "Esta noite",
+  "snoozeTomorrowMorning": "Amanhã de manhã",
+  "snoozeNextWeek": "Próxima semana",
+  "snoozePickTime": "Escolher data e hora",
+  "snoozeSheetFootnote": "A conversa sai da caixa de entrada e fica em silêncio até lá, depois volta ao topo. Mensagens novas não a trazem de volta antes.",
+  "snoozeUndo": "Desfazer",
+  "snoozedUntilTime": "Adiada até {time}",
+  "snoozedUntilDate": "Adiada até {when}",
+  "snoozeReturned": "De volta",
+  "inboxFilterSnoozed": "Adiadas"
 }
