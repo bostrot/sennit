@@ -53,7 +53,7 @@ and what was noticed but not done.
 
 - 2026-12-17 · User experience · A voice note that can't be transcribed because no voice model or endpoint is set up says "Transcription not set up" with a Set up button (local models, or Pro where locked) instead of "Couldn't transcribe · Retry"; the line wraps instead of overflowing at large text · https://github.com/bostrot/sennit/pull/279
 
-- 2026-12-18 · Bug fix · Tapping play on a voice message or audio file on Windows or Linux says "Sennit can't play audio on Windows yet" instead of doing nothing, and a failed download or decode is told in the reader's language rather than as an English exception · PR_LINK
+- 2026-12-18 · Bug fix · Tapping play on a voice message or audio file on Windows or Linux says "Sennit can't play audio on Windows yet" instead of doing nothing, and a failed download or decode is told in the reader's language rather than as an English exception · https://github.com/bostrot/sennit/pull/287
 
 ## Lessons from reviews
 
