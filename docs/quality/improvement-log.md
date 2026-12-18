@@ -437,6 +437,10 @@ and what was noticed but not done.
   2026-12-18: the play button now says "Sennit can't play audio on
   Windows yet" (Linux too, which has no backend either) before downloading
   anything (`voicePlaybackSupported`). Still left: an actual backend.
+  `just_audio_media_kit` 2.x (https://pub.dev/packages/just_audio_media_kit)
+  covers both with `media_kit_libs_windows_audio` / `media_kit_libs_linux`
+  and one `JustAudioMediaKit.ensureInitialized()`; play, pause, seek and
+  speed are supported. Flip `voicePlaybackSupported` once it is in.
   Was: `just_audio`
   has no Windows implementation of its own and the app registers none, so
   the play button does nothing there. Adding `just_audio_media_kit` (or
