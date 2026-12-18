@@ -15584,5 +15584,78 @@
   "@inboxFilterSnoozed": {
     "description": "Filter chip above the inbox and row in the desktop sidebar: shows the snoozed conversations instead. Appears only while something is snoozed. Very tight — keep under ~12 chars.",
     "maxLength": 24
+  },
+  "groupPhotoChange": "Change group photo",
+  "@groupPhotoChange": {
+    "description": "Tooltip of the camera button on a group's picture in chat info, and title of the sheet it opens. Changes the picture everyone in the group sees.",
+    "maxLength": 40
+  },
+  "groupPhotoChoose": "Choose a photo",
+  "@groupPhotoChoose": {
+    "description": "Row in the group photo sheet that picks a new picture from the photo library.",
+    "maxLength": 32
+  },
+  "groupPhotoRemove": "Remove group photo",
+  "@groupPhotoRemove": {
+    "description": "Row in the group photo sheet that takes the group's picture away for everyone.",
+    "maxLength": 32
+  },
+  "groupPhotoEveryone": "Everyone in the group sees the new photo.",
+  "@groupPhotoEveryone": {
+    "description": "Line under the title of the group photo sheet: the change is not private, everyone in the group sees it."
+  },
+  "groupPhotoChanged": "Group photo changed",
+  "@groupPhotoChanged": {
+    "description": "Toast after a new group picture was set.",
+    "maxLength": 48
+  },
+  "groupPhotoRemoved": "Group photo removed",
+  "@groupPhotoRemoved": {
+    "description": "Toast after the group picture was removed.",
+    "maxLength": 48
+  },
+  "groupPhotoFailed": "Couldn’t change the group photo. Try again.",
+  "@groupPhotoFailed": {
+    "description": "Toast when the group picture could not be changed or removed."
+  },
+  "groupPhotoRefused": "Changed in Sennit, but {network} didn’t take the new photo.",
+  "@groupPhotoRefused": {
+    "description": "Toast when the picture changed on Matrix but the bridged network refused it, so people there still see the old one.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp",
+        "description": "Name of the chat network the group is bridged to."
+      }
+    }
+  },
+  "groupLeave": "Leave group",
+  "@groupLeave": {
+    "description": "Red row near the end of a group's chat info that leaves the group.",
+    "maxLength": 32
+  },
+  "groupLeaveTitle": "Leave “{title}”?",
+  "@groupLeaveTitle": {
+    "description": "Title of the dialog confirming leaving a group.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Family",
+        "description": "The group's name."
+      }
+    }
+  },
+  "groupLeaveBody": "The group and its history are removed from Sennit. Depending on the network, you may stay a member there.",
+  "@groupLeaveBody": {
+    "description": "Body of the dialog confirming leaving a group. The group goes from the app with its history; on a bridged network the person may stay a member, depending on the network. Two short sentences."
+  },
+  "groupLeaveFailed": "Couldn’t leave the group. Try again.",
+  "@groupLeaveFailed": {
+    "description": "Toast when leaving a group failed."
+  },
+  "groupLeaveConfirm": "Leave",
+  "@groupLeaveConfirm": {
+    "description": "The confirming button of the leave-group dialog.",
+    "maxLength": 16
   }
 }

@@ -22,6 +22,7 @@ import 'story_reply_transport.dart';
 import 'room_joiner.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
+import 'group_photo_editor.dart';
 import 'mention_content.dart';
 import 'link_preview_sender.dart';
 import 'own_reactions.dart';
@@ -78,7 +79,8 @@ class MatrixChatRepository
         ThreadReader,
         RoomJoiner,
         PersonBlocker,
-        LinkPreviewSender {
+        LinkPreviewSender,
+        GroupPhotoEditor {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -2430,6 +2432,70 @@ class MatrixChatRepository
     }
     closeTimeline(chatId);
     _rebuild();
+  }
+
+  // ------------------------------------------------------------ group photo
+
+  /// The rooms behind [chatId] whose picture the local user may change.
+  List<sdk.Room> _photoRooms(String chatId) {
+    final chat = _chatById[chatId];
+    if (chat == null || !chat.isGroup) return const [];
+    return [
+      for (final room in _roomsOf(chatId))
+        if (_networkOf(room) != ChatNetwork.sms &&
+            !_isServiceChat(room) &&
+            room.canChangeStateEvent(kRoomAvatarType) &&
+            !groupPhotoRefusedByFeatures([
+              for (final state
+                  in room.states[roomFeaturesStateType]?.values ??
+                      const <sdk.Event>[])
+                state.content,
+            ]))
+          room,
+    ];
+  }
+
+  @override
+  bool canChangeGroupPhoto(String chatId) => _photoRooms(chatId).isNotEmpty;
+
+  @override
+  Future<void> setGroupPhoto(String chatId, Uint8List? png) async {
+    final rooms = _photoRooms(chatId);
+    if (rooms.isEmpty) {
+      throw StateError('No room behind $chatId takes a new picture');
+    }
+    final url = png == null
+        ? null
+        : await _client.uploadContent(
+            png,
+            filename: 'group-photo.png',
+            contentType: 'image/png',
+          );
+    final content = roomAvatarContent(url, size: png?.length);
+    GroupPhotoRejectedException? refused;
+    for (final room in rooms) {
+      Future<String?> send() =>
+          _client.setRoomStateWithKey(room.id, kRoomAvatarType, '', content);
+      final network = _networkOf(room);
+      // A plain Matrix room took it the moment the homeserver did.
+      if (network == ChatNetwork.matrix) {
+        await send();
+        continue;
+      }
+      final status = (await _sendAwaitingBridge(
+        room,
+        send,
+        window: _bridgeVerdictWindow,
+      )).status;
+      final outcome = status['status'];
+      if (outcome == 'FAIL' || outcome == 'RETRIABLE') {
+        refused ??= GroupPhotoRejectedException(
+          network,
+          reason: (status['message'] ?? status['reason'])?.toString(),
+        );
+      }
+    }
+    if (refused != null) throw refused;
   }
 
   Iterable<sdk.Room> _roomsOf(String chatId) {

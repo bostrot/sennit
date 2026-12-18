@@ -28,6 +28,7 @@ import 'avatar_viewer.dart';
 import 'block_flow.dart';
 import 'chat_sound_tile.dart';
 import 'group_members.dart';
+import 'group_photo.dart';
 import 'nickname_dialog.dart';
 import 'native_app_link.dart';
 import 'person_memory_screen.dart';
@@ -292,6 +293,7 @@ class ContactProfileScreen extends ConsumerWidget {
               onChanged: (archived) =>
                   repository.setArchived(chat.id, archived: archived),
             ),
+            if (chat.isGroup) LeaveGroupTile(chat: chat),
           ],
         ),
       ),
@@ -345,7 +347,11 @@ class _ProfileHeader extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
       child: Column(
         children: [
-          _ProfileAvatar(chat: chat, headers: ref.watch(mediaHeadersProvider)),
+          _ProfileAvatar(
+            chat: chat,
+            headers: ref.watch(mediaHeadersProvider),
+            canEdit: canEditGroupPhoto(ref.watch(chatRepositoryProvider), chat),
+          ),
           const SizedBox(height: WeftSpace.md),
           Text(
             chat.title,
@@ -775,13 +781,37 @@ class _SectionHeader extends StatelessWidget {
 /// Without a picture it is initials in a circle, and a screen showing the same
 /// initials larger is a tap that leads nowhere, so then it is not a button.
 class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({required this.chat, required this.headers});
+  const _ProfileAvatar({
+    required this.chat,
+    required this.headers,
+    this.canEdit = false,
+  });
 
   final Chat chat;
   final Map<String, String>? headers;
 
+  /// Whether the user may change the group's picture: a camera button then
+  /// sits on its edge.
+  final bool canEdit;
+
   @override
   Widget build(BuildContext context) {
+    final picture = _picture(context);
+    if (!canEdit) return picture;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        picture,
+        PositionedDirectional(
+          end: -4,
+          bottom: -4,
+          child: GroupPhotoButton(chat: chat),
+        ),
+      ],
+    );
+  }
+
+  Widget _picture(BuildContext context) {
     final avatar = WeftAvatar(
       label: chat.title,
       imageUrl: chat.avatarUrl,

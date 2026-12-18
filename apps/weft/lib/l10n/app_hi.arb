@@ -2703,5 +2703,18 @@
   "snoozedUntilTime": "{time} तक स्नूज़",
   "snoozedUntilDate": "{when} तक स्नूज़",
   "snoozeReturned": "स्नूज़ से वापस",
-  "inboxFilterSnoozed": "स्नूज़ किए गए"
+  "inboxFilterSnoozed": "स्नूज़ किए गए",
+  "groupPhotoChange": "ग्रुप फ़ोटो बदलें",
+  "groupPhotoChoose": "फ़ोटो चुनें",
+  "groupPhotoRemove": "ग्रुप फ़ोटो हटाएँ",
+  "groupPhotoEveryone": "ग्रुप में सभी को नई फ़ोटो दिखेगी।",
+  "groupPhotoChanged": "ग्रुप फ़ोटो बदल दी गई",
+  "groupPhotoRemoved": "ग्रुप फ़ोटो हटा दी गई",
+  "groupPhotoFailed": "ग्रुप फ़ोटो नहीं बदल सकी। फिर से कोशिश करें।",
+  "groupPhotoRefused": "Sennit में बदल गई, लेकिन {network} ने नई फ़ोटो स्वीकार नहीं की।",
+  "groupLeave": "ग्रुप छोड़ें",
+  "groupLeaveTitle": "“{title}” छोड़ें?",
+  "groupLeaveBody": "ग्रुप और उसका इतिहास Sennit से हटा दिया जाएगा। नेटवर्क के अनुसार, आप वहाँ सदस्य बने रह सकते हैं।",
+  "groupLeaveFailed": "ग्रुप नहीं छोड़ सके। फिर से कोशिश करें।",
+  "groupLeaveConfirm": "छोड़ें"
 }

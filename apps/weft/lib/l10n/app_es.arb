@@ -2703,5 +2703,18 @@
   "snoozedUntilTime": "Pospuesto hasta las {time}",
   "snoozedUntilDate": "Pospuesto hasta el {when}",
   "snoozeReturned": "De vuelta",
-  "inboxFilterSnoozed": "Pospuestos"
+  "inboxFilterSnoozed": "Pospuestos",
+  "groupPhotoChange": "Cambiar foto del grupo",
+  "groupPhotoChoose": "Elegir una foto",
+  "groupPhotoRemove": "Quitar foto del grupo",
+  "groupPhotoEveryone": "Todos en el grupo verán la nueva foto.",
+  "groupPhotoChanged": "Foto del grupo cambiada",
+  "groupPhotoRemoved": "Foto del grupo quitada",
+  "groupPhotoFailed": "No se pudo cambiar la foto del grupo. Inténtalo de nuevo.",
+  "groupPhotoRefused": "Cambiada en Sennit, pero {network} no aceptó la nueva foto.",
+  "groupLeave": "Salir del grupo",
+  "groupLeaveTitle": "¿Salir de «{title}»?",
+  "groupLeaveBody": "El grupo y su historial se quitan de Sennit. Según la red, puede que sigas siendo miembro allí.",
+  "groupLeaveFailed": "No se pudo salir del grupo. Inténtalo de nuevo.",
+  "groupLeaveConfirm": "Salir"
 }

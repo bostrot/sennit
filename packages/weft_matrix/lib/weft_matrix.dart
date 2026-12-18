@@ -35,6 +35,7 @@ export 'src/push_room_keys.dart';
 export 'src/push_rules.dart';
 export 'src/pusher.dart';
 export 'src/registration.dart';
+export 'src/room_photo.dart';
 export 'src/session.dart';
 export 'src/turn_servers.dart';
 export 'src/shrink.dart';

@@ -2704,5 +2704,18 @@
   "snoozedUntilTime": "稍后提醒至 {time}",
   "snoozedUntilDate": "稍后提醒至 {when}",
   "snoozeReturned": "已回到收件箱",
-  "inboxFilterSnoozed": "稍后提醒"
+  "inboxFilterSnoozed": "稍后提醒",
+  "groupPhotoChange": "更换群头像",
+  "groupPhotoChoose": "选择照片",
+  "groupPhotoRemove": "移除群头像",
+  "groupPhotoEveryone": "群里的所有人都会看到新头像。",
+  "groupPhotoChanged": "群头像已更换",
+  "groupPhotoRemoved": "群头像已移除",
+  "groupPhotoFailed": "无法更换群头像，请重试。",
+  "groupPhotoRefused": "已在 Sennit 中更换，但 {network} 未接受新头像。",
+  "groupLeave": "退出群聊",
+  "groupLeaveTitle": "退出“{title}”？",
+  "groupLeaveBody": "该群聊及其记录将从 Sennit 中移除。视网络而定，你在那里可能仍是成员。",
+  "groupLeaveFailed": "无法退出群聊，请重试。",
+  "groupLeaveConfirm": "退出"
 }

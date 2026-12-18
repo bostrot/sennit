@@ -2703,5 +2703,18 @@
   "snoozedUntilTime": "مؤجلة حتى {time}",
   "snoozedUntilDate": "مؤجلة حتى {when}",
   "snoozeReturned": "عادت من التأجيل",
-  "inboxFilterSnoozed": "المؤجلة"
+  "inboxFilterSnoozed": "المؤجلة",
+  "groupPhotoChange": "تغيير صورة المجموعة",
+  "groupPhotoChoose": "اختيار صورة",
+  "groupPhotoRemove": "إزالة صورة المجموعة",
+  "groupPhotoEveryone": "سيرى كل من في المجموعة الصورة الجديدة.",
+  "groupPhotoChanged": "تم تغيير صورة المجموعة",
+  "groupPhotoRemoved": "تمت إزالة صورة المجموعة",
+  "groupPhotoFailed": "تعذّر تغيير صورة المجموعة. حاول مرة أخرى.",
+  "groupPhotoRefused": "تم التغيير في Sennit، لكن {network} لم يقبل الصورة الجديدة.",
+  "groupLeave": "مغادرة المجموعة",
+  "groupLeaveTitle": "مغادرة “{title}”؟",
+  "groupLeaveBody": "ستُزال المجموعة وسجلها من Sennit. بحسب الشبكة، قد تبقى عضوًا فيها.",
+  "groupLeaveFailed": "تعذّرت مغادرة المجموعة. حاول مرة أخرى.",
+  "groupLeaveConfirm": "مغادرة"
 }
