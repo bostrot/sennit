@@ -389,6 +389,8 @@
   "attachmentLoading": "wird geladen",
   "attachmentTapToLoad": "nicht geladen, zum Laden tippen",
   "attachmentTapToPlay": "zum Abspielen tippen",
+  "attachmentPauseGif": "GIF pausieren",
+  "attachmentPauseSticker": "Sticker pausieren",
   "attachmentAudioLoading": "Audio wird geladen",
   "attachmentAudioPause": "Audio pausieren",
   "attachmentAudioPlay": "Audio abspielen",

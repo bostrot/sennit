@@ -17,10 +17,12 @@ void main() {
     bool? autoplay,
     bool reduceMotion = false,
     bool playing = false,
+    bool paused = false,
     Widget? badge,
   }) {
     Widget gate = WeftMotionGate(
       playing: playing,
+      paused: paused,
       badge: badge,
       child: const SizedBox(key: ValueKey('probe'), width: 40, height: 40),
     );
@@ -84,6 +86,23 @@ void main() {
         ),
         isFalse,
       );
+    });
+
+    testWidgets('a paused picture holds still even with autoplay on', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        autoplay: true,
+        paused: true,
+        badge: const SizedBox(key: ValueKey('badge')),
+      );
+      expect(tickers(tester), isFalse);
+      expect(find.byKey(const ValueKey('badge')), findsOneWidget);
+
+      // Pausing wins over a tap's play as well.
+      await pump(tester, autoplay: false, playing: true, paused: true);
+      expect(tickers(tester), isFalse);
     });
   });
 

@@ -390,6 +390,8 @@
   "attachmentLoading": "加载中",
   "attachmentTapToLoad": "未下载，点按加载",
   "attachmentTapToPlay": "点按播放",
+  "attachmentPauseGif": "暂停 GIF",
+  "attachmentPauseSticker": "暂停贴纸",
   "attachmentAudioLoading": "正在加载音频",
   "attachmentAudioPause": "暂停音频",
   "attachmentAudioPlay": "播放音频",

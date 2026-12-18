@@ -389,6 +389,8 @@
   "attachmentLoading": "chargement",
   "attachmentTapToLoad": "non téléchargé, touchez pour charger",
   "attachmentTapToPlay": "touchez pour lire",
+  "attachmentPauseGif": "Mettre le GIF en pause",
+  "attachmentPauseSticker": "Mettre le sticker en pause",
   "attachmentAudioLoading": "Chargement de l’audio",
   "attachmentAudioPause": "Mettre l’audio en pause",
   "attachmentAudioPlay": "Lire l’audio",

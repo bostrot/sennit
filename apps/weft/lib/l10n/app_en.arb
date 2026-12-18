@@ -2250,6 +2250,16 @@
   "@attachmentTapToPlay": {
     "description": "Screen-reader-only clause appended to a GIF or animated sticker's label when autoplay is off and it waits for a tap to move. Lower case, no full stop — one clause in a comma-joined sentence."
   },
+  "attachmentPauseGif": "Pause GIF",
+  "@attachmentPauseGif": {
+    "description": "Tooltip and screen-reader label of the small pause button in the corner of a GIF that is playing in a chat. Very tight — keep under ~20 chars.",
+    "maxLength": 30
+  },
+  "attachmentPauseSticker": "Pause sticker",
+  "@attachmentPauseSticker": {
+    "description": "Tooltip and screen-reader label of the small pause button in the corner of an animated sticker that is playing in a chat. Very tight — keep under ~20 chars.",
+    "maxLength": 30
+  },
   "attachmentAudioLoading": "Loading audio",
   "@attachmentAudioLoading": {
     "description": "Screen-reader-only label for the play button on an audio bubble while the file is being fetched. Keep under ~20 chars.",

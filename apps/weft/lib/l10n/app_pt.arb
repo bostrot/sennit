@@ -390,6 +390,8 @@
   "attachmentLoading": "carregando",
   "attachmentTapToLoad": "não baixado, toque para carregar",
   "attachmentTapToPlay": "toque para reproduzir",
+  "attachmentPauseGif": "Pausar o GIF",
+  "attachmentPauseSticker": "Pausar a figurinha",
   "attachmentAudioLoading": "Carregando o áudio",
   "attachmentAudioPause": "Pausar o áudio",
   "attachmentAudioPlay": "Reproduzir o áudio",

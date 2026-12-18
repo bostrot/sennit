@@ -389,6 +389,8 @@
   "attachmentLoading": "लोड हो रहा है",
   "attachmentTapToLoad": "डाउनलोड नहीं हुआ, लोड करने के लिए टैप करें",
   "attachmentTapToPlay": "चलाने के लिए टैप करें",
+  "attachmentPauseGif": "GIF रोकें",
+  "attachmentPauseSticker": "स्टिकर रोकें",
   "attachmentAudioLoading": "ऑडियो लोड हो रहा है",
   "attachmentAudioPause": "ऑडियो रोकें",
   "attachmentAudioPlay": "ऑडियो चलाएँ",

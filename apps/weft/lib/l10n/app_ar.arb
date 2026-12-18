@@ -389,6 +389,8 @@
   "attachmentLoading": "جارٍ التحميل",
   "attachmentTapToLoad": "غير مُنزّل، المس للتحميل",
   "attachmentTapToPlay": "المس للتشغيل",
+  "attachmentPauseGif": "إيقاف صورة GIF مؤقتًا",
+  "attachmentPauseSticker": "إيقاف الملصق مؤقتًا",
   "attachmentAudioLoading": "جارٍ تحميل الصوت",
   "attachmentAudioPause": "إيقاف الصوت مؤقتًا",
   "attachmentAudioPlay": "تشغيل الصوت",

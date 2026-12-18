@@ -1,7 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SemanticsAction;
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/providers.dart';
@@ -18,6 +20,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'support/attachment_fixtures.dart';
+
 import 'package:weft/app/l10n_labels.dart';
 import 'package:weft/app/localisation.dart';
 
@@ -609,6 +612,237 @@ void main() {
         expect(find.byKey(const ValueKey('loop')), findsNothing);
         expect(find.byType(Image), findsOneWidget);
         expect(find.byType(PlayBadge), findsOneWidget);
+      });
+
+      group('pausing', () {
+        final en = lookupAppL10n(const Locale('en'));
+        final pause = find.byKey(const ValueKey('attachment-pause'));
+
+        testWidgets('a looping GIF pauses and resumes without opening', (
+          tester,
+        ) async {
+          var opened = 0;
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: bridgedVideo(gif: true),
+              own: false,
+              onOpen: () => opened++,
+            ),
+            previewLoader: loader([], poster: kPixel),
+            inlineVideo: loopStub,
+          );
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('loop')), findsOneWidget);
+          expect(find.byTooltip(en.attachmentPauseGif), findsOneWidget);
+
+          await tester.tap(pause);
+          await tester.pumpAndSettle();
+          expect(opened, 0);
+          expect(find.byKey(const ValueKey('loop')), findsNothing);
+          expect(find.byType(PlayBadge), findsOneWidget);
+          expect(pause, findsNothing);
+          expect(
+            tester.getSemantics(find.byType(MediaAttachment)).label,
+            contains(en.attachmentTapToPlay),
+          );
+
+          // A tap on the held picture plays it again, still in place.
+          await tester.tap(find.byType(Image));
+          await tester.pumpAndSettle();
+          expect(opened, 0);
+          expect(find.byKey(const ValueKey('loop')), findsOneWidget);
+          expect(pause, findsOneWidget);
+
+          // And a tap on the moving one still opens the viewer.
+          await tester.tap(find.byKey(const ValueKey('loop')));
+          expect(opened, 1);
+        });
+
+        testWidgets('an animated image holds its frame when paused', (
+          tester,
+        ) async {
+          var opened = false;
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/gif'),
+              own: false,
+              onOpen: () => opened = true,
+            ),
+            bytes: kTwoFrameGif,
+          );
+          await tester.pumpAndSettle();
+
+          Finder heldTicker() => find.ancestor(
+            of: find.byType(Image),
+            matching: find.byWidgetPredicate(
+              (w) => w is TickerMode && !w.enabled,
+            ),
+          );
+          expect(heldTicker(), findsNothing);
+
+          await tester.tap(pause);
+          await tester.pumpAndSettle();
+          expect(opened, isFalse);
+          expect(heldTicker(), findsOneWidget);
+          expect(find.byType(PlayBadge), findsOneWidget);
+
+          await tester.tap(find.byType(Image));
+          await tester.pumpAndSettle();
+          expect(opened, isFalse);
+          expect(heldTicker(), findsNothing);
+          expect(pause, findsOneWidget);
+        });
+
+        testWidgets('a screen reader pauses it from the picture\'s actions', (
+          tester,
+        ) async {
+          final semantics = tester.ensureSemantics();
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/gif'),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kTwoFrameGif,
+          );
+          await tester.pumpAndSettle();
+
+          final node = tester.getSemantics(find.byType(MediaAttachment));
+          final actions = node
+              .getSemanticsData()
+              .customSemanticsActionIds!
+              .map(CustomSemanticsAction.getAction)
+              .toList();
+          final action = actions.singleWhere(
+            (a) => a?.label == en.attachmentPauseGif,
+          )!;
+          node.owner!.performAction(
+            node.id,
+            SemanticsAction.customAction,
+            CustomSemanticsAction.getIdentifier(action),
+          );
+          await tester.pumpAndSettle();
+          expect(pause, findsNothing);
+          expect(find.byType(PlayBadge), findsOneWidget);
+          expect(
+            tester.getSemantics(find.byType(MediaAttachment)).label,
+            contains(en.attachmentTapToPlay),
+          );
+          semantics.dispose();
+        });
+
+        testWidgets('the pause control is reachable from the keyboard', (
+          tester,
+        ) async {
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/gif'),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kTwoFrameGif,
+          );
+          await tester.pumpAndSettle();
+
+          Focus.of(
+            tester.element(find.byIcon(Icons.pause_rounded)),
+          ).requestFocus();
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await tester.pumpAndSettle();
+          expect(pause, findsNothing);
+          expect(find.byType(PlayBadge), findsOneWidget);
+        });
+
+        testWidgets('an animated sticker is paused by its own name', (
+          tester,
+        ) async {
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(
+                kind: MessageKind.sticker,
+                mimeType: 'image/gif',
+              ),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kTwoFrameGif,
+          );
+          await tester.pumpAndSettle();
+          expect(find.byTooltip(en.attachmentPauseSticker), findsOneWidget);
+        });
+
+        testWidgets('a still photo has nothing to pause', (tester) async {
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/jpeg'),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kPixel,
+          );
+          await tester.pumpAndSettle();
+          expect(pause, findsNothing);
+        });
+
+        testWidgets('with autoplay off, a GIF played by tap can pause', (
+          tester,
+        ) async {
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: bridgedVideo(gif: true),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kPixel,
+            autoplay: false,
+            previewLoader: loader([]),
+            inlineVideo: loopStub,
+          );
+          await tester.pumpAndSettle();
+          expect(pause, findsNothing);
+
+          await tester.tap(find.byType(Image));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('loop')), findsOneWidget);
+
+          await tester.tap(pause);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const ValueKey('loop')), findsNothing);
+          expect(find.byType(PlayBadge), findsOneWidget);
+        });
+
+        testWidgets('the control sits on the picture in right-to-left', (
+          tester,
+        ) async {
+          await pumpBubble(
+            tester,
+            AttachmentBubble(
+              message: message(kind: MessageKind.image, mimeType: 'image/gif'),
+              own: false,
+              onOpen: () {},
+            ),
+            bytes: kTwoFrameGif,
+            locale: const Locale('ar'),
+          );
+          await tester.pumpAndSettle();
+          final picture = tester.getRect(find.byType(Image));
+          final control = tester.getRect(pause);
+          expect(picture.contains(control.center), isTrue);
+          expect(
+            find.byTooltip(
+              lookupAppL10n(const Locale('ar')).attachmentPauseGif,
+            ),
+            findsOneWidget,
+          );
+        });
       });
 
       group('with autoplay off', () {

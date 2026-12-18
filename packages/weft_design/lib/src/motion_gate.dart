@@ -32,7 +32,8 @@ class WeftAutoplay extends InheritedWidget {
 }
 
 /// Holds [child]'s animations on their first frame unless [WeftAutoplay.of]
-/// says they may run, or [playing] says the reader asked.
+/// says they may run, or [playing] says the reader asked. [paused] holds them
+/// whatever autoplay says: the reader stopped this one picture.
 ///
 /// An animated `Image` stops advancing under a disabled [TickerMode]; the
 /// frame it already decoded stays on screen, which is exactly a still. When
@@ -46,28 +47,36 @@ class WeftMotionGate extends StatelessWidget {
     super.key,
     required this.child,
     this.playing = false,
+    this.paused = false,
     this.badge,
     this.badgeAlignment = Alignment.center,
   });
 
   final Widget child;
   final bool playing;
+
+  /// The reader paused this picture. Wins over [playing] and autoplay; the
+  /// frame on screen when it was paused is the one that stays.
+  final bool paused;
   final Widget? badge;
   final AlignmentGeometry badgeAlignment;
 
   /// Whether [WeftMotionGate] would hold a picture still here.
-  static bool holdsStill(BuildContext context, {bool playing = false}) =>
-      !playing && !WeftAutoplay.of(context);
+  static bool holdsStill(
+    BuildContext context, {
+    bool playing = false,
+    bool paused = false,
+  }) => paused || (!playing && !WeftAutoplay.of(context));
 
   @override
   Widget build(BuildContext context) {
-    if (playing) {
+    if (playing && !paused) {
       return MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: false),
         child: child,
       );
     }
-    if (WeftAutoplay.of(context)) return child;
+    if (!paused && WeftAutoplay.of(context)) return child;
     final still = TickerMode(enabled: false, child: child);
     final over = badge;
     if (over == null) return still;

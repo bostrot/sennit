@@ -14,6 +14,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
@@ -343,6 +344,10 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
   /// The reader tapped a held-still GIF or animated sticker to see it move.
   bool _playing = false;
 
+  /// The reader paused this moving GIF or animated sticker. Wins over
+  /// autoplay; a tap on it, or its play badge, sets it going again.
+  bool _paused = false;
+
   String get _cacheKey =>
       AttachmentByteCache.keyFor(widget.message.roomId, widget.message.eventId);
 
@@ -402,7 +407,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
   /// Whether this picture may move: autoplay is on and the system asks for
   /// no reduced motion, or the reader tapped it. A loop that may not move is
   /// not downloaded either — holding a GIF still is also a data saver.
-  bool get _moves => _playing || WeftAutoplay.of(context);
+  bool get _moves => !_paused && (_playing || WeftAutoplay.of(context));
 
   /// What [isAnimatedImageBytes] said about the bytes last asked about.
   /// A GIF is scanned once, not on every rebuild of the row.
@@ -419,13 +424,22 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
 
   /// Plays a held-still GIF in place; its loop is fetched now if it was not.
   void _play() {
-    setState(() => _playing = true);
+    setState(() {
+      _playing = true;
+      _paused = false;
+    });
     final message = widget.message;
     if (message.loopsInline && _video == null && !_videoPending) {
       setState(() => _videoPending = true);
       unawaited(_loadVideo());
     }
   }
+
+  /// Holds a moving GIF or animated sticker on the frame it shows now.
+  void _pause() => setState(() {
+    _paused = true;
+    _playing = false;
+  });
 
   Future<void> _load() async {
     final message = widget.message;
@@ -493,6 +507,16 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         (widget.message.loopsInline ||
             ((widget.message.isAnimatedImage || isSticker) &&
                 _animatedBytes(bytes)));
+    // A GIF or animated sticker that is moving right now gets a pause control.
+    // A looping video counts once its loop is on screen; until then there is
+    // nothing moving to pause.
+    final pausable =
+        !_onDemand &&
+        _moves &&
+        (widget.message.loopsInline
+            ? loops
+            : (widget.message.isAnimatedImage || isSticker) &&
+                  _animatedBytes(bytes));
     // A video opens whether or not it has a poster: the poster is the sending
     // client's courtesy, not the video. Bridged videos never have one, and
     // gating the tap on it left every WhatsApp video in the timeline unplayable.
@@ -504,6 +528,9 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
     // it, and whether there is anything there yet. A photo previously announced
     // *nothing at all* — an `Image.memory` under a bare `GestureDetector` has
     // no semantics of its own — and the caption was a second, unattached node.
+    final pauseLabel = isSticker
+        ? context.l10n.attachmentPauseSticker
+        : context.l10n.attachmentPauseGif;
     return WeftFocusable(
       image: true,
       button: openable || _onDemand || heldStill,
@@ -524,6 +551,11 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         else if (_bytes == null)
           context.l10n.attachmentLoading,
       ]),
+      // The pause button below is inside this node's excluded subtree, so a
+      // screen reader gets it here, as an action on the picture itself.
+      customSemanticsActions: pausable
+          ? {CustomSemanticsAction(label: pauseLabel): _pause}
+          : null,
       borderRadius: WeftRadius.allSm,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -563,6 +595,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                           loops ? video : null,
                           WeftMotionGate(
                             playing: _playing,
+                            paused: _paused,
                             child: Image.memory(
                               bytes,
                               // A photo fills its box; a sticker is a
@@ -598,6 +631,18 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
                   // so, and every bridge flags it `hide_controls` besides.
                   if ((isVideo && !loops && !_onDemand) || heldStill)
                     const PlayBadge(),
+                  // Its own button, so a tap on it pauses while a tap anywhere
+                  // else on the picture still opens the viewer, and Tab can
+                  // land on it.
+                  if (pausable)
+                    PositionedDirectional(
+                      top: 0,
+                      end: 0,
+                      child: _PauseControl(
+                        label: pauseLabel,
+                        onPressed: _pause,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -688,6 +733,41 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
       },
+    );
+  }
+}
+
+/// The small pause button in the corner of a moving GIF or animated sticker.
+///
+/// A 40dp target around a 28dp disc, so it stays out of the picture's way
+/// while still being easy to hit.
+class _PauseControl extends StatelessWidget {
+  const _PauseControl({required this.label, required this.onPressed});
+
+  static const double size = 40;
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: IconButton(
+        key: const ValueKey('attachment-pause'),
+        padding: EdgeInsets.zero,
+        tooltip: label,
+        onPressed: onPressed,
+        icon: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: context.colors.scrim.withValues(alpha: 0.55),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.pause_rounded, size: 18, color: Colors.white),
+        ),
+      ),
     );
   }
 }
