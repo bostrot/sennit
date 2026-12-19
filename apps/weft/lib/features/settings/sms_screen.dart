@@ -13,7 +13,8 @@ import '../bridges/bridges_screen.dart';
 import 'contacts_access.dart';
 import 'settings_section.dart';
 
-/// The one place Weft asks for Android's default-SMS-app role.
+/// The one place Weft asks for Android's default-SMS-app role, or, on an
+/// iPhone, explains where in Settings Sennit becomes the messaging app.
 ///
 /// The whole SMS track is built to work without this: on a desktop, on iOS, and
 /// on an Android phone where another app is the default, the SMS network is
@@ -113,7 +114,27 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       ],
 
       const SizedBox(height: WeftSpace.lg),
-      ..._rcs(context, status),
+      ...status.roleInSettings
+          ? _rcsOnIphone(context, status)
+          : _rcs(context, status),
+
+      if (status.roleInSettings &&
+          status.availability == SmsAvailability.notDefault) ...[
+        const SizedBox(height: WeftSpace.lg),
+        SettingsSectionHeader(
+          title: context.l10n.smsRoleTitle,
+          subtitle: context.l10n.smsRoleSubtitleIos,
+        ),
+        const SizedBox(height: WeftSpace.sm),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton.icon(
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(context.l10n.smsOpenDefaultApps),
+            onPressed: _busy ? null : _handBack,
+          ),
+        ),
+      ],
 
       if (status.canRequestRole) ...[
         const SizedBox(height: WeftSpace.lg),
@@ -248,6 +269,33 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     ];
   }
 
+  /// RCS on an iPhone, where Sennit carries it itself.
+  ///
+  /// The opposite of Android's story: TelephonyMessagingKit gives the default
+  /// carrier messaging app RCS along with SMS and MMS, so there is nothing to
+  /// give up and no bridge to suggest — one sentence, and the way back.
+  List<Widget> _rcsOnIphone(BuildContext context, SmsPlatformStatus status) {
+    if (status.availability == SmsAvailability.unsupported) return const [];
+    final l10n = context.l10n;
+    return [
+      SettingsSectionHeader(
+        title: l10n.smsRcsTitle,
+        subtitle: l10n.smsRcsOnIphone,
+      ),
+      if (status.isReady) ...[
+        const SizedBox(height: WeftSpace.sm),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.open_in_new_rounded, size: 16),
+            label: Text(l10n.smsChooseDifferentApp),
+            onPressed: _busy ? null : _handBack,
+          ),
+        ),
+      ],
+    ];
+  }
+
   /// The sentence under the section header, which is the state in words.
   String _explain(AppL10n l10n, SmsPlatformStatus status) =>
       switch (status.availability) {
@@ -257,11 +305,14 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
         // settings screen, and `com.google.android.apps.messaging` is not.
         SmsAvailability.notDefault when status.defaultPackage != null =>
           l10n.smsStateHeldByApp(messagingAppName(status.defaultPackage)!),
+        SmsAvailability.notDefault when status.roleInSettings =>
+          l10n.smsStateChooseInSettings,
         SmsAvailability.notDefault => l10n.smsStateNotDefault,
         SmsAvailability.unsupported => l10n.smsStateUnsupported,
       };
 
-  /// Sends the user to Android's default-apps settings to give the role up.
+  /// Sends the user to the system's default-apps settings: on Android to give
+  /// the role up, on an iPhone to pick or change the messaging app.
   Future<void> _handBack() async {
     final repository = ref.read(smsRepositoryProvider);
     if (repository == null) return;

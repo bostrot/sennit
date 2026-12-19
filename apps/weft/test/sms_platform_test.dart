@@ -25,6 +25,74 @@ void main() {
   });
 
   group('availability', () {
+    test(
+      'an iPhone picks the app in Settings, and carries RCS itself',
+      () async {
+        // What `SmsChannel.swift` answers on iOS 26 once Sennit is the default
+        // carrier messaging app: no dialog to raise, the choice lives in
+        // Settings, and RCS comes with SMS instead of being given up for it.
+        platform.status = const {
+          'supported': true,
+          'isDefault': true,
+          'canRequestRole': false,
+          'roleAvailable': true,
+          'hasPermissions': true,
+          'roleInSettings': true,
+          'carriesRcs': true,
+        };
+
+        final status = await sms.status();
+
+        expect(status.availability, SmsAvailability.ready);
+        expect(status.roleInSettings, isTrue);
+        expect(status.carriesRcs, isTrue);
+        expect(status.canRequestRole, isFalse);
+      },
+    );
+
+    test('an iPhone where Sennit is not chosen yet is notDefault', () async {
+      platform.status = const {
+        'supported': true,
+        'isDefault': false,
+        'canRequestRole': false,
+        'roleAvailable': true,
+        'hasPermissions': false,
+        'roleInSettings': true,
+        'carriesRcs': false,
+      };
+
+      final status = await sms.status();
+
+      expect(status.availability, SmsAvailability.notDefault);
+      expect(status.roleInSettings, isTrue);
+      // The role exists, it is just not Sennit's: not the "this phone cannot"
+      // case, which has its own sentence.
+      expect(status.roleAvailable, isTrue);
+      expect(status.carriesRcs, isFalse);
+    });
+
+    test('an Android map without the iPhone keys reads as before', () {
+      final status = SmsPlatformStatus.fromMap(const {
+        'supported': true,
+        'isDefault': true,
+        'hasPermissions': true,
+      });
+
+      expect(status.roleInSettings, isFalse);
+      expect(status.carriesRcs, isFalse);
+      expect(
+        status,
+        isNot(
+          SmsPlatformStatus.fromMap(const {
+            'supported': true,
+            'isDefault': true,
+            'hasPermissions': true,
+            'carriesRcs': true,
+          }),
+        ),
+      );
+    });
+
     test('reports ready when Weft holds the role', () async {
       final status = await sms.status();
 

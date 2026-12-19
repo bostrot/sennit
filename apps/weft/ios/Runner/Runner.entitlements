@@ -36,6 +36,12 @@
 	     shows the sender's name and picture through INSendMessageIntent. -->
 	<key>com.apple.developer.usernotifications.communication</key>
 	<true/>
+	<!-- Default Carrier Messaging App: lets the user pick Sennit for SMS,
+	     MMS and RCS through TelephonyMessagingKit (iOS 26 and later, EU).
+	     Enabled on the com.bostrot.weft App ID on 2026-12-17; see
+	     SmsChannel.swift. -->
+	<key>com.apple.developer.carrier-messaging-app</key>
+	<true/>
 	<!-- The app's own group first, so everything the app keeps in the keychain
 	     stays where it always was; the second is shared with the notification
 	     service extension alone, for the account it fetches events with. -->
