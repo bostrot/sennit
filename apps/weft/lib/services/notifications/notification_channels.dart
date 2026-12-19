@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -13,14 +15,37 @@ import 'notification_sounds.dart';
 /// are split that way.
 const String kMessagesChannelGroupId = 'weft.messages';
 
-/// Channel for calls. Created now, unused until M9.
+/// Channel an incoming call rings on.
 ///
-/// Created *now* rather than when calling ships because a channel's importance
-/// is fixed at creation: Android ignores every later attempt to raise it, on the
-/// grounds that an app must not be able to make itself louder after the user has
-/// turned it down. A calls channel created at high importance on first launch is
-/// therefore the only calls channel Weft will ever get to have.
-const String kCallsChannelId = 'weft.calls';
+/// Its sound is the phone's ringtone ([kCallRingtoneUri]) played as a
+/// ringtone ([AudioAttributesUsage.notificationRingtone]): at the ring volume,
+/// silent in silent mode and vibrating only in vibrate mode, as the phone's
+/// own calls do. A self-managed call gets no ringtone from Telecom, so this
+/// channel is the only thing that rings.
+///
+/// Android fixes a channel's sound and importance at creation, which is why
+/// this is a new id: [kLegacyCallsChannelId] was made with the notification
+/// sound, and no later build could turn it into a ringtone.
+/// `CallNotifications.kt` creates the same channel when a call arrives before
+/// the app has started; the two must stay identical.
+const String kCallsChannelId = 'weft.calls.ringing';
+
+/// The calls channel of builds up to 1.0.40, deleted at startup.
+///
+/// It played the short notification sound once at notification volume,
+/// which is how a call could show and stay silent.
+const String kLegacyCallsChannelId = 'weft.calls';
+
+/// `Settings.System.DEFAULT_RINGTONE_URI`: whatever ringtone the user has
+/// picked, followed when they change it.
+const String kCallRingtoneUri = 'content://settings/system/ringtone';
+
+/// Ring for a second, pause for a second, for as long as the call rings.
+final Int64List kCallVibrationPattern = Int64List.fromList(const [
+  0,
+  1000,
+  1000,
+]);
 
 /// Channel for the app's own background work — sync progress, a bridge
 /// reconnecting, an upload finishing after the app was backgrounded.
@@ -292,6 +317,9 @@ List<AndroidNotificationChannel> weftNotificationChannels() {
       l10n.notificationChannelCalls,
       description: l10n.notificationChannelCallsDescription,
       importance: Importance.max,
+      sound: const UriAndroidNotificationSound(kCallRingtoneUri),
+      audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+      vibrationPattern: kCallVibrationPattern,
     ),
     AndroidNotificationChannel(
       kBackgroundChannelId,

@@ -11,6 +11,8 @@ import 'package:http/testing.dart';
 import 'package:weft/app/intents.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/services/ai/conversation_context.dart';
+import 'package:weft/services/call/call_ring_notification.dart';
+import 'package:weft/services/call/headless_call_ringer.dart';
 import 'package:weft/services/notifications/notification_actions.dart';
 import 'package:weft/services/notifications/notification_channels.dart';
 import 'package:weft/services/notifications/notification_presentation.dart';
@@ -1160,8 +1162,29 @@ void main() {
       final channels = {for (final c in weftNotificationChannels()) c.id: c};
 
       expect(channels[kCallsChannelId]!.importance, Importance.max);
+      expect(channels, isNot(contains(kLegacyCallsChannelId)));
       expect(channels[kBackgroundChannelId]!.importance, Importance.low);
       expect(channels[kBackgroundChannelId]!.showBadge, isFalse);
+    });
+
+    test('the calls channel rings with the phone ringtone', () {
+      final calls = weftNotificationChannels().singleWhere(
+        (c) => c.id == kCallsChannelId,
+      );
+
+      // The notification sound, played once at notification volume, is how
+      // a call showed up and stayed silent.
+      expect(calls.playSound, isTrue);
+      expect(
+        (calls.sound! as UriAndroidNotificationSound).sound,
+        'content://settings/system/ringtone',
+      );
+      expect(
+        calls.audioAttributesUsage,
+        AudioAttributesUsage.notificationRingtone,
+      );
+      expect(calls.enableVibration, isTrue);
+      expect(calls.vibrationPattern, isNotEmpty);
     });
 
     test('the iOS category carries the actions a message has', () {
@@ -2048,6 +2071,66 @@ void main() {
           kBackgroundChannelId,
         ]),
       );
+    });
+
+    test('deletes the silent calls channel of older builds', () async {
+      await LocalNotificationSink().initialize((_) {});
+
+      final methods = plugin.calls.map((c) => c.method).toList();
+      final deleted = plugin.calls.singleWhere(
+        (c) => c.method == 'deleteNotificationChannel',
+      );
+      expect(deleted.arguments, kLegacyCallsChannelId);
+      expect(
+        methods.indexOf('deleteNotificationChannel'),
+        greaterThan(methods.lastIndexOf('createNotificationChannel')),
+      );
+
+      final calls = plugin.calls
+          .where((c) => c.method == 'createNotificationChannel')
+          .map((c) => c.arguments as Map)
+          .singleWhere((c) => c['id'] == kCallsChannelId);
+      expect(calls['sound'], kCallRingtoneUri);
+      expect(
+        calls['audioAttributesUsage'],
+        AudioAttributesUsage.notificationRingtone.value,
+      );
+    });
+
+    test('a ringing call notification rings until it is cancelled', () async {
+      final now = DateTime(2026, 12, 19, 20);
+      final ringer = CallRingNotification(
+        callerName: (_) => 'Grace',
+        chatId: (invite) => invite.roomId,
+        clock: () => now,
+      );
+
+      await ringer.ring(
+        PendingCallInvite(
+          callId: 'c1',
+          roomId: '!room:example.org',
+          callerId: '@grace:example.org',
+          expiresAt: now.add(const Duration(minutes: 1)),
+        ),
+      );
+
+      final args =
+          plugin.calls.lastWhere((c) => c.method == 'show').arguments as Map;
+      final android = args['platformSpecifics'] as Map;
+      expect(args['id'], kIncomingCallNotificationId);
+      expect(android['channelId'], kCallsChannelId);
+      expect(android['sound'], kCallRingtoneUri);
+      expect(
+        android['audioAttributesUsage'],
+        AudioAttributesUsage.notificationRingtone.value,
+      );
+      // FLAG_INSISTENT: the ringtone repeats instead of playing once.
+      expect(android['additionalFlags'], contains(4));
+
+      await ringer.stop();
+      final cancel =
+          plugin.calls.lastWhere((c) => c.method == 'cancel').arguments as Map;
+      expect(cancel['id'], kIncomingCallNotificationId);
     });
 
     test('a posted notification crosses the channel whole', () async {

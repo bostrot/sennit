@@ -37,7 +37,7 @@ class CallForegroundService : Service() {
         val video = intent?.getBooleanExtra(EXTRA_VIDEO, false) ?: false
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (manager != null) CallNotifications.ensureChannel(this, manager)
+        if (manager != null) CallNotifications.ensureOngoingChannel(this, manager)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -118,7 +118,7 @@ class CallForegroundService : Service() {
     }
 
     companion object {
-        private const val CHANNEL_ID = "weft.calls"
+        private const val CHANNEL_ID = CallNotifications.ONGOING_CHANNEL_ID
         private const val NOTIFICATION_ID = 0x7CA12
         private const val EXTRA_NAME = "com.bostrot.weft.call.NAME"
         private const val EXTRA_VIDEO = CallBridge.EXTRA_VIDEO

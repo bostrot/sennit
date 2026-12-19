@@ -22,6 +22,8 @@
     <string name="weft_widget_empty_body">Todavía no hay nada que mostrar. Las conversaciones en redes excluidas nunca se muestran aquí.</string>
     <string name="call_channel_name">Llamadas</string>
     <string name="call_channel_description">Llamadas entrantes.</string>
+    <string name="call_ongoing_channel_name">Llamadas en curso</string>
+    <string name="call_ongoing_channel_description">La llamada en curso.</string>
     <string name="call_incoming">Llamada entrante</string>
     <string name="call_incoming_video">Videollamada entrante</string>
     <string name="call_answer">Contestar</string>

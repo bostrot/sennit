@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Build
+import android.provider.Settings
 import com.bostrot.weft.R
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -25,23 +27,42 @@ import java.security.SecureRandom
 ///
 /// ## The channel is Dart's
 ///
-/// `weft.calls` is declared in `notification_channels.dart` and created on every
-/// launch, at `Importance.max`, a whole phase before anything used it — because
-/// Android fixes a channel's importance at creation and ignores every later
-/// attempt to raise it. This file must therefore **create it with exactly the
-/// same importance**, since on a first launch that begins with a call it is this
-/// code that gets there first, and a calls channel created at `HIGH` here is a
-/// calls channel that can never be `MAX` again. That is the whole reason the
-/// constant below is written out rather than taken from
-/// `NotificationManager.IMPORTANCE_HIGH`.
+/// `weft.calls.ringing` is declared in `notification_channels.dart` and created
+/// on every launch. Android fixes a channel's importance and sound at creation
+/// and ignores every later attempt to change them, so on a first launch that
+/// begins with a call — where this code gets there first — it must be created
+/// **exactly as Dart creates it**: `Importance.max`, the phone's ringtone as a
+/// ringtone (`USAGE_NOTIFICATION_RINGTONE`) and the same vibration. That is the
+/// whole reason the constants below are written out.
+///
+/// ## Why it rings
+///
+/// Telecom plays no ringtone for a self-managed call; the app has to. The
+/// channel's ringtone sound, with `FLAG_INSISTENT` on the notification, is that
+/// ringtone: it repeats until the notification is cancelled — answered,
+/// declined, or hung up by the caller, all of which go through
+/// [dismissIncoming] — and, being a ringtone, it follows the ring volume and
+/// the phone's silent and vibrate modes. The calls channel of 1.0.40 and before
+/// (`weft.calls`) had the one-shot notification sound and is deleted here.
 object CallNotifications {
     /// Must match `kCallsChannelId` in `notification_channels.dart`.
-    private const val CHANNEL_ID = "weft.calls"
+    const val CHANNEL_ID = "weft.calls.ringing"
+
+    /// Must match `kLegacyCallsChannelId` in `notification_channels.dart`.
+    private const val LEGACY_CHANNEL_ID = "weft.calls"
 
     /// Must match `Importance.max` in `notification_channels.dart`, which is
     /// `IMPORTANCE_MAX` and not `IMPORTANCE_HIGH`. Deprecated in the framework
     /// and still exactly what the plugin sends, so matching it is not a choice.
     private const val IMPORTANCE_MAX = 5
+
+    /// Must match `kCallVibrationPattern` in `notification_channels.dart`.
+    private val VIBRATION = longArrayOf(0, 1000, 1000)
+
+    private val ringtoneAttributes: AudioAttributes
+        get() = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            .build()
 
     const val NOTIFICATION_ID = 0x7CA11
 
@@ -157,9 +178,21 @@ object CallNotifications {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             builder.setVisibility(Notification.VISIBILITY_PUBLIC)
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            // Before channels the notification carries its own sound.
+            @Suppress("DEPRECATION")
+            builder
+                .setPriority(Notification.PRIORITY_MAX)
+                .setSound(Settings.System.DEFAULT_RINGTONE_URI, ringtoneAttributes)
+                .setVibrate(VIBRATION)
+        }
+
+        val notification = builder.build()
+        // Ring until cancelled, rather than once.
+        notification.flags = notification.flags or Notification.FLAG_INSISTENT
 
         try {
-            manager.notify(NOTIFICATION_ID, builder.build())
+            manager.notify(NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
             // POST_NOTIFICATIONS not granted on 13+. Nothing to do about it from
             // here, and the call is still ringing inside the app.
@@ -175,10 +208,14 @@ object CallNotifications {
         manager?.cancel(NOTIFICATION_ID)
     }
 
-    /// Creates `weft.calls` when it does not exist yet. See the class comment
-    /// for why the importance is written out.
+    /// Creates `weft.calls.ringing` when it does not exist yet, and removes the
+    /// silent calls channel older builds made. See the class comment for why
+    /// every value is written out.
     fun ensureChannel(context: Context, manager: NotificationManager) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (manager.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
+            manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        }
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
@@ -188,6 +225,31 @@ object CallNotifications {
             description = context.getString(R.string.call_channel_description)
             setShowBadge(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setSound(Settings.System.DEFAULT_RINGTONE_URI, ringtoneAttributes)
+            enableVibration(true)
+            vibrationPattern = VIBRATION
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    /// The channel of the ongoing-call notification [CallForegroundService]
+    /// shows: a status line, so low importance and no sound. Separate from
+    /// the ringing channel, whose ringtone would otherwise play when a call
+    /// connects.
+    const val ONGOING_CHANNEL_ID = "weft.calls.ongoing"
+
+    fun ensureOngoingChannel(context: Context, manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (manager.getNotificationChannel(ONGOING_CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            ONGOING_CHANNEL_ID,
+            context.getString(R.string.call_ongoing_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = context.getString(R.string.call_ongoing_channel_description)
+            setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
         }
         manager.createNotificationChannel(channel)
     }

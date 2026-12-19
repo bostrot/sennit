@@ -82,6 +82,8 @@
          Sennit's see one vocabulary. -->
     <string name="call_channel_name">Calls</string>
     <string name="call_channel_description">Incoming calls.</string>
+    <string name="call_ongoing_channel_name">Ongoing calls</string>
+    <string name="call_ongoing_channel_description">The call in progress.</string>
     <string name="call_incoming">Incoming call</string>
     <string name="call_incoming_video">Incoming video call</string>
     <string name="call_answer">Answer</string>

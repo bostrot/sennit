@@ -5,7 +5,8 @@ import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_notify/weft_notify.dart' show notificationLinkFor;
 
 import '../../app/localisation.dart';
-import '../notifications/notification_channels.dart' show kCallsChannelId;
+import '../notifications/notification_channels.dart'
+    show kCallRingtoneUri, kCallVibrationPattern, kCallsChannelId;
 import '../notifications/notification_presentation.dart';
 import 'headless_call_ringer.dart';
 
@@ -66,6 +67,11 @@ class CallRingNotification implements CallRingSurface {
           ongoing: true,
           autoCancel: false,
           visibility: NotificationVisibility.public,
+          // The channel's sound; repeated here for Android 7 and older,
+          // which take it from the notification.
+          sound: const UriAndroidNotificationSound(kCallRingtoneUri),
+          audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+          vibrationPattern: kCallVibrationPattern,
           // Gone by itself when the caller stops waiting, even if no hangup
           // ever reaches this phone.
           timeoutAfter: remaining.inMilliseconds,

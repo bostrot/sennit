@@ -268,6 +268,7 @@ class LocalNotificationSink implements NotificationSink {
       for (final channel in weftNotificationChannels()) {
         await android.createNotificationChannel(channel);
       }
+      await android.deleteNotificationChannel(channelId: kLegacyCallsChannelId);
     }
   }
 
