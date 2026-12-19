@@ -151,6 +151,40 @@ void main() {
       expect(blocks, isEmpty);
     });
 
+    test('free and zero-length events are still listed, as not busy', () {
+      // Holiday and birthday feeds mark every event free; the calendar screen
+      // must still show them, only the busy times leave them out.
+      final events = parseIcs(
+        calendar(
+          event(
+                'UID:c\r\nSTATUS:CANCELLED\r\nDTSTART:20261020T090000Z\r\n'
+                'DTEND:20261020T100000Z\r\nSUMMARY:Cancelled\r\n',
+              ) +
+              event(
+                'UID:h\r\nTRANSP:TRANSPARENT\r\nDTSTART;VALUE=DATE:20261003\r\n'
+                'DTEND;VALUE=DATE:20261004\r\nSUMMARY:Holiday\r\n',
+              ) +
+              event('UID:z\r\nDTSTART:20261020T130000Z\r\nSUMMARY:Moment\r\n') +
+              event(
+                'UID:b\r\nDTSTART:20261021T090000Z\r\n'
+                'DTEND:20261021T100000Z\r\nSUMMARY:Busy\r\n',
+              ),
+        ),
+      ).eventsBetween(wideFrom, wideTo)..sort((a, b) => a.start.compareTo(b.start));
+
+      expect(
+        [for (final e in events) (e.title, e.busy, e.allDay)],
+        [
+          ('Holiday', false, true),
+          ('Moment', false, false),
+          ('Busy', true, false),
+        ],
+      );
+      expect(events[0].start, DateTime(2026, 10, 3));
+      expect(events[0].end, DateTime(2026, 10, 4));
+      expect(events[1].end, events[1].start);
+    });
+
     test("an alarm's trigger time is not taken for the event's", () {
       final blocks = busy(
         calendar(
@@ -580,6 +614,25 @@ void main() {
       );
 
       expect(cal.load(), throwsA(isA<IcsFetchException>()));
+    });
+
+    test('a failure does not carry the address, which holds a token', () async {
+      final url = Uri.parse('https://cal.example/private-s3cr3t/basic.ics');
+      final cal = IcsCalendar(
+        url: url,
+        client: MockClient(
+          (request) async =>
+              throw http.ClientException('Connection refused', request.url),
+        ),
+      );
+
+      final error = await cal.load().then<Object?>(
+        (_) => null,
+        onError: (Object error) => error,
+      );
+      expect(error, isA<IcsFetchException>());
+      expect('$error', isNot(contains('s3cr3t')));
+      expect('$error', isNot(contains('cal.example')));
     });
 
     test('a page that is not a calendar is refused', () {

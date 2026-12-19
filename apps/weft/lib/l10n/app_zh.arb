@@ -2507,6 +2507,7 @@
   "calendarRestoreFailed": "无法恢复这个日程。",
   "calendarDeleteFailed": "日历仍保留着这个日程。请在日历应用中删除它。",
   "calendarReadOnly": "这个日历是只读的，无法在这里删除日程。请在日历应用中打开它进行修改。",
+  "calendarSharedReadOnly": "来自你的共享日历。Sennit 只读取这些日历，请在日历所在的地方修改此日程。",
   "calendarMonth": "月",
   "calendarView": "日历视图",
   "calendarNewEvent": "新建日程",

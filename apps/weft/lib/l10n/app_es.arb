@@ -2506,6 +2506,7 @@
   "calendarRestoreFailed": "No se pudo recuperar el evento.",
   "calendarDeleteFailed": "Tu calendario no eliminó el evento. Elimínalo en tu app de calendario.",
   "calendarReadOnly": "Este calendario es de solo lectura, así que el evento no se puede eliminar aquí. Ábrelo en tu app de calendario para cambiarlo.",
+  "calendarSharedReadOnly": "De tus calendarios compartidos. Sennit solo los lee, así que cambia el evento donde se gestiona el calendario.",
   "calendarMonth": "Mes",
   "calendarView": "Vista del calendario",
   "calendarNewEvent": "Nuevo evento",

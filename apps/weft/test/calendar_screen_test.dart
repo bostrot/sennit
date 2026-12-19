@@ -10,6 +10,7 @@ import 'package:kalender/kalender.dart' show KalenderView;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/calendar/calendar_screen.dart';
+import 'package:weft/services/agenda/ics_calendar.dart';
 import 'package:weft/services/agenda/native_calendar.dart';
 
 import 'support/fake_native_calendar.dart';
@@ -291,4 +292,126 @@ void main() {
     expect(find.text(en.calendarAccessNeeded), findsOneWidget);
     expect(find.text(en.deviceCalendarTitle), findsOneWidget);
   });
+
+  group('shared (ICS) calendars', () {
+    String stamp(DateTime t, {bool date = false}) {
+      String two(int n) => n.toString().padLeft(2, '0');
+      final d = '${t.year}${two(t.month)}${two(t.day)}';
+      return date ? d : '${d}T${two(t.hour)}${two(t.minute)}00';
+    }
+
+    // Floating local times, so the events land on the days the test means
+    // in whatever zone it runs in.
+    final tomorrow = DateTime(day.year, day.month, day.day + 1);
+    final feed = parseIcs(
+      'BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'
+      'BEGIN:VEVENT\r\nUID:run\r\nSUMMARY:Lauftreff\r\n'
+      'LOCATION:Stadtpark\r\n'
+      'DTSTART:${stamp(DateTime(day.year, day.month, day.day, 12))}\r\n'
+      'DTEND:${stamp(DateTime(day.year, day.month, day.day, 13))}\r\n'
+      'RRULE:FREQ=WEEKLY\r\n'
+      'END:VEVENT\r\n'
+      // Holiday feeds mark their events free.
+      'BEGIN:VEVENT\r\nUID:hol\r\nSUMMARY:Brückentag\r\n'
+      'TRANSP:TRANSPARENT\r\n'
+      'DTSTART;VALUE=DATE:${stamp(tomorrow, date: true)}\r\n'
+      'DTEND;VALUE=DATE:${stamp(tomorrow.add(const Duration(days: 1)), date: true)}\r\n'
+      'END:VEVENT\r\n'
+      'END:VCALENDAR\r\n',
+    );
+
+    Future<void> pumpShared(WidgetTester tester, {String? mode}) async {
+      await pumpWeft(
+        tester,
+        CalendarScreen(initialDay: day),
+        size: const Size(420, 900),
+        stores: WeftStores.inMemory(),
+        nativeCalendar: device,
+        sharedCalendar: _FixedShared(feed),
+      );
+      if (mode != null) await view(tester, mode);
+    }
+
+    testWidgets('their events show in the agenda next to the device\'s', (
+      tester,
+    ) async {
+      await pumpShared(tester, mode: en.calendarAgenda);
+      expect(find.text('Zahnarzt'), findsOneWidget);
+      expect(find.text('Lauftreff'), findsOneWidget);
+      expect(find.textContaining('Stadtpark'), findsOneWidget);
+      expect(find.text('Brückentag'), findsOneWidget);
+    });
+
+    testWidgets('they show in the month grid', (tester) async {
+      await pumpShared(tester);
+      expect(find.textContaining('Lauftreff'), findsWidgets);
+      expect(find.textContaining('Brückentag'), findsWidgets);
+    });
+
+    testWidgets('they show in the day view', (tester) async {
+      await pumpShared(tester, mode: en.calendarDay);
+      expect(find.textContaining('Lauftreff'), findsWidgets);
+    });
+
+    testWidgets('their sheet says they are read only, with no buttons', (
+      tester,
+    ) async {
+      await pumpShared(tester, mode: en.calendarAgenda);
+      await tester.drag(find.text('Brückentag'), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text(en.calendarDeleteConfirmTitle), findsNothing);
+
+      await tester.tap(find.text('Brückentag'));
+      await tester.pumpAndSettle();
+      expect(find.text(en.calendarSharedReadOnly), findsOneWidget);
+      expect(find.text(en.calendarEventDelete), findsNothing);
+      expect(find.text(en.eventSheetOpenApp), findsNothing);
+      expect(device.deleted, isEmpty);
+    });
+
+    testWidgets('they show without access to the device calendar', (
+      tester,
+    ) async {
+      device.accessNow = CalendarAccess.denied;
+      await pumpShared(tester, mode: en.calendarAgenda);
+      expect(find.text(en.calendarAccessNeeded), findsNothing);
+      expect(find.text('Zahnarzt'), findsNothing);
+      expect(find.text('Brückentag'), findsOneWidget);
+    });
+
+    testWidgets('one that cannot be read leaves the device events', (
+      tester,
+    ) async {
+      final failing = _FixedShared(feed)..fail = true;
+      await pumpWeft(
+        tester,
+        CalendarScreen(initialDay: day),
+        size: const Size(420, 900),
+        stores: WeftStores.inMemory(),
+        nativeCalendar: device,
+        sharedCalendar: failing,
+      );
+      await view(tester, en.calendarAgenda);
+      expect(find.text('Zahnarzt'), findsOneWidget);
+      expect(find.text('Lauftreff'), findsNothing);
+    });
+  });
+}
+
+class _FixedShared implements SharedCalendar {
+  _FixedShared(this.events);
+
+  final IcsEventSet events;
+  bool fail = false;
+
+  @override
+  Future<IcsEventSet> load({bool force = false}) async =>
+      fail ? throw const IcsFetchException('down') : events;
+
+  @override
+  Future<List<BusyBlock>> busyBetween(DateTime from, DateTime to) async =>
+      events.busyBetween(from, to);
+
+  @override
+  void dispose() {}
 }

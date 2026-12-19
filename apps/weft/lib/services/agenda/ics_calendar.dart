@@ -218,12 +218,17 @@ class IcsCalendar implements SharedCalendar {
       final stale = _events;
       if (stale != null) {
         debugPrint(
-          'weft: calendar refresh failed, using the last copy: $error',
+          'weft: calendar refresh failed, using the last copy: '
+          '${icsErrorKind(error)}',
         );
         return stale;
       }
       if (error is IcsFetchException) rethrow;
-      throw IcsFetchException('Could not reach the calendar: $error');
+      // The kind only: a client error carries the address, and a
+      // subscription address often holds a private token.
+      throw IcsFetchException(
+        'Could not reach the calendar: ${icsErrorKind(error)}',
+      );
     }
   }
 
@@ -236,6 +241,14 @@ class IcsCalendar implements SharedCalendar {
     if (_ownsClient) _client.close();
   }
 }
+
+/// What went wrong in [error], without its message: an HTTP client error
+/// names the address it was fetching, and a calendar's address is a secret.
+String icsErrorKind(Object error) => switch (error) {
+  IcsFetchException(:final message) => message,
+  TimeoutException() => 'timed out',
+  _ => error.runtimeType.toString(),
+};
 
 /// Why a calendar could not be read. The message is for a status line.
 class IcsFetchException implements Exception {
@@ -306,6 +319,7 @@ class IcsEventSet {
   List<BusyBlock> busyBetween(DateTime from, DateTime to) {
     final out = <BusyBlock>[];
     for (final event in _events) {
+      if (!event.busy) continue;
       event.occurrences(
         from: from,
         to: to,
@@ -322,7 +336,9 @@ class IcsEventSet {
   }
 
   /// Every occurrence overlapping [from]…[to], with its title and place —
-  /// for the "Sennit" calendar on the phone, never for a prompt. Unsorted.
+  /// for the calendar screen and the "Sennit" calendar on the phone, never
+  /// for a prompt. Free events and moments included, see
+  /// [IcsOccurrence.busy]. Unsorted.
   List<IcsOccurrence> eventsBetween(DateTime from, DateTime to) {
     final out = <IcsOccurrence>[];
     for (final event in _events) {
@@ -344,6 +360,7 @@ class IcsEventSet {
             start: block.start,
             end: block.end,
             allDay: block.allDay,
+            busy: event.busy,
           ),
         );
       }
@@ -368,6 +385,7 @@ class IcsOccurrence {
     required this.end,
     this.location,
     this.allDay = false,
+    this.busy = true,
   });
 
   /// The event's UID, prefixed with its calendar's place in a group.
@@ -380,6 +398,9 @@ class IcsOccurrence {
   final DateTime end;
   final bool allDay;
 
+  /// False for an event marked free or with no length: see [BusyBlock].
+  final bool busy;
+
   IcsOccurrence inCalendar(int index) => IcsOccurrence(
     uid: '$index/$uid',
     title: title,
@@ -387,15 +408,16 @@ class IcsOccurrence {
     start: start,
     end: end,
     allDay: allDay,
+    busy: busy,
   );
 }
 
-/// Parses an iCalendar document into the events that block time.
+/// Parses an iCalendar document into its events.
 ///
 /// Forgiving rather than strict, because calendars in the wild are: an event
 /// this cannot understand is dropped and the rest are kept. Cancelled events
-/// and ones marked "free" (`TRANSP:TRANSPARENT`) block nothing and are left
-/// out here.
+/// are left out here; ones marked "free" (`TRANSP:TRANSPARENT`) and moments
+/// with no length are kept for the calendar screen but block no time.
 IcsEventSet parseIcs(String text) {
   final lines = text
       // RFC 5545 §3.1: a line break followed by one space or tab is a fold.
@@ -602,10 +624,15 @@ class _IcsEvent {
     this.recurrenceId,
     this.summary = '',
     this.location,
+    this.busy = true,
   });
 
   final String uid;
   final _IcsTime start;
+
+  /// False for an event marked free and for a moment with no length: shown,
+  /// but blocking no time.
+  final bool busy;
 
   /// SUMMARY, unescaped; empty when the event has none.
   final String summary;
@@ -628,7 +655,7 @@ class _IcsEvent {
     _IcsProperty? one(String name) => props[name]?.first;
 
     if (one('STATUS')?.value.toUpperCase() == 'CANCELLED') return null;
-    if (one('TRANSP')?.value.toUpperCase() == 'TRANSPARENT') return null;
+    final free = one('TRANSP')?.value.toUpperCase() == 'TRANSPARENT';
 
     final dtstart = one('DTSTART');
     if (dtstart == null) return null;
@@ -653,8 +680,8 @@ class _IcsEvent {
       // no end is a moment.
       length = start.dateOnly ? const Duration(days: 1) : Duration.zero;
     }
-    // A moment blocks nothing — a reminder, not an appointment.
-    if (length <= Duration.zero) return null;
+    // An end before the start is a broken event, not a short one.
+    if (length < Duration.zero) return null;
 
     final exdates = <int>{};
     for (final exdate in props['EXDATE'] ?? const <_IcsProperty>[]) {
@@ -672,6 +699,10 @@ class _IcsEvent {
       location: location.isEmpty ? null : location,
       start: start,
       length: length,
+      // A moment blocks nothing — a reminder, not an appointment — and
+      // neither does an event marked free, such as a holiday or a birthday.
+      // Both are still shown in the calendar.
+      busy: !free && length > Duration.zero,
       rule: recurrence == null
           ? _RecurrenceRule.parse(one('RRULE')?.value)
           : null,

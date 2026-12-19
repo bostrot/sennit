@@ -2507,6 +2507,7 @@
   "calendarRestoreFailed": "Não foi possível restaurar o evento.",
   "calendarDeleteFailed": "Sua agenda manteve o evento. Exclua no app de agenda.",
   "calendarReadOnly": "Esta agenda é somente leitura, então o evento não pode ser excluído aqui. Abra no app de agenda para alterar.",
+  "calendarSharedReadOnly": "Dos seus calendários partilhados. O Sennit só os lê, por isso altere o evento onde o calendário é gerido.",
   "calendarMonth": "Mês",
   "calendarView": "Visualização da agenda",
   "calendarNewEvent": "Novo evento",

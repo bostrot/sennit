@@ -14494,6 +14494,10 @@
   "@calendarReadOnly": {
     "description": "Shown in the event sheet, and as a snack bar, for an event in a read-only calendar (a subscription, birthdays, a shared calendar without write rights): Sennit cannot delete it. An 'Open in calendar app' button is next to it."
   },
+  "calendarSharedReadOnly": "From your shared calendars. Sennit only reads them, so change it where the calendar is kept.",
+  "@calendarSharedReadOnly": {
+    "description": "Shown in the event sheet of the calendar screen for an event from a shared (ICS) calendar the user subscribed to on the integrations screen: Sennit only reads it, so the event cannot be changed or deleted in Sennit or in the phone's calendar app."
+  },
   "calendarMonth": "Month",
   "@calendarMonth": {
     "description": "Entry in the calendar screen's view menu: the month as a full-height grid of weeks with the events on their days. Keep under ~12 chars.",

@@ -18,6 +18,7 @@ import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 
 import 'package:weft/app/billing_providers.dart' show sennitAiEnabledProvider;
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/calendar_providers.dart';
 import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/app/providers.dart';
@@ -29,6 +30,7 @@ import 'package:weft/data/demo_repository.dart';
 import 'package:weft/data/matrix_chat_repository.dart'
     show AttachmentBytesLoader;
 import 'package:weft/services/account/account_deletion.dart';
+import 'package:weft/services/agenda/ics_calendar.dart' show SharedCalendar;
 import 'package:weft/services/agenda/native_calendar.dart';
 import 'package:weft/services/attachments/media_store.dart';
 import 'package:weft/services/backup/backup_service.dart';
@@ -311,6 +313,10 @@ Future<void> pumpWeft(
   /// none in a test host (it is not Android or iOS).
   NativeCalendar? nativeCalendar,
 
+  /// The shared (ICS) calendars. Null leaves the real provider, which has
+  /// none without an address in the stores.
+  SharedCalendar? sharedCalendar,
+
   /// The system contact editor. Null leaves the real channel, which a test
   /// host has no end of.
   PhoneContactSaver? phoneContactSaver,
@@ -386,6 +392,8 @@ Future<void> pumpWeft(
           modelInstallerProvider.overrideWithValue(modelInstaller),
         if (nativeCalendar != null)
           nativeCalendarProvider.overrideWithValue(nativeCalendar),
+        if (sharedCalendar != null)
+          icsCalendarProvider.overrideWithValue(sharedCalendar),
         if (phoneContactSaver != null)
           phoneContactSaverProvider.overrideWithValue(phoneContactSaver),
       ],

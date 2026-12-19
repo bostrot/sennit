@@ -2506,6 +2506,7 @@
   "calendarRestoreFailed": "تعذّرت استعادة الموعد.",
   "calendarDeleteFailed": "أبقى تقويمك على الموعد. احذفه من تطبيق التقويم.",
   "calendarReadOnly": "هذا التقويم للقراءة فقط، لذا لا يمكن حذف الموعد هنا. افتحه في تطبيق التقويم لتغييره.",
+  "calendarSharedReadOnly": "من تقويماتك المشتركة. يقرأها Sennit فقط، لذا غيّر الموعد حيث يُدار التقويم.",
   "calendarMonth": "الشهر",
   "calendarView": "عرض التقويم",
   "calendarNewEvent": "موعد جديد",

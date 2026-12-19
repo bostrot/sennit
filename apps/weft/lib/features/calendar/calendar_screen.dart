@@ -9,6 +9,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/calendar_labels.dart';
+import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/native_calendar_providers.dart';
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_deletion.dart';
@@ -27,7 +28,8 @@ const Duration kAgendaSpan = Duration(days: 30);
 /// and "Delete"; a tap on a day lists that day's events, with "New event".
 /// A swipe in the agenda deletes too. Events in a read-only calendar say why
 /// they cannot be deleted here. Events that came from a chat invitation carry
-/// a chat mark. Phones only: there is no device calendar on desktop or the
+/// a chat mark. The shared (ICS) calendars' events show next to the device's,
+/// read only. Phones only: there is no device calendar on desktop or the
 /// web, and the entry to this screen is not offered there (see
 /// `docs/architecture/calendar.md`).
 class CalendarScreen extends ConsumerStatefulWidget {
@@ -77,6 +79,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   void _reload() {
     ref.invalidate(nativeCalendarAccessProvider);
     ref.invalidate(deviceEventsProvider);
+    // Refetched only when the copy in memory is old, see [IcsCalendar].
+    ref.invalidate(sharedCalendarEventsProvider);
   }
 
   void _select(DateTime day) {
@@ -132,6 +136,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final l10n = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final access = ref.watch(nativeCalendarAccessProvider).value;
+    // Shared calendars show without access to the phone's.
+    final shared = ref.watch(icsCalendarProvider) != null;
     final today = _today;
     final title = switch (_mode) {
       _Mode.month when _gridMonth.year == today.year => DateFormat.MMMM(
@@ -193,7 +199,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
       ),
       body: switch (access) {
         null => const Center(child: CircularProgressIndicator()),
-        CalendarAccess(canRead: false) => _NoAccess(
+        CalendarAccess(canRead: false) when !shared => _NoAccess(
           onOpen: () async {
             await Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -294,7 +300,7 @@ class DaySheet extends ConsumerWidget {
       for (final event
           in ref
                   .watch(
-                    deviceEventsProvider((
+                    calendarEventsProvider((
                       from: from,
                       to: DateTime(from.year, from.month, from.day + 1),
                     )),
@@ -434,12 +440,12 @@ class MonthStrip extends ConsumerWidget {
     final lead = (first.weekday % 7 - firstWeekday) % 7;
     final days = next.difference(first).inDays.clamp(28, 31);
     final range = (from: first, to: next);
-    final events = ref.watch(deviceEventsProvider(range)).value ?? const [];
+    final events = ref.watch(calendarEventsProvider(range)).value ?? const [];
     final counts = <int, int>{};
     for (final event in events) {
       // An event spanning days marks each of them.
       var d = DateTime(event.start.year, event.start.month, event.start.day);
-      final last = event.end.subtract(const Duration(microseconds: 1));
+      final last = lastDayOf(event);
       while (!d.isAfter(last) && d.isBefore(next)) {
         if (!d.isBefore(first)) counts[d.day] = (counts[d.day] ?? 0) + 1;
         d = DateTime(d.year, d.month, d.day + 1);
@@ -606,7 +612,7 @@ class AgendaList extends ConsumerWidget {
     final range = (from: from, to: from.add(kAgendaSpan));
     final hidden = ref.watch(deletedDeviceEventsProvider);
     final events = ref
-        .watch(deviceEventsProvider(range))
+        .watch(calendarEventsProvider(range))
         .whenData(
           (list) => [
             for (final event in list)
@@ -669,12 +675,16 @@ class AgendaList extends ConsumerWidget {
   }
 }
 
-/// The calendars' own colours, by id.
+/// The colour of the shared (ICS) calendars' events.
+const kSharedCalendarColour = Color(0xFF00897B);
+
+/// The calendars' own colours, by id, and the shared calendars'.
 Map<String, Color> calendarColours(WidgetRef ref) => {
   for (final calendar in ref.watch(deviceCalendarsProvider).value ?? const [])
     if (int.tryParse((calendar.colorHex ?? '').replaceFirst('#', ''), radix: 16)
         case final value?)
       calendar.id: Color(0xFF000000 | (value & 0xFFFFFF)),
+  kSharedCalendarId: kSharedCalendarColour,
 };
 
 /// One event in the agenda: colour, title, time, place, and a chat mark for
@@ -736,7 +746,9 @@ class EventRow extends ConsumerWidget {
       onLongPress:
           onTap ?? () => unawaited(showDeviceEventSheet(context, event)),
     );
-    if (!swipeToDelete || (_calendarOf(ref, event)?.readOnly ?? false)) {
+    if (!swipeToDelete ||
+        isSharedCalendarEvent(event) ||
+        (_calendarOf(ref, event)?.readOnly ?? false)) {
       return tile;
     }
     final colors = context.colors;
@@ -834,6 +846,8 @@ class DeviceEventSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final calendar = _calendarOf(ref, event);
+    // A shared calendar's event is not in the phone's calendar app at all.
+    final shared = isSharedCalendarEvent(event);
     final readOnly = calendar?.readOnly ?? false;
     final time = DateFormat.Hm(locale);
     final day = DateFormat.MMMMEEEEd(locale);
@@ -862,35 +876,40 @@ class DeviceEventSheet extends ConsumerWidget {
             if (event.location case final place?) Text(place, style: muted),
             if (calendar != null)
               Text(calendarPickerLabel(calendar, l10n), style: muted),
-            if (readOnly) ...[
+            if (shared) ...[
+              const SizedBox(height: WeftSpace.md),
+              Text(l10n.calendarSharedReadOnly),
+            ] else if (readOnly) ...[
               const SizedBox(height: WeftSpace.md),
               Text(l10n.calendarReadOnly),
             ],
-            const SizedBox(height: WeftSpace.lg),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.open_in_new_rounded),
-              label: Text(l10n.eventSheetOpenApp),
-              onPressed: () {
-                Navigator.of(context).pop();
-                unawaited(_open(screen, event));
-              },
-            ),
-            if (!readOnly) ...[
-              const SizedBox(height: WeftSpace.sm),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.colors.error,
-                  foregroundColor: context.colors.onError,
-                ),
-                icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(l10n.calendarEventDelete),
-                // The sheet closes first, so the question and what comes of
-                // it (Undo, "Open in calendar app") are on the screen.
+            if (!shared) ...[
+              const SizedBox(height: WeftSpace.lg),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: Text(l10n.eventSheetOpenApp),
                 onPressed: () {
                   Navigator.of(context).pop();
-                  unawaited(confirmAndDeleteDeviceEvent(screen, event));
+                  unawaited(_open(screen, event));
                 },
               ),
+              if (!readOnly) ...[
+                const SizedBox(height: WeftSpace.sm),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.colors.error,
+                    foregroundColor: context.colors.onError,
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  label: Text(l10n.calendarEventDelete),
+                  // The sheet closes first, so the question and what comes of
+                  // it (Undo, "Open in calendar app") are on the screen.
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    unawaited(confirmAndDeleteDeviceEvent(screen, event));
+                  },
+                ),
+              ],
             ],
           ],
         ),
@@ -1002,7 +1021,10 @@ class _Tile extends KalenderEvent {
   _Tile(this.source)
     : super(
         start: source.start,
-        end: source.end,
+        // A moment has no length; it is drawn a quarter of an hour long.
+        end: source.end.isAfter(source.start)
+            ? source.end
+            : source.start.add(const Duration(minutes: 15)),
         isAllDay: source.allDay,
         interaction: EventInteraction.allowNone(),
       );
@@ -1048,7 +1070,7 @@ class _DayTimelineState extends ConsumerState<DayTimeline> {
     // Fed from a listener, not from build: replacing the events notifies the
     // calendar, which must not happen while it is being built.
     ref.listenManual(
-      deviceEventsProvider((
+      calendarEventsProvider((
         from: day,
         to: DateTime(day.year, day.month, day.day + 1),
       )),

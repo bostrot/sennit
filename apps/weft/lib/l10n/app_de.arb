@@ -2506,6 +2506,7 @@
   "calendarRestoreFailed": "Der Termin konnte nicht wiederhergestellt werden.",
   "calendarDeleteFailed": "Dein Kalender hat den Termin behalten. Lösche ihn in der Kalender-App.",
   "calendarReadOnly": "Dieser Kalender ist schreibgeschützt, deshalb kann der Termin hier nicht gelöscht werden. Öffne ihn in der Kalender-App, um ihn zu ändern.",
+  "calendarSharedReadOnly": "Aus deinen geteilten Kalendern. Sennit liest sie nur – ändere den Termin dort, wo der Kalender geführt wird.",
   "calendarMonth": "Monat",
   "calendarView": "Kalenderansicht",
   "calendarNewEvent": "Neuer Termin",

@@ -399,7 +399,7 @@ class _WeekRow extends ConsumerWidget {
     );
     final events = [
       for (final event
-          in ref.watch(deviceEventsProvider(range)).value ??
+          in ref.watch(calendarEventsProvider(range)).value ??
               const <DeviceEvent>[])
         if (!hidden.contains(event.id)) event,
     ];

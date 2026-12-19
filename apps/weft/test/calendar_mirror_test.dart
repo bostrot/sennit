@@ -304,6 +304,25 @@ void main() {
       expect(own(), isEmpty);
     });
 
+    test('free events of a subscribed calendar stay out', () async {
+      shared = _FixedShared(
+        parseIcs(
+          'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:h\r\nSUMMARY:Holiday\r\n'
+          'TRANSP:TRANSPARENT\r\n'
+          'DTSTART:20261208T090000Z\r\nDTEND:20261208T100000Z\r\n'
+          'END:VEVENT\r\nBEGIN:VEVENT\r\nUID:y\r\nSUMMARY:Yoga\r\n'
+          'DTSTART:20261209T090000Z\r\nDTEND:20261209T100000Z\r\n'
+          'END:VEVENT\r\nEND:VCALENDAR\r\n',
+        ),
+      );
+      stores.settings.setBool(
+        WeftSettings.calendarMirrorSubscribed,
+        value: true,
+      );
+      await mirror.enable();
+      expect([for (final event in own()) event.title], ['Yoga']);
+    });
+
     test('a shared calendar that fails keeps its rows', () async {
       final working = _FixedShared(
         parseIcs(

@@ -332,6 +332,8 @@ class CalendarMirror {
         final events = await shared.load();
         final until = now.add(subscribedHorizon);
         for (final event in events.eventsBetween(from, until)) {
+          // Rows here are written busy, so free events and moments stay out.
+          if (!event.busy) continue;
           desired.add(
             MirrorEntry(
               key: 'ics:${event.uid}@${event.start.toUtc().toIso8601String()}',

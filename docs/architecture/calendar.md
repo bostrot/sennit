@@ -27,7 +27,7 @@ no CalDAV and installs no sync adapter.
 | Event detector | `services/agenda/event_detector.dart` | Rules for dates and times in all eight shipped languages; the chip under a message |
 | Invitations | `weft_domain/calendar_invite.dart`, `weft_matrix/mapping.dart`, `matrix_chat_repository.dart` | `com.bostrot.weft.calendar` events, answers, edits; the readable line bridges carry |
 | ICS files | `weft_domain/ics_event.dart` | UTC times, a stable UID, ORGANIZER/ATTENDEE on a `METHOD:REQUEST` |
-| Shared calendars | `services/agenda/ics_calendar.dart` | ICS subscriptions (Pro), read busy-only |
+| Shared calendars | `services/agenda/ics_calendar.dart` | ICS subscriptions (Pro): busy times for the AI and invitations, events on the calendar screen |
 | Device calendar | `services/agenda/native_calendar.dart`, `app/native_calendar_providers.dart` | Read and write the phone's calendar through `device_calendar_plus` (MIT) |
 | Sennit's calendar | `services/agenda/calendar_mirror.dart`, `calendar_mirror_background.dart`, `CalendarMirrorWorker.kt` | The "Sennit" calendar on the phone, for other apps |
 | Settings | `features/settings/device_calendar_screen.dart` | Access, which calendars are used, where new events go, AI busy times, "Show in phone calendar" |
@@ -194,6 +194,15 @@ A tap (or long press) shows the event — when, where, which calendar — with
 **Open in calendar app**, which edits it, and **Delete**; a swipe in the
 agenda deletes too. Only the calendars chosen on the device calendar screen
 show.
+
+The **shared calendars** (the ICS addresses on the integrations screen) show
+in every view too, in their own colour, next to the device's events
+(`calendarEventsProvider`), and without device calendar access. Recurrences
+are expanded; events marked free (holiday and birthday feeds) and events
+with no length show but block no time. Their sheet says they are only read
+and has neither button. A feed that cannot be read leaves the device events
+on screen; the log names only the kind of failure, never the address, which
+often holds a private token.
 
 - **Delete** asks first, then removes the event through the plugin
   (`deleteDeviceEvent`, `services/agenda/event_deletion.dart`) and reads it

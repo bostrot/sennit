@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/agenda/calendar_mirror.dart';
+import '../services/agenda/ics_calendar.dart' show IcsEventSet, icsErrorKind;
 import '../services/agenda/invite_calendar.dart';
 import '../services/agenda/native_calendar.dart';
 import 'calendar_providers.dart' show icsCalendarProvider;
@@ -211,12 +213,65 @@ final deviceEventsProvider = FutureProvider.autoDispose
       return [
         for (final event in events)
           if (!event.cancelled) event,
-      ]..sort((a, b) {
-        // All-day first on a day, then by start.
-        if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
-        return a.start.compareTo(b.start);
-      });
+      ]..sort(compareCalendarEvents);
     });
+
+/// The calendar id the shared (ICS) calendars' events carry on the calendar
+/// screen. Not a device calendar: nothing on the phone has this id.
+const kSharedCalendarId = 'sennit:shared';
+
+/// Whether [event] comes from a shared (ICS) calendar rather than the phone:
+/// read-only, and not in the calendar app.
+bool isSharedCalendarEvent(DeviceEvent event) =>
+    event.calendarId == kSharedCalendarId;
+
+/// The shared calendars' occurrences in [range] as calendar screen events.
+/// Empty when there are none, and when they cannot be read: the device's
+/// events still show.
+final sharedCalendarEventsProvider = FutureProvider.autoDispose
+    .family<List<DeviceEvent>, DayRange>((ref, range) async {
+      final shared = ref.watch(icsCalendarProvider);
+      if (shared == null) return const [];
+      final IcsEventSet events;
+      try {
+        events = await shared.load();
+      } on Object catch (error) {
+        debugPrint('weft: shared calendars not shown: ${icsErrorKind(error)}');
+        return const [];
+      }
+      final untitled = weftPlatformL10n().calendarMirrorUntitled;
+      return [
+        for (final occurrence in events.eventsBetween(range.from, range.to))
+          DeviceEvent(
+            id:
+                'ics:${occurrence.uid}@'
+                '${occurrence.start.toUtc().toIso8601String()}',
+            calendarId: kSharedCalendarId,
+            title: occurrence.title.isEmpty ? untitled : occurrence.title,
+            start: occurrence.start,
+            end: occurrence.end,
+            allDay: occurrence.allDay,
+            location: occurrence.location,
+            busy: occurrence.busy,
+          ),
+      ];
+    });
+
+/// Everything the calendar screen shows in [range]: the device events from
+/// the chosen calendars and the shared (ICS) calendars' events, in order —
+/// all-day first on a day, then by start.
+final calendarEventsProvider = FutureProvider.autoDispose
+    .family<List<DeviceEvent>, DayRange>((ref, range) async {
+      final shared = ref.watch(sharedCalendarEventsProvider(range).future);
+      final device = await ref.watch(deviceEventsProvider(range).future);
+      return [...device, ...await shared]..sort(compareCalendarEvents);
+    });
+
+/// All-day first on a day, then by start.
+int compareCalendarEvents(DeviceEvent a, DeviceEvent b) {
+  if (a.allDay != b.allDay) return a.allDay ? -1 : 1;
+  return a.start.compareTo(b.start);
+}
 
 /// The device calendar each group chat is linked to, by chat id.
 final calendarPinsProvider = Provider<Map<String, String>>((ref) {
