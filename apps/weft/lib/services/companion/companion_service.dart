@@ -1,0 +1,519 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:weft_store/weft_store.dart';
+
+import 'companion.dart';
+import 'companion_notices.dart';
+import 'companion_prompt.dart';
+import 'crisis.dart';
+
+/// Asks the model for the companion's next message: an answer when [task]
+/// is null, else a reach-out ([background]).
+typedef CompanionWriter =
+    Future<CompanionResult> Function(
+      List<CompanionMessage> conversation, {
+      String? task,
+      bool background,
+    });
+
+/// The words the service needs from the catalogue.
+typedef CompanionWords = ({
+  String defaultName,
+  String Function(String name) intro,
+  String Function(String name) noticeTitle,
+  String hiddenBody,
+});
+
+/// Everything the chat and the settings show.
+@immutable
+class CompanionSnapshot {
+  const CompanionSnapshot({
+    this.settings = const CompanionSettings(),
+    this.conversation = const [],
+    this.notes = const [],
+    this.thinking = false,
+    this.failure,
+    this.unread = false,
+  });
+
+  final CompanionSettings settings;
+
+  /// What has been said, oldest first. A reach-out prepared for later is
+  /// not in it until its time comes.
+  final List<CompanionMessage> conversation;
+  final List<CompanionNote> notes;
+
+  /// Waiting for the model's answer.
+  final bool thinking;
+
+  /// Why the last answer did not come, until the next one does.
+  final CompanionFailure? failure;
+
+  /// The companion wrote since the user last looked.
+  final bool unread;
+}
+
+/// The AI companion: its conversation, its memory, and its messages written
+/// first.
+///
+/// Everything is kept in [store] under [kCompanionPrefix], which does not
+/// sync: none of it leaves the device except as the request to the model the
+/// user set up, and none of it is used for anything else.
+///
+/// Writing first: when the plan ([nextReachOut]) puts the next message
+/// within a day and a half, it is written right away and kept back until its
+/// time, with a notification queued with the OS for that time — so it
+/// arrives with Sennit closed. Anything that moves the plan — the user
+/// writing, a setting, the switch — takes the prepared message and its
+/// notification back. Nothing is written or queued while the companion is
+/// off.
+class CompanionService {
+  CompanionService({
+    required SettingsStore? store,
+    required bool Function() enabled,
+    required CompanionWriter write,
+    required CompanionNotices notices,
+    required CompanionWords Function() words,
+    bool Function()? mayReachOut,
+    bool Function()? showPreviews,
+    UtcOffsetAt offsetAt = systemUtcOffsetAt,
+    this.active = true,
+  }) : _store = store,
+       _enabled = enabled,
+       _write = write,
+       _notices = notices,
+       _words = words,
+       _mayReachOut = mayReachOut ?? (() => true),
+       _showPreviews = showPreviews ?? (() => true),
+       _offsetAt = offsetAt {
+    _load();
+  }
+
+  final SettingsStore? _store;
+  final bool Function() _enabled;
+  final CompanionWriter _write;
+  final CompanionNotices _notices;
+  final CompanionWords Function() _words;
+  final bool Function() _mayReachOut;
+  final bool Function() _showPreviews;
+  final UtcOffsetAt _offsetAt;
+
+  /// False where another device writes first: Sennit Web.
+  final bool active;
+
+  CompanionSettings _settings = const CompanionSettings();
+  List<CompanionMessage> _all = [];
+  List<CompanionNote> _notes = [];
+  DateTime? _readAt;
+  bool _thinking = false;
+  CompanionFailure? _failure;
+  bool _preparing = false;
+  DateTime? _lastAttempt;
+  Timer? _wake;
+  bool _disposed = false;
+  int _ids = 0;
+
+  final StreamController<void> _changes = StreamController.broadcast();
+
+  /// Fires whenever [snapshot] changes.
+  Stream<void> get changes => _changes.stream;
+
+  /// What there is to show now.
+  CompanionSnapshot get snapshot {
+    final now = clock.now();
+    final shown = [
+      for (final m in _all)
+        if (!m.at.isAfter(now)) m,
+    ];
+    final readAt = _readAt;
+    return CompanionSnapshot(
+      settings: _settings,
+      conversation: shown,
+      notes: _notes,
+      thinking: _thinking,
+      failure: _failure,
+      unread: shown.any(
+        (m) => m.fromCompanion && (readAt == null || m.at.isAfter(readAt)),
+      ),
+    );
+  }
+
+  CompanionSettings get settings => _settings;
+
+  /// The name it goes by: the user's, or the catalogue's.
+  String get name => _settings.nameOr(_words().defaultName);
+
+  /// A reach-out written and kept back for later, if any.
+  @visibleForTesting
+  CompanionMessage? get prepared {
+    final now = clock.now();
+    for (final m in _all) {
+      if (m.reachOut && m.at.isAfter(now)) return m;
+    }
+    return null;
+  }
+
+  // ---- reading and writing the store --------------------------------------
+
+  void _load() {
+    final store = _store;
+    if (store == null) return;
+    _settings = CompanionSettings.fromJson(
+      store.getJson(kCompanionSettingsKey),
+    );
+    final conversation = store.getJson(kCompanionConversationKey)?['messages'];
+    _all = [
+      if (conversation is List)
+        for (final raw in conversation) ?CompanionMessage.fromJson(raw),
+    ];
+    final notes = store.getJson(kCompanionMemoryKey)?['notes'];
+    _notes = [
+      if (notes is List)
+        for (final raw in notes) ?CompanionNote.fromJson(raw),
+    ];
+    final read = store.getInt(kCompanionReadKey);
+    _readAt = read == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(read, isUtc: true);
+  }
+
+  void _saveConversation() {
+    if (_all.length > kCompanionMaxMessages) {
+      _all = _all.sublist(_all.length - kCompanionMaxMessages);
+    }
+    _store?.setJson(kCompanionConversationKey, {
+      'messages': [for (final m in _all) m.toJson()],
+    });
+  }
+
+  void _saveNotes() => _store?.setJson(kCompanionMemoryKey, {
+    'notes': [for (final n in _notes) n.toJson()],
+  });
+
+  void _changed() {
+    if (!_disposed) _changes.add(null);
+  }
+
+  String _newId() =>
+      '${clock.now().microsecondsSinceEpoch.toRadixString(36)}-${_ids++}';
+
+  // ---- what the user does ---------------------------------------------------
+
+  /// Stores [next] and plans again: a new frequency or new quiet hours move
+  /// the next message.
+  Future<void> updateSettings(CompanionSettings next) async {
+    _settings = next;
+    _store?.setJson(kCompanionSettingsKey, next.toJson());
+    _changed();
+    await _drop();
+    await plan();
+  }
+
+  /// The switch was flipped. On: the companion introduces itself, saying it
+  /// is an AI, unless it already has. Off: whatever was prepared is taken
+  /// back.
+  Future<void> switched() async {
+    if (_enabled()) {
+      if (!_all.any((m) => m.kind == CompanionMessageKind.intro)) {
+        _all = [
+          ..._all,
+          CompanionMessage(
+            id: _newId(),
+            fromCompanion: true,
+            text: _words().intro(name),
+            at: clock.now(),
+            kind: CompanionMessageKind.intro,
+          ),
+        ];
+        _saveConversation();
+        _changed();
+      }
+    } else {
+      await _drop();
+    }
+    await plan();
+  }
+
+  /// The user read the conversation.
+  void markRead() {
+    final now = clock.now();
+    _readAt = now;
+    _store?.setInt(kCompanionReadKey, now.toUtc().millisecondsSinceEpoch);
+    _changed();
+  }
+
+  /// Sends the user's [text] and asks for the companion's answer.
+  ///
+  /// A message that reads like a crisis ([looksLikeCrisis]) gets the crisis
+  /// lines straight away, before and whatever the model answers; and so does
+  /// one the model marks as a crisis.
+  Future<void> send(String text) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || !_enabled()) return;
+    // The user wrote first: what was prepared would answer nothing.
+    await _drop();
+    final now = clock.now();
+    final crisis = looksLikeCrisis(trimmed);
+    _all = [
+      ..._all,
+      CompanionMessage(
+        id: _newId(),
+        fromCompanion: false,
+        text: trimmed,
+        at: now,
+      ),
+      if (crisis) _crisisCard(now),
+    ];
+    _saveConversation();
+    markRead();
+    await _answer(crisisShown: crisis);
+  }
+
+  /// Asks again after an answer did not come.
+  Future<void> retry() async {
+    if (_thinking || !_enabled() || _all.isEmpty) return;
+    if (_all.last.fromCompanion &&
+        _all.last.kind != CompanionMessageKind.crisisResources) {
+      return;
+    }
+    await _answer(crisisShown: _crisisSinceUserWrote());
+  }
+
+  bool _crisisSinceUserWrote() {
+    for (final m in _all.reversed) {
+      if (m.kind == CompanionMessageKind.crisisResources) return true;
+      if (!m.fromCompanion) return false;
+    }
+    return false;
+  }
+
+  CompanionMessage _crisisCard(DateTime at) => CompanionMessage(
+    id: _newId(),
+    fromCompanion: true,
+    text: '',
+    at: at,
+    kind: CompanionMessageKind.crisisResources,
+  );
+
+  Future<void> _answer({required bool crisisShown}) async {
+    _thinking = true;
+    _failure = null;
+    _changed();
+    CompanionResult result;
+    try {
+      result = await _write(snapshot.conversation);
+    } on Object catch (error) {
+      debugPrint('weft: companion: answer failed (${error.runtimeType})');
+      result = (answer: null, failure: CompanionFailure.unreachable);
+    }
+    _thinking = false;
+    if (_disposed) return;
+    final answer = result.answer;
+    if (answer == null) {
+      _failure = result.failure ?? CompanionFailure.empty;
+      _changed();
+      return;
+    }
+    final now = clock.now();
+    _all = [
+      ..._all,
+      CompanionMessage(
+        id: _newId(),
+        fromCompanion: true,
+        text: answer.text,
+        at: now,
+      ),
+      if (answer.crisis && !crisisShown) _crisisCard(now),
+    ];
+    _saveConversation();
+    _remember(answer.remember);
+    _readAt = now;
+    _store?.setInt(kCompanionReadKey, now.toUtc().millisecondsSinceEpoch);
+    _changed();
+    await plan();
+  }
+
+  void _remember(List<String> facts) {
+    if (facts.isEmpty) return;
+    _notes = rememberNotes(_notes, facts, now: clock.now(), newId: _newId);
+    _saveNotes();
+  }
+
+  /// Forgets one remembered note.
+  void deleteNote(String id) {
+    _notes = [
+      for (final n in _notes)
+        if (n.id != id) n,
+    ];
+    _saveNotes();
+    _changed();
+  }
+
+  /// Forgets everything: the conversation and the memory. The introduction
+  /// comes again while the companion is on.
+  Future<void> deleteAll() async {
+    await _notices.cancel();
+    _all = [];
+    _notes = [];
+    _failure = null;
+    _store
+      ?..remove(kCompanionConversationKey)
+      ..remove(kCompanionMemoryKey)
+      ..remove(kCompanionReadKey);
+    _readAt = null;
+    _changed();
+    await switched();
+  }
+
+  // ---- writing first --------------------------------------------------------
+
+  /// Takes back a prepared message and its notification.
+  Future<void> _drop() async {
+    final pending = prepared;
+    if (pending == null) return;
+    _all = [
+      for (final m in _all)
+        if (m.id != pending.id) m,
+    ];
+    _saveConversation();
+    await _notices.cancel();
+  }
+
+  /// Delivers what is due, prepares what is near and sets the next wake.
+  /// Called at launch, on resume, after anything changes and by its own
+  /// timer.
+  Future<void> plan() async {
+    _wake?.cancel();
+    _wake = null;
+    if (_disposed || !active) return;
+    if (!_enabled()) {
+      await _drop();
+      return;
+    }
+    final now = clock.now();
+    final pending = prepared;
+    final said = [
+      for (final m in _all)
+        if (m.id != pending?.id) m,
+    ];
+    final next = nextReachOut(
+      enabled: true,
+      settings: _settings,
+      conversation: said,
+      since: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      offsetAt: _offsetAt,
+    );
+    if (pending != null) {
+      final still =
+          next != null &&
+          !inQuietHours(
+            localMinuteOfDay(pending.at, _offsetAt),
+            _settings.quietStart,
+            _settings.quietEnd,
+          );
+      if (!still) {
+        await _drop();
+      } else {
+        _wakeAt(pending.at);
+        return;
+      }
+    }
+    if (next == null) return;
+    final ahead = next.difference(now);
+    if (ahead > const Duration(hours: 36)) {
+      _wakeAt(next.subtract(const Duration(hours: 36)));
+      return;
+    }
+    if (!_mayReachOut()) return;
+    final last = _lastAttempt;
+    if (_preparing ||
+        (last != null && now.difference(last) < const Duration(minutes: 30))) {
+      _wakeAt(now.add(const Duration(minutes: 30)));
+      return;
+    }
+    await _prepare(next);
+  }
+
+  Future<void> _prepare(DateTime planned) async {
+    _preparing = true;
+    _lastAttempt = clock.now();
+    try {
+      final now = clock.now();
+      var at = planned.isAfter(now) ? planned : now;
+      // Due now but inside the quiet hours: their end.
+      at = outOfQuietHours(at, _settings, _offsetAt);
+      final local = at.toUtc().add(_offsetAt(at));
+      final said = snapshot.conversation;
+      CompanionResult result;
+      try {
+        result = await _write(
+          said,
+          task: companionReachOutTask(
+            when: companionWhenPhrase(local),
+            hasHistory: said.any((m) => !m.fromCompanion) || _notes.isNotEmpty,
+          ),
+          background: true,
+        );
+      } on Object catch (error) {
+        debugPrint('weft: companion: reach-out failed (${error.runtimeType})');
+        return;
+      }
+      final text = result.answer?.text;
+      // Switched off, or the user wrote, while it was being written.
+      if (_disposed || !_enabled() || text == null) return;
+      if (said.length != snapshot.conversation.length) return;
+      final message = CompanionMessage(
+        id: _newId(),
+        fromCompanion: true,
+        text: text,
+        at: at,
+        reachOut: true,
+      );
+      _all = [..._all, message];
+      _saveConversation();
+      _remember(result.answer!.remember);
+      final notice = CompanionNotice(
+        title: _words().noticeTitle(name),
+        body: _showPreviews() ? text : _words().hiddenBody,
+        at: at,
+      );
+      if (at.difference(clock.now()) < const Duration(minutes: 1)) {
+        await _notices.show(notice);
+        _changed();
+      } else {
+        await _notices.schedule(notice);
+        _wakeAt(at);
+      }
+      debugPrint('weft: companion: reach-out prepared');
+    } finally {
+      _preparing = false;
+    }
+  }
+
+  void _wakeAt(DateTime at) {
+    _wake?.cancel();
+    var delay = at.difference(clock.now());
+    if (delay.isNegative) delay = Duration.zero;
+    // A timer far out drifts with sleep and clock changes.
+    if (delay > const Duration(hours: 6)) delay = const Duration(hours: 6);
+    _wake = Timer(delay + const Duration(seconds: 1), () {
+      _changed();
+      unawaited(plan());
+    });
+  }
+
+  /// Takes back what was queued: signing out.
+  Future<void> clear() async {
+    _wake?.cancel();
+    _wake = null;
+    await _drop();
+  }
+
+  void dispose() {
+    _disposed = true;
+    _wake?.cancel();
+    unawaited(_changes.close());
+  }
+}

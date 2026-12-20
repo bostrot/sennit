@@ -13,6 +13,7 @@ import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/auto_reply_providers.dart';
+import 'app/companion_providers.dart';
 import 'app/occasion_providers.dart';
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
@@ -49,6 +50,7 @@ import 'features/auth/verification_screen.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
 import 'features/chat/chat_view.dart';
+import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
 import 'features/lock/lock_screen.dart';
@@ -241,6 +243,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(_syncCalendarMirror());
     // A pusher the homeserver dropped while away, registered again.
     _recheckPusherIfDue();
+    // The AI companion's next message, prepared or delivered. A no-op until
+    // the user turns it on.
+    unawaited(ref.read(companionServiceProvider).plan());
   }
 
   /// When this device's pusher was last checked against the homeserver;
@@ -340,6 +345,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     );
     ref.read(watchReplyHandlerProvider).start();
     _startNotificationShare();
+    // The AI companion's next message. A no-op until the user turns it on.
+    unawaited(ref.read(companionServiceProvider).plan());
     _inboxSurfaces ??= ref.listenManual(chatsProvider, (_, next) {
       final chats = next.value;
       if (chats == null) return;
@@ -418,6 +425,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(watchReplyHandlerProvider).clear());
     unawaited(ref.read(replyReminderServiceProvider).clear());
     unawaited(ref.read(occasionServiceProvider).clear());
+    unawaited(ref.read(companionServiceProvider).clear());
   }
 
   /// Gives the iOS notification service extension the account, now and on
@@ -893,6 +901,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       case OpenUpdatesLink():
         navigator.push(
           MaterialPageRoute<void>(builder: (_) => const UpdatesScreen()),
+        );
+      case OpenCompanionLink():
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const CompanionChatScreen()),
         );
     }
   }

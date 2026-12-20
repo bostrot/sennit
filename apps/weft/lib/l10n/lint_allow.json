@@ -60,7 +60,8 @@
     "composerFormatCode": "'Code' is the German word for program code.",
     "composerFormatSpoiler": "German messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
-    "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies."
+    "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies.",
+    "companionNameTitle": "'Name' is German."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -142,9 +143,15 @@
     "composerFormatSpoiler": "Brazilian messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler."
   },
-  "zh": {},
-  "ar": {},
+  "zh": {
+    "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."
+  },
+  "ar": {
+    "companionAiBadge": "A two-letter badge: Arabic UI uses the Latin 'AI' tag; the full term does not fit, and the chat bar spells it out."
+  },
   "hi": {
-    "settingsAiTitle": "Hindi UIs say 'AI' (Google, Microsoft); 'कृत्रिम बुद्धिमत्ता' is a textbook word nobody taps."
+    "settingsAiTitle": "Hindi UIs say 'AI' (Google, Microsoft); 'कृत्रिम बुद्धिमत्ता' is a textbook word nobody taps.",
+    "companionAiBadge": "Hindi UI writes 'AI' in Latin letters, as the rest of this catalogue does.",
+    "companionNoticeTitle": "Only the name and the Latin 'AI' tag, which Hindi UI keeps."
   }
 }

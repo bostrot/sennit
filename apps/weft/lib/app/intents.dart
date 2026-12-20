@@ -30,6 +30,8 @@ sealed class WeftLink {
   ///                              Gemini on the phone)
   ///   `/updates`               → the update screen, from the "new version"
   ///                              notification
+  ///   `/companion`             → the AI companion's chat, from its
+  ///                              notification
   ///
   /// Plus Matrix room links — `https://matrix.to/#/#room:server` and
   /// `matrix:r/room:server` — which open the room, or offer to join it.
@@ -90,6 +92,8 @@ sealed class WeftLink {
         );
       case 'updates':
         return const OpenUpdatesLink();
+      case 'companion':
+        return const OpenCompanionLink();
       default:
         return null;
     }
@@ -103,6 +107,11 @@ class OpenInboxLink extends WeftLink {
 /// The update screen, which the "Sennit x is available" notification opens.
 class OpenUpdatesLink extends WeftLink {
   const OpenUpdatesLink();
+}
+
+/// The AI companion's chat, which its notification opens.
+class OpenCompanionLink extends WeftLink {
+  const OpenCompanionLink();
 }
 
 class OpenChatLink extends WeftLink {

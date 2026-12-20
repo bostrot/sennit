@@ -72,16 +72,34 @@ void main() {
       // The fallback window is enough to learn from.
       expect(abilities.longContext, isTrue);
       for (final feature in AiFeatureSwitch.values) {
-        final expected = switch (feature.need) {
-          AiNeed.chat || AiNeed.longContext => true,
-          AiNeed.vision || AiNeed.search || AiNeed.voice => false,
-        };
+        // The companion stays off until the user turns it on.
+        final expected =
+            feature.defaultOn &&
+            switch (feature.need) {
+              AiNeed.chat || AiNeed.longContext => true,
+              AiNeed.vision || AiNeed.search || AiNeed.voice => false,
+            };
         expect(
           aiFeatureOn(settings, feature, abilities),
           expected,
           reason: feature.name,
         );
       }
+    });
+
+    test('the companion is off until the user turns it on', () {
+      final settings = _withServer().settings;
+      final abilities = AiAbilities.of(settings, sennitAiEnabled: false);
+      expect(AiFeatureSwitch.companion.defaultOn, isFalse);
+      expect(
+        aiFeatureOn(settings, AiFeatureSwitch.companion, abilities),
+        isFalse,
+      );
+      AiFeatureSwitch.companion.write(settings, on: true);
+      expect(
+        aiFeatureOn(settings, AiFeatureSwitch.companion, abilities),
+        isTrue,
+      );
     });
 
     test('a model that reads little starts with learning off', () {
@@ -344,7 +362,7 @@ void main() {
         );
         final runs =
             feature.need == AiNeed.chat || feature.need == AiNeed.longContext;
-        expect(toggle.value, runs, reason: feature.name);
+        expect(toggle.value, runs && feature.defaultOn, reason: feature.name);
         expect(toggle.onChanged != null, runs, reason: feature.name);
       }
       // What cannot run says why.

@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/ai_features.dart';
+import '../../app/companion_providers.dart' show setCompanionOn;
 import '../../app/localisation.dart';
 import '../../app/reply_reminder_providers.dart';
 import '../../app/stores.dart';
@@ -11,6 +12,7 @@ import '../../services/ai/ai_prompts.dart';
 import 'ai_advanced_screen.dart';
 import 'ai_prompt_screen.dart';
 import 'auto_reply_screen.dart';
+import 'companion_screen.dart';
 import 'occasions_screen.dart';
 import 'person_memory_settings_screen.dart';
 import 'quick_messages_screen.dart';
@@ -45,6 +47,11 @@ class AiFeaturesScreen extends ConsumerWidget {
         ref
             .read(replyReminderSettingsProvider.notifier)
             .edit((s) => s.copyWith(askAi: on));
+      } else if (feature == AiFeatureSwitch.companion) {
+        // Through its own switch, which lets it introduce itself or take
+        // back what it prepared.
+        setCompanionOn(ref, on: on);
+        return;
       } else {
         feature.write(settings, on: on);
       }
@@ -138,6 +145,7 @@ class AiFeaturesScreen extends ConsumerWidget {
     AiFeatureSwitch.quickMessages => const QuickMessagesScreen(),
     AiFeatureSwitch.autoReply => const AutoReplyScreen(),
     AiFeatureSwitch.greetings => const OccasionsScreen(),
+    AiFeatureSwitch.companion => const CompanionScreen(),
     AiFeatureSwitch.replyCheck => const ReplyRemindersScreen(),
     AiFeatureSwitch.personMemory ||
     AiFeatureSwitch.memoryLearning => const PersonMemorySettingsScreen(),
@@ -203,6 +211,7 @@ class _FeatureTile extends StatelessWidget {
     AiFeatureSwitch.replyDraft: Icons.auto_awesome_rounded,
     AiFeatureSwitch.quickMessages: Icons.bolt_rounded,
     AiFeatureSwitch.greetings: Icons.cake_outlined,
+    AiFeatureSwitch.companion: Icons.auto_awesome_rounded,
     AiFeatureSwitch.autoReply: Icons.smart_toy_outlined,
     AiFeatureSwitch.translation: Icons.g_translate_rounded,
     AiFeatureSwitch.replyCheck: Icons.notifications_active_outlined,
@@ -255,6 +264,7 @@ String aiFeatureTitle(AppL10n l10n, AiFeatureSwitch feature) =>
       AiFeatureSwitch.replyDraft => l10n.aiFeatureDraftTitle,
       AiFeatureSwitch.quickMessages => l10n.quickMessageSheetTitle,
       AiFeatureSwitch.greetings => l10n.occasionsTitle,
+      AiFeatureSwitch.companion => l10n.companionTitle,
       AiFeatureSwitch.autoReply => l10n.settingsAutoReplyTitle,
       AiFeatureSwitch.translation => l10n.aiFeatureTranslateTitle,
       AiFeatureSwitch.replyCheck => l10n.aiFeatureReplyCheckTitle,
@@ -276,6 +286,7 @@ String aiFeatureBody(AppL10n l10n, AiFeatureSwitch feature) =>
       AiFeatureSwitch.replyDraft => l10n.aiFeatureDraftBody,
       AiFeatureSwitch.quickMessages => l10n.quickMessagesSettingsSubtitle,
       AiFeatureSwitch.greetings => l10n.aiFeatureGreetingsBody,
+      AiFeatureSwitch.companion => l10n.aiFeatureCompanionBody,
       AiFeatureSwitch.autoReply => l10n.settingsAutoReplySubtitle,
       AiFeatureSwitch.translation => l10n.aiFeatureTranslateBody,
       AiFeatureSwitch.replyCheck => l10n.aiFeatureReplyCheckBody,

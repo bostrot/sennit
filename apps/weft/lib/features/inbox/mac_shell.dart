@@ -18,6 +18,7 @@ import '../bridges/bridges_screen.dart';
 import '../bridges/network_connection.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
+import '../companion/companion_chat_screen.dart' show CompanionEntry;
 import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
 import '../search/search_screen.dart';
@@ -639,7 +640,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
       if (index == 0) {
         return const Column(
           mainAxisSize: MainAxisSize.min,
-          children: [RequestsEntry(), UnreadThreadsEntry()],
+          children: [RequestsEntry(), UnreadThreadsEntry(), CompanionEntry()],
         );
       }
       final i = index - 1;
