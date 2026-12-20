@@ -15,6 +15,7 @@ import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
+import '../../app/occasion_providers.dart';
 import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
@@ -29,6 +30,7 @@ import '../notifications/push_explanation_screen.dart';
 import '../../services/notifications/unified_push.dart';
 import 'muted_chats_screen.dart';
 import 'notification_sound_picker.dart';
+import 'occasions_screen.dart';
 import 'reply_reminders_screen.dart';
 import 'settings_section.dart';
 
@@ -343,6 +345,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               ),
               const _SmartRepliesTile(),
               const _ReplyRemindersTile(),
+              const _OccasionsTile(),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
@@ -680,6 +683,31 @@ class _ReplyRemindersTile extends ConsumerWidget {
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => const ReplyRemindersScreen()),
       ),
+    );
+  }
+}
+
+/// The way into occasions and greetings, saying whether they are on.
+class _OccasionsTile extends ConsumerWidget {
+  const _OccasionsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(occasionSettingsProvider);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(context.l10n.occasionsTitle),
+      subtitle: Text(
+        settings.enabled
+            ? context.l10n.occasionsRowSubtitleOn(
+                occasionTimeLabel(context, settings.minuteOfDay),
+              )
+            : context.l10n.occasionsRowSubtitleOff,
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const OccasionsScreen())),
     );
   }
 }

@@ -540,6 +540,13 @@ class SmsChatRepository {
     return title == null || title.isEmpty ? null : title;
   }
 
+  /// The address-book entry the one-person thread in [roomId] is with, or
+  /// null.
+  DeviceContact? contactForRoom(String roomId) {
+    final thread = _threads[roomId];
+    return thread == null ? null : _contactFor(thread);
+  }
+
   /// The address-book entry a one-person [thread] is with, or null.
   DeviceContact? _contactFor(SmsThread thread) {
     if (thread.isGroup) return null;

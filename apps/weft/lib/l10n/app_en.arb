@@ -15914,5 +15914,305 @@
   "suppressionLabelOffHours": "Its labels are outside their active hours.",
   "@suppressionLabelOffHours": {
     "description": "Why a test notification was not shown: the chat's labels are outside their active hours. One sentence."
+  },
+  "notificationChannelGreetings": "Greetings",
+  "@notificationChannelGreetings": {
+    "description": "Name of the Android notification channel for birthday and holiday greetings, shown in the system's notification settings. Keep under ~30 chars."
+  },
+  "notificationChannelGreetingsDescription": "Birthday and holiday greetings Sennit has prepared or sent",
+  "@notificationChannelGreetingsDescription": {
+    "description": "Description of the greetings notification channel in Android's notification settings."
+  },
+  "occasionTemplateBirthday": "Happy birthday, {name}! 🎂 Have a wonderful day!",
+  "@occasionTemplateBirthday": {
+    "description": "Built-in greeting sent or drafted on someone's birthday when no AI is set up. {name} is replaced by their first name, or removed with the comma before it when there is none. Warm and short, like a text to a friend.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person’s first name.",
+        "example": "Anna"
+      }
+    }
+  },
+  "occasionTemplateChristmas": "Merry Christmas, {name}! 🎄",
+  "@occasionTemplateChristmas": {
+    "description": "Built-in Christmas greeting when no AI is set up. {name} is the first name, or removed with the comma before it in a group.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person’s first name.",
+        "example": "Anna"
+      }
+    }
+  },
+  "occasionTemplateNewYear": "Happy New Year, {name}! 🎆",
+  "@occasionTemplateNewYear": {
+    "description": "Built-in New Year greeting when no AI is set up. {name} is the first name, or removed with the comma before it in a group.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The person’s first name.",
+        "example": "Anna"
+      }
+    }
+  },
+  "occasionNoticeReady": "Greeting ready",
+  "@occasionNoticeReady": {
+    "description": "Body of the notification when a birthday or holiday greeting has been put into the chat's composer as a draft. Tapping opens the chat. Keep under ~40 chars."
+  },
+  "occasionNoticeSent": "Greeting sent",
+  "@occasionNoticeSent": {
+    "description": "Body of the notification when a birthday or holiday greeting was sent automatically. Keep under ~40 chars."
+  },
+  "occasionNoticeUpcoming": "Open the chat to get a greeting ready",
+  "@occasionNoticeUpcoming": {
+    "description": "Body of the reminder that arrives at the set time while Sennit was closed; opening the chat makes Sennit prepare the greeting. Keep under ~60 chars."
+  },
+  "occasionNoticeBirthday": "Birthday: {name}",
+  "@occasionNoticeBirthday": {
+    "description": "Title of the notification on someone's birthday. {name} is the chat's name. Keep under ~40 chars.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The chat's name.",
+        "example": "Anna Müller"
+      }
+    }
+  },
+  "occasionNoticeBirthdayNoName": "Birthday today",
+  "@occasionNoticeBirthdayNoName": {
+    "description": "Title of the birthday notification while notification previews are off, so no name is shown. Keep under ~40 chars."
+  },
+  "occasionNoticeHoliday": "{holiday}: {name}",
+  "@occasionNoticeHoliday": {
+    "description": "Title of a holiday greeting notification. {holiday} is the holiday's name (Christmas, New Year), {name} the chat's name. Keep under ~40 chars.",
+    "placeholders": {
+      "holiday": {
+        "type": "String",
+        "description": "The holiday's name.",
+        "example": "Christmas"
+      },
+      "name": {
+        "type": "String",
+        "description": "The chat's name.",
+        "example": "Anna Müller"
+      }
+    }
+  },
+  "occasionHolidayChristmas": "Christmas",
+  "@occasionHolidayChristmas": {
+    "description": "The holiday, in the greetings settings and notifications. Keep under ~24 chars."
+  },
+  "occasionHolidayNewYear": "New Year",
+  "@occasionHolidayNewYear": {
+    "description": "The holiday on January 1, in the greetings settings and notifications. Keep under ~24 chars."
+  },
+  "aiPromptPlaceholderOccasion": "What the greeting is for: their birthday, or the holiday",
+  "@aiPromptPlaceholderOccasion": {
+    "description": "Help for the {{occasion}} placeholder in the greeting prompt editor."
+  },
+  "occasionsTitle": "Occasions and greetings",
+  "@occasionsTitle": {
+    "description": "Title of the screen and AI feature that prepares birthday and holiday greetings. Keep under ~32 chars."
+  },
+  "aiFeatureGreetingsBody": "Writes birthday and holiday greetings from your chat and what Sennit remembers, in your tone and language.",
+  "@aiFeatureGreetingsBody": {
+    "description": "What the greetings AI feature does, under its switch in AI features."
+  },
+  "occasionsIntro": "On a birthday or a holiday you choose, Sennit gets a greeting ready in the chat at the time you set. With AI it is written from your chat in your own words; without, it comes from the templates below. You check it and send it, unless you let Sennit send it for you.",
+  "@occasionsIntro": {
+    "description": "Introduction at the top of the occasions and greetings screen."
+  },
+  "occasionsEnableTitle": "Birthday and holiday greetings",
+  "@occasionsEnableTitle": {
+    "description": "Master switch on the occasions screen. Keep under ~40 chars."
+  },
+  "occasionsEnableSubtitle": "A reminder and a prepared greeting on the day",
+  "@occasionsEnableSubtitle": {
+    "description": "Under the master switch on the occasions screen."
+  },
+  "occasionsTimeTitle": "Time",
+  "@occasionsTimeTitle": {
+    "description": "Row on the occasions screen with the time of day greetings are prepared; the time itself is shown on the right. Keep under ~24 chars."
+  },
+  "occasionsTimeSubtitle": "When on the day the greeting is prepared, in your local time",
+  "@occasionsTimeSubtitle": {
+    "description": "Under the time row on the occasions screen."
+  },
+  "occasionsAiTitle": "Write with AI",
+  "@occasionsAiTitle": {
+    "description": "Switch on the occasions screen: whether greetings are written by the user's AI instead of from the templates. Keep under ~32 chars."
+  },
+  "occasionsEditPrompt": "Edit prompt",
+  "@occasionsEditPrompt": {
+    "description": "Row on the occasions screen that opens the editor for the greeting prompt. Keep under ~24 chars."
+  },
+  "occasionsAutoSendTitle": "Send automatically",
+  "@occasionsAutoSendTitle": {
+    "description": "Switch on the occasions screen: greetings are sent by themselves instead of left as drafts. A Pro feature. Keep under ~32 chars."
+  },
+  "occasionsAutoSendSubtitle": "Sends the greeting instead of leaving a draft. Only within an hour of the set time, never later; set it per person on their page.",
+  "@occasionsAutoSendSubtitle": {
+    "description": "Under the auto-send switch on the occasions screen."
+  },
+  "occasionsHolidaysTitle": "Holidays",
+  "@occasionsHolidaysTitle": {
+    "description": "Section header on the occasions screen. Keep under ~24 chars."
+  },
+  "occasionsHolidaysSubtitle": "The holidays to prepare greetings for, for the chats you pick",
+  "@occasionsHolidaysSubtitle": {
+    "description": "Under the holidays header on the occasions screen."
+  },
+  "occasionsHolidayChatsTitle": "Who gets holiday greetings",
+  "@occasionsHolidayChatsTitle": {
+    "description": "Row on the occasions screen that opens the chat picker, and the picker's title. Keep under ~32 chars."
+  },
+  "occasionsHolidayChatsCount": "{count, plural, =0{No chats chosen} =1{1 chat} other{{count} chats}}",
+  "@occasionsHolidayChatsCount": {
+    "description": "Under the 'Who gets holiday greetings' row: how many chats are chosen.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many chats are chosen.",
+        "example": "5"
+      }
+    }
+  },
+  "occasionsTemplatesTitle": "Templates",
+  "@occasionsTemplatesTitle": {
+    "description": "Section header on the occasions screen for the greeting templates. Keep under ~24 chars."
+  },
+  "occasionsTemplatesSubtitle": "Used when no AI writes the greeting",
+  "@occasionsTemplatesSubtitle": {
+    "description": "Under the templates header on the occasions screen."
+  },
+  "occasionsTemplateHelper": "{name} becomes the person’s first name",
+  "@occasionsTemplateHelper": {
+    "description": "Helper text under the template editor. '{name}' must stay exactly as written: it is the placeholder the app replaces.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Always the literal text {name}.",
+        "example": "{name}"
+      }
+    }
+  },
+  "occasionsTemplateReset": "Reset",
+  "@occasionsTemplateReset": {
+    "description": "Button in the template editor that brings back the built-in template. Keep under ~16 chars."
+  },
+  "occasionsBirthday": "Birthday",
+  "@occasionsBirthday": {
+    "description": "A person's birthday: the row on the person page, its dialog title, and the birthday template's name. Keep under ~24 chars."
+  },
+  "occasionsUpcomingTitle": "Upcoming birthdays",
+  "@occasionsUpcomingTitle": {
+    "description": "Section header on the occasions screen. Keep under ~32 chars."
+  },
+  "occasionsUpcomingSubtitle": "The next two months. Add a birthday on a person’s page, or turn on names from your contacts to use theirs.",
+  "@occasionsUpcomingSubtitle": {
+    "description": "Under the upcoming birthdays header on the occasions screen."
+  },
+  "occasionsUpcomingEmpty": "No birthdays in the next two months.",
+  "@occasionsUpcomingEmpty": {
+    "description": "Shown under upcoming birthdays when there are none."
+  },
+  "occasionsToday": "Today",
+  "@occasionsToday": {
+    "description": "When a birthday in the upcoming list is today. Keep under ~16 chars."
+  },
+  "occasionsTomorrow": "Tomorrow",
+  "@occasionsTomorrow": {
+    "description": "When a birthday in the upcoming list is tomorrow. Keep under ~16 chars."
+  },
+  "occasionsTurnsAge": "{when} · turns {age}",
+  "@occasionsTurnsAge": {
+    "description": "A birthday in the upcoming list whose year is known. {when} is 'Today', 'Tomorrow' or a date; {age} the age they turn.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "description": "Today, Tomorrow, or the date.",
+        "example": "Tuesday, 5 January"
+      },
+      "age": {
+        "type": "int",
+        "description": "The age they turn.",
+        "example": "30"
+      }
+    }
+  },
+  "occasionsRowSubtitleOn": "On, at {time}",
+  "@occasionsRowSubtitleOn": {
+    "description": "Under the occasions row in notification settings while greetings are on. {time} is the time of day.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "The time of day.",
+        "example": "09:00"
+      }
+    }
+  },
+  "occasionsRowSubtitleOff": "Off",
+  "@occasionsRowSubtitleOff": {
+    "description": "Under the occasions row in notification settings while greetings are off. Keep under ~16 chars."
+  },
+  "contactGroupOccasionsSubtitle": "Birthday and greetings",
+  "@contactGroupOccasionsSubtitle": {
+    "description": "Subtitle of the occasions group on a person’s page. Keep under ~40 chars."
+  },
+  "contactBirthdayAdd": "Add a birthday",
+  "@contactBirthdayAdd": {
+    "description": "Under the Birthday row on a person’s page when none is known. Keep under ~32 chars."
+  },
+  "contactBirthdayFromContacts": "{date} · from your contacts",
+  "@contactBirthdayFromContacts": {
+    "description": "Under the Birthday row when the birthday comes from the phone's address book. {date} is the date.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "The birthday.",
+        "example": "14 March"
+      }
+    }
+  },
+  "contactBirthdayMonth": "Month",
+  "@contactBirthdayMonth": {
+    "description": "Label of the month field in the birthday dialog. Keep under ~16 chars."
+  },
+  "contactBirthdayDay": "Day",
+  "@contactBirthdayDay": {
+    "description": "Label of the day field in the birthday dialog. Keep under ~12 chars."
+  },
+  "contactBirthdayYear": "Year (optional)",
+  "@contactBirthdayYear": {
+    "description": "Label of the year field in the birthday dialog. Keep under ~24 chars."
+  },
+  "contactBirthdayYearHelper": "Only to know how old they turn",
+  "@contactBirthdayYearHelper": {
+    "description": "Helper under the year field in the birthday dialog."
+  },
+  "contactBirthdayYearInvalid": "Not a valid year",
+  "@contactBirthdayYearInvalid": {
+    "description": "Error under the year field in the birthday dialog. Keep under ~32 chars."
+  },
+  "contactBirthdayRemove": "Remove",
+  "@contactBirthdayRemove": {
+    "description": "Button in the birthday dialog that removes the birthday. Keep under ~16 chars."
+  },
+  "contactHolidayGreetingsTitle": "Holiday greetings",
+  "@contactHolidayGreetingsTitle": {
+    "description": "Switch on a person's or group's page: whether this chat gets holiday greetings. Keep under ~32 chars."
+  },
+  "contactHolidayGreetingsSubtitle": "Get a greeting ready on the holidays you chose",
+  "@contactHolidayGreetingsSubtitle": {
+    "description": "Under the holiday greetings switch on a person’s page."
+  },
+  "contactGreetingsAutoSendTitle": "Send greetings automatically",
+  "@contactGreetingsAutoSendTitle": {
+    "description": "Switch on a person’s page: their greetings are sent by themselves. A Pro feature. Keep under ~40 chars."
+  },
+  "contactGreetingsAutoSendSubtitle": "Instead of a draft, at the set time",
+  "@contactGreetingsAutoSendSubtitle": {
+    "description": "Under the auto-send switch on a person’s page."
   }
 }

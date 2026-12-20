@@ -10,6 +10,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/providers.dart';
 import '../../app/stores.dart';
+import '../occasions/occasions.dart' show YearlyDate;
 import 'contact_book.dart';
 
 /// How asking for the address book ended.
@@ -58,6 +59,9 @@ Future<(ContactBook?, ContactsAccess)> loadDeviceContacts({
         ContactProperty.name,
         ContactProperty.phone,
         ContactProperty.photoThumbnail,
+        // Birthdays, for occasion greetings; read with the rest so the book
+        // is one walk over the platform channel.
+        ContactProperty.event,
       },
     );
     final photos = await _writePhotos(contacts);
@@ -74,6 +78,7 @@ Future<(ContactBook?, ContactsAccess)> loadDeviceContacts({
               phone.number,
             ],
           ],
+          birthday: _birthdayOf(contact),
         ),
     ], defaultCountryCode: defaultCountryCode);
     return (book, ContactsAccess.granted);
@@ -81,6 +86,19 @@ Future<(ContactBook?, ContactsAccess)> loadDeviceContacts({
     debugPrint('weft: could not read device contacts: $error');
     return (null, ContactsAccess.denied);
   }
+}
+
+/// The contact's birthday as `YearlyDate` stores it, or null.
+String? _birthdayOf(Contact contact) {
+  for (final event in contact.events) {
+    if (event.label.label != EventLabel.birthday) continue;
+    return YearlyDate.parse(
+      event.year == null
+          ? '--${event.month}-${event.day}'
+          : '${event.year}-${event.month}-${event.day}',
+    )?.encode();
+  }
+  return null;
 }
 
 /// Writes each contact's thumbnail to disk and returns contact id → path.
@@ -126,6 +144,9 @@ Future<Map<String, String>> _writePhotos(List<Contact> contacts) async {
 /// The settings key of the cached number→name map.
 const String kContactNamesCacheKey = 'contacts.device_names_cache';
 
+/// The settings key of the cached number→birthday map.
+const String kContactBirthdaysCacheKey = 'contacts.device_birthdays_cache';
+
 /// The settings key of the cached number→photo-path map.
 const String kContactPhotosCacheKey = 'contacts.device_photos_cache';
 
@@ -162,7 +183,8 @@ void _writeCache(SettingsStore settings, ContactBook book) {
   final cache = book.toCache();
   settings
     ..setJson(kContactNamesCacheKey, cache.names)
-    ..setJson(kContactPhotosCacheKey, cache.photos);
+    ..setJson(kContactPhotosCacheKey, cache.photos)
+    ..setJson(kContactBirthdaysCacheKey, cache.birthdays);
 }
 
 /// Keeps the repository's address book in step with the preference.
@@ -190,6 +212,7 @@ final contactNamesSyncProvider = Provider<void>((ref) {
     ContactBook.fromCache(
       settings.getJson(kContactNamesCacheKey),
       settings.getJson(kContactPhotosCacheKey),
+      birthdays: settings.getJson(kContactBirthdaysCacheKey),
       defaultCountryCode: countryCode,
     ),
   );

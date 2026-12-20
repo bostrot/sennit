@@ -568,6 +568,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final text = _prefill.take({widget.chatId, _chatId});
     if (text == null) return;
     final current = _composer.text.trimRight();
+    // Already there: a greeting is also kept as the chat's draft, which the
+    // composer restored before this ran.
+    if (current.endsWith(text.trim())) return;
     final next = current.isEmpty ? text : '$current $text';
     _composer.value = TextEditingValue(
       text: next,

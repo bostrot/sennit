@@ -164,6 +164,14 @@ enum AiFeatureSwitch {
   /// Quick messages in the attach menu.
   quickMessages(AiNeed.chat, setting: 'ai.feature.quick_messages'),
 
+  /// Birthday and holiday greetings written from the chat. Without it, or
+  /// without an AI, they come from the user's templates.
+  greetings(
+    AiNeed.chat,
+    setting: 'ai.feature.greetings',
+    prompt: AiPrompt.greeting,
+  ),
+
   /// Auto-reply rules. A rule still answers only once it is switched on
   /// itself; this pauses all of them.
   autoReply(

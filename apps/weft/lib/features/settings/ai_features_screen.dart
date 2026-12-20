@@ -11,6 +11,7 @@ import '../../services/ai/ai_prompts.dart';
 import 'ai_advanced_screen.dart';
 import 'ai_prompt_screen.dart';
 import 'auto_reply_screen.dart';
+import 'occasions_screen.dart';
 import 'person_memory_settings_screen.dart';
 import 'quick_messages_screen.dart';
 import 'reply_reminders_screen.dart';
@@ -136,6 +137,7 @@ class AiFeaturesScreen extends ConsumerWidget {
   static Widget? _screenFor(AiFeatureSwitch feature) => switch (feature) {
     AiFeatureSwitch.quickMessages => const QuickMessagesScreen(),
     AiFeatureSwitch.autoReply => const AutoReplyScreen(),
+    AiFeatureSwitch.greetings => const OccasionsScreen(),
     AiFeatureSwitch.replyCheck => const ReplyRemindersScreen(),
     AiFeatureSwitch.personMemory ||
     AiFeatureSwitch.memoryLearning => const PersonMemorySettingsScreen(),
@@ -200,6 +202,7 @@ class _FeatureTile extends StatelessWidget {
     AiFeatureSwitch.replySuggestions: Icons.quickreply_outlined,
     AiFeatureSwitch.replyDraft: Icons.auto_awesome_rounded,
     AiFeatureSwitch.quickMessages: Icons.bolt_rounded,
+    AiFeatureSwitch.greetings: Icons.cake_outlined,
     AiFeatureSwitch.autoReply: Icons.smart_toy_outlined,
     AiFeatureSwitch.translation: Icons.g_translate_rounded,
     AiFeatureSwitch.replyCheck: Icons.notifications_active_outlined,
@@ -250,6 +253,7 @@ String aiFeatureTitle(AppL10n l10n, AiFeatureSwitch feature) =>
       AiFeatureSwitch.replySuggestions => l10n.notificationsSmartRepliesTitle,
       AiFeatureSwitch.replyDraft => l10n.aiFeatureDraftTitle,
       AiFeatureSwitch.quickMessages => l10n.quickMessageSheetTitle,
+      AiFeatureSwitch.greetings => l10n.occasionsTitle,
       AiFeatureSwitch.autoReply => l10n.settingsAutoReplyTitle,
       AiFeatureSwitch.translation => l10n.aiFeatureTranslateTitle,
       AiFeatureSwitch.replyCheck => l10n.aiFeatureReplyCheckTitle,
@@ -269,6 +273,7 @@ String aiFeatureBody(AppL10n l10n, AiFeatureSwitch feature) =>
       AiFeatureSwitch.replySuggestions => l10n.aiFeatureSuggestionsBody,
       AiFeatureSwitch.replyDraft => l10n.aiFeatureDraftBody,
       AiFeatureSwitch.quickMessages => l10n.quickMessagesSettingsSubtitle,
+      AiFeatureSwitch.greetings => l10n.aiFeatureGreetingsBody,
       AiFeatureSwitch.autoReply => l10n.settingsAutoReplySubtitle,
       AiFeatureSwitch.translation => l10n.aiFeatureTranslateBody,
       AiFeatureSwitch.replyCheck => l10n.aiFeatureReplyCheckBody,

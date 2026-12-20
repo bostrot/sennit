@@ -29,6 +29,7 @@ import 'block_flow.dart';
 import 'chat_sound_tile.dart';
 import 'group_members.dart';
 import 'group_photo.dart';
+import 'birthday_tiles.dart';
 import 'nickname_dialog.dart';
 import 'native_app_link.dart';
 import 'person_memory_screen.dart';
@@ -213,6 +214,15 @@ class ContactProfileScreen extends ConsumerWidget {
                   ),
               ],
             ),
+            if (occasionTiles(context, ref, chat) case final tiles
+                when tiles.isNotEmpty)
+              _Group(
+                key: const ValueKey('contact-group-occasions'),
+                icon: Icons.cake_outlined,
+                title: l10n.occasionsTitle,
+                subtitle: l10n.contactGroupOccasionsSubtitle,
+                children: tiles,
+              ),
             _Group(
               key: const ValueKey('contact-group-memory'),
               icon: Icons.auto_awesome_outlined,

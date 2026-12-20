@@ -5,9 +5,13 @@ import 'package:weft_merge/weft_merge.dart' show normalizePhone;
 /// One address-book person as the inbox needs them: a name and maybe a face.
 @immutable
 class DeviceContact {
-  const DeviceContact({required this.name, this.photoPath});
+  const DeviceContact({required this.name, this.photoPath, this.birthday});
 
   final String name;
+
+  /// The birthday the address book holds, as `YYYY-MM-DD` or `--MM-DD`
+  /// (see `YearlyDate`), or null.
+  final String? birthday;
 
   /// A thumbnail written to the app's own storage, or null for no photo.
   final String? photoPath;
@@ -20,10 +24,11 @@ class DeviceContact {
   bool operator ==(Object other) =>
       other is DeviceContact &&
       other.name == name &&
-      other.photoPath == photoPath;
+      other.photoPath == photoPath &&
+      other.birthday == birthday;
 
   @override
-  int get hashCode => Object.hash(name, photoPath);
+  int get hashCode => Object.hash(name, photoPath, birthday);
 }
 
 /// The address book, keyed by every form its numbers can take.
@@ -52,10 +57,12 @@ class ContactBook {
   /// No contacts: what the inbox uses while the preference is off.
   static final ContactBook empty = ContactBook(const {});
 
-  /// Builds the book from `(name, photo, numbers)` rows as a contacts provider
+  /// Builds the book from `(name, photo, numbers, birthday)` rows as a contacts provider
   /// hands them over, normalising each number against [defaultCountryCode].
   factory ContactBook.fromEntries(
-    Iterable<({String name, String? photoPath, List<String> numbers})>
+    Iterable<
+      ({String name, String? photoPath, List<String> numbers, String? birthday})
+    >
     entries, {
     String? defaultCountryCode,
   }) {
@@ -63,7 +70,11 @@ class ContactBook {
     for (final entry in entries) {
       final name = entry.name.trim();
       if (name.isEmpty) continue;
-      final contact = DeviceContact(name: name, photoPath: entry.photoPath);
+      final contact = DeviceContact(
+        name: name,
+        photoPath: entry.photoPath,
+        birthday: entry.birthday,
+      );
       for (final number in entry.numbers) {
         for (final key in _keysFor(number, defaultCountryCode)) {
           // The first contact to claim a number keeps it, so a shared office
@@ -120,12 +131,22 @@ class ContactBook {
     return null;
   }
 
-  /// The cache form: digits → name, and digits → photo path.
-  ({Map<String, String> names, Map<String, String> photos}) toCache() => (
+  /// The cache form: digits → name, digits → photo path, and digits →
+  /// birthday.
+  ({
+    Map<String, String> names,
+    Map<String, String> photos,
+    Map<String, String> birthdays,
+  })
+  toCache() => (
     names: {for (final e in _byDigits.entries) e.key: e.value.name},
     photos: {
       for (final e in _byDigits.entries)
         if (e.value.photoPath != null) e.key: e.value.photoPath!,
+    },
+    birthdays: {
+      for (final e in _byDigits.entries)
+        if (e.value.birthday != null) e.key: e.value.birthday!,
     },
   );
 
@@ -133,6 +154,7 @@ class ContactBook {
   factory ContactBook.fromCache(
     Map<String, Object?>? names,
     Map<String, Object?>? photos, {
+    Map<String, Object?>? birthdays,
     String? defaultCountryCode,
   }) {
     final byDigits = <String, DeviceContact>{};
@@ -140,9 +162,11 @@ class ContactBook {
       final name = entry.value;
       if (name is! String || name.trim().isEmpty) continue;
       final photo = photos?[entry.key];
+      final birthday = birthdays?[entry.key];
       byDigits[entry.key] = DeviceContact(
         name: name,
         photoPath: photo is String && photo.isNotEmpty ? photo : null,
+        birthday: birthday is String && birthday.isNotEmpty ? birthday : null,
       );
     }
     return ContactBook(byDigits, defaultCountryCode: defaultCountryCode);

@@ -34,6 +34,7 @@ import 'mcp_screen.dart';
 import 'models_screen.dart';
 import 'notifications_screen.dart';
 import 'person_memory_settings_screen.dart';
+import 'occasions_screen.dart';
 import 'reply_reminders_screen.dart';
 import 'security_screen.dart';
 import 'sennit_web_screen.dart';
@@ -184,6 +185,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         (l10n.notificationsPushTitle, l10n.notificationsPushSubtitle),
         (l10n.notificationsTestTitle, l10n.notificationsTestSubtitle),
         (l10n.replyRemindersTitle, null),
+        (l10n.occasionsTitle, null),
         if (android) ...[
           (
             l10n.notificationsStayConnectedTitle,
@@ -215,6 +217,19 @@ List<SettingsSearchEntry> nestedSettingsEntries(
           l10n.replyRemindersReactionsTitle,
           l10n.replyRemindersReactionsSubtitle,
         ),
+      ],
+    ),
+    ...under(
+      [...notifications, l10n.occasionsTitle],
+      Icons.cake_outlined,
+      to(const OccasionsScreen()),
+      [
+        (l10n.occasionsEnableTitle, l10n.occasionsEnableSubtitle),
+        (l10n.occasionsTimeTitle, l10n.occasionsTimeSubtitle),
+        (l10n.occasionsAutoSendTitle, l10n.occasionsAutoSendSubtitle),
+        (l10n.occasionsHolidaysTitle, l10n.occasionsHolidaysSubtitle),
+        (l10n.occasionsTemplatesTitle, l10n.occasionsTemplatesSubtitle),
+        (l10n.occasionsUpcomingTitle, l10n.occasionsUpcomingSubtitle),
       ],
     ),
     ...under(

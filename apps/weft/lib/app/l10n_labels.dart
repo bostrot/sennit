@@ -28,6 +28,7 @@ import 'package:weft_search/weft_search.dart';
 import '../services/ai/auto_reply_service.dart';
 import '../services/ai/auto_reply_writer.dart';
 import '../services/ai/quick_messages.dart';
+import '../services/occasions/occasions.dart' show Holiday;
 import 'intents.dart' show SharedFileProblem;
 import 'localisation.dart';
 
@@ -312,4 +313,12 @@ extension WeftSpoilerLabels on AppL10n {
   /// language.
   String withSpoilerWord(String text) =>
       text.replaceAll(spoilerFallback, notificationSpoiler);
+}
+
+extension WeftOccasionLabels on AppL10n {
+  /// A holiday's name, as the settings and the notifications say it.
+  String holidayName(Holiday holiday) => switch (holiday) {
+    Holiday.christmas => occasionHolidayChristmas,
+    Holiday.newYear => occasionHolidayNewYear,
+  };
 }
