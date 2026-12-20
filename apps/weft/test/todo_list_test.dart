@@ -338,9 +338,11 @@ void main() {
 
       expect(find.text(en.todoAiNeedsEndpoint), findsOneWidget);
       expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
-      final switches = tester.widgetList<SwitchListTile>(
-        find.byType(SwitchListTile),
-      );
+      // The assistant and Home Assistant; points need nothing set up.
+      final switches = tester
+          .widgetList<SwitchListTile>(find.byType(SwitchListTile))
+          .where((s) => s.key == null);
+      expect(switches, hasLength(2));
       expect(switches.every((s) => s.onChanged == null), isTrue);
     });
 

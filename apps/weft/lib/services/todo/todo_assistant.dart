@@ -22,10 +22,13 @@ const int kTodoMaxTitleLength = 120;
 /// An entry the assistant wants on the list.
 @immutable
 class TodoProposal {
-  const TodoProposal({required this.title, this.due});
+  const TodoProposal({required this.title, this.due, this.difficulty});
 
   final String title;
   final DateTime? due;
+
+  /// How much work the model thinks it is, 1 to 5; null when it did not say.
+  final int? difficulty;
 }
 
 /// A change to an open entry: a new title, a new day, or both. Null keeps
@@ -211,7 +214,7 @@ Future<TodoChanges?> proposeTodoChanges({
             'role': 'assistant',
             'content':
                 '{"add": [{"title": "Fotos von Samstag an Anna schicken", '
-                '"due": "2026-05-05"}], "done": [1], "edit": [{"number": 3, '
+                '"due": "2026-05-05", "difficulty": 1}], "done": [1], "edit": [{"number": 3, '
                 '"title": "Anna am Freitag anrufen", "due": "2026-05-08"}], '
                 '"remove": [2]}',
           },
@@ -361,7 +364,10 @@ TodoChanges? tryParseTodoChanges(
       final due = entry is Map && entry['due'] is String
           ? parseTodoDate(entry['due'] as String)
           : null;
-      add.add(TodoProposal(title: title, due: due));
+      final difficulty = entry is Map
+          ? todoDifficultyFrom(entry['difficulty'])
+          : null;
+      add.add(TodoProposal(title: title, due: due, difficulty: difficulty));
       if (add.length == kTodoMaxAddsPerAnswer) break;
     }
   }

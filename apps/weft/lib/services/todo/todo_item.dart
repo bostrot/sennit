@@ -1,5 +1,28 @@
 import 'package:flutter/foundation.dart';
 
+/// The easiest a to-do can be: a minute's work.
+const int kTodoMinDifficulty = 1;
+
+/// The hardest: something that takes a day or more.
+const int kTodoMaxDifficulty = 5;
+
+/// What an entry nobody rated counts as: most things on a list made from
+/// chats are small.
+const int kTodoDefaultDifficulty = 2;
+
+/// [value] as a difficulty, or null for anything that is not one.
+int? todoDifficultyFrom(Object? value) {
+  final number = switch (value) {
+    int() => value,
+    double() when value == value.roundToDouble() => value.toInt(),
+    String() => int.tryParse(value.trim()),
+    _ => null,
+  };
+  if (number == null) return null;
+  if (number < kTodoMinDifficulty || number > kTodoMaxDifficulty) return null;
+  return number;
+}
+
 /// One entry on the user's to-do list.
 ///
 /// Small on purpose: a title, an optional day it is due, whether it is done,
@@ -18,6 +41,7 @@ class TodoItem {
     this.chatId,
     this.chatTitle,
     this.fromAi = false,
+    this.difficulty,
   });
 
   final String id;
@@ -37,11 +61,20 @@ class TodoItem {
   /// Whether the assistant wrote it rather than the user.
   final bool fromAi;
 
+  /// How much work it is, [kTodoMinDifficulty] to [kTodoMaxDifficulty]: set
+  /// by the assistant, the AI when one is on, or by hand. Null until any of
+  /// them did — see [effectiveDifficulty].
+  final int? difficulty;
+
+  /// [difficulty], or [kTodoDefaultDifficulty] when nobody rated it.
+  int get effectiveDifficulty => difficulty ?? kTodoDefaultDifficulty;
+
   TodoItem copyWith({
     String? title,
     DateTime? due,
     bool clearDue = false,
     bool? done,
+    int? difficulty,
   }) {
     final nextDone = done ?? this.done;
     return TodoItem(
@@ -56,6 +89,7 @@ class TodoItem {
       chatId: chatId,
       chatTitle: chatTitle,
       fromAi: fromAi,
+      difficulty: difficulty ?? this.difficulty,
     );
   }
 
@@ -70,6 +104,7 @@ class TodoItem {
     chatId: chatId,
     chatTitle: chatTitle,
     fromAi: fromAi,
+    difficulty: difficulty,
   );
 
   Map<String, Object?> toJson() => {
@@ -82,6 +117,7 @@ class TodoItem {
     if (chatId != null) 'chat': chatId,
     if (chatTitle != null) 'chat_title': chatTitle,
     if (fromAi) 'ai': true,
+    if (difficulty != null) 'difficulty': difficulty,
   };
 
   /// Null for anything that is not an entry — never throws, so one bad row
@@ -107,6 +143,7 @@ class TodoItem {
           ? json['chat_title'] as String
           : null,
       fromAi: json['ai'] == true,
+      difficulty: todoDifficultyFrom(json['difficulty']),
     );
   }
 

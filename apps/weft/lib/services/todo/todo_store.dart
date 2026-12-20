@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'todo_item.dart';
+import 'todo_stats.dart';
 
 /// Where the to-do list sits in the settings table.
 ///
@@ -13,6 +14,14 @@ import 'todo_item.dart';
 abstract final class TodoStore {
   /// `todo.item.<id>` → [TodoItem.toJson].
   static const String itemPrefix = 'todo.item.';
+
+  /// `todo.log.<id>` → [TodoCompletion.toJson]: what the statistics count,
+  /// one row per finished entry, kept when the entry is cleared or deleted.
+  static const String logPrefix = 'todo.log.';
+
+  /// When the statistics were last cleared, as an ISO time: nothing done
+  /// before it counts again, from this device or from another one.
+  static const String statsResetAt = 'todo.stats_reset';
 
   /// `ai.todo_excluded.<chat id>` → `true`. Under `ai.`, with the other AI
   /// choices.
@@ -114,6 +123,71 @@ abstract final class TodoStore {
     return 's${digest.toString().substring(0, 20)}';
   }
 
+  /// Every completion the statistics count.
+  static List<TodoCompletion> readLog(SettingsStore settings) {
+    final reset = _resetAt(settings);
+    final log = <TodoCompletion>[];
+    for (final MapEntry(:key, :value) in settings.all().entries) {
+      if (!key.startsWith(logPrefix)) continue;
+      try {
+        final entry = TodoCompletion.fromJson(
+          key.substring(logPrefix.length),
+          jsonDecode(value),
+        );
+        if (entry == null) continue;
+        if (reset != null && entry.at.isBefore(reset)) continue;
+        log.add(entry);
+      } on FormatException {
+        // A row this build cannot read.
+      }
+    }
+    return log;
+  }
+
+  /// Counts [item] as done, or no longer done when it is open again.
+  static void logCompletion(SettingsStore settings, TodoItem item) {
+    final entry = TodoCompletion.of(item);
+    if (entry == null) {
+      settings.remove(logPrefix + item.id);
+    } else {
+      settings.setString(logPrefix + item.id, jsonEncode(entry.toJson()));
+    }
+  }
+
+  /// Forgets every completion: the statistics start again from nothing.
+  static void clearLog(SettingsStore settings, {DateTime? now}) {
+    settings.setString(
+      statsResetAt,
+      (now ?? DateTime.now()).toUtc().toIso8601String(),
+    );
+    final keys = [
+      for (final key in settings.all().keys)
+        if (key.startsWith(logPrefix)) key,
+    ];
+    keys.forEach(settings.remove);
+  }
+
+  /// Counts the entries done before the statistics existed. Returns whether
+  /// anything was written.
+  static bool _backfillLog(SettingsStore settings) {
+    final reset = _resetAt(settings);
+    var changed = false;
+    for (final item in read(settings)) {
+      if (!item.done) continue;
+      final at = item.doneAt ?? item.createdAt;
+      if (reset != null && at.isBefore(reset)) continue;
+      if (settings.getString(logPrefix + item.id) != null) continue;
+      logCompletion(settings, item);
+      changed = true;
+    }
+    return changed;
+  }
+
+  static DateTime? _resetAt(SettingsStore settings) {
+    final value = settings.getString(statsResetAt);
+    return value == null ? null : DateTime.tryParse(value);
+  }
+
   /// The chats the assistant never reads: the rows, plus the 1.0.34 blob for
   /// what a device on that build added.
   static Set<String> readExcluded(SettingsStore settings) {
@@ -153,7 +227,8 @@ abstract final class TodoStore {
   /// was written. Safe to call any number of times, and called before every
   /// sync round, so a device never shares its list in the old shape.
   ///
-  /// Also forgets removal markers older than [removedKept].
+  /// Also forgets removal markers older than [removedKept], and counts the
+  /// entries finished before the statistics kept a log of them.
   ///
   /// An entry whose row already exists — synced in from another device that
   /// had the same entry — keeps that row. Two entries on this device with the
@@ -179,6 +254,7 @@ abstract final class TodoStore {
       changed = true;
     }
     changed = _forgetOldRemovals(settings, now: now) || changed;
+    changed = _backfillLog(settings) || changed;
     return _migrateExcluded(settings) || changed;
   }
 

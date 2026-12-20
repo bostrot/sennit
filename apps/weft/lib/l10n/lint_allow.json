@@ -59,7 +59,8 @@
     "groupMemberAdmin": "'Admin' is what WhatsApp and Telegram call a group admin in this language too.",
     "composerFormatCode": "'Code' is the German word for program code.",
     "composerFormatSpoiler": "German messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -122,7 +123,9 @@
     "calendarAgenda": "« Agenda » is the ordinary French word for a list of appointments.",
     "composerFormatCode": "'Code' is the French word for program code.",
     "composerFormatSpoiler": "French messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "todoPoints": "'point'/'points' is French, with the same plural.",
+    "todoStatsTotalPoints": "'Points' is French."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
