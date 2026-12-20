@@ -16489,5 +16489,345 @@
   "aiFeatureTodoDifficultyBody": "Rates how much work a to-do you type is, for its points. Only its title goes to the AI",
   "@aiFeatureTodoDifficultyBody": {
     "description": "What the to-do difficulty AI feature does, in a line."
+  },
+  "companionTitle": "AI companion",
+  "@companionTitle": {
+    "description": "The AI companion feature's name: settings title, AI features list."
+  },
+  "companionDefaultName": "Robin",
+  "@companionDefaultName": {
+    "description": "The AI companion's name until the user gives it one. A short, friendly first name that suits the language."
+  },
+  "companionIntro": "Hi, I’m {name}, an AI companion, not a person. I’m here to chat whenever you’d like some company. How has your day been so far?",
+  "@companionIntro": {
+    "description": "The AI companion's first message in its chat. Must say plainly that it is an AI and not a person.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionNoticeTitle": "{name} (AI)",
+  "@companionNoticeTitle": {
+    "description": "Title of a notification from the AI companion. Marks it as AI.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionNoticeHidden": "New message from your AI companion",
+  "@companionNoticeHidden": {
+    "description": "Body of the AI companion's notification while message previews are off."
+  },
+  "notificationChannelCompanion": "AI companion",
+  "@notificationChannelCompanion": {
+    "description": "Android notification channel name for the AI companion's messages."
+  },
+  "notificationChannelCompanionDescription": "Messages your AI companion writes to you",
+  "@notificationChannelCompanionDescription": {
+    "description": "Android notification channel description for the AI companion."
+  },
+  "companionAiBadge": "AI",
+  "@companionAiBadge": {
+    "description": "Tiny tag on the AI companion's picture saying it is an AI. Two or three letters at most."
+  },
+  "companionAvatarSemantics": "{name}, AI companion",
+  "@companionAvatarSemantics": {
+    "description": "What a screen reader says for the AI companion's picture and row.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionAiLabel": "AI companion · not a person",
+  "@companionAiLabel": {
+    "description": "Under the AI companion's name in its chat bar: says it is an AI, not a person."
+  },
+  "companionUnread": "New message",
+  "@companionUnread": {
+    "description": "Screen reader: the AI companion wrote something not read yet."
+  },
+  "companionCrisisTitle": "You don’t have to go through this alone",
+  "@companionCrisisTitle": {
+    "description": "Heading of the card with crisis helplines, shown when the user writes about suicide or self-harm. Gentle, not alarming."
+  },
+  "companionSettingsTitle": "Companion settings",
+  "@companionSettingsTitle": {
+    "description": "Tooltip of the button in the AI companion's chat that opens its settings."
+  },
+  "companionOffNotice": "The AI companion is off. Turn it on in its settings to chat.",
+  "@companionOffNotice": {
+    "description": "In the AI companion's chat while it is switched off, instead of the message field."
+  },
+  "companionBanner": "{name} is an AI, not a person. This conversation stays on this device.",
+  "@companionBanner": {
+    "description": "Banner at the top of the AI companion's chat.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionThinking": "{name} is writing…",
+  "@companionThinking": {
+    "description": "While the AI companion's answer is being written.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionFailed": "No answer came. Check the AI connection and try again.",
+  "@companionFailed": {
+    "description": "When the AI companion's answer did not come."
+  },
+  "companionComposerHint": "Message {name}",
+  "@companionComposerHint": {
+    "description": "Placeholder of the message field in the AI companion's chat.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionCrisisBody": "Talking to someone can help, right now. These lines are free and confidential:",
+  "@companionCrisisBody": {
+    "description": "Above the list of crisis helplines."
+  },
+  "companionCrisisBodyFallback": "Talking to someone can help, right now. Almost every country has free, confidential helplines.",
+  "@companionCrisisBodyFallback": {
+    "description": "On the crisis card when no helpline is known for the user's country."
+  },
+  "companionCrisisCall": "Call {name}",
+  "@companionCrisisCall": {
+    "description": "Button that calls a crisis helpline. {name} is the helpline's name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "TelefonSeelsorge"
+      }
+    }
+  },
+  "companionCrisisFindLine": "Find a helpline near you",
+  "@companionCrisisFindLine": {
+    "description": "Link to a directory of helplines, when none is known for the user's country."
+  },
+  "companionCrisisEmergencyLocal": "If you are in danger right now, call your local emergency number.",
+  "@companionCrisisEmergencyLocal": {
+    "description": "Last line of the crisis card when the emergency number is not known."
+  },
+  "companionCrisisEmergency": "If you are in danger right now, call {number}.",
+  "@companionCrisisEmergency": {
+    "description": "Last line of the crisis card. {number} is the emergency number, e.g. 112.",
+    "placeholders": {
+      "number": {
+        "type": "String",
+        "example": "112"
+      }
+    }
+  },
+  "companionSettingsIntro": "An AI to chat with when you’d like some company. If you want, it writes to you now and then. It always says it is an AI and encourages you to stay in touch with the people in your life.",
+  "@companionSettingsIntro": {
+    "description": "Short explanation at the top of the AI companion's settings."
+  },
+  "companionEnableTitle": "Chat with an AI companion",
+  "@companionEnableTitle": {
+    "description": "Switch that turns the AI companion on."
+  },
+  "companionEnableSubtitle": "Off until you turn it on",
+  "@companionEnableSubtitle": {
+    "description": "Under the AI companion's switch: it is off by default."
+  },
+  "companionPrivacySennitAi": "Your messages to {name} are processed by Sennit AI on servers in the EU and are not stored there. The conversation and what {name} remembers stay on this device and are used for nothing else.",
+  "@companionPrivacySennitAi": {
+    "description": "Privacy line in the AI companion's settings while Sennit AI runs the AI.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacyOnDevice": "Your messages to {name} are processed by the model on this device. The conversation and what {name} remembers never leave this device and are used for nothing else.",
+  "@companionPrivacyOnDevice": {
+    "description": "Privacy line in the AI companion's settings while the model on this device runs the AI.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacyServer": "Your messages to {name} are processed by your own AI server. The conversation and what {name} remembers stay on this device and are used for nothing else.",
+  "@companionPrivacyServer": {
+    "description": "Privacy line in the AI companion's settings while the user's own AI server runs the AI.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionOpenChat": "Open chat",
+  "@companionOpenChat": {
+    "description": "Row in the AI companion's settings that opens its chat."
+  },
+  "companionFreeRequestsHint": "On Sennit AI’s free requests, {name} only answers and does not write first.",
+  "@companionFreeRequestsHint": {
+    "description": "In the AI companion's settings while Sennit AI's free requests are in use.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionNameTitle": "Name",
+  "@companionNameTitle": {
+    "description": "Row in the AI companion's settings for its name."
+  },
+  "companionPersonalityTitle": "Personality",
+  "@companionPersonalityTitle": {
+    "description": "Section heading: the AI companion's personality."
+  },
+  "companionPersonalitySubtitle": "How it talks with you",
+  "@companionPersonalitySubtitle": {
+    "description": "Under the personality heading."
+  },
+  "companionPersonalityWarm": "Warm and caring",
+  "@companionPersonalityWarm": {
+    "description": "A personality preset."
+  },
+  "companionPersonalityCheerful": "Cheerful and light-hearted",
+  "@companionPersonalityCheerful": {
+    "description": "A personality preset."
+  },
+  "companionPersonalityCalm": "Calm and patient",
+  "@companionPersonalityCalm": {
+    "description": "A personality preset."
+  },
+  "companionPersonalityCurious": "Curious and thoughtful",
+  "@companionPersonalityCurious": {
+    "description": "A personality preset."
+  },
+  "companionPersonalityCustom": "Describe your own",
+  "@companionPersonalityCustom": {
+    "description": "The option to describe the AI companion's personality in one's own words."
+  },
+  "companionPersonalityCustomHint": "e.g. gentle, loves gardening and bad puns",
+  "@companionPersonalityCustomHint": {
+    "description": "Placeholder of the field for a custom personality."
+  },
+  "companionReachOutTitle": "Writes to you",
+  "@companionReachOutTitle": {
+    "description": "Section heading: how often the AI companion writes first."
+  },
+  "companionReachOutSubtitle": "How often it starts a conversation. It stops when you don’t answer.",
+  "@companionReachOutSubtitle": {
+    "description": "Under the frequency heading."
+  },
+  "companionFrequencyNever": "Only when I write",
+  "@companionFrequencyNever": {
+    "description": "Frequency option: the AI companion never writes first."
+  },
+  "companionFrequencyRarely": "Rarely",
+  "@companionFrequencyRarely": {
+    "description": "Frequency option: about once a week."
+  },
+  "companionFrequencyFew": "A few times a week",
+  "@companionFrequencyFew": {
+    "description": "Frequency option."
+  },
+  "companionFrequencyDaily": "Daily",
+  "@companionFrequencyDaily": {
+    "description": "Frequency option."
+  },
+  "companionQuietFrom": "Quiet hours from",
+  "@companionQuietFrom": {
+    "description": "Row: when the AI companion's quiet hours start."
+  },
+  "companionQuietTo": "Quiet hours until",
+  "@companionQuietTo": {
+    "description": "Row: when the AI companion's quiet hours end."
+  },
+  "companionQuietSubtitle": "No messages during these hours",
+  "@companionQuietSubtitle": {
+    "description": "Under the quiet hours row."
+  },
+  "companionMemoryTitle": "What {name} remembers",
+  "@companionMemoryTitle": {
+    "description": "Row and screen title: what the AI companion remembers about the user.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionMemoryCount": "{count, plural, =0{Nothing yet} =1{1 note} other{{count} notes}}",
+  "@companionMemoryCount": {
+    "description": "How many things the AI companion remembers.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "companionMemoryIntro": "Things {name} picked up in your conversations, to come back to later. They stay on this device, and you can make {name} forget any of them here.",
+  "@companionMemoryIntro": {
+    "description": "At the top of the screen listing what the AI companion remembers.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionMemoryEmpty": "Nothing remembered yet.",
+  "@companionMemoryEmpty": {
+    "description": "When the AI companion remembers nothing yet."
+  },
+  "companionMemoryForget": "Forget",
+  "@companionMemoryForget": {
+    "description": "Tooltip of the button that deletes one remembered note."
+  },
+  "companionDeleteAllTitle": "Delete conversation and memory",
+  "@companionDeleteAllTitle": {
+    "description": "Row that deletes the whole conversation with the AI companion and its memory."
+  },
+  "companionDeleteAllSubtitle": "Starts over from the beginning",
+  "@companionDeleteAllSubtitle": {
+    "description": "Under the row that deletes everything."
+  },
+  "companionDeleteAllConfirm": "Delete the whole conversation with {name} and everything {name} remembers? This can’t be undone.",
+  "@companionDeleteAllConfirm": {
+    "description": "Confirmation before deleting everything.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "aiFeatureCompanionBody": "An AI to chat with that writes now and then. Off until you turn it on.",
+  "@aiFeatureCompanionBody": {
+    "description": "What the AI companion does, under its switch in AI features."
+  },
+  "aiPromptPlaceholderName": "The companion’s name",
+  "@aiPromptPlaceholderName": {
+    "description": "What the {{name}} placeholder in the AI companion's prompt stands for."
+  },
+  "aiPromptPlaceholderPersonality": "The personality picked or described",
+  "@aiPromptPlaceholderPersonality": {
+    "description": "What the {{personality}} placeholder in the AI companion's prompt stands for."
   }
 }

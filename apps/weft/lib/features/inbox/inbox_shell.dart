@@ -22,6 +22,7 @@ import '../bridges/network_connection.dart';
 import '../calendar/calendar_screen.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
+import '../companion/companion_chat_screen.dart' show CompanionEntry;
 import '../contact/block_flow.dart';
 import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
@@ -577,6 +578,8 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                     const SliverToBoxAdapter(child: RequestsEntry()),
                     // Replies waiting in threads, which the rows below do not show.
                     const SliverToBoxAdapter(child: UnreadThreadsEntry()),
+                    // The AI companion, while the user has it on.
+                    const SliverToBoxAdapter(child: CompanionEntry()),
                   ],
                   if (chats.isEmpty)
                     const SliverFillRemaining(

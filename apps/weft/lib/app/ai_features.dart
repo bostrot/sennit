@@ -6,6 +6,7 @@ import 'package:weft_store/weft_store.dart';
 import '../services/ai/ai_prompts.dart';
 import '../services/ai/llm_budget.dart';
 import '../services/ai/sennit_ai.dart';
+import '../services/companion/companion.dart' show kCompanionEnabledKey;
 import 'ai_sources.dart';
 import 'billing_providers.dart' show sennitAiEnabledProvider;
 import 'llm_settings.dart';
@@ -172,6 +173,17 @@ enum AiFeatureSwitch {
     prompt: AiPrompt.greeting,
   ),
 
+  /// The AI companion: a chat with an AI that writes first now and then.
+  /// The one feature that stays off until the user turns it on, whatever is
+  /// set up: it starts conversations by itself, which nobody should get
+  /// without asking for it.
+  companion(
+    AiNeed.chat,
+    setting: kCompanionEnabledKey,
+    prompt: AiPrompt.companion,
+    defaultOn: false,
+  ),
+
   /// Auto-reply rules. A rule still answers only once it is switched on
   /// itself; this pauses all of them.
   autoReply(
@@ -234,7 +246,12 @@ enum AiFeatureSwitch {
   /// Finding messages by meaning.
   smartSearch(AiNeed.search, setting: 'ai.feature.smart_search');
 
-  const AiFeatureSwitch(this.need, {required this.setting, this.prompt});
+  const AiFeatureSwitch(
+    this.need, {
+    required this.setting,
+    this.prompt,
+    this.defaultOn = true,
+  });
 
   /// What it needs from where the AI runs.
   final AiNeed need;
@@ -244,6 +261,10 @@ enum AiFeatureSwitch {
 
   /// The prompt it runs, when the user may edit one.
   final AiPrompt? prompt;
+
+  /// Whether it starts on once what it needs is set up. Only the companion
+  /// does not.
+  final bool defaultOn;
 
   /// What the user chose, or null when they never did.
   bool? choiceIn(SettingsStore settings) {
@@ -277,7 +298,8 @@ const Set<AiFeatureSwitch> kSennitAiFreeOff = {
 };
 
 /// Whether [feature] is on: what the user chose, or — until they choose —
-/// whether what it needs is set up, so every feature starts on the moment an
+/// whether what it needs is set up, so every feature but the companion
+/// ([AiFeatureSwitch.defaultOn]) starts on the moment an
 /// AI is connected, and one that needs pictures or a long read only when the
 /// model can.
 ///
@@ -292,7 +314,7 @@ bool aiFeatureOn(
   if (can.freeRequests && kSennitAiFreeOff.contains(feature)) return false;
   final choice = feature.choiceIn(settings);
   if (choice != null) return choice;
-  return can.has(feature.need);
+  return feature.defaultOn && can.has(feature.need);
 }
 
 /// What the AI set up here can do, rebuilt when the settings change.

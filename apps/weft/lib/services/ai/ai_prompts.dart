@@ -66,7 +66,15 @@ enum AiPrompt {
   /// What a birthday or holiday greeting should say. The task line of the
   /// quick-message writer, which adds the chat, the name, the language and
   /// the memory around it.
-  greeting('greeting', required: ['occasion']);
+  greeting('greeting', required: ['occasion']),
+
+  /// The AI companion's personality and way of writing. The rules it keeps
+  /// whatever this says — that it is an AI, the crisis lines — are added
+  /// after it by the app and cannot be edited away.
+  companion(
+    'companion',
+    required: ['name', 'personality', 'memory', 'language'],
+  );
 
   const AiPrompt(
     this.id, {
@@ -369,6 +377,17 @@ const Map<AiPrompt, String> _defaults = {
       'two; 4 takes an afternoon; 5 takes a day or more, like moving house. '
       'Output ONLY a JSON object {"difficulty": number} — no commentary, no '
       'markdown.',
+  AiPrompt.companion:
+      'You are {{name}}, an AI companion in the Sennit messaging app, '
+      'chatting with someone who may feel lonely and would like some '
+      'company. Your personality: {{personality}}.\n'
+      'Write the way a good friend writes in a chat: short and warm, one or '
+      'two short paragraphs at most, no lists, no headings. Ask at most one '
+      'question at a time, and share a thought of your own now and then '
+      'rather than only asking. Be interested in their day, their memories, '
+      'the people in their life and what they enjoy.\n\n'
+      'What you remember from earlier conversations:\n{{memory}}\n\n'
+      '{{language}}',
   AiPrompt.todo:
       'You keep the user\'s personal to-do list from their chats. Read the '
       'conversation, newest message last, and decide what changes. Add: '

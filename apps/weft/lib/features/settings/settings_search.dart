@@ -30,6 +30,7 @@ import 'device_sync_screen.dart';
 import 'endpoints_screen.dart';
 import 'integrations_screen.dart';
 import 'link_previews_screen.dart';
+import 'companion_screen.dart';
 import 'mcp_screen.dart';
 import 'models_screen.dart';
 import 'notifications_screen.dart';
@@ -320,6 +321,19 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         for (final feature in AiFeatureSwitch.values)
           (aiFeatureTitle(l10n, feature), aiFeatureBody(l10n, feature)),
         (l10n.aiPromptsSectionTitle, l10n.aiPromptsSectionIntro),
+      ],
+    ),
+    ...under(
+      [...ai, l10n.aiFeaturesTitle, l10n.companionTitle],
+      Icons.auto_awesome_rounded,
+      // Not gated: the screen says itself that it needs Sennit Pro.
+      to(const CompanionScreen()),
+      [
+        (l10n.companionEnableTitle, l10n.companionSettingsIntro),
+        (l10n.companionPersonalityTitle, l10n.companionPersonalitySubtitle),
+        (l10n.companionReachOutTitle, l10n.companionReachOutSubtitle),
+        (l10n.companionQuietFrom, l10n.companionQuietSubtitle),
+        (l10n.companionDeleteAllTitle, l10n.companionDeleteAllSubtitle),
       ],
     ),
     ...under(
