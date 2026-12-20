@@ -206,34 +206,37 @@ class _Tiles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Row(
-      children: [
-        Expanded(
-          child: _Tile(
-            icon: Icons.star_rounded,
-            label: l10n.todoStatsTotalPoints,
-            value: _number(context, stats.totalPoints),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _Tile(
+              icon: Icons.star_rounded,
+              label: l10n.todoStatsTotalPoints,
+              value: _number(context, stats.totalPoints),
+            ),
           ),
-        ),
-        const SizedBox(width: WeftSpace.sm),
-        Expanded(
-          child: _Tile(
-            icon: Icons.task_alt_rounded,
-            label: l10n.todoStatsDone,
-            value: _number(context, stats.totalDone),
+          const SizedBox(width: WeftSpace.sm),
+          Expanded(
+            child: _Tile(
+              icon: Icons.task_alt_rounded,
+              label: l10n.todoStatsDone,
+              value: _number(context, stats.totalDone),
+            ),
           ),
-        ),
-        const SizedBox(width: WeftSpace.sm),
-        Expanded(
-          child: _Tile(
-            key: const ValueKey('todo-stats-streak'),
-            icon: Icons.local_fire_department_rounded,
-            label: l10n.todoStatsStreak,
-            value: _number(context, stats.currentStreak),
-            caption: l10n.todoStatsBestStreak(stats.bestStreak),
+          const SizedBox(width: WeftSpace.sm),
+          Expanded(
+            child: _Tile(
+              key: const ValueKey('todo-stats-streak'),
+              icon: Icons.local_fire_department_rounded,
+              label: l10n.todoStatsStreak,
+              value: _number(context, stats.currentStreak),
+              caption: l10n.todoStatsBestStreak(stats.bestStreak),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -423,6 +426,7 @@ class _OnTime extends StatelessWidget {
             child: SizedBox(
               height: 8,
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (stats.onTime > 0)
                     Expanded(

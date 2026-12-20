@@ -715,29 +715,32 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
               ),
             ),
             if (game.enabled)
-              DropdownButtonFormField<int>(
-                key: const ValueKey('todo-weekly-goal'),
-                initialValue: kTodoWeeklyGoals.contains(game.weeklyGoal)
-                    ? game.weeklyGoal
-                    : null,
-                decoration: InputDecoration(
-                  labelText: l10n.todoStatsWeeklyGoal,
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+                child: DropdownButtonFormField<int>(
+                  key: const ValueKey('todo-weekly-goal'),
+                  initialValue: kTodoWeeklyGoals.contains(game.weeklyGoal)
+                      ? game.weeklyGoal
+                      : null,
+                  decoration: InputDecoration(
+                    labelText: l10n.todoStatsWeeklyGoal,
+                  ),
+                  items: [
+                    for (final goal in kTodoWeeklyGoals)
+                      DropdownMenuItem(
+                        value: goal,
+                        child: Text(l10n.todoPoints(goal)),
+                      ),
+                  ],
+                  onChanged: (goal) {
+                    if (goal == null) return;
+                    writeTodoGamification(
+                      ref,
+                      TodoGamificationSettings.weeklyGoal,
+                      goal,
+                    );
+                  },
                 ),
-                items: [
-                  for (final goal in kTodoWeeklyGoals)
-                    DropdownMenuItem(
-                      value: goal,
-                      child: Text(l10n.todoPoints(goal)),
-                    ),
-                ],
-                onChanged: (goal) {
-                  if (goal == null) return;
-                  writeTodoGamification(
-                    ref,
-                    TodoGamificationSettings.weeklyGoal,
-                    goal,
-                  );
-                },
               ),
             SwitchListTile(
               key: const ValueKey('todo-share'),
