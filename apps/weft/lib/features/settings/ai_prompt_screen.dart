@@ -295,5 +295,6 @@ String aiPromptPlaceholderHelp(AppL10n l10n, String name) => switch (name) {
   'chat' => l10n.aiPromptPlaceholderChat,
   'earlier' => l10n.aiPromptPlaceholderEarlier,
   'app_language' => l10n.aiPromptPlaceholderAppLanguage,
+  'occasion' => l10n.aiPromptPlaceholderOccasion,
   _ => name,
 };

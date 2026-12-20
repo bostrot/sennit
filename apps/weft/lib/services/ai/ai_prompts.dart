@@ -58,7 +58,12 @@ enum AiPrompt {
 
   /// The to-do assistant: what a conversation adds to the list, ticks off,
   /// changes or calls off.
-  todo('todo', required: ['memory'], format: ['"add"', '"done"']);
+  todo('todo', required: ['memory'], format: ['"add"', '"done"']),
+
+  /// What a birthday or holiday greeting should say. The task line of the
+  /// quick-message writer, which adds the chat, the name, the language and
+  /// the memory around it.
+  greeting('greeting', required: ['occasion']);
 
   const AiPrompt(
     this.id, {
@@ -351,6 +356,10 @@ const Map<AiPrompt, String> _defaults = {
       'only matter in one chat. At most five short lines, as a Markdown '
       'list, in the language of the notes. Never add anything the notes do '
       'not say. Output ONLY a JSON object with a "memory" string.',
+  AiPrompt.greeting:
+      'A warm, personal greeting for {{occasion}}, in the way I usually '
+      'write to them. Mention something from our recent messages or what '
+      'is remembered about them only if it fits naturally.',
   AiPrompt.todo:
       'You keep the user\'s personal to-do list from their chats. Read the '
       'conversation, newest message last, and decide what changes. Add: '

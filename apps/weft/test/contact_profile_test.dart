@@ -23,7 +23,8 @@ void main() {
   Future<void> pump(WidgetTester tester, {VoidCallback? onSearch}) => pumpWeft(
     tester,
     ContactProfileScreen(chatId: chatId, onSearch: onSearch),
-    size: const Size(412, 1400),
+    // Tall enough that the list builds its last row, Archive, at once.
+    size: const Size(412, 1600),
     stores: stores(),
   );
 
@@ -91,6 +92,11 @@ void main() {
 
     await openGroup(tester, 'Notifications');
     for (final label in ['Notification sound', 'Reply reminders']) {
+      await expectReachable(tester, label);
+    }
+
+    await openGroup(tester, 'Occasions and greetings');
+    for (final label in ['Birthday', 'Send greetings automatically']) {
       await expectReachable(tester, label);
     }
 

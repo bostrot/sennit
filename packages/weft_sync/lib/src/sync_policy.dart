@@ -91,6 +91,9 @@ abstract final class SyncPolicy {
     // What the model said about messages this device was waiting on — words
     // drawn from the chats, kept where they were asked.
     'notify.reply_reminder_ai',
+    // Occasion reminders this device queued with its OS. Which greetings were
+    // prepared is synced, so a second device does not prepare them again.
+    'notify.occasions_queued',
     // What this device saw of the user's own reactions; the reactions
     // themselves sync through Matrix.
     'notify.own_reactions',

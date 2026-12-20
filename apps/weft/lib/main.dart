@@ -13,6 +13,7 @@ import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/auto_reply_providers.dart';
+import 'app/occasion_providers.dart';
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/native_calendar_providers.dart';
@@ -360,6 +361,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       // and one answered has its reminders taken back. A no-op until the user
       // switches reminders on.
       unawaited(ref.read(replyReminderServiceProvider).onChats(chats));
+      // And a sixth: a birthday or a chosen holiday today gets its greeting
+      // prepared at the set time, once.
+      unawaited(ref.read(occasionServiceProvider).onChats(chats));
       // A launch drain almost always arrives before the first chat list does,
       // and a share sheet with no conversations in it is not worth spending a
       // staged share on. This is where the inbox finally exists.
@@ -412,6 +416,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(snapshotWriterProvider).clear());
     unawaited(ref.read(watchReplyHandlerProvider).clear());
     unawaited(ref.read(replyReminderServiceProvider).clear());
+    unawaited(ref.read(occasionServiceProvider).clear());
   }
 
   /// Gives the iOS notification service extension the account, now and on

@@ -18,6 +18,7 @@ import '../services/attachments/background_upload.dart';
 import '../services/attachments/video_poster.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
+import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
 import 'chat_repository.dart';
@@ -80,7 +81,8 @@ class MatrixChatRepository
         RoomJoiner,
         PersonBlocker,
         LinkPreviewSender,
-        GroupPhotoEditor {
+        GroupPhotoEditor,
+        DeviceContactFinder {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -1424,6 +1426,28 @@ class MatrixChatRepository
     if (contacts == _contacts) return;
     _contacts = contacts;
     _scheduleRebuild();
+  }
+
+  @override
+  DeviceContact? deviceContactFor(Chat chat) {
+    if (chat.isGroup || _contacts.isEmpty) return null;
+    for (final source in chat.sources) {
+      if (source.network == ChatNetwork.sms) {
+        final contact = _sms?.contactForRoom(source.roomId);
+        if (contact != null) return contact;
+        continue;
+      }
+      final room = _client.getRoomById(source.roomId);
+      if (room == null) continue;
+      final peerId = _peerOf(room);
+      if (peerId == null) continue;
+      final contact = _contacts.lookupAny([
+        _graph.handleFor(peerId)?.phoneE164,
+        _remoteIdFor(peerId, _networkOf(room)),
+      ]);
+      if (contact != null) return contact;
+    }
+    return null;
   }
 
   /// The address-book name for any of [phones], or null.
