@@ -102,4 +102,28 @@ void main() {
     expect(homebrew, contains('gh release download'));
     expect(homebrew, contains('tooling/scripts/update_homebrew_cask.sh'));
   });
+
+  test('the release page apps offer Sennit AI, Sennit Web does not', () {
+    expect(
+      release,
+      contains(
+        '  DIRECT_APP_DEFINES: >-\n'
+        r'    --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }}',
+      ),
+    );
+    for (final (job, build) in const [
+      ('android', 'flutter build apk'),
+      ('linux', 'flutter build linux'),
+      ('windows', 'flutter build windows'),
+      ('macos', 'flutter build macos'),
+    ]) {
+      final line = _job(
+        release,
+        job,
+      ).split('\n').firstWhere((l) => l.contains(build));
+      expect(line, contains(r'${{ env.DIRECT_DEFINES }}'), reason: job);
+      expect(line, contains(r'${{ env.DIRECT_APP_DEFINES }}'), reason: job);
+    }
+    expect(_job(release, 'web'), isNot(contains('DIRECT_APP_DEFINES')));
+  });
 }

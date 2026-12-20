@@ -50,6 +50,11 @@ env:
   DIRECT_DEFINES: >-
     --dart-define=BRAID_EDITION=${{ vars.BRAID_CHECKOUT_URL != '' && 'direct' || 'community' }}
     --dart-define=BRAID_CHECKOUT_URL=${{ vars.BRAID_CHECKOUT_URL }}
+  # The release page's apps sell Sennit AI too, through Stripe Checkout on
+  # the gateway (/account/checkout), once SENNIT_AI_URL names it. Sennit Web
+  # leaves it out: it runs on the phone's account and buys nothing itself.
+  DIRECT_APP_DEFINES: >-
+    --dart-define=SENNIT_AI_URL=${{ vars.SENNIT_AI_URL }}
   # What goes to Play and the App Store sells it in the store, once the
   # BRAID_STORE_EDITION repository variable says `store` — which it should
   # only say when the products exist in both consoles. Sennit AI, the hosted
@@ -265,7 +270,7 @@ jobs:
           path: apps/weft/assets
       - run: flutter pub get
         working-directory: apps/weft
-      - run: flutter build apk --release ${{ env.DIRECT_DEFINES }}
+      - run: flutter build apk --release ${{ env.DIRECT_DEFINES }} ${{ env.DIRECT_APP_DEFINES }}
         working-directory: apps/weft
       - run: flutter build appbundle --release ${{ env.STORE_DEFINES }} ${{ env.PLAY_DEFINES }}
         working-directory: apps/weft
@@ -304,7 +309,7 @@ jobs:
           path: apps/weft/assets
       - run: flutter pub get
         working-directory: apps/weft
-      - run: flutter build linux --release ${{ env.DIRECT_DEFINES }}
+      - run: flutter build linux --release ${{ env.DIRECT_DEFINES }} ${{ env.DIRECT_APP_DEFINES }}
         working-directory: apps/weft
       - name: Collect artifacts
         run: |
@@ -341,7 +346,7 @@ jobs:
           path: apps/weft/assets
       - run: flutter pub get
         working-directory: apps/weft
-      - run: flutter build windows --release ${{ env.DIRECT_DEFINES }}
+      - run: flutter build windows --release ${{ env.DIRECT_DEFINES }} ${{ env.DIRECT_APP_DEFINES }}
         working-directory: apps/weft
       - name: Collect artifacts
         shell: pwsh
@@ -409,7 +414,7 @@ jobs:
         # then sign the whole bundle below: with the Developer ID certificate
         # when the secrets exist, ad hoc when they don't.
         run: |
-          flutter build macos --release --config-only ${{ env.DIRECT_DEFINES }}
+          flutter build macos --release --config-only ${{ env.DIRECT_DEFINES }} ${{ env.DIRECT_APP_DEFINES }}
           xcodebuild -workspace macos/Runner.xcworkspace -scheme Runner \
             -configuration Release -derivedDataPath build/macos \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
