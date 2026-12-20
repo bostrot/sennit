@@ -16214,5 +16214,280 @@
   "contactGreetingsAutoSendSubtitle": "Instead of a draft, at the set time",
   "@contactGreetingsAutoSendSubtitle": {
     "description": "Under the auto-send switch on a person’s page."
+  },
+  "todoDifficultyLabel": "Difficulty",
+  "@todoDifficultyLabel": {
+    "description": "Label above the 1–5 difficulty picker in the to-do editor. Keep short."
+  },
+  "todoDifficultyShort": "Difficulty {difficulty}",
+  "@todoDifficultyShort": {
+    "description": "Shown under a to-do: how much work it is, 1 to 5. Keep under ~16 chars.",
+    "placeholders": {
+      "difficulty": {
+        "type": "int",
+        "description": "The difficulty, 1 to 5.",
+        "example": "3"
+      }
+    }
+  },
+  "todoDifficulty1": "A minute, like sending a photo",
+  "@todoDifficulty1": {
+    "description": "What difficulty 1 of 5 means."
+  },
+  "todoDifficulty2": "A short errand or call",
+  "@todoDifficulty2": {
+    "description": "What difficulty 2 of 5 means."
+  },
+  "todoDifficulty3": "An hour or two",
+  "@todoDifficulty3": {
+    "description": "What difficulty 3 of 5 means."
+  },
+  "todoDifficulty4": "An afternoon",
+  "@todoDifficulty4": {
+    "description": "What difficulty 4 of 5 means."
+  },
+  "todoDifficulty5": "A day or more, like moving house",
+  "@todoDifficulty5": {
+    "description": "What difficulty 5 of 5 means."
+  },
+  "todoPoints": "{count, plural, =1{1 point} other{{count} points}}",
+  "@todoPoints": {
+    "description": "A number of points earned from to-dos.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoStatsTitle": "To-do statistics",
+  "@todoStatsTitle": {
+    "description": "Title of the to-do statistics screen, and tooltip of its button."
+  },
+  "todoStatsEmpty": "Tick off a to-do and your points, streak and level show up here.",
+  "@todoStatsEmpty": {
+    "description": "Shown on the statistics screen before anything was done."
+  },
+  "todoStatsLevel": "Level {level}",
+  "@todoStatsLevel": {
+    "description": "The user's level, from the points of finished to-dos.",
+    "placeholders": {
+      "level": {
+        "type": "int",
+        "description": "The level, from 1.",
+        "example": "4"
+      }
+    }
+  },
+  "todoStatsLevelProgress": "{points} of {next} points to the next level",
+  "@todoStatsLevelProgress": {
+    "description": "Progress towards the next level.",
+    "placeholders": {
+      "points": {
+        "type": "int",
+        "description": "Points so far.",
+        "example": "52"
+      },
+      "next": {
+        "type": "int",
+        "description": "Points at which the next level starts.",
+        "example": "90"
+      }
+    }
+  },
+  "todoStatsTotalPoints": "Points",
+  "@todoStatsTotalPoints": {
+    "description": "Label of the tile with all points ever earned. Keep under ~12 chars."
+  },
+  "todoStatsDone": "Done",
+  "@todoStatsDone": {
+    "description": "Label of the tile with how many to-dos were finished. Keep under ~12 chars."
+  },
+  "todoStatsStreak": "Streak",
+  "@todoStatsStreak": {
+    "description": "Label of the tile with how many days in a row a to-do was done. Keep under ~12 chars."
+  },
+  "todoStatsStreakDays": "{count, plural, =1{1 day} other{{count} days}}",
+  "@todoStatsStreakDays": {
+    "description": "A streak's length in days.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoStatsBestStreak": "{count, plural, =1{Best: 1 day} other{Best: {count} days}}",
+  "@todoStatsBestStreak": {
+    "description": "The longest streak ever, under the current one. Keep under ~16 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoStatsWeeklyGoal": "Weekly goal",
+  "@todoStatsWeeklyGoal": {
+    "description": "Heading of the weekly points goal, and label of its setting."
+  },
+  "todoStatsWeeklyGoalProgress": "{points} of {goal} points this week",
+  "@todoStatsWeeklyGoalProgress": {
+    "description": "Progress towards the weekly goal.",
+    "placeholders": {
+      "points": {
+        "type": "int",
+        "description": "Points since Monday.",
+        "example": "12"
+      },
+      "goal": {
+        "type": "int",
+        "description": "The weekly goal in points.",
+        "example": "20"
+      }
+    }
+  },
+  "todoStatsWeeklyGoalReached": "Goal reached this week — well done!",
+  "@todoStatsWeeklyGoalReached": {
+    "description": "Shown once the week's points reach the goal."
+  },
+  "todoStatsPeriodDay": "Days",
+  "@todoStatsPeriodDay": {
+    "description": "Chart grouping: by day. Keep under ~10 chars."
+  },
+  "todoStatsPeriodWeek": "Weeks",
+  "@todoStatsPeriodWeek": {
+    "description": "Chart grouping: by week. Keep under ~10 chars."
+  },
+  "todoStatsPeriodMonth": "Months",
+  "@todoStatsPeriodMonth": {
+    "description": "Chart grouping: by month. Keep under ~10 chars."
+  },
+  "todoStatsOnTimeTitle": "On time or late",
+  "@todoStatsOnTimeTitle": {
+    "description": "Heading of the part comparing to-dos done by their due date with those done after."
+  },
+  "todoStatsOnTimeCount": "On time: {count}",
+  "@todoStatsOnTimeCount": {
+    "description": "How many to-dos were done by their due date.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoStatsLateCount": "Late: {count}",
+  "@todoStatsLateCount": {
+    "description": "How many to-dos were done after their due date.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoStatsNoDue": "Only to-dos with a due date count here.",
+  "@todoStatsNoDue": {
+    "description": "Shown when no finished to-do had a due date."
+  },
+  "todoStatsByChat": "Where they came from",
+  "@todoStatsByChat": {
+    "description": "Heading of the list of chats the finished to-dos came from."
+  },
+  "todoStatsByYou": "Added by you",
+  "@todoStatsByYou": {
+    "description": "Row for to-dos the user typed themselves, not from a chat."
+  },
+  "todoStatsTodoCount": "{count, plural, =1{1 to-do} other{{count} to-dos}}",
+  "@todoStatsTodoCount": {
+    "description": "A number of finished to-dos.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoStatsClear": "Reset statistics",
+  "@todoStatsClear": {
+    "description": "Button and dialog title that forgets all points, streaks and levels."
+  },
+  "todoStatsClearConfirm": "This forgets all points, streaks and levels on all your devices. The to-do list stays as it is.",
+  "@todoStatsClearConfirm": {
+    "description": "Body of the reset statistics dialog."
+  },
+  "todoStatsClearAction": "Reset",
+  "@todoStatsClearAction": {
+    "description": "Confirm button of the reset statistics dialog. Keep short."
+  },
+  "todoStatsCleared": "Statistics reset",
+  "@todoStatsCleared": {
+    "description": "Snackbar after the statistics were reset."
+  },
+  "todoLeaderboardTitle": "Leaderboard",
+  "@todoLeaderboardTitle": {
+    "description": "Heading of the ranking of the user and contacts who share their to-do points."
+  },
+  "todoLeaderboardYou": "You",
+  "@todoLeaderboardYou": {
+    "description": "The user's own row on the leaderboard."
+  },
+  "todoLeaderboardWeek": "{count} this week",
+  "@todoLeaderboardWeek": {
+    "description": "A contact's points since Monday, at the end of their leaderboard row. Keep under ~16 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "todoLeaderboardEmpty": "No contacts share their points with you yet. Matrix contacts who switch on sharing too show up here.",
+  "@todoLeaderboardEmpty": {
+    "description": "Shown under the leaderboard while only the user is on it."
+  },
+  "todoLeaderboardOff": "Switch on “Share with contacts” in the to-do settings to compare points with contacts who do the same.",
+  "@todoLeaderboardOff": {
+    "description": "Shown in place of the leaderboard while sharing is off."
+  },
+  "todoGamificationTitle": "Gamification (points and stats)",
+  "@todoGamificationTitle": {
+    "description": "Setting that turns points, difficulty, statistics, streaks and levels on or off."
+  },
+  "todoGamificationSubtitle": "Points by difficulty, statistics, streaks, levels and a weekly goal. Stays on your devices.",
+  "@todoGamificationSubtitle": {
+    "description": "Subtitle of the gamification setting."
+  },
+  "todoShareTitle": "Share with contacts (leaderboard)",
+  "@todoShareTitle": {
+    "description": "Setting that shares the user's to-do points with contacts for a leaderboard."
+  },
+  "todoShareSubtitle": "Your points, level and streak — never your to-dos — go to Matrix contacts who share theirs too.",
+  "@todoShareSubtitle": {
+    "description": "Subtitle of the share setting."
+  },
+  "todoShareWarning": "Sends your points to your Matrix contacts",
+  "@todoShareWarning": {
+    "description": "Privacy warning next to the share setting's title."
+  },
+  "todoShareNeedsGamification": "Switch on gamification first.",
+  "@todoShareNeedsGamification": {
+    "description": "Subtitle of the share setting while gamification is off."
+  },
+  "aiFeatureTodoDifficultyTitle": "Rate to-do difficulty",
+  "@aiFeatureTodoDifficultyTitle": {
+    "description": "AI feature that rates how much work a typed to-do is."
+  },
+  "aiFeatureTodoDifficultyBody": "Rates how much work a to-do you type is, for its points. Only its title goes to the AI",
+  "@aiFeatureTodoDifficultyBody": {
+    "description": "What the to-do difficulty AI feature does, in a line."
   }
 }

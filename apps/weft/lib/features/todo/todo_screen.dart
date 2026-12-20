@@ -5,13 +5,16 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/a11y.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/localisation.dart';
+import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
 import '../../services/integrations/home_assistant.dart';
 import '../../services/todo/todo_assistant.dart' show TodoProblem;
 import '../../services/todo/todo_item.dart';
+import '../../services/todo/todo_stats.dart' show kTodoMaxWeeklyGoal;
 import '../settings/integrations_screen.dart' show homeAssistantProvider;
 import '../settings/excluded_chats_list.dart';
 import '../settings/settings_section.dart';
+import 'todo_stats_screen.dart';
 
 /// The to-do list: what is open on top, what is done folded away below.
 ///
@@ -50,6 +53,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final items = ref.watch(todoListProvider);
+    final points = ref.watch(todoGamificationProvider).enabled;
     final open = [
       for (final i in items)
         if (!i.done) i,
@@ -63,6 +67,17 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
       appBar: WeftAppBar(
         title: Text(l10n.todoTitle),
         actions: [
+          if (points)
+            IconButton(
+              key: const ValueKey('todo-stats'),
+              tooltip: l10n.todoStatsTitle,
+              icon: const Icon(Icons.insights_rounded),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const TodoStatsScreen(),
+                ),
+              ),
+            ),
           IconButton(
             tooltip: l10n.todoSettingsTooltip,
             icon: const Icon(Icons.tune_rounded),
@@ -99,6 +114,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
               ),
             ),
             const SizedBox(height: WeftSpace.sm),
+            if (points) const _PointsSummary(),
             const _AssistantProblem(),
             if (open.isEmpty)
               Padding(
@@ -132,6 +148,63 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
               if (_showDone)
                 for (final item in done) _TodoTile(item: item),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// This week's points against the goal and the streak, in one line that
+/// opens the statistics.
+class _PointsSummary extends ConsumerWidget {
+  const _PointsSummary();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final stats = ref.watch(todoStatsProvider);
+    final muted = context.colors.onSurfaceVariant;
+    return InkWell(
+      key: const ValueKey('todo-points-summary'),
+      onTap: () => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => const TodoStatsScreen())),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: WeftSpace.lg,
+          vertical: WeftSpace.sm,
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.star_rounded, size: 18, color: context.colors.primary),
+            const SizedBox(width: WeftSpace.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.todoStatsWeeklyGoalProgress(
+                      stats.weekPoints,
+                      stats.weeklyGoal,
+                    ),
+                    style: context.text.bodySmall?.copyWith(color: muted),
+                  ),
+                  const SizedBox(height: 2),
+                  LinearProgressIndicator(value: stats.weekProgress),
+                ],
+              ),
+            ),
+            const SizedBox(width: WeftSpace.md),
+            Icon(
+              Icons.local_fire_department_rounded,
+              size: 18,
+              color: stats.currentStreak > 0 ? context.colors.tertiary : muted,
+            ),
+            Text(
+              l10n.todoStatsStreakDays(stats.currentStreak),
+              style: context.text.bodySmall?.copyWith(color: muted),
+            ),
           ],
         ),
       ),
@@ -189,7 +262,9 @@ class _TodoTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final list = ref.read(todoListProvider.notifier);
+    final points = ref.watch(todoGamificationProvider).enabled;
     final details = [
+      if (points) l10n.todoDifficultyShort(item.effectiveDifficulty),
       if (item.due != null)
         l10n.todoDueOn(
           MaterialLocalizations.of(context).formatMediumDate(item.due!),
@@ -261,9 +336,10 @@ class _TodoTile extends ConsumerWidget {
   }
 
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
+    final points = ref.read(todoGamificationProvider).enabled;
     final result = await showDialog<_Edit>(
       context: context,
-      builder: (_) => _EditDialog(item: item),
+      builder: (_) => _EditDialog(item: item, showDifficulty: points),
     );
     if (result == null) return;
     if (result.delete) {
@@ -272,22 +348,36 @@ class _TodoTile extends ConsumerWidget {
     }
     ref
         .read(todoListProvider.notifier)
-        .edit(item.id, title: result.title, due: result.due);
+        .edit(
+          item.id,
+          title: result.title,
+          due: result.due,
+          difficulty: result.difficulty,
+        );
   }
 }
 
 class _Edit {
-  const _Edit({required this.title, this.due, this.delete = false});
+  const _Edit({
+    required this.title,
+    this.due,
+    this.difficulty,
+    this.delete = false,
+  });
 
   final String title;
   final DateTime? due;
+  final int? difficulty;
   final bool delete;
 }
 
 class _EditDialog extends StatefulWidget {
-  const _EditDialog({required this.item});
+  const _EditDialog({required this.item, this.showDifficulty = false});
 
   final TodoItem item;
+
+  /// Whether points are on, so how much work it is matters.
+  final bool showDifficulty;
 
   @override
   State<_EditDialog> createState() => _EditDialogState();
@@ -296,6 +386,7 @@ class _EditDialog extends StatefulWidget {
 class _EditDialogState extends State<_EditDialog> {
   late final _title = TextEditingController(text: widget.item.title);
   late DateTime? _due = widget.item.due;
+  late int? _difficulty = widget.item.difficulty;
 
   @override
   void dispose() {
@@ -356,6 +447,13 @@ class _EditDialogState extends State<_EditDialog> {
                 ),
             ],
           ),
+          if (widget.showDifficulty) ...[
+            const SizedBox(height: WeftSpace.md),
+            TodoDifficultyPicker(
+              value: _difficulty ?? widget.item.effectiveDifficulty,
+              onChanged: (value) => setState(() => _difficulty = value),
+            ),
+          ],
         ],
       ),
       actions: [
@@ -370,14 +468,80 @@ class _EditDialogState extends State<_EditDialog> {
           child: Text(l10n.commonCancel),
         ),
         FilledButton(
-          onPressed: () =>
-              Navigator.of(context).pop(_Edit(title: _title.text, due: _due)),
+          onPressed: () => Navigator.of(
+            context,
+          ).pop(_Edit(title: _title.text, due: _due, difficulty: _difficulty)),
           child: Text(l10n.commonSave),
         ),
       ],
     );
   }
 }
+
+/// How much work a to-do is, 1 to 5, with what the chosen one means.
+class TodoDifficultyPicker extends StatelessWidget {
+  const TodoDifficultyPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      key: const ValueKey('todo-difficulty'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.todoDifficultyLabel, style: context.text.labelLarge),
+        const SizedBox(height: WeftSpace.xs),
+        SegmentedButton<int>(
+          segments: [
+            for (var d = kTodoMinDifficulty; d <= kTodoMaxDifficulty; d++)
+              ButtonSegment(
+                value: d,
+                label: Text('$d'),
+                tooltip: todoDifficultyName(l10n, d),
+              ),
+          ],
+          selected: {value},
+          showSelectedIcon: false,
+          onSelectionChanged: (s) => onChanged(s.first),
+        ),
+        const SizedBox(height: WeftSpace.xs),
+        Text(
+          todoDifficultyName(l10n, value),
+          style: context.text.bodySmall?.copyWith(
+            color: context.colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// What a difficulty means, in a few words.
+String todoDifficultyName(AppL10n l10n, int difficulty) => switch (difficulty) {
+  1 => l10n.todoDifficulty1,
+  2 => l10n.todoDifficulty2,
+  3 => l10n.todoDifficulty3,
+  4 => l10n.todoDifficulty4,
+  _ => l10n.todoDifficulty5,
+};
+
+/// The weekly goals offered, in points.
+const List<int> kTodoWeeklyGoals = [
+  10,
+  20,
+  30,
+  50,
+  75,
+  100,
+  kTodoMaxWeeklyGoal,
+];
 
 /// The two switches: the assistant, and the Home Assistant mirror.
 ///
@@ -411,6 +575,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
     final prefs = ref.watch(todoPreferencesProvider);
     final hasEndpoint = ref.watch(autoReplyEndpointProvider) != null;
     final ha = ref.watch(homeAssistantProvider);
+    final game = ref.watch(todoGamificationProvider);
     if (ha != null && prefs.homeAssistantSync && _lists == null) {
       _lists = ha.todoLists();
     }
@@ -536,6 +701,68 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                   );
                 },
               ),
+            const Divider(height: WeftSpace.xl),
+            SwitchListTile(
+              key: const ValueKey('todo-gamification'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l10n.todoGamificationTitle),
+              subtitle: Text(l10n.todoGamificationSubtitle),
+              value: game.enabled,
+              onChanged: (v) => writeTodoGamification(
+                ref,
+                TodoGamificationSettings.enabled,
+                v,
+              ),
+            ),
+            if (game.enabled)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+                child: DropdownButtonFormField<int>(
+                  key: const ValueKey('todo-weekly-goal'),
+                  initialValue: kTodoWeeklyGoals.contains(game.weeklyGoal)
+                      ? game.weeklyGoal
+                      : null,
+                  decoration: InputDecoration(
+                    labelText: l10n.todoStatsWeeklyGoal,
+                  ),
+                  items: [
+                    for (final goal in kTodoWeeklyGoals)
+                      DropdownMenuItem(
+                        value: goal,
+                        child: Text(l10n.todoPoints(goal)),
+                      ),
+                  ],
+                  onChanged: (goal) {
+                    if (goal == null) return;
+                    writeTodoGamification(
+                      ref,
+                      TodoGamificationSettings.weeklyGoal,
+                      goal,
+                    );
+                  },
+                ),
+              ),
+            SwitchListTile(
+              key: const ValueKey('todo-share'),
+              contentPadding: EdgeInsets.zero,
+              title: PrivacyGatedTitle(
+                title: l10n.todoShareTitle,
+                warning: l10n.todoShareWarning,
+              ),
+              subtitle: Text(
+                game.enabled
+                    ? l10n.todoShareSubtitle
+                    : l10n.todoShareNeedsGamification,
+              ),
+              value: game.share,
+              onChanged: game.enabled
+                  ? (v) => writeTodoGamification(
+                      ref,
+                      TodoGamificationSettings.share,
+                      v,
+                    )
+                  : null,
+            ),
           ],
         ),
       ),

@@ -39,6 +39,7 @@ import 'app/stores.dart';
 import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
 import 'app/text_size.dart';
+import 'app/todo_gamification_providers.dart';
 import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
 import 'app/usage_stats_providers.dart';
@@ -716,6 +717,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // Same stream, same reason; it reads nothing until the user switches the
     // assistant on in the to-do list's settings.
     ref.read(todoAgentProvider)?.start();
+    // Keeps the to-do score in the direct chats current; writes nothing
+    // until the user shares their points.
+    ref.read(todoScorePublisherProvider)?.start();
     // Same stream again: a voice message is transcribed as it arrives when
     // the user switched that on, whether or not its chat is open.
     ref.read(transcriptionOnArrivalProvider)?.start();

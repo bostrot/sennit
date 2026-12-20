@@ -201,6 +201,13 @@ enum AiFeatureSwitch {
   /// The to-do assistant. The key is `TodoSettings.aiEnabled`'s.
   todo(AiNeed.chat, setting: 'todo.ai_enabled', prompt: AiPrompt.todo),
 
+  /// Rating how much work a to-do typed by hand is, for its points.
+  todoDifficulty(
+    AiNeed.chat,
+    setting: 'ai.feature.todo_difficulty',
+    prompt: AiPrompt.todoDifficulty,
+  ),
+
   /// Describing a picture and reading its text.
   imageDescriptions(AiNeed.vision, setting: 'ai.feature.describe_images'),
 

@@ -9,10 +9,12 @@ import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../features/settings/integrations_screen.dart'
     show homeAssistantProvider;
+import '../services/ai/ai_prompts.dart' show AiPrompt;
 import '../services/integrations/home_assistant.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/todo/todo_agent.dart';
 import '../services/todo/todo_assistant.dart';
+import '../services/todo/todo_difficulty.dart';
 import '../services/todo/todo_item.dart';
 import '../services/todo/todo_store.dart';
 import 'ai_features.dart';
@@ -21,6 +23,7 @@ import 'person_memory_providers.dart' show aiMemoryForPromptProvider;
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'todo_gamification_providers.dart' show todoGamificationProvider;
 import 'transcription_service.dart';
 
 /// The to-do list's settings keys.
@@ -169,11 +172,17 @@ class TodoList extends Notifier<List<TodoItem>> {
       for (final id in removed)
         if (byId.remove(id)?.fromAi ?? false) id,
     };
+    final before = {for (final i in state) i.id: i};
     var stored = false;
     try {
       final settings = ref.read(storesProvider).settings;
       for (final item in changed) {
         TodoStore.put(settings, item);
+        // The statistics count a tick, forget an untick, and follow a
+        // finished entry's difficulty when it is changed afterwards.
+        if (item.done || (before[item.id]?.done ?? false)) {
+          TodoStore.logCompletion(settings, item);
+        }
       }
       for (final id in removed) {
         if (fromAi.contains(id)) {
@@ -205,6 +214,7 @@ class TodoList extends Notifier<List<TodoItem>> {
     String? chatId,
     String? chatTitle,
     bool fromAi = false,
+    int? difficulty,
   }) {
     final trimmed = title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (trimmed.isEmpty) return null;
@@ -220,10 +230,36 @@ class TodoList extends Notifier<List<TodoItem>> {
       chatId: chatId,
       chatTitle: chatTitle,
       fromAi: fromAi,
+      difficulty: todoDifficultyFrom(difficulty),
     );
     _write(changed: [item]);
     _mirror((ha, entity) => ha.addTodoItem(entity, item.title, due: item.due));
+    if (item.difficulty == null) _rate(item);
     return item;
+  }
+
+  /// Asks the AI how much work [item] is, when points and the rating are
+  /// both on, and sets it unless the user set one first.
+  void _rate(TodoItem item) {
+    final TodoDifficultyEstimator? estimate;
+    try {
+      if (!ref.read(todoGamificationProvider).enabled) return;
+      if (!ref.read(aiFeatureOnProvider(AiFeatureSwitch.todoDifficulty))) {
+        return;
+      }
+      estimate = ref.read(todoDifficultyEstimatorProvider);
+    } on Object {
+      return;
+    }
+    if (estimate == null) return;
+    unawaited(
+      estimate(item.title).then((difficulty) {
+        if (difficulty == null || !ref.mounted) return;
+        final current = state.where((i) => i.id == item.id).firstOrNull;
+        if (current == null || current.difficulty != null) return;
+        _write(changed: [current.copyWith(difficulty: difficulty)]);
+      }),
+    );
   }
 
   void setDone(String id, {required bool done}) {
@@ -233,13 +269,33 @@ class TodoList extends Notifier<List<TodoItem>> {
     _mirror((ha, entity) => ha.setTodoItemDone(entity, item.title, done: done));
   }
 
-  void edit(String id, {required String title, DateTime? due}) {
+  void edit(
+    String id, {
+    required String title,
+    DateTime? due,
+    int? difficulty,
+  }) {
     final trimmed = title.replaceAll(RegExp(r'\s+'), ' ').trim();
     final item = state.where((i) => i.id == id).firstOrNull;
     if (trimmed.isEmpty || item == null) return;
     _write(
-      changed: [item.copyWith(title: trimmed, due: due, clearDue: due == null)],
+      changed: [
+        item.copyWith(
+          title: trimmed,
+          due: due,
+          clearDue: due == null,
+          difficulty: todoDifficultyFrom(difficulty),
+        ),
+      ],
     );
+  }
+
+  /// Sets how much work [id] is, by hand.
+  void setDifficulty(String id, int difficulty) {
+    final value = todoDifficultyFrom(difficulty);
+    final item = state.where((i) => i.id == id).firstOrNull;
+    if (value == null || item == null || item.difficulty == value) return;
+    _write(changed: [item.copyWith(difficulty: value)]);
   }
 
   void remove(String id) => _write(removed: [id]);
@@ -337,6 +393,7 @@ class TodoList extends Notifier<List<TodoItem>> {
         chatId: chat.id,
         chatTitle: chat.title,
         fromAi: true,
+        difficulty: proposal.difficulty,
       );
     }
   }
@@ -365,6 +422,27 @@ class TodoList extends Notifier<List<TodoItem>> {
 final todoListProvider = NotifierProvider<TodoList, List<TodoItem>>(
   TodoList.new,
 );
+
+/// Rates a to-do's title 1 to 5, or null when it cannot.
+typedef TodoDifficultyEstimator = Future<int?> Function(String title);
+
+/// The user's model as a [TodoDifficultyEstimator], or null without one —
+/// no endpoint, or AI not unlocked. Read on each add, so a test can put a
+/// model that answers at once in its place.
+final todoDifficultyEstimatorProvider = Provider<TodoDifficultyEstimator?>((
+  ref,
+) {
+  final endpoint = ref.watch(autoReplyEndpointProvider);
+  if (endpoint == null) return null;
+  return (title) => estimateTodoDifficulty(
+    baseUrl: endpoint.baseUrl,
+    model: endpoint.model,
+    apiKey: endpoint.apiKey,
+    title: title,
+    budget: endpoint.budget,
+    promptTemplate: endpoint.prompts[AiPrompt.todoDifficulty],
+  );
+});
 
 /// Why the assistant's last review left the list alone, or null while it
 /// works — what the list shows in a quiet line instead of just staying empty.

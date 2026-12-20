@@ -60,6 +60,9 @@ enum AiPrompt {
   /// changes or calls off.
   todo('todo', required: ['memory'], format: ['"add"', '"done"']),
 
+  /// How much work a to-do typed by hand is, 1 to 5.
+  todoDifficulty('todo_difficulty', format: ['"difficulty"']),
+
   /// What a birthday or holiday greeting should say. The task line of the
   /// quick-message writer, which adds the chat, the name, the language and
   /// the memory around it.
@@ -360,6 +363,12 @@ const Map<AiPrompt, String> _defaults = {
       'A warm, personal greeting for {{occasion}}, in the way I usually '
       'write to them. Mention something from our recent messages or what '
       'is remembered about them only if it fits naturally.',
+  AiPrompt.todoDifficulty:
+      'You rate how much work a to-do is, from 1 to 5: 1 takes a minute, '
+      'like sending a photo; 2 is a short errand or call; 3 takes an hour or '
+      'two; 4 takes an afternoon; 5 takes a day or more, like moving house. '
+      'Output ONLY a JSON object {"difficulty": number} — no commentary, no '
+      'markdown.',
   AiPrompt.todo:
       'You keep the user\'s personal to-do list from their chats. Read the '
       'conversation, newest message last, and decide what changes. Add: '
@@ -374,8 +383,11 @@ const Map<AiPrompt, String> _defaults = {
       'title as a short imperative phrase of at most ten words in the '
       'language of the conversation, naming who it is for when that matters. '
       'Give "due" as YYYY-MM-DD only when the conversation names a day, '
-      'otherwise null. Open to-dos are named by their number. Output ONLY a '
-      'JSON object {"add": [{"title": ..., "due": ...}], "done": [numbers], '
+      'otherwise null. Rate each new to-do\'s "difficulty" from 1 (a minute, '
+      'like sending a photo) to 5 (a day or more, like moving house). Open '
+      'to-dos are named by their number. Output ONLY a JSON object '
+      '{"add": [{"title": ..., "due": ..., "difficulty": ...}], '
+      '"done": [numbers], '
       '"edit": [{"number": ..., "title": ..., "due": ...}], "remove": '
       '[numbers]} — no commentary, no markdown. When nothing changes, output '
       '{"add": [], "done": [], "edit": [], "remove": []}.'
