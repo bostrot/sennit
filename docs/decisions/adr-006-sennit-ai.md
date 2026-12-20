@@ -64,7 +64,7 @@ ADR-004.
 |---|---|---|
 | App Store | `sennit_ai_monthly`, `sennit_ai_yearly` | auto-renewable, subscription group `sennit_ai`, introductory offer: free trial |
 | Play | `sennit_ai_monthly`, `sennit_ai_yearly` | one subscription each, base plan `monthly` / `yearly`, offer `trial-7d` (free trial, new customers) |
-| Stripe | — | not yet: the licence service knows one-time keys only, so the direct builds say "not available in this version yet" |
+| Stripe | product "Sennit AI", prices `sennit_ai_monthly`, `sennit_ai_yearly` (lookup keys) | the release page's apps: Checkout through the gateway (`/account/checkout`), made out to the Matrix account; trial set by the gateway |
 
 The same ids on both stores, as for Pro. Play lists a subscription once per
 base plan and offer; `pickPlayOffer` buys the free trial when Play offers it
@@ -164,9 +164,11 @@ Server Notifications V2, Stripe webhooks, and an hourly sweep for a renewal
 notice that never came) and unblocks the same key on renewal.
 
 The gateway also answers Stripe Checkout and the Customer Portal for the
-direct builds (`/account/checkout`, `/account/portal`); the app side of that
-— a "Subscribe" button in the direct build that opens Checkout with the
-OpenID token — is a follow-up.
+direct builds (`/account/checkout`, `/account/portal`). The direct build's
+Sennit AI card opens Checkout with the OpenID token and then asks
+`/account/activate` without a store token until the subscription shows up.
+`release.yml` passes `SENNIT_AI_URL` to the release page's apps
+(`DIRECT_APP_DEFINES`), not to Sennit Web.
 
 ### Privacy
 
