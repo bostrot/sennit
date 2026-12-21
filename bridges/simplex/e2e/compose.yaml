@@ -3,6 +3,8 @@
 # simplex-chat ("peer") that plays the other person. No public SimpleX
 # server and no real account is involved. Run it with ./run.sh.
 
+# run.sh passes a project name of its own per checkout (-p), so that runs in
+# different worktrees do not share or tear down each other's stack.
 name: sennit-simplex-e2e
 
 services:
@@ -37,7 +39,7 @@ services:
 
   mautrix-simplex:
     build: ..
-    image: sennit/mautrix-simplex:local
+    image: ${SX_E2E_IMAGE:-sennit/mautrix-simplex:local}
     depends_on: [tuwunel, smp, xftp]
     entrypoint: ["/bin/sh", "/sennit/bridge-entrypoint.sh"]
     environment: { BRIDGE_BIN: /usr/bin/mautrix-simplex, BRIDGE_PORT: "29347" }
@@ -49,7 +51,7 @@ services:
   # The other person: a plain simplex-chat on the same relays. Its API
   # listens on localhost only, so the test driver shares its network.
   peer:
-    image: sennit/mautrix-simplex:local
+    image: ${SX_E2E_IMAGE:-sennit/mautrix-simplex:local}
     depends_on: [smp, xftp]
     entrypoint: ["/bin/sh", "-c"]
     command:

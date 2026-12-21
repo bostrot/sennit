@@ -20,7 +20,14 @@ case "${1:-}" in
   --up) keep=true up_only=true ;;
 esac
 
-compose() { docker compose -f "$HERE/compose.yaml" "$@"; }
+# One project per checkout: runs in different worktrees on the same machine
+# (tool/ci_local.sh in each) would otherwise share containers, networks and
+# volumes, and each would tear down the other's stack. The bridge image is
+# tagged per checkout too, so one worktree's build is not another's peer.
+id=$(printf '%s' "$HERE" | cksum | cut -d' ' -f1)
+export SX_E2E_PROJECT="sennit-simplex-e2e-$id"
+export SX_E2E_IMAGE="sennit/mautrix-simplex:e2e-$id"
+compose() { docker compose -p "$SX_E2E_PROJECT" -f "$HERE/compose.yaml" "$@"; }
 cleanup() {
   status=$?
   if [[ $status -ne 0 ]]; then
@@ -115,7 +122,7 @@ if $up_only; then
   echo "peer (simplex-chat API): ws://$(compose port peer 5226)"
   echo "homeserver: http://$(compose port tuwunel 6167)  (server name e2e.test, registration token e2e-registration-token)"
   echo "bridge provisioning: http://$(compose port mautrix-simplex 29347)/_matrix/provision"
-  echo "stop with: docker compose -f $HERE/compose.yaml --profile look down -v"
+  echo "stop with: docker compose -p $SX_E2E_PROJECT -f $HERE/compose.yaml --profile look down -v"
   exit 0
 fi
 compose run --rm driver
