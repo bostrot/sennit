@@ -968,7 +968,7 @@
   "notificationsReactionsSoundSubtitle": "इसे बंद रखने पर प्रतिक्रियाएँ बिना आवाज़ के आती हैं",
   "notificationsReactionsSoundAndroid": "प्रतिक्रियाएँ बिना आवाज़ के आती हैं। Android की सेटिंग्स में “प्रतिक्रियाएँ” चैनल के लिए आवाज़ चुनें।",
   "notificationsShowPreviewsTitle": "लॉक स्क्रीन पर मैसेज टेक्स्ट दिखाएँ",
-  "notificationsShowPreviewsSubtitle": "बंद होने पर भी सूचना आती है — कही गई बात की जगह \"नया मैसेज\" लिखा होता है। भेजने वाला और चैट फिर भी दिखते हैं।",
+  "notificationsShowPreviewsSubtitle": "बंद होने पर भी सूचना आती है — कही गई बात की जगह \"नया मैसेज\" लिखा होता है और फ़ोटो नहीं दिखती। भेजने वाला और चैट फिर भी दिखते हैं।",
   "notificationsQuietHoursTitle": "शांत समय",
   "notificationsQuietHoursSubtitle": "हर दिन दोहराया जाने वाला समय, आपके UTC ऑफ़सेट के साथ सहेजा गया ताकि बैकग्राउंड में तय हुई सूचना ऐप खुले रहते तय हुई सूचना से मेल खाए।",
   "notificationsQuietStartLabel": "शांत समय शुरू",

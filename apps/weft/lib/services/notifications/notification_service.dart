@@ -15,6 +15,7 @@ import '../../app/localisation.dart';
 import '../ai/conversation_context.dart';
 import 'background_push.dart' show runBackgroundNotificationAction;
 import 'notification_channels.dart';
+import 'notification_images.dart';
 import 'notification_presentation.dart';
 import 'notification_sounds.dart';
 import 'push_registration.dart';
@@ -592,7 +593,14 @@ class WeftNotificationService {
     Stream<MatrixRedaction>? redactions,
     RedactedEventCheck? isRedacted,
     NotificationSoundFile? Function(String chatId)? soundFor,
+    NotificationImageLoader? imageLoader,
+    bool Function()? appLocked,
+    bool? copyAttachments,
   }) : _sink = sink,
+       _imageLoader = imageLoader,
+       _appLocked = appLocked,
+       _copyAttachments =
+           copyAttachments ?? (!kIsWeb && (Platform.isIOS || Platform.isMacOS)),
        _pipeline = pipeline,
        _chatForRoom = chatForRoom,
        _avatarLoader = avatarLoader,
@@ -611,6 +619,17 @@ class WeftNotificationService {
   final NotificationSoundFile? Function(String chatId)? _soundFor;
   final ChatForRoom? _chatForRoom;
   final NotificationAvatarLoader? _avatarLoader;
+
+  /// The picture a photo, sticker or GIF notification shows; null shows none.
+  final NotificationImageLoader? _imageLoader;
+
+  /// Whether the app lock is on, read per message: no pictures then.
+  final bool Function()? _appLocked;
+
+  /// Whether a notification's picture is attached as a copy of its own: iOS
+  /// and macOS move an attached file into their store, and the cached one is
+  /// still needed when the conversation is redrawn.
+  final bool _copyAttachments;
 
   /// A group member's face, which the content does not carry: only a DM's
   /// sender is the chat, and so has the chat's picture.
@@ -686,6 +705,9 @@ class WeftNotificationService {
 
   /// A group's own picture by chat id: the conversation image in the car.
   final Map<String, String> _groupAvatars = {};
+
+  /// Photo, sticker and GIF pictures by event id, while their line is up.
+  final Map<String, NotificationImage> _images = {};
 
   /// Lines of [_posted] the user wrote: replies sent from a notification.
   final Set<String> _ownLines = {};
@@ -929,6 +951,7 @@ class WeftNotificationService {
     final contents = _posted.remove(groupKey) ?? const <NotificationContent>[];
     for (final content in contents) {
       _avatars.remove(content.eventId);
+      _images.remove(content.eventId);
       _ownLines.remove(content.eventId);
       // The conversation's one row — and, for notifications posted by builds
       // that keyed per event, each of those too. Cancelling an id that was
@@ -1179,6 +1202,9 @@ class WeftNotificationService {
       if (path != null) _groupAvatars[group] = path;
     }
 
+    final image = await _imageFor(notification);
+    if (image != null) _images[content.eventId] = image;
+
     final thread = _posted.putIfAbsent(group, () => []);
     if (!message.isReaction) {
       // A reaction the same person made moments ago is part of what they are
@@ -1242,6 +1268,7 @@ class WeftNotificationService {
         // A reaction folded into the conversation redraws it without a
         // second alert for what was, in effect, the same reply.
         update: message.isReaction,
+        attachmentPath: image == null ? null : await _attachmentCopy(image),
       ),
     );
 
@@ -1360,6 +1387,7 @@ class WeftNotificationService {
       final wasLast = index == thread.length - 1;
       thread.removeAt(index);
       _avatars.remove(eventId);
+      _forgetImage(eventId);
       _ownLines.remove(eventId);
       // Chips being written for the deleted message answer nothing now.
       if (wasLast) _cancelChipWait(group);
@@ -1496,6 +1524,52 @@ class WeftNotificationService {
     await _redrawReactions(withdrawn.targetEventId);
   }
 
+  /// The picture [notification]'s message shows, when it is a photo, a
+  /// sticker or a GIF and nothing private keeps it out; see
+  /// [notificationShowsImage]. Null when the download fails or is slow: the
+  /// notification then says "Photo", as it always did.
+  Future<NotificationImage?> _imageFor(MatrixNotification notification) async {
+    final load = _imageLoader;
+    if (load == null) return null;
+    final allowed = notificationShowsImage(
+      notification.message,
+      showPreviews: notification.policy?.showPreviews ?? false,
+      appLocked: _appLocked?.call() ?? false,
+    );
+    if (!allowed) return null;
+    try {
+      return await load(notification.message);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// [image] as iOS and macOS attach it: a copy, because they move the file.
+  Future<String?> _attachmentCopy(NotificationImage image) async {
+    if (!_copyAttachments) return null;
+    try {
+      final source = File(image.path);
+      final name = source.uri.pathSegments.last;
+      final copy = await source.copy(
+        '${source.parent.path}/attach_${clock.now().microsecondsSinceEpoch}_$name',
+      );
+      return copy.path;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A deleted message's picture leaves the cache with its line.
+  void _forgetImage(String eventId) {
+    final image = _images.remove(eventId);
+    if (image == null) return;
+    try {
+      File(image.path).deleteSync();
+    } on Object {
+      // Gone already, or the cache's pruning will take it.
+    }
+  }
+
   /// The conversation's notification as it stands, ending with [content].
   NotificationPresentation _presentationFor(
     NotificationContent content, {
@@ -1503,6 +1577,7 @@ class WeftNotificationService {
     List<String> aiReplies = const [],
     bool update = false,
     bool? isGroup,
+    String? attachmentPath,
   }) {
     final thread = _posted[content.groupKey] ?? [content];
     // One notification per conversation, re-posted under the same id with
@@ -1538,6 +1613,10 @@ class WeftNotificationService {
           if (visible.any((c) => c.eventId == entry.key))
             entry.key: entry.value,
       },
+      images: {
+        for (final line in visible) line.eventId: ?_images[line.eventId],
+      },
+      attachmentPath: attachmentPath,
     );
   }
 

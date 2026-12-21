@@ -968,7 +968,7 @@
   "notificationsReactionsSoundSubtitle": "تصل التفاعلات بلا صوت ما لم يكن هذا مفعّلًا",
   "notificationsReactionsSoundAndroid": "تصل التفاعلات بلا صوت. اختر صوتًا لقناة «التفاعلات» في إعدادات Android.",
   "notificationsShowPreviewsTitle": "عرض نص الرسالة على شاشة القفل",
-  "notificationsShowPreviewsSubtitle": "الإيقاف يبقي الإشعار — يقول \"رسالة جديدة\" بدل ما قيل. يظهر المرسل والمحادثة رغم ذلك.",
+  "notificationsShowPreviewsSubtitle": "الإيقاف يبقي الإشعار — يقول \"رسالة جديدة\" بدل ما قيل، ولا يعرض الصور. يظهر المرسل والمحادثة رغم ذلك.",
   "notificationsQuietHoursTitle": "ساعات الهدوء",
   "notificationsQuietHoursSubtitle": "وقت يتكرر يوميًا، يُحفظ مع فارق UTC الخاص بك ليتفق الإشعار المقرر في الخلفية مع المقرر والتطبيق مفتوح.",
   "notificationsQuietStartLabel": "بدء ساعات الهدوء",

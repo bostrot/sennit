@@ -180,14 +180,41 @@ class NotificationService: UNNotificationServiceExtension {
       intent.setImage(INImage(imageData: image), forParameterNamed: \.speakableGroupName)
     }
 
+    // The photo itself, under the text: what Android draws in the row.
+    let attachment = resolved.messageImage.flatMap(Self.attachment)
+    if let attachment { content.attachments = [attachment] }
+
     let interaction = INInteraction(intent: intent, response: nil)
     interaction.direction = .incoming
     try? await interaction.donate()
 
     do {
-      return try content.updating(from: intent)
+      let updated = try content.updating(from: intent)
+      if let attachment, updated.attachments.isEmpty,
+        let mutable = updated.mutableCopy() as? UNMutableNotificationContent
+      {
+        mutable.attachments = [attachment]
+        return mutable
+      }
+      return updated
     } catch {
       return content
+    }
+  }
+
+  /// [data] as a notification attachment: written to a file of its own in
+  /// the temporary folder, which iOS moves into its store. Nil when it is not
+  /// a picture iOS draws or cannot be written; the notification keeps its text.
+  static func attachment(_ data: Data) -> UNNotificationAttachment? {
+    guard let ext = PushImage.fileExtension(data) else { return nil }
+    let file = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString + "." + ext)
+    do {
+      try data.write(to: file, options: .atomic)
+      return try UNNotificationAttachment(identifier: "photo", url: file, options: nil)
+    } catch {
+      try? FileManager.default.removeItem(at: file)
+      return nil
     }
   }
 

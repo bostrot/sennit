@@ -53,6 +53,9 @@ final class PushResolver {
     var presentation: PushPresentation
     var senderImage: Data?
     var groupImage: Data?
+    /// The photo, sticker or GIF the message is, when the notification may
+    /// show it; see `PushImage`.
+    var messageImage: Data? = nil
     /// Set when the event is a live `m.call.invite` for us: ring, don't notify.
     var call: CallPush?
   }
@@ -89,10 +92,60 @@ final class PushResolver {
       return Resolved(presentation: presentation, senderImage: nil, groupImage: nil, call: call)
     }
 
+    let readable = event["type"] as? String == "m.room.encrypted" ? decrypted : event
+    let pictureSource = PushImage.source(
+      type: readable?["type"] as? String, content: readable?["content"] as? [String: Any],
+      showImages: (directory?.showPreviews ?? false) && (directory?.showImages ?? false))
+
     async let senderImage = image(presentation.senderAvatar)
     async let groupImage = image(presentation.groupAvatar)
+    async let messageImage = picture(pictureSource)
     return Resolved(
-      presentation: presentation, senderImage: await senderImage, groupImage: await groupImage)
+      presentation: presentation, senderImage: await senderImage, groupImage: await groupImage,
+      messageImage: await messageImage)
+  }
+
+  /// The message's picture from [source], decrypted when it is encrypted;
+  /// nil when anything fails, which leaves the notification its text.
+  func picture(_ source: PushImage.Source?) async -> Data? {
+    guard let source else { return nil }
+    switch source {
+    case .plain(let mxc):
+      guard let url = mediaURL(mxc, thumbnail: 800) else { return nil }
+      return await download(url)
+    case .encrypted(let mxc, let key, let iv, let sha256):
+      guard let url = mediaURL(mxc, thumbnail: nil),
+        let ciphertext = await download(url)
+      else { return nil }
+      return PushImage.decrypt(ciphertext, key: key, iv: iv, sha256: sha256)
+    }
+  }
+
+  private func download(_ url: URL) async -> Data? {
+    guard let (data, response) = try? await http.data(for: request(url)),
+      (response as? HTTPURLResponse)?.statusCode == 200,
+      !data.isEmpty, data.count <= PushImage.maxBytes
+    else { return nil }
+    return data
+  }
+
+  /// An `mxc://` URI on the authenticated media API: scaled to fit
+  /// [thumbnail] points, or the file itself (an encrypted one cannot be
+  /// scaled by the server).
+  func mediaURL(_ mxc: String, thumbnail size: Int?) -> URL? {
+    guard mxc.hasPrefix("mxc://") else { return nil }
+    let parts = mxc.dropFirst("mxc://".count).split(separator: "/", maxSplits: 1)
+    guard parts.count == 2 else { return nil }
+    guard let size else {
+      return url(["_matrix", "client", "v1", "media", "download", String(parts[0]), String(parts[1])])
+    }
+    return url(
+      ["_matrix", "client", "v1", "media", "thumbnail", String(parts[0]), String(parts[1])],
+      query: [
+        URLQueryItem(name: "width", value: String(size)),
+        URLQueryItem(name: "height", value: String(size)),
+        URLQueryItem(name: "method", value: "scale"),
+      ])
   }
 
   // MARK: Decryption

@@ -53,6 +53,7 @@ import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
+import 'features/lock/app_lock.dart' show appLockEnabled;
 import 'features/lock/lock_screen.dart';
 import 'features/lock/screen_shield.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
@@ -472,6 +473,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       share.refresh(
         chats: list,
         showPreviews: policy.showPreviews,
+        // Photos in notifications, never while the app lock is on.
+        showImages: !appLockEnabled(ref.read(storesProvider).settings),
         words: weftNotifyStringsFrom(weftPlatformL10n()),
         // Only a file that is there: a missing one plays the default.
         soundFor: (chatId) => sounds?.resolve(policy.soundFor(chatId))?.name,
