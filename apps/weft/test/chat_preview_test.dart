@@ -190,5 +190,25 @@ void main() {
         reason: 'a preview that cannot become the real thing is a dead end',
       );
     });
+
+    testWidgets('unpins and pins, the phone\'s way to pin', (tester) async {
+      // The demo's Anna is pinned.
+      await open(tester);
+      final pin = find.byKey(const ValueKey('preview-pin'));
+      expect(find.byTooltip('Unpin'), findsOneWidget);
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+
+      expect(
+        (await demo.watchChats().first)
+            .firstWhere((c) => c.id == chatId)
+            .pinned,
+        isFalse,
+      );
+      expect(find.byTooltip('Pin'), findsOneWidget);
+      await tester.tap(pin);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Unpin'), findsOneWidget);
+    });
   });
 }

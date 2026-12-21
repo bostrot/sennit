@@ -207,6 +207,17 @@ class _NoRoomsRepository implements ChatRepository {
   Future<void> setMuted(String chatId, {required bool muted}) =>
       _inner.setMuted(chatId, muted: muted);
   @override
+  bool canPin(String chatId) => _inner.canPin(chatId);
+  @override
+  Future<void> setPinned(
+    String chatId, {
+    required bool pinned,
+    double? order,
+  }) => _inner.setPinned(chatId, pinned: pinned, order: order);
+  @override
+  Future<void> setPinOrders(Map<String, double> orders) =>
+      _inner.setPinOrders(orders);
+  @override
   Future<void> deleteChat(String chatId) => _inner.deleteChat(chatId);
   @override
   Future<Uint8List?> attachmentBytes(

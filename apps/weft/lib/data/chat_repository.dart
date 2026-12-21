@@ -405,6 +405,21 @@ abstract class ChatRepository {
 
   Future<void> setMuted(String chatId, {required bool muted});
 
+  /// Whether [chatId] can be pinned: it has a Matrix room to carry the pin.
+  bool canPin(String chatId) => true;
+
+  /// Pins or unpins the chat on every device: the room's `m.favourite` tag,
+  /// with [order] as its place among the pins (see [PinOrder]).
+  Future<void> setPinned(
+    String chatId, {
+    required bool pinned,
+    double? order,
+  }) async {}
+
+  /// Moves pinned chats: each chat id to its new order among the pins.
+  /// A chat that is not pinned is left alone.
+  Future<void> setPinOrders(Map<String, double> orders) async {}
+
   /// Leaves and forgets every room behind the chat. Irreversible: the history
   /// is gone from this account, which is why callers confirm first.
   Future<void> deleteChat(String chatId);

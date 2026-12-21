@@ -887,14 +887,16 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
     filter,
   );
 
-  // Pinned first, then most recent activity — a message or a reaction, never
+  // Pinned first, in the order the user gave them (see [PinOrder]), then
+  // most recent activity — a message or a reaction, never
   // a profile picture or a room rename; see [Chat.lastActivityAt].
   // A chat back from snooze sorts as if something happened in it the moment
   // it came back, so it is at the top then and moves down like any other.
   final returned = snoozes.returned;
   final sorted = [...filtered]
     ..sort((a, b) {
-      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
+      final pins = PinOrder.comparePinnedFirst(a, b);
+      if (pins != 0) return pins;
       if (returned.isNotEmpty) {
         final ta = snoozeSortTime(a, returned[a.id]);
         final tb = snoozeSortTime(b, returned[b.id]);

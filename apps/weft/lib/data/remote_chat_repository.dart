@@ -569,6 +569,24 @@ class RemoteChatRepository
       _act(RemoteMethods.setArchived, {'chat': chatId, 'on': archived});
 
   @override
+  bool canPin(String chatId) => true;
+
+  @override
+  Future<void> setPinned(
+    String chatId, {
+    required bool pinned,
+    double? order,
+  }) => _act(RemoteMethods.setPinned, {
+    'chat': chatId,
+    'on': pinned,
+    'order': ?order,
+  });
+
+  @override
+  Future<void> setPinOrders(Map<String, double> orders) =>
+      _act(RemoteMethods.setPinOrders, {'orders': orders});
+
+  @override
   Future<void> setMuted(String chatId, {required bool muted}) =>
       _act(RemoteMethods.setMuted, {'chat': chatId, 'on': muted});
 

@@ -347,6 +347,17 @@ class RecordingChatRepository implements ChatRepository {
   Future<void> setMuted(String chatId, {required bool muted}) =>
       inner.setMuted(chatId, muted: muted);
   @override
+  bool canPin(String chatId) => inner.canPin(chatId);
+  @override
+  Future<void> setPinned(
+    String chatId, {
+    required bool pinned,
+    double? order,
+  }) => inner.setPinned(chatId, pinned: pinned, order: order);
+  @override
+  Future<void> setPinOrders(Map<String, double> orders) =>
+      inner.setPinOrders(orders);
+  @override
   Future<void> deleteChat(String chatId) => inner.deleteChat(chatId);
   @override
   Future<Uint8List?> attachmentBytes(

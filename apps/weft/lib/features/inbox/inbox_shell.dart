@@ -16,6 +16,7 @@ import '../../services/schedule/scheduled_actions.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/shortcuts.dart';
+import '../../app/chat_pins.dart';
 import '../../app/snooze.dart';
 import '../bridges/bridges_screen.dart';
 import '../bridges/network_connection.dart';
@@ -29,6 +30,7 @@ import '../todo/todo_screen.dart';
 import '../status/status_bar.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_split.dart';
+import 'pinned_chats_sliver.dart';
 import 'label_sheet.dart';
 import 'mac_shell.dart';
 import 'mute_sheet.dart';
@@ -60,6 +62,16 @@ Future<void> showChatContextMenu(
   final l10n = context.l10n;
   final muted = isChatMuted(ref, chat);
   final snoozed = ref.read(snoozeViewProvider).isSnoozed(chat.id);
+  final canPin = repository.canPin(chat.id);
+  // Up and down among the pins as the inbox shows them; the keyboard's and
+  // the mouse's way to do what a drag does.
+  final shownPins = chat.pinned
+      ? [
+          for (final c in ref.read(visibleChatsProvider))
+            if (c.pinned) c.id,
+        ]
+      : const <String>[];
+  final pinIndex = shownPins.indexOf(chat.id);
 
   PopupMenuItem<String> item(
     String value,
@@ -103,6 +115,14 @@ Future<void> showChatContextMenu(
       else
         // "Snooze…": a choice of until when follows.
         item('snooze', Icons.snooze_rounded, l10n.snoozeMenuItem),
+      if (chat.pinned)
+        item('unpin', Icons.push_pin_outlined, l10n.inboxMenuUnpin)
+      else if (canPin)
+        item('pin', Icons.push_pin_rounded, l10n.inboxMenuPin),
+      if (pinIndex > 0)
+        item('pinUp', Icons.arrow_upward_rounded, l10n.inboxMenuMoveUp),
+      if (pinIndex >= 0 && pinIndex < shownPins.length - 1)
+        item('pinDown', Icons.arrow_downward_rounded, l10n.inboxMenuMoveDown),
       if (chat.archived)
         item('unarchive', Icons.unarchive_outlined, l10n.inboxUnarchive)
       else
@@ -145,6 +165,14 @@ Future<void> showChatContextMenu(
       await chooseAndSnooze(context, ref, [chat.id]);
     case 'unsnooze':
       unsnoozeChatsFrom(ref, [chat.id]);
+    case 'pin':
+      await ref.setChatPinned(chat.id, pinned: true);
+    case 'unpin':
+      await ref.setChatPinned(chat.id, pinned: false);
+    case 'pinUp':
+      await ref.movePin(chat.id, ref.read(visibleChatsProvider), by: -1);
+    case 'pinDown':
+      await ref.movePin(chat.id, ref.read(visibleChatsProvider), by: 1);
     case 'archive':
       await repository.setArchived(chat.id, archived: true);
     case 'unarchive':
@@ -531,6 +559,86 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
     // expressed.
     final rtl = Directionality.of(context) == TextDirection.rtl;
 
+    // The row for `chats[i]`.
+    Widget rowAt(int i, {bool holdToPeek = true}) {
+      final chat = chats[i];
+      final picked = selection.contains(chat.id);
+      final selected = picked || (wide && chat.id == selectedChatId);
+      return _rows.row(
+        chat,
+        (picked, selected, selecting, wide, mediaHeaders, holdToPeek),
+        () => _StaggeredIn(
+          key: ValueKey(chat.id),
+          index: i,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            // Silent to a screen reader, for the reason
+            // `mac_shell.dart` gives: a right-click-only
+            // detector exports an unnamed tappable node the
+            // size of the row, over the named one.
+            excludeFromSemantics: true,
+            onSecondaryTapUp: context.hasPointer
+                ? (details) => unawaited(
+                    showChatContextMenu(
+                      context,
+                      ref,
+                      chat,
+                      details.globalPosition,
+                    ),
+                  )
+                : null,
+            child: LiveChatTile(
+              chat: chat,
+              avatarHeaders: mediaHeaders,
+              selected: selected,
+              // The tick's state has to reach the row's merged
+              // node: the `Checkbox` below is inside it and
+              // therefore silent, which is an improvement on
+              // announcing "checkbox" with no conversation name.
+              checked: selecting ? picked : null,
+              leading: selecting
+                  ? Checkbox(
+                      value: picked,
+                      onChanged: (_) => ref
+                          .read(chatSelectionProvider.notifier)
+                          .toggle(chat.id),
+                    )
+                  : null,
+              // Hold to look, not to select. Reading a chat
+              // marks it read, and holding was the only
+              // gesture free to answer "who was that?"
+              // without spending the unread marker; picking
+              // several conversations is a rarer thing and now
+              // has a button of its own in the inbox menu.
+              onLongPress: selecting
+                  ? () =>
+                        ref.read(chatSelectionProvider.notifier).toggle(chat.id)
+                  : holdToPeek
+                  ? () => unawaited(showChatPreview(context, chat.id))
+                  // A pinned row's hold belongs to its drag, which previews
+                  // on a hold that does not move; see `PinnedChatsSliver`.
+                  : null,
+              onTap: () {
+                // While selecting, a tap toggles rather than opens
+                // — otherwise the mode is a trap you fall out of.
+                if (selecting) {
+                  ref.read(chatSelectionProvider.notifier).toggle(chat.id);
+                  return;
+                }
+                ref.read(selectedChatProvider.notifier).select(chat.id);
+                ref.read(chatRepositoryProvider).markRead(chat.id);
+                if (!wide) {
+                  unawaited(pushChat(Navigator.of(context), chat.id));
+                }
+              },
+            ),
+          ),
+        ),
+      );
+    }
+
+    final pinCount = selecting ? 0 : reorderablePinCount(chats);
+
     return SafeArea(
       left: rtl,
       right: !rtl,
@@ -586,7 +694,15 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                       hasScrollBody: false,
                       child: _EmptyInbox(),
                     )
-                  else
+                  else ...[
+                    if (pinCount > 0)
+                      PinnedChatsSliver(
+                        chats: chats,
+                        count: pinCount,
+                        indexOf: (key) => _rows.indexOf(key, chats),
+                        rowBuilder: (i) => rowAt(i, holdToPeek: false),
+                        onHold: (id) => unawaited(showChatPreview(context, id)),
+                      ),
                     SliverPadding(
                       // Both layouts, because both float a compose button over
                       // this list: one pane hands it to `Scaffold` above, two
@@ -598,111 +714,23 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                         bottom: WeftSpace.fabClearance,
                       ),
                       sliver: SliverList.builder(
-                        itemCount: chats.length,
+                        itemCount: chats.length - pinCount,
                         // Rows are keyed by conversation and found by it, so
                         // one that moves — a message arrives and its chat
                         // jumps to the top — takes its element with it.
                         // Without this the list matches rows by position, and
                         // every row the jump displaced is handed another
                         // conversation's widget and rebuilt from scratch.
-                        findChildIndexCallback: (key) =>
-                            _rows.indexOf(key, chats),
-                        // The row's own context is deliberately not used
-                        // below: a remembered row outlives the element that
-                        // first built it, and its callbacks must not.
-                        itemBuilder: (_, i) {
-                          final chat = chats[i];
-                          final picked = selection.contains(chat.id);
-                          final selected =
-                              picked || (wide && chat.id == selectedChatId);
-                          return _rows.row(
-                            chat,
-                            (picked, selected, selecting, wide, mediaHeaders),
-                            () => _StaggeredIn(
-                              key: ValueKey(chat.id),
-                              index: i,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                // Silent to a screen reader, for the reason
-                                // `mac_shell.dart` gives: a right-click-only
-                                // detector exports an unnamed tappable node the
-                                // size of the row, over the named one.
-                                excludeFromSemantics: true,
-                                onSecondaryTapUp: context.hasPointer
-                                    ? (details) => unawaited(
-                                        showChatContextMenu(
-                                          context,
-                                          ref,
-                                          chat,
-                                          details.globalPosition,
-                                        ),
-                                      )
-                                    : null,
-                                child: LiveChatTile(
-                                  chat: chat,
-                                  avatarHeaders: mediaHeaders,
-                                  selected: selected,
-                                  // The tick's state has to reach the row's merged
-                                  // node: the `Checkbox` below is inside it and
-                                  // therefore silent, which is an improvement on
-                                  // announcing "checkbox" with no conversation name.
-                                  checked: selecting ? picked : null,
-                                  leading: selecting
-                                      ? Checkbox(
-                                          value: picked,
-                                          onChanged: (_) => ref
-                                              .read(
-                                                chatSelectionProvider.notifier,
-                                              )
-                                              .toggle(chat.id),
-                                        )
-                                      : null,
-                                  // Hold to look, not to select. Reading a chat
-                                  // marks it read, and holding was the only
-                                  // gesture free to answer "who was that?"
-                                  // without spending the unread marker; picking
-                                  // several conversations is a rarer thing and now
-                                  // has a button of its own in the inbox menu.
-                                  onLongPress: selecting
-                                      ? () => ref
-                                            .read(
-                                              chatSelectionProvider.notifier,
-                                            )
-                                            .toggle(chat.id)
-                                      : () => unawaited(
-                                          showChatPreview(context, chat.id),
-                                        ),
-                                  onTap: () {
-                                    // While selecting, a tap toggles rather than opens
-                                    // — otherwise the mode is a trap you fall out of.
-                                    if (selecting) {
-                                      ref
-                                          .read(chatSelectionProvider.notifier)
-                                          .toggle(chat.id);
-                                      return;
-                                    }
-                                    ref
-                                        .read(selectedChatProvider.notifier)
-                                        .select(chat.id);
-                                    ref
-                                        .read(chatRepositoryProvider)
-                                        .markRead(chat.id);
-                                    if (!wide) {
-                                      unawaited(
-                                        pushChat(
-                                          Navigator.of(context),
-                                          chat.id,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                ),
-                              ),
-                            ),
-                          );
+                        findChildIndexCallback: (key) {
+                          final i = _rows.indexOf(key, chats);
+                          return i == null || i < pinCount
+                              ? null
+                              : i - pinCount;
                         },
+                        itemBuilder: (_, i) => rowAt(i + pinCount),
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
