@@ -1,0 +1,180 @@
+---
+type: architecture
+title: Sennit Web pairing
+created: 2026-12-21
+tags:
+  - sennit-web
+  - e2ee
+  - pairing
+related:
+  - '[[Multi-Device]]'
+---
+
+# Sennit Web pairing
+
+Sennit Web is the app in a browser, served by the phone: the phone runs a
+small web server on the local network (Settings → Sennit Web, off until
+switched on, only while the app runs) and the browser gets the page and then
+everything else from it. This note covers how a browser becomes trusted and
+how it talks to the phone afterwards.
+
+There are two ways to pair:
+
+- **Connect** (new): open the address the phone shows, e.g.
+  `http://192.168.1.20:8787`, select Connect, and pick the number the page
+  shows on the phone. Number matching, below.
+- **QR code**: scan the code from the phone's Sennit Web screen. The QR
+  address carries the phone's public key and a one-time token in the URL
+  fragment. Still the way to pair through the relay.
+
+## Threat model
+
+Protected against:
+
+- **Anyone else on the network** (Wi-Fi neighbours, a café LAN): they see
+  only ciphertext. Everything after the page load is encrypted at the
+  application layer, because the page is plain HTTP.
+- **Wrong-device pairing**: a stranger pressing Connect on their own laptop
+  makes the phone ask, but the number they see is not the one on the user's
+  screen, and the phone names the browser and its address.
+- **Key substitution in between** (someone answering in the phone's place
+  on that address, a rogue relay or tunnel): each side ends up with a
+  different six-digit code; a match is a one-in-a-million chance per attempt,
+  and every attempt needs the user to pick on the phone.
+- **Replay** of a recorded pairing or session: fresh ephemeral keys and
+  nonces on both sides every time, tokens good once, counter nonces on the
+  channel.
+- **Stolen pairing token**: it is bound to the key of the browser it was
+  handed to and only lets that key prove itself in the handshake.
+
+Not protected against (stated so nobody assumes otherwise):
+
+- **An active attacker on the LAN who rewrites the page itself.** Plain
+  HTTP gives the page no integrity: whoever can intercept and alter the
+  traffic between the browser and the phone (ARP spoofing on the same
+  Wi-Fi, a hostile router) can serve different JavaScript, which can then
+  show any number. Number matching cannot fix that, because the code doing
+  the matching is what is replaced. HTTPS would, but only with a certificate
+  the browser trusts, which a phone on a private address cannot get; a
+  self-signed one trains people to click through a warning and gives no
+  integrity unless they check its fingerprint, which is exactly the
+  comparison number matching already asks for. On a network that is not
+  yours, use the QR code over the relay, or do not use Sennit Web there.
+- **A compromised browser or computer.** The paired browser holds its key
+  in the page's storage; malware there can use it. Revoke it in Settings →
+  Sennit Web → Paired browsers.
+- **Someone who has the unlocked phone**, who can pair anything.
+
+## Protocol
+
+Both sides use X25519, SHA-256, HKDF-SHA-256 and ChaCha20-Poly1305
+(`packages/weft_remote/lib/src/number_pairing.dart`).
+
+```
+→ s_b, e_b, H(s_b ‖ e_b ‖ n_b), name     browser: static + ephemeral key, commitment
+← s_p, e_p, n_p                           phone: static + ephemeral key, nonce
+→ n_b                                     browser opens its commitment
+  T    = H(proto ‖ s_b ‖ e_b ‖ commit ‖ s_p ‖ e_p ‖ n_p ‖ n_b)
+  code = H("sas" ‖ T) mod 10^6            shown as "581 568"
+  phone: checks the commitment, offers code + 3 random decoys
+  user:  picks the number the browser shows ("None of these" / "Don't connect")
+← {token, phone name} under k             k = HKDF(HKDF(T, DH(e_b,e_p)), DH(s_b,s_p))
+  or {error: mismatch | declined | timeout | busy | unavailable}
+```
+
+Then the browser opens a new WebSocket and runs the existing handshake
+(below) with the phone's key it just matched and the token. The phone adds
+the browser to its paired list only once the first encrypted frame from it
+decrypts, which proves the browser holds the private key it paired.
+
+Why each part:
+
+- **The commitment** stops a party in between from steering the code. It
+  has to fix its own values to the phone before it learns the browser's
+  nonce, and its values to the browser before the browser reveals it; both
+  codes are then uniformly random to it. This is Bluetooth's numeric
+  comparison and ZRTP's short authentication string.
+- **Six digits** give the same odds as Bluetooth pairing. Shown as two groups
+  of three, they are easy to compare and to find among four.
+- **Selecting rather than typing**: the phone offers the code among three
+  random decoys. Picking a decoy is a refusal, and so are "None of these" and
+  "Don't connect". The browser shows only its own code, so the person cannot
+  confirm without looking at both screens.
+- **The token under `ee` and `ss`**: forward secrecy from the ephemeral keys,
+  and only the browser holding `s_b` can read it.
+- **One request at a time**, a 15 s limit per step and 2 minutes for the
+  user; a second Connect while one is open gets "busy". The prompt closes
+  when the browser leaves.
+- **Not over the relay**: on the relay anyone who knows the address could
+  make the phone ask. Pairing there stays with the QR code, which carries
+  the phone's key directly.
+
+### The channel
+
+`SecureChannel` in `weft_remote` (unchanged by this): a Noise IK-style
+handshake with the phone's static key known to the browser,
+
+```
+→ e, es, s, ss, {token?, name}
+← e, ee, se, {ok, name}
+```
+
+then ChaCha20-Poly1305 per direction with a 64-bit counter nonce over binary
+WebSocket frames. A frame that does not decrypt under the next counter
+closes the connection, so frames cannot be replayed, reordered, dropped
+without notice or moved between directions. A browser paired once reconnects
+with this handshake alone; revoking it on the phone ends its sessions and
+refuses its key from then on.
+
+## Crypto in the browser
+
+WebCrypto's `crypto.subtle` exists only in a secure context, and
+`http://192.168.x.y` is not one (localhost is). So the browser cannot rely on
+it, and non-extractable WebCrypto keys are out of reach there too. The app
+uses `package:cryptography`, which calls WebCrypto when the page is a secure
+context (the relay, over HTTPS) and otherwise runs its pure-Dart X25519,
+SHA-256, HKDF and ChaCha20-Poly1305, compiled into the page with the rest of
+the app. `crypto.getRandomValues`, which works on any origin, provides the
+randomness. The end-to-end test runs on the machine's LAN address to cover
+exactly this path.
+
+The browser's static key is a 32-byte seed in `localStorage`, scoped to the
+phone's origin and path. A non-extractable key would only help where
+WebCrypto exists, and even there script running in the page could still
+*use* it; IndexedDB and `localStorage` are equally readable to such script.
+The key never leaves the browser, and revoking it on the phone is what
+retires it.
+
+## Logs
+
+Neither side logs message text, keys, codes or tokens. The server keeps
+browser names and keys only in the paired list, where the settings screen
+shows them.
+
+## Tests
+
+- `packages/weft_remote/test/number_pairing_test.dart`: same code on both
+  ends, wrong pick, decline, forged nonce against the commitment, replayed
+  request and reveal, a key swapped in between, a verdict sealed for another
+  browser, malformed messages.
+- `apps/weft/test/sennit_web_server_test.dart`: the same over a real
+  socket, plus a token used with another key, two requests at once, a
+  browser leaving mid-prompt and the relay refusing.
+- `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
+  phone's dialog.
+- `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served
+  by the real server on the LAN address: wrong number, right number, reload
+  without pairing. Run by hand (it needs a web build and Chrome):
+
+  ```sh
+  cd apps/weft && flutter build web --release --no-web-resources-cdn && cd ../..
+  tooling/scripts/fetch_sqlite_wasm.sh apps/weft/build/web
+  node tooling/web/e2e/pairing.mjs --shots /tmp/sennit-web-shots
+  ```
+
+## Platforms
+
+Android serves in the background behind its foreground-service
+notification, and a pairing request shows as a dialog the next time the app
+is on screen (within the 2 minutes). iOS stops serving shortly after the app
+leaves the screen. Desktop builds serve like Android, with the window open.

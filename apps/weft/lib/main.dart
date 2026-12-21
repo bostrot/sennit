@@ -14,6 +14,7 @@ import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/auto_reply_providers.dart';
 import 'app/companion_providers.dart';
+import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/occasion_providers.dart';
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
@@ -45,6 +46,7 @@ import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
 import 'app/usage_stats_providers.dart';
 import 'app/settings.dart';
+import 'features/settings/sennit_web_pairing_dialog.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/verification_screen.dart';
 import 'features/call/call_overlay.dart';
@@ -64,6 +66,7 @@ import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
+import 'services/web/tab_title.dart';
 import 'services/agenda/calendar_mirror_background.dart';
 import 'services/analytics/usage_stats.dart';
 import 'services/attachments/chat_prefetch.dart';
@@ -1141,6 +1144,29 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       notificationSoundLibraryProvider,
       (_, _) => _refreshNotificationShare(),
     );
+    // Sennit Web: unread chats as a count in the tab's title.
+    if (kRemoteClient) {
+      ref.listen(chatsProvider, (_, next) {
+        final chats = next.value;
+        if (chats == null) return;
+        showUnreadInTab(
+          chats
+              .where((c) => c.unreadCount > 0 && !c.muted && !c.archived)
+              .length,
+        );
+      });
+    }
+    // A browser on this network pressed "Connect" on Sennit Web: ask which
+    // number it shows, wherever the user is in the app.
+    ref.listen(sennitWebPairingPromptProvider, (previous, next) {
+      if (next == null || identical(previous, next)) return;
+      final context = _navigatorKey.currentContext;
+      if (context == null || !context.mounted) {
+        next.choose(null);
+        return;
+      }
+      unawaited(showSennitWebPairingDialog(context, next));
+    });
 
     return MaterialApp(
       // l10n-ignore: the app's own name, never translated.

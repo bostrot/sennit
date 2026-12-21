@@ -27,6 +27,9 @@ void main() {
   late PairingRegistry registry;
   late SennitWebServer server;
   late StaticKey phoneKey;
+  // What the phone's user does with a number-matching request.
+  late void Function(PairingPrompt prompt) onPrompt;
+  late List<PairingPrompt> prompts;
 
   setUp(() async {
     bundle = Directory.systemTemp.createTempSync('sennit-web-bundle');
@@ -36,6 +39,8 @@ void main() {
     registry = PairingRegistry(SettingsStore(db));
     phoneKey = await StaticKey.generate();
     final demo = DemoChatRepository(uploadTick: Duration.zero);
+    prompts = [];
+    onPrompt = (_) {};
     server = SennitWebServer(
       bundle: bundle,
       key: phoneKey,
@@ -43,6 +48,10 @@ void main() {
       repository: () => demo,
       deviceName: 'Test phone',
       lan: false,
+      askToPair: (prompt) {
+        prompts.add(prompt);
+        onPrompt(prompt);
+      },
     );
     await server.start();
   });
@@ -149,4 +158,157 @@ void main() {
     await repository.done.timeout(const Duration(seconds: 2));
     await expectLater(connect(browser), throwsA(isA<HandshakeException>()));
   });
+
+  /// The browser's side of number matching, over a real socket: [onCode]
+  /// gets the code it shows; returns the token, or throws the
+  /// [PairingException].
+  Future<String> pairByNumber(
+    StaticKey browser, {
+    void Function(int code)? onCode,
+  }) async {
+    final socket = _ClientSocket(
+      await WebSocket.connect('ws://127.0.0.1:${server.boundPort}/ws'),
+    );
+    final frames = StreamIterator(socket.incoming);
+    try {
+      final initiator = PairingInitiator(self: browser, name: 'Test browser');
+      socket.add(await initiator.start());
+      await frames.moveNext();
+      socket.add(await initiator.answer(frames.current! as String));
+      onCode?.call(initiator.code);
+      await frames.moveNext();
+      final result = await initiator.finish(frames.current! as String);
+      expect(initiator.phonePublicKey, phoneKey.publicKey);
+      expect(result.phoneName, 'Test phone');
+      return result.token;
+    } finally {
+      await frames.cancel();
+      await socket.close();
+    }
+  }
+
+  Matcher fails(PairingFailure failure) => throwsA(
+    isA<PairingException>().having((e) => e.failure, 'failure', failure),
+  );
+
+  group('number matching', () {
+    test('picking the number the browser shows pairs it', () async {
+      final shown = Completer<int>();
+      onPrompt = (prompt) {
+        expect(prompt.browserName, 'Test browser');
+        expect(prompt.address, '127.0.0.1');
+        expect(prompt.choices, hasLength(NumberPairing.choiceCount));
+        unawaited(shown.future.then(prompt.choose));
+      };
+      final browser = await StaticKey.generate();
+      final token = await pairByNumber(browser, onCode: shown.complete);
+      expect(prompts.single.choices, contains(await shown.future));
+      // Not paired yet: the browser still has to prove its key.
+      expect(registry.isPaired(browser.publicId), isFalse);
+
+      final (repository, _) = await connect(browser, token: token);
+      expect(await repository.watchChats().first, isNotEmpty);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(registry.isPaired(browser.publicId), isTrue);
+      await repository.dispose();
+    });
+
+    test('picking another number refuses and pairs nothing', () async {
+      final shown = Completer<int>();
+      onPrompt = (prompt) => unawaited(
+        shown.future.then(
+          (code) => prompt.choose(prompt.choices.firstWhere((c) => c != code)),
+        ),
+      );
+      final browser = await StaticKey.generate();
+      await expectLater(
+        pairByNumber(browser, onCode: shown.complete),
+        fails(PairingFailure.mismatch),
+      );
+      expect(registry.isPaired(browser.publicId), isFalse);
+    });
+
+    test('saying no on the phone refuses', () async {
+      onPrompt = (prompt) => prompt.choose(null);
+      await expectLater(
+        pairByNumber(await StaticKey.generate()),
+        fails(PairingFailure.declined),
+      );
+    });
+
+    test('the token only works for the key it was handed to', () async {
+      final shown = Completer<int>();
+      onPrompt = (prompt) => unawaited(shown.future.then(prompt.choose));
+      final browser = await StaticKey.generate();
+      final token = await pairByNumber(browser, onCode: shown.complete);
+      final thief = await StaticKey.generate();
+      await expectLater(
+        connect(thief, token: token),
+        throwsA(isA<HandshakeException>()),
+      );
+      expect(registry.isPaired(thief.publicId), isFalse);
+    });
+
+    test('a second request while one is open is told to wait', () async {
+      final first = Completer<void>();
+      onPrompt = (_) => first.complete();
+      final open = pairByNumber(await StaticKey.generate());
+      await first.future;
+      await expectLater(
+        pairByNumber(await StaticKey.generate()),
+        fails(PairingFailure.busy),
+      );
+      prompts.single.choose(null);
+      await expectLater(open, fails(PairingFailure.declined));
+    });
+
+    test('the prompt closes when the browser leaves', () async {
+      final asked = Completer<PairingPrompt>();
+      onPrompt = asked.complete;
+      final socket = _ClientSocket(
+        await WebSocket.connect('ws://127.0.0.1:${server.boundPort}/ws'),
+      );
+      final frames = StreamIterator(socket.incoming);
+      final initiator = PairingInitiator(
+        self: await StaticKey.generate(),
+        name: 'Test browser',
+      );
+      socket.add(await initiator.start());
+      await frames.moveNext();
+      socket.add(await initiator.answer(frames.current! as String));
+      final prompt = await asked.future;
+      await socket.close();
+      await prompt.gone.timeout(const Duration(seconds: 2));
+      await frames.cancel();
+    });
+
+    test('the relay path does not pair by number', () async {
+      final toPhone = StreamController<Object?>();
+      final fromPhone = <Object>[];
+      final relayed = _ListSocket(toPhone.stream, fromPhone);
+      final initiator = PairingInitiator(
+        self: await StaticKey.generate(),
+        name: 'Test browser',
+      );
+      toPhone.add(await initiator.start());
+      await server.serveSocket(relayed, relayed: true);
+      expect(prompts, isEmpty);
+      await expectLater(
+        initiator.answer(fromPhone.single as String),
+        fails(PairingFailure.unavailable),
+      );
+      await toPhone.close();
+    });
+  });
+}
+
+class _ListSocket implements FrameSocket {
+  _ListSocket(this.incoming, this.sent);
+  @override
+  final Stream<Object?> incoming;
+  final List<Object> sent;
+  @override
+  void add(Object frame) => sent.add(frame);
+  @override
+  Future<void> close() async {}
 }
