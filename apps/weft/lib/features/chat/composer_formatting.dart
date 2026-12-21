@@ -207,11 +207,16 @@ bool _isSpace(String char) => char.trim().isEmpty;
 /// The composer's selection toolbar and right-click menu: the platform's own
 /// items — cut, copy, paste, select all — then the formats, while some text
 /// is selected.
-Widget composerContextMenu(
-  BuildContext context,
-  EditableTextState state, {
-  required ValueChanged<ComposerFormat> onFormat,
-}) {
+///
+/// A top-level function, passed as a tear-off, on purpose. [EditableText]
+/// compares its `contextMenuBuilder` by identity, and a new closure — which a
+/// lambda written in a `build` method is, every time — makes it throw away its
+/// selection overlay and build another. The composer is rebuilt on every
+/// change to its controller, a moved selection included, so on a phone the
+/// handles were torn down under the finger mid-drag: they went missing,
+/// lagged a line behind the highlight, or moved a selection the user was no
+/// longer dragging.
+Widget composerContextMenu(BuildContext context, EditableTextState state) {
   final l10n = context.l10n;
   final hasSelection = !state.textEditingValue.selection.isCollapsed;
   return AdaptiveTextSelectionToolbar.buttonItems(
@@ -224,7 +229,8 @@ Widget composerContextMenu(
             label: format.label(l10n),
             onPressed: () {
               state.hideToolbar();
-              onFormat(format);
+              final controller = state.widget.controller;
+              controller.value = applyComposerFormat(controller.value, format);
             },
           ),
     ],

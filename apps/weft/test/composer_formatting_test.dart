@@ -188,12 +188,7 @@ void main() {
                   builder: (context) => TextField(
                     controller: controller,
                     autofocus: true,
-                    contextMenuBuilder: (context, state) => composerContextMenu(
-                      context,
-                      state,
-                      onFormat: (format) => controller.value =
-                          applyComposerFormat(controller.value, format),
-                    ),
+                    contextMenuBuilder: composerContextMenu,
                   ),
                 ),
               ),
