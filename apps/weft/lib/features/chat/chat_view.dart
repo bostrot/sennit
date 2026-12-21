@@ -8140,20 +8140,12 @@ class _Composer extends StatelessWidget {
                                             // The selection toolbar on a phone
                                             // and the right-click menu on a
                                             // desktop, with the formats added.
+                                            // A tear-off, never a lambda: this
+                                            // field is rebuilt per selection
+                                            // change, and a new builder makes
+                                            // EditableText drop its handles.
                                             contextMenuBuilder:
-                                                (
-                                                  context,
-                                                  state,
-                                                ) => composerContextMenu(
-                                                  context,
-                                                  state,
-                                                  onFormat: (format) =>
-                                                      controller.value =
-                                                          applyComposerFormat(
-                                                            controller.value,
-                                                            format,
-                                                          ),
-                                                ),
+                                                composerContextMenu,
                                             decoration: InputDecoration(
                                               hintText: _fieldHint(
                                                 context.l10n,
@@ -9313,9 +9305,14 @@ class _RtlCaretKeys extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final direction = textDirectionOf(text) ?? Directionality.of(context);
-    if (direction != TextDirection.rtl) return child;
+    // The same [Shortcuts] either way, only its map changes: returning the
+    // bare child for left-to-right text changed the tree's shape at the first
+    // right-to-left letter, and the field below was built anew — its
+    // selection, handles and input connection with it.
     return Shortcuts(
-      shortcuts: rtlCaretShortcuts(Theme.of(context).platform),
+      shortcuts: direction == TextDirection.rtl
+          ? rtlCaretShortcuts(Theme.of(context).platform)
+          : const <ShortcutActivator, Intent>{},
       child: child,
     );
   }
