@@ -1,1 +1,1 @@
-Every chat network in one encrypted inbox on your own Matrix server. Open source, no tracking, and AI that runs on hardware you control.
+Your chats keep your to-do list: Sennit picks up what people ask of you, turns voice messages into text on your phone, suggests replies and reminds you to answer.

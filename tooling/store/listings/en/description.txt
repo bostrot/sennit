@@ -1,6 +1,18 @@
-One inbox. Your server. Nobody in between.
+Your chats ask things of you all day. Sennit keeps track.
 
-Sennit brings all your chats into one private inbox. It is a Matrix client built for bridges: connect it to a homeserver you run and the bridges you choose, and conversations from networks like WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS and Matrix land in a single list. No account with us required: bring your own Matrix server and local AI. Our community server and Sennit AI are optional.
+Sennit is a messenger with a personal assistant built in, for all your chats at once: WhatsApp, Signal, Telegram, Google Messages, SMS, Matrix and more arrive in one inbox through Matrix bridges, on your own server or on our community server.
+
+YOUR ASSISTANT (SENNIT PRO)
+• A to-do list that keeps itself: what people ask of you and what you promise lands on it, with a link to the chat
+• Voice messages turned into text on your phone, so the audio never leaves it
+• Reply suggestions on notifications and above the message field, written in your style for each person
+• Quick messages: a birthday wish, a thank-you, "running late", written for that chat in its language
+• Auto-reply rules that answer for you during the hours you set, while the chat stays unread
+• Calendar suggestions when a chat is about meeting up, with the right day for "Friday" or "in two weeks"
+• Reply reminders that skip messages like "ok 👍"
+• Personal memory about people and chats, kept on your device
+• Runs on your own model: on your phone, or on any OpenAI-compatible server such as Ollama or llama.cpp. Or use Sennit AI, our optional hosted service in the EU.
+• Search by meaning, an MCP server for your own agents, and Home Assistant, paperless-ngx and shared-calendar integrations
 
 ONE PERSON, ONE THREAD
 The same person on three networks becomes one conversation. Replies go out on the network their last message came from, or the one you pick. Only exact matches merge on their own; everything else is a suggestion you decide on.
@@ -11,12 +23,6 @@ PRIVATE BY DESIGN
 • Read receipts, typing indicators and online status, each with its own switch
 • No tracking, no ads; anonymous usage statistics only if you opt in
 • Open source under the AGPL-3.0: every line is public
-
-BRING YOUR OWN AI (SENNIT PRO)
-• Reply suggestions and quick messages from a language model you host: any server with an OpenAI-compatible API, such as Ollama or llama.cpp
-• Voice-note transcription and semantic search on your device, so audio and messages stay on your hardware, or on endpoints you run
-• A built-in MCP server, so your own agents can search and send, limited by scoped API keys
-• Home Assistant, paperless-ngx and shared calendar integrations
 
 EVERYDAY MESSAGING, FREE
 • Calls, voice messages, photos and videos, polls, location sharing
