@@ -30,6 +30,13 @@ the same message:
    extension delivers after it is not shown. If iOS refuses, it is shown as
    "Incoming call" with sound.
 
+5. A photo, sticker or GIF shows the picture itself as an attachment
+   (`Core/PushImage.swift`): the event's thumbnail, decrypted here for an
+   encrypted room (AES-CTR, checked against the sender's hash), at most 1 MB.
+   Only with previews on and the app lock off (the directory's `showImages`),
+   and never for a picture the sender marked as a spoiler. A failed download
+   leaves the text.
+
 Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
 a day, at most 200).
 

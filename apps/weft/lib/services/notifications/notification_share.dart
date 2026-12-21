@@ -82,6 +82,9 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 /// (`notificationGroupKey`). The picture is [Chat.avatarUrl], already the
 /// homeserver thumbnail the inbox draws.
 ///
+/// [showImages] lets a photo's notification show the photo: the app passes
+/// previews on and the app lock off, as Android's `notificationShowsImage`.
+///
 /// [soundFor] names the sound file a chat plays, one the user picked and
 /// that is in the App Group's `Library/Sounds`; null for the default. The
 /// extension names it on the notification it shows.
@@ -89,9 +92,11 @@ Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
   required WeftNotifyStrings words,
+  bool showImages = false,
   String? Function(String chatId)? soundFor,
 }) => {
   'showPreviews': showPreviews,
+  'showImages': showPreviews && showImages,
   'labels': {
     'hiddenPreview': words.hiddenPreview,
     'image': words.messageKind(MessageKind.image),
@@ -191,6 +196,7 @@ class NotificationShareWriter {
     required Iterable<Chat> chats,
     required bool showPreviews,
     required WeftNotifyStrings words,
+    bool showImages = false,
     String? Function(String chatId)? soundFor,
   }) async {
     if (_session == null) return;
@@ -204,6 +210,7 @@ class NotificationShareWriter {
         chats: chatList,
         showPreviews: showPreviews,
         words: words,
+        showImages: showImages,
         soundFor: soundFor,
       ),
     );

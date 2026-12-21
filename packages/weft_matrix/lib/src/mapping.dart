@@ -518,6 +518,7 @@ WeftMessage? mapEvent(
     mediaSizeBytes: _positiveInfoInt(content, 'size'),
     mediaMimeType: _infoMimeType(content),
     playsAsGif: isGifVideo(content),
+    mediaSpoiler: isMediaSpoiler(content),
     encrypted: event.room.encrypted,
     undecryptable: undecryptable,
     bridgedLinkPreviews: event.redacted ? null : bridgedLinkPreviewsOf(content),
@@ -1239,6 +1240,12 @@ bool isGifVideo(Map<String, Object?> content) {
   return info['fi.mau.gif'] == true ||
       (info['fi.mau.loop'] == true && info['fi.mau.autoplay'] == true);
 }
+
+/// Whether [content]'s attachment is marked as a spoiler (MSC4193), under
+/// the unstable key or the stable one it is proposed to become.
+bool isMediaSpoiler(Map<String, Object?> content) =>
+    content['page.codeberg.everypizza.msc4193.spoiler'] == true ||
+    content['m.spoiler'] == true;
 
 int? _durationMs(Map<String, Object?> content) {
   final info = content['info'];

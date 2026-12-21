@@ -189,6 +189,7 @@ class WeftMessage {
     this.mediaSizeBytes,
     this.mediaMimeType,
     this.playsAsGif = false,
+    this.mediaSpoiler = false,
     this.encrypted = false,
     this.undecryptable = false,
     this.bridgedLinkPreviews,
@@ -436,6 +437,11 @@ class WeftMessage {
   /// `fi.mau.gif`, `fi.mau.loop` and `fi.mau.autoplay` in `info`.
   final bool playsAsGif;
 
+  /// Whether the sender marked the attachment as a spoiler — MSC4193's
+  /// `page.codeberg.everypizza.msc4193.spoiler` — so that it is hidden until
+  /// the reader asks for it. A notification never shows such a picture.
+  final bool mediaSpoiler;
+
   /// Whether the room this arrived in was end-to-end encrypted.
   ///
   /// Read by exactly one thing that cannot be decided without it: whether the
@@ -583,6 +589,7 @@ class WeftMessage {
       mediaSizeBytes: mediaSizeBytes,
       mediaMimeType: mediaMimeType,
       playsAsGif: playsAsGif,
+      mediaSpoiler: mediaSpoiler,
       encrypted: encrypted,
       undecryptable: undecryptable,
       bridgedLinkPreviews: bridgedLinkPreviews,

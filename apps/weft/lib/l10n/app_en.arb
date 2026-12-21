@@ -5652,7 +5652,7 @@
   "@notificationsShowPreviewsTitle": {
     "description": "Toggle: whether message text appears on the lock screen. Keep under ~44 chars."
   },
-  "notificationsShowPreviewsSubtitle": "Off still notifies — it says \"New message\" instead of what was said. The sender and the chat are still shown.",
+  "notificationsShowPreviewsSubtitle": "Off still notifies — it says \"New message\" instead of what was said, and shows no photo. The sender and the chat are still shown.",
   "@notificationsShowPreviewsSubtitle": {
     "description": "Subtitle under the lock-screen toggle, saying what 'off' still shows. The quoted phrase is what the notification says instead and should match `notificationsNewMessage`."
   },

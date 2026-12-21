@@ -968,7 +968,7 @@
   "notificationsReactionsSoundSubtitle": "Les réactions arrivent sans son tant que c’est désactivé",
   "notificationsReactionsSoundAndroid": "Les réactions arrivent sans son. Choisis un son pour le canal « Réactions » dans les réglages d’Android.",
   "notificationsShowPreviewsTitle": "Afficher le texte du message sur l’écran de verrouillage",
-  "notificationsShowPreviewsSubtitle": "Désactivé notifie toujours — il affiche « Nouveau message » à la place de ce qui a été dit. L’expéditeur et la conversation restent visibles.",
+  "notificationsShowPreviewsSubtitle": "Désactivé notifie toujours — il affiche « Nouveau message » à la place de ce qui a été dit, sans photo. L’expéditeur et la conversation restent visibles.",
   "notificationsQuietHoursTitle": "Heures calmes",
   "notificationsQuietHoursSubtitle": "Une plage horaire qui se répète, enregistrée avec ton décalage UTC pour qu’une notification décidée en arrière-plan corresponde à une décidée application ouverte.",
   "notificationsQuietStartLabel": "Début des heures calmes",

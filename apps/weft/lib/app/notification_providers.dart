@@ -16,6 +16,7 @@ import '../services/notifications/notification_actions.dart'
     show NotificationDismisser;
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/notifications/conversation_clearer.dart';
+import '../services/notifications/notification_images.dart';
 import '../services/notifications/notification_service.dart';
 import '../services/notifications/chat_sound_settings.dart'
     show syncSoundChannels;
@@ -36,6 +37,7 @@ import 'session_providers.dart';
 import 'billing_providers.dart';
 import 'llm_settings.dart' show llmApiKeyOf;
 import 'stores.dart';
+import '../features/lock/app_lock.dart' show appLockEnabled;
 import 'transcription_service.dart';
 import 'calendar_providers.dart';
 
@@ -375,6 +377,10 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     // Read per message, so a sound picked a moment ago plays on the next one.
     soundFor: (chatId) =>
         sounds?.resolve(ref.read(notificationPolicyProvider).soundFor(chatId)),
+    // The photo itself on a photo's notification, decrypted from its
+    // thumbnail; never while the app lock is on.
+    imageLoader: await notificationImageLoader(repository.attachmentBytes),
+    appLocked: () => appLockEnabled(ref.read(storesProvider).settings),
   );
 
   // AI answer chips on message notifications.

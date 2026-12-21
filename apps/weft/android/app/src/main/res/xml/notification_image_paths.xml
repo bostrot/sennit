@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What NotificationImageProvider may hand out: the thumbnails written for
+     photo notifications (notification_images.dart), nothing else. -->
+<paths>
+    <cache-path name="images" path="notification-images/"/>
+</paths>

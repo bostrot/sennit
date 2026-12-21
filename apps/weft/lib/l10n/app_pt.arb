@@ -969,7 +969,7 @@
   "notificationsReactionsSoundSubtitle": "As reações chegam sem som se isto estiver desativado",
   "notificationsReactionsSoundAndroid": "As reações chegam sem som. Escolha um som para o canal “Reações” nas configurações do Android.",
   "notificationsShowPreviewsTitle": "Mostrar o texto da mensagem na tela de bloqueio",
-  "notificationsShowPreviewsSubtitle": "Desativado ainda notifica — diz “Nova mensagem” em vez do que foi dito. O remetente e a conversa continuam aparecendo.",
+  "notificationsShowPreviewsSubtitle": "Desativado ainda notifica — diz “Nova mensagem” em vez do que foi dito e não mostra fotos. O remetente e a conversa continuam aparecendo.",
   "notificationsQuietHoursTitle": "Horário de silêncio",
   "notificationsQuietHoursSubtitle": "Um período do dia que se repete, guardado com o seu deslocamento UTC para que uma notificação decidida em segundo plano concorde com uma decidida com o app aberto.",
   "notificationsQuietStartLabel": "Início do horário de silêncio",

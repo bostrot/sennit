@@ -666,6 +666,18 @@
             android:name="com.bostrot.weft.NotificationSoundProvider"
             android:authorities="com.bostrot.weft.sounds"
             android:exported="true"/>
+        <!-- The thumbnails photo notifications show, for the system to draw;
+             see NotificationImageProvider.kt. Not exported: posting the
+             notification grants the notification service read access. -->
+        <provider
+            android:name="com.bostrot.weft.NotificationImageProvider"
+            android:authorities="com.bostrot.weft.notificationimages"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/notification_image_paths"/>
+        </provider>
         <provider
             android:name="com.bostrot.weft.update.UpdateFileProvider"
             android:authorities="${applicationId}.updates"

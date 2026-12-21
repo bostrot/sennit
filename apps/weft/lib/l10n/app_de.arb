@@ -968,7 +968,7 @@
   "notificationsReactionsSoundSubtitle": "Reaktionen kommen lautlos, solange das aus ist",
   "notificationsReactionsSoundAndroid": "Reaktionen kommen lautlos. Einen Ton wählst du für den Kanal „Reaktionen“ in den Android-Einstellungen.",
   "notificationsShowPreviewsTitle": "Nachrichtentext auf dem Sperrbildschirm zeigen",
-  "notificationsShowPreviewsSubtitle": "Aus benachrichtigt weiterhin — es steht „Neue Nachricht“ statt des Gesagten. Absender und Chat werden weiterhin gezeigt.",
+  "notificationsShowPreviewsSubtitle": "Aus benachrichtigt weiterhin — es steht „Neue Nachricht“ statt des Gesagten, und Fotos werden nicht gezeigt. Absender und Chat werden weiterhin gezeigt.",
   "notificationsQuietHoursTitle": "Ruhezeiten",
   "notificationsQuietHoursSubtitle": "Eine Tageszeit, die sich wiederholt, gespeichert mit deinem UTC-Versatz, damit eine im Hintergrund getroffene Entscheidung mit einer bei offener App übereinstimmt.",
   "notificationsQuietStartLabel": "Beginn der Ruhezeit",

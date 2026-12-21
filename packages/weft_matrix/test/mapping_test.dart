@@ -873,6 +873,23 @@ void main() {
       expect(message.loopsInline, isFalse);
     });
 
+    test('a photo the sender hid as a spoiler says so', () {
+      final hidden = map({
+        'msgtype': 'm.image',
+        'body': 'ending.jpg',
+        'url': 'mxc://example.org/photo',
+        'page.codeberg.everypizza.msc4193.spoiler': true,
+      })!;
+      final plain = map({
+        'msgtype': 'm.image',
+        'body': 'beach.jpg',
+        'url': 'mxc://example.org/photo',
+      })!;
+
+      expect(hidden.mediaSpoiler, isTrue);
+      expect(plain.mediaSpoiler, isFalse);
+    });
+
     test('an image/gif is an animated image, whatever case it came in', () {
       final message = map({
         'msgtype': 'm.image',

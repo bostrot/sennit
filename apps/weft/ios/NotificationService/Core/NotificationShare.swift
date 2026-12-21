@@ -74,6 +74,10 @@ enum WeftNotificationShare {
     var showPreviews: Bool
     var labels: Labels
     var rooms: [String: Room]
+    /// Whether a photo's notification shows the photo: previews on and the
+    /// app lock off. Absent from a directory an older app wrote, which shows
+    /// none.
+    var showImages: Bool? = nil
   }
 
   /// One exported room key, by session id.

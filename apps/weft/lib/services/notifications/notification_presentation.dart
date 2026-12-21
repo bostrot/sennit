@@ -9,6 +9,7 @@ import 'package:weft_share/weft_share.dart' show shareTargetSlotId;
 
 import '../../app/localisation.dart';
 import 'notification_channels.dart';
+import 'notification_images.dart';
 import 'notification_sounds.dart';
 
 /// What a posted notification carries so a tap — or an action — can be acted on
@@ -209,6 +210,13 @@ class NotificationPresentation {
   /// app plays instead. [soundSupport] is the platform's way, a parameter
   /// only so a test can ask for each.
   ///
+  /// [images] maps event id to the picture a photo, sticker or GIF line
+  /// shows, already decided on and written to disk by
+  /// [WeftNotificationService]; see `notificationShowsImage`. On Android the
+  /// line carries it as `MessagingStyle` data, which draws the picture in the
+  /// expanded row. [attachmentPath] is a copy of the newest line's picture
+  /// for iOS and macOS, which move an attached file into their own store.
+  ///
   /// [ownEventIds] are lines the user wrote — a reply sent from this
   /// notification. They carry no sender, which is how `MessagingStyle` (and
   /// the car reading it) knows they are the user's and not to be read out as
@@ -219,6 +227,8 @@ class NotificationPresentation {
     bool isGroup = false,
     List<NotificationContent> conversation = const [],
     Map<String, String> avatarPaths = const {},
+    Map<String, NotificationImage> images = const {},
+    String? attachmentPath,
     String? conversationAvatarPath,
     Set<String> ownEventIds = const {},
     List<String> aiReplies = const [],
@@ -279,6 +289,8 @@ class NotificationPresentation {
                           name: message.senderName,
                           icon: _androidIcon(avatarPaths[message.eventId]),
                         ),
+                  dataMimeType: images[message.eventId]?.mimeType,
+                  dataUri: images[message.eventId]?.androidUri,
                 ),
             ],
           ),
@@ -326,6 +338,7 @@ class NotificationPresentation {
               ? InterruptionLevel.timeSensitive
               : InterruptionLevel.active,
           subtitle: content.senderName,
+          attachments: _darwinAttachments(attachmentPath),
         ),
         macOS: DarwinNotificationDetails(
           threadIdentifier: content.threadId,
@@ -333,6 +346,7 @@ class NotificationPresentation {
           presentSound: !silent,
           sound: custom?.name,
           subtitle: content.senderName,
+          attachments: _darwinAttachments(attachmentPath),
         ),
         linux: LinuxNotificationDetails(
           category: LinuxNotificationCategory.imReceived,
@@ -550,3 +564,6 @@ const String kSelfPersonKey = 'self';
 
 AndroidIcon<Object>? _androidIcon(String? path) =>
     path == null ? null : BitmapFilePathAndroidIcon(path);
+
+List<DarwinNotificationAttachment>? _darwinAttachments(String? path) =>
+    path == null ? null : [DarwinNotificationAttachment(path)];

@@ -969,7 +969,7 @@
   "notificationsReactionsSoundSubtitle": "关闭时回应会静音送达",
   "notificationsReactionsSoundAndroid": "回应会静音送达。可在 Android 设置中为“回应”渠道选择提示音。",
   "notificationsShowPreviewsTitle": "在锁屏上显示消息内容",
-  "notificationsShowPreviewsSubtitle": "关闭后仍会通知——只是显示「新消息」而不是具体内容。发送者和聊天仍会显示。",
+  "notificationsShowPreviewsSubtitle": "关闭后仍会通知——只是显示「新消息」而不是具体内容，也不显示照片。发送者和聊天仍会显示。",
   "notificationsQuietHoursTitle": "免打扰时段",
   "notificationsQuietHoursSubtitle": "每天重复的一段时间，会连同你的 UTC 偏移一起保存，使后台判定的通知与应用打开时判定的结果一致。",
   "notificationsQuietStartLabel": "免打扰开始时间",

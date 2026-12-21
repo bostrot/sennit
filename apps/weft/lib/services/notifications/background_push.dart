@@ -43,7 +43,9 @@ import 'background_actions.dart';
 import 'client_lease.dart';
 import 'headless_keep_alive.dart';
 import 'notification_actions.dart';
+import '../../features/lock/app_lock.dart' show appLockEnabled;
 import 'notification_channels.dart' show WeftNotificationActions;
+import 'notification_images.dart';
 import 'notification_service.dart';
 import 'notification_sounds.dart';
 import 'reply_reminders.dart';
@@ -446,6 +448,9 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
           stores.settings.getJson(WeftSettings.notifyPolicy),
         ).soundFor(chatId),
       ),
+      // The photo on a photo's notification, as the app shows it.
+      imageLoader: await notificationImageLoader(repository.attachmentBytes),
+      appLocked: () => appLockEnabled(stores.settings),
     );
     // The same chips the UI engine adds, posted the same way — now, then
     // updated — under the same settings and budgets. On a phone without
