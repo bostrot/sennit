@@ -19,6 +19,7 @@ import '../../app/share_providers.dart';
 import '../../services/attachments/send_attachments.dart';
 import '../../app/broadcast_lists.dart';
 import '../../data/chat_repository.dart';
+import '../../data/formatted_text_sender.dart';
 import '../../services/attachments/attachment_picker.dart';
 import '../../services/broadcast/broadcast_sender.dart';
 import '../broadcast/broadcast_list_editor.dart';
@@ -207,6 +208,11 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
     final navigator = Navigator.of(context);
     final repository = ref.read(chatRepositoryProvider);
     final text = _caption.text.trim();
+    // A forward keeps its formatting while its words are the ones it arrived
+    // with; once edited, what goes is what was typed.
+    final formatted = text == (widget.payload.text ?? '').trim()
+        ? widget.payload.formatted
+        : null;
     final problems = <String>[];
     var delivered = 0;
 
@@ -223,7 +229,12 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
       // the sentence lands after the picture.
       if (text.isNotEmpty) {
         try {
-          await repository.send(chat.id, text, via: via);
+          if (repository case final FormattedTextSender sender
+              when formatted != null) {
+            await sender.sendFormatted(chat.id, formatted, via: via);
+          } else {
+            await repository.send(chat.id, text, via: via);
+          }
         } on Object catch (error) {
           debugPrint('weft: shared text failed to send: $error');
           failures.add(l10n.shareTextFailed);

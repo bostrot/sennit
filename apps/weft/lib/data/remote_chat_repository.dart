@@ -6,9 +6,11 @@ import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_remote/weft_remote.dart';
+import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import '../services/remote/remote_protocol.dart';
 import 'chat_repository.dart';
+import 'formatted_text_sender.dart';
 import 'person_blocker.dart';
 import 'send_queue_source.dart';
 
@@ -19,7 +21,11 @@ import 'send_queue_source.dart';
 /// call. Nothing here talks to Matrix: the session, its keys and the homeserver
 /// stay on the phone, and the browser only ever sees what the phone shows.
 class RemoteChatRepository
-    implements ChatRepository, SendQueueSource, PersonBlocker {
+    implements
+        ChatRepository,
+        SendQueueSource,
+        PersonBlocker,
+        FormattedTextSender {
   RemoteChatRepository(RemoteLink link) {
     _peer = RpcPeer(link, onEvent: _onEvent);
   }
@@ -354,6 +360,17 @@ class RemoteChatRepository
   @override
   Future<void> send(String chatId, String body, {ChatNetwork? via}) =>
       _act(RemoteMethods.send, {'chat': chatId, 'body': body, 'via': ?via?.id});
+
+  @override
+  Future<void> sendFormatted(
+    String chatId,
+    FormattedText text, {
+    ChatNetwork? via,
+  }) => _act(RemoteMethods.sendFormatted, {
+    'chat': chatId,
+    'text': text.toJson(),
+    'via': ?via?.id,
+  });
 
   @override
   Future<void> sendReply(

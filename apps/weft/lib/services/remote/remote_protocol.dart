@@ -22,6 +22,7 @@ abstract final class RemoteMethods {
   /// Every [ChatRepository] call that takes plain values and returns nothing,
   /// forwarded by name.
   static const String send = 'send';
+  static const String sendFormatted = 'sendFormatted';
   static const String sendReply = 'sendReply';
   static const String sendThreadReply = 'sendThreadReply';
   static const String sendLocation = 'sendLocation';
