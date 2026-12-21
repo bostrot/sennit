@@ -439,6 +439,12 @@ A new `tooling/scripts/deps_lint.dart`, run in the `analyze` job and by
 3. **Feature packages:** no `import 'package:weft_matrix/…'`,
    `package:weft_store/…` or `package:feature_…` other than its own.
 
+The check is in place: [`tooling/deps_baseline.json`](../../tooling/deps_baseline.json)
+started with 229 edges (141 features → features, 67 services → app,
+19 app → features, 2 services → features), counted in its `counts` field.
+Run `dart run tooling/scripts/deps_lint.dart --prune` after removing an
+import to drop its line.
+
 This mirrors a pattern that worked well in a Rust workspace the maintainer
 runs: every crate is classified in one rule table, a check fails on an
 unclassified crate or a forbidden edge, and changes to the foundation crates

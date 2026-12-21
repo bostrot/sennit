@@ -53,6 +53,8 @@ jobs:
         run: dart run tooling/scripts/l10n_lint.dart
       - name: Bridge vendor prefix only in its constants
         run: dart run tooling/scripts/wire_name_lint.dart
+      - name: Dependencies follow the layers
+        run: dart run tooling/scripts/deps_lint.dart
       - name: Test the pure-Dart packages
         run: |
           set -e
@@ -105,6 +107,13 @@ jobs:
       # bridge_wire_types.dart; prose and fixtures say "the bridge".
       - name: Bridge vendor prefix only in its constants
         run: dart run tooling/scripts/wire_name_lint.dart
+      # Packages depend only on the layers below them, and no new import joins
+      # two features, or reaches from services into features or the app layer,
+      # or from the app layer into features. The imports that already do are
+      # listed in tooling/deps_baseline.json, which may only shrink: see
+      # docs/architecture/modularization.md.
+      - name: Dependencies follow the layers
+        run: dart run tooling/scripts/deps_lint.dart
       # `tool/ci_local.sh` runs the pull request jobs out of this file. This
       # fails when a job, a step it cannot reproduce or a Flutter version
       # other than `.flutter-version` appears here without it.

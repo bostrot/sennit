@@ -60,6 +60,19 @@ Goldens are rendered in that container, not on the Mac: after a change that
 moves pixels, or after rebasing a branch whose goldens predate the container,
 run `tool/ci_local.sh --update-goldens` and commit the images.
 
+## Dependencies follow the layers
+
+`tooling/scripts/deps_lint.dart` (CI's `analyze` job) fails when a package
+depends on a layer above it, when a workspace package has no layer in its
+table, and on a new import in `apps/weft/lib` from one `features/<x>` into
+another, from `services` into `features` or `app`, or from `app` into
+`features`. The imports that already do are in `tooling/deps_baseline.json`,
+which may only shrink: don't add to it; when a change removes such an
+import, run `dart run tooling/scripts/deps_lint.dart --prune` and commit the
+smaller baseline. Reach another feature through a provider or a callback
+instead. [docs/architecture/modularization.md](docs/architecture/modularization.md)
+has the plan.
+
 ## Release notes are short topic lines
 
 `docs/release-notes/<version>.md` is the GitHub release body and the app's
