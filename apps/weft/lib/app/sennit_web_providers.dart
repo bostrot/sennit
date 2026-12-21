@@ -204,6 +204,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
         },
       },
       settings: () => _shareableSettings(stores),
+      askToPair: ref.read(sennitWebPairingPromptProvider.notifier).show,
     );
     _changes = server.changes.listen((_) => _publish());
     state = state.copyWith(phoneKey: key.publicId);
@@ -387,4 +388,25 @@ class SennitWebController extends Notifier<SennitWebServing> {
 final sennitWebServerProvider =
     NotifierProvider<SennitWebController, SennitWebServing>(
       SennitWebController.new,
+    );
+
+/// The browser asking to pair by number right now, if any: the app shows it
+/// as a dialog wherever the user is.
+class SennitWebPairingPrompts extends Notifier<PairingPrompt?> {
+  @override
+  PairingPrompt? build() => null;
+
+  void show(PairingPrompt prompt) {
+    state = prompt;
+    unawaited(
+      Future.any([prompt.answer, prompt.gone]).then((_) {
+        if (identical(state, prompt)) state = null;
+      }),
+    );
+  }
+}
+
+final sennitWebPairingPromptProvider =
+    NotifierProvider<SennitWebPairingPrompts, PairingPrompt?>(
+      SennitWebPairingPrompts.new,
     );

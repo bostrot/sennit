@@ -1,64 +1,224 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_remote/weft_remote.dart'
+    show PairingException, PairingFailure;
 
 import '../../app/localisation.dart';
+import '../../services/web/phone_connection.dart' as phone;
 import '../../services/web/phone_connection_errors.dart';
 
+/// Runs number matching and reports the code to show.
+typedef PairByNumber =
+    Future<void> Function({required void Function(String code) onCode});
+
 /// Sennit Web's front door: shown until this browser reaches its phone.
-class ConnectPhoneScreen extends StatelessWidget {
+///
+/// A browser that is not paired yet pairs here by number matching: "Connect"
+/// makes the phone ask, this page shows a code, and the user picks the same
+/// one on the phone. The QR code in the phone's settings stays the other way.
+class ConnectPhoneScreen extends StatefulWidget {
   const ConnectPhoneScreen({
     super.key,
     required this.problem,
     required this.onRetry,
+    this.pair = phone.pairWithPhone,
   });
 
   final PhoneConnectionProblem problem;
+
+  /// Connects again — after pairing, with the token the phone handed over.
   final VoidCallback onRetry;
+
+  final PairByNumber pair;
+
+  @override
+  State<ConnectPhoneScreen> createState() => _ConnectPhoneScreenState();
+}
+
+enum _Step { idle, asking, showing }
+
+class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
+  _Step _step = _Step.idle;
+  String? _code;
+  PairingFailure? _failure;
+  bool _unreachable = false;
+
+  Future<void> _connect() async {
+    setState(() {
+      _step = _Step.asking;
+      _code = null;
+      _failure = null;
+      _unreachable = false;
+    });
+    try {
+      await widget.pair(
+        onCode: (code) {
+          if (mounted) {
+            setState(() {
+              _step = _Step.showing;
+              _code = code;
+            });
+          }
+        },
+      );
+      if (mounted) widget.onRetry();
+    } on PairingException catch (e) {
+      if (mounted) {
+        setState(() {
+          _step = _Step.idle;
+          _failure = e.failure;
+        });
+      }
+    } on PhoneConnectionException {
+      if (mounted) {
+        setState(() {
+          _step = _Step.idle;
+          _unreachable = true;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final body = switch (problem) {
+    final notPaired = widget.problem == PhoneConnectionProblem.notPaired;
+    final body = switch (widget.problem) {
       PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired,
       PhoneConnectionProblem.unreachable => l10n.sennitWebConnectUnreachable,
       PhoneConnectionProblem.versionMismatch => l10n.sennitWebConnectVersion,
     };
+    final failure = _unreachable
+        ? l10n.sennitWebConnectUnreachable
+        : switch (_failure) {
+            null => null,
+            PairingFailure.mismatch => l10n.sennitWebPairMismatch,
+            PairingFailure.declined => l10n.sennitWebPairDeclined,
+            PairingFailure.timeout => l10n.sennitWebPairTimeout,
+            PairingFailure.busy => l10n.sennitWebPairBusy,
+            PairingFailure.unavailable => l10n.sennitWebPairUnavailable,
+            PairingFailure.protocol ||
+            PairingFailure.commitment ||
+            PairingFailure.crypto => l10n.sennitWebPairFailed,
+          };
+
+    final Widget content;
+    if (_step == _Step.showing && _code != null) {
+      content = Column(
+        key: const ValueKey('code'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.sennitWebConnectPickOnPhone,
+            style: context.text.titleMedium,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: WeftSpace.lg),
+          Semantics(
+            liveRegion: true,
+            child: SelectionContainer.disabled(
+              child: Text(
+                _code!,
+                style: context.text.displaySmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w600,
+                  color: context.colors.primary,
+                  letterSpacing: 2,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: WeftSpace.lg),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: WeftSpace.sm),
+              Flexible(
+                child: Text(
+                  l10n.sennitWebConnectWaitingPhone,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    } else {
+      content = Column(
+        key: const ValueKey('intro'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            notPaired
+                ? Icons.phonelink_lock_rounded
+                : Icons.phonelink_off_rounded,
+            size: 48,
+            color: context.colors.primary,
+          ),
+          const SizedBox(height: WeftSpace.lg),
+          Text(
+            l10n.sennitWebConnectTitle,
+            style: context.text.titleLarge,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: WeftSpace.sm),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+          if (failure != null) ...[
+            const SizedBox(height: WeftSpace.md),
+            Text(
+              failure,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.error,
+              ),
+            ),
+          ],
+          const SizedBox(height: WeftSpace.xl),
+          if (notPaired)
+            FilledButton.icon(
+              icon: _step == _Step.asking
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.link_rounded, size: 18),
+              label: Text(l10n.sennitWebConnectButton),
+              onPressed: _step == _Step.idle
+                  ? () => unawaited(_connect())
+                  : null,
+            )
+          else
+            FilledButton(
+              onPressed: widget.onRetry,
+              child: Text(l10n.settingsTryAgain),
+            ),
+        ],
+      );
+    }
+
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Padding(
             padding: const EdgeInsets.all(WeftSpace.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  problem == PhoneConnectionProblem.notPaired
-                      ? Icons.qr_code_scanner_rounded
-                      : Icons.phonelink_off_rounded,
-                  size: 48,
-                  color: context.colors.primary,
-                ),
-                const SizedBox(height: WeftSpace.lg),
-                Text(
-                  l10n.sennitWebConnectTitle,
-                  style: context.text.titleLarge,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: WeftSpace.sm),
-                Text(
-                  body,
-                  textAlign: TextAlign.center,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: WeftSpace.xl),
-                FilledButton(
-                  onPressed: onRetry,
-                  child: Text(l10n.settingsTryAgain),
-                ),
-              ],
+            child: AnimatedSwitcher(
+              duration: WeftMotion.normal,
+              child: content,
             ),
           ),
         ),

@@ -19,6 +19,40 @@ class WebSession {
   final bool relayed;
 }
 
+/// A browser on this network asking to pair by number matching: what the
+/// phone asks its user, and where the answer goes.
+class PairingPrompt {
+  PairingPrompt({
+    required this.browserName,
+    required this.choices,
+    this.address,
+    Future<void>? gone,
+  }) : gone = gone ?? Completer<void>().future;
+
+  /// What the browser calls itself, e.g. "Firefox · Windows". Unverified.
+  final String browserName;
+
+  /// The browser's address on this network, when it came over the LAN.
+  final String? address;
+
+  /// The codes to offer; one is what the browser shows.
+  final List<int> choices;
+
+  /// Completes when the browser leaves or the time is up: close the prompt.
+  final Future<void> gone;
+
+  final _answer = Completer<int?>();
+
+  /// The code the user picked, or null for "Don't connect".
+  Future<int?> get answer => _answer.future;
+
+  bool get answered => _answer.isCompleted;
+
+  void choose(int? code) {
+    if (!_answer.isCompleted) _answer.complete(code);
+  }
+}
+
 /// Serves Sennit Web from this device: the verified bundle's files over plain
 /// HTTP, and the app's data over one end-to-end encrypted WebSocket per
 /// browser.
@@ -38,6 +72,7 @@ class SennitWebServer {
     this.port = 0,
     this.extraHandlers = const {},
     this.settings,
+    this.askToPair,
   });
 
   /// The unpacked, verified bundle.
@@ -57,6 +92,15 @@ class SennitWebServer {
 
   /// The preferences each browser mirrors.
   final Map<String, String> Function()? settings;
+
+  /// Shows a pairing request to the user. Without it, a browser can only
+  /// pair with the QR code.
+  final void Function(PairingPrompt prompt)? askToPair;
+
+  /// How long the user has to answer on the phone.
+  static const Duration pairingTimeout = Duration(minutes: 2);
+
+  bool _pairing = false;
 
   HttpServer? _server;
   final List<WebSession> _sessions = [];
@@ -131,8 +175,10 @@ class SennitWebServer {
     try {
       if (request.uri.path == '/ws' &&
           WebSocketTransformer.isUpgradeRequest(request)) {
+        final address = request.connectionInfo?.remoteAddress.address;
         await serveSocket(
           _IoSocket(await WebSocketTransformer.upgrade(request)),
+          address: address,
         );
         return;
       }
@@ -227,7 +273,14 @@ class SennitWebServer {
 
   /// Runs the handshake on a new browser socket — straight from the LAN
   /// listener or relayed — and, if the browser is let in, serves it.
-  Future<void> serveSocket(FrameSocket socket, {bool relayed = false}) async {
+  ///
+  /// A first frame that asks to pair by number goes to [_pairByNumber]
+  /// instead.
+  Future<void> serveSocket(
+    FrameSocket socket, {
+    bool relayed = false,
+    String? address,
+  }) async {
     final frames = StreamIterator(socket.incoming);
     String? pairingFor;
     try {
@@ -236,12 +289,22 @@ class SennitWebServer {
         throw const HandshakeException(HandshakeFailure.protocol);
       }
       final hello = frames.current! as String;
+      if (NumberPairing.isRequest(hello)) {
+        return await _pairByNumber(
+          socket,
+          frames,
+          hello,
+          relayed: relayed,
+          address: address,
+        );
+      }
       final result = await HandshakeResponder(self: key, name: deviceName)
           .respond(
             hello,
             admit: (browserKey, name, token) async {
               if (registry.isPaired(browserKey)) return true;
-              if (registry.tokenMatches(token)) {
+              if (registry.tokenMatches(token) ||
+                  registry.boundTokenMatches(token, browserKey)) {
                 pairingFor = name;
                 return true;
               }
@@ -295,6 +358,88 @@ class SennitWebServer {
       await frames.cancel();
       await socket.close();
     } on TimeoutException {
+      await frames.cancel();
+      await socket.close();
+    }
+  }
+}
+
+extension on SennitWebServer {
+  /// Number matching: agree on keys with the browser, ask the user to pick
+  /// the code it shows, and hand it a token bound to its key if they do. The
+  /// browser then reconnects with that token through the regular handshake.
+  ///
+  /// One request at a time, only over this network — on the relay anyone
+  /// who knew the address could make the phone ask — and only when the app
+  /// has somewhere to ask.
+  Future<void> _pairByNumber(
+    FrameSocket socket,
+    StreamIterator<Object?> frames,
+    String request, {
+    required bool relayed,
+    String? address,
+  }) async {
+    final ask = askToPair;
+    if (ask == null || relayed) {
+      socket.add(NumberPairing.refusal(PairingFailure.unavailable));
+      await frames.cancel();
+      await socket.close();
+      return;
+    }
+    if (_pairing) {
+      socket.add(NumberPairing.refusal(PairingFailure.busy));
+      await frames.cancel();
+      await socket.close();
+      return;
+    }
+    _pairing = true;
+    final gone = Completer<void>();
+    try {
+      final responder = PairingResponder(self: key, name: deviceName);
+      socket.add(await responder.answer(request));
+      if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
+          frames.current is! String) {
+        throw const PairingException(PairingFailure.protocol);
+      }
+      final code = await responder.verify(frames.current! as String);
+      // The browser sends nothing more; its socket ending means it left.
+      unawaited(
+        frames.moveNext().then<void>(
+          (_) {
+            if (!gone.isCompleted) gone.complete();
+          },
+          onError: (Object _) {
+            if (!gone.isCompleted) gone.complete();
+          },
+        ),
+      );
+      final prompt = PairingPrompt(
+        browserName: responder.browserName,
+        address: address,
+        choices: NumberPairing.choices(code),
+        gone: gone.future,
+      );
+      ask(prompt);
+      final chosen = await Future.any([
+        prompt.answer,
+        gone.future.then((_) => null),
+      ]).timeout(SennitWebServer.pairingTimeout);
+      if (gone.isCompleted) return;
+      if (chosen == null) {
+        socket.add(NumberPairing.refusal(PairingFailure.declined));
+      } else if (chosen != code) {
+        socket.add(NumberPairing.refusal(PairingFailure.mismatch));
+      } else {
+        final token = registry.issueTokenFor(responder.browserKey);
+        socket.add(await responder.accept(chosen, token));
+      }
+    } on PairingException catch (e) {
+      socket.add(NumberPairing.refusal(e.failure));
+    } on TimeoutException {
+      socket.add(NumberPairing.refusal(PairingFailure.timeout));
+    } finally {
+      if (!gone.isCompleted) gone.complete();
+      _pairing = false;
       await frames.cancel();
       await socket.close();
     }

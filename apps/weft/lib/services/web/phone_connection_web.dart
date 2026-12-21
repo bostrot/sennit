@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
@@ -20,7 +21,8 @@ String _scope() {
 /// Reads the pairing from the address, connects to the phone that served
 /// this page, and hands back its repository.
 ///
-/// The QR code's address carries the phone's key and a one-time token in the
+/// A browser paired by number matching brings the token the phone handed it
+/// in [pairWithPhone]. The QR code's address carries the phone's key and a one-time token in the
 /// fragment, which browsers never send to a server — so neither the tunnel
 /// nor the relay ever sees them. They are taken out of the address bar as soon
 /// as they are read, so the token is not left in history or a bookmark.
@@ -29,7 +31,8 @@ Future<RemoteChatRepository> connectToPhone() async {
   final fragment = Uri.splitQueryString(
     web.window.location.hash.replaceFirst('#', ''),
   );
-  String? token;
+  String? token = _matchedToken;
+  _matchedToken = null;
   if (fragment['p'] case final phone?) {
     storage.setItem(_phoneKey, phone);
     token = fragment['t'];
@@ -45,24 +48,8 @@ Future<RemoteChatRepository> connectToPhone() async {
     throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
   }
 
-  final StaticKey self;
-  if (storage.getItem(_browserSeed) case final seed?) {
-    self = await StaticKey.fromSeed(_decode(seed));
-  } else {
-    self = await StaticKey.generate();
-    storage.setItem(_browserSeed, await self.exportSeed());
-  }
-
-  final location = web.window.location;
-  final scheme = location.protocol == 'https:' ? 'wss' : 'ws';
-  final socket = _BrowserSocket(
-    web.WebSocket('$scheme://${location.host}${location.pathname}ws'),
-  );
-  try {
-    await socket.opened.timeout(const Duration(seconds: 10));
-  } on Object {
-    throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
-  }
+  final self = await _browserKey();
+  final socket = await _openSocket();
 
   final initiator = HandshakeInitiator(
     self: self,
@@ -104,6 +91,77 @@ Future<RemoteChatRepository> connectToPhone() async {
     );
   }
   return repository;
+}
+
+/// The token the phone handed over after number matching, for the next
+/// [connectToPhone]. In memory only: it is good once and for a minute.
+String? _matchedToken;
+
+/// This browser's static key, made on first use and kept in this origin's
+/// storage.
+Future<StaticKey> _browserKey() async {
+  final storage = web.window.localStorage;
+  if (storage.getItem(_browserSeed) case final seed?) {
+    return StaticKey.fromSeed(_decode(seed));
+  }
+  final self = await StaticKey.generate();
+  storage.setItem(_browserSeed, await self.exportSeed());
+  return self;
+}
+
+/// The socket to the phone that served this page.
+Future<_BrowserSocket> _openSocket() async {
+  final location = web.window.location;
+  final scheme = location.protocol == 'https:' ? 'wss' : 'ws';
+  final socket = _BrowserSocket(
+    web.WebSocket('$scheme://${location.host}${location.pathname}ws'),
+  );
+  try {
+    await socket.opened.timeout(const Duration(seconds: 10));
+  } on Object {
+    throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
+  }
+  return socket;
+}
+
+/// Pairs this browser by number matching with the phone that served the
+/// page: [onCode] gets the code to show while the user picks it on the
+/// phone. Completes once the phone accepted; [connectToPhone] then finishes
+/// the pairing. Throws [PairingException] when the phone said no, or the
+/// [PhoneConnectionException] when it cannot be reached.
+Future<void> pairWithPhone({required void Function(String code) onCode}) async {
+  final self = await _browserKey();
+  final socket = await _openSocket();
+  final frames = StreamIterator(socket.incoming);
+  try {
+    Future<String> next(Duration wait) async {
+      if (!await frames.moveNext().timeout(wait) || frames.current is! String) {
+        throw const PhoneConnectionException(
+          PhoneConnectionProblem.unreachable,
+        );
+      }
+      return frames.current! as String;
+    }
+
+    final initiator = PairingInitiator(self: self, name: _browserName());
+    socket.add(await initiator.start());
+    socket.add(await initiator.answer(await next(const Duration(seconds: 15))));
+    onCode(NumberPairing.format(initiator.code));
+    final result = await initiator.finish(
+      // The phone's user has a while to answer.
+      await next(const Duration(minutes: 3)),
+    );
+    web.window.localStorage.setItem(
+      _phoneKey,
+      base64Url.encode(initiator.phonePublicKey).replaceAll('=', ''),
+    );
+    _matchedToken = result.token;
+  } on TimeoutException {
+    throw const PairingException(PairingFailure.timeout);
+  } finally {
+    await frames.cancel();
+    await socket.close();
+  }
 }
 
 /// Drops this browser's pairing and reloads to the connect screen; the next

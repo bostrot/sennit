@@ -12584,7 +12584,7 @@
   "@sennitWebConnectTitle": {
     "description": "Title of Sennit Web's screen shown until the browser reaches its phone."
   },
-  "sennitWebConnectNotPaired": "Open Sennit on your phone, go to Settings → Sennit Web, turn it on and scan the QR code to pair this browser.",
+  "sennitWebConnectNotPaired": "Turn on Sennit Web on your phone (Settings → Sennit Web), then select Connect and pick the number shown here on your phone. Or scan the QR code from that screen.",
   "@sennitWebConnectNotPaired": {
     "description": "Sennit Web connect screen: this browser is not paired yet; how to pair it."
   },
@@ -12595,6 +12595,79 @@
   "sennitWebConnectVersion": "Your phone runs a different Sennit version. Reload this page to get the one it serves now.",
   "@sennitWebConnectVersion": {
     "description": "Sennit Web connect screen: the phone runs a different Sennit version than this page."
+  },
+  "sennitWebConnectButton": "Connect",
+  "@sennitWebConnectButton": {
+      "description": "Sennit Web connect screen: button that asks the phone to pair this browser by number matching.",
+      "maxLength": 20
+  },
+  "sennitWebConnectPickOnPhone": "On your phone, select this number",
+  "@sennitWebConnectPickOnPhone": {
+      "description": "Sennit Web connect screen, above the six-digit code: the user picks this code on the phone.",
+      "maxLength": 48
+  },
+  "sennitWebConnectWaitingPhone": "Waiting for your phone…",
+  "@sennitWebConnectWaitingPhone": {
+      "description": "Sennit Web connect screen, under the code: waiting for the user to pick it on the phone.",
+      "maxLength": 40
+  },
+  "sennitWebPairMismatch": "The numbers did not match, so this browser was not connected. Try again.",
+  "@sennitWebPairMismatch": {
+      "description": "Sennit Web connect screen: the user picked another number on the phone than the one this page showed."
+  },
+  "sennitWebPairDeclined": "The connection was declined on your phone.",
+  "@sennitWebPairDeclined": {
+      "description": "Sennit Web connect screen: the user chose not to connect on the phone."
+  },
+  "sennitWebPairTimeout": "Your phone did not answer in time. Try again.",
+  "@sennitWebPairTimeout": {
+      "description": "Sennit Web connect screen: nobody answered the pairing request on the phone in time."
+  },
+  "sennitWebPairBusy": "Your phone is connecting another browser right now. Try again in a moment.",
+  "@sennitWebPairBusy": {
+      "description": "Sennit Web connect screen: the phone is already asking about another browser."
+  },
+  "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in Settings → Sennit Web on your phone instead.",
+  "@sennitWebPairUnavailable": {
+      "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code."
+  },
+  "sennitWebPairFailed": "Connecting did not work. Try again.",
+  "@sennitWebPairFailed": {
+      "description": "Sennit Web connect screen: pairing failed for a technical reason."
+  },
+  "sennitWebPairPromptTitle": "Connect this browser?",
+  "@sennitWebPairPromptTitle": {
+      "description": "Dialog on the phone when a browser asks to pair with Sennit Web.",
+      "maxLength": 40
+  },
+  "sennitWebPairPromptBody": "{browser} on your network wants to open Sennit Web. Pick the number that browser shows. If you did not just select Connect there, don’t connect.",
+  "@sennitWebPairPromptBody": {
+      "description": "Dialog on the phone when a browser asks to pair: what to do. browser is e.g. 'Firefox · Windows'. Below come four six-digit numbers to pick from.",
+      "placeholders": {
+        "browser": {
+          "type": "String",
+          "example": "Firefox · Windows"
+        }
+      }
+  },
+  "sennitWebPairPromptUnknown": "A browser",
+  "@sennitWebPairPromptUnknown": {
+      "description": "Pairing dialog on the phone: stands in for the browser's name when it sent none. Used as the start of a sentence.",
+      "maxLength": 24
+  },
+  "sennitWebPairPromptNone": "None of these",
+  "@sennitWebPairPromptNone": {
+      "description": "Pairing dialog on the phone: button when none of the offered numbers is the one the browser shows.",
+      "maxLength": 20
+  },
+  "sennitWebPairPromptDecline": "Don’t connect",
+  "@sennitWebPairPromptDecline": {
+      "description": "Pairing dialog on the phone: button that refuses the browser.",
+      "maxLength": 20
+  },
+  "sennitWebAddressHint": "Open this address in a browser and select Connect, or pair with the QR code.",
+  "@sennitWebAddressHint": {
+      "description": "Sennit Web settings, under the address: how a browser pairs."
   },
   "sennitWebServeTitle": "Serve on this network",
   "@sennitWebServeTitle": {

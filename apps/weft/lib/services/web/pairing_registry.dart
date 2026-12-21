@@ -44,7 +44,8 @@ class PairedBrowser {
   }
 }
 
-/// The paired browsers and the one pairing token that may add another.
+/// The paired browsers and the pairing tokens that may add another: the one
+/// in the QR code, and the one handed to a browser matched by number.
 ///
 /// The list is public keys and names — nothing secret — so it lives in the
 /// settings table, under a `web.` key that device sync never shares: a browser
@@ -63,6 +64,7 @@ class PairingRegistry {
   final Random _random;
   String? _token;
   DateTime? _tokenIssued;
+  ({String key, String token, DateTime issued})? _bound;
 
   List<PairedBrowser> get browsers {
     final raw = _settings.getJson(settingsKey)?['browsers'];
@@ -83,16 +85,42 @@ class PairingRegistry {
     return _token = base64Url.encode(bytes).replaceAll('=', '');
   }
 
+  /// A token for the one browser whose key was just matched by number on
+  /// this device: good once, for that key only, for [boundTokenLifetime].
+  String issueTokenFor(String browserKey) {
+    final bytes = List<int>.generate(18, (_) => _random.nextInt(256));
+    final token = base64Url.encode(bytes).replaceAll('=', '');
+    _bound = (key: browserKey, token: token, issued: _now());
+    return token;
+  }
+
+  /// The browser reconnects at once with the token it was handed.
+  static const Duration boundTokenLifetime = Duration(minutes: 1);
+
   /// Whether [token] is the live one — compared in constant time.
   bool tokenMatches(String? token) {
     final live = _token;
     final issued = _tokenIssued;
     if (token == null || live == null || issued == null) return false;
     if (_now().difference(issued) > tokenLifetime) return false;
-    if (token.length != live.length) return false;
+    return _same(live, token);
+  }
+
+  /// Whether [token] is the one handed to [browserKey] by number matching.
+  bool boundTokenMatches(String? token, String browserKey) {
+    final bound = _bound;
+    if (token == null || bound == null || bound.key != browserKey) {
+      return false;
+    }
+    if (_now().difference(bound.issued) > boundTokenLifetime) return false;
+    return _same(bound.token, token);
+  }
+
+  static bool _same(String a, String b) {
+    if (a.length != b.length) return false;
     var diff = 0;
-    for (var i = 0; i < live.length; i++) {
-      diff |= live.codeUnitAt(i) ^ token.codeUnitAt(i);
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
     }
     return diff == 0;
   }
@@ -102,6 +130,7 @@ class PairingRegistry {
   void pair(String key, String name) {
     _token = null;
     _tokenIssued = null;
+    _bound = null;
     _save([
       for (final b in browsers)
         if (b.key != key) b,
@@ -120,5 +149,6 @@ class PairingRegistry {
   void cancelToken() {
     _token = null;
     _tokenIssued = null;
+    _bound = null;
   }
 }

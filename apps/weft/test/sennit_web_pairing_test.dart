@@ -1,0 +1,166 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:weft_design/weft_design.dart';
+import 'package:weft_remote/weft_remote.dart';
+
+import 'package:weft/app/localisation.dart';
+import 'package:weft/features/auth/connect_phone_screen.dart';
+import 'package:weft/features/settings/sennit_web_pairing_dialog.dart';
+import 'package:weft/services/web/phone_connection_errors.dart';
+import 'package:weft/services/web/sennit_web_server.dart';
+
+/// Number matching as the user sees it: "Connect" and the code in the
+/// browser, the choice of numbers on the phone.
+void main() {
+  Widget app(Widget home) => MaterialApp(
+    localizationsDelegates: weftLocalizationsDelegates,
+    supportedLocales: weftSupportedLocales,
+    theme: WeftTheme.build(),
+    home: home,
+  );
+
+  group('browser', () {
+    testWidgets('Connect shows the code, then connects', (tester) async {
+      final accepted = Completer<void>();
+      var retried = 0;
+      await tester.pumpWidget(
+        app(
+          ConnectPhoneScreen(
+            problem: PhoneConnectionProblem.notPaired,
+            onRetry: () => retried++,
+            pair: ({required onCode}) async {
+              onCode('042 917');
+              await accepted.future;
+            },
+          ),
+        ),
+      );
+      expect(find.text('Connect'), findsOneWidget);
+      await tester.tap(find.text('Connect'));
+      // A spinner runs while the phone is asked: pump, not settle.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('042 917'), findsOneWidget);
+      expect(find.text('On your phone, select this number'), findsOneWidget);
+      expect(retried, 0);
+
+      accepted.complete();
+      // The app swaps this screen out once connected; until then it waits.
+      await tester.pump();
+      expect(retried, 1);
+    });
+
+    testWidgets('a wrong pick on the phone is explained', (tester) async {
+      await tester.pumpWidget(
+        app(
+          ConnectPhoneScreen(
+            problem: PhoneConnectionProblem.notPaired,
+            onRetry: () {},
+            pair: ({required onCode}) async {
+              onCode('042 917');
+              throw const PairingException(PairingFailure.mismatch);
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('did not match'), findsOneWidget);
+      // And it can be tried again.
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('an unreachable phone keeps "Try again"', (tester) async {
+      await tester.pumpWidget(
+        app(
+          ConnectPhoneScreen(
+            problem: PhoneConnectionProblem.unreachable,
+            onRetry: () {},
+            pair: ({required onCode}) async {},
+          ),
+        ),
+      );
+      expect(find.text('Connect'), findsNothing);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+  });
+
+  group('phone', () {
+    Future<void> open(WidgetTester tester, PairingPrompt prompt) async {
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () =>
+                    unawaited(showSennitWebPairingDialog(context, prompt)),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('offers the codes and answers with the one picked', (
+      tester,
+    ) async {
+      final prompt = PairingPrompt(
+        browserName: 'Firefox · Windows',
+        address: '192.168.1.20',
+        choices: const [42917, 518003, 7, 999999],
+      );
+      await open(tester, prompt);
+      expect(find.text('Connect this browser?'), findsOneWidget);
+      expect(find.textContaining('Firefox · Windows'), findsOneWidget);
+      expect(find.text('192.168.1.20'), findsOneWidget);
+      for (final code in ['042 917', '518 003', '000 007', '999 999']) {
+        expect(find.text(code), findsOneWidget);
+      }
+      await tester.tap(find.text('518 003'));
+      await tester.pumpAndSettle();
+      expect(await prompt.answer, 518003);
+      expect(find.text('Connect this browser?'), findsNothing);
+    });
+
+    testWidgets('"None of these" and "Don’t connect" both refuse', (
+      tester,
+    ) async {
+      final none = PairingPrompt(browserName: '', choices: const [1, 2, 3, 4]);
+      await open(tester, none);
+      // A browser that sent no name is still named.
+      expect(find.textContaining('A browser'), findsOneWidget);
+      await tester.tap(find.text('None of these'));
+      await tester.pumpAndSettle();
+      expect(await none.answer, SennitWebPairingDialog.none);
+
+      final declined = PairingPrompt(browserName: 'x', choices: const [1, 2]);
+      await open(tester, declined);
+      await tester.tap(find.text('Don’t connect'));
+      await tester.pumpAndSettle();
+      expect(await declined.answer, isNull);
+    });
+
+    testWidgets('closes itself when the browser leaves', (tester) async {
+      final gone = Completer<void>();
+      final prompt = PairingPrompt(
+        browserName: 'Chrome',
+        choices: const [1, 2, 3, 4],
+        gone: gone.future,
+      );
+      await open(tester, prompt);
+      expect(find.text('Connect this browser?'), findsOneWidget);
+      gone.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Connect this browser?'), findsNothing);
+      expect(await prompt.answer, isNull);
+    });
+  });
+}

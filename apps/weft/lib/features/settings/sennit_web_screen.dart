@@ -125,6 +125,13 @@ class _Serving extends ConsumerWidget {
           ),
           for (final url in serving.urls)
             SelectableText(url.toString(), style: context.text.bodyLarge),
+          const SizedBox(height: WeftSpace.xs),
+          Text(
+            l10n.sennitWebAddressHint,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: WeftSpace.md),
           FilledButton.icon(
             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
