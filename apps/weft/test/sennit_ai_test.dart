@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -28,7 +29,6 @@ import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/features/settings/sennit_ai_limit_notice.dart';
 import 'package:weft/services/ai/describe_image.dart';
-import 'package:weft/services/ai/sennit_ai.dart';
 import 'package:weft/services/billing/billing_store.dart';
 import 'package:weft/services/billing/entitlements.dart';
 
@@ -200,117 +200,6 @@ void main() {
     });
   });
 
-  group('the gateway', () {
-    SennitAiGateway gateway(int status, String body, List<http.Request> seen) =>
-        SennitAiGateway(
-          baseUrl: Uri.parse('$_gateway/'),
-          httpClient: MockClient((request) async {
-            seen.add(request);
-            return http.Response(body, status);
-          }),
-        );
-
-    const proof = (accessToken: 'oid', serverName: 'example.org');
-
-    test('a purchase token and the account proof are all it is sent', () async {
-      final seen = <http.Request>[];
-      final answer = await gateway(200, '{"key": "sk-1"}', seen).activate(
-        platform: 'ios',
-        proof: proof,
-        productId: 'sennit_ai_yearly',
-        token: 'jws',
-      );
-      expect(answer.result, SennitAiActivation.activated);
-      expect(answer.key, 'sk-1');
-      expect(seen.single.url.toString(), '$_gateway/account/activate');
-      expect(jsonDecode(seen.single.body), {
-        'platform': 'ios',
-        'product': 'sennit_ai_yearly',
-        'token': 'jws',
-        'openid': {'access_token': 'oid', 'matrix_server_name': 'example.org'},
-      });
-    });
-
-    test('a second device asks with the account alone', () async {
-      final seen = <http.Request>[];
-      await gateway(
-        200,
-        '{"key": "sk-1"}',
-        seen,
-      ).activate(platform: 'android', proof: proof);
-      expect(jsonDecode(seen.single.body), {
-        'platform': 'android',
-        'openid': {'access_token': 'oid', 'matrix_server_name': 'example.org'},
-      });
-    });
-
-    test('usage is read with the key', () async {
-      final seen = <http.Request>[];
-      final usage = await gateway(
-        200,
-        '{"used_percent": 40.4, "resets_at": "2026-12-01T00:00:00+00:00"}',
-        seen,
-      ).usage('sk-1');
-      expect(seen.single.url.toString(), '$_gateway/account/usage');
-      expect(seen.single.headers['authorization'], 'Bearer sk-1');
-      expect(usage?.usedPercent, 40);
-      expect(usage?.resetsAt?.toUtc(), DateTime.utc(2026, 12));
-      expect(await gateway(401, '', []).usage('sk-1'), isNull);
-      expect(
-        await gateway(200, '{"used_percent": 250}', []).usage('k'),
-        isA<SennitAiUsage>().having((u) => u.usedPercent, 'clamped', 100),
-      );
-    });
-
-    test('the gateway’s limits are told apart from other errors', () {
-      expect(sennitAiLimitOf(429, ''), SennitAiLimit.busy);
-      expect(
-        sennitAiLimitOf(422, '{"error":{"type":"budget_exceeded"}}'),
-        SennitAiLimit.monthly,
-      );
-      expect(sennitAiLimitOf(422, '{"error":{"type":"other"}}'), isNull);
-      expect(sennitAiLimitOf(401, 'Key is blocked'), isNull);
-    });
-
-    test('only the gateway’s own answers count as its limits', () {
-      sennitAiLimitHit.value = null;
-      noteSennitAiAnswer(
-        Uri.parse('http://nas.local:11434/v1/chat/completions'),
-        429,
-        '',
-        gateway: _gateway,
-      );
-      expect(sennitAiLimitHit.value, isNull);
-      noteSennitAiAnswer(
-        Uri.parse('$_gateway/chat/completions'),
-        422,
-        '{"error":{"type":"budget_exceeded"}}',
-        gateway: _gateway,
-      );
-      expect(sennitAiLimitHit.value?.limit, SennitAiLimit.monthly);
-      sennitAiLimitHit.value = null;
-    });
-
-    test(
-      'a lapsed purchase is rejected; anything else is unreachable',
-      () async {
-        Future<SennitAiActivation> ask(int status, String body) async =>
-            (await gateway(status, body, []).activate(
-              platform: 'android',
-              proof: proof,
-              productId: 'x',
-              token: 't',
-            )).result;
-        expect(await ask(402, ''), SennitAiActivation.rejected);
-        expect(await ask(403, ''), SennitAiActivation.rejected);
-        expect(await ask(401, ''), SennitAiActivation.unreachable);
-        expect(await ask(502, ''), SennitAiActivation.unreachable);
-        expect(await ask(200, '{}'), SennitAiActivation.unreachable);
-        expect(await ask(200, 'not json'), SennitAiActivation.unreachable);
-      },
-    );
-  });
-
   group('pictures', () {
     test('a picture goes inline to the vision model, with the key', () async {
       late Map<String, Object?> sent;
@@ -323,21 +212,23 @@ void main() {
         mimeType: 'image/png',
         task: ImageTask.readText,
         language: 'de',
-        client: MockClient((request) async {
-          sent = jsonDecode(request.body) as Map<String, Object?>;
-          headers = request.headers;
-          return http.Response(
-            jsonEncode({
-              'choices': [
-                {
-                  'message': {'content': ' Kassenbon\n12,40 EUR '},
-                  'finish_reason': 'stop',
-                },
-              ],
-            }),
-            200,
-          );
-        }),
+        client: HttpLlmClient(
+          MockClient((request) async {
+            sent = jsonDecode(request.body) as Map<String, Object?>;
+            headers = request.headers;
+            return http.Response(
+              jsonEncode({
+                'choices': [
+                  {
+                    'message': {'content': ' Kassenbon\n12,40 EUR '},
+                    'finish_reason': 'stop',
+                  },
+                ],
+              }),
+              200,
+            );
+          }),
+        ),
       );
       expect(text, 'Kassenbon\n12,40 EUR');
       expect(headers['Authorization'], 'Bearer sk-sennit');
@@ -358,7 +249,9 @@ void main() {
         mimeType: 'image/jpeg',
         task: ImageTask.describe,
         language: 'en',
-        client: MockClient((_) async => http.Response('down', 503)),
+        client: HttpLlmClient(
+          MockClient((_) async => http.Response('down', 503)),
+        ),
       );
       expect(text, isNull);
     });

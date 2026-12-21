@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import 'llm_request.dart';
-import 'on_device/on_device_models.dart';
+import 'on_device.dart';
 
 /// The AI features that ask the model something, as far as how much they may
 /// send and how long the answer may be.

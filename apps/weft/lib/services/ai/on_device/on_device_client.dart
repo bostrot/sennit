@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
 import 'on_device_llm.dart';
 import 'on_device_models.dart';

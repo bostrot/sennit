@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 

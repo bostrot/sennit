@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft/services/ai/event_title.dart';
@@ -27,7 +28,7 @@ void main() {
     baseUrl: 'http://llm.test/v1/',
     model: 'small',
     transcript: const ['>> Lea: Zahnarzt am Dienstag um 14:30'],
-    client: client,
+    client: HttpLlmClient(client),
   );
 
   test('the model names the event', () async {
@@ -65,7 +66,7 @@ void main() {
         baseUrl: 'http://llm.test/v1',
         model: 'small',
         transcript: const [],
-        client: client,
+        client: HttpLlmClient(client),
       ),
       isNull,
     );

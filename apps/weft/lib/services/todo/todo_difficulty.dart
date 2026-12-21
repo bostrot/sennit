@@ -1,10 +1,8 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import '../ai/ai_prompts.dart';
-import '../ai/llm_budget.dart';
-import '../ai/llm_request.dart';
+import '../ai/ai_binding.dart';
 import 'todo_item.dart';
 
 /// The answer room a rating gets: `{"difficulty": 3}` and nothing else.
@@ -24,7 +22,7 @@ Future<int?> estimateTodoDifficulty({
   required String title,
   LlmBudget? budget,
   String? promptTemplate,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -33,38 +31,39 @@ Future<int?> estimateTodoDifficulty({
   final limits = budget ?? LlmBudget.resolve(base);
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        'temperature': 0,
-        'messages': [
-          {
-            'role': 'system',
-            'content': renderAiPrompt(
-              promptTemplate ?? AiPrompt.todoDifficulty.defaultTemplate,
-              const {},
-            ),
-          },
-          {'role': 'user', 'content': 'To-do: Send Anna the photos'},
-          {'role': 'assistant', 'content': '{"difficulty": 1}'},
-          {'role': 'user', 'content': 'To-do: $text'},
-        ],
-      },
-      maxTokens: _kDifficultyMaxTokens,
-      retryMaxTokens: limits.forFeature(AiFeature.todo).maxTokens,
-      answered: (content) => parseTodoDifficulty(content) != null,
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.todo),
-      what: 'to-do difficulty',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          'temperature': 0,
+          'messages': [
+            {
+              'role': 'system',
+              'content': renderAiPrompt(
+                promptTemplate ?? AiPrompt.todoDifficulty.defaultTemplate,
+                const {},
+              ),
+            },
+            {'role': 'user', 'content': 'To-do: Send Anna the photos'},
+            {'role': 'assistant', 'content': '{"difficulty": 1}'},
+            {'role': 'user', 'content': 'To-do: $text'},
+          ],
+        },
+        maxTokens: _kDifficultyMaxTokens,
+        retryMaxTokens: limits.forFeature(AiFeature.todo).maxTokens,
+        answered: (content) => parseTodoDifficulty(content) != null,
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.todo),
+        what: 'to-do difficulty',
+      ),
     );
     if (!answer.ok) return null;
     final content = answer.content;
@@ -72,7 +71,7 @@ Future<int?> estimateTodoDifficulty({
   } on Object {
     return null;
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 

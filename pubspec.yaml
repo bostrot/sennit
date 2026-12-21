@@ -10,6 +10,7 @@ environment:
 
 workspace:
   - apps/weft
+  - packages/weft_ai
   - packages/weft_attachments
   - packages/weft_autoreply
   - packages/weft_backup

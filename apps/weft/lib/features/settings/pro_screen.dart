@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
-import '../../services/ai/sennit_ai.dart';
 import '../../services/billing/billing_store.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/billing/license_client.dart';

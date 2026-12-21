@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart' show AiFeature;
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
@@ -7,7 +8,6 @@ import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/localisation.dart';
 import '../../app/person_memory_providers.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
-import '../../services/ai/llm_budget.dart' show AiFeature;
 import '../../services/ai/writing_style.dart' show kOwnStyleKey;
 import '../contact/person_memory_screen.dart' show LearnedFactTile;
 

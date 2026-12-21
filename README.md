@@ -247,6 +247,7 @@ packages/
   weft_transcribe/    Speech-to-text adapters (local Whisper + endpoints)
   weft_crispasr/      On-device Cohere Transcribe, built from CrispASR
   weft_store/         SQLite persistence, settings, secrets
+  weft_ai/            The LlmClient port, budgets, limits, AI prompts
   weft_bridges/       Bridge provisioning (mautrix bridgev2 API)
   weft_notify/        Notification decisions, rendering, policies
   weft_mcp/           The embedded MCP server

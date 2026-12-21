@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:weft_store/weft_store.dart';
 
 /// The prompts the user may rewrite under AI features → Edit prompt.
 ///
@@ -198,9 +197,22 @@ AiPromptProblem? validateAiPrompt(AiPrompt prompt, String text) {
 String renderAiPrompt(String template, Map<String, String> values) =>
     template.replaceAllMapped(_placeholder, (m) => values[m[1]!] ?? '');
 
+/// Where edited prompts are kept: the app's settings, under
+/// [AiPrompt.setting].
+///
+/// The few calls the prompt store makes, so this package does not depend on
+/// the app's storage; the app binds its settings store to it.
+abstract interface class AiPromptSettings {
+  String? getString(String key);
+
+  void setString(String key, String value);
+
+  void remove(String key);
+}
+
 /// What the user wrote for [prompt], as stored — usable or not — or null
 /// when it is the built-in one.
-String? storedAiPrompt(SettingsStore settings, AiPrompt prompt) {
+String? storedAiPrompt(AiPromptSettings settings, AiPrompt prompt) {
   final text = settings.getString(prompt.setting);
   return text == null || text.isEmpty ? null : text;
 }
@@ -208,7 +220,7 @@ String? storedAiPrompt(SettingsStore settings, AiPrompt prompt) {
 /// The user's text for [prompt] when it can be used, else null — the
 /// built-in one then runs. A text that cannot be used (written by another
 /// build, or synced from one) is never sent: the settings say so instead.
-String? aiPromptOverride(SettingsStore settings, AiPrompt prompt) {
+String? aiPromptOverride(AiPromptSettings settings, AiPrompt prompt) {
   final text = storedAiPrompt(settings, prompt);
   if (text == null) return null;
   if (validateAiPrompt(prompt, text) != null) {
@@ -219,7 +231,7 @@ String? aiPromptOverride(SettingsStore settings, AiPrompt prompt) {
 }
 
 /// Every usable edited prompt, for an endpoint to carry to the features.
-Map<AiPrompt, String> aiPromptOverrides(SettingsStore settings) => {
+Map<AiPrompt, String> aiPromptOverrides(AiPromptSettings settings) => {
   for (final prompt in AiPrompt.values)
     prompt: ?aiPromptOverride(settings, prompt),
 };
@@ -228,7 +240,7 @@ Map<AiPrompt, String> aiPromptOverrides(SettingsStore settings) => {
 /// stores nothing when it cannot be used; text equal to the built-in one is
 /// stored as no edit at all, so it keeps following improvements to it.
 AiPromptProblem? saveAiPrompt(
-  SettingsStore settings,
+  AiPromptSettings settings,
   AiPrompt prompt,
   String text,
 ) {
@@ -243,7 +255,7 @@ AiPromptProblem? saveAiPrompt(
 }
 
 /// Back to the built-in text.
-void resetAiPrompt(SettingsStore settings, AiPrompt prompt) =>
+void resetAiPrompt(AiPromptSettings settings, AiPrompt prompt) =>
     settings.remove(prompt.setting);
 
 const Map<AiPrompt, String> _defaults = {

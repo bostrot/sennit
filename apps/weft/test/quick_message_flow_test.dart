@@ -17,6 +17,7 @@ import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/features/settings/quick_messages_screen.dart';
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/billing/entitlements.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 
 import 'support/recording_repository.dart';
@@ -74,7 +75,9 @@ void main() {
         overrides: [
           chatRepositoryProvider.overrideWithValue(repository),
           autoReplyEndpointProvider.overrideWithValue(endpoint),
-          quickMessageClientProvider.overrideWithValue(client),
+          quickMessageClientProvider.overrideWithValue(
+            client == null ? null : HttpLlmClient(client),
+          ),
           if (locked) ...[
             sennitEditionProvider.overrideWithValue(SennitEdition.store),
             storeBillingPlatformProvider.overrideWithValue(true),

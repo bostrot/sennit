@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import '../services/ai/ai_prompts.dart';
 import '../services/ai/quick_messages.dart' show detectChatLanguage;
 import '../services/billing/entitlements.dart';
 import '../services/companion/companion.dart';
@@ -42,9 +41,9 @@ final companionOnProvider = Provider<bool>(
       ref.watch(aiFeatureOnProvider(AiFeatureSwitch.companion)),
 );
 
-/// The HTTP client the companion asks through; null for a fresh one per
+/// The AI client the companion asks through; null for a fresh one per
 /// request. A seam for tests, which answer for the model.
-final companionAiClientProvider = Provider<http.Client?>((ref) => null);
+final companionAiClientProvider = Provider<LlmClient?>((ref) => null);
 
 /// Where the companion's notifications go. Overridden by a test.
 final companionNoticesProvider = Provider<CompanionNotices>(

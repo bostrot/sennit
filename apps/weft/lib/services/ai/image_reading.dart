@@ -4,11 +4,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_attachments/weft_attachments.dart' show ShrinkPlan;
 import 'package:weft_domain/weft_domain.dart';
 
-import 'llm_request.dart';
+import 'ai_binding.dart';
 
 /// How a picture is sized before a model reads it in the background: big
 /// enough for the print on a poster or a ticket, smaller than what the
@@ -242,38 +242,39 @@ Future<ImageReading?> readImageWithModel({
   required Uint8List bytes,
   required String mimeType,
   required DateTime sentAt,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
 }) async {
   final base = endpoint.baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   final url = Uri.parse('$base/chat/completions');
   final apiKey = endpoint.apiKey;
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': endpoint.model,
-        'temperature': 0.1,
-        'messages': imageReadingRequest(
-          bytes: bytes,
-          mimeType: mimeType,
-          sentAt: sentAt,
-        ),
-      },
-      maxTokens: 1024,
-      retryMaxTokens: 2048,
-      answered: (content) => parseImageReading(content) != null,
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.imageRead),
-      what: 'image reading',
-      optional: noThinkingOptions(base),
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': endpoint.model,
+          'temperature': 0.1,
+          'messages': imageReadingRequest(
+            bytes: bytes,
+            mimeType: mimeType,
+            sentAt: sentAt,
+          ),
+        },
+        maxTokens: 1024,
+        retryMaxTokens: 2048,
+        answered: (content) => parseImageReading(content) != null,
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.imageRead),
+        what: 'image reading',
+        optional: noThinkingOptions(base),
+      ),
     );
     final content = answer.ok ? answer.content : null;
     if (content == null) {
@@ -285,7 +286,7 @@ Future<ImageReading?> readImageWithModel({
     debugPrint('weft: image reading against $url failed: $error');
     return null;
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 
@@ -310,7 +311,7 @@ class ImageReader {
     shrink,
     ImageTextRecognizer? recognizer,
     bool Function()? enabled,
-    http.Client? client,
+    LlmClient? client,
   }) : _vision = vision,
        _bytesOf = bytesOf,
        _shrink = shrink,
@@ -324,7 +325,7 @@ class ImageReader {
   _shrink;
   final ImageTextRecognizer? _recognizer;
   final bool Function() _enabled;
-  final http.Client? _client;
+  final LlmClient? _client;
 
   final LinkedHashMap<String, ImageReading?> _readings = LinkedHashMap();
   final Map<String, Future<ImageReading?>> _inFlight = {};

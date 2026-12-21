@@ -160,6 +160,7 @@ dependencies:
   # embedding model, so semantic search can work with no endpoint at all.
   flutter_onnxruntime: ^1.8.3
 
+  weft_ai: ^0.1.0
   weft_attachments: ^0.1.0
   # The auto-reply rule engine, for the settings screen and the service.
   weft_autoreply: ^0.1.0

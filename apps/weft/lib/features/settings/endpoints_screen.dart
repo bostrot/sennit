@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_search/weft_search.dart'
     show OpenAiCompatibleEmbeddingProvider;
@@ -12,9 +13,7 @@ import '../../app/a11y.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
-import '../../services/ai/llm_budget.dart';
-import '../../services/ai/llm_limits.dart';
-import '../../services/ai/llm_request.dart' show isHostedLlm;
+import '../../services/ai/ai_binding.dart';
 import '../../services/ai/smart_replies.dart' show probeLlm;
 import 'settings_section.dart';
 
@@ -292,13 +291,19 @@ class _EndpointsScreenState extends ConsumerState<EndpointsScreen> {
     final url = _llmUrl.text.trim();
     final model = _llmModel.text.trim();
     if (url.isEmpty || model.isEmpty) return null;
-    final limits = await detectLlmLimits(
-      baseUrl: url,
-      model: model,
-      apiKey: _llmKey.text.isNotEmpty
-          ? _llmKey.text
-          : ref.read(storesProvider).llmApiKey,
-    );
+    final llm = openLlmClient();
+    final LlmLimits? limits;
+    try {
+      limits = await llm.detectLimits(
+        baseUrl: url,
+        model: model,
+        apiKey: _llmKey.text.isNotEmpty
+            ? _llmKey.text
+            : ref.read(storesProvider).llmApiKey,
+      );
+    } finally {
+      llm.close();
+    }
     if (!mounted) return null;
     setState(() {
       _llmLimits = withDetected(_limitsForTyped(), limits);

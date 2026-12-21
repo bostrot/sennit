@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -24,8 +25,6 @@ import 'package:weft/services/agenda/agenda_service.dart';
 import 'package:weft/services/ai/conversation_context.dart';
 import 'package:weft/services/ai/event_title.dart';
 import 'package:weft/services/ai/image_reading.dart';
-import 'package:weft/services/ai/llm_budget.dart';
-import 'package:weft/services/ai/llm_limits.dart';
 
 const _server = 'http://nas.local:4000/v1';
 
@@ -90,7 +89,7 @@ ImageReader _reader({
   },
   shrink: (bytes) async => (bytes: bytes, mimeType: 'image/jpeg'),
   recognizer: recognizer,
-  client: client,
+  client: client == null ? null : HttpLlmClient(client),
 );
 
 void main() {

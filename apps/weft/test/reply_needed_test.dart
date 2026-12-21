@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weft/services/ai/reply_needed.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 void main() {
   const transcript = [
@@ -103,7 +104,7 @@ void main() {
           ...transcript,
         ],
         language: 'en',
-        client: client,
+        client: HttpLlmClient(client),
       );
       expect(
         verdict,
@@ -122,7 +123,9 @@ void main() {
         model: 'qwen',
         transcript: transcript,
         language: 'en',
-        client: MockClient((_) async => http.Response('nope', 500)),
+        client: HttpLlmClient(
+          MockClient((_) async => http.Response('nope', 500)),
+        ),
       );
       expect(verdict, isNull);
     });
@@ -137,22 +140,25 @@ void main() {
           transcript: transcript,
           language: 'en',
           thinking: false,
-          client: MockClient((request) async {
-            sent = jsonDecode(request.body) as Map<String, Object?>;
-            return http.Response(
-              jsonEncode({
-                'choices': [
-                  {
-                    'message': {
-                      'content': '{"reply": true, "reason": "wants the tent"}',
+          client: HttpLlmClient(
+            MockClient((request) async {
+              sent = jsonDecode(request.body) as Map<String, Object?>;
+              return http.Response(
+                jsonEncode({
+                  'choices': [
+                    {
+                      'message': {
+                        'content':
+                            '{"reply": true, "reason": "wants the tent"}',
+                      },
+                      'finish_reason': 'stop',
                     },
-                    'finish_reason': 'stop',
-                  },
-                ],
-              }),
-              200,
-            );
-          }),
+                  ],
+                }),
+                200,
+              );
+            }),
+          ),
         );
         expect(sent['reasoning_effort'], 'low');
         expect(verdict?.needsReply, isTrue);
@@ -166,7 +172,9 @@ void main() {
         transcript: transcript,
         language: 'en',
         timeout: const Duration(milliseconds: 10),
-        client: MockClient((_) => Completer<http.Response>().future),
+        client: HttpLlmClient(
+          MockClient((_) => Completer<http.Response>().future),
+        ),
       );
       expect(verdict, isNull);
     });
@@ -178,10 +186,12 @@ void main() {
         model: 'qwen',
         transcript: transcript,
         language: 'en',
-        client: MockClient((_) async {
-          calls++;
-          return completion('yes');
-        }),
+        client: HttpLlmClient(
+          MockClient((_) async {
+            calls++;
+            return completion('yes');
+          }),
+        ),
       );
       expect(verdict, isNull);
       expect(calls, 0);

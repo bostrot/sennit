@@ -3,14 +3,13 @@
 /// out.
 library;
 
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -23,7 +22,6 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/features/settings/sennit_ai_limit_notice.dart';
-import 'package:weft/services/ai/sennit_ai.dart';
 import 'package:weft/services/billing/entitlements.dart';
 
 const _gateway = 'https://ai.example/v1';
@@ -42,66 +40,6 @@ const _freeBody =
     '"resets_at": "2027-01-01T00:00:00+00:00"}}';
 
 void main() {
-  group('the gateway', () {
-    test('the free key is asked for with the account alone', () async {
-      final seen = <http.Request>[];
-      final gateway = SennitAiGateway(
-        baseUrl: Uri.parse(_gateway),
-        httpClient: MockClient((request) async {
-          seen.add(request);
-          return http.Response(_freeBody, 200);
-        }),
-      );
-      final answer = await gateway.freeKey(_proof);
-      expect(answer?.key, 'sk-free');
-      expect(answer?.free.remaining, 26);
-      expect(answer?.free.limit, 30);
-      expect(seen.single.url.toString(), '$_gateway/account/free');
-      expect(jsonDecode(seen.single.body), {
-        'openid': {'access_token': 'oid', 'matrix_server_name': 'example.org'},
-      });
-    });
-
-    test('no free requests offered, or no answer, is null', () async {
-      for (final status in [404, 503]) {
-        final gateway = SennitAiGateway(
-          baseUrl: Uri.parse(_gateway),
-          httpClient: MockClient((_) async => http.Response('', status)),
-        );
-        expect(await gateway.freeKey(_proof), isNull);
-      }
-    });
-
-    test('usage on the free key says what is left', () async {
-      final gateway = SennitAiGateway(
-        baseUrl: Uri.parse(_gateway),
-        httpClient: MockClient(
-          (_) async => http.Response(
-            '{"used_percent": 100, "resets_at": "2027-01-01T00:00:00+00:00", '
-            '"free": {"limit": 30, "used": 30, "remaining": 0, '
-            '"resets_at": "2027-01-01T00:00:00+00:00"}}',
-            200,
-          ),
-        ),
-      );
-      final usage = await gateway.usage('sk-free');
-      expect(usage?.free?.remaining, 0);
-      expect(usage?.free?.resetsAt?.toUtc(), DateTime.utc(2027));
-    });
-
-    test('a used-up month of free requests is its own limit', () {
-      expect(
-        sennitAiLimitOf(
-          402,
-          '{"error": {"type": "free_quota_exhausted", "message": "…"}}',
-        ),
-        SennitAiLimit.free,
-      );
-      expect(sennitAiLimitOf(402, ''), isNull);
-      expect(sennitAiLimitOf(429, ''), SennitAiLimit.busy);
-    });
-  });
-
   group('the provider', () {
     late WeftStores stores;
 

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
 import 'package:weft_store/weft_store.dart' show SecretStore, WeftSettings;
 
-import '../services/ai/sennit_ai.dart';
 import '../services/analytics/usage_stats.dart' show ProPurchaseSource;
 import '../services/billing/billing_store.dart';
 import '../services/billing/entitlements.dart';

@@ -1,12 +1,12 @@
 import 'dart:async';
 
+import 'package:weft_ai/weft_ai.dart' show LlmBudget;
 import 'package:weft_autoreply/weft_autoreply.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft/data/auto_reply_transport.dart';
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/auto_reply_writer.dart';
-import 'package:weft/services/ai/llm_budget.dart' show LlmBudget;
 import 'package:weft/services/ai/person_memory.dart' show AiMemory;
 import 'package:weft/services/ai/voice_transcripts.dart';
 

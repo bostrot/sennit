@@ -2,12 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart';
 
-import '../services/ai/llm_budget.dart';
-import '../services/ai/llm_limits.dart';
+import '../services/ai/ai_binding.dart';
 import '../services/ai/on_device/on_device_models.dart';
-import '../services/ai/sennit_ai.dart';
 import '../services/billing/entitlements.dart';
 import 'ai_sources.dart';
 import 'billing_providers.dart'
@@ -228,11 +227,17 @@ void detectLlmLimitsInBackground(
   final revision = ref.read(settingsRevisionProvider.notifier);
   unawaited(() async {
     try {
-      final limits = await detectLlmLimits(
-        baseUrl: baseUrl,
-        model: model,
-        apiKey: apiKey,
-      );
+      final llm = openLlmClient();
+      final LlmLimits? limits;
+      try {
+        limits = await llm.detectLimits(
+          baseUrl: baseUrl,
+          model: model,
+          apiKey: apiKey,
+        );
+      } finally {
+        llm.close();
+      }
       if (limits == null) return;
       final current = llmModelSettingsOf(
         settings,

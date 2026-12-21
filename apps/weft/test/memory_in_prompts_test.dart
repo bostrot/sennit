@@ -14,9 +14,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weft/services/ai/event_title.dart';
-import 'package:weft/services/ai/llm_budget.dart';
 import 'package:weft/services/ai/person_memory.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 const _hosted = 'https://api.openai.com/v1';
 
@@ -56,7 +56,9 @@ void main() {
         open: const [],
         today: DateTime(2026, 11, 24),
         memory: memory,
-        client: _answering('{"add": [], "done": []}', (b) => sent = b),
+        client: HttpLlmClient(
+          _answering('{"add": [], "done": []}', (b) => sent = b),
+        ),
       );
       return sent;
     }
@@ -85,7 +87,9 @@ void main() {
         model: 'gpt',
         transcript: const ['>> Lea: Party am Samstag um 15 Uhr'],
         memory: memory,
-        client: _answering('{"title": "Party bei Lea"}', (b) => sent = b),
+        client: HttpLlmClient(
+          _answering('{"title": "Party bei Lea"}', (b) => sent = b),
+        ),
       );
       return sent;
     }

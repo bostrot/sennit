@@ -1,13 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_autoreply/weft_autoreply.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../data/auto_reply_transport.dart';
-import '../services/ai/ai_prompts.dart';
+import '../services/ai/ai_binding.dart';
 import '../services/ai/auto_reply_service.dart';
 import '../services/billing/entitlements.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
@@ -158,7 +159,7 @@ final autoReplyEndpointProvider = Provider<AutoReplyEndpoint?>((ref) {
     model: model,
     apiKey: llmApiKeyOf(stores),
     limits: limits,
-    prompts: aiPromptOverrides(stores.settings),
+    prompts: aiPromptOverrides(stores.settings.aiPrompts),
   );
 });
 

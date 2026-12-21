@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 
 import 'package:weft/services/ai/auto_reply_writer.dart';
 import 'package:weft/services/ai/smart_replies.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 /// The calendar as the two AI prompts carry it: in the system message, in one
 /// wording for both, and not at all when there is none.
@@ -65,7 +66,7 @@ void main() {
         chatTitle: 'Grace',
         transcript: const ['Grace: free on Monday morning?'],
         calendar: calendar,
-        client: client,
+        client: HttpLlmClient(client),
       );
       expect(draft.text, 'Monday is full.');
       return bodies;
@@ -103,7 +104,7 @@ void main() {
         chatTitle: 'Grace',
         transcript: const ['Grace: free on Monday morning?'],
         calendar: section,
-        client: client,
+        client: HttpLlmClient(client),
       );
 
       expect(replies, ['Monday is full, Tuesday?']);

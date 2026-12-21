@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import 'llm_request.dart';
 import '../diagnostics/log_scrubber.dart';
+import 'ai_binding.dart';
 
 /// Languages a message can be translated into, by ISO-639-1 code, each named
 /// in itself — the way a language picker is read: someone looking for theirs
@@ -122,39 +122,40 @@ Future<TranslationResult> translateMessage({
   String? apiKey,
   required String text,
   required String language,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   Future<void>? cancel,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   // A translation is about as long as what it translates; tokens run at
   // roughly one per three or four characters, and scripts like Hindi take
   // more. Room for that and some.
   final tokens = math.min(4096, math.max(256, text.length));
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        'temperature': 0.2,
-        'messages': translationRequest(text: text, language: language),
-      },
-      maxTokens: tokens,
-      retryMaxTokens: math.min(8192, tokens * 2),
-      answered: (content) => parseTranslation(content) != null,
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.translate),
-      cancel: cancel,
-      what: 'translation',
-      optional: noThinkingOptions(base),
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          'temperature': 0.2,
+          'messages': translationRequest(text: text, language: language),
+        },
+        maxTokens: tokens,
+        retryMaxTokens: math.min(8192, tokens * 2),
+        answered: (content) => parseTranslation(content) != null,
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.translate),
+        cancel: cancel,
+        what: 'translation',
+        optional: noThinkingOptions(base),
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: translation: $url answered ${answer.status}');
@@ -175,6 +176,6 @@ Future<TranslationResult> translateMessage({
     debugPrint('weft: translation against $url failed: $error');
     return (text: null, failure: TranslationFailure.unreachable);
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }

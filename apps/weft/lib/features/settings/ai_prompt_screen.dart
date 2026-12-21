@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart' show showWeftMessage;
 import '../../app/ai_features.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
-import '../../services/ai/ai_prompts.dart';
+import '../../services/ai/ai_binding.dart';
 import 'ai_features_screen.dart' show aiFeatureTitle;
 
 /// Advanced: one feature's prompt, to read, rewrite or put back.
@@ -36,7 +37,10 @@ class _AiPromptScreenState extends ConsumerState<AiPromptScreen> {
   @override
   void initState() {
     super.initState();
-    final stored = storedAiPrompt(ref.read(storesProvider).settings, _prompt);
+    final stored = storedAiPrompt(
+      ref.read(storesProvider).settings.aiPrompts,
+      _prompt,
+    );
     _text = TextEditingController(text: stored ?? _prompt.defaultTemplate);
     _problem = validateAiPrompt(_prompt, _text.text);
   }
@@ -71,7 +75,7 @@ class _AiPromptScreenState extends ConsumerState<AiPromptScreen> {
 
   void _save() {
     final problem = saveAiPrompt(
-      ref.read(storesProvider).settings,
+      ref.read(storesProvider).settings.aiPrompts,
       _prompt,
       _text.text,
     );
@@ -84,7 +88,7 @@ class _AiPromptScreenState extends ConsumerState<AiPromptScreen> {
   }
 
   void _reset() {
-    resetAiPrompt(ref.read(storesProvider).settings, _prompt);
+    resetAiPrompt(ref.read(storesProvider).settings.aiPrompts, _prompt);
     ref.read(settingsRevisionProvider.notifier).bump();
     _text.text = _prompt.defaultTemplate;
     _changed(_text.text);
@@ -96,7 +100,7 @@ class _AiPromptScreenState extends ConsumerState<AiPromptScreen> {
     final l10n = context.l10n;
     ref.watch(settingsRevisionProvider);
     final settings = ref.watch(storesProvider).settings;
-    final stored = storedAiPrompt(settings, _prompt);
+    final stored = storedAiPrompt(settings.aiPrompts, _prompt);
     final storedProblem = stored == null
         ? null
         : validateAiPrompt(_prompt, stored);

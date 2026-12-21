@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft/services/ai/auto_reply_writer.dart';
@@ -311,7 +312,7 @@ void main() {
       transcript: const ['Anna Müller: Bis Samstag!'],
       language: 'de',
       recipient: 'Anna',
-      client: client,
+      client: HttpLlmClient(client),
     );
 
     test('the model\'s words, for the composer', () async {

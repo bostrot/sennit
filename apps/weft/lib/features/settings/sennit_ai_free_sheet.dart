@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
-import '../../services/ai/sennit_ai.dart';
 import 'pro_screen.dart' show pushProScreen;
 
 /// The step before Sennit AI's free requests: what is sent where, what the

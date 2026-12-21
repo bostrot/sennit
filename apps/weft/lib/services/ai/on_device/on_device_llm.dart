@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:llamadart/llamadart.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 import 'device_memory.dart';
 import 'on_device_models.dart';
@@ -86,32 +87,6 @@ class OnDeviceAnswer {
     if (promptTokens == 0 || firstTokenTime <= Duration.zero) return 0;
     return promptTokens * 1000000 / firstTokenTime.inMicroseconds;
   }
-}
-
-/// What runs a model: llama.cpp in production, a fake in tests.
-abstract class OnDeviceRuntime {
-  Future<void> load(
-    String path, {
-    required int contextTokens,
-    required int threads,
-  });
-
-  /// Streams the text [prompt] continues with. Ends early, normally, after
-  /// [cancel].
-  Stream<String> generate(
-    String prompt, {
-    required int maxTokens,
-    required double temperature,
-    required double topP,
-    required int topK,
-    required List<String> stop,
-  });
-
-  void cancel();
-
-  Future<int> countTokens(String text);
-
-  Future<void> unload();
 }
 
 /// llama.cpp through llamadart.

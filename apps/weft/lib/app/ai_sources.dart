@@ -1,7 +1,7 @@
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/ai/on_device/on_device_models.dart';
-import '../services/ai/sennit_ai.dart';
 import '../services/models/model_catalog.dart';
 import 'stores.dart';
 

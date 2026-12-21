@@ -1,12 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:weft_ai/weft_ai.dart' show AiFeature, AiPrompt;
 import 'package:weft_domain/weft_domain.dart';
 
-import '../ai/ai_prompts.dart' show AiPrompt;
 import '../ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../ai/conversation_context.dart';
-import '../ai/llm_budget.dart' show AiFeature;
 import '../ai/person_memory.dart' show AiMemory;
 import '../ai/voice_transcripts.dart';
 import 'todo_assistant.dart';

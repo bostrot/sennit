@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -8,7 +9,6 @@ import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
-import '../../services/ai/sennit_ai.dart';
 import 'ai_advanced_screen.dart' show aiSourceLabel;
 import 'person_memory_settings_screen.dart';
 

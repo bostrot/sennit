@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_matrix/weft_matrix.dart' show shrinkImage;
 import 'package:weft_store/weft_store.dart';
 
@@ -51,9 +51,9 @@ final imageTextRecognizerProvider = Provider<ImageTextRecognizer?>(
       : null,
 );
 
-/// The HTTP client a picture is read through; null for a fresh one per
+/// The AI client a picture is read through; null for a fresh one per
 /// request. A seam for tests, which answer for the model.
-final imageReaderClientProvider = Provider<http.Client?>((ref) => null);
+final imageReaderClientProvider = Provider<LlmClient?>((ref) => null);
 
 /// The model pictures go to, with its key, while the AI features are on —
 /// see [visionEndpointOf] — or null.

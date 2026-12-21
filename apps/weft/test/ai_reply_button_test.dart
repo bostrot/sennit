@@ -15,8 +15,8 @@ import 'package:weft/features/chat/chat_view.dart';
 import 'package:weft/features/chat/rich_text_view.dart';
 import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/services/ai/auto_reply_service.dart';
-import 'package:weft/services/ai/llm_request.dart';
 import 'package:weft/services/ai/reply_draft.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -200,7 +200,9 @@ void main() {
                   : null,
             ),
             aiComposerStateProvider.overrideWithValue(state),
-            replyDraftClientProvider.overrideWithValue(client),
+            replyDraftClientProvider.overrideWithValue(
+              client == null ? null : HttpLlmClient(client),
+            ),
           ],
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,

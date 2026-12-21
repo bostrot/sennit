@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../features/settings/models_screen.dart' show modelInstallerProvider;

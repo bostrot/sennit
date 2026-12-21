@@ -2,24 +2,9 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 import '../../models/model_catalog.dart';
-
-/// The base URL the AI settings store for the "On this phone" provider.
-///
-/// Every AI feature reads one base URL and posts OpenAI-style chat
-/// completions to it, so the on-device model is given one too: `.invalid` is
-/// reserved and never resolves, and [llmHttpClient] answers this host itself
-/// from the model on the phone instead of sending anything anywhere.
-const String kOnDeviceLlmBaseUrl = 'http://on-device.invalid/v1';
-
-/// The host of [kOnDeviceLlmBaseUrl].
-const String kOnDeviceLlmHost = 'on-device.invalid';
-
-/// Whether [baseUrl] is the on-device provider's.
-bool isOnDeviceLlm(String? baseUrl) =>
-    Uri.tryParse((baseUrl ?? '').trim())?.host.toLowerCase() ==
-    kOnDeviceLlmHost;
 
 /// Whether this build can run a model on the device at all.
 ///
@@ -131,19 +116,8 @@ class OnDeviceLlmSpec {
 
 const int _gib = 1024 * 1024 * 1024;
 
-/// The context the on-device model runs with when the user has set none.
-///
-/// A phone's CPU reads a prompt at tens of tokens a second, not thousands, so
-/// a big window is mostly a slow one; 4096 holds every feature's prompt with
-/// room for its answer.
-const int kOnDeviceDefaultContextTokens = 4096;
-
 /// The smallest context worth loading the model for.
 const int kOnDeviceMinContextTokens = 1024;
-
-/// The longest answer an on-device feature asks for when the user has set
-/// none: a quick message or a reply, not an essay.
-const int kOnDeviceAnswerTokens = 1024;
 
 /// How the phone's memory compares with what [OnDeviceLlmSpec] needs.
 enum OnDeviceRamFit {

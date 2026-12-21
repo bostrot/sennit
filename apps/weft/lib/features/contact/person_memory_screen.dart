@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -15,9 +16,7 @@ import '../../app/person_memory_providers.dart';
 import '../../app/providers.dart';
 import '../../app/quick_message_providers.dart' show quickMessageClientProvider;
 import '../../app/transcription_service.dart';
-import '../../services/ai/ai_prompts.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
-import '../../services/ai/llm_budget.dart' show AiFeature;
 import '../../services/ai/person_memory.dart';
 import '../../services/ai/writing_style.dart' show kStyleMaxChars;
 import '../../services/billing/entitlements.dart';

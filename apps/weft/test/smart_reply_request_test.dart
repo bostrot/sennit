@@ -4,9 +4,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:weft/services/ai/llm_budget.dart';
-import 'package:weft/services/ai/llm_request.dart';
 import 'package:weft/services/ai/smart_replies.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 /// What the reply chips ask a thinking model for: an answer without the
 /// thinking.
@@ -55,7 +54,7 @@ void main() {
     chatTitle: 'Anna',
     transcript: const ['Anna: Soll ich drei Tickets kaufen?'],
     budget: LlmBudget.resolve(baseUrl, LlmModelSettings(thinking: thinking)),
-    client: client,
+    client: HttpLlmClient(client),
     timeout: timeout,
   );
 
