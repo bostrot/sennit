@@ -86,23 +86,24 @@ void main() {
   });
 
   test('it runs on a hosted Mac', () {
-    expect(workflow, contains('    runs-on: macos-26\n'));
+    expect(workflow, contains('    runs-on: xcode-27\n'));
     expect(workflow, isNot(contains('TESTFLIGHT_RUNS_ON')));
   });
 
-  test('it archives with Xcode 26, or not at all', () {
-    // App Store Connect refuses an upload built with an SDK older than iOS
-    // 26, and does so only after the whole archive: build 342 was the proof.
-    final select = workflow.indexOf('      - name: Select Xcode 26');
+  test('it archives with Xcode 27, or not at all', () {
+    // App Store Connect refuses an upload built with an SDK older than the
+    // current one, and does so only after the whole archive: build 342 was
+    // the proof for iOS 26, and 1753 drew ITMS-90725 for iOS 27.
+    final select = workflow.indexOf('      - name: Select Xcode 27.2');
     expect(select, isNot(-1));
     expect(select, lessThan(workflow.indexOf('      - name: Archive')));
-    expect(workflow, contains("-name 'Xcode_26*.app'"));
+    expect(workflow, contains('xcode=/Applications/Xcode_27.2.app'));
     expect(workflow, contains('sudo xcode-select -s'));
-    expect(workflow, contains(r'if [ "${sdk%%.*}" -lt 26 ]; then'));
+    expect(workflow, contains(r'if [ "${sdk%%.*}" -lt 27 ]; then'));
   });
 
   test('an upload that went through is not failed by a missing IPA', () {
-    // With `destination: upload` Xcode 26 writes no export directory; an
+    // With `destination: upload` Xcode 26+ writes no export directory; an
     // unconditional `ls` of it failed 1.0.13 after the upload and skipped
     // the notes. Only a dry run leaves something there to list.
     expect(

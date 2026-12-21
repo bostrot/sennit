@@ -362,7 +362,7 @@ jobs:
   macos:
     needs: verify
     if: needs.verify.outputs.build == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     outputs:
       # Whether the zip passes Gatekeeper; only then does the cask follow it.
       notarized: ${{ steps.notarize.outputs.notarized }}
@@ -382,6 +382,12 @@ jobs:
       WIDGET_ENTITLEMENTS: apps/weft/ios/WeftWidget/WeftWidget-macOS.entitlements
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 27.2
+        # As in deploy_testflight.yml: pinned, and the store needs the iOS
+        # and macOS 27 SDKs from April 2027. Bump together.
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -520,12 +526,18 @@ jobs:
   ios:
     needs: verify
     if: needs.verify.outputs.build == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     env:
       HAS_SIGNING: ${{ secrets.IOS_CERTIFICATE_BASE64 != '' }}
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode 27.2
+        # As in deploy_testflight.yml: pinned, and the store needs the iOS
+        # and macOS 27 SDKs from April 2027. Bump together.
+        run: |
+          sudo xcode-select -s /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
