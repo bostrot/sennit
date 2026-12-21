@@ -170,6 +170,7 @@
   "muteSheetTitle": "Silenciar notificações",
   "muteForOneHour": "Por 1 hora",
   "muteForEightHours": "Por 8 horas",
+  "muteForOneDay": "Por 1 dia",
   "muteForOneWeek": "Por 1 semana",
   "muteUntilUnmuted": "Até eu reativar",
   "muteSheetFootnote": "Um silenciamento temporário vale só neste dispositivo. “Até eu reativar” silencia a conversa em todos os seus dispositivos.",

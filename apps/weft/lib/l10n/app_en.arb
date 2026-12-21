@@ -840,6 +840,11 @@
     "description": "Row in the mute sheet: silence the conversation for eight hours. Keep under ~24 chars.",
     "maxLength": 36
   },
+  "muteForOneDay": "For 1 day",
+  "@muteForOneDay": {
+    "description": "Row in the mute sheet: silence the conversation for 24 hours. Keep under ~24 chars.",
+    "maxLength": 36
+  },
   "muteForOneWeek": "For 1 week",
   "@muteForOneWeek": {
     "description": "Row in the mute sheet: silence the conversation for seven days. Keep under ~24 chars.",

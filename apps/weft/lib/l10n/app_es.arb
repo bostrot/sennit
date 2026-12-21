@@ -169,6 +169,7 @@
   "muteSheetTitle": "Silenciar notificaciones",
   "muteForOneHour": "Durante 1 hora",
   "muteForEightHours": "Durante 8 horas",
+  "muteForOneDay": "Durante 1 día",
   "muteForOneWeek": "Durante 1 semana",
   "muteUntilUnmuted": "Hasta que lo reactive",
   "muteSheetFootnote": "Un silencio temporal solo se aplica en este dispositivo. «Hasta que lo reactive» silencia el chat en todos tus dispositivos.",

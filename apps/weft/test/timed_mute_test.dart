@@ -152,6 +152,29 @@ void main() {
       expect(mutedGlyph, findsNothing);
     });
 
+    testWidgets(
+      'Mute… for 1 day mutes on this device until this time tomorrow',
+      (tester) async {
+        await pumpRow(tester, WeftStores.inMemory());
+
+        await tester.tap(find.text('menu'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Mute…'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('For 1 day'));
+        await tester.pumpAndSettle();
+
+        expect(policyMuted(tester, LiveChatTile), isTrue);
+        expect(chat(tester, LiveChatTile).muted, isFalse);
+        expect(mutedGlyph, findsOneWidget);
+
+        await tester.pump(const Duration(hours: 23, minutes: 59));
+        expect(mutedGlyph, findsOneWidget);
+        await tester.pump(const Duration(minutes: 1));
+        expect(mutedGlyph, findsNothing);
+      },
+    );
+
     testWidgets('Until I turn it back on mutes on the server, with no end', (
       tester,
     ) async {
@@ -226,6 +249,21 @@ void main() {
       // The last choice is reachable, not cut off below the screen.
       await tester.ensureVisible(find.text('Until I turn it back on'));
       expect(find.text('For 1 week'), findsOneWidget);
+    });
+
+    testWidgets('lists the lengths from shortest to longest', (tester) async {
+      await pumpSheet(tester);
+      final rows = [
+        'For 1 hour',
+        'For 8 hours',
+        'For 1 day',
+        'For 1 week',
+        'Until I turn it back on',
+      ];
+      final tops = [for (final r in rows) tester.getTopLeft(find.text(r)).dy];
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i], greaterThan(tops[i - 1]), reason: rows[i]);
+      }
     });
 
     testWidgets('opens as a panel on the Mac', (tester) async {
