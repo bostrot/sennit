@@ -17,6 +17,7 @@ import 'package:weft/features/settings/ai_screen.dart';
 import 'package:weft/features/settings/endpoints_screen.dart';
 import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/settings/link_previews_screen.dart';
+import 'package:weft/features/settings/main_screen_settings_screen.dart';
 import 'package:weft/features/settings/mcp_screen.dart';
 import 'package:weft/features/settings/models_screen.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
@@ -102,6 +103,7 @@ void main() {
     'sms': SmsScreen.new,
     'surfaces': SurfacesScreen.new,
     'link previews': LinkPreviewsScreen.new,
+    'main screen': MainScreenSettingsScreen.new,
     'bridges': BridgesScreen.new,
     'merge': MergeScreen.new,
     'contact profile': () => const ContactProfileScreen(chatId: 'merged:anna'),

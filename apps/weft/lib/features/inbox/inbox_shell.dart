@@ -8,9 +8,9 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/chat_mute.dart';
 import '../../app/draft_providers.dart';
+import '../../app/inbox_shortcuts.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
-import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/device_contacts.dart';
 import '../../services/schedule/scheduled_actions.dart';
 import '../../app/providers.dart';
@@ -18,17 +18,14 @@ import '../../app/session_providers.dart';
 import '../../app/shortcuts.dart';
 import '../../app/chat_pins.dart';
 import '../../app/snooze.dart';
-import '../bridges/bridges_screen.dart';
 import '../bridges/network_connection.dart';
-import '../calendar/calendar_screen.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
 import '../companion/companion_chat_screen.dart' show CompanionEntry;
 import '../contact/block_flow.dart';
-import '../merge/merge_screen.dart';
-import '../todo/todo_screen.dart';
 import '../status/status_bar.dart';
 import 'inbox_menu_badges.dart';
+import 'inbox_shortcut_bar.dart';
 import 'inbox_split.dart';
 import 'pinned_chats_sliver.dart';
 import 'label_sheet.dart';
@@ -39,10 +36,9 @@ import 'requests_screen.dart';
 import 'snooze_sheet.dart';
 import 'unread_threads_screen.dart';
 import '../search/search_screen.dart';
-import '../settings/appearance_sheet.dart';
 import '../settings/labels_screen.dart' show openLabelSchedule;
-import '../settings/sennit_web_screen.dart' show SennitWebIndicator;
-import '../settings/settings_screen.dart';
+import '../settings/sennit_web_screen.dart'
+    show SennitWebIndicator, sennitWebIndicatorShownProvider;
 
 /// The conversation's verbs, at the cursor.
 ///
@@ -977,10 +973,40 @@ class _InboxHeader extends ConsumerWidget {
 
   final Set<InboxNetwork> activeFilter;
 
+  /// The doors the header always offers, as an icon or else in the menu —
+  /// the menu's from before shortcuts, and the palette that used to sit
+  /// beside it — in the order the menu lists them.
+  static const _menuDestinations = [
+    InboxShortcut.todo,
+    InboxShortcut.calendar,
+    InboxShortcut.merge,
+    InboxShortcut.bridges,
+    InboxShortcut.appearance,
+    InboxShortcut.settings,
+  ];
+
+  /// How wide [text] draws on one line in [style], at the reader's text size
+  /// and in their language's script.
+  static double _textWidth(
+    BuildContext context,
+    String text,
+    TextStyle? style,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final badges = ref.watch(inboxMenuBadgesProvider);
-    final pending = badges.values.any((count) => count > 0);
     // Once the first sync is in, ask the bridges how their sign-ins are, so
     // the menu can say which networks need attention.
     ref.listen(catchingUpProvider, (previous, next) {
@@ -988,6 +1014,24 @@ class _InboxHeader extends ConsumerWidget {
         unawaited(ref.read(signedOutNetworksProvider.notifier).checkAll());
       }
     });
+    final titleSetting = ref.watch(inboxTitleProvider);
+    // A network filter is state the reader set and has to be able to see, so
+    // it names itself over a custom title; "icons only" means only icons.
+    final String? title = switch (titleSetting.mode) {
+      InboxTitleMode.hidden => null,
+      _ when activeFilter.isNotEmpty =>
+        activeFilter.map((n) => n.label).join(' · '),
+      InboxTitleMode.custom => titleSetting.text,
+      InboxTitleMode.standard => context.l10n.inboxTitleConversations,
+    };
+    final titleStyle = context.text.headlineSmall?.copyWith(
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.5,
+    );
+    final pinned = availableInboxShortcuts(ref);
+    final webShown = ref.watch(sennitWebIndicatorShownProvider);
+    final catchingUp = ref.watch(catchingUpProvider).value ?? false;
+
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(
         WeftSpace.lg,
@@ -995,43 +1039,69 @@ class _InboxHeader extends ConsumerWidget {
         WeftSpace.md,
         WeftSpace.sm,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Like a browser's extension icons: as many as the row has room
+          // for, in the user's order, and the rest wait in "More".
+          final fit = inboxShortcutsThatFit(
+            width: constraints.maxWidth,
+            count: pinned.length,
+            titleWidth: title == null
+                ? null
+                : _textWidth(context, title, titleStyle),
+            reserved: webShown ? kInboxShortcutExtent : 0,
+          );
+          final shown = pinned.take(fit).toList();
+          final overflow = pinned.skip(fit).toList();
+          final menuDoors = <InboxShortcut>[
+            for (final s in _menuDestinations)
+              if (!shown.contains(s) && s.availableIn(ref)) s,
+            for (final s in overflow)
+              if (!_menuDestinations.contains(s) && s != InboxShortcut.archived)
+                s,
+          ];
+          final archiveInMenu = !shown.contains(InboxShortcut.archived);
+          final pending =
+              (archiveInMenu &&
+                  !ref.watch(showArchivedProvider) &&
+                  (badges['archived'] ?? 0) > 0) ||
+              menuDoors.any(
+                (s) => s.badgeKey != null && (badges[s.badgeKey] ?? 0) > 0,
+              );
+          return Row(
             children: [
-              Expanded(
-                child: Text(
-                  activeFilter.isEmpty
-                      ? context.l10n.inboxTitleConversations
-                      : activeFilter.map((n) => n.label).join(' · '),
-                  style: context.text.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
+              if (title != null)
+                Expanded(
+                  child: Text(
+                    title,
+                    style: titleStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+                )
+              else
+                const Spacer(),
               // The inbox draws from the local database the moment the app
               // opens; until the first sync of this run lands, what it shows
               // is last run's state. This is the only thing that says so.
-              if (ref.watch(catchingUpProvider).value ?? false)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: WeftSpace.sm),
-                  child: Text(
-                    context.l10n.inboxCatchingUp,
-                    style: context.text.labelSmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
+              if (catchingUp)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      end: WeftSpace.sm,
+                    ),
+                    child: Text(
+                      context.l10n.inboxCatchingUp,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.labelSmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
               const SennitWebIndicator(),
-              IconButton(
-                tooltip: context.l10n.commonAppearance,
-                icon: const Icon(Icons.palette_outlined),
-                onPressed: () => showAppearanceSheet(context),
-              ),
+              for (final s in shown) InboxShortcutButton(shortcut: s),
               PopupMenuButton<String>(
                 tooltip: context.l10n.commonMore,
                 icon: InboxMenuIcon(pending: pending),
@@ -1039,7 +1109,6 @@ class _InboxHeader extends ConsumerWidget {
                   ref.read(signedOutNetworksProvider.notifier).checkAll(),
                 ),
                 onSelected: (choice) {
-                  final navigator = Navigator.of(context);
                   switch (choice) {
                     case 'select':
                       ref.read(chatSelectionProvider.notifier).begin();
@@ -1053,43 +1122,14 @@ class _InboxHeader extends ConsumerWidget {
                       }
                     case 'archived':
                       ref.read(showArchivedProvider.notifier).toggle();
-                    case 'todo':
-                      navigator.push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const TodoScreen(),
-                        ),
-                      );
-                    case 'calendar':
-                      navigator.push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const CalendarScreen(),
-                        ),
-                      );
-                    case 'merge':
-                      navigator.push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const MergeScreen(),
-                        ),
-                      );
-                    case 'bridges':
-                      navigator.push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const BridgesScreen(),
-                        ),
-                      );
-                    case 'settings':
-                      navigator.push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SettingsScreen(),
-                        ),
-                      );
+                    default:
+                      InboxShortcut.byId(choice)?.open(context, ref);
                   }
                 },
-                // Four entries: the three things you do *to the inbox*, and
-                // the door to everything else. Eleven destinations used to
-                // live here, with "Devices" between "Show archived" and
-                // "Keyboard shortcuts" — configuration now has a screen of
-                // its own with room to be grouped and explained.
+                // The things you do *to the inbox*, then the doors not
+                // pinned to the header — every one of them, so a shortcut
+                // the row has no room for is still one tap behind "More".
+                // Configuration has a screen of its own.
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     value: 'select',
@@ -1099,70 +1139,42 @@ class _InboxHeader extends ConsumerWidget {
                     value: 'read_all',
                     child: Text(context.l10n.inboxMenuMarkAllRead),
                   ),
-                  PopupMenuItem(
-                    value: 'archived',
-                    // The one entry in this menu that is a *state* rather than
-                    // a destination. Its label changes between two sentences
-                    // and nothing said which of them was currently true, so a
-                    // reader could not tell "you are looking at archived chats"
-                    // from "you can look at archived chats".
-                    child: Semantics(
-                      checked: ref.watch(showArchivedProvider),
-                      child: InboxMenuLabel(
-                        label: ref.watch(showArchivedProvider)
-                            ? context.l10n.inboxMenuShowActive
-                            : context.l10n.inboxMenuShowArchived,
-                        // Looking at the archive already shows its unread.
-                        count: ref.watch(showArchivedProvider)
-                            ? 0
-                            : badges['archived']!,
-                      ),
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'todo',
-                    child: InboxMenuLabel(
-                      label: context.l10n.todoTitle,
-                      count: badges['todo']!,
-                    ),
-                  ),
-                  // Phones only: desktop and the web have no device calendar
-                  // to show (docs/architecture/calendar.md).
-                  if (nativeCalendarPlatform)
+                  if (archiveInMenu)
                     PopupMenuItem(
-                      value: 'calendar',
-                      child: InboxMenuLabel(
-                        label: context.l10n.calendarTitle,
-                        count: badges['calendar']!,
+                      value: 'archived',
+                      // The one entry in this menu that is a *state* rather
+                      // than a destination. Its label changes between two
+                      // sentences and nothing said which of them was
+                      // currently true, so a reader could not tell "you are
+                      // looking at archived chats" from "you can look at
+                      // archived chats".
+                      child: Semantics(
+                        checked: ref.watch(showArchivedProvider),
+                        child: InboxMenuLabel(
+                          label: ref.watch(showArchivedProvider)
+                              ? context.l10n.inboxMenuShowActive
+                              : context.l10n.inboxMenuShowArchived,
+                          // Looking at the archive already shows its unread.
+                          count: ref.watch(showArchivedProvider)
+                              ? 0
+                              : badges['archived']!,
+                        ),
                       ),
                     ),
-                  PopupMenuItem(
-                    value: 'merge',
-                    child: InboxMenuLabel(
-                      label: context.l10n.commonMergedChats,
-                      count: badges['merge']!,
+                  for (final s in menuDoors)
+                    PopupMenuItem(
+                      value: s.id,
+                      child: InboxMenuLabel(
+                        label: s.label(context),
+                        count: s.badgeKey == null ? 0 : badges[s.badgeKey]!,
+                        urgent: s == InboxShortcut.bridges,
+                      ),
                     ),
-                  ),
-                  PopupMenuItem(
-                    value: 'bridges',
-                    child: InboxMenuLabel(
-                      label: context.l10n.commonBridges,
-                      count: badges['bridges']!,
-                      urgent: true,
-                    ),
-                  ),
-                  PopupMenuItem(
-                    value: 'settings',
-                    child: InboxMenuLabel(
-                      label: context.l10n.commonSettings,
-                      count: badges['settings']!,
-                    ),
-                  ),
                 ],
               ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }

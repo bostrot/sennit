@@ -61,7 +61,8 @@
     "composerFormatSpoiler": "German messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies.",
-    "companionNameTitle": "'Name' is German."
+    "companionNameTitle": "'Name' is German.",
+    "mainScreenTitleStandard": "'Standard' is the German word for the default choice."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -126,7 +127,8 @@
     "composerFormatSpoiler": "French messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "todoPoints": "'point'/'points' is French, with the same plural.",
-    "todoStatsTotalPoints": "'Points' is French."
+    "todoStatsTotalPoints": "'Points' is French.",
+    "mainScreenTitleStandard": "'Standard' is the French word for the default choice."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",

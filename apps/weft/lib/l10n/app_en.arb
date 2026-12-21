@@ -16927,5 +16927,114 @@
   "aiPromptPlaceholderPersonality": "The personality picked or described",
   "@aiPromptPlaceholderPersonality": {
     "description": "What the {{personality}} placeholder in the AI companion's prompt stands for."
+  },
+  "mainScreenSettingsTitle": "Main screen",
+  "@mainScreenSettingsTitle": {
+    "description": "Settings row and screen title for customising the chat list's header (title and shortcut icons). Keep short.",
+    "maxLength": 30
+  },
+  "mainScreenSettingsSubtitle": "Title and shortcut icons above your chats",
+  "@mainScreenSettingsSubtitle": {
+    "description": "One-line subtitle under 'Main screen' in Settings. Keep under ~50 chars.",
+    "maxLength": 60
+  },
+  "mainScreenTitleHeading": "Title",
+  "@mainScreenTitleHeading": {
+    "description": "Section heading: what the chat list's header says.",
+    "maxLength": 30
+  },
+  "mainScreenTitleHeadingSubtitle": "What the top of your chat list says.",
+  "@mainScreenTitleHeadingSubtitle": {
+    "description": "Sentence under the 'Title' heading."
+  },
+  "mainScreenTitleStandard": "Standard",
+  "@mainScreenTitleStandard": {
+    "description": "Radio option: the default header title ('Conversations').",
+    "maxLength": 30
+  },
+  "mainScreenTitleCustom": "Your own",
+  "@mainScreenTitleCustom": {
+    "description": "Radio option: the user types their own header title.",
+    "maxLength": 30
+  },
+  "mainScreenTitleHidden": "None, icons only",
+  "@mainScreenTitleHidden": {
+    "description": "Radio option: no title text, only the shortcut icons.",
+    "maxLength": 40
+  },
+  "mainScreenTitleField": "Your title",
+  "@mainScreenTitleField": {
+    "description": "Label of the text field for a custom header title.",
+    "maxLength": 30
+  },
+  "mainScreenShortcutsHeading": "Shortcut icons",
+  "@mainScreenShortcutsHeading": {
+    "description": "Section heading: which icons sit beside the chat list's title.",
+    "maxLength": 30
+  },
+  "mainScreenShortcutsSubtitle": "Shown beside the title in this order. Drag to sort; what doesn’t fit goes into More.",
+  "@mainScreenShortcutsSubtitle": {
+    "description": "Sentence under 'Shortcut icons'. 'More' is the overflow menu's name (commonMore)."
+  },
+  "mainScreenShortcutsMore": "Not pinned",
+  "@mainScreenShortcutsMore": {
+    "description": "Small heading over the shortcuts that are not in the header.",
+    "maxLength": 30
+  },
+  "mainScreenShortcutsNone": "No icons pinned. Everything is in the More menu.",
+  "@mainScreenShortcutsNone": {
+    "description": "Shown when the user removed every shortcut icon."
+  },
+  "mainScreenShortcutAdd": "Add {name}",
+  "@mainScreenShortcutAdd": {
+    "description": "Tooltip of the button that pins a shortcut to the header. {name} is the shortcut, e.g. 'Calendar'.",
+    "maxLength": 40,
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Calendar"
+      }
+    }
+  },
+  "mainScreenShortcutRemove": "Remove {name}",
+  "@mainScreenShortcutRemove": {
+    "description": "Tooltip of the button that unpins a shortcut from the header. {name} is the shortcut, e.g. 'Calendar'.",
+    "maxLength": 40,
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Calendar"
+      }
+    }
+  },
+  "mainScreenShortcutDrag": "Drag to reorder",
+  "@mainScreenShortcutDrag": {
+    "description": "Tooltip of a shortcut row's drag handle.",
+    "maxLength": 30
+  },
+  "mainScreenShortcutUnavailable": "Not available on this device",
+  "@mainScreenShortcutUnavailable": {
+    "description": "Under a shortcut this device cannot open (e.g. the calendar on a laptop).",
+    "maxLength": 50
+  },
+  "mainScreenShortcutsReset": "Reset to default",
+  "@mainScreenShortcutsReset": {
+    "description": "Button: put the default shortcut icons back.",
+    "maxLength": 30
+  },
+  "inboxShortcutSearch": "Search",
+  "@inboxShortcutSearch": {
+    "description": "Name and tooltip of the search shortcut in the chat list header.",
+    "maxLength": 20
+  },
+  "inboxShortcutArchived": "Archived chats",
+  "@inboxShortcutArchived": {
+    "description": "Name of the archive shortcut in the 'Main screen' settings.",
+    "maxLength": 30
+  },
+  "mainScreenShortcutCompanionOff": "Shows once the AI companion is on",
+  "@mainScreenShortcutCompanionOff": {
+    "description": "Under the AI companion shortcut in 'Main screen' settings while the companion is switched off.",
+    "maxLength": 50
   }
 }

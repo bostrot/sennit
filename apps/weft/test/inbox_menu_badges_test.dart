@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_store/weft_store.dart';
 
+import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/bridges/network_connection.dart';
 import 'package:weft/features/inbox/inbox_menu_badges.dart';
@@ -15,13 +17,27 @@ import 'support/golden_harness.dart';
 void main() {
   setUpAll(loadGoldenFonts);
 
+  // Nothing pinned to the header, so every door is a menu entry: the menu's
+  // counts are what these tests are about. The icons' own badges are tested
+  // in inbox_shortcuts_test.dart.
+  WeftStores menuOnly() {
+    final stores = WeftStores.inMemory();
+    stores.settings.setJson(WeftSettings.inboxShortcuts, {'ids': <String>[]});
+    return stores;
+  }
+
   ProviderContainer containerOf(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(InboxShell)));
 
   testWidgets('an open to-do shows on its entry, and leaves when done', (
     tester,
   ) async {
-    await pumpWeft(tester, const InboxShell(), size: const Size(420, 900));
+    await pumpWeft(
+      tester,
+      const InboxShell(),
+      size: const Size(420, 900),
+      stores: menuOnly(),
+    );
     final container = containerOf(tester);
     final before = container.read(inboxMenuBadgesProvider)['todo'];
     expect(before, 0);
@@ -44,7 +60,12 @@ void main() {
   testWidgets('the button wears a dot while anything is waiting', (
     tester,
   ) async {
-    await pumpWeft(tester, const InboxShell(), size: const Size(420, 900));
+    await pumpWeft(
+      tester,
+      const InboxShell(),
+      size: const Size(420, 900),
+      stores: menuOnly(),
+    );
     final container = containerOf(tester);
     final pending = container
         .read(inboxMenuBadgesProvider)
