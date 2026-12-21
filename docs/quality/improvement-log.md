@@ -55,6 +55,8 @@ and what was noticed but not done.
 
 - 2026-12-18 · Bug fix · Tapping play on a voice message or audio file on Windows or Linux says "Sennit can't play audio on Windows yet" instead of doing nothing, and a failed download or decode is told in the reader's language rather than as an English exception · https://github.com/bostrot/sennit/pull/287
 
+- 2026-12-21 · Feature · The mute sheet offers "For 1 day" between 8 hours and 1 week, muting the chat on this device for 24 hours · https://github.com/bostrot/sennit/pull/306
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -232,6 +234,14 @@ and what was noticed but not done.
   Windows or Linux, which the pubspec alone does not tell you — check
   `pubspec.lock` for `just_audio_*` federated packages.
 
+- 2026-12-21 · #287 merged with no review comments; nothing closed
+  unmerged; the only open PR is an unrelated draft. The system `flutter`
+  can be newer than CI's: with Flutter 3.50 `pub get` fails to resolve the
+  workspace and `dart format` wraps lines differently. Put
+  `~/.cache/flutter-sdks/<.flutter-version>/bin` first on `PATH` (the SDK
+  `tool/ci_local.sh` clones) before any test, format or gen-l10n run, and
+  undo the `Package.resolved` deletion a newer toolchain leaves behind.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -255,8 +265,9 @@ and what was noticed but not done.
   `shortcuts_sheet.dart` as a `WeftGuardedAction` that reports itself disabled
   at the bottom, per the keyboard rules in `a11y-audit.md`.
 - ~~**Timed mute from inside the app.**~~ Done 2026-12-08 (`MuteLength`,
-  `showMuteSheet`, `muteChatFor`). Left out: a "1 day" choice (Signal offers
-  1 h / 8 h / 1 day / 7 days / always); and a timed mute does not follow the
+  `showMuteSheet`, `muteChatFor`). ~~Left out: a "1 day" choice~~ — done
+  2026-12-21 (`MuteLength.oneDay`, as Signal offers it). Still left: a timed
+  mute does not follow the
   reader to their other devices — only a design with account data
   (`m.push_rules` cannot expire) could do that.
   Was: **Timed mute from inside the app.** "Mute for 1 hour" exists only as a
@@ -444,3 +455,9 @@ and what was noticed but not done.
   opens Local models; it could scroll to (or highlight) the voice model
   section, and on a build where the on-device runtime is missing it could
   open Endpoints instead.
+- **Mute until a time of your choosing.** Telegram-style pickers ("until
+  18:00", "until Monday") would cover what fixed lengths miss. The mute
+  sheet (`mute_sheet.dart`) could add an "Until…" row opening
+  `showTimePicker`/`showDatePicker`; `muteChatFor` already takes any
+  duration. Open question: whether a sixth row crowds the phone sheet at
+  large text.

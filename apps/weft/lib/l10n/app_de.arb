@@ -169,6 +169,7 @@
   "muteSheetTitle": "Benachrichtigungen stummschalten",
   "muteForOneHour": "Für 1 Stunde",
   "muteForEightHours": "Für 8 Stunden",
+  "muteForOneDay": "Für 1 Tag",
   "muteForOneWeek": "Für 1 Woche",
   "muteUntilUnmuted": "Bis ich es wieder einschalte",
   "muteSheetFootnote": "Befristetes Stummschalten gilt nur auf diesem Gerät. „Bis ich es wieder einschalte“ schaltet den Chat auf all deinen Geräten stumm.",

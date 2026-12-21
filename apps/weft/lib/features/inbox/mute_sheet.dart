@@ -8,11 +8,13 @@ import '../../app/localisation.dart';
 /// How long a mute chosen in the app lasts.
 ///
 /// The same lengths other messengers offer, short enough to cover a meeting or
-/// a night and long enough to sit out a busy week, plus the open-ended mute the
-/// menu used to write on its own.
+/// a night, a day for a group that will not stop talking today, and long
+/// enough to sit out a busy week, plus the open-ended mute the menu used to
+/// write on its own. A day is 24 hours from now, as Signal counts it.
 enum MuteLength {
   oneHour(Duration(hours: 1)),
   eightHours(Duration(hours: 8)),
+  oneDay(Duration(days: 1)),
   oneWeek(Duration(days: 7)),
   untilUnmuted(null);
 
@@ -66,6 +68,7 @@ Future<MuteLength?> showMuteSheet(BuildContext context) {
                 Icons.nights_stay_outlined,
                 l10n.muteForEightHours,
               ),
+              row(MuteLength.oneDay, Icons.today_outlined, l10n.muteForOneDay),
               row(
                 MuteLength.oneWeek,
                 Icons.date_range_rounded,

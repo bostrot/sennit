@@ -169,6 +169,7 @@
   "muteSheetTitle": "Mettre les notifications en sourdine",
   "muteForOneHour": "Pendant 1 heure",
   "muteForEightHours": "Pendant 8 heures",
+  "muteForOneDay": "Pendant 1 jour",
   "muteForOneWeek": "Pendant 1 semaine",
   "muteUntilUnmuted": "Jusqu’à nouvel ordre",
   "muteSheetFootnote": "Une sourdine limitée ne vaut que sur cet appareil. « Jusqu’à nouvel ordre » met la discussion en sourdine sur tous tes appareils.",
