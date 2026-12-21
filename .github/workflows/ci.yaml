@@ -230,11 +230,14 @@ jobs:
       # unrun in CI, `contrast_test.dart` included — which is the one test that
       # would notice a token dropping below WCAG AA, i.e. exactly the regression
       # nobody sees by looking.
-      - name: Test weft_matrix, weft_store, weft_design
+      #
+      # weft_core carries widget builders in its feature contract, so it is
+      # Flutter too.
+      - name: Test weft_matrix, weft_store, weft_design, weft_core
         if: matrix.shard == 1
         run: |
           set -e
-          for pkg in weft_matrix weft_store weft_design; do
+          for pkg in weft_matrix weft_store weft_design weft_core; do
             echo "::group::$pkg"
             (cd "packages/$pkg" && flutter test)
             echo "::endgroup::"

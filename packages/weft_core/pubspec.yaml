@@ -1,0 +1,25 @@
+name: weft_core
+description: >-
+  The contract between Sennit's shell and its features: what a feature can
+  contribute (settings entries, routes, inbox actions, chat-list hooks), the
+  registry that collects them, and the app events features react to.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Features read and bind their providers through it; the app already
+  # resolves it, so this is a declaration rather than a new package.
+  flutter_riverpod: ^3.3.2
+  weft_domain: ^0.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

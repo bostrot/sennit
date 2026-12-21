@@ -21,6 +21,7 @@ import '../../app/session_providers.dart';
 import '../../services/web/phone_connection.dart';
 import '../../app/stores.dart';
 import '../../app/update_providers.dart';
+import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
@@ -616,6 +617,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             push: (context, screen) => push(screen),
             locked: (feature) => !pro.unlocks(feature),
             openPro: pushProScreen,
+            context: context,
+            features: ref
+                .read(featureRegistryProvider)
+                .settingsEntries(featureContext(ref.read)),
           ),
       ];
       final hits = searchSettings(all, _query);

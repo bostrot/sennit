@@ -15,7 +15,6 @@ import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'app/auto_reply_providers.dart';
 import 'app/companion_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
-import 'app/occasion_providers.dart';
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/native_calendar_providers.dart';
@@ -47,6 +46,7 @@ import 'app/transcription_service.dart';
 import 'app/usage_stats_providers.dart';
 import 'app/settings.dart';
 import 'features/settings/sennit_web_pairing_dialog.dart';
+import 'sennit_features.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/verification_screen.dart';
 import 'features/call/call_overlay.dart';
@@ -349,8 +349,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     );
     ref.read(watchReplyHandlerProvider).start();
     _startNotificationShare();
-    // The AI companion's next message. A no-op until the user turns it on.
-    unawaited(ref.read(companionServiceProvider).plan());
+    // Every feature's own start, the AI companion's next message among them.
+    final features = ref.read(featureRegistryProvider);
+    unawaited(features.onSignedIn(featureContext(ref.read)));
     _inboxSurfaces ??= ref.listenManual(chatsProvider, (_, next) {
       final chats = next.value;
       if (chats == null) return;
@@ -369,13 +370,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       // push covers a phone that is asleep; this covers one that is awake and
       // holding a socket open, which the gateway may skip entirely.
       unawaited(_readElsewhere.onChats(chats));
-      // And a fifth: a chat read and not answered is queued a reply reminder,
-      // and one answered has its reminders taken back. A no-op until the user
-      // switches reminders on.
-      unawaited(ref.read(replyReminderServiceProvider).onChats(chats));
-      // And a sixth: a birthday or a chosen holiday today gets its greeting
-      // prepared at the set time, once.
-      unawaited(ref.read(occasionServiceProvider).onChats(chats));
+      // And every feature that follows the chat list: reply reminders queue
+      // and take back reminders, greetings find today's birthdays.
+      features.onChats(featureContext(ref.read), chats);
       // A launch drain almost always arrives before the first chat list does,
       // and a share sheet with no conversations in it is not worth spending a
       // staged share on. This is where the inbox finally exists.
@@ -427,9 +424,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(shareShortcutServiceProvider).clear());
     unawaited(ref.read(snapshotWriterProvider).clear());
     unawaited(ref.read(watchReplyHandlerProvider).clear());
-    unawaited(ref.read(replyReminderServiceProvider).clear());
-    unawaited(ref.read(occasionServiceProvider).clear());
-    unawaited(ref.read(companionServiceProvider).clear());
+    unawaited(
+      ref.read(featureRegistryProvider).onSignedOut(featureContext(ref.read)),
+    );
   }
 
   /// Gives the iOS notification service extension the account, now and on

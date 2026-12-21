@@ -9,12 +9,15 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/sennit_features.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/features/settings/chat_list_page.dart';
 import 'package:weft/features/settings/muted_chats_screen.dart';
+import 'package:weft/features/greetings/greetings_feature.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft/services/notifications/push_registration.dart';
+import 'package:weft_core/weft_core.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
@@ -43,8 +46,10 @@ void main() {
       PushRegistrationStatus.noToken,
     ),
     RecordingNotificationSink? sink,
+    FeatureRegistry? features,
   }) => ProviderScope(
     overrides: [
+      if (features != null) featureRegistryProvider.overrideWithValue(features),
       storesProvider.overrideWithValue(stores),
       chatRepositoryProvider.overrideWithValue(repository),
       pushRegistrationProvider.overrideWith((ref) async => push),
@@ -104,6 +109,7 @@ void main() {
       PushRegistrationStatus.noToken,
     ),
     RecordingNotificationSink? sink,
+    FeatureRegistry? features,
   }) async {
     tester.view.physicalSize = const Size(900, 4000);
     tester.view.devicePixelRatio = 1;
@@ -122,6 +128,7 @@ void main() {
         home: const NotificationsScreen(),
         push: push,
         sink: sink,
+        features: features,
       ),
     );
     await tester.pumpAndSettle();
@@ -176,6 +183,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reply reminders and greetings rows come from the registry', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.text('Reply reminders'), findsOneWidget);
+    expect(find.text('Occasions and greetings'), findsOneWidget);
+  });
+
+  testWidgets('a registry without reply reminders shows no row for them', (
+    tester,
+  ) async {
+    await pump(tester, features: FeatureRegistry(const [GreetingsFeature()]));
+    expect(find.text('Reply reminders'), findsNothing);
+    expect(find.text('Occasions and greetings'), findsOneWidget);
   });
 
   testWidgets('the master switch persists, and hides what it disables', (

@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:weft_core/weft_core.dart' show SettingsEntry, SettingsSection;
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/ai_features.dart';
@@ -30,13 +31,10 @@ import 'device_sync_screen.dart';
 import 'endpoints_screen.dart';
 import 'integrations_screen.dart';
 import 'link_previews_screen.dart';
-import 'companion_screen.dart';
 import 'mcp_screen.dart';
 import 'models_screen.dart';
 import 'notifications_screen.dart';
 import 'person_memory_settings_screen.dart';
-import 'occasions_screen.dart';
-import 'reply_reminders_screen.dart';
 import 'security_screen.dart';
 import 'sennit_web_screen.dart';
 import 'sms_screen.dart';
@@ -117,6 +115,8 @@ List<SettingsSearchEntry> nestedSettingsEntries(
   required void Function(BuildContext context, Widget screen) push,
   required bool Function(ProFeature feature) locked,
   required void Function(BuildContext context) openPro,
+  required BuildContext context,
+  required List<SettingsEntry> features,
 }) {
   void Function(BuildContext) to(Widget screen, {ProFeature? gate}) =>
       (context) => gate != null && locked(gate)
@@ -139,8 +139,25 @@ List<SettingsSearchEntry> nestedSettingsEntries(
       ),
   ];
 
+  // A feature's page under its section's screens, found by its own rows.
+  List<SettingsSearchEntry> fromFeatures(
+    SettingsSection section,
+    List<String> trail,
+  ) => [
+    for (final entry in features)
+      if (entry.section == section)
+        ...under(
+          [...trail, entry.title(context)],
+          entry.icon,
+          to(entry.page(context)),
+          [
+            for (final row in entry.searchRows?.call(context) ?? const [])
+              (row.title, row.subtitle),
+          ],
+        ),
+  ];
+
   final notifications = [l10n.settingsNotificationsTitle];
-  final reminders = [...notifications, l10n.replyRemindersTitle];
   final ai = [l10n.settingsAiTitle];
 
   return [
@@ -199,40 +216,8 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         ],
       ],
     ),
-    ...under(
-      reminders,
-      Icons.notifications_active_outlined,
-      to(const ReplyRemindersScreen()),
-      [
-        (l10n.replyRemindersEnableTitle, l10n.replyRemindersEnableSubtitle),
-        (l10n.replyRemindersIntervalTitle, l10n.replyRemindersIntervalSubtitle),
-        (
-          l10n.replyRemindersIncludeMutedTitle,
-          l10n.replyRemindersIncludeMutedSubtitle,
-        ),
-        (
-          l10n.replyRemindersQuietHoursTitle,
-          l10n.replyRemindersQuietHoursSubtitle,
-        ),
-        (
-          l10n.replyRemindersReactionsTitle,
-          l10n.replyRemindersReactionsSubtitle,
-        ),
-      ],
-    ),
-    ...under(
-      [...notifications, l10n.occasionsTitle],
-      Icons.cake_outlined,
-      to(const OccasionsScreen()),
-      [
-        (l10n.occasionsEnableTitle, l10n.occasionsEnableSubtitle),
-        (l10n.occasionsTimeTitle, l10n.occasionsTimeSubtitle),
-        (l10n.occasionsAutoSendTitle, l10n.occasionsAutoSendSubtitle),
-        (l10n.occasionsHolidaysTitle, l10n.occasionsHolidaysSubtitle),
-        (l10n.occasionsTemplatesTitle, l10n.occasionsTemplatesSubtitle),
-        (l10n.occasionsUpcomingTitle, l10n.occasionsUpcomingSubtitle),
-      ],
-    ),
+    // Reply reminders and greetings.
+    ...fromFeatures(SettingsSection.notifications, notifications),
     ...under(
       [l10n.settingsAppearanceTitle],
       Icons.palette_outlined,
@@ -323,19 +308,8 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         (l10n.aiPromptsSectionTitle, l10n.aiPromptsSectionIntro),
       ],
     ),
-    ...under(
-      [...ai, l10n.aiFeaturesTitle, l10n.companionTitle],
-      Icons.auto_awesome_rounded,
-      // Not gated: the screen says itself that it needs Sennit Pro.
-      to(const CompanionScreen()),
-      [
-        (l10n.companionEnableTitle, l10n.companionSettingsIntro),
-        (l10n.companionPersonalityTitle, l10n.companionPersonalitySubtitle),
-        (l10n.companionReachOutTitle, l10n.companionReachOutSubtitle),
-        (l10n.companionQuietFrom, l10n.companionQuietSubtitle),
-        (l10n.companionDeleteAllTitle, l10n.companionDeleteAllSubtitle),
-      ],
-    ),
+    // The companion.
+    ...fromFeatures(SettingsSection.aiFeatures, [...ai, l10n.aiFeaturesTitle]),
     ...under(
       [...ai, l10n.aiFeaturesTitle, l10n.settingsAutoReplyTitle],
       Icons.reply_all_rounded,
