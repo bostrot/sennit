@@ -122,6 +122,15 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    # Xcode 27 refuses a deployment target below iOS 15, and several pods
+    # still declare 11 to 13. Lift those to the app's own minimum, which
+    # changes nothing about where the app runs.
+    target.build_configurations.each do |config|
+      min = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+      if min && Gem::Version.new(min) < Gem::Version.new('16.0')
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+      end
+    end
   end
 
   # onnxruntime-c is a static archive dressed as a framework, and under dynamic
