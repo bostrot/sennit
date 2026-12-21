@@ -55,7 +55,7 @@ and what was noticed but not done.
 
 - 2026-12-18 · Bug fix · Tapping play on a voice message or audio file on Windows or Linux says "Sennit can't play audio on Windows yet" instead of doing nothing, and a failed download or decode is told in the reader's language rather than as an English exception · https://github.com/bostrot/sennit/pull/287
 
-- 2026-12-21 · Feature · The mute sheet offers "For 1 day" between 8 hours and 1 week, muting the chat on this device for 24 hours · PR_LINK
+- 2026-12-21 · Feature · The mute sheet offers "For 1 day" between 8 hours and 1 week, muting the chat on this device for 24 hours · https://github.com/bostrot/sennit/pull/306
 
 ## Lessons from reviews
 
