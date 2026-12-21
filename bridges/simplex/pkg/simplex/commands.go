@@ -30,11 +30,55 @@ func (c *Client) ActiveUser(ctx context.Context) (*User, error) {
 	return resp.User, nil
 }
 
-// UpdateProfile replaces the user's public profile.
-func (c *Client) UpdateProfile(ctx context.Context, userID int64, p Profile) error {
-	_, err := c.Expect(ctx, fmt.Sprintf("/_profile %d %s", userID, mustJSON(p)),
+// localProfileKeys are the fields of a LocalProfile that exist only in this
+// database and are not part of the published Profile.
+var localProfileKeys = []string{"profileId", "localAlias"}
+
+// PatchProfile changes some fields of the active user's public profile and
+// leaves the rest as they are. SimpleX's "/_profile" replaces the whole
+// profile, so the current one is read raw ("/u"), keeping fields the bridge
+// does not model (preferences, description, badges…), and written back with
+// set applied and the keys in remove deleted. It returns the updated user.
+func (c *Client) PatchProfile(ctx context.Context, set map[string]any, remove ...string) (*User, error) {
+	resp, err := c.Expect(ctx, "/u", "activeUser")
+	if err != nil {
+		return nil, err
+	}
+	var raw struct {
+		User struct {
+			UserID  int64                      `json:"userId"`
+			Profile map[string]json.RawMessage `json:"profile"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(resp.Raw, &raw); err != nil {
+		return nil, fmt.Errorf("read the profile: %w", err)
+	}
+	if raw.User.Profile == nil {
+		return nil, fmt.Errorf("activeUser without a profile")
+	}
+	profile := raw.User.Profile
+	for _, key := range localProfileKeys {
+		delete(profile, key)
+	}
+	for _, key := range remove {
+		delete(profile, key)
+	}
+	for key, value := range set {
+		b, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
+		profile[key] = b
+	}
+	resp, err = c.Expect(ctx, fmt.Sprintf("/_profile %d %s", raw.User.UserID, mustJSON(profile)),
 		"userProfileUpdated", "userProfileNoChange")
-	return err
+	if err != nil {
+		return nil, err
+	}
+	if resp.User == nil {
+		return nil, fmt.Errorf("%s without a user", resp.Type)
+	}
+	return resp.User, nil
 }
 
 // Address returns the user's long-term address, creating it when there is

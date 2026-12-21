@@ -26,6 +26,11 @@ to add it again by its link.
   on auto-accept for that address. It never takes a URL or a path from the
   user. The address is reported as the login's `profile.username`, which is
   where Sennit shows it.
+- Your own profile (`pkg/connector/profile.go`): Sennit's profile picture
+  screen sends the picture through the provisioning API's `/v3/profile`.
+  The bridge crops it to a square JPEG of at most 12 500 bytes, as the
+  SimpleX apps do, and patches it into the profile; every other profile field
+  is kept, since `/_profile` replaces the whole profile.
 - `start-chat` / `resolve_identifier` take a SimpleX link: contact address,
   one-time invitation or group link. Short links create the chat at once
   (SimpleX "prepares" it); long links wait for the other side.
@@ -40,6 +45,7 @@ to add it again by its link.
 | Images and files | ✓ up to `max_file_size` | ✓ |
 | Groups | ✓ (joins when invited) | ✓ |
 | Receipts | delivery only (SimpleX has no read receipts) | marks read locally |
+| Your own picture and name | – | ✓ (`POST /v3/profile`, `!sx set-profile`) |
 | Calls, typing, disappearing messages, history | – | – |
 
 ## Tests

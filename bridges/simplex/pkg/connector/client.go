@@ -22,12 +22,15 @@ type Client struct {
 	login     *bridgev2.UserLogin
 	log       zerolog.Logger
 
-	mu       sync.RWMutex
-	cli      *simplex.Client
-	user     *simplex.User
-	contacts map[int64]simplex.Contact
-	members  map[int64]simplex.GroupMember
-	groups   map[int64]simplex.GroupInfo
+	mu sync.RWMutex
+	// profileMu keeps profile updates from interleaving their
+	// read-merge-write of the SimpleX profile.
+	profileMu sync.Mutex
+	cli       *simplex.Client
+	user      *simplex.User
+	contacts  map[int64]simplex.Contact
+	members   map[int64]simplex.GroupMember
+	groups    map[int64]simplex.GroupInfo
 
 	// pendingFiles are messages waiting for their file before they are
 	// bridged, by SimpleX file id.

@@ -62,7 +62,10 @@ func (sc *Connector) GetDBMetaTypes() database.MetaTypes {
 }
 
 func (sc *Connector) GetCapabilities() *bridgev2.NetworkGeneralCapabilities {
-	return &bridgev2.NetworkGeneralCapabilities{}
+	return &bridgev2.NetworkGeneralCapabilities{
+		// The own profile's picture and name, through POST /v3/profile.
+		Provisioning: bridgev2.ProvisioningCapabilities{ProfileUpdate: true},
+	}
 }
 
 func (sc *Connector) GetConfig() (string, any, configupgrade.Upgrader) {
