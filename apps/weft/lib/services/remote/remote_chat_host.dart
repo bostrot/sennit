@@ -436,6 +436,20 @@ class RemoteChatHost {
       RemoteMethods.setArchived: act(
         (p) => _repo.setArchived(s(p, 'chat'), archived: p['on'] == true),
       ),
+      RemoteMethods.setPinned: act(
+        (p) => _repo.setPinned(
+          s(p, 'chat'),
+          pinned: p['on'] == true,
+          order: (p['order'] as num?)?.toDouble(),
+        ),
+      ),
+      RemoteMethods.setPinOrders: act(
+        (p) => _repo.setPinOrders({
+          for (final MapEntry(:key, :value)
+              in ((p['orders'] as Map?) ?? const {}).entries)
+            if (key is String && value is num) key: value.toDouble(),
+        }),
+      ),
       RemoteMethods.setMuted: act(
         (p) => _repo.setMuted(s(p, 'chat'), muted: p['on'] == true),
       ),

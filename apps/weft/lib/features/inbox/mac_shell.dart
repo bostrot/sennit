@@ -27,6 +27,7 @@ import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/settings_screen.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
+import 'pinned_chats_sliver.dart';
 import 'requests_screen.dart';
 import 'unread_threads_screen.dart';
 import 'new_chat_sheet.dart';
@@ -623,33 +624,17 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     String? selectedChatId,
     Map<String, String>? mediaHeaders,
     Set<String> selection,
-  ) => ListView.builder(
-    padding: const EdgeInsets.symmetric(vertical: WeftSpace.xs),
-    // The requests row rides at the top of the list rather than in the toolbar,
-    // for the same reason it does on the touch shell: the one thing it has to
-    // survive is being ignored, and a badge in the corner of a toolbar is
-    // exactly what someone scanning their conversations does not see. It draws
-    // nothing at all when nothing is waiting.
-    itemCount: chats.length + 1,
-    // Keyed and found by conversation, so a row that moves keeps its element
-    // and the rows it displaced are not rebuilt; see `ChatRowMemo.indexOf`.
-    findChildIndexCallback: (key) => _rows.indexOf(key, chats, offset: 1),
-    // The row's own context is not used below: a remembered row outlives the
-    // element that first built it, and its callbacks must not.
-    itemBuilder: (_, index) {
-      if (index == 0) {
-        return const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [RequestsEntry(), UnreadThreadsEntry(), CompanionEntry()],
-        );
-      }
-      final i = index - 1;
+  ) {
+    // The row for `chats[i]`. The row's own context is not used below: a
+    // remembered row outlives the element that first built it, and its
+    // callbacks must not.
+    Widget rowAt(int i, {bool holdToPeek = true}) {
       final chat = chats[i];
       final picked = selection.contains(chat.id);
       final selected = picked || chat.id == selectedChatId;
       return _rows.row(
         chat,
-        (picked, selected, selection.isEmpty, mediaHeaders),
+        (picked, selected, selection.isEmpty, mediaHeaders, holdToPeek),
         () => GestureDetector(
           key: ValueKey(chat.id),
           behavior: HitTestBehavior.translucent,
@@ -680,7 +665,8 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
             // Hold to look without spending the unread marker. The phone's
             // long-press enters selection, which is a thumb's idiom; a pointer
             // has a right-click menu for that and nothing else bound to holding.
-            onLongPress: () => unawaited(_peek(chat.id)),
+            // A pinned row's hold belongs to its drag; see `PinnedChatsSliver`.
+            onLongPress: holdToPeek ? () => unawaited(_peek(chat.id)) : null,
             onTap: () {
               if (selection.isNotEmpty) {
                 ref.read(chatSelectionProvider.notifier).toggle(chat.id);
@@ -691,8 +677,55 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           ),
         ),
       );
-    },
-  );
+    }
+
+    final pinCount = selection.isEmpty ? reorderablePinCount(chats) : 0;
+    return CustomScrollView(
+      slivers: [
+        // The requests row rides at the top of the list rather than in the
+        // toolbar, for the same reason it does on the touch shell: the one
+        // thing it has to survive is being ignored, and a badge in the corner
+        // of a toolbar is exactly what someone scanning their conversations
+        // does not see. It draws nothing at all when nothing is waiting.
+        const SliverPadding(
+          padding: EdgeInsets.only(top: WeftSpace.xs),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RequestsEntry(),
+                UnreadThreadsEntry(),
+                CompanionEntry(),
+              ],
+            ),
+          ),
+        ),
+        // Dragged into the order the user wants, on every device.
+        if (pinCount > 0)
+          PinnedChatsSliver(
+            chats: chats,
+            count: pinCount,
+            indexOf: (key) => _rows.indexOf(key, chats),
+            rowBuilder: (i) => rowAt(i, holdToPeek: false),
+            onHold: (id) => unawaited(_peek(id)),
+          ),
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: WeftSpace.xs),
+          sliver: SliverList.builder(
+            itemCount: chats.length - pinCount,
+            // Keyed and found by conversation, so a row that moves keeps its
+            // element and the rows it displaced are not rebuilt; see
+            // `ChatRowMemo.indexOf`.
+            findChildIndexCallback: (key) {
+              final i = _rows.indexOf(key, chats);
+              return i == null || i < pinCount ? null : i - pinCount;
+            },
+            itemBuilder: (_, i) => rowAt(i + pinCount),
+          ),
+        ),
+      ],
+    );
+  }
 
   final _rows = ChatRowMemo();
 }

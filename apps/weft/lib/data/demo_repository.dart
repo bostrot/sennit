@@ -743,6 +743,37 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   }
 
   @override
+  bool canPin(String chatId) => true;
+
+  @override
+  Future<void> setPinned(
+    String chatId, {
+    required bool pinned,
+    double? order,
+  }) async {
+    final index = _chats.indexWhere((c) => c.id == chatId);
+    if (index < 0) return;
+    _chats = [..._chats]
+      ..[index] = _chats[index].copyWith(
+        pinned: pinned,
+        pinOrder: pinned ? order : null,
+      );
+    _controller.add(_chats);
+  }
+
+  @override
+  Future<void> setPinOrders(Map<String, double> orders) async {
+    _chats = [
+      for (final c in _chats)
+        if (c.pinned && orders.containsKey(c.id))
+          c.copyWith(pinOrder: orders[c.id])
+        else
+          c,
+    ];
+    _controller.add(_chats);
+  }
+
+  @override
   Future<void> setMuted(String chatId, {required bool muted}) async {
     final index = _chats.indexWhere((c) => c.id == chatId);
     if (index < 0) return;

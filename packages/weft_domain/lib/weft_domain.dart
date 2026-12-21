@@ -19,6 +19,7 @@ export 'src/membership_change.dart';
 export 'src/message.dart';
 export 'src/message_split.dart';
 export 'src/network.dart';
+export 'src/pin_order.dart';
 export 'src/poll.dart';
 export 'src/relations.dart';
 export 'src/reply_fallback.dart';

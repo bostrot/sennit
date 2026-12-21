@@ -46,6 +46,8 @@ abstract final class RemoteMethods {
   static const String forgetLocally = 'forgetLocally';
   static const String setArchived = 'setArchived';
   static const String setMuted = 'setMuted';
+  static const String setPinned = 'setPinned';
+  static const String setPinOrders = 'setPinOrders';
   static const String deleteChat = 'deleteChat';
   static const String setTyping = 'setTyping';
   static const String mergeHandles = 'mergeHandles';

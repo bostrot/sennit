@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import '../../app/chat_pins.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/snooze.dart';
@@ -183,6 +184,17 @@ class _PreviewFooter extends ConsumerWidget {
       }),
     );
     final canBlock = blockable && ref.watch(personBlockerProvider) != null;
+    final pinned = ref.watch(
+      chatsProvider.select(
+        (chats) =>
+            (chats.value ?? const <Chat>[])
+                .where((c) => c.id == chatId)
+                .firstOrNull
+                ?.pinned ??
+            false,
+      ),
+    );
+    final canPin = pinned || ref.read(chatRepositoryProvider).canPin(chatId);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
@@ -228,6 +240,18 @@ class _PreviewFooter extends ConsumerWidget {
                 }
               },
               child: Text(context.l10n.blockAction),
+            ),
+          // Pinning from here is the phone's way, which has no right click.
+          if (canPin)
+            IconButton(
+              key: const ValueKey('preview-pin'),
+              tooltip: pinned
+                  ? context.l10n.inboxMenuUnpin
+                  : context.l10n.inboxMenuPin,
+              isSelected: pinned,
+              icon: const Icon(Icons.push_pin_outlined),
+              selectedIcon: const Icon(Icons.push_pin_rounded),
+              onPressed: () => ref.setChatPinned(chatId, pinned: !pinned),
             ),
           // A hold on a busy group is often the moment to put it away for a
           // while; snoozing from here leaves it unread, as looking did.

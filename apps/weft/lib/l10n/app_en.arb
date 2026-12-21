@@ -825,6 +825,26 @@
     "description": "Item in a conversation's right-click / long-press menu: opens a sheet asking how long to mute it for. The ellipsis says a choice follows. Keep under ~16 chars.",
     "maxLength": 32
   },
+  "inboxMenuPin": "Pin",
+  "@inboxMenuPin": {
+    "description": "Item in a conversation's right-click / long-press menu and the preview's button: pins the chat to the top of the inbox, on every device. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "inboxMenuUnpin": "Unpin",
+  "@inboxMenuUnpin": {
+    "description": "Item in a conversation's right-click menu and the preview's button: takes a pinned chat off the top of the inbox. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "inboxMenuMoveUp": "Move up",
+  "@inboxMenuMoveUp": {
+    "description": "Item in a pinned conversation's right-click menu, and the screen reader's action: moves it one place up among the pinned chats. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "inboxMenuMoveDown": "Move down",
+  "@inboxMenuMoveDown": {
+    "description": "Item in a pinned conversation's right-click menu, and the screen reader's action: moves it one place down among the pinned chats. Keep under ~16 chars.",
+    "maxLength": 32
+  },
   "muteSheetTitle": "Mute notifications",
   "@muteSheetTitle": {
     "description": "Heading of the sheet that asks how long to silence a conversation's notifications. Keep under ~32 chars.",

@@ -81,6 +81,7 @@ class Chat {
     this.unreadCount = 0,
     this.isGroup = false,
     this.pinned = false,
+    this.pinOrder,
     this.archived = false,
     this.muted = false,
     this.request,
@@ -168,6 +169,11 @@ class Chat {
   final int unreadCount;
   final bool isGroup;
   final bool pinned;
+
+  /// Where this pin stands among the others: the `order` of the room's
+  /// `m.favourite` tag, lower first, or null for a pin without one — those
+  /// follow the ordered pins. Meaningless unless [pinned]; see [PinOrder].
+  final double? pinOrder;
   final bool archived;
   final bool muted;
 
@@ -298,6 +304,7 @@ class Chat {
     WeftMessage? lastReaction,
     int? unreadCount,
     bool? pinned,
+    Object? pinOrder = _sentinel,
     bool? archived,
     bool? muted,
     Object? request = _sentinel,
@@ -319,6 +326,9 @@ class Chat {
       unreadCount: unreadCount ?? this.unreadCount,
       isGroup: isGroup,
       pinned: pinned ?? this.pinned,
+      pinOrder: identical(pinOrder, _sentinel)
+          ? this.pinOrder
+          : pinOrder as double?,
       archived: archived ?? this.archived,
       muted: muted ?? this.muted,
       // A sentinel rather than `??`, because clearing it is what accepting a
@@ -360,6 +370,7 @@ class Chat {
         other.contactId != contactId ||
         other.isGroup != isGroup ||
         other.pinned != pinned ||
+        other.pinOrder != pinOrder ||
         other.archived != archived ||
         other.muted != muted ||
         other.request != request ||

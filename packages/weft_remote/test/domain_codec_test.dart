@@ -96,12 +96,14 @@ void main() {
       lastMessage: message,
       unreadCount: 2,
       pinned: true,
+      pinOrder: 0.25,
       request: ChatRequestState.pending,
       preferredSendNetwork: ChatNetwork.signal,
     );
     final back = DomainCodec.chatFrom(_wire(DomainCodec.chat(chat)));
     expect(DomainCodec.chat(back), DomainCodec.chat(chat));
     expect(back.sendNetwork, ChatNetwork.signal);
+    expect(back.pinOrder, 0.25);
   });
 
   test('a group keeps its mention flags', () {

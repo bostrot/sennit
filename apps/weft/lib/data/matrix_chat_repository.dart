@@ -2424,6 +2424,78 @@ class MatrixChatRepository
   }
 
   @override
+  bool canPin(String chatId) => _roomsOf(chatId).isNotEmpty;
+
+  @override
+  Future<void> setPinned(
+    String chatId, {
+    required bool pinned,
+    double? order,
+  }) async {
+    final rooms = _roomsOf(chatId).toList();
+    for (final room in rooms) {
+      _pinPending[room.id] = (pinned, pinned ? order : null);
+    }
+    _rebuild();
+    for (final room in rooms) {
+      try {
+        // m.favourite is the standard pin, so other clients show it too.
+        if (pinned) {
+          await room.addTag(sdk.TagType.favourite, order: order);
+        } else {
+          await room.removeTag(sdk.TagType.favourite);
+        }
+      } on Object catch (error) {
+        _pinPending.remove(room.id);
+        debugPrint('weft: could not change the pin of ${room.id}: $error');
+      }
+    }
+    _scheduleRebuild();
+  }
+
+  @override
+  Future<void> setPinOrders(Map<String, double> orders) async {
+    final writes = <(sdk.Room, double)>[];
+    for (final MapEntry(key: chatId, value: order) in orders.entries) {
+      for (final room in _roomsOf(chatId)) {
+        if (!room.isFavourite && _pinPending[room.id]?.$1 != true) continue;
+        _pinPending[room.id] = (true, order);
+        writes.add((room, order));
+      }
+    }
+    if (writes.isEmpty) return;
+    _rebuild();
+    for (final (room, order) in writes) {
+      try {
+        await room.addTag(sdk.TagType.favourite, order: order);
+      } on Object catch (error) {
+        _pinPending.remove(room.id);
+        debugPrint('weft: could not order the pin of ${room.id}: $error');
+      }
+    }
+    _scheduleRebuild();
+  }
+
+  /// Pins and orders written but not yet back from the server, by room, so
+  /// a moved pin stays where it was dropped until the sync confirms it.
+  final Map<String, (bool, double?)> _pinPending = {};
+
+  /// Whether [room] is pinned, and its order among the pins. A room the
+  /// user has left is not pinned, whatever its tag still says.
+  (bool, double?) _pinOf(sdk.Room room) {
+    if (room.membership == sdk.Membership.leave) return (false, null);
+    final tag = room.tags[sdk.TagType.favourite];
+    final server = (tag != null, tag?.order);
+    final pending = _pinPending[room.id];
+    if (pending == null) return server;
+    if (pending == server) {
+      _pinPending.remove(room.id);
+      return server;
+    }
+    return pending;
+  }
+
+  @override
   Future<void> setMuted(String chatId, {required bool muted}) async {
     final rooms = _roomsOf(chatId).toList();
     for (final room in rooms) {
@@ -4794,6 +4866,7 @@ class MatrixChatRepository
           );
     final unread = _unreadCountFor(room, lastEvent);
     final isGroup = _peerOf(room) == null;
+    final pin = _pinOf(room);
 
     return Chat(
       id: room.id,
@@ -4836,7 +4909,8 @@ class MatrixChatRepository
       // is usually missing from m.direct, and calling it a group is what put
       // group styling on half the inbox.
       isGroup: isGroup,
-      pinned: room.isFavourite,
+      pinned: pin.$1,
+      pinOrder: pin.$1 ? pin.$2 : null,
       archived: room.membership == sdk.Membership.leave,
       muted: _isMuted(room),
       request: _requestStateOf(room),
@@ -5095,6 +5169,16 @@ class MatrixChatRepository
           unreadCount: legs.fold(0, (sum, leg) => sum + leg.unreadCount),
           unreadMention: legs.any((leg) => leg.unreadMention),
           pinned: legs.any((leg) => leg.pinned),
+          // The first leg's place: a merged chat stands where its highest
+          // pin does.
+          pinOrder: legs
+              .where((leg) => leg.pinned)
+              .map((leg) => leg.pinOrder)
+              .nonNulls
+              .fold<double?>(
+                null,
+                (low, order) => low == null || order < low ? order : low,
+              ),
           muted: legs.every((leg) => leg.muted),
           // A reaction on any leg answers the person.
           reactedUpTo: legs
