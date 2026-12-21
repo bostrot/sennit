@@ -9,18 +9,18 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart' show PushRuleChange;
 import 'package:weft_notify/weft_notify.dart';
+import 'package:weft_core/weft_core.dart' show SettingsSection;
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
-import '../../app/occasion_providers.dart';
 import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
-import '../../app/reply_reminder_providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../sennit_features.dart';
 import '../../services/notifications/chat_sound_settings.dart';
 import '../../services/notifications/notification_sounds.dart'
     show canChooseSoundFile;
@@ -30,8 +30,6 @@ import '../notifications/push_explanation_screen.dart';
 import '../../services/notifications/unified_push.dart';
 import 'muted_chats_screen.dart';
 import 'notification_sound_picker.dart';
-import 'occasions_screen.dart';
-import 'reply_reminders_screen.dart';
 import 'settings_section.dart';
 
 /// What the policy says about one network, as a single choice rather than two
@@ -344,8 +342,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 contentPadding: EdgeInsets.zero,
               ),
               const _SmartRepliesTile(),
-              const _ReplyRemindersTile(),
-              const _OccasionsTile(),
+              // Reply reminders and greetings, each drawing its own row.
+              for (final entry
+                  in ref
+                      .read(featureRegistryProvider)
+                      .settingsEntries(
+                        featureContext(ref.read),
+                        section: SettingsSection.notifications,
+                      ))
+                if (entry.tile case final tile?) tile(context),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(
@@ -660,54 +665,6 @@ class _ReactionsRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// The way into reply reminders, saying whether they are on.
-class _ReplyRemindersTile extends ConsumerWidget {
-  const _ReplyRemindersTile();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(replyReminderSettingsProvider);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(context.l10n.replyRemindersTitle),
-      subtitle: Text(
-        settings.enabled
-            ? replyReminderIntervalLabel(context, settings.interval)
-            : context.l10n.replyRemindersRowSubtitleOff,
-      ),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const ReplyRemindersScreen()),
-      ),
-    );
-  }
-}
-
-/// The way into occasions and greetings, saying whether they are on.
-class _OccasionsTile extends ConsumerWidget {
-  const _OccasionsTile();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(occasionSettingsProvider);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(context.l10n.occasionsTitle),
-      subtitle: Text(
-        settings.enabled
-            ? context.l10n.occasionsRowSubtitleOn(
-                occasionTimeLabel(context, settings.minuteOfDay),
-              )
-            : context.l10n.occasionsRowSubtitleOff,
-      ),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const OccasionsScreen())),
     );
   }
 }
