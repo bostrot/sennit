@@ -45,11 +45,12 @@ jobs:
   build:
     name: Archive and upload to TestFlight
     # Needs Xcode, which the hosted image carries, and CocoaPods and rustup
-    # with it. Hosted minutes are free for a public repository. macos-26,
-    # because App Store Connect has refused anything built with an SDK older
-    # than iOS 26 since 2026-11-19, and macos-15 still defaults to Xcode 16.4
-    # (iOS 18.5). release.yml's iOS job builds on the same image.
-    runs-on: macos-26
+    # with it. Hosted minutes are free for a public repository. xcode-27,
+    # GitHub's image with Xcode 27, because App Store Connect requires the
+    # iOS 27 SDK from April 2027 (ITMS-90725 on 1.0.43, built with iOS 26.5);
+    # the macos-26 image carries only Xcode 26. release.yml's iOS and macOS
+    # jobs build on the same image with the same Xcode.
+    runs-on: xcode-27
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -67,22 +68,24 @@ jobs:
           echo "::error::Only main uploads to the shared test tracks; run ${{ github.ref_name }} with dry_run"
           exit 1
 
-      - name: Select Xcode 26
-        # Explicit rather than the image default, which is the image's to
-        # change: the newest Xcode 26 on the runner, or a loud failure before
-        # twenty minutes of archiving end in a rejected upload. Xcode 27 is
-        # left out while the images carry it only as a preview.
+      - name: Select Xcode 27.2
+        # Pinned rather than the image default, which is the image's to
+        # change: Xcode 27.2, the newest release on the runner (27.3 is a
+        # release candidate there), or a loud failure before twenty minutes
+        # of archiving end in a rejected upload. Bump together with
+        # release.yml.
         run: |
-          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
-          if [ -z "$xcode" ]; then
-            echo "::error::No /Applications/Xcode_26*.app on this runner; App Store Connect requires the iOS 26 SDK"
+          xcode=/Applications/Xcode_27.2.app
+          if [ ! -d "$xcode" ]; then
+            echo "::error::No $xcode on this runner; App Store Connect requires the iOS 27 SDK"
+            ls -d /Applications/Xcode*.app
             exit 1
           fi
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
-          if [ "${sdk%%.*}" -lt 26 ]; then
-            echo "::error::$xcode has the iOS $sdk SDK; App Store Connect requires iOS 26 or later"
+          if [ "${sdk%%.*}" -lt 27 ]; then
+            echo "::error::$xcode has the iOS $sdk SDK; App Store Connect requires iOS 27 or later"
             exit 1
           fi
           echo "Building with $xcode, iOS SDK $sdk"
@@ -276,7 +279,7 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
             -authenticationKeyID "${{ secrets.APP_STORE_CONNECT_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}"
-          # Only a dry run leaves an IPA behind. Xcode 26 creates no export
+          # Only a dry run leaves an IPA behind. Xcode 26+ creates no export
           # directory at all for an upload, and listing it failed the 1.0.13
           # run after the upload had gone through, skipping the notes below.
           if [ -d "$RUNNER_TEMP/export" ]; then ls -l "$RUNNER_TEMP/export"; fi

@@ -244,7 +244,7 @@ Before the first run, once:
 
 The build number is the commit count, the same number the Play upload uses.
 
-It runs on a GitHub-hosted `macos-26` runner, which carries Xcode,
+It runs on GitHub's hosted `xcode-27` runner, which carries Xcode,
 CocoaPods and rustup; the job imports the stored certificate into a keychain
 of its own. A manual run with **dry_run** ticked archives and
 exports a signed IPA without uploading it. Every workflow here runs on
@@ -253,10 +253,11 @@ self-hosted one.
 
 App Store Connect only accepts builds made with a current SDK: the iOS 26
 SDK (Xcode 26) since 2026-11-19, and the iOS 27 SDK (Xcode 27) from April
-2027. The workflow selects the newest installed Xcode 26 and fails before
-archiving without one. Before April 2027, move that step, and its check in
-`testflight_workflow_test.dart`, to Xcode 27 once the runner image has it as a
-release rather than a preview.
+2027 (build 1753, 1.0.43, drew the ITMS-90725 warning). The workflow pins
+Xcode 27.2, the newest release on the runner, and fails before archiving
+without it; release.yml's iOS and macOS jobs pin the same. When the image
+replaces it, bump both workflows and the check in
+`testflight_workflow_test.dart` together.
 
 #### Export compliance
 
