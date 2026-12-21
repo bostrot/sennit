@@ -292,3 +292,75 @@ func TestErrorsNeverContainMessageBodies(t *testing.T) {
 		t.Fatalf("error leaks the message: %s", err)
 	}
 }
+
+// "/_profile" replaces the whole profile, so a patch must carry every field
+// it does not change, including ones the bridge has no type for.
+func TestPatchProfileKeepsTheRestOfTheProfile(t *testing.T) {
+	const active = `{"type":"activeUser","user":{"userId":7,"userContactId":1,"localDisplayName":"bridge",` +
+		`"profile":{"profileId":1,"displayName":"bridge","fullName":"","shortDescr":"note","image":"data:image/jpg;base64,b2xk",` +
+		`"preferences":{"voice":{"allow":"no"}},"peerType":"human","localAlias":"me"}}}`
+	sent := make(chan string, 1)
+	_, url := newFakeCLI(t, func(cmd string) string {
+		switch {
+		case cmd == "/u":
+			return active
+		case strings.HasPrefix(cmd, "/_profile "):
+			sent <- cmd
+			return `{"type":"userProfileUpdated","user":{"userId":7,"userContactId":1,"localDisplayName":"neu",` +
+				`"profile":{"profileId":1,"displayName":"neu","fullName":"","localAlias":""}},` +
+				`"fromProfile":{"displayName":"bridge","fullName":""},"toProfile":{"displayName":"neu","fullName":""}}`
+		}
+		return `{"type":"chatCmdError","chatError":{"type":"error","errorType":{"type":"commandError","message":"unknown"}}}`
+	})
+	ctx := context.Background()
+	c, err := Dial(ctx, url, zerolog.Nop(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	user, err := c.PatchProfile(ctx, map[string]any{"displayName": "neu"}, "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user.Profile.DisplayName != "neu" {
+		t.Fatalf("user = %+v", user)
+	}
+	cmd := <-sent
+	if !strings.HasPrefix(cmd, "/_profile 7 {") {
+		t.Fatalf("command = %q", cmd)
+	}
+	var profile map[string]any
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(cmd, "/_profile 7 ")), &profile); err != nil {
+		t.Fatal(err)
+	}
+	if profile["displayName"] != "neu" || profile["shortDescr"] != "note" || profile["peerType"] != "human" {
+		t.Errorf("profile = %v", profile)
+	}
+	if prefs, _ := profile["preferences"].(map[string]any); prefs["voice"] == nil {
+		t.Errorf("preferences lost: %v", profile["preferences"])
+	}
+	for _, key := range []string{"image", "profileId", "localAlias"} {
+		if _, ok := profile[key]; ok {
+			t.Errorf("%s still sent: %v", key, profile[key])
+		}
+	}
+}
+
+func TestPatchProfileAcceptsNoChange(t *testing.T) {
+	const user = `{"userId":7,"userContactId":1,"localDisplayName":"bridge","profile":{"profileId":1,"displayName":"bridge","fullName":"","localAlias":""}}`
+	_, url := newFakeCLI(t, func(cmd string) string {
+		if cmd == "/u" {
+			return `{"type":"activeUser","user":` + user + `}`
+		}
+		return `{"type":"userProfileNoChange","user":` + user + `}`
+	})
+	c, err := Dial(context.Background(), url, zerolog.Nop(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if _, err := c.PatchProfile(context.Background(), map[string]any{"displayName": "bridge"}); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -137,11 +137,7 @@ func (pl *profileLogin) SubmitUserInput(ctx context.Context, input map[string]st
 		return nil, fmt.Errorf("read the new profile: %w", err)
 	}
 	if note := strings.TrimSpace(sc.Config.ProfileNote); note != "" {
-		err = cli.UpdateProfile(startCtx, user.UserID, simplex.Profile{
-			DisplayName: user.Profile.DisplayName,
-			FullName:    user.Profile.FullName,
-			ShortDescr:  note,
-		})
+		_, err = cli.PatchProfile(startCtx, map[string]any{"shortDescr": note})
 		if err != nil {
 			log.Warn().Err(err).Msg("Could not set the bridge note in the profile")
 		}

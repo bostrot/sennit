@@ -551,4 +551,50 @@ func TestSimplexBridge(t *testing.T) {
 	if code := provision(t, ctx, alice, "GET", "/v3/resolve_identifier/"+url.PathEscape("+4917012345678"), nil, nil); code != http.StatusBadRequest {
 		t.Errorf("phone number -> %d, want 400", code)
 	}
+
+	// Own profile: Sennit's profile picture screen sets the picture and the
+	// name through POST /v3/profile; the peer sees the new profile.
+	var caps struct {
+		ProfileUpdate bool `json:"profile_update"`
+	}
+	provision(t, ctx, alice, "GET", "/v3/capabilities", nil, &caps)
+	if !caps.ProfileUpdate {
+		t.Fatal("capabilities do not offer profile_update")
+	}
+	loginID := who.Logins[0].ID
+	avatarUpload, err := alice.UploadBytes(ctx, testPNG(t), "image/png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profilePath := "/v3/profile?login_id=" + url.QueryEscape(loginID)
+	if code := provision(t, ctx, alice, "POST", profilePath, map[string]any{
+		"avatar": avatarUpload.ContentURI.CUString(), "name": "Alice Sennit",
+	}, nil); code != http.StatusOK {
+		t.Fatalf("profile update -> %d", code)
+	}
+	updated := p.await(t, "the new profile", func(r *simplex.Response) bool {
+		return r.Type == "contactUpdated" && r.ToContact != nil && r.ToContact.ContactID == bridgeContact.ID &&
+			r.ToContact.Profile.Image != "" && r.ToContact.Profile.DisplayName == "Alice Sennit"
+	})
+	if img := updated.ToContact.Profile.Image; !strings.HasPrefix(img, "data:image/jpg;base64,") || len(img) > 12_500 {
+		t.Errorf("picture as the peer sees it: %d bytes, %.30q", len(img), img)
+	}
+	provision(t, ctx, alice, "GET", "/v3/whoami", nil, &who)
+	if who.Logins[0].Profile.Name != "Alice Sennit" {
+		t.Errorf("whoami name = %q", who.Logins[0].Profile.Name)
+	}
+
+	// An empty avatar removes the picture and leaves the name.
+	if code := provision(t, ctx, alice, "POST", profilePath, map[string]any{"avatar": ""}, nil); code != http.StatusOK {
+		t.Fatalf("profile removal -> %d", code)
+	}
+	p.await(t, "the profile without a picture", func(r *simplex.Response) bool {
+		return r.Type == "contactUpdated" && r.ToContact != nil && r.ToContact.ContactID == bridgeContact.ID &&
+			r.ToContact.Profile.Image == "" && r.ToContact.Profile.DisplayName == "Alice Sennit"
+	})
+
+	// A name SimpleX cannot take is refused, not silently changed.
+	if code := provision(t, ctx, alice, "POST", profilePath, map[string]any{"name": "   "}, nil); code != http.StatusBadRequest {
+		t.Errorf("blank name -> %d, want 400", code)
+	}
 }
