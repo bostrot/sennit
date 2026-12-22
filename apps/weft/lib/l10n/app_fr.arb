@@ -1179,6 +1179,8 @@
   "bridgeBrowserExternal": "Se connecter avec {provider} dans le navigateur",
   "bridgeBrowserInApp": "Ouvrir la page de connexion dans Sennit",
   "bridgeBrowserExternalFailed": "La connexion dans le navigateur n’a pas fonctionné. Réessaie ou ouvre la page de connexion dans Sennit.",
+  "bridgeBrowserExternalConfirmTitle": "Continuer en tant que {account} ?",
+  "bridgeBrowserExternalConfirmBody": "Ton navigateur est revenu connecté à {server} en tant que {account}. Ne continue que si c’est ton compte.",
   "bridgeMethodBotTitle": "Connecter un compte bot",
   "bridgeMethodBotSubtitle": "Pour les développeurs : utilise un jeton de bot au lieu de ton compte.",
   "bridgeMethodTokenTitle": "Coller un jeton de connexion",

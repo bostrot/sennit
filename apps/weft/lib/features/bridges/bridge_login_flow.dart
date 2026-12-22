@@ -332,7 +332,11 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     if (external == null || params == null || _externalBusy) return;
     setState(() => _externalBusy = true);
     try {
-      final values = await external.signIn(params, provider);
+      final values = await external.signIn(
+        params,
+        provider,
+        confirmAccount: _confirmExternalAccount,
+      );
       if (!mounted || values == null) return;
       unawaited(_session?.submitCookies(values));
     } on ExternalSignInException {
@@ -342,6 +346,32 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     } finally {
       if (mounted) setState(() => _externalBusy = false);
     }
+  }
+
+  /// Whether [account] on [server] is the person's, before its session goes
+  /// to the bridge: the browser's answer could have come from another app.
+  Future<bool> _confirmExternalAccount(String account, Uri server) async {
+    if (!mounted) return false;
+    final answer = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.bridgeBrowserExternalConfirmTitle(account)),
+        content: Text(
+          context.l10n.bridgeBrowserExternalConfirmBody(account, server.host),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(context.l10n.commonContinue),
+          ),
+        ],
+      ),
+    );
+    return answer ?? false;
   }
 
   Future<void> _openBrowser(LoginStep step) async {
