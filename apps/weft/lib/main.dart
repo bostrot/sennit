@@ -16,7 +16,11 @@ import 'app/auto_reply_providers.dart';
 import 'app/companion_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
-import 'app/call_providers.dart' show pushedCallEventsProvider;
+import 'app/call_providers.dart'
+    show
+        callAvailabilityProvider,
+        callServiceProvider,
+        pushedCallEventsProvider;
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
@@ -694,15 +698,28 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       );
       service.beforePush = gate.beforePush;
     }
-    // Siri: "Read my messages", dictated replies, "mark as read".
-    // iOS delivers these intents only once the user has allowed Siri for
-    // Sennit, which is asked for below, after the notification prompt.
+    // Siri and CarPlay: "Read my messages", dictated replies, "mark as read",
+    // calls from Siri, Recents and CarPlay, and CarPlay's lists. iOS delivers
+    // the intents only once the user has allowed Siri for Sennit, which is
+    // asked for below, after the notification prompt.
     final siri = NotificationPlatform.isIOS
         ? SiriMessaging(
             repository: ref.read(chatRepositoryProvider),
             chats: () => ref.read(chatsProvider).value ?? const [],
             policy: () => ref.read(notificationPolicyProvider),
             words: () => weftNotifyStringsFrom(weftPlatformL10n()),
+            callTarget: (chatId) =>
+                ref.read(callAvailabilityProvider(chatId)).target,
+            placeCall: (target, {required video}) async {
+              final calls = ref.read(callServiceProvider);
+              if (calls == null) return false;
+              final failure = await calls.placeCall(
+                roomId: target.roomId,
+                peer: target.peer,
+                video: video,
+              );
+              return failure == null;
+            },
           )
         : null;
     if (siri != null) unawaited(siri.start());

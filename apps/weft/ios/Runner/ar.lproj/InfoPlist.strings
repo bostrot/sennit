@@ -23,3 +23,10 @@
 "SennitPushNewMessage" = "رسالة جديدة";
 "SennitPushIncomingCall" = "مكالمة واردة";
 "SennitPushIncomingVideoCall" = "مكالمة فيديو واردة";
+"SennitCarPlayChats" = "المحادثات";
+"SennitCarPlayCalls" = "المكالمات";
+"SennitCarPlayLoading" = "جارٍ تحميل المحادثات…";
+"SennitCarPlaySignIn" = "افتح Sennit على iPhone لتسجيل الدخول.";
+"SennitCarPlayNoChats" = "لا توجد محادثات بعد";
+"SennitCarPlayCallFailed" = "تعذّر بدء المكالمة.";
+"SennitCarPlayOk" = "حسنًا";

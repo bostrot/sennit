@@ -183,7 +183,11 @@ final class WeftMessagesIntentHandler: NSObject, INSendMessageIntentHandling,
     intent: INSearchForMessagesIntent,
     completion: @escaping (INSearchForMessagesIntentResponse) -> Void
   ) {
-    siri.call("unread") { [weak self] value in
+    // From a conversation tapped in CarPlay: that conversation's latest
+    // message, read or not. Otherwise the unread ones.
+    let chatIds = intent.conversationIdentifiers ?? []
+    let arguments: Any? = chatIds.isEmpty ? nil : ["chatIds": chatIds]
+    siri.call("unread", arguments) { [weak self] value in
       guard let rows = value as? [[String: Any]] else {
         return completion(INSearchForMessagesIntentResponse(code: .failure, userActivity: nil))
       }

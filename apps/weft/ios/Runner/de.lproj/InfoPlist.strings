@@ -23,3 +23,10 @@
 "SennitPushNewMessage" = "Neue Nachricht";
 "SennitPushIncomingCall" = "Eingehender Anruf";
 "SennitPushIncomingVideoCall" = "Eingehender Videoanruf";
+"SennitCarPlayChats" = "Chats";
+"SennitCarPlayCalls" = "Anrufe";
+"SennitCarPlayLoading" = "Unterhaltungen werden geladen …";
+"SennitCarPlaySignIn" = "Öffne Sennit auf deinem iPhone, um dich anzumelden.";
+"SennitCarPlayNoChats" = "Noch keine Unterhaltungen";
+"SennitCarPlayCallFailed" = "Der Anruf konnte nicht gestartet werden.";
+"SennitCarPlayOk" = "OK";

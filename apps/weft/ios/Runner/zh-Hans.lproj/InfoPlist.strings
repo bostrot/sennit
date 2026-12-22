@@ -23,3 +23,10 @@
 "SennitPushNewMessage" = "新消息";
 "SennitPushIncomingCall" = "来电";
 "SennitPushIncomingVideoCall" = "视频来电";
+"SennitCarPlayChats" = "聊天";
+"SennitCarPlayCalls" = "通话";
+"SennitCarPlayLoading" = "正在载入对话…";
+"SennitCarPlaySignIn" = "请在 iPhone 上打开 Sennit 登录。";
+"SennitCarPlayNoChats" = "还没有对话";
+"SennitCarPlayCallFailed" = "无法发起通话。";
+"SennitCarPlayOk" = "好";

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:weft_call/weft_call.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_share/weft_share.dart';
@@ -9,7 +10,9 @@ import 'package:weft_share/weft_share.dart';
 import '../../data/chat_repository.dart';
 
 /// The Dart end of SiriKit messaging on iOS: "Read my messages", "Reply",
-/// "Send a message to …" and "Mark as read".
+/// "Send a message to …" and "Mark as read", on the phone and in CarPlay;
+/// "Call Anna on Sennit" and a Sennit call from Recents; and the rows of
+/// Sennit's CarPlay lists (`CarPlay.swift`).
 ///
 /// Siri resolves the intent in native code (`SiriIntents.swift`) and asks
 /// over `com.bostrot.weft/siri` for the three things only the Matrix side
@@ -29,17 +32,29 @@ class SiriMessaging {
     required List<Chat> Function() chats,
     required NotificationPolicy Function() policy,
     required WeftNotifyStrings Function() words,
+    CallTarget? Function(String chatId)? callTarget,
+    Future<bool> Function(CallTarget target, {required bool video})? placeCall,
     MethodChannel channel = const MethodChannel(kSiriChannelName),
   }) : _repository = repository,
        _chats = chats,
        _policy = policy,
        _words = words,
+       _callTarget = callTarget,
+       _placeCall = placeCall,
        _channel = channel;
 
   final ChatRepository _repository;
   final List<Chat> Function() _chats;
   final NotificationPolicy Function() _policy;
   final WeftNotifyStrings Function() _words;
+
+  /// Where a call to the conversation would go, or null when it cannot
+  /// carry one (`callAvailabilityFor`). Null when calling is not set up.
+  final CallTarget? Function(String chatId)? _callTarget;
+
+  /// Places the call, true once it is ringing (`CallService.placeCall`).
+  final Future<bool> Function(CallTarget target, {required bool video})?
+  _placeCall;
   final MethodChannel _channel;
 
   /// Takes calls from the native side, then tells it Dart is listening: an
@@ -88,9 +103,37 @@ class SiriMessaging {
         : const <String, Object?>{};
     switch (call.method) {
       case 'recipients':
-        return siriRecipientMatches(_chats(), args['query'] as String? ?? '');
+        final chats = args['callable'] == true
+            ? [
+                for (final chat in _chats())
+                  if (_callTarget?.call(chat.id) != null) chat,
+              ]
+            : _chats();
+        return siriRecipientMatches(chats, args['query'] as String? ?? '');
       case 'unread':
-        return siriUnreadMessages(_chats(), _policy(), _words());
+        final chatIds = (args['chatIds'] as List? ?? const [])
+            .whereType<String>()
+            .toSet();
+        return chatIds.isEmpty
+            ? siriUnreadMessages(_chats(), _policy(), _words())
+            : siriConversationMessages(_chats(), chatIds, _policy(), _words());
+      case 'carPlayChats':
+        return carPlayChatRows(
+          _chats(),
+          _policy(),
+          _words(),
+          callable: (chat) => _callTarget?.call(chat.id) != null,
+        );
+      case 'startCall':
+        final target = siriCallTarget(
+          _chats(),
+          chatId: args['chatId'] as String?,
+          handle: args['handle'] as String?,
+          targetOf: (chatId) => _callTarget?.call(chatId),
+        );
+        final place = _placeCall;
+        if (target == null || place == null) return false;
+        return place(target, video: args['video'] == true);
       case 'send':
         final chatId = args['chatId'] as String? ?? '';
         final text = (args['text'] as String? ?? '').trim();
@@ -180,24 +223,119 @@ List<Map<String, Object?>> siriUnreadMessages(
 
   return [
     for (final chat in unread.take(kSiriMaxUnreadChats))
+      _siriMessage(chat, policy, words),
+  ];
+}
+
+/// What Siri reads for conversations it was handed by id — a conversation
+/// tapped in CarPlay: the latest message of each, read or not, so tapping a
+/// conversation always has something to say. Same shape and wording as
+/// [siriUnreadMessages].
+List<Map<String, Object?>> siriConversationMessages(
+  List<Chat> chats,
+  Set<String> chatIds,
+  NotificationPolicy policy,
+  WeftNotifyStrings words,
+) => [
+  for (final chat in chats)
+    if (chatIds.contains(chat.id) && chat.lastMessage != null)
+      _siriMessage(chat, policy, words),
+];
+
+Map<String, Object?> _siriMessage(
+  Chat chat,
+  NotificationPolicy policy,
+  WeftNotifyStrings words,
+) {
+  final message = chat.lastMessage!;
+  return {
+    'id': message.eventId,
+    'chatId': chat.id,
+    'title': chat.title,
+    'isGroup': chat.isGroup,
+    'senderId': message.senderId,
+    'senderName': disambiguatedSenderName(
+      message,
+      withNetwork: false,
+      fallbackName: chat.isGroup ? null : chat.title,
+    ),
+    'text': renderNotificationBody(
+      message,
+      showPreview: policy.showPreviews,
+      words: words,
+    ),
+    'timestamp': message.timestamp.millisecondsSinceEpoch,
+    'unreadCount': chat.unreadCount,
+  };
+}
+
+/// How many conversations CarPlay lists. Its lists take a dozen or two
+/// (`CPListTemplate.maximumItemCount`, which the native side applies too).
+const int kCarPlayMaxChats = 24;
+
+/// The rows of CarPlay's Chats and Calls lists: the most recent
+/// conversations, newest first, without archived chats and chat requests
+/// nobody has accepted (the same ones Siri leaves out).
+///
+/// The line under each title is the notification's wording, so with
+/// previews off the car shows "New message" and never the text.
+List<Map<String, Object?>> carPlayChatRows(
+  List<Chat> chats,
+  NotificationPolicy policy,
+  WeftNotifyStrings words, {
+  required bool Function(Chat chat) callable,
+}) {
+  final shown = [
+    for (final chat in chats)
+      if (!chat.archived && chat.request == null) chat,
+  ];
+  final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+  shown.sort(
+    (a, b) => (b.lastMessage?.timestamp ?? epoch).compareTo(
+      a.lastMessage?.timestamp ?? epoch,
+    ),
+  );
+  return [
+    for (final chat in shown.take(kCarPlayMaxChats))
       {
-        'id': chat.lastMessage!.eventId,
         'chatId': chat.id,
         'title': chat.title,
         'isGroup': chat.isGroup,
-        'senderId': chat.lastMessage!.senderId,
-        'senderName': disambiguatedSenderName(
-          chat.lastMessage!,
-          withNetwork: false,
-          fallbackName: chat.isGroup ? null : chat.title,
-        ),
-        'text': renderNotificationBody(
-          chat.lastMessage!,
-          showPreview: policy.showPreviews,
-          words: words,
-        ),
-        'timestamp': chat.lastMessage!.timestamp.millisecondsSinceEpoch,
-        'unreadCount': chat.unreadCount,
+        'unread': chat.unreadCount > 0,
+        'muted': chat.muted,
+        'callable': callable(chat),
+        'text': chat.lastMessage == null
+            ? ''
+            : renderNotificationBody(
+                chat.lastMessage!,
+                showPreview: policy.showPreviews,
+                words: words,
+              ),
+        if (chat.lastMessage != null)
+          'timestamp': chat.lastMessage!.timestamp.millisecondsSinceEpoch,
       },
   ];
+}
+
+/// The call a Siri or CarPlay request means: the conversation [chatId], or
+/// else the one-to-one conversation with the person whose Matrix id is
+/// [handle] — what a Sennit call in the Phone app's Recents carries, since
+/// that is the handle CallKit was given. Null when neither can carry a call.
+CallTarget? siriCallTarget(
+  List<Chat> chats, {
+  required CallTarget? Function(String chatId) targetOf,
+  String? chatId,
+  String? handle,
+}) {
+  if (chatId != null && chatId.isNotEmpty) {
+    final target = targetOf(chatId);
+    if (target != null) return target;
+  }
+  if (handle == null || handle.isEmpty) return null;
+  for (final chat in chats) {
+    if (chat.archived || chat.isGroup) continue;
+    final target = targetOf(chat.id);
+    if (target?.peer.matrixUserId == handle) return target;
+  }
+  return null;
 }

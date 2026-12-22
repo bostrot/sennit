@@ -12,6 +12,7 @@ import 'package:weft/services/notifications/notification_channels.dart';
 import 'package:weft/services/notifications/notification_presentation.dart';
 import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft/services/siri/siri_messaging.dart';
+import 'package:weft_call/weft_call.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 
@@ -179,12 +180,37 @@ void main() {
       );
     });
 
-    test('a messaging app declares no CarPlay template scene', () {
-      // CarPlay reaches a messaging app through SiriKit and notifications;
-      // a template scene would be a second, unreviewed UI in the car.
+    test('the CarPlay template scene is declared', () {
+      // App Review rejects a CarPlay communication app that never sets a
+      // root template, and one with calls that does not take
+      // INStartCallIntent.
       final plist = File('ios/Runner/Info.plist').readAsStringSync();
-      expect(plist, isNot(contains('CPTemplateApplicationScene')));
-      expect(plist, contains('<key>INIntentsSupported</key>'));
+      expect(
+        plist,
+        contains('<key>CPTemplateApplicationSceneSessionRoleApplication</key>'),
+      );
+      expect(
+        plist,
+        contains(
+          r'<string>$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate</string>',
+        ),
+      );
+      final intents = RegExp(
+        '<key>INIntentsSupported</key>\\s*<array>(.*?)</array>',
+        dotAll: true,
+      ).firstMatch(plist)!.group(1)!;
+      for (final intent in const [
+        'INSendMessageIntent',
+        'INSearchForMessagesIntent',
+        'INSetMessageAttributeIntent',
+        'INStartCallIntent',
+      ]) {
+        expect(intents, contains('<string>$intent</string>'), reason: intent);
+      }
+      // The window is built in code, on the engine CarPlay may have started.
+      expect(plist, isNot(contains('UISceneStoryboardFile')));
+      final carPlay = File('ios/Runner/CarPlay.swift').readAsStringSync();
+      expect(carPlay, contains('setRootTemplate'));
     });
   });
 
@@ -482,6 +508,98 @@ void main() {
         isFalse,
       );
       expect(repository.sent, isEmpty);
+    });
+
+    test('a conversation tapped in CarPlay is read even when read', () {
+      final rows = siriConversationMessages(
+        [
+          _chat('a', 'Anna', unread: 0, at: 10, body: 'see you'),
+          _chat('b', 'Ben', unread: 3, at: 20, body: 'hi'),
+        ],
+        {'a'},
+        policy,
+        WeftNotifyStrings.english,
+      );
+
+      expect(rows.single['chatId'], 'a');
+      expect(rows.single['text'], 'see you');
+    });
+
+    test('CarPlay lists recent conversations, newest first', () {
+      final rows = carPlayChatRows(
+        [
+          _chat('a', 'Anna', unread: 2, at: 10, body: 'see you'),
+          _chat('b', 'Ben', at: 30, body: 'ok', muted: true),
+          _chat('c', 'Climbing', at: 20, body: 'rope?', group: true),
+          _chat('d', 'Dora', at: 40, archived: true),
+        ],
+        policy.copyWith(showPreviews: false),
+        WeftNotifyStrings.english,
+        callable: (chat) => !chat.isGroup,
+      );
+
+      expect(rows.map((r) => r['chatId']), ['b', 'c', 'a']);
+      expect(rows.last['unread'], isTrue);
+      expect(rows.first['muted'], isTrue);
+      expect(rows.map((r) => r['callable']), [true, false, true]);
+      // Previews off: the car shows that something came, not what.
+      expect(rows.map((r) => r['text']).toSet(), {
+        WeftNotifyStrings.english.hiddenPreview,
+      });
+    });
+
+    test('a call from Recents finds the conversation by Matrix id', () async {
+      const anna = CallTarget(
+        roomId: '!a:example.org',
+        peer: CallPeer(matrixUserId: '@anna:example.org'),
+      );
+      CallTarget? targetOf(String chatId) => chatId == 'a' ? anna : null;
+      final chats = [_chat('a', 'Anna'), _chat('b', 'Ben')];
+
+      expect(siriCallTarget(chats, targetOf: targetOf, chatId: 'a'), anna);
+      expect(
+        siriCallTarget(chats, targetOf: targetOf, handle: '@anna:example.org'),
+        anna,
+      );
+      expect(
+        siriCallTarget(chats, targetOf: targetOf, handle: '@eve:example.org'),
+        isNull,
+      );
+      expect(siriCallTarget(chats, targetOf: targetOf, chatId: 'b'), isNull);
+
+      final placed = <(CallTarget, bool)>[];
+      final siri = SiriMessaging(
+        repository: _Repository(),
+        chats: () => chats,
+        policy: () => policy,
+        words: () => WeftNotifyStrings.english,
+        callTarget: targetOf,
+        placeCall: (target, {required video}) async {
+          placed.add((target, video));
+          return true;
+        },
+      );
+      expect(
+        await siri.handle(
+          const MethodCall('startCall', {
+            'handle': '@anna:example.org',
+            'video': true,
+          }),
+        ),
+        isTrue,
+      );
+      expect(placed, [(anna, true)]);
+      expect(
+        await siri.handle(const MethodCall('startCall', {'chatId': 'b'})),
+        isFalse,
+      );
+      // "Call Ben" offers only conversations that can carry a call.
+      expect(
+        await siri.handle(
+          const MethodCall('recipients', {'query': 'ben', 'callable': true}),
+        ),
+        isEmpty,
+      );
     });
 
     test('"mark as read" sends a receipt for every conversation', () async {
