@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/data/formatted_text_sender.dart';
 import 'package:weft/data/remote_chat_repository.dart';
 import 'package:weft/data/send_queue_source.dart';
 import 'package:weft/services/remote/remote_chat_host.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_remote/weft_remote.dart';
+import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import 'support/recording_repository.dart';
 
@@ -25,6 +27,21 @@ class _QueueRepository extends RecordingChatRepository
 
   void fail(Map<String, SendFailure> failures) =>
       _changes.add(sendFailures = failures);
+}
+
+/// The demo repository, remembering what came in formatted.
+class _FormattedRepository extends DemoChatRepository
+    implements FormattedTextSender {
+  _FormattedRepository() : super(uploadTick: Duration.zero);
+
+  final List<(String, FormattedText, ChatNetwork?)> formatted = [];
+
+  @override
+  Future<void> sendFormatted(
+    String chatId,
+    FormattedText text, {
+    ChatNetwork? via,
+  }) async => formatted.add((chatId, text, via));
 }
 
 /// The browser's repository against the phone's host, serving the demo
@@ -98,6 +115,41 @@ void main() {
       (c) => c.id == chat.id,
     );
     expect(inBrowser.lastMessage?.body, 'sent from a browser');
+  });
+
+  const forwarded = FormattedText(
+    body: 'meet at six',
+    formattedBody: 'meet at <b>six</b>',
+    userIds: ['@ada:example.org'],
+  );
+
+  test('a forward from the browser keeps its formatting', () async {
+    final formattedPhone = _FormattedRepository();
+    final link = linkedPair();
+    final formattedHost = RemoteChatHost(formattedPhone, link.a);
+    final remote = RemoteChatRepository(link.b);
+    addTearDown(() async {
+      await remote.dispose();
+      formattedHost.dispose();
+    });
+    await remote.connect();
+    final chat = (await remote.watchChats().first).first;
+
+    await remote.sendFormatted(chat.id, forwarded, via: ChatNetwork.matrix);
+
+    expect(formattedPhone.formatted, [
+      (chat.id, forwarded, ChatNetwork.matrix),
+    ]);
+  });
+
+  test('a phone without formatted sends gets the plain words', () async {
+    final chat = (await browser.watchChats().first).first;
+    await browser.sendFormatted(chat.id, forwarded);
+    await settle();
+    final onPhone = (await phone.watchChats().first).firstWhere(
+      (c) => c.id == chat.id,
+    );
+    expect(onPhone.lastMessage?.body, 'meet at six');
   });
 
   test('a merge made in the browser lands in the phone graph', () async {

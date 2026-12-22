@@ -104,6 +104,7 @@ import '../settings/models_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
 import 'composer_formatting.dart';
+import 'copied_formatting.dart';
 import 'composer_link_preview.dart';
 import 'deleted_runs.dart';
 import 'paperless_picker_sheet.dart';
@@ -2457,10 +2458,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// Copying a formatted message has to put "meet at six" on the clipboard, not
   /// `<p>meet at <b>six</b></p>` — the same projection the search index and the
   /// notification bodies take.
+  ///
+  /// Its formatting is remembered beside it, so pasting it back into the
+  /// composer brings the bold and the mentions back — see
+  /// [rememberCopiedFormatting].
   Future<void> _copy(WeftMessage message) async {
     final copied = context.l10n.chatCopiedToClipboard;
-    final text = messageDocument(message).plainText;
+    final document = messageDocument(message);
+    final text = document.plainText;
     await Clipboard.setData(ClipboardData(text: text));
+    rememberCopiedFormatting(text, composerMarkdown(document));
     _showMessage(copied);
   }
 
@@ -2491,6 +2498,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
     final copied = context.l10n.chatCopiedToClipboard;
     await Clipboard.setData(ClipboardData(text: selected));
+    rememberCopiedFormatting(selected, null);
     _showMessage(copied);
   }
 
@@ -2800,11 +2808,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// The share sheet the rest of the app already uses: forwarding is choosing
   /// a conversation and sending, which is exactly what it does.
+  ///
+  /// A text message goes with its formatting, mentions and custom emoji, so it
+  /// arrives looking like the original; the sheet falls back to the plain words
+  /// when they are edited before sending.
   Future<void> _forward(WeftMessage message) async {
     if (!mounted) return;
     await showShareTargetSheet(
       context,
-      SharedPayload(text: messageDocument(message).plainText),
+      SharedPayload(
+        text: messageDocument(message).plainText,
+        formatted: message.kind == MessageKind.text
+            ? forwardableText(
+                body: message.body,
+                formattedBody: message.formattedBody,
+              )
+            : null,
+      ),
     );
   }
 
@@ -4508,6 +4528,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (!mounted) return;
 
     if (images.isEmpty) {
+      // A message copied in Sennit comes back with its formatting.
+      if (await pasteCopiedFormatting(
+        _composer.value,
+        (value) => _composer.value = value,
+      )) {
+        return;
+      }
+      if (!mounted) return;
       // Resolved from the caret rather than from here: the actions that
       // implement a text paste are registered by `EditableText`, below this
       // widget, and only a context inside it can reach them.

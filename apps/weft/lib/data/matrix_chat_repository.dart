@@ -25,6 +25,7 @@ import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'mention_content.dart';
+import 'formatted_text_sender.dart';
 import 'link_preview_sender.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
@@ -81,6 +82,7 @@ class MatrixChatRepository
         RoomJoiner,
         PersonBlocker,
         LinkPreviewSender,
+        FormattedTextSender,
         GroupPhotoEditor,
         DeviceContactFinder {
   MatrixChatRepository(
@@ -686,6 +688,27 @@ class MatrixChatRepository
         ),
       );
     }
+  }
+
+  @override
+  Future<void> sendFormatted(
+    String chatId,
+    FormattedText text, {
+    ChatNetwork? via,
+  }) async {
+    final source = _sendSource(chatId, via: via);
+    // A network that would cut the message in pieces cannot keep one
+    // formatted body across them; the plain send splits it as it always has.
+    if (source.network == ChatNetwork.sms ||
+        _piecesFor(source.network, text.body).length > 1) {
+      await send(chatId, text.body, via: via);
+      return;
+    }
+    final room = _roomFor(source);
+    await _trackSend(
+      room.id,
+      (txid) => room.sendEvent(text.toContent(), txid: txid),
+    );
   }
 
   /// [Room.sendTextEvent], except that a link to a Matrix user becomes a

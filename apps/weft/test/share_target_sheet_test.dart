@@ -8,6 +8,7 @@ import 'package:weft/app/intents.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/share_providers.dart';
 import 'package:weft/data/chat_repository.dart';
+import 'package:weft/data/formatted_text_sender.dart';
 import 'package:weft/features/chat/attachment_preview_sheet.dart';
 import 'package:weft/features/chat/send_network_chip.dart';
 import 'package:weft/features/share/share_target_sheet.dart';
@@ -15,6 +16,7 @@ import 'package:weft/services/share/shortcut_service.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import 'support/share_fixtures.dart';
 
@@ -525,6 +527,82 @@ void main() {
 
         expect(repository.sent, ['a/matrix: hello', 'c/matrix: hello']);
         expect(find.text('Sent to 2 chats'), findsOneWidget);
+      });
+    });
+
+    const forwarded = FormattedText(
+      body: 'Ada: meet at six',
+      formattedBody:
+          '<a href="https://matrix.to/#/@ada:example.org">Ada</a>: '
+          'meet at <b>six</b> <img data-mx-emoticon src="mxc://x/y" alt=":tea:">',
+      userIds: ['@ada:example.org'],
+    );
+
+    Future<void> forwardToTwo(WidgetTester tester) async {
+      await tapRow(
+        tester,
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Ada Lovelace'),
+          matching: find.byType(Checkbox),
+        ),
+      );
+      await tapRow(
+        tester,
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Katherine Johnson'),
+          matching: find.byType(Checkbox),
+        ),
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a forward keeps its formatting in every target', (
+      tester,
+    ) async {
+      await withClock(Clock.fixed(shareNow), () async {
+        final repository = await pumpSheet(
+          tester,
+          chats: three(),
+          payload: const SharedPayload(
+            text: 'Ada: meet at six :tea:',
+            formatted: forwarded,
+          ),
+        );
+        await forwardToTwo(tester);
+        await tester.tap(find.widgetWithText(FilledButton, 'Send to 2 chats'));
+        await tester.pumpAndSettle();
+
+        expect(repository.sent, [
+          'a/matrix: formatted Ada: meet at six',
+          'c/matrix: formatted Ada: meet at six',
+        ]);
+        expect(repository.formatted, {'a': forwarded, 'c': forwarded});
+        expect(find.text('Sent to 2 chats'), findsOneWidget);
+      });
+    });
+
+    testWidgets('an edited forward goes as the words typed', (tester) async {
+      await withClock(Clock.fixed(shareNow), () async {
+        final repository = await pumpSheet(
+          tester,
+          chats: three(),
+          payload: const SharedPayload(
+            text: 'Ada: meet at six :tea:',
+            formatted: forwarded,
+          ),
+        );
+        await forwardToTwo(tester);
+        await tester.enterText(find.byType(TextField), 'meet at seven');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Send to 2 chats'));
+        await tester.pumpAndSettle();
+
+        expect(repository.sent, [
+          'a/matrix: meet at seven',
+          'c/matrix: meet at seven',
+        ]);
+        expect(repository.formatted, isEmpty);
       });
     });
 
@@ -1114,8 +1192,11 @@ void main() {
 ///
 /// The network is the point: `via` is the sheet's answer to the per-target
 /// question, and it is invisible in anything the demo repository stores.
-class _RecordingRepository implements ChatRepository {
+class _RecordingRepository implements ChatRepository, FormattedTextSender {
   final List<String> sent = [];
+
+  /// What [sendFormatted] carried, by chat id.
+  final Map<String, FormattedText> formatted = {};
 
   /// Chat ids whose sends throw, as a homeserver that has gone away does.
   final Set<String> failing = {};
@@ -1124,6 +1205,17 @@ class _RecordingRepository implements ChatRepository {
   Future<void> send(String chatId, String body, {ChatNetwork? via}) async {
     if (failing.contains(chatId)) throw StateError('no route to $chatId');
     sent.add('$chatId/${via?.id ?? 'default'}: $body');
+  }
+
+  @override
+  Future<void> sendFormatted(
+    String chatId,
+    FormattedText text, {
+    ChatNetwork? via,
+  }) async {
+    if (failing.contains(chatId)) throw StateError('no route to $chatId');
+    formatted[chatId] = text;
+    sent.add('$chatId/${via?.id ?? 'default'}: formatted ${text.body}');
   }
 
   @override

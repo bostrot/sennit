@@ -5,7 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
-import 'package:weft_richtext/weft_richtext.dart' show mentionTargetFromUrl;
+import 'package:weft_richtext/weft_richtext.dart'
+    show FormattedText, mentionTargetFromUrl;
 
 import '../services/attachments/attachment_picker.dart';
 import '../services/diagnostics/log_scrubber.dart';
@@ -292,9 +293,16 @@ class SharedPayload {
     this.mimeType,
     this.uris = const [],
     this.targetChatId,
+    this.formatted,
   });
 
   final String? text;
+
+  /// [text] with its formatting, mentions and custom emoji, when the payload
+  /// is a message being forwarded from inside Sennit. Sent in place of [text]
+  /// as long as the words are left as they were; another app's share never
+  /// carries one.
+  final FormattedText? formatted;
 
   /// The type the *intent* declared, which describes the batch rather than any
   /// one file — a share of a photo and a PDF together arrives as `*/*`. Kept as

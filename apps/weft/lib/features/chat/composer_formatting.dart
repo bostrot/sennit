@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:weft_richtext/weft_richtext.dart' show escapeSpoilerText;
 
 import '../../app/localisation.dart';
+import 'copied_formatting.dart';
 
 /// One of the composer's formats.
 enum ComposerFormat {
@@ -222,7 +223,10 @@ Widget composerContextMenu(BuildContext context, EditableTextState state) {
   return AdaptiveTextSelectionToolbar.buttonItems(
     anchors: state.contextMenuAnchors,
     buttonItems: [
-      ...state.contextMenuButtonItems,
+      for (final item in state.contextMenuButtonItems)
+        item.type == ContextMenuButtonType.paste
+            ? item.copyWith(onPressed: () => _paste(state, item.onPressed))
+            : item,
       if (hasSelection)
         for (final format in ComposerFormat.values)
           ContextMenuButtonItem(
@@ -235,4 +239,17 @@ Widget composerContextMenu(BuildContext context, EditableTextState state) {
           ),
     ],
   );
+}
+
+/// Paste, with a message copied in Sennit coming back formatted; anything
+/// else is the platform's own paste.
+Future<void> _paste(EditableTextState state, VoidCallback? fallback) async {
+  final value = state.textEditingValue;
+  state.hideToolbar();
+  final restored = await pasteCopiedFormatting(
+    value,
+    (next) =>
+        state.userUpdateTextEditingValue(next, SelectionChangedCause.toolbar),
+  );
+  if (!restored && state.mounted) fallback?.call();
 }

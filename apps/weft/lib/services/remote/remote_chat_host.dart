@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_remote/weft_remote.dart';
+import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import '../../data/chat_repository.dart';
+import '../../data/formatted_text_sender.dart';
 import '../../data/person_blocker.dart';
 import '../../data/send_queue_source.dart';
 import 'remote_protocol.dart';
@@ -306,6 +308,16 @@ class RemoteChatHost {
       RemoteMethods.send: act(
         (p) => _repo.send(s(p, 'chat'), s(p, 'body'), via: via(p)),
       ),
+      RemoteMethods.sendFormatted: act((p) async {
+        final text = FormattedText.fromJson(p['text']);
+        if (text == null) throw ArgumentError('text');
+        final repo = _repo;
+        if (repo case final FormattedTextSender sender) {
+          await sender.sendFormatted(s(p, 'chat'), text, via: via(p));
+        } else {
+          await repo.send(s(p, 'chat'), text.body, via: via(p));
+        }
+      }),
       RemoteMethods.sendReply: act(
         (p) => _repo.sendReply(
           s(p, 'chat'),
