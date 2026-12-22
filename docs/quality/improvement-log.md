@@ -57,7 +57,7 @@ and what was noticed but not done.
 
 - 2026-12-21 · Feature · The mute sheet offers "For 1 day" between 8 hours and 1 week, muting the chat on this device for 24 hours · https://github.com/bostrot/sennit/pull/306
 
-- 2026-12-22 · User experience · Swiping a photo up or down in the full-screen viewer closes it: the photo follows the finger, the black thins to the chat behind, and the picture flies back to its bubble from where it was let go; a zoomed photo still pans, a pinch still zooms · PR_LINK
+- 2026-12-22 · User experience · Swiping a photo up or down in the full-screen viewer closes it: the photo follows the finger, the black thins to the chat behind, and the picture flies back to its bubble from where it was let go; a zoomed photo still pans, a pinch still zooms · https://github.com/bostrot/sennit/pull/323
 
 ## Lessons from reviews
 
