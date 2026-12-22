@@ -18,6 +18,9 @@ import 'mac_glass.dart';
 /// [showDragHandle] is honoured on touch and ignored on the desktop, where
 /// there is nothing to drag — a Mac panel is dismissed with Escape or by
 /// clicking away from it.
+///
+/// [maxHeightFactor], on touch, is the most of the screen's height the sheet
+/// takes, so a strip of barrier stays above a long panel to tap it away.
 Future<T?> showWeftPanel<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -27,12 +30,24 @@ Future<T?> showWeftPanel<T>({
   bool useRootNavigator = true,
   bool showDragHandle = false,
   Color? backgroundColor,
+  double? maxHeightFactor,
 }) {
   if (!context.isMac) {
+    // Kept below the status bar. A scroll-controlled sheet whose content is
+    // taller than the phone otherwise grows to the very top of the screen and
+    // puts its drag handle under the status bar, out of reach.
+    // [maxHeightFactor] also stops it short of the top, leaving barrier to tap.
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: isScrollControlled,
       useRootNavigator: useRootNavigator,
+      useSafeArea: true,
+      constraints: maxHeightFactor == null
+          ? null
+          : BoxConstraints(
+              maxWidth: 640,
+              maxHeight: MediaQuery.sizeOf(context).height * maxHeightFactor,
+            ),
       showDragHandle: showDragHandle,
       backgroundColor: backgroundColor,
       builder: builder,
