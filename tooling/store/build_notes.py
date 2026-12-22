@@ -43,9 +43,36 @@ EMOJI = re.compile(
     '[\U00010000-\U0010FFFF\u2600-\u27BF\u2B00-\u2BFF\u200D\uFE0E\uFE0F\u20E3]')
 
 
+# "What's New" when every line of the notes is about another platform.
+GENERIC = 'Bug fixes and improvements.'
+
+# Other platforms, which App Review refuses in "What's New" (guideline
+# 2.3.10; 1.0.34 was rejected for "Calls ring when Sennit is closed on
+# Android"). A line naming one is left out of the App Store's text; the
+# release notes themselves keep it for Play, GitHub and the app.
+OTHER_PLATFORMS = re.compile(
+    r'\b(Android|Wear ?OS|Google Play|Play Store|Windows|Linux|Chromebook|ChromeOS)\b',
+    re.IGNORECASE)
+
+
+def apple_only(notes):
+    """[notes] without the lines that name another platform, and without a
+    heading whose every line went with them."""
+    blocks = []
+    for block in re.split(r'\n[ \t]*\n', notes):
+        lines = block.split('\n')
+        kept = [l for l in lines if not OTHER_PLATFORMS.search(l)]
+        if len(kept) < len(lines) and not any(l.lstrip().startswith('•') for l in kept):
+            continue
+        blocks.append('\n'.join(kept))
+    return '\n\n'.join(b for b in blocks if b.strip())
+
+
 def store_text(notes):
-    """[notes] without the characters App Store Connect refuses."""
-    text = EMOJI.sub('', notes)
+    """[notes] as App Store Connect takes them: no emoji, which it refuses,
+    and no line about another platform, which App Review refuses. Empty when
+    nothing is left; the caller then uses a generic line."""
+    text = apple_only(EMOJI.sub('', notes))
     return re.sub(r'(?<=\S)[ \t]{2,}', ' ', re.sub(r'[ \t]+$', '', text, flags=re.M))
 
 
@@ -128,10 +155,12 @@ def main(argv):
         sys.exit(__doc__)
     version, build, path = argv
     with open(path, encoding='utf-8') as f:
-        notes = store_text(f.read()).strip()
-    if not notes:
+        raw = f.read()
+    if not raw.strip():
         print('no notes; nothing to set')
         return
+    # Notes that were only about other platforms still say something.
+    notes = store_text(raw).strip() or GENERIC
     try:
         apps = call('GET', f'{ASC}/v1/apps?filter[bundleId]={PACKAGE}', asc_token())['data']
         if not apps:

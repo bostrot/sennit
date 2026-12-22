@@ -85,8 +85,9 @@ notification is built.
 `category: reminder`, without `MessagingStyle` and without a reply or
 mark-as-read action. Android Auto shows only conversations, so it never
 offers them, which is the intent: a reminder is Sennit talking, not a person,
-and the car is the wrong place for a nudge to answer someone. On iOS their
-category has no `allowInCarPlay` for the same reason.
+and the car is the wrong place for a nudge to answer someone. On iOS no
+category has `allowInCarPlay` while Sennit is not in CarPlay; when it is
+again, only messages get it.
 
 **Later** (Android's third button: remind in an hour, remind tonight, or
 mute for an hour) runs headless like Reply, but carries no semantic action,
@@ -250,12 +251,23 @@ settings:
    registered when Gemini will not trigger it, start the link directly:
    `adb shell am start -a android.intent.action.VIEW -d 'weft://compose?recipient=Anna&text=hi' com.bostrot.weft`.
 
-## CarPlay and Siri: entitled since 2026-11-19
+## Siri on iOS; CarPlay off since 1.0.34
 
-CarPlay messaging is SiriKit plus notifications. Sennit handles the three
-intents CarPlay requires in the app (no Intents extension, for the same
-reason the notification service extension does not decrypt — the Matrix
-client lives in the app process):
+**CarPlay is switched off.** Sennit was signed with the CarPlay Communication
+entitlement (granted 2026-11-19) up to 1.0.32, with no CarPlay
+template UI. App Review rejected 1.0.34 for it under 2.1(a): an app signed
+with that entitlement must call `setRootTemplate` (show a CarPlay template
+UI), and one with VoIP calls must also handle the SiriKit `INStartCallIntent`
+next to CallKit. Sennit has neither, so the entitlement came out of
+`Runner.entitlements`. To bring CarPlay back, build both first: a
+`CPTemplateApplicationScene` whose delegate sets a root template (a
+conversation list), and an `INStartCallIntent` handler that starts a call
+through `CallManager`; then put the key back and drop the test that holds it
+out. The capability is still enabled on the App ID, which is harmless.
+
+Siri messaging stays: Sennit handles the three messaging intents in the app
+(no Intents extension, for the same reason the notification service
+extension does not decrypt — the Matrix client lives in the app process):
 
 | Intent | What it does | Where |
 |---|---|---|
@@ -266,8 +278,8 @@ client lives in the app process):
 What Siri reads obeys the preview setting: with previews off it says who
 wrote and "New message". `Info.plist` has `NSSiriUsageDescription`
 (translated in every `InfoPlist.strings`), `INIntentsSupported` and
-`NSUserActivityTypes`, and the message notification category has
-`allowInCarPlay`.
+`NSUserActivityTypes`. No notification category has `allowInCarPlay`, which
+needs the CarPlay entitlement.
 
 Separately, this release fixes the iOS notification actions themselves: Reply
 and Mark read on a notification did nothing before (the plugin's background
@@ -276,22 +288,19 @@ registers one and the actions go through the same relay as on Android.
 
 ### Entitlements and signing
 
-Apple assigned the CarPlay Communication entitlement to the team on
-2026-11-19. Siri and CarPlay are enabled on the `com.bostrot.weft` App ID, and
 `apps/weft/ios/Runner/Runner.entitlements` (used by Debug, Release and
 Profile) carries:
 
 ```xml
 <key>com.apple.developer.siri</key>
 <true/>
-<key>com.apple.developer.carplay-communication</key>
-<true/>
 ```
 
 The TestFlight workflow signs automatically with the App Store Connect API
 key, so each run regenerates the profiles from the App ID's capabilities. An
 entitlement in the file that the App ID lacks fails the archive; enable it on
-the App ID first. `car_integrations_test.dart` holds the file to both keys.
+the App ID first. `car_integrations_test.dart` holds the file to Siri and
+keeps CarPlay Communication out.
 
 **Siri permission.** iOS routes no messaging intent to an app until the user
 allows Siri for it. Sennit asks once, through `INPreferences.requestSiriAuthorization`
@@ -301,23 +310,16 @@ question is settled, and only while the answer is still undetermined, never on
 first launch. Someone who said no can change it in Settings → Apps → Sennit →
 Siri.
 
-**No CarPlay scene.** A messaging app appears in CarPlay through SiriKit and
-notifications. Apple's CarPlay Developer Guide requires text-messaging apps to
-support sending messages, searching for messages and setting message
-attributes (the three intents above), and a notification category with the
-CarPlay option (`allowInCarPlay`). The CarPlay framework's templates, and the
-`CPTemplateApplicationSceneSessionRoleApplication` scene they need, are
-optional for communication apps, so Sennit declares none. Sources: the
-[CarPlay Developer Guide](https://developer.apple.com/download/files/CarPlay-Developer-Guide.pdf)
-and [Accelerate your app with CarPlay (WWDC20)](https://developer.apple.com/videos/play/wwdc2020/10635/).
+**CarPlay needs a template scene.** Apple's CarPlay Developer Guide once
+read as if communication apps could reach CarPlay through SiriKit and
+notifications alone, and Sennit shipped that way. App Review no longer
+accepts it (see above).
 
 ### Testing it
 
-In Xcode's simulator use **I/O → External Displays → CarPlay**, or a car or
-CarPlay head unit with a TestFlight build: allow Siri for Sennit when asked,
-then "Hey Siri, read my messages", "Reply …", "Send a message to <name> on
-Sennit" and "Mark them as read". A message notification should show in
-CarPlay with the sender, and Siri should offer to read it.
+On an iPhone with a TestFlight build: allow Siri for Sennit when asked, then
+"Hey Siri, read my messages", "Reply …", "Send a message to <name> on
+Sennit" and "Mark them as read".
 
 ### Not done yet
 
