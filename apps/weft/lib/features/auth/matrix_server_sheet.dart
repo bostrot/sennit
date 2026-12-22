@@ -88,6 +88,7 @@ class CommunityServerNote extends StatelessWidget {
 /// link to what the privacy policy says we store; otherwise it is said about
 /// the user's own server. The wording stays within the privacy policy: we use
 /// bridged messages only to deliver them, and never claim we cannot read them.
+/// On the community server it also says that media there is not kept forever.
 class BridgePrivacyNote extends StatelessWidget {
   const BridgePrivacyNote({super.key, required this.community});
 
@@ -119,6 +120,14 @@ class BridgePrivacyNote extends StatelessWidget {
                 _openLink(context, MatrixServerLinks.communityPrivacy),
             child: Text(l10n.bridgePrivacyLearnMore),
           ),
+        if (community) ...[
+          const SizedBox(height: WeftSpace.sm),
+          Text(
+            l10n.communityMediaNoteTitle,
+            style: style?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          Text(l10n.communityMediaNote, style: style),
+        ],
       ],
     );
   }

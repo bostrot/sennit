@@ -177,6 +177,9 @@ void main() {
 
       await pumpResolved(tester);
       expect(find.text(note), findsOneWidget);
+      // The notes under the field are long enough to push the link out of
+      // the test window.
+      await tester.ensureVisible(find.text('Terms'));
       await tester.tap(find.text('Terms'));
       await tester.pumpAndSettle();
 

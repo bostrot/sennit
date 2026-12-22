@@ -1058,6 +1058,8 @@
   "communityServerNote": "{server} é um servidor comunitário gratuito, sem garantias.",
   "communityServerTerms": "Termos",
   "bridgePrivacyCommunity": "Para chegar até você, as conversas do WhatsApp, Telegram e outras redes são descriptografadas na ponte, então quem administra o servidor poderia tecnicamente lê-las. No servidor comunitário somos nós: respeitamos sua privacidade e usamos suas mensagens só para entregá-las. Quer controle total? Rode seu próprio servidor.",
+  "communityMediaNoteTitle": "Mídia no servidor comunitário do Sennit",
+  "communityMediaNote": "Para manter o servidor rápido e gratuito, não guardamos mais cópias de fotos, vídeos e arquivos para sempre. Nas conversas por ponte (WhatsApp, Telegram, Signal …), a mídia agora é carregada direto da rede original quando você a abre, como no WhatsApp. Arquivos enviados em conversas criptografadas e arquivos que você envia pelo Sennit ficam guardados por 30 dias. Depois disso, mídias mais antigas podem não aparecer mais. As mensagens em si continuam. Salve no seu dispositivo o que quiser guardar.",
   "bridgePrivacyOwn": "Para chegar até você, as conversas do WhatsApp, Telegram e outras redes são descriptografadas na ponte, então quem administra seu servidor poderia tecnicamente lê-las. Se você mesmo administra, é só você.",
   "bridgePrivacyLearnMore": "Saiba mais",
   "matrixInfoUseServer": "Usar {server}",

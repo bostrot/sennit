@@ -1057,6 +1057,8 @@
   "communityServerNote": "{server} est un serveur communautaire gratuit, sans garantie.",
   "communityServerTerms": "Conditions",
   "bridgePrivacyCommunity": "Pour t’arriver, les discussions de WhatsApp, Telegram et d’autres réseaux sont déchiffrées sur la passerelle : qui gère le serveur pourrait donc techniquement les lire. Sur le serveur communautaire, c’est nous : nous respectons ta vie privée et n’utilisons tes messages que pour les distribuer. Tu veux garder le contrôle ? Héberge ton propre serveur.",
+  "communityMediaNoteTitle": "Médias sur le serveur communautaire Sennit",
+  "communityMediaNote": "Pour que le serveur reste rapide et gratuit, nous ne gardons plus de copies des photos, vidéos et fichiers pour toujours. Dans les discussions reliées par passerelle (WhatsApp, Telegram, Signal …), les médias se chargent désormais directement depuis le réseau d’origine quand tu les ouvres, comme sur WhatsApp. Les fichiers envoyés dans des discussions chiffrées et ceux que tu envoies depuis Sennit sont conservés 30 jours. Ensuite, les médias plus anciens pourraient ne plus s’afficher. Les messages eux-mêmes restent. Enregistre sur ton appareil ce que tu veux garder.",
   "bridgePrivacyOwn": "Pour t’arriver, les discussions de WhatsApp, Telegram et d’autres réseaux sont déchiffrées sur la passerelle : qui gère ton serveur pourrait donc techniquement les lire. Si tu le gères toi-même, il n’y a que toi.",
   "bridgePrivacyLearnMore": "En savoir plus",
   "matrixInfoUseServer": "Utiliser {server}",

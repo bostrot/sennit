@@ -6106,6 +6106,14 @@
   "@bridgePrivacyCommunity": {
     "description": "Privacy note under the server field on the sign-in screen and in the 'What is a Matrix server?' sheet while the community server is picked, and at the top of the Bridges screen for accounts on it. A bridge has to decrypt the chats it relays between another network and Matrix, so the server's operator could read them; on the community server that operator is the Sennit maintainer. Keep it honest and calm: never say we cannot read them; 'use your messages only to deliver them' matches the privacy policy. Product names stay as they are."
   },
+  "communityMediaNoteTitle": "Media on the Sennit community server",
+  "@communityMediaNoteTitle": {
+    "description": "Bold heading of the media note shown under bridgePrivacyCommunity wherever the community server is described (sign-in screen, 'What is a Matrix server?' sheet, Bridges screen for accounts on it). 'Sennit' is the app name."
+  },
+  "communityMediaNote": "To keep the server fast and free, we no longer keep copies of photos, videos and files forever. Bridged chats (WhatsApp, Telegram, Signal …) now load media straight from the original network when you open it, like WhatsApp does. Files sent in encrypted chats and files you upload from Sennit are kept for 30 days. After that, older media may no longer be shown. Messages themselves stay. Save anything you want to keep to your device.",
+  "@communityMediaNote": {
+    "description": "Body under communityMediaNoteTitle. The community server no longer keeps media forever: bridged chats fetch media from the original network when opened (it may be gone once that network drops it); files from encrypted chats and files uploaded from Sennit are deleted after 30 days. Messages stay. Keep the meaning exact, calm and plain; product names stay as they are."
+  },
   "bridgePrivacyOwn": "To reach you, chats from WhatsApp, Telegram and other networks are decrypted on the bridge, so whoever runs your server could technically read them. Run it yourself and that’s only you.",
   "@bridgePrivacyOwn": {
     "description": "Privacy note under 'Host your own' in the 'What is a Matrix server?' sheet, and at the top of the Bridges screen for accounts on any server other than the community server. Says the same as bridgePrivacyCommunity, for the user's own server: whoever runs it could read bridged chats, and if that is the user, only they can."
