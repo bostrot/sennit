@@ -427,11 +427,8 @@ List<DarwinNotificationCategory> weftDarwinCategories() {
         // should be, and a merged contact's two legs read as two apps.
         DarwinNotificationCategoryOption.hiddenPreviewShowTitle,
         DarwinNotificationCategoryOption.hiddenPreviewShowSubtitle,
-        // What lets a message reach the car's screen once Apple has granted
-        // the CarPlay communication entitlement; without the entitlement iOS
-        // ignores it. Only messages: a reply reminder is not something to
-        // put in front of a driver. See docs/car-integrations.md.
-        DarwinNotificationCategoryOption.allowInCarPlay,
+        // No allowInCarPlay: it needs the CarPlay communication entitlement,
+        // which Sennit is not signed with. See docs/car-integrations.md.
       },
     ),
     DarwinNotificationCategory(

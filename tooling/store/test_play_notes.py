@@ -114,6 +114,26 @@ class StoreTextTest(unittest.TestCase):
         text = '• Umfragen: „Antwort offen“ – 2,4 MB\n• 中文 हिन्दी العربية'
         self.assertEqual(store_text(text), text)
 
+    def test_drops_lines_about_other_platforms(self):
+        # App Review rejected 1.0.34 under 2.3.10 for an Android line.
+        notes = ('Messages\n• Link previews in sent messages\n• Prefetch media\n\n'
+                 'Calls\n• Calls ring when Sennit is closed on Android\n\n'
+                 'Fixes\n• Anrufe schließen die App nicht mehr (Android)\n'
+                 '• Save received files on Android and iOS\n• Bug fixes')
+        self.assertEqual(
+            store_text(notes),
+            'Messages\n• Link previews in sent messages\n• Prefetch media\n\n'
+            'Fixes\n• Bug fixes')
+
+    def test_leaves_messengers_and_words_containing_a_platform_alone(self):
+        text = '• Mutes sync with Telegram, WhatsApp and other messengers\n• Androids-free'
+        self.assertEqual(store_text('• Mutes sync with Telegram, WhatsApp and other messengers'),
+                         '• Mutes sync with Telegram, WhatsApp and other messengers')
+        self.assertEqual(store_text(text), text)
+
+    def test_nothing_left_is_empty(self):
+        self.assertEqual(store_text('- Ring calls in the background on Android'), '')
+
 
 if __name__ == '__main__':
     unittest.main()

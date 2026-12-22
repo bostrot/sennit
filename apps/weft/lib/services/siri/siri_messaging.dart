@@ -9,7 +9,7 @@ import 'package:weft_share/weft_share.dart';
 import '../../data/chat_repository.dart';
 
 /// The Dart end of SiriKit messaging on iOS: "Read my messages", "Reply",
-/// "Send a message to …" and "Mark as read", on the phone and in CarPlay.
+/// "Send a message to …" and "Mark as read".
 ///
 /// Siri resolves the intent in native code (`SiriIntents.swift`) and asks
 /// over `com.bostrot.weft/siri` for the three things only the Matrix side
