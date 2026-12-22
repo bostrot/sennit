@@ -29,6 +29,8 @@
   <a href="https://apps.apple.com/app/sennit-messenger/id6804951341"><img src="docs/images/badge-app-store.svg" width="144" height="48" alt="Download on the App Store" /></a>
   &nbsp;
   <a href="https://play.google.com/store/apps/details?id=com.bostrot.weft"><img src="docs/images/badge-google-play.png" width="161" height="48" alt="Get it on Google Play" /></a>
+  <br />
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" alt="As seen on Open Source Alternatives" width="270" height="20"></a>
 </p>
 
 <p align="center">
