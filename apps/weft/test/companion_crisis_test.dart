@@ -1,12 +1,12 @@
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/services/ai/ai_prompts.dart';
 import 'package:weft/services/companion/companion.dart';
 import 'package:weft/services/companion/companion_notices.dart';
 import 'package:weft/services/companion/companion_prompt.dart';
 import 'package:weft/services/companion/companion_service.dart';
 import 'package:weft/services/companion/crisis.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 class _Notices implements CompanionNotices {
   @override

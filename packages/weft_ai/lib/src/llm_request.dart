@@ -1,14 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 
 import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 
-import 'on_device/on_device_client.dart';
-import 'on_device/on_device_models.dart' show kOnDeviceLlmBaseUrl;
 import 'sennit_ai.dart';
 
 /// What a chat completion is being asked for, which decides how long it may
@@ -177,14 +173,6 @@ const Duration kSelfHostedReplyTimeout = Duration(minutes: 10);
 /// Kept short for every endpoint: a server that is down should say so in
 /// seconds, not after the minutes a slow model is allowed.
 const Duration kLlmConnectTimeout = Duration(seconds: 15);
-
-/// The client an AI request makes for itself when none is given.
-///
-/// Requests to [kOnDeviceLlmBaseUrl] never reach the network: this client
-/// answers them from the model on the phone (see [OnDeviceLlmClient]).
-http.Client llmHttpClient() => OnDeviceLlmClient(
-  IOClient(HttpClient()..connectionTimeout = kLlmConnectTimeout),
-);
 
 /// POSTs [body] to [url], giving up after [timeout] and when [cancel]
 /// completes.

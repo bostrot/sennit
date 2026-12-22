@@ -229,11 +229,11 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
       - run: flutter pub get
-      # These three depend on the Flutter SDK — weft_matrix on `compute` and the
+      # These depend on the Flutter SDK — weft_matrix on `compute` and the
       # SDK's own Flutter-only bindings, weft_store on sqflite, weft_design on
-      # the widget layer it is made of — so they cannot run under `dart test` in
-      # the unit job above, and belong here instead of going unrun. The upload
-      # transport lives in weft_matrix.
+      # the widget layer it is made of, weft_ai on `foundation` — so they
+      # cannot run under `dart test` in the unit job above, and belong here
+      # instead of going unrun. The upload transport lives in weft_matrix.
       #
       # weft_design was absent from both lists until M10 and its whole suite went
       # unrun in CI, `contrast_test.dart` included — which is the one test that
@@ -242,11 +242,11 @@ jobs:
       #
       # weft_core carries widget builders in its feature contract, so it is
       # Flutter too.
-      - name: Test weft_matrix, weft_store, weft_design, weft_core
+      - name: Test weft_matrix, weft_store, weft_design, weft_core, weft_ai
         if: matrix.shard == 1
         run: |
           set -e
-          for pkg in weft_matrix weft_store weft_design weft_core; do
+          for pkg in weft_matrix weft_store weft_design weft_core weft_ai; do
             echo "::group::$pkg"
             (cd "packages/$pkg" && flutter test)
             echo "::endgroup::"

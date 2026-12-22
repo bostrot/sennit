@@ -20,6 +20,7 @@ import 'package:weft/services/ai/auto_reply_writer.dart';
 import 'package:weft/services/ai/person_memory.dart';
 import 'package:weft/services/ai/quick_messages.dart';
 import 'package:weft/services/ai/smart_replies.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart' show IdentityGraph;
 
@@ -245,7 +246,9 @@ Mia (5), Ben (3)
         transcript: const ['Anna: Bis Samstag!'],
         language: 'de',
         memory: AiMemory(chat: 'Du, never Sie\n${'x' * 2000}'),
-        client: _answering('Alles Gute!', onRequest: (b) => sent = b),
+        client: HttpLlmClient(
+          _answering('Alles Gute!', onRequest: (b) => sent = b),
+        ),
       );
       expect(_system(sent), contains('Du, never Sie'));
       expect(_system(sent), isNot(contains('x' * 500)));
@@ -260,9 +263,11 @@ Mia (5), Ben (3)
         chatTitle: 'Anna',
         transcript: const ['Anna: Hast du Zeit?'],
         memory: const AiMemory(people: [(name: 'Anna', note: 'Formal: Sie')]),
-        client: _answering(
-          '<reply>Ich bin im Urlaub.</reply>',
-          onRequest: (b) => sent = b,
+        client: HttpLlmClient(
+          _answering(
+            '<reply>Ich bin im Urlaub.</reply>',
+            onRequest: (b) => sent = b,
+          ),
         ),
       );
       expect(_system(sent), contains('Formal: Sie'));
@@ -276,7 +281,9 @@ Mia (5), Ben (3)
         chatTitle: 'Anna',
         transcript: const ['Anna: Kommst du?'],
         memory: memory,
-        client: _answering('{"replies": ["Ja!"]}', onRequest: (b) => sent = b),
+        client: HttpLlmClient(
+          _answering('{"replies": ["Ja!"]}', onRequest: (b) => sent = b),
+        ),
       );
       await ask(const AiMemory(chat: 'No emojis'));
       expect(_system(sent), contains('No emojis'));
@@ -604,9 +611,10 @@ Mia (5), Ben (3)
             _message('Mia hat morgen Geburtstag!'),
             _message('Oh schön', own: true, minute: 1),
           ],
-      client:
-          client ??
-          MockClient((_) async => fail('nothing may be sent through a gate')),
+      client: HttpLlmClient(
+        client ??
+            MockClient((_) async => fail('nothing may be sent through a gate')),
+      ),
     );
 
     test('sends nothing while the memory is off', () async {

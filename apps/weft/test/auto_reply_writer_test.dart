@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'package:weft/services/ai/auto_reply_writer.dart';
-import 'package:weft/services/ai/llm_budget.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 /// What comes back from someone else's model, and what of it may be sent.
 ///
@@ -287,7 +287,7 @@ void main() {
       instruction: instruction,
       chatTitle: 'Grace',
       transcript: transcript,
-      client: client,
+      client: HttpLlmClient(client),
       timeout: const Duration(seconds: 1),
     );
 
@@ -351,7 +351,7 @@ void main() {
         instruction: 'Say I am away.',
         chatTitle: 'Grace',
         transcript: const ['Grace: hello'],
-        client: client,
+        client: HttpLlmClient(client),
       );
 
       expect(draft.outcome, AutoReplyOutcome.notConfigured);

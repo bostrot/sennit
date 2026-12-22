@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:weft/services/ai/voice_transcripts.dart';
 import 'package:weft/services/notifications/notification_service.dart';
 import 'package:weft/services/notifications/reply_suggester.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
@@ -69,7 +70,7 @@ void main() {
     proUnlocked: () => pro,
     serviceChatIds: () => service,
     lowBattery: () async => lowBattery,
-    client: server(),
+    client: HttpLlmClient(server()),
   );
 
   NotificationContent content() => NotificationContent.forMessage(
@@ -145,7 +146,7 @@ void main() {
         serviceChatIds: () => const {},
         lowBattery: () async => false,
         voices: () => voices,
-        client: server(),
+        client: HttpLlmClient(server()),
       );
 
       await suggester(content(), [voice]);
@@ -177,7 +178,7 @@ void main() {
           (eventId, roomId) =>
               eventId == r'$anna_voice' ? 'Bin gleich da' : null,
         ),
-        client: server(),
+        client: HttpLlmClient(server()),
       );
 
       await suggester(content(), [voice]);

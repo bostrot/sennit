@@ -65,9 +65,10 @@ const _layers = <String, _Layer>{
   'weft_snapshot': _Layer.algorithm,
   'weft_sync': _Layer.algorithm,
   'weft_transcribe': _Layer.algorithm,
-  // Adapters: the Matrix session and storage.
+  // Adapters: the Matrix session, storage and the AI core.
   'weft_matrix': _Layer.adapter,
   'weft_store': _Layer.adapter,
+  'weft_ai': _Layer.adapter,
 };
 
 /// Which layers a layer may depend on. Algorithm packages build on each other
@@ -89,6 +90,7 @@ const _devOnly = <_Layer, Set<_Layer>>{
 };
 
 /// Imports a feature package must not make, besides other feature packages.
+/// `weft_ai` is not one: a feature asks a model through its `LlmClient` port.
 const _adapters = {'weft_matrix', 'weft_store'};
 
 void main(List<String> args) {

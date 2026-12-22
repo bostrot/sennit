@@ -2,16 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../data/remote_chat_repository.dart';
-import '../services/ai/ai_prompts.dart';
 import '../services/ai/auto_reply_writer.dart'
     show AutoReplyDraft, AutoReplyOutcome;
 import '../services/ai/conversation_context.dart';
-import '../services/ai/llm_budget.dart';
 import '../services/ai/reply_draft.dart';
 import '../services/ai/reply_prompt.dart' show replyLanguage;
 import '../services/ai/smart_replies.dart';
@@ -98,9 +96,9 @@ final aiComposerChipsProvider = Provider<bool>((ref) {
   }
 });
 
-/// The HTTP client drafts and chips are asked through; null for a fresh one
+/// The AI client drafts and chips are asked through; null for a fresh one
 /// per request. A seam for tests, which answer for the model.
-final replyDraftClientProvider = Provider<http.Client?>((ref) => null);
+final replyDraftClientProvider = Provider<LlmClient?>((ref) => null);
 
 /// One draft to ask for: everything the prompt needs, already out of the
 /// widgets, so it can cross to the phone from Sennit Web.

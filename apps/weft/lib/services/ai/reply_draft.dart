@@ -1,12 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import 'ai_prompts.dart';
+import 'ai_binding.dart';
 import 'auto_reply_writer.dart' show AutoReplyDraft, AutoReplyOutcome;
-import 'llm_budget.dart';
-import 'llm_request.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'quick_messages.dart' show parseQuickMessage;
 import 'reply_prompt.dart';
@@ -134,7 +132,7 @@ Future<AutoReplyDraft> composeReplyDraft({
   String? groupName,
   AiMemory? memory,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   Future<void>? cancel,
   void Function(String partial)? onPartial,
@@ -167,37 +165,38 @@ Future<AutoReplyDraft> composeReplyDraft({
     template: promptTemplate,
   );
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await streamCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        // A fixed spelling fix wants no invention; a reply asked for again
-        // should come out differently.
-        'temperature': mode == ReplyDraftMode.fixGrammar ? 0.2 : 0.7,
-        'messages': prompt.messages,
-      },
-      plainMessages: prompt.plain,
-      // One ask, so the room a thinking model needs to finish is given at
-      // once; a model that needs none stops at its answer.
-      maxTokens: room.retryMaxTokens,
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
-      cancel: cancel,
+    final answer = await llm.stream(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          // A fixed spelling fix wants no invention; a reply asked for again
+          // should come out differently.
+          'temperature': mode == ReplyDraftMode.fixGrammar ? 0.2 : 0.7,
+          'messages': prompt.messages,
+        },
+        plainMessages: prompt.plain,
+        // One ask, so the room a thinking model needs to finish is given at
+        // once; a model that needs none stops at its answer.
+        maxTokens: room.retryMaxTokens,
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
+        cancel: cancel,
+        what: 'reply draft',
+      ),
       onContent: onPartial == null
           ? null
           : (soFar) {
               final shown = partialReplyDraft(soFar);
               if (shown != null) onPartial(shown);
             },
-      what: 'reply draft',
     );
     if (!answer.ok) {
       debugPrint('weft: reply draft: $url answered ${answer.status}');
@@ -221,6 +220,6 @@ Future<AutoReplyDraft> composeReplyDraft({
     debugPrint('weft: reply draft against $url failed: $error');
     return const AutoReplyDraft.failed(AutoReplyOutcome.unreachable);
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }

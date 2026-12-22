@@ -2,14 +2,12 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../data/device_contact_finder.dart';
-import '../services/ai/ai_prompts.dart';
 import '../services/ai/event_title.dart' show recentConversationTranscript;
 import '../services/ai/image_reading.dart' show kImageReadWait;
-import '../services/ai/llm_budget.dart' show AiFeature;
 import '../services/ai/quick_messages.dart';
 import '../services/ai/reply_prompt.dart' show replyLanguage;
 import '../services/ai/voice_transcripts.dart';
@@ -191,9 +189,9 @@ final upcomingBirthdaysProvider = Provider<List<UpcomingBirthday>>((ref) {
   );
 });
 
-/// The HTTP client greetings are written through; null for a fresh one per
+/// The AI client greetings are written through; null for a fresh one per
 /// request. A seam for tests, which answer for the model.
-final occasionAiClientProvider = Provider<http.Client?>((ref) => null);
+final occasionAiClientProvider = Provider<LlmClient?>((ref) => null);
 
 /// The built-in template for [kind] in [l10n]'s language.
 String defaultGreetingTemplate(

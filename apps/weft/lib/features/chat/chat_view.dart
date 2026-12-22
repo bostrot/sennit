@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:weft_ai/weft_ai.dart' show AiFeature, kLlmMinTranscriptChars;
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_transcribe/weft_transcribe.dart'
@@ -76,8 +77,6 @@ import '../../services/ai/reply_chips_target.dart';
 import '../../services/ai/translate_message.dart';
 import '../../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../../services/ai/image_reading.dart' show ImageReader, kImageReadWait;
-import '../../services/ai/llm_budget.dart'
-    show AiFeature, kLlmMinTranscriptChars;
 import '../../services/ai/quick_messages.dart';
 import '../../services/ai/reply_draft.dart';
 import '../../services/ai/reply_prompt.dart' show replyLanguage;

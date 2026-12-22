@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/ai/quick_messages.dart';
@@ -81,6 +81,6 @@ class QuickMessages extends Notifier<List<QuickMessage>> {
 final quickMessagesProvider =
     NotifierProvider<QuickMessages, List<QuickMessage>>(QuickMessages.new);
 
-/// The HTTP client quick messages are written through; null for a fresh one
+/// The AI client quick messages are written through; null for a fresh one
 /// per request. A seam for tests, which answer for the model.
-final quickMessageClientProvider = Provider<http.Client?>((ref) => null);
+final quickMessageClientProvider = Provider<LlmClient?>((ref) => null);

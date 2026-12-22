@@ -1,15 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_autoreply/weft_autoreply.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../data/auto_reply_transport.dart';
-import 'ai_prompts.dart';
 import 'auto_reply_writer.dart';
 import 'conversation_context.dart';
 import 'image_reading.dart';
-import 'llm_budget.dart';
 import 'person_memory.dart' show AiMemory;
 import 'voice_transcripts.dart';
 

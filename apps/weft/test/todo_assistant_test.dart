@@ -11,9 +11,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:weft/services/ai/ai_prompts.dart' show AiPrompt;
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft_ai/weft_ai.dart';
 
 void main() {
   final open = [
@@ -180,7 +180,7 @@ void main() {
           transcript: const ['Grace: Could you bring the cable?'],
           open: open,
           today: DateTime(2026, 10, 17),
-          client: client,
+          client: HttpLlmClient(client),
         );
 
         final messages = (sent['messages']! as List).cast<Map>();
@@ -221,7 +221,7 @@ void main() {
           transcript: const ['Grace: please call me'],
           open: const [],
           today: DateTime(2026, 10, 17),
-          client: client,
+          client: HttpLlmClient(client),
         ),
         throwsA(
           isA<TodoReviewFailed>().having(
@@ -243,7 +243,7 @@ void main() {
           transcript: const ['Grace: please call me'],
           open: const [],
           today: DateTime(2026, 10, 17),
-          client: client,
+          client: HttpLlmClient(client),
         ),
         throwsA(
           isA<TodoReviewFailed>().having(
@@ -269,7 +269,7 @@ void main() {
         open: const [],
         today: DateTime(2026, 10, 17),
         promptTemplate: 'Only work things. "add" and "done".{{memory}}',
-        client: client,
+        client: HttpLlmClient(client),
       );
       final system = (sent['messages']! as List).cast<Map>().first;
       expect(system['content'], startsWith('Only work things.'));
@@ -288,7 +288,7 @@ void main() {
         transcript: const [],
         open: const [],
         today: DateTime(2026, 10, 17),
-        client: client,
+        client: HttpLlmClient(client),
       );
       expect(changes, isNull);
       expect(called, isFalse);
@@ -312,7 +312,7 @@ void main() {
       ],
       open: open,
       today: DateTime(2026, 12, 8),
-      client: client,
+      client: HttpLlmClient(client),
     );
 
     test('asks the model not to think, and reads its answer', () async {

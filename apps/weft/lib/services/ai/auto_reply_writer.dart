@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import 'ai_prompts.dart';
-import 'llm_budget.dart';
-import 'llm_request.dart';
+import 'ai_binding.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart';
 import '../diagnostics/log_scrubber.dart';
@@ -120,7 +118,7 @@ Future<AutoReplyDraft> composeAutoReply({
   String? calendar,
   AiMemory? memory,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   String? promptTemplate,
 }) async {
@@ -154,28 +152,29 @@ Future<AutoReplyDraft> composeAutoReply({
     template: promptTemplate,
   );
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {'model': model, 'temperature': 0.6, 'messages': prompt.messages},
-      plainMessages: prompt.plain,
-      maxTokens: room.maxTokens,
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      retryMaxTokens: room.retryMaxTokens,
-      // Only a closed reply or a decline counts: a message cut off mid-way is
-      // never sent, so it is worth the second try.
-      answered: (content) =>
-          parseAutoReply(content, finished: false).outcome !=
-          AutoReplyOutcome.refused,
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.autoReply),
-      what: 'auto-reply',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {'model': model, 'temperature': 0.6, 'messages': prompt.messages},
+        plainMessages: prompt.plain,
+        maxTokens: room.maxTokens,
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        retryMaxTokens: room.retryMaxTokens,
+        // Only a closed reply or a decline counts: a message cut off mid-way is
+        // never sent, so it is worth the second try.
+        answered: (content) =>
+            parseAutoReply(content, finished: false).outcome !=
+            AutoReplyOutcome.refused,
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.autoReply),
+        what: 'auto-reply',
+      ),
     );
 
     if (!answer.ok) {
@@ -215,7 +214,7 @@ Future<AutoReplyDraft> composeAutoReply({
     debugPrint('weft: auto-reply against $url failed: $error');
     return const AutoReplyDraft.failed(AutoReplyOutcome.unreachable);
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 

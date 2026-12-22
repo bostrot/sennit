@@ -1,13 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import '../ai/ai_prompts.dart';
-import '../ai/llm_budget.dart';
-import '../ai/llm_request.dart';
+import '../ai/ai_binding.dart';
 import '../ai/quick_messages.dart' show languageNameFor;
-import '../ai/sennit_ai.dart' show kSennitAiBackground, kSennitAiPurposeHeader;
 import '../diagnostics/log_scrubber.dart';
 import 'companion.dart';
 import 'crisis.dart';
@@ -154,7 +151,7 @@ Future<CompanionResult> askCompanion({
   String? task,
   bool background = false,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -192,25 +189,26 @@ Future<CompanionResult> askCompanion({
   ];
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-        if (background) kSennitAiPurposeHeader: kSennitAiBackground,
-      },
-      body: {'model': model, 'temperature': 0.8, 'messages': messages},
-      plainMessages: plain,
-      maxTokens: room.maxTokens,
-      retryMaxTokens: room.retryMaxTokens,
-      answered: (content) => parseCompanionAnswer(content).text.isNotEmpty,
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
-      what: 'companion',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+          if (background) kSennitAiPurposeHeader: kSennitAiBackground,
+        },
+        body: {'model': model, 'temperature': 0.8, 'messages': messages},
+        plainMessages: plain,
+        maxTokens: room.maxTokens,
+        retryMaxTokens: room.retryMaxTokens,
+        answered: (content) => parseCompanionAnswer(content).text.isNotEmpty,
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
+        what: 'companion',
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: companion: endpoint answered ${answer.status}');
@@ -233,6 +231,6 @@ Future<CompanionResult> askCompanion({
     debugPrint('weft: companion: request failed (${error.runtimeType})');
     return (answer: null, failure: CompanionFailure.unreachable);
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }

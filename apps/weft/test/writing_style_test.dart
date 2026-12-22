@@ -20,11 +20,11 @@ import 'package:http/testing.dart';
 import 'package:weft/app/person_memory_providers.dart';
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/auto_reply_writer.dart';
-import 'package:weft/services/ai/llm_budget.dart';
 import 'package:weft/services/ai/person_memory.dart';
 import 'package:weft/services/ai/quick_messages.dart';
 import 'package:weft/services/ai/smart_replies.dart';
 import 'package:weft/services/ai/writing_style.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 const _hosted = 'https://api.openai.com/v1';
@@ -303,9 +303,8 @@ void main() {
           chatTitle: 'Anna',
           transcript: const ['Anna: Kind regards, Anna.'],
           memory: memory,
-          client: _answering(
-            '{"replies": ["passt 👍"]}',
-            onRequest: (b) => sent = b,
+          client: HttpLlmClient(
+            _answering('{"replies": ["passt 👍"]}', onRequest: (b) => sent = b),
           ),
         );
         final system = _system(sent);
@@ -330,7 +329,9 @@ void main() {
         transcript: const ['Anna: Kind regards, Anna.'],
         language: 'de',
         memory: memory,
-        client: _answering('danke dir 🙏', onRequest: (b) => quick = b),
+        client: HttpLlmClient(
+          _answering('danke dir 🙏', onRequest: (b) => quick = b),
+        ),
       );
       expect(_system(quick), contains('Write as the user'));
       expect(_system(quick), contains('- top danke 🙏'));
@@ -343,9 +344,11 @@ void main() {
         chatTitle: 'Anna',
         transcript: const ['Anna: Kind regards, Anna.'],
         memory: memory,
-        client: _answering(
-          '${kAutoReplyOpen}sitz im auto, meld mich$kAutoReplyClose',
-          onRequest: (b) => auto = b,
+        client: HttpLlmClient(
+          _answering(
+            '${kAutoReplyOpen}sitz im auto, meld mich$kAutoReplyClose',
+            onRequest: (b) => auto = b,
+          ),
         ),
       );
       expect(_system(auto), contains('- klar, bin da 😅'));
@@ -505,9 +508,11 @@ void main() {
           chat: _anna,
           people: const [_annaPerson],
           messages: _conversation(),
-          client: _answering(
-            '{"add": [], "update": [], "drop": [], "style": {}}',
-            onRequest: (b) => sent = b,
+          client: HttpLlmClient(
+            _answering(
+              '{"add": [], "update": [], "drop": [], "style": {}}',
+              onRequest: (b) => sent = b,
+            ),
           ),
         );
         final prompt = _lastUser(sent);
@@ -532,9 +537,11 @@ void main() {
           _message('Please let me know.'),
           _message('jo', own: true),
         ],
-        client: _answering(
-          '{"add": [], "update": [], "drop": [], "style": '
-          '{"me": "Einsilbig", "default": "Einsilbig", "Anna": "Formal"}}',
+        client: HttpLlmClient(
+          _answering(
+            '{"add": [], "update": [], "drop": [], "style": '
+            '{"me": "Einsilbig", "default": "Einsilbig", "Anna": "Formal"}}',
+          ),
         ),
       );
       expect(result.outcome, PersonFactsOutcome.learned);

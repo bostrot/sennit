@@ -2,12 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import 'ai_prompts.dart';
-import 'llm_budget.dart';
-import 'llm_request.dart';
-import 'on_device/on_device_models.dart' show isOnDeviceLlm;
+import 'ai_binding.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart';
 import '../diagnostics/log_scrubber.dart';
@@ -35,7 +32,7 @@ Future<List<String>> suggestSmartReplies({
   String? calendar,
   AiMemory? memory,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   String? promptTemplate,
 }) async {
@@ -59,30 +56,31 @@ Future<List<String>> suggestSmartReplies({
     template: promptTemplate,
   );
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {'model': model, 'temperature': 0.7, 'messages': prompt.messages},
-      plainMessages: prompt.plain,
-      // No retry after a cut-off answer: the time is better spent on the
-      // next message's chips. The token budget stays a thinking model's in
-      // case the server ignores the switch; one that heeds it stops at the
-      // twenty-odd tokens of the answer. A hosted model is asked too, even
-      // with no room for thinking in its budget: one that reasons by default
-      // — Sennit AI's — would spend the 120 tokens on it and write no chip.
-      maxTokens: limits.forFeature(AiFeature.smartReplies).maxTokens,
-      optional: limits.thinking || limits.hosted
-          ? noThinkingOptions(base)
-          : const {},
-      timeout: timeout ?? smartReplyTimeout(base),
-      what: 'smart replies',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {'model': model, 'temperature': 0.7, 'messages': prompt.messages},
+        plainMessages: prompt.plain,
+        // No retry after a cut-off answer: the time is better spent on the
+        // next message's chips. The token budget stays a thinking model's in
+        // case the server ignores the switch; one that heeds it stops at the
+        // twenty-odd tokens of the answer. A hosted model is asked too, even
+        // with no room for thinking in its budget: one that reasons by default
+        // — Sennit AI's — would spend the 120 tokens on it and write no chip.
+        maxTokens: limits.forFeature(AiFeature.smartReplies).maxTokens,
+        optional: limits.thinking || limits.hosted
+            ? noThinkingOptions(base)
+            : const {},
+        timeout: timeout ?? smartReplyTimeout(base),
+        what: 'smart replies',
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: smart replies: $url answered ${answer.status}');
@@ -107,7 +105,7 @@ Future<List<String>> suggestSmartReplies({
     debugPrint('weft: smart replies against $url failed: $error');
     return const [];
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 
@@ -281,27 +279,28 @@ Future<String?> probeLlm({
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty) return 'No base URL';
   if (model.trim().isEmpty) return 'No model name';
-  final client = llmHttpClient();
+  final client = openLlmClient();
   try {
-    final response = await postLlm(
-      client,
-      Uri.parse('$base/chat/completions'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: jsonEncode({
-        'model': model,
-        'max_tokens': 8,
-        'messages': [
-          {'role': 'user', 'content': 'Reply with the word OK.'},
-        ],
-      }),
-      timeout: llmResponseTimeout(base, LlmTask.probe),
+    final status = await client.probe(
+      LlmRequest(
+        url: Uri.parse('$base/chat/completions'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          'messages': [
+            {'role': 'user', 'content': 'Reply with the word OK.'},
+          ],
+        },
+        maxTokens: 8,
+        timeout: llmResponseTimeout(base, LlmTask.probe),
+      ),
     );
-    if (response.statusCode != 200) {
-      return 'The server answered ${response.statusCode}';
+    if (status != 200) {
+      return 'The server answered $status';
     }
     return null;
   } on Object catch (error) {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_autoreply/weft_autoreply.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -123,25 +124,27 @@ void main() {
       chatTitle: chat.title,
       transcript: const ['Grace: Hast du am Freitag um 9 Zeit?'],
       calendar: section,
-      client: MockClient((request) async {
-        sent = jsonDecode(request.body) as Map<String, Object?>;
-        return http.Response(
-          jsonEncode({
-            'choices': [
-              {
-                'message': {
-                  'content':
-                      '${kAutoReplyOpen}Um 9 nicht, ab 10 gern.'
-                      '$kAutoReplyClose',
+      client: HttpLlmClient(
+        MockClient((request) async {
+          sent = jsonDecode(request.body) as Map<String, Object?>;
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content':
+                        '${kAutoReplyOpen}Um 9 nicht, ab 10 gern.'
+                        '$kAutoReplyClose',
+                  },
+                  'finish_reason': 'stop',
                 },
-                'finish_reason': 'stop',
-              },
-            ],
-          }),
-          200,
-          headers: {'content-type': 'application/json; charset=utf-8'},
-        );
-      }),
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
     );
     final system =
         ((sent['messages']! as List).first as Map)['content'] as String;

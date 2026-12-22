@@ -1,12 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
+import 'ai_binding.dart';
 import 'auto_reply_writer.dart'
     show AutoReplyDraft, AutoReplyOutcome, parseAutoReply;
-import 'llm_budget.dart';
-import 'llm_request.dart';
 import '../diagnostics/log_scrubber.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 
@@ -682,7 +681,7 @@ Future<AutoReplyDraft> composeQuickMessage({
   String? groupName,
   AiMemory? memory,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   Future<void>? cancel,
 }) async {
@@ -694,41 +693,42 @@ Future<AutoReplyDraft> composeQuickMessage({
   final room = limits.forFeature(AiFeature.quickMessage);
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        // Warmer than a title: "regenerate" should give a different wish.
-        'temperature': 0.7,
-        'messages': quickMessageRequest(
-          instruction: instruction,
-          transcript: transcript,
-          language: language,
-          recipient: recipient,
-          groupName: groupName,
-          memory: memoryPromptBlock(
-            memory,
-            baseUrl: base,
-            budget: limits,
-            feature: AiFeature.quickMessage,
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          // Warmer than a title: "regenerate" should give a different wish.
+          'temperature': 0.7,
+          'messages': quickMessageRequest(
+            instruction: instruction,
+            transcript: transcript,
+            language: language,
+            recipient: recipient,
+            groupName: groupName,
+            memory: memoryPromptBlock(
+              memory,
+              baseUrl: base,
+              budget: limits,
+              feature: AiFeature.quickMessage,
+            ),
           ),
-        ),
-      },
-      maxTokens: room.maxTokens,
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      retryMaxTokens: room.retryMaxTokens,
-      answered: (content) => parseQuickMessage(content) != null,
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
-      cancel: cancel,
-      what: 'quick message',
+        },
+        maxTokens: room.maxTokens,
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        retryMaxTokens: room.retryMaxTokens,
+        answered: (content) => parseQuickMessage(content) != null,
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.quickMessage),
+        cancel: cancel,
+        what: 'quick message',
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: quick message: $url answered ${answer.status}');
@@ -753,7 +753,7 @@ Future<AutoReplyDraft> composeQuickMessage({
     debugPrint('weft: quick message against $url failed: $error');
     return const AutoReplyDraft.failed(AutoReplyOutcome.unreachable);
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 

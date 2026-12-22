@@ -1,0 +1,22 @@
+name: weft_ai
+description: >-
+  The AI core: the LlmClient port every AI feature asks a model through,
+  OpenAI-style chat completions over HTTP, timeouts, token budgets, model
+  limits detection, Sennit AI's gateway and the editable prompts.
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.6.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

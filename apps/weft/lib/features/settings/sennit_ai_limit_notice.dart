@@ -2,13 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
-import '../../services/ai/sennit_ai.dart';
 import 'pro_screen.dart' show ProScreen;
 
 /// Says once, in plain words, when Sennit AI stopped answering because of a

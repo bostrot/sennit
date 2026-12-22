@@ -16,14 +16,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weft/app/llm_settings.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/services/ai/llm_budget.dart';
-import 'package:weft/services/ai/llm_limits.dart';
-import 'package:weft/services/ai/llm_request.dart';
 import 'package:weft/services/ai/on_device/device_memory.dart';
 import 'package:weft/services/ai/on_device/on_device_client.dart';
 import 'package:weft/services/ai/on_device/on_device_llm.dart';
 import 'package:weft/services/ai/on_device/on_device_models.dart';
 import 'package:weft/services/ai/on_device/qwen_chat_template.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart';
 
 const _gib = 1024 * 1024 * 1024;

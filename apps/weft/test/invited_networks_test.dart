@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weft/app/billing_providers.dart';
-import 'package:weft/services/ai/sennit_ai.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 /// The invite-only bridges the gateway opens to the signed-in account.

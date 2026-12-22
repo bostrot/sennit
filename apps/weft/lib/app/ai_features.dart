@@ -1,11 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_notify/weft_notify.dart' show ReplyReminderSettings;
 import 'package:weft_store/weft_store.dart';
 
-import '../services/ai/ai_prompts.dart';
-import '../services/ai/llm_budget.dart';
-import '../services/ai/sennit_ai.dart';
 import '../services/companion/companion.dart' show kCompanionEnabledKey;
 import 'ai_sources.dart';
 import 'billing_providers.dart' show sennitAiEnabledProvider;

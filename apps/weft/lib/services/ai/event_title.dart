@@ -1,13 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
-import 'ai_prompts.dart';
+import 'ai_binding.dart';
 import 'conversation_context.dart' show kAiContextMessages;
-import 'llm_budget.dart';
-import 'llm_request.dart';
 import '../diagnostics/log_scrubber.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart' show kOwnSpeaker, messagePlaceholder, otherSpeaker;
@@ -282,7 +280,7 @@ Future<String?> suggestEventTitle({
   required List<String> transcript,
   LlmBudget? budget,
   AiMemory? memory,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
 }) async => (await suggestEventDetails(
   baseUrl: baseUrl,
@@ -309,7 +307,7 @@ Future<EventDetails?> suggestEventDetails({
   required List<String> transcript,
   LlmBudget? budget,
   AiMemory? memory,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   String? promptTemplate,
 }) async {
@@ -321,74 +319,75 @@ Future<EventDetails?> suggestEventDetails({
   final room = limits.forFeature(AiFeature.eventTitle);
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        'temperature': 0.2,
-        'messages': [
-          {
-            'role': 'system',
-            'content': renderAiPrompt(
-              promptTemplate ?? AiPrompt.calendarEvent.defaultTemplate,
-              {
-                'memory': memoryPromptBlock(
-                  memory,
-                  baseUrl: base,
-                  budget: limits,
-                  feature: AiFeature.eventTitle,
-                ),
-              },
-            ),
-          },
-          // Worked examples, as in the reply prompt: they pin the format
-          // and leave no placeholder to parrot back. The second has
-          // nothing in the marked line but the time — the title is in
-          // the lines around it, which is what the examples must teach.
-          {
-            'role': 'user',
-            'content':
-                'Chat:\nLea: Hast du nächste Woche Zeit?\n'
-                'You: Dienstag geht, warum?\n'
-                '$kEventTitleMarker Lea: Dann lass uns um 14:30 zusammen '
-                'zum Zahnarzt gehen, ich hab Angst 😅\n'
-                'You: Klar, ich komm mit\n\nJSON:',
-          },
-          {'role': 'assistant', 'content': '{"title": "Zahnarzt mit Lea"}'},
-          {
-            'role': 'user',
-            'content':
-                'Chat:\nSam: we should finally try that new italian '
-                'place\n'
-                'You: Luigi\'s? heard it\'s great\n'
-                '$kEventTitleMarker Sam: yes! friday at 7?\n'
-                'You: perfect, I\'ll book a table\n\nJSON:',
-          },
-          {
-            'role': 'assistant',
-            'content':
-                '{"title": "Dinner with Sam at Luigi\'s", "place": "Luigi\'s"}',
-          },
-          {
-            'role': 'user',
-            'content': 'Chat:\n${transcript.join('\n')}\n\nJSON:',
-          },
-        ],
-      },
-      maxTokens: room.maxTokens,
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      retryMaxTokens: room.retryMaxTokens,
-      answered: (content) => parseEventDetails(content) != null,
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.eventTitle),
-      what: 'event title',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          'temperature': 0.2,
+          'messages': [
+            {
+              'role': 'system',
+              'content': renderAiPrompt(
+                promptTemplate ?? AiPrompt.calendarEvent.defaultTemplate,
+                {
+                  'memory': memoryPromptBlock(
+                    memory,
+                    baseUrl: base,
+                    budget: limits,
+                    feature: AiFeature.eventTitle,
+                  ),
+                },
+              ),
+            },
+            // Worked examples, as in the reply prompt: they pin the format
+            // and leave no placeholder to parrot back. The second has
+            // nothing in the marked line but the time — the title is in
+            // the lines around it, which is what the examples must teach.
+            {
+              'role': 'user',
+              'content':
+                  'Chat:\nLea: Hast du nächste Woche Zeit?\n'
+                  'You: Dienstag geht, warum?\n'
+                  '$kEventTitleMarker Lea: Dann lass uns um 14:30 zusammen '
+                  'zum Zahnarzt gehen, ich hab Angst 😅\n'
+                  'You: Klar, ich komm mit\n\nJSON:',
+            },
+            {'role': 'assistant', 'content': '{"title": "Zahnarzt mit Lea"}'},
+            {
+              'role': 'user',
+              'content':
+                  'Chat:\nSam: we should finally try that new italian '
+                  'place\n'
+                  'You: Luigi\'s? heard it\'s great\n'
+                  '$kEventTitleMarker Sam: yes! friday at 7?\n'
+                  'You: perfect, I\'ll book a table\n\nJSON:',
+            },
+            {
+              'role': 'assistant',
+              'content':
+                  '{"title": "Dinner with Sam at Luigi\'s", "place": "Luigi\'s"}',
+            },
+            {
+              'role': 'user',
+              'content': 'Chat:\n${transcript.join('\n')}\n\nJSON:',
+            },
+          ],
+        },
+        maxTokens: room.maxTokens,
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        retryMaxTokens: room.retryMaxTokens,
+        answered: (content) => parseEventDetails(content) != null,
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.eventTitle),
+        what: 'event title',
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: event title: $url answered ${answer.status}');
@@ -410,7 +409,7 @@ Future<EventDetails?> suggestEventDetails({
     debugPrint('weft: event title against $url failed: $error');
     return null;
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 

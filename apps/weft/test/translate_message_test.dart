@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/features/chat/translation_sheet.dart';
 import 'package:weft/services/ai/translate_message.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 
 /// Translating a message with the user's own model: the prompt, reading the
@@ -58,7 +59,7 @@ void main() {
       model: 'm',
       text: 'Bonjour',
       language: 'en',
-      client: client,
+      client: HttpLlmClient(client),
     );
 
     test('sends the message and reads the translation', () async {

@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import 'llm_request.dart';
+import 'ai_binding.dart';
 
 /// What a picture is asked for.
 enum ImageTask {
@@ -64,38 +64,39 @@ Future<String?> describeImage({
   required String mimeType,
   required ImageTask task,
   required String language,
-  http.Client? client,
+  LlmClient? client,
   Duration timeout = const Duration(seconds: 60),
   Future<void>? cancel,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        'temperature': 0.2,
-        'messages': imageRequest(
-          bytes: bytes,
-          mimeType: mimeType,
-          task: task,
-          language: language,
-        ),
-      },
-      maxTokens: task == ImageTask.readText ? 2048 : 256,
-      timeout: timeout,
-      cancel: cancel,
-      what: 'image',
-      optional: noThinkingOptions(base),
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          'temperature': 0.2,
+          'messages': imageRequest(
+            bytes: bytes,
+            mimeType: mimeType,
+            task: task,
+            language: language,
+          ),
+        },
+        maxTokens: task == ImageTask.readText ? 2048 : 256,
+        timeout: timeout,
+        cancel: cancel,
+        what: 'image',
+        optional: noThinkingOptions(base),
+      ),
     );
     final text = answer.ok ? answer.content?.trim() : null;
     return text == null || text.isEmpty ? null : text;
@@ -103,6 +104,6 @@ Future<String?> describeImage({
     debugPrint('weft: image description against $url failed: $error');
     return null;
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }

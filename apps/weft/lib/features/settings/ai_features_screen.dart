@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -8,7 +9,7 @@ import '../../app/companion_providers.dart' show setCompanionOn;
 import '../../app/localisation.dart';
 import '../../app/reply_reminder_providers.dart';
 import '../../app/stores.dart';
-import '../../services/ai/ai_prompts.dart';
+import '../../services/ai/ai_binding.dart';
 import 'ai_advanced_screen.dart';
 import 'ai_prompt_screen.dart';
 import 'auto_reply_screen.dart';
@@ -116,7 +117,7 @@ class AiFeaturesScreen extends ConsumerWidget {
                   title: aiFeatureTitle(l10n, feature),
                   status: _promptStatus(
                     l10n,
-                    storedAiPrompt(settings, prompt),
+                    storedAiPrompt(settings.aiPrompts, prompt),
                     prompt,
                   ),
                   broken: _broken(settings, prompt),
@@ -129,7 +130,7 @@ class AiFeaturesScreen extends ConsumerWidget {
   }
 
   static bool _broken(SettingsStore settings, AiPrompt prompt) {
-    final stored = storedAiPrompt(settings, prompt);
+    final stored = storedAiPrompt(settings.aiPrompts, prompt);
     return stored != null && validateAiPrompt(prompt, stored) != null;
   }
 

@@ -3,13 +3,13 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart' show AiPrompt;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../features/settings/integrations_screen.dart'
     show homeAssistantProvider;
-import '../services/ai/ai_prompts.dart' show AiPrompt;
 import '../services/integrations/home_assistant.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../services/todo/todo_agent.dart';

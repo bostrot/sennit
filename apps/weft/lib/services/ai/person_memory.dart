@@ -3,13 +3,10 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
-import 'ai_prompts.dart';
-import 'llm_budget.dart';
-import 'llm_request.dart';
-import 'sennit_ai.dart' show kSennitAiBackground, kSennitAiPurposeHeader;
+import 'ai_binding.dart';
 import 'writing_style.dart';
 
 /// What the user has noted for the AI features, and what Sennit learned on its
@@ -1781,7 +1778,7 @@ Future<MemoryUpdate?> requestMemoryUpdate({
   StyleLearning style = StyleLearning.none,
   DateTime? today,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   Future<void>? cancel,
   void Function(Object error)? onError,
@@ -2076,7 +2073,7 @@ Future<Map<String, FactClass>?> requestFactClasses({
   required List<LearnedFact> facts,
   required DateTime today,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   Future<void>? cancel,
   void Function(Object error)? onError,
@@ -2199,7 +2196,7 @@ Future<String?> condensePersonMemory({
   required String name,
   required String note,
   LlmBudget? budget,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   Future<void>? cancel,
   void Function(Object error)? onError,
@@ -2271,33 +2268,38 @@ Future<({String? content, String? finishReason})?> _complete({
   required bool Function(String content) answered,
   required List<Map<String, String>> messages,
   required Duration timeout,
-  http.Client? client,
+  LlmClient? client,
   Future<void>? cancel,
   void Function(Object error)? onError,
   bool background = false,
 }) async {
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-        // The background pass: Sennit AI never spends free requests on it.
-        if (background) kSennitAiPurposeHeader: kSennitAiBackground,
-      },
-      body: {'model': model, 'temperature': temperature, 'messages': messages},
-      maxTokens: budget.maxTokens,
-      retryMaxTokens: budget.retryMaxTokens,
-      answered: answered,
-      optional: budgetThinkingOptions(base, thinking: thinking),
-      timeout: timeout,
-      cancel: cancel,
-      what: what,
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+          // The background pass: Sennit AI never spends free requests on it.
+          if (background) kSennitAiPurposeHeader: kSennitAiBackground,
+        },
+        body: {
+          'model': model,
+          'temperature': temperature,
+          'messages': messages,
+        },
+        maxTokens: budget.maxTokens,
+        retryMaxTokens: budget.retryMaxTokens,
+        answered: answered,
+        optional: budgetThinkingOptions(base, thinking: thinking),
+        timeout: timeout,
+        cancel: cancel,
+        what: what,
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: $what: $url answered ${answer.status}');
@@ -2312,7 +2314,7 @@ Future<({String? content, String? finishReason})?> _complete({
     onError?.call(error);
     return null;
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 

@@ -25,6 +25,7 @@ import 'package:weft/features/settings/models_screen.dart';
 import 'package:weft/features/settings/on_device_model_panel.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/services/ai/on_device/on_device_models.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/fake_model_installer.dart';

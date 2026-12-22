@@ -4,8 +4,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import 'llm_request.dart';
-
 /// What a server said about one model's limits.
 @immutable
 class LlmLimits {
@@ -203,7 +201,7 @@ Future<LlmLimits?> detectLlmLimits({
   required String baseUrl,
   required String model,
   String? apiKey,
-  http.Client? client,
+  required http.Client client,
   Duration timeout = const Duration(seconds: 8),
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -214,8 +212,7 @@ Future<LlmLimits?> detectLlmLimits({
   final headers = {
     if (apiKey != null && apiKey.isNotEmpty) 'Authorization': 'Bearer $apiKey',
   };
-  final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final httpClient = client;
 
   Future<Object?> get(String url) async {
     try {
@@ -247,28 +244,23 @@ Future<LlmLimits?> detectLlmLimits({
     }
   }
 
-  try {
-    final attempts = <Future<LlmLimits?> Function()>[
-      () async => parseLitellmModelInfo(await get('$base/model/info'), name),
-      if (root != base)
-        () async => parseLitellmModelInfo(await get('$root/model/info'), name),
-      () async => parseOpenAiModels(await get('$base/models'), name),
-      () async =>
-          parseOllamaShow(await post('$root/api/show', {'model': name})),
-      () async => parseLmStudioModel(
-        await get('$root/api/v0/models/${Uri.encodeComponent(name)}'),
-      ),
-    ];
-    for (final attempt in attempts) {
-      final limits = await attempt();
-      if (limits != null) {
-        debugPrint('weft: llm limits: $limits');
-        return limits;
-      }
+  final attempts = <Future<LlmLimits?> Function()>[
+    () async => parseLitellmModelInfo(await get('$base/model/info'), name),
+    if (root != base)
+      () async => parseLitellmModelInfo(await get('$root/model/info'), name),
+    () async => parseOpenAiModels(await get('$base/models'), name),
+    () async => parseOllamaShow(await post('$root/api/show', {'model': name})),
+    () async => parseLmStudioModel(
+      await get('$root/api/v0/models/${Uri.encodeComponent(name)}'),
+    ),
+  ];
+  for (final attempt in attempts) {
+    final limits = await attempt();
+    if (limits != null) {
+      debugPrint('weft: llm limits: $limits');
+      return limits;
     }
-    debugPrint('weft: llm limits: nothing detected');
-    return null;
-  } finally {
-    if (owned) httpClient.close();
   }
+  debugPrint('weft: llm limits: nothing detected');
+  return null;
 }

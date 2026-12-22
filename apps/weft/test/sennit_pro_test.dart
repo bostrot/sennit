@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -31,7 +32,6 @@ import 'package:weft/data/demo_repository.dart';
 import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/settings/pro_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
-import 'package:weft/services/ai/sennit_ai.dart';
 import 'package:weft/services/billing/billing_store.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/billing/license_client.dart';

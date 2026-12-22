@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
@@ -15,11 +16,9 @@ import '../../app/providers.dart' show chatRepositoryProvider;
 import '../../app/search_providers.dart';
 import '../../app/stores.dart';
 import '../../app/transcription_service.dart';
-import '../ai/ai_prompts.dart';
 import '../ai/event_title.dart';
 import '../ai/image_reading.dart';
 import '../ai/person_memory.dart' show AiMemory;
-import '../ai/llm_budget.dart' show AiFeature;
 import '../ai/voice_transcripts.dart';
 import 'event_detector.dart';
 

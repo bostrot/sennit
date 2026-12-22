@@ -1,11 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import '../ai/ai_prompts.dart';
-import '../ai/llm_budget.dart';
-import '../ai/llm_request.dart';
+import '../ai/ai_binding.dart';
 import '../ai/person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'todo_item.dart';
 
@@ -151,7 +149,7 @@ Future<TodoChanges?> proposeTodoChanges({
   LlmBudget? budget,
   AiMemory? memory,
   String? promptTemplate,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
@@ -160,87 +158,89 @@ Future<TodoChanges?> proposeTodoChanges({
   final room = limits.forFeature(AiFeature.todo);
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-      },
-      body: {
-        'model': model,
-        'temperature': 0.2,
-        'messages': [
-          {
-            'role': 'system',
-            'content': renderAiPrompt(
-              promptTemplate ?? AiPrompt.todo.defaultTemplate,
-              {
-                'memory': memoryPromptBlock(
-                  memory,
-                  baseUrl: base,
-                  budget: limits,
-                  feature: AiFeature.todo,
-                ),
-              },
-            ),
-          },
-          // One worked example, for the same reason the reply chips carry
-          // one: it pins the format better than any instruction does.
-          {
-            'role': 'user',
-            'content': todoUserPrompt(
-              chatTitle: 'Anna',
-              transcript: const [
-                'Anna: Kannst du morgen die Fotos von Samstag schicken?',
-                'You: Klar, mache ich',
-                'Anna: Und das Buch hast du ja schon zurückgebracht, danke!',
-                'Anna: Den Kuchen brauchst du nicht, Oma backt',
-                'Anna: Und ruf mich lieber erst Freitag an',
-              ],
-              open: const [
-                'Buch an Anna zurückgeben',
-                'Kuchen für Annas Feier backen',
-                'Anna am Mittwoch anrufen',
-              ],
-              finished: const ['Anna den Schlüssel bringen'],
-              today: DateTime(2026, 5, 4),
-            ),
-          },
-          {
-            'role': 'assistant',
-            'content':
-                '{"add": [{"title": "Fotos von Samstag an Anna schicken", '
-                '"due": "2026-05-05", "difficulty": 1}], "done": [1], "edit": [{"number": 3, '
-                '"title": "Anna am Freitag anrufen", "due": "2026-05-08"}], '
-                '"remove": [2]}',
-          },
-          {
-            'role': 'user',
-            'content': todoUserPrompt(
-              chatTitle: chatTitle,
-              transcript: transcript,
-              open: [for (final item in open) item.title],
-              finished: [for (final item in finished) item.title],
-              today: today,
-            ),
-          },
-        ],
-      },
-      maxTokens: room.maxTokens,
-      retryMaxTokens: room.retryMaxTokens,
-      // Only a whole object is an answer: one cut off inside its list reads
-      // as nothing, and is asked for again with more room.
-      answered: (content) =>
-          tryParseTodoChanges(content, open: open, finished: finished) != null,
-      // A budget with room for thinking is a self-hosted model the user
-      // lets think; anything else is asked to answer straight away.
-      optional: budgetThinkingOptions(base, thinking: limits.thinking),
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.todo),
-      what: 'to-do',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+        },
+        body: {
+          'model': model,
+          'temperature': 0.2,
+          'messages': [
+            {
+              'role': 'system',
+              'content': renderAiPrompt(
+                promptTemplate ?? AiPrompt.todo.defaultTemplate,
+                {
+                  'memory': memoryPromptBlock(
+                    memory,
+                    baseUrl: base,
+                    budget: limits,
+                    feature: AiFeature.todo,
+                  ),
+                },
+              ),
+            },
+            // One worked example, for the same reason the reply chips carry
+            // one: it pins the format better than any instruction does.
+            {
+              'role': 'user',
+              'content': todoUserPrompt(
+                chatTitle: 'Anna',
+                transcript: const [
+                  'Anna: Kannst du morgen die Fotos von Samstag schicken?',
+                  'You: Klar, mache ich',
+                  'Anna: Und das Buch hast du ja schon zurückgebracht, danke!',
+                  'Anna: Den Kuchen brauchst du nicht, Oma backt',
+                  'Anna: Und ruf mich lieber erst Freitag an',
+                ],
+                open: const [
+                  'Buch an Anna zurückgeben',
+                  'Kuchen für Annas Feier backen',
+                  'Anna am Mittwoch anrufen',
+                ],
+                finished: const ['Anna den Schlüssel bringen'],
+                today: DateTime(2026, 5, 4),
+              ),
+            },
+            {
+              'role': 'assistant',
+              'content':
+                  '{"add": [{"title": "Fotos von Samstag an Anna schicken", '
+                  '"due": "2026-05-05", "difficulty": 1}], "done": [1], "edit": [{"number": 3, '
+                  '"title": "Anna am Freitag anrufen", "due": "2026-05-08"}], '
+                  '"remove": [2]}',
+            },
+            {
+              'role': 'user',
+              'content': todoUserPrompt(
+                chatTitle: chatTitle,
+                transcript: transcript,
+                open: [for (final item in open) item.title],
+                finished: [for (final item in finished) item.title],
+                today: today,
+              ),
+            },
+          ],
+        },
+        maxTokens: room.maxTokens,
+        retryMaxTokens: room.retryMaxTokens,
+        // Only a whole object is an answer: one cut off inside its list reads
+        // as nothing, and is asked for again with more room.
+        answered: (content) =>
+            tryParseTodoChanges(content, open: open, finished: finished) !=
+            null,
+        // A budget with room for thinking is a self-hosted model the user
+        // lets think; anything else is asked to answer straight away.
+        optional: budgetThinkingOptions(base, thinking: limits.thinking),
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.todo),
+        what: 'to-do',
+      ),
     );
     if (!answer.ok) {
       throw TodoReviewFailed(
@@ -268,7 +268,7 @@ Future<TodoChanges?> proposeTodoChanges({
       '$url: ${error.runtimeType}',
     );
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }
 

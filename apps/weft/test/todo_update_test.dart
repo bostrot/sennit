@@ -22,6 +22,7 @@ import 'package:weft/services/todo/todo_agent.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
 import 'package:weft/services/todo/todo_store.dart';
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 void main() {
@@ -282,7 +283,7 @@ void main() {
               finished: finished,
               today: today,
               budget: budget,
-              client: client,
+              client: HttpLlmClient(client),
             ),
       );
     }

@@ -9,13 +9,13 @@ library;
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:weft/services/ai/ai_prompts.dart' show AiPrompt;
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/person_memory.dart' show AiMemory;
 import 'package:weft/services/ai/voice_transcripts.dart';
 import 'package:weft/services/todo/todo_agent.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft_ai/weft_ai.dart' show AiPrompt;
 import 'package:weft_domain/weft_domain.dart';
 
 import 'support/auto_reply_fakes.dart' show FakeVoiceTranscripts;

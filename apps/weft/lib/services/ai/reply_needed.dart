@@ -2,15 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint, immutable;
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 
-import 'ai_prompts.dart';
+import 'ai_binding.dart';
 import 'conversation_context.dart' show fitTranscript;
-import 'llm_request.dart';
 import 'quick_messages.dart' show languageNameFor;
 import 'reply_prompt.dart';
 import '../diagnostics/log_scrubber.dart';
-import 'sennit_ai.dart' show kSennitAiBackground, kSennitAiPurposeHeader;
 
 /// How many messages of the chat the reply check is shown: the other
 /// person's last few and the user's message before them. A question four
@@ -175,7 +173,7 @@ Future<ReplyVerdict?> checkReplyNeeded({
   required String language,
   bool? group,
   bool thinking = true,
-  http.Client? client,
+  LlmClient? client,
   Duration? timeout,
   String? promptTemplate,
 }) async {
@@ -192,29 +190,30 @@ Future<ReplyVerdict?> checkReplyNeeded({
   );
   final url = Uri.parse('$base/chat/completions');
   final owned = client == null;
-  final httpClient = client ?? llmHttpClient();
+  final llm = client ?? openLlmClient();
   try {
-    final answer = await requestCompletion(
-      httpClient,
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        if (apiKey != null && apiKey.isNotEmpty)
-          'Authorization': 'Bearer $apiKey',
-        // Nobody waits on it: Sennit AI never spends free requests on it.
-        kSennitAiPurposeHeader: kSennitAiBackground,
-      },
-      body: {'model': model, 'temperature': 0, 'messages': prompt.messages},
-      plainMessages: prompt.plain,
-      maxTokens: _maxTokens,
-      // A hosted model is asked too, whatever its budget says: one that
-      // reasons by default — Sennit AI's — would spend the few tokens this
-      // has on it and answer nothing.
-      optional: thinking || isHostedLlm(base)
-          ? noThinkingOptions(base)
-          : const {},
-      timeout: timeout ?? llmResponseTimeout(base, LlmTask.replyCheck),
-      what: 'reply check',
+    final answer = await llm.complete(
+      LlmRequest(
+        url: url,
+        headers: {
+          'Content-Type': 'application/json',
+          if (apiKey != null && apiKey.isNotEmpty)
+            'Authorization': 'Bearer $apiKey',
+          // Nobody waits on it: Sennit AI never spends free requests on it.
+          kSennitAiPurposeHeader: kSennitAiBackground,
+        },
+        body: {'model': model, 'temperature': 0, 'messages': prompt.messages},
+        plainMessages: prompt.plain,
+        maxTokens: _maxTokens,
+        // A hosted model is asked too, whatever its budget says: one that
+        // reasons by default — Sennit AI's — would spend the few tokens this
+        // has on it and answer nothing.
+        optional: thinking || isHostedLlm(base)
+            ? noThinkingOptions(base)
+            : const {},
+        timeout: timeout ?? llmResponseTimeout(base, LlmTask.replyCheck),
+        what: 'reply check',
+      ),
     );
     if (!answer.ok) {
       debugPrint('weft: reply check: $url answered ${answer.status}');
@@ -234,6 +233,6 @@ Future<ReplyVerdict?> checkReplyNeeded({
     debugPrint('weft: reply check against $url failed: $error');
     return null;
   } finally {
-    if (owned) httpClient.close();
+    if (owned) llm.close();
   }
 }

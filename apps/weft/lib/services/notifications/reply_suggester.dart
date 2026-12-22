@@ -1,17 +1,15 @@
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/ai_features.dart';
 import '../../app/llm_settings.dart';
-import '../ai/ai_prompts.dart';
+import '../ai/ai_binding.dart';
 import '../ai/battery_budget.dart';
 import '../ai/conversation_context.dart';
 import '../ai/image_reading.dart';
-import '../ai/llm_budget.dart';
-import '../ai/on_device/on_device_models.dart' show isOnDeviceLlm;
 import '../ai/person_memory.dart' show AiMemory;
 import '../ai/smart_replies.dart';
 import '../ai/voice_transcripts.dart';
@@ -62,7 +60,7 @@ ReplySuggester notificationReplySuggester({
   ImageReader? Function()? images,
   VoiceTranscripts? Function()? voices,
   Future<bool> Function()? lowBattery,
-  @visibleForTesting http.Client? client,
+  @visibleForTesting LlmClient? client,
 }) {
   final batteryLow = lowBattery ?? batteryTooLowForExtras;
   return (content, thread) async {
@@ -130,7 +128,7 @@ ReplySuggester notificationReplySuggester({
       calendar: await calendar?.call(transcript),
       memory: memory?.call(content, conversation),
       client: client,
-      promptTemplate: aiPromptOverride(store, AiPrompt.smartReplies),
+      promptTemplate: aiPromptOverride(store.aiPrompts, AiPrompt.smartReplies),
     );
   };
 }

@@ -3,18 +3,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart' show MatrixNotificationSession;
 import 'package:weft_merge/weft_merge.dart' show IdentityGraph, MergedTimeline;
 import 'package:weft_store/weft_store.dart';
 
-import '../services/ai/ai_prompts.dart';
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/ai/conversation_context.dart' show kAiContextMessages;
 import '../services/ai/event_title.dart' show recentConversationTranscript;
 import '../services/ai/voice_transcripts.dart';
-import '../services/ai/llm_budget.dart' show AiFeature;
 import '../services/ai/memory_learner.dart';
 import '../services/ai/person_memory.dart';
 import '../services/ai/writing_style.dart';
@@ -493,7 +491,7 @@ Future<PersonFactsResult> learnPersonFacts({
   required List<MemoryPerson> people,
   required Iterable<WeftMessage> messages,
   VoiceTranscripts? voices,
-  http.Client? client,
+  LlmClient? client,
   Future<void>? cancel,
   DateTime? now,
   bool background = false,

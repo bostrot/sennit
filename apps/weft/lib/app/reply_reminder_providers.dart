@@ -1,12 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
-import '../services/ai/ai_prompts.dart';
 import '../services/ai/conversation_context.dart' show transcriptLinesFor;
 import '../services/ai/voice_transcripts.dart';
 import '../services/ai/image_reading.dart' show kImageReadWait;
@@ -63,9 +62,9 @@ final replyReminderPosterProvider = Provider<ReplyReminderPoster>(
   (ref) => LocalReplyReminderPoster(),
 );
 
-/// The HTTP client the reply check asks through; null for a fresh one per
+/// The AI client the reply check asks through; null for a fresh one per
 /// request. A seam for tests, which answer for the model.
-final replyReminderAiClientProvider = Provider<http.Client?>((ref) => null);
+final replyReminderAiClientProvider = Provider<LlmClient?>((ref) => null);
 
 /// Whether [chat] must never be sent to the model for a reply check. It is
 /// then reminded about as if there were no model.
