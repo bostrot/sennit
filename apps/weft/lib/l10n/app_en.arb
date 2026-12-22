@@ -635,6 +635,29 @@
       }
     }
   },
+  "todoOpenChat": "Open chat",
+  "@todoOpenChat": {
+    "description": "Button in a to-do's details, and the screen reader's tap hint on the entry: opens the conversation the to-do came from. Short."
+  },
+  "todoOpenSourceHint": "Opens the message it came from",
+  "@todoOpenSourceHint": {
+    "description": "Screen reader hint on a to-do that came from a chat: tapping it opens the message it was made from."
+  },
+  "todoSourcesTitle": "From these messages",
+  "@todoSourcesTitle": {
+    "description": "Heading in a to-do's details above the list of chat messages it was made from."
+  },
+  "todoSourceMessage": "Message of {when}",
+  "@todoSourceMessage": {
+    "description": "One chat message a to-do was made from, in its details; tapping it opens the chat at that message.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "description": "The date and time the message was sent, already formatted.",
+        "example": "Dec 22, 2026 14:05"
+      }
+    }
+  },
   "todoAddedByAssistant": "Added by the assistant",
   "@todoAddedByAssistant": {
     "description": "Tooltip and screen-reader label of the small sparkle icon on a to-do the assistant added."
@@ -6842,6 +6865,30 @@
   "bridgeBrowserExternalFailed": "Signing in through your browser didn’t work. Try again, or open the sign-in page in Sennit.",
   "@bridgeBrowserExternalFailed": {
     "description": "Short message shown when a sign-in in the device's web browser came back without a usable session."
+  },
+  "bridgeBrowserExternalConfirmTitle": "Continue as {account}?",
+  "@bridgeBrowserExternalConfirmTitle": {
+    "description": "Title of a dialog shown after a sign-in in the device's web browser, before the session goes to the messenger bridge, when the answer could have come from another app. Asks the person to confirm the signed-in account. Under ~40 chars.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "description": "The signed-in username with a leading @, such as @alice; never translated."
+      }
+    }
+  },
+  "bridgeBrowserExternalConfirmBody": "Your browser came back signed in to {server} as {account}. Continue only if this is your account.",
+  "@bridgeBrowserExternalConfirmBody": {
+    "description": "Body of the dialog that asks the person to confirm the account a browser sign-in came back with. Warns that they should continue only if it is their own account.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "description": "The signed-in username with a leading @, such as @alice; never translated."
+      },
+      "server": {
+        "type": "String",
+        "description": "The server's host name, such as chat.example.com; never translated."
+      }
+    }
   },
   "bridgeMethodBotTitle": "Connect a bot account",
   "@bridgeMethodBotTitle": {

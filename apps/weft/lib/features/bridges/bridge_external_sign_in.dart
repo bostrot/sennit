@@ -48,15 +48,24 @@ abstract interface class ExternalSignIn {
   Future<List<ExternalSignInProvider>> providers(LoginCookiesParams params);
 
   /// Runs [provider] in the browser and returns what the bridge asked for,
-  /// or null when the person closed the browser first.
+  /// or null when the person closed the browser first, or said the account
+  /// it came back with is not theirs.
+  ///
+  /// [confirmAccount] is asked when the answer could have come from another
+  /// app rather than from the sign-in Sennit opened.
   ///
   /// Throws [ExternalSignInException] when the sign-in finished without a
   /// session Sennit can use.
   Future<Map<String, String>?> signIn(
     LoginCookiesParams params,
-    ExternalSignInProvider provider,
-  );
+    ExternalSignInProvider provider, {
+    required ConfirmExternalAccount confirmAccount,
+  });
 }
+
+/// Asks the person whether [account], signed in on [server], is theirs.
+typedef ConfirmExternalAccount =
+    Future<bool> Function(String account, Uri server);
 
 class ExternalSignInException implements Exception {
   const ExternalSignInException(this.message);
@@ -79,28 +88,66 @@ bool get externalSignInAvailable {
   return Platform.isAndroid || Platform.isIOS;
 }
 
+/// The address a browser sign-in finished on.
+@immutable
+class BrowserCallback {
+  const BrowserCallback(this.uri, {this.anyAppCouldSend = false});
+
+  final Uri uri;
+
+  /// Whether another app could have sent this address instead of the page
+  /// Sennit opened.
+  ///
+  /// True for Android's redirect receiver (the Custom Tab fallback): while
+  /// a sign-in waits, any installed app can open it with an address of its
+  /// own. An Auth Tab and iOS's sheet hand the address to the sign-in that
+  /// asked for it alone. A sign-in cannot carry a nonce through Mattermost's
+  /// redirect (it refuses a callback address with a query), so such an
+  /// answer is checked with the person instead.
+  final bool anyAppCouldSend;
+}
+
 /// Opens [url] in the browser and returns the address it finished on, or
 /// null when the person closed it.
 typedef BrowserAuthenticate =
-    Future<Uri?> Function(Uri url, {required String callbackScheme});
+    Future<BrowserCallback?> Function(
+      Uri url, {
+      required String callbackScheme,
+    });
 
 const _channel = MethodChannel('com.bostrot.weft/browser_auth');
 
 /// The real [BrowserAuthenticate]: `BrowserAuth.kt` on Android,
 /// `WeftBrowserAuth` in `AppDelegate.swift` on iOS.
-Future<Uri?> authenticateInBrowser(
+Future<BrowserCallback?> authenticateInBrowser(
   Uri url, {
   required String callbackScheme,
 }) async {
   try {
-    final result = await _channel.invokeMethod<String>('authenticate', {
+    final result = await _channel.invokeMethod<Object>('authenticate', {
       'url': url.toString(),
       'callbackScheme': callbackScheme,
     });
-    return result == null ? null : Uri.parse(result);
+    return browserCallbackFrom(result);
   } on PlatformException catch (e) {
     throw ExternalSignInException(e.message ?? e.code);
   }
+}
+
+/// The platform's answer: an address (iOS, an Auth Tab), or an address and
+/// whether any app could have sent it (Android's redirect receiver).
+@visibleForTesting
+BrowserCallback? browserCallbackFrom(Object? result) {
+  if (result is String) return BrowserCallback(Uri.parse(result));
+  if (result is Map) {
+    final uri = result['uri'];
+    if (uri is! String) return null;
+    return BrowserCallback(
+      Uri.parse(uri),
+      anyAppCouldSend: result['anyApp'] == true,
+    );
+  }
+  return null;
 }
 
 /// Mattermost's single sign-on, in the browser.
@@ -222,9 +269,11 @@ class MattermostExternalSignIn implements ExternalSignIn {
   /// sign-in was started on.
   ///
   /// Mattermost adds `srv`, its own address, so a client can tell a callback
-  /// from the server it asked apart from one some other page produced. A
-  /// callback without a token is a failed sign-in: Mattermost's error page
-  /// links back to the bare callback.
+  /// from the server it asked apart from one some other page produced.
+  /// Servers before 11 leave it out, so it cannot be required; and another
+  /// app could add it too, which is why [signIn] also asks the person when
+  /// the callback could have come from one. A callback without a token is a
+  /// failed sign-in: Mattermost's error page links back to the bare callback.
   static String? tokenFrom(Uri callback, Uri server) {
     if (callback.scheme != callbackScheme) return null;
     final token = callback.queryParameters[sessionCookie];
@@ -267,19 +316,55 @@ class MattermostExternalSignIn implements ExternalSignIn {
     }
   }
 
+  /// The username [token] belongs to on [server], as `@name`.
+  Future<String> accountOf(Uri server, String token) async {
+    final client = _http ?? http.Client();
+    try {
+      final response = await client
+          .get(
+            Uri.parse('$server/api/v4/users/me'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        throw const ExternalSignInException('The session was not accepted');
+      }
+      final me = jsonDecode(response.body);
+      final name = me is Map<String, Object?> ? me['username'] : null;
+      if (name is! String || name.isEmpty) {
+        throw const ExternalSignInException('The session has no account');
+      }
+      return '@$name';
+    } on ExternalSignInException {
+      rethrow;
+    } on Object {
+      throw const ExternalSignInException('The account could not be checked');
+    } finally {
+      if (_http == null) client.close();
+    }
+  }
+
   @override
   Future<Map<String, String>?> signIn(
     LoginCookiesParams params,
-    ExternalSignInProvider provider,
-  ) async {
+    ExternalSignInProvider provider, {
+    required ConfirmExternalAccount confirmAccount,
+  }) async {
     final callback = await _authenticate(
       provider.url,
       callbackScheme: callbackScheme,
     );
     if (callback == null) return null;
-    final token = tokenFrom(callback, serverOf(params));
+    final server = serverOf(params);
+    final token = tokenFrom(callback.uri, server);
     if (token == null) {
       throw const ExternalSignInException('No session in the callback');
+    }
+    // Another app could have answered in place of the browser, with a
+    // session for an account of its own. Show whose session it is first.
+    if (callback.anyAppCouldSend &&
+        !await confirmAccount(await accountOf(server, token), server)) {
+      return null;
     }
     final values = params.collect({sessionCookie: token});
     if (values == null) {

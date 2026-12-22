@@ -10,6 +10,7 @@ import '../ai/person_memory.dart' show AiMemory;
 import '../ai/voice_transcripts.dart';
 import 'todo_assistant.dart';
 import 'todo_item.dart';
+import 'todo_sources.dart';
 
 /// How long a conversation has to be quiet before it is read.
 ///
@@ -224,7 +225,7 @@ class TodoAgent {
           !changes.isEmpty &&
           _enabled() &&
           !_isExcluded(chat.id)) {
-        _apply(chat, changes);
+        _apply(chat, withTodoSources(changes, recent, open: open));
         debugPrint(
           'weft: to-do review applied ${changes.add.length} added, '
           '${changes.complete.length} done, ${changes.edit.length} changed, '
