@@ -1180,6 +1180,8 @@
   "bridgeBrowserExternal": "在浏览器中用 {provider} 登录",
   "bridgeBrowserInApp": "在 Sennit 中打开登录页面",
   "bridgeBrowserExternalFailed": "通过浏览器登录没有成功。请重试，或在 Sennit 中打开登录页面。",
+  "bridgeBrowserExternalConfirmTitle": "以 {account} 继续？",
+  "bridgeBrowserExternalConfirmBody": "浏览器返回的是 {server} 上的 {account} 账号。只有这是你自己的账号时才继续。",
   "bridgeMethodBotTitle": "连接机器人账号",
   "bridgeMethodBotSubtitle": "面向开发者：使用机器人令牌而非你的账号。",
   "bridgeMethodTokenTitle": "粘贴登录令牌",

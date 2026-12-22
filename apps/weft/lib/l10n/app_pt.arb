@@ -1180,6 +1180,8 @@
   "bridgeBrowserExternal": "Entrar com {provider} no navegador",
   "bridgeBrowserInApp": "Abrir a página de login no Sennit",
   "bridgeBrowserExternalFailed": "Não deu certo entrar pelo navegador. Tente de novo ou abra a página de login no Sennit.",
+  "bridgeBrowserExternalConfirmTitle": "Continuar como {account}?",
+  "bridgeBrowserExternalConfirmBody": "Seu navegador voltou com login em {server} como {account}. Continue só se essa for a sua conta.",
   "bridgeMethodBotTitle": "Conectar uma conta de bot",
   "bridgeMethodBotSubtitle": "Para desenvolvedores: usa um token de bot em vez da sua conta.",
   "bridgeMethodTokenTitle": "Colar um token de acesso",
