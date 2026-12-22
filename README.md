@@ -31,6 +31,15 @@
   <a href="https://play.google.com/store/apps/details?id=com.bostrot.weft"><img src="docs/images/badge-google-play.png" width="161" height="48" alt="Get it on Google Play" /></a>
 </p>
 
+<p align="center">
+  Desktop: <code>brew install --cask bostrot/tap/sennit</code> on macOS, or
+  <a href="#install">Linux and Windows builds</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/inbox-dark.png" width="860" alt="Sennit on the desktop: merged inbox with one conversation open" />
+</p>
+
 ---
 
 Sennit is a [Matrix](https://matrix.org) client built from the ground up
