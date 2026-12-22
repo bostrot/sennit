@@ -1,6 +1,18 @@
-Ein Posteingang. Dein Server. Niemand dazwischen.
+Deine Chats wollen den ganzen Tag etwas von dir. Sennit behält den Überblick.
 
-Sennit bringt alle deine Chats in einen privaten Posteingang. Die App ist ein Matrix-Client, gebaut für Bridges: Verbinde sie mit einem Homeserver, den du selbst betreibst, und den Bridges deiner Wahl, und Unterhaltungen aus Netzwerken wie WhatsApp, Signal, Telegram, Google Messages, Mattermost, SMS und Matrix landen in einer einzigen Liste. Kein Konto bei uns nötig: Bring deinen eigenen Matrix-Server und lokale KI mit. Unser Community-Server und Sennit AI sind optional.
+Sennit ist ein Messenger mit eingebautem persönlichen Assistenten, für alle deine Chats zugleich: WhatsApp, Signal, Telegram, Google Messages, SMS, Matrix und mehr landen über Matrix-Bridges in einem Posteingang, auf deinem eigenen Server oder auf unserem Community-Server.
+
+DEIN ASSISTENT (SENNIT PRO)
+• Eine To-do-Liste, die sich selbst führt: Worum man dich bittet und was du zusagst, landet darauf, mit Link zum Chat
+• Sprachnachrichten werden auf dem Handy zu Text, die Aufnahme verlässt es nicht
+• Antwortvorschläge in Mitteilungen und über dem Eingabefeld, in deinem Ton für jede Person
+• Schnelle Nachrichten: Geburtstagsgruß, Dankeschön, „bin spät dran“, passend zum Chat und in seiner Sprache
+• Automatische Antworten nach deinen Regeln und zu deinen Zeiten; der Chat bleibt ungelesen
+• Kalendervorschläge, wenn es ums Treffen geht, mit dem richtigen Tag für „Freitag“ oder „in zwei Wochen“
+• Antwort-Erinnerungen, die „ok 👍“ auslassen
+• Persönliches Gedächtnis zu Menschen und Chats, nur auf deinem Gerät
+• Läuft mit deinem eigenen Modell: auf dem Handy oder auf jedem OpenAI-kompatiblen Server wie Ollama oder llama.cpp. Oder mit Sennit AI, unserem optionalen Dienst in der EU.
+• Suche nach Bedeutung, ein MCP-Server für eigene Agenten und Anbindungen an Home Assistant, paperless-ngx und geteilte Kalender
 
 EINE PERSON, EIN VERLAUF
 Dieselbe Person in drei Netzwerken wird zu einer Unterhaltung. Antworten gehen über das Netzwerk, aus dem die letzte Nachricht kam, oder über das, das du wählst. Von selbst zusammengeführt wird nur bei exakter Übereinstimmung; alles andere ist ein Vorschlag, über den du entscheidest.
@@ -12,12 +24,6 @@ PRIVAT VON GRUND AUF
 • Kein Tracking, keine Werbung; anonyme Nutzungsstatistik nur mit deiner Zustimmung
 • Open Source unter der AGPL-3.0: jede Zeile ist öffentlich
 
-DEINE EIGENE KI (SENNIT PRO)
-• Antwortvorschläge und Schnellnachrichten von einem Sprachmodell, das du selbst hostest: jeder Server mit OpenAI-kompatibler API, etwa Ollama oder llama.cpp
-• Sprachtranskription und semantische Suche auf dem Gerät, damit Audio und Nachrichten auf deiner Hardware bleiben, oder auf Endpunkten, die du betreibst
-• Ein eingebauter MCP-Server, über den deine eigenen Agenten suchen und senden können, begrenzt durch API-Schlüssel mit festen Rechten
-• Integrationen für Home Assistant, paperless-ngx und geteilte Kalender
-
 MESSAGING FÜR JEDEN TAG, KOSTENLOS
 • Anrufe, Sprachnachrichten, Fotos und Videos, Umfragen, Standort teilen
 • Zeitversetztes Senden und Erinnerungen
@@ -27,7 +33,7 @@ MESSAGING FÜR JEDEN TAG, KOSTENLOS
 • Verschlüsselte Sicherungen
 
 DEIN SERVER, DEINE BRIDGES
-Sennit ist die App; den Matrix-Homeserver und die Bridges für deine Netzwerke bringst du mit (mautrix-Bridges sind das Referenz-Setup). Sennit findet deine Bridges und führt dich durch die Verbindung jedes Netzwerks, Anmeldung per QR-Code inklusive. Einen Homeserver zu betreiben braucht etwas technisches Geschick, und genau diese Unabhängigkeit ist der Sinn der Sache.
+Sennit ist die App; den Matrix-Homeserver und die Bridges für deine Netzwerke bringst du mit. Sennit findet deine Bridges und führt dich durch die Verbindung jedes Netzwerks, Anmeldung per QR-Code inklusive.
 
 Chatten ist kostenlos. Sennit Pro ist ein einmaliger In-App-Kauf, kein Abo, und schaltet die KI-Funktionen, die semantische Suche, die Transkription, den MCP-Server und die Integrationen frei. Pro gehört dir danach für immer und enthält kein KI-Modell: Du nutzt eines, das du selbst betreibst, oder eines, das auf deinem Gerät läuft.
 

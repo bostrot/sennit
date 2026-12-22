@@ -1,1 +1,1 @@
-Todas as suas redes de chat numa caixa criptografada no seu próprio servidor Matrix. Código aberto, sem rastreamento e com IA no hardware que é seu.
+Suas conversas mantêm sua lista de tarefas: o Sennit anota o que pedem a você, transcreve áudios no celular, sugere respostas e lembra você de responder.

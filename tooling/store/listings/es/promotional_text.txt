@@ -1,1 +1,1 @@
-Todas tus redes de chat en una bandeja cifrada en tu propio servidor Matrix. Código abierto, sin rastreo y con IA en hardware que controlas.
+Tus chats llevan tu lista de tareas: Sennit recoge lo que te piden, transcribe notas de voz en tu teléfono, sugiere respuestas y te recuerda contestar.
