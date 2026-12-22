@@ -23,6 +23,81 @@ int? todoDifficultyFrom(Object? value) {
   return number;
 }
 
+/// The most source messages one entry keeps; past it, the oldest go.
+const int kTodoMaxSources = 5;
+
+/// A message a to-do came from: the room it is in and its event id.
+///
+/// The room rather than the chat, because a merged chat's id names a contact,
+/// not a network: the room is what still finds the message after the person
+/// is merged or unmerged, and on whichever network it was written. Never the
+/// message's words — the row is synced, and the chat already has them.
+@immutable
+class TodoSource {
+  const TodoSource({
+    required this.roomId,
+    required this.eventId,
+    required this.at,
+  });
+
+  final String roomId;
+  final String eventId;
+
+  /// When the message was sent, so the latest of several can be opened.
+  final DateTime at;
+
+  Map<String, Object?> toJson() => {
+    'room': roomId,
+    'event': eventId,
+    'at': at.toUtc().toIso8601String(),
+  };
+
+  /// Null for anything that is not a source.
+  static TodoSource? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final room = json['room'];
+    final event = json['event'];
+    if (room is! String || room.isEmpty || event is! String || event.isEmpty) {
+      return null;
+    }
+    final at = json['at'] is String
+        ? DateTime.tryParse(json['at'] as String)?.toLocal()
+        : null;
+    return TodoSource(
+      roomId: room,
+      eventId: event,
+      at: at ?? DateTime.fromMillisecondsSinceEpoch(0),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is TodoSource && other.roomId == roomId && other.eventId == eventId;
+
+  @override
+  int get hashCode => Object.hash(roomId, eventId);
+}
+
+/// [current] and [added] together, each message once, oldest first, at most
+/// [kTodoMaxSources] of the newest.
+List<TodoSource> mergeTodoSources(
+  List<TodoSource> current,
+  Iterable<TodoSource> added,
+) {
+  final byKey = <TodoSource, TodoSource>{
+    for (final source in current) source: source,
+  };
+  for (final source in added) {
+    byKey.putIfAbsent(source, () => source);
+  }
+  final merged = byKey.values.toList()..sort((a, b) => a.at.compareTo(b.at));
+  return List.unmodifiable(
+    merged.length > kTodoMaxSources
+        ? merged.sublist(merged.length - kTodoMaxSources)
+        : merged,
+  );
+}
+
 /// One entry on the user's to-do list.
 ///
 /// Small on purpose: a title, an optional day it is due, whether it is done,
@@ -42,6 +117,7 @@ class TodoItem {
     this.chatTitle,
     this.fromAi = false,
     this.difficulty,
+    this.sources = const [],
   });
 
   final String id;
@@ -66,8 +142,19 @@ class TodoItem {
   /// them did — see [effectiveDifficulty].
   final int? difficulty;
 
+  /// The messages it came from, oldest first. Empty for entries typed by
+  /// hand, and for assistant entries from before sources were kept — those
+  /// still have [chatId].
+  final List<TodoSource> sources;
+
   /// [difficulty], or [kTodoDefaultDifficulty] when nobody rated it.
   int get effectiveDifficulty => difficulty ?? kTodoDefaultDifficulty;
+
+  /// The message a tap opens: the newest one it came from.
+  TodoSource? get latestSource => sources.isEmpty ? null : sources.last;
+
+  /// Whether a tap has somewhere to go: a message, or at least the chat.
+  bool get hasOrigin => sources.isNotEmpty || chatId != null;
 
   TodoItem copyWith({
     String? title,
@@ -75,6 +162,7 @@ class TodoItem {
     bool clearDue = false,
     bool? done,
     int? difficulty,
+    List<TodoSource>? sources,
   }) {
     final nextDone = done ?? this.done;
     return TodoItem(
@@ -90,6 +178,7 @@ class TodoItem {
       chatTitle: chatTitle,
       fromAi: fromAi,
       difficulty: difficulty ?? this.difficulty,
+      sources: sources ?? this.sources,
     );
   }
 
@@ -105,6 +194,7 @@ class TodoItem {
     chatTitle: chatTitle,
     fromAi: fromAi,
     difficulty: difficulty,
+    sources: sources,
   );
 
   Map<String, Object?> toJson() => {
@@ -118,6 +208,8 @@ class TodoItem {
     if (chatTitle != null) 'chat_title': chatTitle,
     if (fromAi) 'ai': true,
     if (difficulty != null) 'difficulty': difficulty,
+    if (sources.isNotEmpty)
+      'sources': [for (final source in sources) source.toJson()],
   };
 
   /// Null for anything that is not an entry — never throws, so one bad row
@@ -144,6 +236,13 @@ class TodoItem {
           : null,
       fromAi: json['ai'] == true,
       difficulty: todoDifficultyFrom(json['difficulty']),
+      // Absent on rows from builds before sources: those open the chat.
+      sources: json['sources'] is List
+          ? mergeTodoSources(const [], [
+              for (final entry in json['sources'] as List)
+                ?TodoSource.fromJson(entry),
+            ])
+          : const [],
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
+import '../../app/chat_opener.dart';
 import '../../app/localisation.dart';
 import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
@@ -21,7 +22,8 @@ import 'todo_stats_screen.dart';
 /// Entries come from two places — the field at the top, and the assistant
 /// reading chats when the user has switched it on in the settings sheet. An
 /// assistant entry says which chat it came from, so "Send Anna the photos"
-/// can be traced back to the conversation that asked for it.
+/// can be traced back to the conversation that asked for it: a tap opens that
+/// chat at the message, the latest one when it was asked for more than once.
 class TodoScreen extends ConsumerStatefulWidget {
   const TodoScreen({super.key});
 
@@ -292,10 +294,8 @@ class _TodoTile extends ConsumerWidget {
         list.remove(item.id);
         showWeftMessage(context, l10n.todoDeleted);
       },
-      child: CheckboxListTile(
-        controlAffinity: ListTileControlAffinity.leading,
-        value: item.done,
-        onChanged: (value) => list.setDone(item.id, done: value ?? false),
+      child: _tile(
+        context,
         title: Text(
           item.title,
           style: item.done
@@ -311,6 +311,10 @@ class _TodoTile extends ConsumerWidget {
                 details.join(' · '),
                 style: overdue ? TextStyle(color: context.colors.error) : null,
               ),
+        onChanged: (value) => list.setDone(item.id, done: value ?? false),
+        onOpen: item.hasOrigin
+            ? () => openTodoOrigin(context, ref, item)
+            : null,
         secondary: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -335,11 +339,55 @@ class _TodoTile extends ConsumerWidget {
     );
   }
 
+  /// A tap that ticks the entry off — or, for one that came from a chat,
+  /// opens that chat at the message, with the box beside it still ticking.
+  Widget _tile(
+    BuildContext context, {
+    required Widget title,
+    required Widget? subtitle,
+    required Widget secondary,
+    required ValueChanged<bool?> onChanged,
+    required VoidCallback? onOpen,
+  }) {
+    if (onOpen == null) {
+      return CheckboxListTile(
+        controlAffinity: ListTileControlAffinity.leading,
+        value: item.done,
+        onChanged: onChanged,
+        title: title,
+        subtitle: subtitle,
+        secondary: secondary,
+      );
+    }
+    return Semantics(
+      onTapHint: item.latestSource == null
+          ? context.l10n.todoOpenChat
+          : context.l10n.todoOpenSourceHint,
+      child: ListTile(
+        key: ValueKey('todo-open-${item.id}'),
+        leading: Checkbox(value: item.done, onChanged: onChanged),
+        title: title,
+        subtitle: subtitle,
+        trailing: secondary,
+        onTap: onOpen,
+      ),
+    );
+  }
+
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
     final points = ref.read(todoGamificationProvider).enabled;
     final result = await showDialog<_Edit>(
       context: context,
-      builder: (_) => _EditDialog(item: item, showDifficulty: points),
+      builder: (dialog) => _EditDialog(
+        item: item,
+        showDifficulty: points,
+        onOpen: item.hasOrigin
+            ? (source) {
+                Navigator.of(dialog).pop();
+                openTodoOrigin(context, ref, item, source: source);
+              }
+            : null,
+      ),
     );
     if (result == null) return;
     if (result.delete) {
@@ -371,10 +419,33 @@ class _Edit {
   final bool delete;
 }
 
+/// Opens the chat [item] came from at [source], or at its latest source
+/// message when none is given. An entry from before sources were kept opens
+/// its chat where it was.
+void openTodoOrigin(
+  BuildContext context,
+  WidgetRef ref,
+  TodoItem item, {
+  TodoSource? source,
+}) {
+  final at = source ?? item.latestSource;
+  final chatId = at?.roomId ?? item.chatId;
+  if (chatId == null) return;
+  ref.read(chatOpenerProvider)(context, chatId, eventId: at?.eventId);
+}
+
 class _EditDialog extends StatefulWidget {
-  const _EditDialog({required this.item, this.showDifficulty = false});
+  const _EditDialog({
+    required this.item,
+    this.showDifficulty = false,
+    this.onOpen,
+  });
 
   final TodoItem item;
+
+  /// Opens the chat at a source message — null for the chat itself, on an
+  /// entry from before sources were kept. Null for entries typed by hand.
+  final void Function(TodoSource? source)? onOpen;
 
   /// Whether points are on, so how much work it is matters.
   final bool showDifficulty;
@@ -454,6 +525,10 @@ class _EditDialogState extends State<_EditDialog> {
               onChanged: (value) => setState(() => _difficulty = value),
             ),
           ],
+          if (widget.onOpen case final open?) ...[
+            const SizedBox(height: WeftSpace.md),
+            _Sources(item: widget.item, onOpen: open),
+          ],
         ],
       ),
       actions: [
@@ -473,6 +548,49 @@ class _EditDialogState extends State<_EditDialog> {
           ).pop(_Edit(title: _title.text, due: _due, difficulty: _difficulty)),
           child: Text(l10n.commonSave),
         ),
+      ],
+    );
+  }
+}
+
+/// The messages an entry came from, newest first, each opening the chat at
+/// it — the ones a tap on the entry does not reach. An entry from before
+/// sources were kept offers its chat instead.
+class _Sources extends StatelessWidget {
+  const _Sources({required this.item, required this.onOpen});
+
+  final TodoItem item;
+  final void Function(TodoSource? source) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    if (item.sources.isEmpty) {
+      return TextButton.icon(
+        key: const ValueKey('todo-open-chat'),
+        icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+        label: Text(l10n.todoOpenChat),
+        onPressed: () => onOpen(null),
+      );
+    }
+    final localisations = MaterialLocalizations.of(context);
+    final alwaysUse24 = MediaQuery.alwaysUse24HourFormatOf(context);
+    String when(TodoSource source) => l10n.todoSourceMessage(
+      '${localisations.formatMediumDate(source.at)} '
+      '${localisations.formatTimeOfDay(TimeOfDay.fromDateTime(source.at), alwaysUse24HourFormat: alwaysUse24)}',
+    );
+    return Column(
+      key: const ValueKey('todo-sources'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l10n.todoSourcesTitle, style: context.text.labelLarge),
+        for (final source in item.sources.reversed)
+          TextButton.icon(
+            key: ValueKey('todo-source-${source.eventId}'),
+            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+            label: Text(when(source)),
+            onPressed: () => onOpen(source),
+          ),
       ],
     );
   }

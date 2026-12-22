@@ -215,6 +215,7 @@ class TodoList extends Notifier<List<TodoItem>> {
     String? chatTitle,
     bool fromAi = false,
     int? difficulty,
+    List<TodoSource> sources = const [],
   }) {
     final trimmed = title.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (trimmed.isEmpty) return null;
@@ -231,6 +232,7 @@ class TodoList extends Notifier<List<TodoItem>> {
       chatTitle: chatTitle,
       fromAi: fromAi,
       difficulty: todoDifficultyFrom(difficulty),
+      sources: mergeTodoSources(const [], sources),
     );
     _write(changed: [item]);
     _mirror((ha, entity) => ha.addTodoItem(entity, item.title, due: item.due));
@@ -368,6 +370,7 @@ class TodoList extends Notifier<List<TodoItem>> {
           item.copyWith(
             title: title == null || title.isEmpty ? null : title,
             due: change.due,
+            sources: mergeTodoSources(item.sources, change.sources),
           ),
         ],
       );
@@ -385,7 +388,21 @@ class TodoList extends Notifier<List<TodoItem>> {
     };
     for (final proposal in changes.add) {
       final title = proposal.title.replaceAll(RegExp(r'\s+'), ' ').trim();
-      if (_knownId(TodoStore.stableId(chat.id, title))) continue;
+      final id = TodoStore.stableId(chat.id, title);
+      // Asked for again: not a second entry, but one more message it came
+      // from, so the entry opens at the latest time it was asked.
+      final again = ownEntry(id);
+      if (again != null) {
+        if (!again.done && proposal.sources.isNotEmpty) {
+          final sources = mergeTodoSources(again.sources, proposal.sources);
+          if (sources.length != again.sources.length ||
+              sources.last != again.latestSource) {
+            _write(changed: [again.copyWith(sources: sources)]);
+          }
+        }
+        continue;
+      }
+      if (_knownId(id)) continue;
       if (!open.add(proposal.title.toLowerCase())) continue;
       add(
         proposal.title,
@@ -394,6 +411,7 @@ class TodoList extends Notifier<List<TodoItem>> {
         chatTitle: chat.title,
         fromAi: true,
         difficulty: proposal.difficulty,
+        sources: proposal.sources,
       );
     }
   }

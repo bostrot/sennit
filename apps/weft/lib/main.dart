@@ -17,6 +17,7 @@ import 'app/companion_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
+import 'app/chat_opener.dart';
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
@@ -148,6 +149,15 @@ void main(List<String> args) async {
   installAppErrorWidget();
   runApp(
     ProviderScope(
+      overrides: [
+        // Over the screen it was asked from, so Back returns there — the
+        // to-do list a source message was opened from.
+        chatOpenerProvider.overrideWithValue(
+          (context, chatId, {eventId}) => unawaited(
+            Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
+          ),
+        ),
+      ],
       child: AppRestartScope(builder: (key) => WeftApp(key: key)),
     ),
   );
