@@ -33,11 +33,12 @@ void main() {
           .toList()
         ..sort((a, b) => a.path.compareTo(b.path));
 
-  test('Sennit declares the three messaging intents', () {
+  test('Sennit declares the messaging intents and calling', () {
     expect(declaredIntents(), {
       'INSendMessageIntent',
       'INSearchForMessagesIntent',
       'INSetMessageAttributeIntent',
+      'INStartCallIntent',
     });
   });
 
