@@ -93,7 +93,7 @@ from iap_products import (
     play_token,
 )
 from build_notes import store_text
-from listings import LOCALES, whats_new
+from listings import LOCALES, WHATS_NEW, whats_new
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BERLIN = ZoneInfo('Europe/Berlin')
@@ -943,9 +943,10 @@ def appstore_apply(token, app, best, candidate, steps):
                                  if locale in apple), 'en')
                 text = notes if locale == 'en-US' else whats_new(
                     language, locale, candidate.version)
+                text = store_text(text) or WHATS_NEW[language]
                 call('PATCH', f'{ASC}/v1/appStoreVersionLocalizations/{loc["id"]}', token,
                      body={'data': {'type': 'appStoreVersionLocalizations', 'id': loc['id'],
-                                    'attributes': {'whatsNew': store_text(text)}}})
+                                    'attributes': {'whatsNew': text}}})
         elif kind == 'export_compliance' and best['encryption'] is None:
             source, answer, declaration = compliance_source(token, app)
             if source is None:

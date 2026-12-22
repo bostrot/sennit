@@ -51,7 +51,12 @@ class SheetBrowserLogin implements BrowserLogin {
     required String doneText,
   }) async {
     final page = await pageFor(kOAuthRedirectUri);
-    return _authenticate(page, callbackScheme: kOAuthRedirectScheme);
+    // Matrix's sign-in checks its own `state`, so any address will do here.
+    final callback = await _authenticate(
+      page,
+      callbackScheme: kOAuthRedirectScheme,
+    );
+    return callback?.uri;
   }
 
   /// The sheet has its own close button, and it is the only one: nothing

@@ -1183,6 +1183,8 @@
   "bridgeBrowserExternal": "تسجيل الدخول عبر {provider} في متصفحك",
   "bridgeBrowserInApp": "فتح صفحة تسجيل الدخول في Sennit",
   "bridgeBrowserExternalFailed": "لم ينجح تسجيل الدخول عبر المتصفح. حاول مجددًا، أو افتح صفحة تسجيل الدخول في Sennit.",
+  "bridgeBrowserExternalConfirmTitle": "هل تتابع باسم {account}؟",
+  "bridgeBrowserExternalConfirmBody": "عاد متصفحك بعد تسجيل الدخول إلى {server} باسم {account}. تابع فقط إن كان هذا حسابك.",
   "bridgeMethodBotTitle": "ربط حساب بوت",
   "bridgeMethodBotSubtitle": "للمطورين: يستخدم رمز بوت بدل حسابك.",
   "bridgeMethodTokenTitle": "لصق رمز دخول",

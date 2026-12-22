@@ -1183,6 +1183,8 @@
   "bridgeBrowserExternal": "Iniciar sesión con {provider} en el navegador",
   "bridgeBrowserInApp": "Abrir la página de inicio de sesión en Sennit",
   "bridgeBrowserExternalFailed": "No se pudo iniciar sesión en el navegador. Vuelve a intentarlo o abre la página de inicio de sesión en Sennit.",
+  "bridgeBrowserExternalConfirmTitle": "¿Continuar como {account}?",
+  "bridgeBrowserExternalConfirmBody": "Tu navegador volvió con la sesión iniciada en {server} como {account}. Continúa solo si es tu cuenta.",
   "bridgeMethodBotTitle": "Conectar una cuenta de bot",
   "bridgeMethodBotSubtitle": "Para desarrolladores: usa un token de bot en vez de tu cuenta.",
   "bridgeMethodTokenTitle": "Pegar un token de acceso",

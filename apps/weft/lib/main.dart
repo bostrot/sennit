@@ -704,7 +704,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       );
       service.beforePush = gate.beforePush;
     }
-    // Siri and CarPlay: "Read my messages", dictated replies, "mark as read".
+    // Siri: "Read my messages", dictated replies, "mark as read".
     // iOS delivers these intents only once the user has allowed Siri for
     // Sennit, which is asked for below, after the notification prompt.
     final siri = NotificationPlatform.isIOS

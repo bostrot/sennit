@@ -1183,6 +1183,8 @@
   "bridgeBrowserExternal": "Mit {provider} im Browser anmelden",
   "bridgeBrowserInApp": "Anmeldeseite in Sennit öffnen",
   "bridgeBrowserExternalFailed": "Die Anmeldung im Browser hat nicht geklappt. Versuch es noch einmal oder öffne die Anmeldeseite in Sennit.",
+  "bridgeBrowserExternalConfirmTitle": "Als {account} weiter?",
+  "bridgeBrowserExternalConfirmBody": "Dein Browser ist als {account} bei {server} angemeldet zurückgekommen. Mach nur weiter, wenn das dein Konto ist.",
   "bridgeMethodBotTitle": "Bot-Konto verbinden",
   "bridgeMethodBotSubtitle": "Für Entwickler: nutzt ein Bot-Token statt deines Kontos.",
   "bridgeMethodTokenTitle": "Anmelde-Token einfügen",

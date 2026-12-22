@@ -15,12 +15,12 @@
 
 	     See docs/decisions/adr-002-ios-signing-handoff.md for what has to happen
 	     on the developer portal before a signed build will accept this. -->
-	<!-- SiriKit messaging and CarPlay. CarPlay shows a messaging app, reads
-	     its notifications and offers its Siri intents only when the app is
-	     signed with both; Apple assigned the CarPlay Communication entitlement
-	     to the team on 2026-11-19, and both capabilities are enabled on the
-	     com.bostrot.weft App ID, so automatic signing puts them in the
-	     profile. See docs/car-integrations.md. -->
+	<!-- SiriKit messaging. Siri is enabled on the com.bostrot.weft App ID, so
+	     automatic signing puts it in the profile. No CarPlay Communication
+	     entitlement: App Review requires an app signed with it to show a
+	     CarPlay template UI (setRootTemplate) and to handle
+	     INStartCallIntent, which Sennit does not (1.0.34 was rejected for
+	     it). See docs/car-integrations.md. -->
 	<!-- Push Notifications, for Sennit's push gateway (APNs, token-based).
 	     Development or production per configuration, from APS_ENVIRONMENT in
 	     Flutter/Debug.xcconfig and Release.xcconfig, so it always matches the
@@ -29,8 +29,6 @@
 	<key>aps-environment</key>
 	<string>$(APS_ENVIRONMENT)</string>
 	<key>com.apple.developer.siri</key>
-	<true/>
-	<key>com.apple.developer.carplay-communication</key>
 	<true/>
 	<!-- Communication Notifications: the notification service extension
 	     shows the sender's name and picture through INSendMessageIntent. -->

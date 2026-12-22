@@ -229,11 +229,15 @@ void _tapLink(WidgetTester tester, String text) {
 /// The person's browser, scripted: offers [found] and signs in with
 /// [result], or throws it when it is an exception.
 class _FakeExternal implements ExternalSignIn {
-  _FakeExternal(this.found, {this.result});
+  _FakeExternal(this.found, {this.result, this.confirmAs});
 
   final List<ExternalSignInProvider> found;
   final Object? result;
   final List<String> opened = [];
+
+  /// The account to have the person confirm first, as a callback another
+  /// app could have sent would; none for the sign-in's own sheet.
+  final String? confirmAs;
 
   @override
   Future<List<ExternalSignInProvider>> providers(
@@ -243,9 +247,15 @@ class _FakeExternal implements ExternalSignIn {
   @override
   Future<Map<String, String>?> signIn(
     LoginCookiesParams params,
-    ExternalSignInProvider provider,
-  ) async {
+    ExternalSignInProvider provider, {
+    required ConfirmExternalAccount confirmAccount,
+  }) async {
     opened.add(provider.id);
+    final account = confirmAs;
+    if (account != null &&
+        !await confirmAccount(account, Uri.parse('https://mm.example.com'))) {
+      return null;
+    }
     final result = this.result;
     if (result is Exception) throw result;
     return result as Map<String, String>?;
@@ -948,6 +958,36 @@ void main() {
           find.text('Sign in with GitLab in your browser'),
           findsOneWidget,
         );
+      });
+
+      testWidgets('an answer another app could have sent asks whose it is', (
+        tester,
+      ) async {
+        final external = _FakeExternal(
+          [gitlab],
+          result: const {'token': 'sso-sess'},
+          confirmAs: '@mallory',
+        );
+        final bridge = await toCookies(tester, external);
+
+        await tester.tap(find.text('Sign in with GitLab in your browser'));
+        await _settle(tester);
+
+        expect(find.text('Continue as @mallory?'), findsOneWidget);
+        expect(
+          find.textContaining('mm.example.com as @mallory'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Cancel'));
+        await _settle(tester);
+        expect(bridge.stepTypes, isNot(contains('cookies')));
+
+        await tester.tap(find.text('Sign in with GitLab in your browser'));
+        await _settle(tester);
+        await tester.tap(find.text('Continue'));
+        await _settle(tester);
+        expect(bridge.bodies.last, {'token': 'sso-sess'});
+        expect(find.text('Mattermost is connected'), findsOneWidget);
       });
 
       testWidgets('a callback without a session says so and stays', (

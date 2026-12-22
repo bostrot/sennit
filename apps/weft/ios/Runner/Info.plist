@@ -71,16 +71,16 @@
 	<string>Sennit shows your address book names for people instead of the names messaging networks assign them. Contacts are matched on this device and never uploaded.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Sennit needs the microphone so you can talk in a voice or video call.</string>
-	<!-- Siri and CarPlay messaging: "Read my messages", dictated replies and
+	<!-- Siri messaging: "Read my messages", dictated replies and
 	     "mark as read", handled in the app (AppDelegate, SiriIntents.swift).
 	     The usage description is what the Siri permission prompt shows; the
 	     intents list is what tells iOS which intents to route here, once the
-	     user has allowed Siri (Runner.entitlements carries the Siri and
-	     CarPlay entitlements; see docs/car-integrations.md).
+	     user has allowed Siri (Runner.entitlements carries the Siri
+	     entitlement; see docs/car-integrations.md).
 	     INSendMessageIntent in NSUserActivityTypes is also what lets the
 	     notification service extension post communication notifications. -->
 	<key>NSSiriUsageDescription</key>
-	<string>Siri can read your new messages aloud and send the replies you dictate, on your phone and in CarPlay. With message previews turned off, Siri reads only who wrote.</string>
+	<string>Siri can read your new messages aloud and send the replies you dictate. With message previews turned off, Siri reads only who wrote.</string>
 	<!-- Not read by iOS: the text the notification service extension shows
 	     for a push from Sennit's gateway, which carries no message text. Here
 	     so InfoPlist.strings localizes it with the prompts. -->

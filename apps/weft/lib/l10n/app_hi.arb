@@ -1183,6 +1183,8 @@
   "bridgeBrowserExternal": "ब्राउज़र में {provider} से साइन इन करें",
   "bridgeBrowserInApp": "साइन-इन पेज Sennit में खोलें",
   "bridgeBrowserExternalFailed": "ब्राउज़र से साइन इन नहीं हुआ। फिर कोशिश करें, या साइन-इन पेज Sennit में खोलें।",
+  "bridgeBrowserExternalConfirmTitle": "{account} के रूप में जारी रखें?",
+  "bridgeBrowserExternalConfirmBody": "आपका ब्राउज़र {server} पर {account} के रूप में साइन इन होकर लौटा है। जारी तभी रखें जब यह आपका ही खाता हो।",
   "bridgeMethodBotTitle": "बॉट खाता जोड़ें",
   "bridgeMethodBotSubtitle": "डेवलपर के लिए: आपके खाते की जगह बॉट टोकन इस्तेमाल करता है।",
   "bridgeMethodTokenTitle": "लॉगिन टोकन पेस्ट करें",
