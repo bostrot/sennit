@@ -348,16 +348,22 @@ class _RelayState extends ConsumerState<_Relay> {
 /// Shown in the inbox header while Sennit Web is served — a server listening
 /// on the network should never be something the user forgot about. Nothing
 /// at all otherwise.
+/// Whether [SennitWebIndicator] draws anything, for a row that has to know
+/// how much room it takes.
+final sennitWebIndicatorShownProvider = Provider<bool>(
+  (ref) => ref.watch(
+    sennitWebServerProvider.select(
+      (s) => s.running || s.relay != RelayStatus.off,
+    ),
+  ),
+);
+
 class SennitWebIndicator extends ConsumerWidget {
   const SennitWebIndicator({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final on = ref.watch(
-      sennitWebServerProvider.select(
-        (s) => s.running || s.relay != RelayStatus.off,
-      ),
-    );
+    final on = ref.watch(sennitWebIndicatorShownProvider);
     if (!on) {
       return const SizedBox.shrink();
     }

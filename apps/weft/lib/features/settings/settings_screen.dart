@@ -46,6 +46,7 @@ import 'integrations_screen.dart';
 import 'debug_log_screen.dart';
 import 'devices_screen.dart';
 import 'link_previews_screen.dart';
+import 'main_screen_settings_screen.dart';
 import 'mcp_screen.dart';
 import 'notifications_screen.dart';
 import 'pro_screen.dart';
@@ -245,6 +246,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             subtitle: l10n.settingsAppearanceSubtitle,
             onTap: () => showAppearanceSheet(context),
           ),
+          // The phone and tablet header's; the Mac layout has a toolbar of
+          // its own and no such header.
+          if (!context.isMac)
+            tile(
+              icon: Icons.space_dashboard_outlined,
+              title: l10n.mainScreenSettingsTitle,
+              subtitle: l10n.mainScreenSettingsSubtitle,
+              onTap: () => push(const MainScreenSettingsScreen()),
+            ),
           if (!kRemoteClient)
             tile(
               icon: Icons.notifications_outlined,

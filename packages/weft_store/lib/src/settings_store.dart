@@ -428,6 +428,18 @@ abstract final class WeftSettings {
   /// desktop monitor want different splits.
   static const String inboxLastListWidth = 'inbox.last_list_width';
 
+  /// The shortcut icons in the inbox's header, in order, as a JSON list of
+  /// shortcut ids under `ids`. Unset is the default set. Synced: the same
+  /// person wants the same doors on every device, and one a device cannot
+  /// open (a calendar on a laptop) is simply left out there.
+  static const String inboxShortcuts = 'inbox.shortcuts';
+
+  /// What the inbox's header says: `default` (unset), `custom` or `hidden`.
+  static const String inboxTitleMode = 'inbox.title_mode';
+
+  /// The header's own words, when [inboxTitleMode] is `custom`.
+  static const String inboxTitleText = 'inbox.title_text';
+
   /// Rooms whose message request the user accepted, as `{"rooms": [...]}`.
   ///
   /// Accepting an *invitation* is recorded by the homeserver — the room is
