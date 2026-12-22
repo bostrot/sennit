@@ -549,7 +549,11 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
 
     final String roomId;
     try {
-      roomId = await client.startDirectChat(botUserId);
+      // The SDK's own lookup can answer with a contact's chat, where what is
+      // typed goes to the contact; see [bridgeManagementRoomId].
+      roomId =
+          bridgeManagementRoomId(client, botUserId) ??
+          await client.startDirectChat(botUserId, skipExistingChat: true);
     } on Exception catch (e) {
       if (mounted) {
         showWeftMessage(context, context.l10n.bridgesOpenChatFailed('$e'));
