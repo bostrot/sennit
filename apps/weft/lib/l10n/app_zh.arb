@@ -1054,6 +1054,8 @@
   "communityServerNote": "{server} 是免费的社区服务器，不提供任何保证。",
   "communityServerTerms": "使用条款",
   "bridgePrivacyCommunity": "为了送达给你，来自 WhatsApp、Telegram 等网络的聊天会在桥接上解密，因此运营服务器的人在技术上可以读取它们。社区服务器由我们运营：我们尊重你的隐私，只将你的消息用于投递。想要完全掌控？运行你自己的服务器。",
+  "communityMediaNoteTitle": "Sennit 社区服务器上的媒体",
+  "communityMediaNote": "为了让服务器保持快速和免费，我们不再永久保存照片、视频和文件的副本。桥接的聊天（WhatsApp、Telegram、Signal …）现在会在你打开媒体时直接从原始网络加载，就像 WhatsApp 一样。加密聊天中发送的文件以及你从 Sennit 上传的文件会保留 30 天。之后，较早的媒体可能无法再显示。消息本身会保留。想保留的内容请保存到你的设备上。",
   "bridgePrivacyOwn": "为了送达给你，来自 WhatsApp、Telegram 等网络的聊天会在桥接上解密，因此运营你服务器的人在技术上可以读取它们。如果服务器由你自己运营，那就只有你。",
   "bridgePrivacyLearnMore": "了解更多",
   "matrixInfoUseServer": "使用 {server}",

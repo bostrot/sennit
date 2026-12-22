@@ -1053,6 +1053,8 @@
   "communityServerNote": "{server} ist ein kostenloser Community-Server ohne Garantien.",
   "communityServerTerms": "Nutzungsbedingungen",
   "bridgePrivacyCommunity": "Damit Chats aus WhatsApp, Telegram und anderen Netzwerken dich erreichen, werden sie auf der Bridge entschlüsselt. Wer den Server betreibt, könnte sie also technisch lesen. Beim Community-Server sind das wir: Wir respektieren deine Privatsphäre und nutzen deine Nachrichten nur, um sie zuzustellen. Volle Kontrolle? Betreib deinen eigenen Server.",
+  "communityMediaNoteTitle": "Medien auf dem Sennit-Community-Server",
+  "communityMediaNote": "Damit der Server schnell und kostenlos bleibt, speichern wir Fotos, Videos und Dateien nicht mehr dauerhaft. In verbundenen Chats (WhatsApp, Telegram, Signal …) werden Medien jetzt beim Öffnen direkt aus dem ursprünglichen Netzwerk geladen, so wie bei WhatsApp. Dateien aus verschlüsselten Chats und Dateien, die du in Sennit hochlädst, bleiben 30 Tage gespeichert. Danach werden ältere Medien eventuell nicht mehr angezeigt. Die Nachrichten selbst bleiben erhalten. Was du behalten willst, speichere bitte auf deinem Gerät.",
   "bridgePrivacyOwn": "Damit Chats aus WhatsApp, Telegram und anderen Netzwerken dich erreichen, werden sie auf der Bridge entschlüsselt. Wer deinen Server betreibt, könnte sie also technisch lesen. Betreibst du ihn selbst, bist das nur du.",
   "bridgePrivacyLearnMore": "Mehr erfahren",
   "matrixInfoUseServer": "{server} verwenden",
