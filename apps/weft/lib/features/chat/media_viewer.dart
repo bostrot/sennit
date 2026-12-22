@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -142,9 +143,12 @@ class MediaViewerActions {
 
 /// Opens [items] full screen, starting at [initialIndex].
 ///
-/// A [PageRouteBuilder] with an opaque black background rather than a
+/// A [PageRouteBuilder] that fades its black page in rather than a
 /// `MaterialPageRoute`: the hero does the motion, and a page transition sliding
 /// underneath it competes with the flight instead of supporting it.
+///
+/// No barrier colour: the black is the viewer's own, so it can thin out while
+/// a photo is swiped away and show the chat it is going back to.
 Future<void> openMediaViewer(
   BuildContext context, {
   required List<WeftMessage> items,
@@ -156,7 +160,6 @@ Future<void> openMediaViewer(
   return Navigator.of(context).push(
     PageRouteBuilder<void>(
       opaque: false,
-      barrierColor: Colors.black,
       transitionDuration: WeftMotion.normal,
       reverseTransitionDuration: WeftMotion.normal,
       pageBuilder: (_, _, _) => MediaViewer(
@@ -194,7 +197,29 @@ class MediaViewer extends ConsumerStatefulWidget {
   ConsumerState<MediaViewer> createState() => _MediaViewerState();
 }
 
-class _MediaViewerState extends ConsumerState<MediaViewer> {
+class _MediaViewerState extends ConsumerState<MediaViewer>
+    with SingleTickerProviderStateMixin {
+  /// How far a photo has to be swiped up or down before letting go closes
+  /// the viewer; less springs it back.
+  static const double _dismissDistance = 96;
+
+  /// A flick this fast closes it however short it was.
+  static const double _dismissVelocity = 700;
+
+  /// How far the photo has been swiped from where it sits, in logical pixels;
+  /// zero while it is not being swiped.
+  ///
+  /// A notifier rather than state: it changes every frame of a drag, and only
+  /// the picture and the black behind it have to follow.
+  final ValueNotifier<double> _dismissOffset = ValueNotifier(0);
+
+  /// Carries a swipe that was let go too early back to where it started.
+  ///
+  /// Made in initState rather than lazily: a viewer never swiped would
+  /// otherwise first build it in dispose, when there is no ticker to be had.
+  late final AnimationController _settle;
+  double _settleFrom = 0;
+
   late final PageController _pages = PageController(
     initialPage: widget.initialIndex,
   );
@@ -230,6 +255,11 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
   @override
   void initState() {
     super.initState();
+    _settle = AnimationController(vsync: this)
+      ..addListener(() {
+        final t = Curves.easeOutCubic.transform(_settle.value);
+        _dismissOffset.value = _settleFrom * (1 - t);
+      });
     unawaited(_stage(_current));
   }
 
@@ -237,6 +267,8 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
   void dispose() {
     _disposed = true;
     _pages.dispose();
+    _settle.dispose();
+    _dismissOffset.dispose();
     super.dispose();
   }
 
@@ -416,81 +448,101 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
         ) &&
         !_failures.containsKey(message.eventId);
 
-    return Scaffold(
-      backgroundColor: Colors.black,
-      extendBodyBehindAppBar: true,
-      appBar: WeftAppBar(
-        backgroundColor: Colors.black.withValues(alpha: 0.35),
-        elevation: 0,
-        foregroundColor: Colors.white,
-        title: _ViewerTitle(message: message),
-        actions: [
-          if (busy)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
-              child: Center(
-                child: SizedBox(
-                  width: 18,
-                  height: 18,
-                  // A live region, because this spinner is the only sign that
-                  // Save is waiting on a download rather than ignoring the tap.
-                  child: Semantics(
-                    liveRegion: true,
-                    label: context.l10n.mediaDownloadingLabel,
-                    child: const CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
+    final appBar = WeftAppBar(
+      backgroundColor: Colors.black.withValues(alpha: 0.35),
+      elevation: 0,
+      foregroundColor: Colors.white,
+      title: _ViewerTitle(message: message),
+      actions: [
+        if (busy)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
+            child: Center(
+              child: SizedBox(
+                width: 18,
+                height: 18,
+                // A live region, because this spinner is the only sign that
+                // Save is waiting on a download rather than ignoring the tap.
+                child: Semantics(
+                  liveRegion: true,
+                  label: context.l10n.mediaDownloadingLabel,
+                  child: const CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
                   ),
                 ),
               ),
             ),
-          if (windows.supported &&
-              opensInWindow(message) &&
-              !_failures.containsKey(message.eventId))
-            IconButton(
-              tooltip: context.l10n.mediaOpenInWindow,
-              icon: const Icon(Icons.open_in_new_rounded),
-              onPressed: _openInWindow,
-            ),
-          if (canAskAi)
-            PopupMenuButton<ImageTask>(
-              key: const ValueKey('media-ask-ai'),
-              tooltip: context.l10n.imageAiMenu,
-              icon: const Icon(Icons.auto_awesome_outlined),
-              onSelected: (task) => unawaited(_askAi(task)),
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: ImageTask.describe,
-                  child: Text(context.l10n.imageAiDescribe),
-                ),
-                PopupMenuItem(
-                  value: ImageTask.readText,
-                  child: Text(context.l10n.imageAiReadText),
-                ),
-              ],
-            ),
-          if (exporter.canSave)
-            IconButton(
-              tooltip: context.l10n.commonSave,
-              icon: const Icon(Icons.download_rounded),
-              onPressed: _save,
-            ),
-          // `Builder` so the rect below is the button's own, not the Scaffold's:
-          // it anchors the share popover on iPad and macOS, and the whole-screen
-          // rect puts it in the middle with nothing to point at.
-          Builder(
-            builder: (context) => IconButton(
-              tooltip: context.l10n.commonShare,
-              icon: const Icon(Icons.ios_share_rounded),
-              onPressed: () => _share(_originOf(context)),
-            ),
           ),
-          const SizedBox(width: WeftSpace.xs),
-        ],
+        if (windows.supported &&
+            opensInWindow(message) &&
+            !_failures.containsKey(message.eventId))
+          IconButton(
+            tooltip: context.l10n.mediaOpenInWindow,
+            icon: const Icon(Icons.open_in_new_rounded),
+            onPressed: _openInWindow,
+          ),
+        if (canAskAi)
+          PopupMenuButton<ImageTask>(
+            key: const ValueKey('media-ask-ai'),
+            tooltip: context.l10n.imageAiMenu,
+            icon: const Icon(Icons.auto_awesome_outlined),
+            onSelected: (task) => unawaited(_askAi(task)),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: ImageTask.describe,
+                child: Text(context.l10n.imageAiDescribe),
+              ),
+              PopupMenuItem(
+                value: ImageTask.readText,
+                child: Text(context.l10n.imageAiReadText),
+              ),
+            ],
+          ),
+        if (exporter.canSave)
+          IconButton(
+            tooltip: context.l10n.commonSave,
+            icon: const Icon(Icons.download_rounded),
+            onPressed: _save,
+          ),
+        // `Builder` so the rect below is the button's own, not the Scaffold's:
+        // it anchors the share popover on iPad and macOS, and the whole-screen
+        // rect puts it in the middle with nothing to point at.
+        Builder(
+          builder: (context) => IconButton(
+            tooltip: context.l10n.commonShare,
+            icon: const Icon(Icons.ios_share_rounded),
+            onPressed: () => _share(_originOf(context)),
+          ),
+        ),
+        const SizedBox(width: WeftSpace.xs),
+      ],
+    );
+
+    return Scaffold(
+      // The black is drawn in the body, so a swipe can thin it out.
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
+      appBar: PreferredSize(
+        preferredSize: appBar.preferredSize,
+        child: _FadeWithSwipe(
+          offset: _dismissOffset,
+          progress: _dismissProgress,
+          child: appBar,
+        ),
       ),
       body: Stack(
         children: [
+          Positioned.fill(
+            child: ValueListenableBuilder<double>(
+              valueListenable: _dismissOffset,
+              builder: (context, offset, _) => ColoredBox(
+                color: Colors.black.withValues(
+                  alpha: 1 - _dismissProgress(offset),
+                ),
+              ),
+            ),
+          ),
           PageView.builder(
             controller: _pages,
             itemCount: widget.items.length,
@@ -529,6 +581,12 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
                   }
                 },
                 onEdgeSwipe: _pagePast,
+                swipe: _SwipeToClose(
+                  offset: _dismissOffset,
+                  onDrag: _dismissDrag,
+                  onEnd: _dismissEnd,
+                  onCancel: _dismissCancel,
+                ),
               );
             },
           ),
@@ -537,11 +595,15 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: _CaptionBar(
-                caption: caption,
-                actions: actions == null
-                    ? null
-                    : _ActionRow(message: message, actions: actions),
+              child: _FadeWithSwipe(
+                offset: _dismissOffset,
+                progress: _dismissProgress,
+                child: _CaptionBar(
+                  caption: caption,
+                  actions: actions == null
+                      ? null
+                      : _ActionRow(message: message, actions: actions),
+                ),
               ),
             ),
         ],
@@ -567,6 +629,45 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
       ),
     );
   }
+
+  void _dismissDrag(double dy) {
+    _settle.stop();
+    _dismissOffset.value += dy;
+  }
+
+  /// Closes the viewer when the swipe went far enough or was a flick in the
+  /// direction it went; springs the photo back otherwise.
+  void _dismissEnd(double velocity) {
+    final offset = _dismissOffset.value;
+    final flicked =
+        velocity.abs() >= _dismissVelocity &&
+        velocity.sign == offset.sign &&
+        offset != 0;
+    if (offset.abs() >= _dismissDistance || flicked) {
+      // The hero flies home from where the photo was let go, and the rest of
+      // the page fades out with the route.
+      unawaited(Navigator.of(context).maybePop());
+      return;
+    }
+    _dismissCancel();
+  }
+
+  void _dismissCancel() {
+    if (_dismissOffset.value == 0) return;
+    final duration = context.motion.normal;
+    if (duration == Duration.zero) {
+      _dismissOffset.value = 0;
+      return;
+    }
+    _settleFrom = _dismissOffset.value;
+    _settle.duration = duration;
+    unawaited(_settle.forward(from: 0));
+  }
+
+  /// How far along a swipe is towards closing, from 0 at rest to 1 at the
+  /// distance that closes the viewer.
+  double _dismissProgress(double offset) =>
+      (offset.abs() / (_dismissDistance * 2)).clamp(0.0, 1.0);
 
   /// The global rect of [context]'s box, or null before it has been laid out.
   static Rect? _originOf(BuildContext context) {
@@ -734,9 +835,13 @@ class _MediaPage extends ConsumerStatefulWidget {
     this.failure,
     required this.onZoomChanged,
     required this.onEdgeSwipe,
+    this.swipe,
   });
 
   final WeftMessage message;
+
+  /// Swiping the picture up or down to close the viewer; see [_SwipeToClose].
+  final _SwipeToClose? swipe;
 
   /// See [_ZoomablePicture.onZoomChanged].
   final ValueChanged<bool> onZoomChanged;
@@ -851,29 +956,108 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
       // this picture, so it is said as part of it rather than as a second node
       // floating over a picture that had nothing to say for itself.
       label: mediaLabel(context.l10n, message),
-      child: Hero(
-        tag: mediaHeroTag(message),
-        child: _ZoomablePicture(
-          onZoomChanged: widget.onZoomChanged,
-          onEdgeSwipe: widget.onEdgeSwipe,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox.expand(child: image),
-              // Still buffering the file: say the video is coming rather than
-              // leaving a play badge that does nothing when tapped.
-              if (message.kind == MessageKind.video)
-                const SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: CircularProgressIndicator(color: Colors.white),
-                ),
-            ],
+      child: _FollowSwipe(
+        swipe: widget.swipe,
+        child: Hero(
+          tag: mediaHeroTag(message),
+          child: _ZoomablePicture(
+            onZoomChanged: widget.onZoomChanged,
+            onEdgeSwipe: widget.onEdgeSwipe,
+            swipe: widget.swipe,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox.expand(child: image),
+                // Still buffering the file: say the video is coming rather than
+                // leaving a play badge that does nothing when tapped.
+                if (message.kind == MessageKind.video)
+                  const SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// A swipe up or down on a picture at fit, which closes the viewer.
+///
+/// The way out of every phone's photo viewer: the back button is at the top
+/// of a tall screen, and the thumb that just looked at the photo is at the
+/// bottom. The picture follows the finger and the black behind it thins out
+/// to the chat, so it is plain before letting go what letting go will do.
+class _SwipeToClose {
+  const _SwipeToClose({
+    required this.offset,
+    required this.onDrag,
+    required this.onEnd,
+    required this.onCancel,
+  });
+
+  /// How far the picture has been swiped, which it follows.
+  final ValueListenable<double> offset;
+
+  /// The finger moved this far vertically.
+  final ValueChanged<double> onDrag;
+
+  /// The finger lifted at this vertical speed, in logical pixels a second.
+  final ValueChanged<double> onEnd;
+
+  /// The swipe became something else, such as a pinch.
+  final VoidCallback onCancel;
+}
+
+/// Moves [child] with a [_SwipeToClose] under way.
+///
+/// Outside the [Hero], so the flight back to the bubble starts from where
+/// the picture was let go rather than jumping back to the middle first.
+class _FollowSwipe extends StatelessWidget {
+  const _FollowSwipe({required this.swipe, required this.child});
+
+  final _SwipeToClose? swipe;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final swipe = this.swipe;
+    if (swipe == null) return child;
+    return ValueListenableBuilder<double>(
+      valueListenable: swipe.offset,
+      child: child,
+      builder: (context, offset, child) =>
+          Transform.translate(offset: Offset(0, offset), child: child),
+    );
+  }
+}
+
+/// The viewer's bars, fading out as a swipe to close gets under way, so the
+/// picture is the one thing left moving.
+class _FadeWithSwipe extends StatelessWidget {
+  const _FadeWithSwipe({
+    required this.offset,
+    required this.progress,
+    required this.child,
+  });
+
+  final ValueListenable<double> offset;
+  final double Function(double offset) progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+    valueListenable: offset,
+    child: child,
+    builder: (context, offset, child) => Opacity(
+      // Gone by a third of the way: the bars are not what is being moved.
+      opacity: (1 - progress(offset) * 3).clamp(0.0, 1.0),
+      child: child,
+    ),
+  );
 }
 
 /// A picture that pinches, double-taps and pans, inside a gallery that pages.
@@ -887,9 +1071,14 @@ class _ZoomablePicture extends StatefulWidget {
     required this.child,
     required this.onZoomChanged,
     required this.onEdgeSwipe,
+    this.swipe,
   });
 
   final Widget child;
+
+  /// Where a one-finger drag on the picture at fit goes: it closes the viewer
+  /// when it runs up or down. Sideways, the gallery claims it first.
+  final _SwipeToClose? swipe;
 
   /// Called with true once the picture is zoomed in, and false once it is
   /// back at fit.
@@ -926,6 +1115,9 @@ class _ZoomablePictureState extends State<_ZoomablePicture>
   bool _panning = false;
   double _fingerDx = 0;
   double _startDx = 0;
+
+  // A one-finger drag that began at fit, carrying the picture towards closing.
+  bool _swiping = false;
 
   @override
   void initState() {
@@ -982,11 +1174,22 @@ class _ZoomablePictureState extends State<_ZoomablePicture>
   void _onStart(ScaleStartDetails details) {
     _animation.stop();
     _panning = _zoomed && details.pointerCount == 1;
+    _swiping = widget.swipe != null && !_zoomed && details.pointerCount == 1;
     _fingerDx = 0;
     _startDx = _transform.value.getTranslation().x;
   }
 
   void _onUpdate(ScaleUpdateDetails details) {
+    if (_swiping) {
+      // A second finger makes it a pinch, which the picture answers instead.
+      if (details.pointerCount != 1 || details.scale != 1) {
+        _swiping = false;
+        widget.swipe?.onCancel();
+      } else {
+        widget.swipe?.onDrag(details.focalPointDelta.dy);
+      }
+      return;
+    }
     if (!_panning) return;
     if (details.pointerCount != 1) {
       _panning = false;
@@ -996,6 +1199,11 @@ class _ZoomablePictureState extends State<_ZoomablePicture>
   }
 
   void _onEnd(ScaleEndDetails details) {
+    if (_swiping) {
+      _swiping = false;
+      widget.swipe?.onEnd(details.velocity.pixelsPerSecond.dy);
+      return;
+    }
     if (!_panning) return;
     _panning = false;
     // What the finger moved that the picture did not: the part of the drag
