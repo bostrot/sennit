@@ -57,6 +57,8 @@ and what was noticed but not done.
 
 - 2026-12-21 · Feature · The mute sheet offers "For 1 day" between 8 hours and 1 week, muting the chat on this device for 24 hours · https://github.com/bostrot/sennit/pull/306
 
+- 2026-12-22 · User experience · Swiping a photo up or down in the full-screen viewer closes it: the photo follows the finger, the black thins to the chat behind, and the picture flies back to its bubble from where it was let go; a zoomed photo still pans, a pinch still zooms · PR_LINK
+
 ## Lessons from reviews
 
 - 2026-11-16 · First run: there were no earlier `daily-improvement` pull
@@ -241,6 +243,17 @@ and what was noticed but not done.
   `~/.cache/flutter-sdks/<.flutter-version>/bin` first on `PATH` (the SDK
   `tool/ci_local.sh` clones) before any test, format or gen-l10n run, and
   undo the `Package.resolved` deletion a newer toolchain leaves behind.
+
+- 2026-12-22 · #306 merged with no review comments; nothing closed
+  unmerged. A `late final AnimationController _x = AnimationController(vsync:
+  this)` that is only touched in `dispose` is first built there, and a
+  ticker made from a deactivated element fails *every* test that opens the
+  screen (38 of them here) — build controllers in `initState`. And
+  `TestGesture.moveBy` sends zero timestamps, so a gesture's end velocity is
+  always zero in a test: use `tester.flingFrom` when the speed matters.
+  Before picking an audit item, check it against the code: UI-04c/d
+  ("Attach" 20 × 20, "Record voice message" 16 × 16) are already 28 and 24
+  on `main`, so the UI audit's open table is stale there.
 
 ## Ideas backlog
 
@@ -455,6 +468,19 @@ and what was noticed but not done.
   opens Local models; it could scroll to (or highlight) the voice model
   section, and on a build where the on-device runtime is missing it could
   open Endpoints instead.
+- **Swipe to close a video or a PDF too.** Since 2026-12-22 a photo (and a
+  video still loading as its poster) closes with a swipe up or down; a
+  playing video and a PDF do not, because their pages are drawn by
+  `StagedMediaView`, where a vertical drag already means scrubbing or
+  scrolling pages. A video could take it outside its controls; a PDF only at
+  the top or bottom of the document. The avatar viewer
+  (`features/contact/avatar_viewer.dart`) and the status viewer could get
+  the same gesture. Inspired by Signal Android 8.34's swipe gestures to
+  leave the photo and video viewer
+  (https://releasebot.io/updates/signal/signal-android).
+- **UI audit's open table is stale.** UI-04c/d are fixed in code (see the
+  lesson of 2026-12-22); a re-run of the desktop walk would say whether
+  UI-04a and UI-05 are too, and the table could be closed out.
 - **Mute until a time of your choosing.** Telegram-style pickers ("until
   18:00", "until Monday") would cover what fixed lengths miss. The mute
   sheet (`mute_sheet.dart`) could add an "Until…" row opening

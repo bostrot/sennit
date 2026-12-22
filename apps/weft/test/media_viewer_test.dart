@@ -986,6 +986,161 @@ void main() {
       expect(find.text('the next morning'), findsOneWidget);
     });
 
+    group('swipe to close', () {
+      final photo = media(
+        kind: MessageKind.image,
+        eventId: r'$a',
+        body: 'the first day',
+      );
+
+      Offset pictureAt(WidgetTester tester) =>
+          tester.getCenter(find.byType(InteractiveViewer).first);
+
+      /// One finger straight up or down, a few pixels at a time, held still
+      /// before it lifts — so it is the distance that decides, not a flick.
+      Future<void> swipe(WidgetTester tester, double dy) async {
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byType(PageView)),
+        );
+        final steps = (dy.abs() / 10).ceil();
+        for (var i = 0; i < steps; i++) {
+          await finger.moveBy(Offset(0, dy / steps));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 300));
+        await finger.up();
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('swiping a photo down closes the viewer', (tester) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+        expect(find.byType(MediaViewer), findsOneWidget);
+
+        await swipe(tester, 250);
+
+        expect(find.byType(MediaViewer), findsNothing);
+        expect(find.text('chat'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('swiping it up closes it too', (tester) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+
+        await swipe(tester, -250);
+
+        expect(find.byType(MediaViewer), findsNothing);
+      });
+
+      testWidgets('the photo follows the finger and the bars fade', (
+        tester,
+      ) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+        final rest = pictureAt(tester);
+
+        final finger = await tester.startGesture(
+          tester.getCenter(find.byType(PageView)),
+        );
+        for (var i = 0; i < 12; i++) {
+          await finger.moveBy(const Offset(0, 10));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        expect(pictureAt(tester).dy, greaterThan(rest.dy + 40));
+        final bars = tester.widgetList<Opacity>(
+          find.ancestor(
+            of: find.text('the first day'),
+            matching: find.byType(Opacity),
+          ),
+        );
+        expect(bars.first.opacity, lessThan(1));
+
+        await finger.up();
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('a short swipe springs back and stays open', (tester) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+        final rest = pictureAt(tester);
+
+        await swipe(tester, 60);
+
+        expect(find.byType(MediaViewer), findsOneWidget);
+        expect(pictureAt(tester), rest);
+      });
+
+      testWidgets('a short flick closes it', (tester) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+
+        // Short of the distance that closes it on its own; the speed does.
+        await tester.flingFrom(
+          tester.getCenter(find.byType(PageView)),
+          const Offset(0, 70),
+          1500,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MediaViewer), findsNothing);
+      });
+
+      testWidgets('a zoomed photo pans instead of closing', (tester) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+        final picture = find.byType(InteractiveViewer).first;
+        await tester.tap(picture);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(picture);
+        await tester.pumpAndSettle();
+
+        await swipe(tester, 250);
+
+        expect(find.byType(MediaViewer), findsOneWidget);
+      });
+
+      testWidgets('pinching up and down does not close it', (tester) async {
+        await pumpViewer(tester, items: [photo]);
+        await tester.pump();
+        final centre = tester.getCenter(find.byType(PageView));
+        final a = await tester.startGesture(centre - const Offset(0, 50));
+        final b = await tester.startGesture(centre + const Offset(0, 50));
+        for (var i = 0; i < 15; i++) {
+          await a.moveBy(const Offset(0, -10));
+          await b.moveBy(const Offset(0, 10));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await a.up();
+        await b.up();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MediaViewer), findsOneWidget);
+      });
+
+      testWidgets('a sideways swipe still turns the page', (tester) async {
+        await pumpViewer(
+          tester,
+          items: [
+            photo,
+            media(
+              kind: MessageKind.image,
+              eventId: r'$b',
+              body: 'the next morning',
+            ),
+          ],
+        );
+        await tester.pump();
+
+        await tester.fling(find.byType(PageView), const Offset(-400, 0), 1000);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MediaViewer), findsOneWidget);
+        expect(find.text('the next morning'), findsOneWidget);
+      });
+    });
+
     group('zoomed in', () {
       final album = [
         media(kind: MessageKind.image, eventId: r'$a', body: 'the first day'),
