@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_bridges/weft_bridges.dart';
+import 'package:weft_matrix/weft_matrix.dart' show bridgeStateEventTypes;
 
 /// The chat with a bridge bot, over a real Matrix room.
 ///
@@ -24,30 +25,18 @@ class MatrixBotChannel implements BridgeBotChannel {
   @override
   Future<bool> exists() async => _existingRoomId() != null;
 
-  /// The management chat, when there already is one.
-  ///
-  /// `m.direct` first, which is where a chat Sennit or another client opened
-  /// is recorded; then any joined two-person room with the bot in it, which is
-  /// what a bridge-created management room looks like before anyone marked it
-  /// as direct.
-  String? _existingRoomId() {
-    final direct = _client.getDirectChatFromUserId(botUserId);
-    if (direct != null) return direct;
-    for (final room in _client.rooms) {
-      if (room.membership != sdk.Membership.join) continue;
-      final members = room.summary.mJoinedMemberCount ?? 0;
-      if (members > 2) continue;
-      final bot = room.getState(sdk.EventTypes.RoomMember, botUserId);
-      if (bot?.content['membership'] == 'join') return room.id;
-    }
-    return null;
-  }
+  /// The management chat, when there already is one; see
+  /// [bridgeManagementRoomId].
+  String? _existingRoomId() => bridgeManagementRoomId(_client, botUserId);
 
   @override
   Future<void> open() async {
     if (_roomId != null && _client.getRoomById(_roomId!) != null) return;
     final roomId =
-        _existingRoomId() ?? await _client.startDirectChat(botUserId);
+        _existingRoomId() ??
+        // Not the SDK's own lookup, which would hand back the very portal
+        // [bridgeManagementRoomId] turned down.
+        await _client.startDirectChat(botUserId, skipExistingChat: true);
     // A freshly created chat reaches the local room list with the next sync.
     for (var i = 0; i < 40 && _client.getRoomById(roomId) == null; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -150,4 +139,64 @@ class MatrixBotChannel implements BridgeBotChannel {
     _subscription = null;
     await _messages.close();
   }
+}
+
+/// The user's chat with the bridge bot [botUserId], or null when there is
+/// none yet.
+///
+/// Only a room with nobody in it but the user and the bot, and without the
+/// bridge state every portal carries. `m.direct` alone is not enough: a bridge
+/// creates each contact's chat by having its bot invite the user as to a
+/// direct chat, and joining such an invite records the contact's chat in
+/// `m.direct` under the bot. Trusting that, the sign-in flow and the bot chat
+/// typed `login`, phone numbers and codes into a contact's chat, and the
+/// bridge passed them on to the contact as messages.
+String? bridgeManagementRoomId(sdk.Client client, String botUserId) {
+  bool isManagementRoom(sdk.Room? room, {required bool botMustBeJoined}) {
+    if (room == null || room.membership != sdk.Membership.join) return false;
+    if (room.isSpace) return false;
+    for (final type in bridgeStateEventTypes) {
+      if (room.states[type]?.isNotEmpty ?? false) return false;
+    }
+    final summary = room.summary;
+    final joined = summary.mJoinedMemberCount;
+    final invited = summary.mInvitedMemberCount ?? 0;
+    if (joined != null && joined + invited > 2) return false;
+    final members =
+        room.states[sdk.EventTypes.RoomMember] ??
+        const <String, sdk.StrippedStateEvent>{};
+    for (final member in members.values) {
+      final id = member.stateKey;
+      if (id == client.userID || id == botUserId) continue;
+      final membership = member.content['membership'];
+      if (membership == 'join' || membership == 'invite') return false;
+    }
+    // `m.direct` already names the bot, whose membership may not have
+    // loaded; a room found by scanning has only its membership to go by.
+    final bot = members[botUserId]?.content['membership'];
+    if (bot == 'join') return true;
+    return !botMustBeJoined && (bot == null || bot == 'invite');
+  }
+
+  // `m.direct` first, which is where a chat Sennit or another client opened
+  // is recorded; the most recently active, as the SDK picks.
+  final direct = <sdk.Room>[
+    for (final id in client.directChats[botUserId] ?? const <String>[])
+      if (client.getRoomById(id) case final room?
+          when isManagementRoom(room, botMustBeJoined: false))
+        room,
+  ];
+  if (direct.isNotEmpty) {
+    DateTime last(sdk.Room room) =>
+        room.lastEvent?.originServerTs ?? DateTime(0);
+    direct.sort((a, b) => last(b).compareTo(last(a)));
+    return direct.first.id;
+  }
+  // Then any room of just the user and the bot, which is what a
+  // bridge-created management room looks like before anyone marked it as
+  // direct.
+  for (final room in client.rooms) {
+    if (isManagementRoom(room, botMustBeJoined: true)) return room.id;
+  }
+  return null;
 }
