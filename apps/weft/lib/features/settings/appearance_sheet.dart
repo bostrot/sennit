@@ -17,6 +17,9 @@ import '../../app/stores.dart';
 import '../../app/text_size.dart';
 import '../../services/attachments/local_media_storage.dart';
 
+/// The most of a phone's height the appearance sheet takes.
+const double appearanceSheetMaxHeightFactor = 0.9;
+
 /// Live theme controls: mode, accent and density.
 ///
 /// Everything applies instantly — picking a theme you then have to confirm is
@@ -36,6 +39,9 @@ Future<void> showAppearanceSheet(
     showDragHandle: true,
     isScrollControlled: true,
     width: 460,
+    // Long, and longer at large text sizes: kept short of the top of a phone
+    // so there is always barrier above it to tap away.
+    maxHeightFactor: appearanceSheetMaxHeightFactor,
     builder: (_) => const _AppearanceSheet(),
   );
 }
@@ -66,11 +72,21 @@ class _AppearanceSheet extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                context.l10n.commonAppearance,
-                style: context.text.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      context.l10n.commonAppearance,
+                      style: context.text.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  // A visible way out on a phone, where the sheet has no back
+                  // button and iOS has no back gesture for it. A desktop panel
+                  // closes with Escape or a click outside.
+                  if (!context.isDesktop) const CloseButton(),
+                ],
               ),
               SizedBox(height: context.isDesktop ? WeftSpace.lg : WeftSpace.xl),
 
