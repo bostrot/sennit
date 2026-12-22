@@ -2,8 +2,8 @@ import Flutter
 import Intents
 
 /// SiriKit messaging, handled in the app: "Read my messages", "Reply", "Send a
-/// message to Anna on Sennit" and "Mark as read" — on the phone and on
-/// AirPods.
+/// message to Anna on Sennit" and "Mark as read" — on the phone, on AirPods
+/// and in CarPlay, where these three intents are the whole of a messaging app.
 ///
 /// In-app rather than an Intents extension for the reason the notification
 /// service extension does not decrypt: the Matrix client, its Olm store and
@@ -12,8 +12,9 @@ import Intents
 /// to answer, and the answer comes from Dart over `com.bostrot.weft/siri` —
 /// see `lib/services/siri/siri_messaging.dart`.
 ///
-/// Signed with `com.apple.developer.siri` in `Runner.entitlements`; not with
-/// CarPlay Communication, see docs/car-integrations.md. Siri still only routes intents here once the user has
+/// Signed with `com.apple.developer.siri` and
+/// `com.apple.developer.carplay-communication` (granted 2026-11-19), in
+/// `Runner.entitlements`. Siri still only routes intents here once the user has
 /// allowed it: Dart asks for that through `requestAuthorization` once, after
 /// sign-in, never on first launch.
 final class WeftSiriChannel {

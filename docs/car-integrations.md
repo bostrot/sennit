@@ -85,9 +85,8 @@ notification is built.
 `category: reminder`, without `MessagingStyle` and without a reply or
 mark-as-read action. Android Auto shows only conversations, so it never
 offers them, which is the intent: a reminder is Sennit talking, not a person,
-and the car is the wrong place for a nudge to answer someone. On iOS no
-category has `allowInCarPlay` while Sennit is not in CarPlay; when it is
-again, only messages get it.
+and the car is the wrong place for a nudge to answer someone. On iOS their
+category has no `allowInCarPlay` for the same reason.
 
 **Later** (Android's third button: remind in an hour, remind tonight, or
 mute for an hour) runs headless like Reply, but carries no semantic action,
@@ -270,8 +269,8 @@ extension does not decrypt — the Matrix client lives in the app process):
 What Siri reads obeys the preview setting: with previews off it says who
 wrote and "New message". `Info.plist` has `NSSiriUsageDescription`
 (translated in every `InfoPlist.strings`), `INIntentsSupported` and
-`NSUserActivityTypes`. No notification category has `allowInCarPlay`, which
-needs the CarPlay entitlement.
+`NSUserActivityTypes`, and the message notification category has
+`allowInCarPlay`.
 
 Separately, this release fixes the iOS notification actions themselves: Reply
 and Mark read on a notification did nothing before (the plugin's background
@@ -280,19 +279,23 @@ registers one and the actions go through the same relay as on Android.
 
 ### Entitlements and signing
 
+Apple assigned the CarPlay Communication entitlement to the team on
+2026-11-19. Siri and CarPlay are enabled on the `com.bostrot.weft` App ID, and
 `apps/weft/ios/Runner/Runner.entitlements` (used by Debug, Release and
 Profile) carries:
 
 ```xml
 <key>com.apple.developer.siri</key>
 <true/>
+<key>com.apple.developer.carplay-communication</key>
+<true/>
 ```
 
 The TestFlight workflow signs automatically with the App Store Connect API
 key, so each run regenerates the profiles from the App ID's capabilities. An
 entitlement in the file that the App ID lacks fails the archive; enable it on
-the App ID first. `car_integrations_test.dart` holds the file to Siri and
-keeps CarPlay Communication out.
+the App ID first. `car_integrations_test.dart` holds the file to both keys
+and the app to the CarPlay scene and the intents App Review asks for.
 
 **Siri permission.** iOS routes no messaging intent to an app until the user
 allows Siri for it. Sennit asks once, through `INPreferences.requestSiriAuthorization`

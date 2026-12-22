@@ -151,21 +151,20 @@ void main() {
   });
 
   group('CarPlay and Siri signing', () {
-    test('the app is signed with Siri and not with CarPlay', () {
+    test('the app is signed with the Siri and CarPlay entitlements', () {
       final entitlements = File(
         'ios/Runner/Runner.entitlements',
       ).readAsStringSync();
-      expect(
-        entitlements,
-        matches(RegExp(r'<key>com\.apple\.developer\.siri</key>\s*<true/>')),
-      );
-      // App Review rejects an app signed with CarPlay Communication that
-      // shows no CarPlay template UI and does not handle INStartCallIntent
-      // (1.0.34). Bring it back only together with both.
-      expect(
-        entitlements,
-        isNot(contains('com.apple.developer.carplay-communication')),
-      );
+      for (final key in const [
+        'com.apple.developer.siri',
+        'com.apple.developer.carplay-communication',
+      ]) {
+        expect(
+          entitlements,
+          matches(RegExp('<key>${RegExp.escape(key)}</key>\\s*<true/>')),
+          reason: key,
+        );
+      }
     });
 
     test('every Runner configuration uses that entitlements file', () {

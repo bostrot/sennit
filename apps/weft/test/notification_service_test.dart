@@ -1303,19 +1303,19 @@ void main() {
       }
     });
 
-    test('no notification asks for CarPlay', () {
+    test('a message may reach CarPlay; a reply reminder may not', () {
       final categories = {
         for (final c in weftDarwinCategories()) c.identifier: c,
       };
 
-      // Sennit is not signed with the CarPlay communication entitlement.
-      for (final category in categories.values) {
-        expect(
-          category.options,
-          isNot(contains(DarwinNotificationCategoryOption.allowInCarPlay)),
-          reason: category.identifier,
-        );
-      }
+      expect(
+        categories[kMessageCategoryId]!.options,
+        contains(DarwinNotificationCategoryOption.allowInCarPlay),
+      );
+      expect(
+        categories[kReplyReminderCategoryId]!.options,
+        isNot(contains(DarwinNotificationCategoryOption.allowInCarPlay)),
+      );
       // Stopping reminders is done from the shade, one after another, so it
       // runs in a background engine and never brings Sennit up.
       for (final action in categories[kReplyReminderCategoryId]!.actions) {
