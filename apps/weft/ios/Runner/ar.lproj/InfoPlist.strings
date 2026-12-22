@@ -19,7 +19,14 @@
 "NSFaceIDUsageDescription" = "يستخدم Sennit بصمة الوجه Face ID لفتح التطبيق عند تشغيل قفل التطبيق.";
 "NSContactsUsageDescription" = "يعرض Sennit الأسماء من دفتر عناوينك بدل الأسماء التي تضعها شبكات المراسلة. تتم المطابقة على هذا الجهاز ولا تُرفع أبدًا.";
 "NSMicrophoneUsageDescription" = "يحتاج Sennit إلى الميكروفون لتتحدث في مكالمة صوتية أو مكالمة فيديو.";
-"NSSiriUsageDescription" = "يمكن لـ Siri أن يقرأ لك رسائلك الجديدة ويرسل ردودك المملاة. إن كانت معاينات الرسائل متوقفة، يقول Siri فقط من كتب.";
+"NSSiriUsageDescription" = "يمكن لـ Siri أن يقرأ لك رسائلك الجديدة ويرسل ردودك المملاة، على iPhone وفي CarPlay. إن كانت معاينات الرسائل متوقفة، يقول Siri فقط من كتب.";
 "SennitPushNewMessage" = "رسالة جديدة";
 "SennitPushIncomingCall" = "مكالمة واردة";
 "SennitPushIncomingVideoCall" = "مكالمة فيديو واردة";
+"SennitCarPlayChats" = "المحادثات";
+"SennitCarPlayCalls" = "المكالمات";
+"SennitCarPlayLoading" = "جارٍ تحميل المحادثات…";
+"SennitCarPlaySignIn" = "افتح Sennit على iPhone لتسجيل الدخول.";
+"SennitCarPlayNoChats" = "لا توجد محادثات بعد";
+"SennitCarPlayCallFailed" = "تعذّر بدء المكالمة.";
+"SennitCarPlayOk" = "حسنًا";

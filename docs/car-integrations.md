@@ -85,9 +85,8 @@ notification is built.
 `category: reminder`, without `MessagingStyle` and without a reply or
 mark-as-read action. Android Auto shows only conversations, so it never
 offers them, which is the intent: a reminder is Sennit talking, not a person,
-and the car is the wrong place for a nudge to answer someone. On iOS no
-category has `allowInCarPlay` while Sennit is not in CarPlay; when it is
-again, only messages get it.
+and the car is the wrong place for a nudge to answer someone. On iOS their
+category has no `allowInCarPlay` for the same reason.
 
 **Later** (Android's third button: remind in an hour, remind tonight, or
 mute for an hour) runs headless like Reply, but carries no semantic action,
@@ -251,22 +250,13 @@ settings:
    registered when Gemini will not trigger it, start the link directly:
    `adb shell am start -a android.intent.action.VIEW -d 'weft://compose?recipient=Anna&text=hi' com.bostrot.weft`.
 
-## Siri on iOS; CarPlay off since 1.0.34
+## CarPlay and Siri
 
-**CarPlay is switched off.** Sennit was signed with the CarPlay Communication
-entitlement (granted 2026-11-19) up to 1.0.32, with no CarPlay
-template UI. App Review rejected 1.0.34 for it under 2.1(a): an app signed
-with that entitlement must call `setRootTemplate` (show a CarPlay template
-UI), and one with VoIP calls must also handle the SiriKit `INStartCallIntent`
-next to CallKit. Sennit has neither, so the entitlement came out of
-`Runner.entitlements`. To bring CarPlay back, build both first: a
-`CPTemplateApplicationScene` whose delegate sets a root template (a
-conversation list), and an `INStartCallIntent` handler that starts a call
-through `CallManager`; then put the key back and drop the test that holds it
-out. The capability is still enabled on the App ID, which is harmless.
-
-Siri messaging stays: Sennit handles the three messaging intents in the app
-(no Intents extension, for the same reason the notification service
+CarPlay messaging is SiriKit plus notifications, and since App Review
+rejected 1.0.34 (a CarPlay Communication app that never called
+`setRootTemplate`, with VoIP calls but no `INStartCallIntent`) also a
+CarPlay template scene and SiriKit calling. Sennit handles the intents in
+the app (no Intents extension, for the same reason the notification service
 extension does not decrypt — the Matrix client lives in the app process):
 
 | Intent | What it does | Where |
@@ -274,12 +264,13 @@ extension does not decrypt — the Matrix client lives in the app process):
 | `INSearchForMessagesIntent` | "Read my messages": the newest unread message of up to ten unmuted conversations | `SiriIntents.swift`, `siri_messaging.dart` |
 | `INSendMessageIntent` | "Reply" / "Send a message to Anna on Sennit": resolves the name against chat titles, sends with `ChatRepository.send`, marks read | same |
 | `INSetMessageAttributeIntent` | "Mark as read": read receipt for each conversation | same |
+| `INStartCallIntent` | "Call Anna on Sennit", a Sennit call in Recents or on a contact card, a call from CarPlay: resolves the conversation (by chat id, by the peer's Matrix id from Recents, or by name), answers "continue in app", and places the call with `CallService.placeCall`, which CallKit then shows | `CallIntents.swift`, `siri_messaging.dart` |
 
 What Siri reads obeys the preview setting: with previews off it says who
 wrote and "New message". `Info.plist` has `NSSiriUsageDescription`
 (translated in every `InfoPlist.strings`), `INIntentsSupported` and
-`NSUserActivityTypes`. No notification category has `allowInCarPlay`, which
-needs the CarPlay entitlement.
+`NSUserActivityTypes`, and the message notification category has
+`allowInCarPlay`.
 
 Separately, this release fixes the iOS notification actions themselves: Reply
 and Mark read on a notification did nothing before (the plugin's background
@@ -288,19 +279,23 @@ registers one and the actions go through the same relay as on Android.
 
 ### Entitlements and signing
 
+Apple assigned the CarPlay Communication entitlement to the team on
+2026-11-19. Siri and CarPlay are enabled on the `com.bostrot.weft` App ID, and
 `apps/weft/ios/Runner/Runner.entitlements` (used by Debug, Release and
 Profile) carries:
 
 ```xml
 <key>com.apple.developer.siri</key>
 <true/>
+<key>com.apple.developer.carplay-communication</key>
+<true/>
 ```
 
 The TestFlight workflow signs automatically with the App Store Connect API
 key, so each run regenerates the profiles from the App ID's capabilities. An
 entitlement in the file that the App ID lacks fails the archive; enable it on
-the App ID first. `car_integrations_test.dart` holds the file to Siri and
-keeps CarPlay Communication out.
+the App ID first. `car_integrations_test.dart` holds the file to both keys
+and the app to the CarPlay scene and the intents App Review asks for.
 
 **Siri permission.** iOS routes no messaging intent to an app until the user
 allows Siri for it. Sennit asks once, through `INPreferences.requestSiriAuthorization`
@@ -310,16 +305,59 @@ question is settled, and only while the answer is still undetermined, never on
 first launch. Someone who said no can change it in Settings → Apps → Sennit →
 Siri.
 
-**CarPlay needs a template scene.** Apple's CarPlay Developer Guide once
-read as if communication apps could reach CarPlay through SiriKit and
-notifications alone, and Sennit shipped that way. App Review no longer
-accepts it (see above).
+**The CarPlay scene.** `Info.plist` declares a
+`CPTemplateApplicationSceneSessionRoleApplication` scene whose delegate,
+`CarPlaySceneDelegate` (`CarPlay.swift`), sets a tab bar as the root
+template:
+
+- **Chats**: the 24 most recent conversations (no archived chats, no
+  unaccepted requests) as `CPMessageListItem`s, unread ones marked, muted
+  ones with the mute glyph, the last line as the notification would word it
+  ("New message" with previews off). Tapping one hands it to Siri, which
+  reads it (`INSearchForMessagesIntent` with the conversation's id: its
+  latest message, read or not) and offers to reply.
+- **Calls**: the conversations that can carry a call (`callAvailabilityFor`:
+  one-to-one, with a Matrix peer). Tapping one places the call the way
+  `INStartCallIntent` does; CallKit shows it in the car. A call that cannot
+  start shows an alert.
+
+The rows come from Dart (`carPlayChats` on `com.bostrot.weft/siri`) and are
+refreshed every ten seconds while the car is connected. The car's own
+words (tab titles, empty and sign-in states) are `Info.plist` keys
+translated in every `InfoPlist.strings`, because the car shows them before
+Dart has started.
+
+**One engine for the phone, the car and Siri.** CarPlay connects a scene of
+its own, often with the phone locked and no window scene, and a Siri intent
+launches the app in the background with no scene at all. Both need Dart, so
+the engine no longer comes from the storyboard's view controller (which
+exists only with the phone's window): `WeftEngine` (`SceneDelegate.swift`)
+starts it headless for whichever comes first, registers the plugins and
+Sennit's channels on it, replays the launch events to them, and the phone's
+`SceneDelegate` builds its window around that engine. Before this, a Siri
+intent that cold-started the app could wait for an engine only the phone's
+window would start.
+
+Sources: the
+[CarPlay Developer Guide](https://developer.apple.com/download/files/CarPlay-Developer-Guide.pdf)
+and [Accelerate your app with CarPlay (WWDC20)](https://developer.apple.com/videos/play/wwdc2020/10635/).
 
 ### Testing it
 
-On an iPhone with a TestFlight build: allow Siri for Sennit when asked, then
-"Hey Siri, read my messages", "Reply …", "Send a message to <name> on
-Sennit" and "Mark them as read".
+In Xcode's simulator (DeviceHub in Xcode 27) use **I/O → External Displays →
+CarPlay**, or a car or CarPlay head unit with a TestFlight build: allow Siri
+for Sennit when asked, then "Hey Siri, read my messages", "Reply …", "Send a
+message to <name> on Sennit" and "Mark them as read". A message notification
+should show in CarPlay with the sender, and Siri should offer to read it.
+Sennit's icon on the CarPlay home screen opens Chats and Calls; tap a chat
+to hear it, tap a person under Calls to call them, and call a Sennit
+contact back from the Phone app's Recents.
+
+The simulator build needs an arm64 simulator slice of `ffmpegkit` (pulled in
+by `whisper_ggml`), which ships device and Intel slices only; for a local
+test, override `ffmpeg_kit_flutter_new_min` with a copy whose frameworks were
+re-tagged for the simulator (`vtool -set-build-version 7`) and whose podspec
+no longer excludes arm64. Never commit that override.
 
 ### Not done yet
 

@@ -8,7 +8,7 @@ import UIKit
 import flutter_local_notifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -49,22 +49,54 @@ import flutter_local_notifications
     WeftApns.failed()
   }
 
-  /// SiriKit messaging, handled in-app. See `SiriIntents.swift`.
+  /// SiriKit messaging and calling, handled in-app. See `SiriIntents.swift`
+  /// and `CallIntents.swift`. Siri may have launched Sennit in the
+  /// background for this, with no scene, so the engine is started here: the
+  /// answer comes from Dart.
   override func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
     switch intent {
     case is INSendMessageIntent, is INSearchForMessagesIntent, is INSetMessageAttributeIntent:
+      WeftEngine.shared.start()
       return WeftMessagesIntentHandler.shared
+    case is INStartCallIntent:
+      WeftEngine.shared.start()
+      return WeftCallIntentHandler.shared
     default:
       return nil
     }
   }
 
-  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
-    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+  /// A call from the Phone app's Recents, a contact card or Siri, when no
+  /// scene is there to take it: Siri answers `INStartCallIntent` with
+  /// "continue in app", and iOS launches Sennit in the background for it.
+  override func application(
+    _ application: UIApplication, continue userActivity: NSUserActivity,
+    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void
+  ) -> Bool {
+    if WeftCallIntents.continueActivity(userActivity) { return true }
+    return super.application(
+      application, continue: userActivity, restorationHandler: restorationHandler)
+  }
+
+  /// The launch events the plugins missed because the engine they live on
+  /// started after launch, which is always the case: `WeftEngine` starts it
+  /// when a scene or an intent first needs Dart. Empty options, as UIKit
+  /// sends them to a scene-based app; the same fallback Flutter sends a
+  /// storyboard engine.
+  func replayLaunchToPlugins() {
+    let application = UIApplication.shared
+    _ = super.application(application, willFinishLaunchingWithOptions: [:])
+    _ = super.application(application, didFinishLaunchingWithOptions: [:])
+  }
+
+  /// Every plugin and every Sennit channel, on the one engine. Called once,
+  /// by `WeftEngine.start()`.
+  static func registerPlugins(with registry: FlutterPluginRegistry) {
+    GeneratedPluginRegistrant.register(with: registry)
     // The Share Extension's drain. Registered here rather than lazily because a
     // share staged before this launch is drained *on* this launch, and Dart asks
     // for it in the first post-frame callback.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftShareChannel") {
+    if let registrar = registry.registrar(forPlugin: "WeftShareChannel") {
       WeftShareChannel.register(with: registrar)
     }
     // CallKit and PushKit. Registered on the launch path rather than when the
@@ -72,7 +104,7 @@ import flutter_local_notifications
     // exist before a push can be delivered to it, and the push that matters most
     // is the one that arrives while Weft is not running. Registering lazily would
     // mean the first incoming call after every launch is the one that is missed.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftCallManager") {
+    if let registrar = registry.registrar(forPlugin: "WeftCallManager") {
       WeftCallManager.register(with: registrar)
     }
     // The companion surfaces' container. Registered on the launch path like the
@@ -81,7 +113,7 @@ import flutter_local_notifications
     // registered lazily would answer that first write with
     // `MissingPluginException` — which the Dart side reads as "this platform
     // has no surfaces" and would not retry until the inbox next changed.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSnapshotChannel") {
+    if let registrar = registry.registrar(forPlugin: "WeftSnapshotChannel") {
       WeftSnapshotChannel.register(with: registrar)
     }
     // The watch. Registered here for a stronger version of the reason above and
@@ -91,65 +123,65 @@ import flutter_local_notifications
     // container already holds the moment the session comes up, which is what
     // stops a watch app opened before Weft from showing a sign-in prompt to
     // someone who is signed in.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftWatchChannel") {
+    if let registrar = registry.registrar(forPlugin: "WeftWatchChannel") {
       WeftWatchChannel.register(with: registrar)
     }
     // Long jobs the user started — a backup, a restore, uploads. Lazily would
     // do, but every other channel is here and this one costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftBackgroundWork") {
+    if let registrar = registry.registrar(forPlugin: "WeftBackgroundWork") {
       WeftBackgroundWork.register(with: registrar)
     }
     // Siri. On the launch path because an intent is often what launched it.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSiriChannel") {
+    if let registrar = registry.registrar(forPlugin: "WeftSiriChannel") {
       WeftSiriChannel.register(with: registrar)
     }
     // Reading the text on a picture, for the AI features when the model
     // cannot see. Costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(
+    if let registrar = registry.registrar(
       forPlugin: "WeftTextRecognition")
     {
       WeftTextRecognitionChannel.register(with: registrar)
     }
     // What the notification service extension reads: the account, the room
     // directory and the room keys.
-    if let registrar = engineBridge.pluginRegistry.registrar(
+    if let registrar = registry.registrar(
       forPlugin: "WeftNotificationShareChannel")
     {
       WeftNotificationShareChannel.register(with: registrar)
     }
     // The APNs token for Sennit's push gateway. On the launch path so a
     // token iOS reissues is passed on even before Dart asks for it.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftApns") {
+    if let registrar = registry.registrar(forPlugin: "WeftApns") {
       WeftApns.register(with: registrar)
     }
     // Sign-in in the person's own browser. Costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftBrowserAuth") {
+    if let registrar = registry.registrar(forPlugin: "WeftBrowserAuth") {
       WeftBrowserAuth.register(with: registrar)
     }
     // The screen shield. On the launch path because Dart applies it with the
     // first frame, and a recording already running must cover that frame.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftPrivacy") {
+    if let registrar = registry.registrar(forPlugin: "WeftPrivacy") {
       WeftPrivacy.register(with: registrar)
     }
     // The app icon picker. Costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftAppIcon") {
+    if let registrar = registry.registrar(forPlugin: "WeftAppIcon") {
       WeftAppIcon.register(with: registrar)
     }
     // Saving a person to the address book. Costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSaveContact") {
+    if let registrar = registry.registrar(forPlugin: "WeftSaveContact") {
       WeftSaveContact.register(with: registrar)
     }
     // Saving a received file to Files. Costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSaveFile") {
+    if let registrar = registry.registrar(forPlugin: "WeftSaveFile") {
       WeftSaveFile.register(with: registrar)
     }
     // Whether the network is metered, for "Prefetch media". Starts watching
     // the path now so the first question has an answer.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftNetwork") {
+    if let registrar = registry.registrar(forPlugin: "WeftNetwork") {
       WeftNetwork.register(with: registrar)
     }
     // "Send debug log": the device and the build. Costs nothing until used.
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftDiagnostics") {
+    if let registrar = registry.registrar(forPlugin: "WeftDiagnostics") {
       WeftDiagnostics.register(with: registrar)
     }
   }
