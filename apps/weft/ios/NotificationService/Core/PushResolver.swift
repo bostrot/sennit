@@ -20,6 +20,7 @@ final class PushResolver {
   private let roomKeys: () -> WeftNotificationShare.RoomKeys?
   private let avatarCache: URL?
   private let now: () -> Date
+  private let zone: () -> TimeZone
 
   /// [directory], [roomKeys] and [avatarCache] default to what the app left
   /// in the App Group; a test hands in its own, and [protocolClasses] that
@@ -30,7 +31,12 @@ final class PushResolver {
     roomKeys: (() -> WeftNotificationShare.RoomKeys?)? = nil,
     avatarCache: URL? = WeftNotificationShare.avatarsURL(),
     protocolClasses: [AnyClass]? = nil,
-    now: @escaping () -> Date = Date.init
+    now: @escaping () -> Date = Date.init,
+    zone: @escaping () -> TimeZone = {
+      // The process may outlive a flight; the zone is asked for afresh.
+      NSTimeZone.resetSystemTimeZone()
+      return .current
+    }
   ) {
     self.session = session
     let key = session.fileKey
@@ -44,6 +50,7 @@ final class PushResolver {
     }
     self.avatarCache = avatarCache
     self.now = now
+    self.zone = zone
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = 8
     configuration.timeoutIntervalForResource = 12
@@ -64,20 +71,15 @@ final class PushResolver {
     var messageImage: Data? = nil
     /// Set when the event is a live `m.call.invite` for us: ring, don't notify.
     var call: CallPush?
-    /// The user muted this chat on this phone: show nothing.
-    var silenced = false
+    /// How the user's settings on this phone let it be shown.
+    var delivery = PushDelivery.alert
   }
 
-  /// Whether a push in [roomId] that nothing more is learnt about stays
-  /// quiet. It does in an archived chat that stays so, and in one muted on
-  /// this phone: without the text there is
-  /// no telling whether it mentions the user, and Sennit says so when it next
-  /// runs.
-  func staysQuiet(roomId: String) -> Bool {
-    let room = directory()?.rooms[roomId]
-    if room?.quiet == true { return true }
-    guard let mute = room?.mute else { return false }
-    return PushMute.silences(mute, at: now(), mentioned: false)
+  /// How a push in [roomId] that nothing more is learnt about is shown. As
+  /// one without a mention: without the text there is no telling, and Sennit
+  /// says so when it next runs.
+  func deliveryUnresolved(roomId: String) -> PushDelivery {
+    PushDelivery.of(directory(), roomId: roomId, at: now(), in: zone(), mentioned: false)
   }
 
   func resolve(roomId: String, eventId: String, fallbackBody: String) async -> Resolved? {
@@ -113,15 +115,14 @@ final class PushResolver {
     }
 
     let readable = event["type"] as? String == "m.room.encrypted" ? decrypted : event
-    // After the call: a muted chat still rings.
-    if let mute = room?.mute,
-      PushMute.silences(
-        mute, at: now(),
-        mentioned: PushMute.mentions(
-          readable, userId: session.userId, names: directory?.names ?? []))
-    {
+    // After the call, which rings through every one of these settings.
+    let delivery = PushDelivery.of(
+      directory, roomId: roomId, at: now(), in: zone(),
+      mentioned: PushMute.mentions(
+        readable, userId: session.userId, names: directory?.names ?? []))
+    if delivery == .nothing {
       return Resolved(
-        presentation: presentation, senderImage: nil, groupImage: nil, silenced: true)
+        presentation: presentation, senderImage: nil, groupImage: nil, delivery: .nothing)
     }
     let pictureSource = PushImage.source(
       type: readable?["type"] as? String, content: readable?["content"] as? [String: Any],
@@ -132,7 +133,7 @@ final class PushResolver {
     async let messageImage = picture(pictureSource)
     return Resolved(
       presentation: presentation, senderImage: await senderImage, groupImage: await groupImage,
-      messageImage: await messageImage)
+      messageImage: await messageImage, delivery: delivery)
   }
 
   /// The message's picture from [source], decrypted when it is encrypted;

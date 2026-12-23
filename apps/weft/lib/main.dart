@@ -10,7 +10,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
-import 'package:weft_notify/weft_notify.dart' show DeviceMute;
+import 'package:weft_notify/weft_notify.dart' show DeviceMute, DeviceQuiet;
 import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
@@ -525,6 +525,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           now: now,
           labels: labels,
         ),
+        quiet: DeviceQuiet.of(policy),
+        bypassesQuiet: (chatId) => policy.overrideFor(chatId).bypassQuietHours,
         ownNames: () => MatrixNotificationSession.forClient(
           ref.read(matrixSessionProvider).client,
         ).ownDisplayNames,
