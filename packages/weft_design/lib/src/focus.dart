@@ -54,6 +54,7 @@ class WeftFocusable extends StatefulWidget {
     this.borderRadius,
     this.shape = BoxShape.rectangle,
     this.ringInset = 2,
+    this.ringColor,
     this.focusNode,
     this.autofocus = false,
     this.onHoverChanged,
@@ -115,6 +116,10 @@ class WeftFocusable extends StatefulWidget {
   /// fill. A ring painted inside a filled button is measured against the wrong
   /// colour, and on the accent swatches it would be invisible.
   final double ringInset;
+
+  /// The ring on a fill of its own, such as a hero card. Null for
+  /// [WeftPalette.focusRing], which is for the page.
+  final Color? ringColor;
 
   final FocusNode? focusNode;
   final bool autofocus;
@@ -272,7 +277,10 @@ class _WeftFocusableState extends State<WeftFocusable> {
                 borderRadius: widget.shape == BoxShape.circle
                     ? null
                     : widget.borderRadius,
-                border: Border.all(color: context.palette.focusRing, width: 2),
+                border: Border.all(
+                  color: widget.ringColor ?? context.palette.focusRing,
+                  width: 2,
+                ),
               ),
             ),
           ),

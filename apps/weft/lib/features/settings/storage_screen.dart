@@ -55,7 +55,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsStorageTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             SwitchListTile(

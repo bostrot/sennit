@@ -134,22 +134,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final locale = Localizations.localeOf(context).toLanguageTag();
     final access = ref.watch(nativeCalendarAccessProvider).value;
     // Shared calendars show without access to the phone's.
     final shared = ref.watch(icsCalendarProvider) != null;
     final today = _today;
-    final title = switch (_mode) {
-      _Mode.month when _gridMonth.year == today.year => DateFormat.MMMM(
-        locale,
-      ).format(_gridMonth),
-      _Mode.month => DateFormat.yMMMM(locale).format(_gridMonth),
-      _ => l10n.calendarTitle,
-    };
-
     return Scaffold(
       appBar: WeftAppBar(
-        title: Text(title),
+        title: Text(l10n.calendarTitle),
         actions: [
           IconButton(
             tooltip: l10n.calendarToday,
@@ -225,7 +216,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               onSelect: (day) => setState(() => _select(day)),
               onMonth: (month) => setState(() => _month = month),
             ),
-            const Divider(height: 1),
             Expanded(
               child: switch (_mode) {
                 _Mode.day => DayTimeline(key: ValueKey(_day), day: _day),
@@ -410,8 +400,9 @@ class _NoAccess extends StatelessWidget {
   );
 }
 
-/// One month as a compact grid: a dot under every day with events, the
-/// chosen day filled, today outlined.
+/// One month as a compact grid in the header card: under every day a dot in
+/// the colour of each calendar with an event on it, the chosen day filled,
+/// today outlined.
 class MonthStrip extends ConsumerWidget {
   const MonthStrip({
     super.key,
@@ -441,13 +432,19 @@ class MonthStrip extends ConsumerWidget {
     final days = next.difference(first).inDays.clamp(28, 31);
     final range = (from: first, to: next);
     final events = ref.watch(calendarEventsProvider(range)).value ?? const [];
+    final calendars = calendarColours(ref);
     final counts = <int, int>{};
+    final marks = <int, Set<Color>>{};
     for (final event in events) {
+      final colour = calendars[event.calendarId] ?? context.colors.primary;
       // An event spanning days marks each of them.
       var d = DateTime(event.start.year, event.start.month, event.start.day);
       final last = lastDayOf(event);
       while (!d.isAfter(last) && d.isBefore(next)) {
-        if (!d.isBefore(first)) counts[d.day] = (counts[d.day] ?? 0) + 1;
+        if (!d.isBefore(first)) {
+          counts[d.day] = (counts[d.day] ?? 0) + 1;
+          (marks[d.day] ??= {}).add(colour);
+        }
         d = DateTime(d.year, d.month, d.day + 1);
       }
     }
@@ -455,14 +452,15 @@ class MonthStrip extends ConsumerWidget {
     final narrow = DateFormat.E(locale);
     final full = DateFormat.MMMMEEEEd(locale);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
-      child: Column(
+    return WeftHeroCard(
+      padding: const EdgeInsets.all(WeftSpace.sm),
+      builder: (context, hero) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
               IconButton(
+                color: hero.ink,
                 tooltip: l10n.calendarPreviousMonth,
                 icon: const Icon(Icons.chevron_left_rounded),
                 onPressed: () => onMonth(DateTime(month.year, month.month - 1)),
@@ -471,10 +469,14 @@ class MonthStrip extends ConsumerWidget {
                 child: Text(
                   DateFormat.yMMMM(locale).format(month),
                   textAlign: TextAlign.center,
-                  style: context.text.titleMedium,
+                  style: context.text.titleLarge?.copyWith(
+                    color: hero.ink,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               IconButton(
+                color: hero.ink,
                 tooltip: l10n.calendarNextMonth,
                 icon: const Icon(Icons.chevron_right_rounded),
                 onPressed: () => onMonth(DateTime(month.year, month.month + 1)),
@@ -490,19 +492,20 @@ class MonthStrip extends ConsumerWidget {
                       // 2023-01-01 was a Sunday.
                       narrow.format(DateTime(2023, 1, 1 + firstWeekday + i)),
                       textAlign: TextAlign.center,
-                      style: context.text.labelSmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
+                      style: context.text.labelSmall?.copyWith(color: hero.ink),
                     ),
                   ),
               ],
             ),
           ),
-          GridView.count(
-            crossAxisCount: 7,
+          GridView(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              mainAxisExtent: _DayCell.circleOf(context) + 12,
+            ),
             shrinkWrap: true,
+            padding: EdgeInsets.zero,
             physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 1.25,
             children: [
               for (var i = 0; i < lead; i++) const SizedBox.shrink(),
               for (var d = 1; d <= days; d++)
@@ -516,7 +519,8 @@ class MonthStrip extends ConsumerWidget {
                       today.year == month.year &&
                       today.month == month.month &&
                       today.day == d,
-                  count: counts[d] ?? 0,
+                  marks: marks[d] ?? const {},
+                  hero: hero,
                   label: l10n.calendarDaySemantics(
                     full.format(DateTime(month.year, month.month, d)),
                     counts[d] ?? 0,
@@ -536,7 +540,8 @@ class _DayCell extends StatelessWidget {
     required this.day,
     required this.selected,
     required this.today,
-    required this.count,
+    required this.marks,
+    required this.hero,
     required this.label,
     required this.onTap,
   });
@@ -544,13 +549,22 @@ class _DayCell extends StatelessWidget {
   final DateTime day;
   final bool selected;
   final bool today;
-  final int count;
+
+  /// The colours of the calendars with something on this day.
+  final Set<Color> marks;
+  final WeftHeroInk hero;
   final String label;
   final ValueChanged<DateTime> onTap;
 
+  static const double _dot = 7;
+
+  /// The circle around a date, as large as the text needs and no wider than a
+  /// seventh of a phone.
+  static double circleOf(BuildContext context) =>
+      (MediaQuery.textScalerOf(context).scale(12) + 18).clamp(30, 44);
+
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     return Semantics(
       button: true,
       selected: selected,
@@ -563,15 +577,13 @@ class _DayCell extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: circleOf(context),
+              height: circleOf(context),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: selected ? colors.primary : null,
-                border: today && !selected
-                    ? Border.all(color: colors.primary)
-                    : null,
+                color: selected ? hero.chosen : null,
+                border: today && !selected ? Border.all(color: hero.ink) : null,
               ),
               child: Text(
                 // The locale's own digits, as the rest of the date reads.
@@ -579,18 +591,31 @@ class _DayCell extends StatelessWidget {
                   Localizations.localeOf(context).toLanguageTag(),
                 ).format(day),
                 style: context.text.bodySmall?.copyWith(
-                  color: selected ? colors.onPrimary : null,
-                  fontWeight: today ? FontWeight.w700 : null,
+                  color: selected ? hero.onChosen : hero.ink,
+                  fontWeight: today || selected ? FontWeight.w700 : null,
                 ),
               ),
             ),
             const SizedBox(height: 2),
-            Container(
-              width: 4,
-              height: 4,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: count > 0 ? colors.primary : Colors.transparent,
+            SizedBox(
+              height: _dot,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final colour in marks.take(3))
+                    Container(
+                      width: _dot,
+                      height: _dot,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colour,
+                        // The colour is the calendar's own; the ring is what
+                        // sets it off from the card.
+                        border: Border.all(color: hero.ink),
+                      ),
+                    ),
+                ],
               ),
             ),
           ],
@@ -642,7 +667,8 @@ class AgendaList extends ConsumerWidget {
                 child: Text(
                   heading.format(day),
                   style: context.text.labelLarge?.copyWith(
-                    color: context.colors.primary,
+                    color: context.todoColors.heading,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -687,8 +713,8 @@ Map<String, Color> calendarColours(WidgetRef ref) => {
   kSharedCalendarId: kSharedCalendarColour,
 };
 
-/// One event in the agenda: colour, title, time, place, and a chat mark for
-/// one that came from an invitation. A tap or a long press shows it, with
+/// One event in the agenda, as a card in its calendar's colour: time, title,
+/// place, and a chat mark for one that came from an invitation. A tap or a long press shows it, with
 /// "Open in calendar app" and "Delete"; a swipe deletes it, after asking,
 /// unless its calendar is read-only.
 class EventRow extends ConsumerWidget {
@@ -714,42 +740,117 @@ class EventRow extends ConsumerWidget {
     final l10n = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
     final time = clockFormat(locale);
-    final when = event.allDay
-        ? l10n.eventSheetAllDay
-        : '${time.format(event.start)} – ${time.format(event.end)}';
-    final tile = ListTile(
-      leading: Container(
-        width: 4,
-        height: 36,
-        decoration: BoxDecoration(
-          color: colour ?? context.colors.primary,
-          borderRadius: BorderRadius.circular(2),
-        ),
+    final tone = cardTone(context, colour ?? context.colors.primary);
+    final timeStyle = context.text.labelLarge?.copyWith(
+      color: tone.strong,
+      fontWeight: FontWeight.w700,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    // In large text there is no room for a column of times.
+    final beside = MediaQuery.textScalerOf(context).scale(10) <= 13;
+    final span = '${time.format(event.start)} – ${time.format(event.end)}';
+    final below = [
+      if (event.allDay) l10n.eventSheetAllDay else if (!beside) span,
+      ?event.location,
+    ].join(' · ');
+    void open() => unawaited(showDeviceEventSheet(context, event));
+    final radius = context.design.card.radius;
+    final tile = Material(
+      color: tone.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: tone.outline),
       ),
-      title: Text(event.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        [when, ?event.location].join(' · '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      trailing: event.inviteUid == null
-          ? null
-          : Tooltip(
-              message: l10n.calendarFromChat,
-              child: Icon(
-                Icons.chat_bubble_outline_rounded,
-                size: 18,
-                semanticLabel: l10n.calendarFromChat,
+      clipBehavior: Clip.antiAlias,
+      child: MergeSemantics(
+        child: Semantics(
+          button: true,
+          child: InkWell(
+            onTap: onTap ?? open,
+            onLongPress: onTap ?? open,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: WeftSpace.md,
+                  vertical: WeftSpace.sm,
+                ),
+                child: Row(
+                  children: [
+                    if (beside && !event.allDay) ...[
+                      Semantics(
+                        label: span,
+                        excludeSemantics: true,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(time.format(event.start), style: timeStyle),
+                            Text(
+                              time.format(event.end),
+                              style: context.text.bodySmall?.copyWith(
+                                color: tone.mutedInk,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: WeftSpace.md),
+                    ],
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            event.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.bodyLarge?.copyWith(
+                              color: tone.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (below.isNotEmpty)
+                            Text(
+                              below,
+                              maxLines: beside ? 1 : 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.text.bodySmall?.copyWith(
+                                color: tone.mutedInk,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (event.inviteUid != null) ...[
+                      const SizedBox(width: WeftSpace.sm),
+                      Tooltip(
+                        message: l10n.calendarFromChat,
+                        child: Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 18,
+                          color: tone.mutedInk,
+                          semanticLabel: l10n.calendarFromChat,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-      onTap: onTap ?? () => unawaited(showDeviceEventSheet(context, event)),
-      onLongPress:
-          onTap ?? () => unawaited(showDeviceEventSheet(context, event)),
+          ),
+        ),
+      ),
+    );
+    const margin = EdgeInsets.symmetric(
+      horizontal: WeftSpace.lg,
+      vertical: WeftSpace.xs,
     );
     if (!swipeToDelete ||
         isSharedCalendarEvent(event) ||
         (_calendarOf(ref, event)?.readOnly ?? false)) {
-      return tile;
+      return Padding(padding: margin, child: tile);
     }
     final colors = context.colors;
     return Dismissible(
@@ -757,7 +858,11 @@ class EventRow extends ConsumerWidget {
       // Towards the start of the line: right to left, mirrored in RTL.
       direction: DismissDirection.endToStart,
       background: Container(
-        color: colors.errorContainer,
+        margin: margin,
+        decoration: BoxDecoration(
+          color: colors.errorContainer,
+          borderRadius: radius,
+        ),
         alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: WeftSpace.lg),
         child: Icon(
@@ -768,7 +873,7 @@ class EventRow extends ConsumerWidget {
       ),
       // Deleted (and read back) before the row goes; a refusal keeps it.
       confirmDismiss: (_) => confirmAndDeleteDeviceEvent(context, event),
-      child: tile,
+      child: Padding(padding: margin, child: tile),
     );
   }
 }

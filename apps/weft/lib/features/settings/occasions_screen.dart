@@ -84,7 +84,7 @@ class OccasionsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.occasionsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(

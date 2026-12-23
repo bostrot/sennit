@@ -682,6 +682,8 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
     final pinCount = selection.isEmpty ? reorderablePinCount(chats) : 0;
     return CustomScrollView(
       slivers: [
+        if (selection.isEmpty)
+          const SliverToBoxAdapter(child: InboxGreetingCard()),
         // The requests row rides at the top of the list rather than in the
         // toolbar, for the same reason it does on the touch shell: the one
         // thing it has to survive is being ignored, and a badge in the corner

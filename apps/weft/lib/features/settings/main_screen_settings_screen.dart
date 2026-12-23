@@ -105,7 +105,7 @@ class _MainScreenSettingsScreenState
                       contentPadding: EdgeInsets.zero,
                       value: InboxTitleMode.standard,
                       title: Text(l10n.mainScreenTitleStandard),
-                      subtitle: Text(l10n.inboxTitleConversations),
+                      subtitle: Text(l10n.greetingMorning),
                     ),
                     RadioListTile<InboxTitleMode>(
                       key: const ValueKey('main-screen-title-custom'),
@@ -127,7 +127,7 @@ class _MainScreenSettingsScreenState
                           textInputAction: TextInputAction.done,
                           decoration: InputDecoration(
                             labelText: l10n.mainScreenTitleField,
-                            hintText: l10n.inboxTitleConversations,
+                            hintText: l10n.greetingMorning,
                           ),
                           onChanged: (text) => writeInboxTitle(ref, text: text),
                         ),
