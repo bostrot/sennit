@@ -5,12 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
 
+import '../../app/chat_target.dart';
 import '../../app/companion_providers.dart';
 import '../../app/localisation.dart';
 import '../../services/companion/companion.dart';
 import '../../services/companion/companion_prompt.dart' show CompanionFailure;
+import '../../services/companion/companion_service.dart';
 import '../../services/companion/crisis.dart';
 import '../settings/companion_screen.dart';
+import 'companion_messages.dart';
 
 /// The companion's picture: a spark on the accent, with an "AI" tag on its
 /// corner wherever it shows, so it is never taken for a person.
@@ -172,8 +175,9 @@ void openCompanionChat(BuildContext context) => Navigator.of(
   context,
 ).push(MaterialPageRoute<void>(builder: (_) => const CompanionChatScreen()));
 
-/// The conversation with the companion: a chat like the others, said to be
-/// with an AI in its bar, its banner and its first message.
+/// The conversation with the companion: the parts of a normal chat with a
+/// [ChatTarget] in place of a room, said to be with an AI in its bar, its
+/// banner and its first message.
 class CompanionChatScreen extends ConsumerStatefulWidget {
   const CompanionChatScreen({super.key});
 
@@ -183,8 +187,7 @@ class CompanionChatScreen extends ConsumerStatefulWidget {
 }
 
 class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
-  final _text = TextEditingController();
-  final _scroll = ScrollController();
+  final _messages = CompanionMessageAdapter();
 
   @override
   void initState() {
@@ -195,113 +198,90 @@ class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _text.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _send() {
-    final text = _text.text.trim();
-    if (text.isEmpty) return;
-    _text.clear();
-    // Down to the newest message, where the answer is being written.
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    unawaited(ref.read(companionServiceProvider).send(text));
-  }
+  void _openSettings() => unawaited(
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const CompanionScreen())),
+  );
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final state = ref.watch(companionStateProvider);
     final on = ref.watch(companionOnProvider);
+    final service = ref.watch(companionServiceProvider);
     final name = state.settings.nameOr(l10n.companionDefaultName);
     ref.listen(companionStateProvider, (previous, next) {
       if (previous?.conversation.length != next.conversation.length) {
         ref.read(companionServiceProvider).markRead();
       }
     });
-    final messages = state.conversation.reversed.toList();
-    return Scaffold(
-      appBar: WeftAppBar(
-        title: Row(
-          children: [
-            CompanionAvatar(name: name, size: 36),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(
-                    l10n.companionAiLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.labelSmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+    final byId = {for (final m in state.conversation) m.id: m};
+    return ref.watch(chatTargetViewProvider)(
+      ChatTarget(
+        id: kCompanionTargetId,
+        name: name,
+        subtitle: l10n.companionAiLabel,
+        avatar: (size) => CompanionAvatar(name: name, size: size),
+        openHint: l10n.companionSettingsTitle,
+        onOpen: _openSettings,
         actions: [
-          IconButton(
+          (
+            icon: Icons.tune_rounded,
             tooltip: l10n.companionSettingsTitle,
-            icon: const Icon(Icons.tune_rounded),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const CompanionScreen()),
-            ),
+            onPressed: _openSettings,
           ),
         ],
-      ),
-      body: WeftReadingPane(
-        child: Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                controller: _scroll,
-                reverse: true,
-                padding: const EdgeInsets.all(WeftSpace.lg),
-                itemCount: messages.length + 2,
-                itemBuilder: (context, i) {
-                  if (i == 0) {
-                    return _Status(
-                      name: name,
-                      thinking: state.thinking,
-                      failure: state.failure,
-                    );
-                  }
-                  if (i == messages.length + 1) return _Banner(name: name);
-                  final message = messages[i - 1];
-                  if (message.kind == CompanionMessageKind.crisisResources) {
-                    return const CrisisResourcesCard();
-                  }
-                  return _Bubble(message: message);
-                },
-              ),
-            ),
-            if (on)
-              _Composer(controller: _text, name: name, onSend: _send)
-            else
-              Padding(
-                padding: const EdgeInsets.all(WeftSpace.lg),
-                child: Text(
-                  l10n.companionOffNotice,
-                  textAlign: TextAlign.center,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ],
+        messages: _messages.adapt(
+          state.conversation,
+          name: name,
+          you: l10n.commonYou,
         ),
+        typing: state.thinking ? l10n.companionThinking(name) : null,
+        notice: _Banner(name: name),
+        rowBuilder: (context, id) =>
+            byId[id]?.kind == CompanionMessageKind.crisisResources
+            ? const CrisisResourcesCard()
+            : null,
+        belowNewest: switch (state.failure) {
+          final failure? when !state.thinking => _Failure(failure: failure),
+          _ => null,
+        },
+        insteadOfComposer: on ? null : const _OffNotice(),
+        composerLabel: l10n.companionComposerHint(name),
+        onSend: (text, {replyTo}) =>
+            unawaited(service.send(text, replyTo: replyTo)),
+        canDelete: (id) => switch (byId[id]) {
+          final message? => CompanionService.canDelete(message),
+          null => false,
+        },
+        onDelete: (id) => unawaited(service.deleteMessage(id)),
+        deleteBody: l10n.companionDeleteMessageBody(name),
+        draft: service.draft,
+        saveDraft: service.saveDraft,
       ),
     );
   }
+}
+
+/// In the composer's place while the companion is off.
+class _OffNotice extends StatelessWidget {
+  const _OffNotice();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: const EdgeInsets.all(WeftSpace.lg),
+      child: Text(
+        context.l10n.companionOffNotice,
+        textAlign: TextAlign.center,
+        style: context.text.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Says at the top of the chat that this is an AI and where the
@@ -341,86 +321,15 @@ class _Banner extends StatelessWidget {
   );
 }
 
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+/// Why no answer came, and a way to ask again.
+class _Failure extends ConsumerWidget {
+  const _Failure({required this.failure});
 
-  final CompanionMessage message;
-
-  @override
-  Widget build(BuildContext context) {
-    final own = !message.fromCompanion;
-    final palette = context.palette;
-    final time = clockFormat(
-      context.l10n.localeName,
-    ).format(message.at.toLocal());
-    return Align(
-      alignment: own
-          ? AlignmentDirectional.centerEnd
-          : AlignmentDirectional.centerStart,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: WeftSpace.xxs + 1),
-        constraints: const BoxConstraints(maxWidth: 520),
-        padding: const EdgeInsets.symmetric(
-          horizontal: WeftSpace.md,
-          vertical: WeftSpace.sm,
-        ),
-        decoration: BoxDecoration(
-          color: own ? palette.ownBubble : palette.peerBubble,
-          borderRadius: BorderRadiusDirectional.only(
-            topStart: WeftRadius.lg,
-            topEnd: WeftRadius.lg,
-            bottomStart: own ? WeftRadius.lg : WeftRadius.xs,
-            bottomEnd: own ? WeftRadius.xs : WeftRadius.lg,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: SelectableText(
-                message.text,
-                style: context.text.bodyLarge?.copyWith(
-                  color: own ? palette.ownBubbleText : palette.peerBubbleText,
-                ),
-              ),
-            ),
-            const SizedBox(height: WeftSpace.xxs),
-            Text(
-              time,
-              style: context.text.labelSmall?.copyWith(
-                color: (own ? palette.ownBubbleText : palette.peerBubbleText)
-                    .withValues(alpha: 0.7),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The dots while the answer is being written, or why no answer came and a
-/// way to ask again.
-class _Status extends ConsumerWidget {
-  const _Status({
-    required this.name,
-    required this.thinking,
-    required this.failure,
-  });
-
-  final String name;
-  final bool thinking;
-  final CompanionFailure? failure;
+  final CompanionFailure failure;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    if (thinking) {
-      return WeftTypingBubble(semanticsLabel: l10n.companionThinking(name));
-    }
-    if (failure == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
       child: Row(
@@ -428,82 +337,30 @@ class _Status extends ConsumerWidget {
           Icon(Icons.error_outline_rounded, color: context.colors.error),
           const SizedBox(width: WeftSpace.sm),
           Expanded(
-            child: Text(
-              failure == CompanionFailure.notConfigured
-                  ? l10n.aiFeatureHintNoAi
-                  : l10n.companionFailed,
-              style: context.text.bodySmall,
+            // The button goes under the words where both do not fit: large
+            // text, or a long language.
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  failure == CompanionFailure.notConfigured
+                      ? l10n.aiFeatureHintNoAi
+                      : l10n.companionFailed,
+                  style: context.text.bodySmall,
+                ),
+                TextButton(
+                  onPressed: () =>
+                      unawaited(ref.read(companionServiceProvider).retry()),
+                  child: Text(l10n.commonRetry),
+                ),
+              ],
             ),
-          ),
-          TextButton(
-            onPressed: () =>
-                unawaited(ref.read(companionServiceProvider).retry()),
-            child: Text(l10n.commonRetry),
           ),
         ],
       ),
     );
   }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.name,
-    required this.onSend,
-  });
-
-  final TextEditingController controller;
-  final String name;
-  final VoidCallback onSend;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.md,
-        WeftSpace.xs,
-        WeftSpace.md,
-        WeftSpace.md,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              key: const ValueKey('companion-composer'),
-              controller: controller,
-              minLines: 1,
-              maxLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              textInputAction: TextInputAction.send,
-              inputFormatters: const [TabMovesFocusFormatter()],
-              onSubmitted: (_) => onSend(),
-              decoration: InputDecoration(
-                hintText: context.l10n.companionComposerHint(name),
-                filled: true,
-                border: const OutlineInputBorder(
-                  borderRadius: WeftRadius.allXl,
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: WeftSpace.lg,
-                  vertical: WeftSpace.md,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: WeftSpace.sm),
-          IconButton.filled(
-            key: const ValueKey('companion-send'),
-            tooltip: context.l10n.commonSend,
-            icon: const Icon(Icons.send_rounded),
-            onPressed: onSend,
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 /// The helplines for the user's country, shown in the chat whenever a

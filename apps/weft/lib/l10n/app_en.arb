@@ -9512,9 +9512,9 @@
     "description": "App bar title of the backup screen. Keep under ~20 chars.",
     "maxLength": 44
   },
-  "backupIntro": "Sennit keeps every network''s conversations in one place on this device. A backup writes all of it to a single encrypted file that only your passphrase opens — no cloud account, nothing uploaded.",
+  "backupIntro": "Sennit keeps every network''s conversations in one place on this device. A backup writes all of it to a single encrypted file that only your passphrase opens — no cloud account, nothing uploaded. Your conversation with the AI companion is included.",
   "@backupIntro": {
-    "description": "Opening paragraph of the backup screen, explaining what a backup is and that it stays local."
+    "description": "Opening paragraph of the backup screen, explaining what a backup is, that it stays local and that the conversation with the AI companion (see companionTitle) is in it."
   },
   "backupExportSectionTitle": "Create a backup",
   "@backupExportSectionTitle": {
@@ -16767,7 +16767,7 @@
   "@companionOffNotice": {
     "description": "In the AI companion's chat while it is switched off, instead of the message field."
   },
-  "companionBanner": "{name} is an AI, not a person. This conversation stays on this device.",
+  "companionBanner": "{name} is an AI, not a person. This conversation stays on this device and in your encrypted backups.",
   "@companionBanner": {
     "description": "Banner at the top of the AI companion's chat.",
     "placeholders": {
@@ -16849,7 +16849,7 @@
   "@companionEnableSubtitle": {
     "description": "Under the AI companion's switch: it is off by default."
   },
-  "companionPrivacySennitAi": "Your messages to {name} are processed by Sennit AI on servers in the EU and are not stored there. The conversation and what {name} remembers stay on this device and are used for nothing else.",
+  "companionPrivacySennitAi": "Your messages to {name} are processed by Sennit AI on servers in the EU and are not stored there. The conversation and what {name} remembers stay on this device and in your encrypted backups, and are used for nothing else.",
   "@companionPrivacySennitAi": {
     "description": "Privacy line in the AI companion's settings while Sennit AI runs the AI.",
     "placeholders": {
@@ -16859,7 +16859,7 @@
       }
     }
   },
-  "companionPrivacyOnDevice": "Your messages to {name} are processed by the model on this device. The conversation and what {name} remembers never leave this device and are used for nothing else.",
+  "companionPrivacyOnDevice": "Your messages to {name} are processed by the model on this device. The conversation and what {name} remembers stay on this device and in your encrypted backups, and are used for nothing else.",
   "@companionPrivacyOnDevice": {
     "description": "Privacy line in the AI companion's settings while the model on this device runs the AI.",
     "placeholders": {
@@ -16869,7 +16869,7 @@
       }
     }
   },
-  "companionPrivacyServer": "Your messages to {name} are processed by your own AI server. The conversation and what {name} remembers stay on this device and are used for nothing else.",
+  "companionPrivacyServer": "Your messages to {name} are processed by your own AI server. The conversation and what {name} remembers stay on this device and in your encrypted backups, and are used for nothing else.",
   "@companionPrivacyServer": {
     "description": "Privacy line in the AI companion's settings while the user's own AI server runs the AI.",
     "placeholders": {
@@ -16985,7 +16985,7 @@
       }
     }
   },
-  "companionMemoryIntro": "Things {name} picked up in your conversations, to come back to later. They stay on this device, and you can make {name} forget any of them here.",
+  "companionMemoryIntro": "Things {name} picked up in your conversations, to come back to later. They stay on this device and in your encrypted backups, and you can make {name} forget any of them here.",
   "@companionMemoryIntro": {
     "description": "At the top of the screen listing what the AI companion remembers.",
     "placeholders": {
@@ -17002,6 +17002,16 @@
   "companionMemoryForget": "Forget",
   "@companionMemoryForget": {
     "description": "Tooltip of the button that deletes one remembered note."
+  },
+  "companionDeleteMessageBody": "It is deleted from this conversation. What {name} remembered from it stays until you delete it in the settings.",
+  "@companionDeleteMessageBody": {
+    "description": "Under 'Delete this message?', before deleting one message of the conversation with the AI companion. 'It' is the message. The conversation is on no server.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
   },
   "companionDeleteAllTitle": "Delete conversation and memory",
   "@companionDeleteAllTitle": {

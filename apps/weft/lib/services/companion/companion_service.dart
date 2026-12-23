@@ -60,8 +60,9 @@ class CompanionSnapshot {
 /// first.
 ///
 /// Everything is kept in [store] under [kCompanionPrefix], which does not
-/// sync: none of it leaves the device except as the request to the model the
-/// user set up, and none of it is used for anything else.
+/// sync: none of it leaves the device except in the user's own encrypted
+/// backups and as the request to the model the user set up, and none of it is
+/// used for anything else.
 ///
 /// Writing first: when the plan ([nextReachOut]) puts the next message
 /// within a day and a half, it is written right away and kept back until its
@@ -111,6 +112,7 @@ class CompanionService {
   List<CompanionMessage> _all = [];
   List<CompanionNote> _notes = [];
   DateTime? _readAt;
+  DateTime? _deletedAt;
 
   /// How many answers the model is still writing.
   int _asking = 0;
@@ -203,10 +205,12 @@ class CompanionService {
       if (notes is List)
         for (final raw in notes) ?CompanionNote.fromJson(raw),
     ];
-    final read = store.getInt(kCompanionReadKey);
-    _readAt = read == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(read, isUtc: true);
+    DateTime? time(String key) => switch (store.getInt(key)) {
+      final ms? => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      null => null,
+    };
+    _readAt = time(kCompanionReadKey);
+    _deletedAt = time(kCompanionDeletedKey);
   }
 
   void _saveConversation() {
@@ -280,7 +284,9 @@ class CompanionService {
   /// A message that reads like a crisis ([looksLikeCrisis]) gets the crisis
   /// lines straight away, before and whatever the model answers; and so does
   /// one the model marks as a crisis.
-  Future<void> send(String text) async {
+  ///
+  /// [replyTo] is the id of the message this one answers, if one was picked.
+  Future<void> send(String text, {String? replyTo}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty || !_enabled()) return;
     // The user wrote first: what was prepared would answer nothing.
@@ -296,6 +302,7 @@ class CompanionService {
         fromCompanion: false,
         text: trimmed,
         at: now,
+        replyTo: replyTo,
       ),
       if (crisis) _crisisCard(now),
     ];
@@ -405,6 +412,47 @@ class CompanionService {
     _changed();
   }
 
+  /// What was typed and not sent.
+  String get draft => _store?.getString(kCompanionDraftKey) ?? '';
+
+  void saveDraft(String text) {
+    if (text.trim().isEmpty) {
+      _store?.remove(kCompanionDraftKey);
+    } else {
+      _store?.setString(kCompanionDraftKey, text);
+    }
+  }
+
+  /// Whether [message] can be deleted by itself. The introduction, which says
+  /// this is an AI, and the helplines stay for as long as the conversation.
+  static bool canDelete(CompanionMessage message) =>
+      message.kind == CompanionMessageKind.text;
+
+  /// Deletes one message. A question still being answered takes its answer
+  /// with it.
+  Future<void> deleteMessage(String id) async {
+    final shown = snapshot.conversation;
+    final message = shown.where((m) => m.id == id).firstOrNull;
+    if (message == null || !canDelete(message)) return;
+    final question = shown
+        .where((m) => !m.fromCompanion && m.kind == CompanionMessageKind.text)
+        .lastOrNull;
+    if (question?.id == id) {
+      if (_asking > 0) _stopAnswering();
+      _failure = null;
+    }
+    _all = [
+      for (final m in _all)
+        if (m.id != id) m,
+    ];
+    final now = clock.now();
+    _deletedAt = now;
+    _store?.setInt(kCompanionDeletedKey, now.toUtc().millisecondsSinceEpoch);
+    _saveConversation();
+    _changed();
+    await plan();
+  }
+
   void _remember(List<String> facts) {
     if (facts.isEmpty) return;
     _notes = rememberNotes(_notes, facts, now: clock.now(), newId: _newId);
@@ -432,8 +480,26 @@ class CompanionService {
     _store
       ?..remove(kCompanionConversationKey)
       ..remove(kCompanionMemoryKey)
-      ..remove(kCompanionReadKey);
+      ..remove(kCompanionReadKey)
+      ..remove(kCompanionDraftKey)
+      ..remove(kCompanionDeletedKey);
     _readAt = null;
+    _deletedAt = null;
+    _changed();
+    await switched();
+  }
+
+  /// A backup was restored under this service: reads everything again, before
+  /// the next save would put the old conversation back over the restored one.
+  ///
+  /// A message prepared for later is taken back. In an archive it is another
+  /// device's, which has the notification for it and this one has not.
+  Future<void> restored() async {
+    if (_disposed) return;
+    _stopAnswering();
+    _failure = null;
+    _load();
+    await _drop();
     _changed();
     await switched();
   }
@@ -473,7 +539,7 @@ class CompanionService {
       enabled: true,
       settings: _settings,
       conversation: said,
-      since: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      since: _deletedAt ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       offsetAt: _offsetAt,
     );
     if (pending != null) {

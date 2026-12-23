@@ -171,6 +171,18 @@ final companionStateProvider =
       CompanionStateNotifier.new,
     );
 
+/// What follows a restored backup: the settings are read again, and so is the
+/// companion's conversation. Call the result once the restore is through; what
+/// it needs is taken from [ref] now, as the screen may be gone by then.
+Future<void> Function() reloadAfterRestore(WidgetRef ref) {
+  final revision = ref.read(settingsRevisionProvider.notifier);
+  final companion = ref.read(companionServiceProvider);
+  return () async {
+    revision.bump();
+    await companion.restored();
+  };
+}
+
 /// Turns the companion on or off, and lets it introduce itself or take back
 /// what it prepared.
 void setCompanionOn(WidgetRef ref, {required bool on}) {

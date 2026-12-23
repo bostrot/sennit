@@ -326,6 +326,58 @@ void main() {
       return s;
     }
 
+    group('after a restored backup', () {
+      void restoreConversation(List<CompanionMessage> messages) =>
+          stores.settings.setJson(kCompanionConversationKey, {
+            'messages': [for (final m in messages) m.toJson()],
+          });
+
+      test('shows what was restored and does not write over it', () async {
+        final now = DateTime.utc(2026, 12, 20, 12);
+        await withClock(Clock.fixed(now), () async {
+          final s = service();
+          await s.switched();
+          final before = now.subtract(const Duration(days: 3));
+          restoreConversation([said(before, text: 'From the old phone')]);
+          await s.restored();
+          expect(
+            s.snapshot.conversation.map((m) => m.text),
+            contains('From the old phone'),
+          );
+
+          await s.send('And one more');
+          final stored =
+              '${stores.settings.getJson(kCompanionConversationKey)}';
+          expect(stored, contains('From the old phone'));
+          expect(stored, contains('And one more'));
+        });
+      });
+
+      test('a message the other phone had prepared is taken back', () async {
+        final now = DateTime.utc(2026, 12, 20, 12);
+        await withClock(Clock.fixed(now), () async {
+          on = false;
+          final s = service();
+          restoreConversation([
+            said(now.subtract(const Duration(hours: 1))),
+            said(
+              now.add(const Duration(hours: 5)),
+              ai: true,
+              reachOut: true,
+              text: 'Prepared there',
+            ),
+          ]);
+          await s.restored();
+          expect(s.prepared, isNull);
+          expect(
+            '${stores.settings.getJson(kCompanionConversationKey)}',
+            isNot(contains('Prepared there')),
+          );
+          expect(notices.scheduled, isEmpty);
+        });
+      });
+    });
+
     test('off: nothing is written, queued or shown', () async {
       on = false;
       await withClock(Clock.fixed(DateTime.utc(2026, 12, 20, 10)), () async {
@@ -402,6 +454,27 @@ void main() {
           await s.send('Hello there');
           expect(s.snapshot.conversation.where((m) => m.reachOut), isEmpty);
           expect(s.snapshot.conversation.last.text, 'Lovely to hear from you.');
+        });
+      });
+    });
+
+    test('deleting its last message does not make it write at once', () async {
+      await withClock(Clock.fixed(DateTime.utc(2026, 12, 20, 10)), () async {
+        final s = service(reply: 'Lovely to hear from you.');
+        await s.switched();
+        await s.send('Hello there');
+        // Long after the next message would be due, counted from the greeting.
+        await withClock(Clock.fixed(DateTime.utc(2027, 1, 20, 10)), () async {
+          final before = writes;
+          for (final m in s.snapshot.conversation) {
+            await s.deleteMessage(m.id);
+          }
+          expect(
+            s.snapshot.conversation.single.kind,
+            CompanionMessageKind.intro,
+          );
+          expect(writes, before);
+          expect(s.prepared, isNull);
         });
       });
     });
