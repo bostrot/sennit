@@ -320,6 +320,7 @@ void main() {
           hiddenBody: 'New message',
         ),
         offsetAt: zone('Europe/Berlin'),
+        typingTime: (_) => Duration.zero,
       );
       addTearDown(s.dispose);
       return s;

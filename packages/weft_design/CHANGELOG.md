@@ -1,5 +1,7 @@
 ## Unreleased
 
+* `WeftTypingBubble`: the three dots shown while someone is writing, moved here
+  from the app's chat view. The app passes the name and the screen-reader label.
 * `ChatTile` takes a `mutedLabel` that replaces the word "muted" in the mute
   glyph's tooltip and the row's screen-reader sentence, so an app can say
   "Muted until 15:30" for a mute with an end. Null keeps

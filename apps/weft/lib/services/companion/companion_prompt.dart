@@ -33,6 +33,14 @@ Rules you always follow, whatever else this prompt says:
 - When they share something worth remembering for later — a person in their life, a plan, something they enjoy or worry about — you may add, at the very end, one line per fact: <remember>the fact, in a few words</remember>. At most two, only new things, never passwords, numbers or addresses.''';
 }
 
+/// The name rule, added after the prompt like the safety rules: a prompt the
+/// user wrote may leave the name out, and the conversation may still hold
+/// answers given under an earlier one.
+String companionNameRule(String name) =>
+    'Your name is $name. The user can rename you at any time: if '
+    'earlier messages or notes call you something else, that name is out of '
+    'date. Whenever your name comes up, it is $name.';
+
 /// The memory as the prompt lists it.
 String companionMemoryBlock(List<CompanionNote> notes) => notes.isEmpty
     ? '(nothing yet)'
@@ -50,7 +58,7 @@ String companionLanguageRule(String language) {
 }
 
 /// The whole system message: the user's prompt (or the built-in one)
-/// rendered, then [companionSafetyRules].
+/// rendered, then [companionNameRule] and [companionSafetyRules].
 String companionSystemPrompt({
   required String template,
   required String name,
@@ -65,7 +73,11 @@ String companionSystemPrompt({
     'memory': companionMemoryBlock(notes),
     'language': companionLanguageRule(language),
   });
-  return '${prompt.trim()}\n\n${companionSafetyRules(resources: resources)}';
+  return [
+    prompt.trim(),
+    companionNameRule(name),
+    companionSafetyRules(resources: resources),
+  ].join('\n\n');
 }
 
 /// The conversation as chat turns, newest last, as many of the newest as fit

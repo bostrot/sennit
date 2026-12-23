@@ -45,7 +45,8 @@ class CompanionSnapshot {
   final List<CompanionMessage> conversation;
   final List<CompanionNote> notes;
 
-  /// Waiting for the model's answer.
+  /// The companion is writing: the model has not answered yet, or its answer
+  /// is held back for [companionTypingTime].
   final bool thinking;
 
   /// Why the last answer did not come, until the next one does.
@@ -79,6 +80,7 @@ class CompanionService {
     bool Function()? mayReachOut,
     bool Function()? showPreviews,
     UtcOffsetAt offsetAt = systemUtcOffsetAt,
+    Duration Function(String text) typingTime = companionTypingTime,
     this.active = true,
   }) : _store = store,
        _enabled = enabled,
@@ -87,7 +89,8 @@ class CompanionService {
        _words = words,
        _mayReachOut = mayReachOut ?? (() => true),
        _showPreviews = showPreviews ?? (() => true),
-       _offsetAt = offsetAt {
+       _offsetAt = offsetAt,
+       _typingTime = typingTime {
     _load();
   }
 
@@ -99,6 +102,7 @@ class CompanionService {
   final bool Function() _mayReachOut;
   final bool Function() _showPreviews;
   final UtcOffsetAt _offsetAt;
+  final Duration Function(String text) _typingTime;
 
   /// False where another device writes first: Sennit Web.
   final bool active;
@@ -107,7 +111,19 @@ class CompanionService {
   List<CompanionMessage> _all = [];
   List<CompanionNote> _notes = [];
   DateTime? _readAt;
-  bool _thinking = false;
+
+  /// How many answers the model is still writing.
+  int _asking = 0;
+
+  /// Moves on when what was asked is no longer wanted; an answer to an
+  /// earlier round is dropped.
+  int _round = 0;
+
+  /// The answer kept back while the companion still shows as typing. Already
+  /// stored, so closing Sennit meanwhile does not lose it.
+  String? _held;
+  Completer<void>? _holding;
+  Timer? _reveal;
   CompanionFailure? _failure;
   bool _preparing = false;
   DateTime? _lastAttempt;
@@ -125,14 +141,14 @@ class CompanionService {
     final now = clock.now();
     final shown = [
       for (final m in _all)
-        if (!m.at.isAfter(now)) m,
+        if (!m.at.isAfter(now) && m.id != _held) _withName(m),
     ];
     final readAt = _readAt;
     return CompanionSnapshot(
       settings: _settings,
       conversation: shown,
       notes: _notes,
-      thinking: _thinking,
+      thinking: _asking > 0 || _held != null,
       failure: _failure,
       unread: shown.any(
         (m) => m.fromCompanion && (readAt == null || m.at.isAfter(readAt)),
@@ -144,6 +160,20 @@ class CompanionService {
 
   /// The name it goes by: the user's, or the catalogue's.
   String get name => _settings.nameOr(_words().defaultName);
+
+  /// [message], with the introduction in today's words. It is the app's own
+  /// text rather than anything the model wrote, so it follows the name the
+  /// user picks later — also when it was stored under an earlier one.
+  CompanionMessage _withName(CompanionMessage message) =>
+      message.kind != CompanionMessageKind.intro
+      ? message
+      : CompanionMessage(
+          id: message.id,
+          fromCompanion: true,
+          text: _words().intro(name),
+          at: message.at,
+          kind: message.kind,
+        );
 
   /// A reach-out written and kept back for later, if any.
   @visibleForTesting
@@ -231,6 +261,7 @@ class CompanionService {
         _changed();
       }
     } else {
+      _stopAnswering();
       await _drop();
     }
     await plan();
@@ -254,6 +285,8 @@ class CompanionService {
     if (trimmed.isEmpty || !_enabled()) return;
     // The user wrote first: what was prepared would answer nothing.
     await _drop();
+    // An answer still held back was given before this message.
+    _showHeld();
     final now = clock.now();
     final crisis = looksLikeCrisis(trimmed);
     _all = [
@@ -273,7 +306,7 @@ class CompanionService {
 
   /// Asks again after an answer did not come.
   Future<void> retry() async {
-    if (_thinking || !_enabled() || _all.isEmpty) return;
+    if (snapshot.thinking || !_enabled() || _all.isEmpty) return;
     if (_all.last.fromCompanion &&
         _all.last.kind != CompanionMessageKind.crisisResources) {
       return;
@@ -298,7 +331,9 @@ class CompanionService {
   );
 
   Future<void> _answer({required bool crisisShown}) async {
-    _thinking = true;
+    final round = _round;
+    final waited = clock.stopwatch()..start();
+    _asking++;
     _failure = null;
     _changed();
     CompanionResult result;
@@ -308,31 +343,66 @@ class CompanionService {
       debugPrint('weft: companion: answer failed (${error.runtimeType})');
       result = (answer: null, failure: CompanionFailure.unreachable);
     }
-    _thinking = false;
-    if (_disposed) return;
+    // Switched off, signed out or deleted while it was being written.
+    if (_disposed || round != _round) return;
+    _asking--;
     final answer = result.answer;
     if (answer == null) {
       _failure = result.failure ?? CompanionFailure.empty;
       _changed();
       return;
     }
+    // One at a time: an answer held back until now goes first.
+    _showHeld();
+    _failure = null;
     final now = clock.now();
-    _all = [
-      ..._all,
-      CompanionMessage(
-        id: _newId(),
-        fromCompanion: true,
-        text: answer.text,
-        at: now,
-      ),
-      if (answer.crisis && !crisisShown) _crisisCard(now),
-    ];
+    final crisis = answer.crisis && !crisisShown;
+    final message = CompanionMessage(
+      id: _newId(),
+      fromCompanion: true,
+      text: answer.text,
+      at: now,
+    );
+    _all = [..._all, message, if (crisis) _crisisCard(now)];
     _saveConversation();
     _remember(answer.remember);
-    _readAt = now;
-    _store?.setInt(kCompanionReadKey, now.toUtc().millisecondsSinceEpoch);
+    final rest = _typingTime(answer.text) - waited.elapsed;
+    // Helplines never wait for an animation.
+    if (!crisis && rest > Duration.zero) {
+      await _hold(message.id, rest);
+      if (_disposed || round != _round) return;
+    }
+    markRead();
+    // Another answer still on its way plans the next message itself.
+    if (_asking == 0) await plan();
+  }
+
+  /// Keeps the answer [id] back for [rest], or until [_showHeld].
+  Future<void> _hold(String id, Duration rest) {
+    final holding = Completer<void>();
+    _held = id;
+    _holding = holding;
+    _reveal = Timer(rest, _showHeld);
     _changed();
-    await plan();
+    return holding.future;
+  }
+
+  /// Shows the answer held back, if any.
+  void _showHeld() {
+    _reveal?.cancel();
+    _reveal = null;
+    _held = null;
+    _holding?.complete();
+    _holding = null;
+  }
+
+  /// Stops waiting for an answer: nobody wants it any more. One that is
+  /// written already is shown.
+  void _stopAnswering() {
+    _round++;
+    _asking = 0;
+    _showHeld();
+    _changed();
   }
 
   void _remember(List<String> facts) {
@@ -354,6 +424,7 @@ class CompanionService {
   /// Forgets everything: the conversation and the memory. The introduction
   /// comes again while the companion is on.
   Future<void> deleteAll() async {
+    _stopAnswering();
     await _notices.cancel();
     _all = [];
     _notes = [];
@@ -446,6 +517,7 @@ class CompanionService {
       at = outOfQuietHours(at, _settings, _offsetAt);
       final local = at.toUtc().add(_offsetAt(at));
       final said = snapshot.conversation;
+      final askedAs = name;
       CompanionResult result;
       try {
         result = await _write(
@@ -464,6 +536,8 @@ class CompanionService {
       // Switched off, or the user wrote, while it was being written.
       if (_disposed || !_enabled() || text == null) return;
       if (said.length != snapshot.conversation.length) return;
+      // Renamed meanwhile: it may sign with the old name.
+      if (askedAs != name) return;
       final message = CompanionMessage(
         id: _newId(),
         fromCompanion: true,
@@ -508,12 +582,14 @@ class CompanionService {
   Future<void> clear() async {
     _wake?.cancel();
     _wake = null;
+    _stopAnswering();
     await _drop();
   }
 
   void dispose() {
     _disposed = true;
     _wake?.cancel();
+    _showHeld();
     unawaited(_changes.close());
   }
 }

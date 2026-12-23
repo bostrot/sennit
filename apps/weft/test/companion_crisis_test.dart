@@ -164,6 +164,7 @@ void main() {
           hiddenBody: '',
         ),
         mayReachOut: () => false,
+        typingTime: (_) => Duration.zero,
       );
       addTearDown(s.dispose);
       return s;

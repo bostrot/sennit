@@ -16729,7 +16729,7 @@
   },
   "companionThinking": "{name} is writing…",
   "@companionThinking": {
-    "description": "While the AI companion's answer is being written.",
+    "description": "What a screen reader says for the typing dots while the AI companion's answer is being written.",
     "placeholders": {
       "name": {
         "type": "String",
