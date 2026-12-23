@@ -41,6 +41,7 @@ import 'app/stores.dart';
 import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
 import 'app/text_size.dart';
+import 'app/thread_attention.dart';
 import 'app/todo_gamification_providers.dart';
 import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
@@ -227,6 +228,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _backgroundSync?.dispose();
     _inboxSurfaces?.close();
+    _snapshotChats?.close();
     _embeddingBackfill?.close();
     super.dispose();
   }
@@ -300,6 +302,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// stops being.
   ProviderSubscription<AsyncValue<List<Chat>>>? _inboxSurfaces;
 
+  /// Follows the unread counts the widget and the watch show: the inbox
+  /// without the threads the user turned notifications off for. Its own
+  /// subscription, since a mute that starts or ends moves them with no change
+  /// to the inbox.
+  ProviderSubscription<List<Chat>?>? _snapshotChats;
+
   /// Keeps the search backfill running for as long as there is a session.
   ProviderSubscription<EmbeddingBackfill?>? _embeddingBackfill;
 
@@ -366,7 +374,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       final chats = next.value;
       if (chats == null) return;
       unawaited(ref.read(shareShortcutServiceProvider).refresh(chats));
-      unawaited(ref.read(snapshotWriterProvider).refresh(chats));
       // And for the iOS notification service extension: the room directory
       // it titles notifications from, and the room keys it decrypts with.
       _refreshNotificationShare(chats);
@@ -405,6 +412,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _handleLink(compose);
       }
     }, fireImmediately: true);
+    _snapshotChats ??= ref.listenManual(attentionChatsProvider, (_, chats) {
+      if (chats == null) return;
+      unawaited(ref.read(snapshotWriterProvider).refresh(chats));
+    }, fireImmediately: true);
     unawaited(_drainStagedShares());
   }
 
@@ -427,6 +438,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _pusherCheckedAt = null;
     _inboxSurfaces?.close();
     _inboxSurfaces = null;
+    _snapshotChats?.close();
+    _snapshotChats = null;
     unawaited(_notificationShareTokens?.cancel());
     _notificationShareTokens = null;
     final share = ref.read(notificationShareWriterProvider);
@@ -502,7 +515,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final chats = ref.read(chatsProvider).value;
     if (chats == null) return;
     unawaited(ref.read(shareShortcutServiceProvider).refresh(chats));
-    unawaited(ref.read(snapshotWriterProvider).refresh(chats));
+    unawaited(
+      ref
+          .read(snapshotWriterProvider)
+          .refresh(ref.read(attentionChatsProvider) ?? chats),
+    );
     unawaited(ref.read(watchReplyHandlerProvider).refresh(chats));
   }
 
@@ -710,7 +727,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final siri = NotificationPlatform.isIOS
         ? SiriMessaging(
             repository: ref.read(chatRepositoryProvider),
-            chats: () => ref.read(chatsProvider).value ?? const [],
+            chats: () => ref.read(attentionChatsProvider) ?? const [],
             policy: () => ref.read(notificationPolicyProvider),
             words: () => weftNotifyStringsFrom(weftPlatformL10n()),
           )

@@ -997,51 +997,20 @@ NotificationDecision evaluateNotification({
         ownUserIds: ownUserIds,
         ownDisplayNames: ownDisplayNames,
       );
-  final bypassesMute = mentioned && policy.mentionsBypassMute;
 
-  if (!policy.isNetworkEnabled(message.network)) {
-    return const NotificationDecision.suppress(
-      NotificationSuppression.networkDisabled,
-    );
-  }
-  if (policy.isNetworkMuted(message.network) && !bypassesMute) {
-    return const NotificationDecision.suppress(
-      NotificationSuppression.networkMuted,
-    );
-  }
+  final off = notificationsOffBy(
+    chat: chat,
+    source: chat.sourceFor(message.network),
+    network: message.network,
+    policy: policy,
+    now: now,
+    labels: labels,
+    mentioned: mentioned,
+    mentionsBypassMute: policy.mentionsBypassMute,
+  );
+  if (off != null) return NotificationDecision.suppress(off);
 
   final override = policy.overrideFor(chat.id);
-  if ((override.isMutedAt(now) || chat.muted) && !bypassesMute) {
-    return const NotificationDecision.suppress(
-      NotificationSuppression.chatMuted,
-    );
-  }
-
-  // Per-leg mute. `Chat.muted` is all-legs-muted for a merged chat, so a
-  // contact muted on WhatsApp and live on Signal reads as unmuted above and
-  // has to be caught here, against the source the message actually arrived on.
-  if ((chat.sourceFor(message.network)?.muted ?? false) && !bypassesMute) {
-    return const NotificationDecision.suppress(
-      NotificationSuppression.sourceMuted,
-    );
-  }
-
-  // After the chat's own mutes, which name the setting more precisely, and
-  // before mentions-only and quiet hours: off duty is a mute, so it breaks the
-  // same way one does — a mention or a reply to the user still notifies when
-  // mentions break through mutes.
-  if ((labels?.isMutedAt(chat.id, now) ?? false) && !bypassesMute) {
-    return const NotificationDecision.suppress(
-      NotificationSuppression.labelOffHours,
-    );
-  }
-
-  if ((override.mentionsOnly ?? policy.mentionsOnly) && !mentioned) {
-    return const NotificationDecision.suppress(
-      NotificationSuppression.mentionsOnly,
-    );
-  }
-
   final quiet = policy.quietHours;
   if (quiet != null &&
       quiet.isActiveAt(now) &&
@@ -1081,6 +1050,59 @@ NotificationDecision evaluateNotification({
   if (override.silent) return NotificationDecision.silent(mentioned: mentioned);
 
   return NotificationDecision.notify(mentioned: mentioned);
+}
+
+/// The setting that has notifications turned off for [chat] right now, or null
+/// when none has.
+///
+/// The one rule for "is this conversation muted?", asked by
+/// [evaluateNotification] about a message and by the inbox about a thread, so
+/// a thread the user silenced cannot be counted in one place and quiet in
+/// another. It covers the choices made *about a conversation*: its network
+/// off or muted, the chat muted here or by a push rule, the one [source] muted
+/// by its bridge, its labels off duty, mentions only. The global switch and
+/// quiet hours are about the device, not the conversation, and are not here.
+///
+/// [source] is the leg asked about: a merged contact can be muted on one
+/// network and live on another, and [Chat.muted] is true only when every leg
+/// is.
+///
+/// [mentioned] lifts mentions-only. It lifts a mute only with
+/// [mentionsBypassMute], which is a choice about being *notified*.
+///
+/// The first reason that applies is the one reported, the setting the user
+/// would go and change.
+NotificationSuppression? notificationsOffBy({
+  required Chat chat,
+  required ChatSource? source,
+  required ChatNetwork network,
+  required NotificationPolicy policy,
+  required DateTime now,
+  required bool mentioned,
+  bool mentionsBypassMute = false,
+  LabelSchedules? labels,
+}) {
+  if (!policy.isNetworkEnabled(network)) {
+    return NotificationSuppression.networkDisabled;
+  }
+  final override = policy.overrideFor(chat.id);
+  if (!(mentioned && mentionsBypassMute)) {
+    if (policy.isNetworkMuted(network)) {
+      return NotificationSuppression.networkMuted;
+    }
+    if (override.isMutedAt(now) || chat.muted) {
+      return NotificationSuppression.chatMuted;
+    }
+    if (source?.muted ?? false) return NotificationSuppression.sourceMuted;
+    // After the chat's own mutes, which name the setting more precisely.
+    if (labels?.isMutedAt(chat.id, now) ?? false) {
+      return NotificationSuppression.labelOffHours;
+    }
+  }
+  if ((override.mentionsOnly ?? policy.mentionsOnly) && !mentioned) {
+    return NotificationSuppression.mentionsOnly;
+  }
+  return null;
 }
 
 /// Whether [message] mentions the user.

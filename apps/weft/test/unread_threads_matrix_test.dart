@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/app/thread_attention.dart';
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 /// Unread threads, as the Matrix repository keeps them across every room.
@@ -298,6 +300,78 @@ void main() {
 
     expect(repository.chatForRoom(forumId)!.archived, isTrue);
     expect(repository.unreadThreads().single.rootEventId, r'$root');
+  });
+
+  test('says whether a new reply mentions the user', () async {
+    final room = await forumWithReply();
+    expect(repository.unreadThreads().single.mentioned, isFalse);
+
+    await arrive(
+      message(room, r'$r3', '$me can you look?', at(12), thread: r'$root'),
+    );
+    repository.debugRebuild();
+    expect(repository.unreadThreads().single.mentioned, isTrue);
+
+    // A mention already read is not a new one.
+    readThreadElsewhere(room, r'$root', r'$r3');
+    await arrive(message(room, r'$r4', 'done', at(13), thread: r'$root'));
+    repository.debugRebuild();
+    expect(repository.unreadThreads().single.mentioned, isFalse);
+  });
+
+  test('says whether the room is unread besides its threads', () async {
+    final room = await forumWithReply();
+    expect(repository.unreadThreads().single.mainUnread, isFalse);
+
+    await arrive(message(room, r'$main', 'hello all', at(12)));
+    repository.debugRebuild();
+    expect(repository.unreadThreads().single.mainUnread, isTrue);
+  });
+
+  test('a push rule from another device mutes the chat, and back', () async {
+    await forumWithReply();
+    void pushRules({
+      List<String> room = const [],
+      List<String> all = const [],
+    }) {
+      Map<String, Object?> rule(String id) => {
+        'rule_id': id,
+        'default': false,
+        'enabled': true,
+        'actions': <Object?>[],
+      };
+      client.accountData['m.push_rules'] = sdk.BasicEvent(
+        type: 'm.push_rules',
+        content: {
+          'global': {
+            'override': [for (final id in all) rule(id)],
+            'room': [for (final id in room) rule(id)],
+            'content': <Object?>[],
+            'sender': <Object?>[],
+            'underride': <Object?>[],
+          },
+        },
+      );
+      repository.debugRebuild();
+    }
+
+    bool counted() => threadNotifies(
+      repository.unreadThreads().single,
+      repository.chatForRoom(forumId)!,
+      policy: NotificationPolicy(),
+      now: at(12),
+    );
+
+    expect(counted(), isTrue);
+    // As every client writes a mute, and as a bridge mirrors one.
+    pushRules(all: [forumId]);
+    expect(counted(), isFalse);
+    pushRules(room: [forumId]);
+    expect(counted(), isFalse);
+    // Still in the chat, as unread as before.
+    expect(repository.unreadThreads().single.unreadCount, 2);
+    pushRules();
+    expect(counted(), isTrue);
   });
 
   test('my own replies are never unread', () async {

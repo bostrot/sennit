@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart'
-    show IterableExtension, IterableZip, ListEquality, MapEquality;
+    show IterableExtension, IterableZip, MapEquality;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, immutable, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,7 +17,6 @@ import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
-import '../data/thread_reader.dart';
 import '../services/background/background_work.dart';
 import '../services/sms/sms_platform.dart';
 
@@ -32,6 +31,7 @@ import 'reply_reminder_providers.dart' show replyReminderSettingsProvider;
 import 'session_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
+import 'thread_attention.dart';
 
 /// The active data source.
 ///
@@ -243,11 +243,6 @@ final _visibleChatsMemo = Provider(
 );
 final _pendingRequestsMemo = Provider(
   (ref) => _Unchanging<List<Chat>>(Chat.sameContentList),
-);
-final _unreadThreadsMemo = Provider(
-  (ref) => _Unchanging<List<UnreadThread>>(
-    const ListEquality<UnreadThread>().equals,
-  ),
 );
 final _unreadByNetworkMemo = Provider(
   (ref) => _Unchanging<Map<InboxNetwork, int>>(
@@ -818,6 +813,13 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
       ? const <String>{}
       : ref.watch(statusChatIdsProvider);
   final quick = ref.watch(inboxQuickFilterProvider);
+  // Unread for nothing but threads the user turned notifications off for.
+  final quiet = quick == InboxQuickFilter.unread
+      ? {
+          for (final chat in watchAttentionChats(ref) ?? const <Chat>[])
+            if (chat.unreadCount == 0) chat.id,
+        }
+      : const <String>{};
   final reactionsCount =
       quick == InboxQuickFilter.needsReply &&
       ref.watch(
@@ -871,7 +873,8 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
                   !c.networks.every(hiddenFromAll.contains)) &&
               switch (quick) {
                 null => true,
-                InboxQuickFilter.unread => c.unreadCount > 0,
+                InboxQuickFilter.unread =>
+                  c.unreadCount > 0 && !quiet.contains(c.id),
                 InboxQuickFilter.groups => c.isGroup,
                 InboxQuickFilter.people => !c.isGroup,
                 InboxQuickFilter.needsReply => needsReply(
@@ -946,29 +949,6 @@ final pendingRequestsProvider = Provider<List<Chat>>((ref) {
   return ref.read(_pendingRequestsMemo)(List.unmodifiable(requests));
 });
 
-/// Every thread with replies the user has not read, across every
-/// conversation, newest activity first — the inbox's "Unread threads".
-///
-/// Archived conversations are in it on purpose: archiving a busy group is how
-/// people keep it out of the way, and a reply to them in one of its topics is
-/// exactly what they would otherwise never see. Requests and the bridges'
-/// service rooms are not, for the reasons the inbox leaves them out. Titled
-/// from [chatsProvider], so a nickname the user gave a chat is what the row
-/// says.
-final unreadThreadsProvider = Provider<List<UnreadThread>>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-  final repository = ref.watch(chatRepositoryProvider);
-  final service = repository.serviceChatIds;
-  final byId = {for (final chat in chats) chat.id: chat};
-  final threads = <UnreadThread>[
-    for (final thread in repository.unreadThreadsOrNone())
-      if (byId[thread.chatId] case final chat?
-          when !chat.isPendingRequest && !service.contains(chat.id))
-        thread.copyWith(chatTitle: chat.title),
-  ];
-  return ref.read(_unreadThreadsMemo)(List.unmodifiable(threads));
-});
-
 /// Unread totals per network, for the rail badges.
 ///
 /// Deliberately *not* narrowed by the rail's own filter or the quick filters —
@@ -979,7 +959,8 @@ final unreadThreadsProvider = Provider<List<UnreadThread>>((ref) {
 /// badge on a network whose inbox contains nothing unread. Tapping it showed
 /// an empty result and no way to clear the mark.
 final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  // Without the threads the user turned notifications off for.
+  final chats = watchAttentionChats(ref) ?? const <Chat>[];
   final service = ref.watch(chatRepositoryProvider).serviceChatIds;
   // The broadcast group is a conversation only in `group` mode; in the other
   // two its content is a story row or nothing, and neither is something a
