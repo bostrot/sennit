@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'companion_tools.dart' show CompanionSendCard;
+
 /// The AI companion: a chat with an AI that has a personality of its own,
 /// for people who would like some company, and that writes first now and
 /// then when the user wants it to.
@@ -240,6 +242,9 @@ enum CompanionMessageKind {
   /// The crisis lines for the user's country, shown whenever a message reads
   /// like a crisis — whether or not the model noticed.
   crisisResources,
+
+  /// A message to somebody else: [CompanionMessage.card].
+  sendCard,
 }
 
 /// One line of the conversation.
@@ -252,7 +257,9 @@ class CompanionMessage {
     required this.at,
     this.kind = CompanionMessageKind.text,
     this.reachOut = false,
+    this.fromSennit = false,
     this.replyTo,
+    this.card,
   });
 
   static CompanionMessage? fromJson(Object? json) {
@@ -264,6 +271,8 @@ class CompanionMessage {
     for (final k in CompanionMessageKind.values) {
       if (k.name == json['kind']) kind = k;
     }
+    final card = CompanionSendCard.fromJson(json['card']);
+    if (kind == CompanionMessageKind.sendCard && card == null) return null;
     return CompanionMessage(
       id: id,
       fromCompanion: json['ai'] == true,
@@ -271,10 +280,13 @@ class CompanionMessage {
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       kind: kind,
       reachOut: json['reach_out'] == true,
+      // Anything but a plain no is a yes: then it asks once too often.
+      fromSennit: (json['from_sennit'] ?? false) != false,
       replyTo: switch (json['reply_to']) {
         final String id => id,
         _ => null,
       },
+      card: card,
     );
   }
 
@@ -292,8 +304,20 @@ class CompanionMessage {
   /// Written by the companion on its own, not in answer to the user.
   final bool reachOut;
 
+  /// Written by a model that had something of the user's from Sennit in
+  /// front of it: what a tool read, or an earlier message of this kind.
+  final bool fromSennit;
+
+  /// Whether a model given this line is given something from Sennit. A card
+  /// names a chat, and its words may come from another one.
+  bool get holdsSennitData => fromSennit || card != null;
+
   /// The id of the message this one answers, when the user picked one.
   final String? replyTo;
+
+  /// Who [text] is for and where it stands, on a
+  /// [CompanionMessageKind.sendCard].
+  final CompanionSendCard? card;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -302,7 +326,9 @@ class CompanionMessage {
     'at': at.toUtc().millisecondsSinceEpoch,
     if (kind != CompanionMessageKind.text) 'kind': kind.name,
     if (reachOut) 'reach_out': true,
+    if (fromSennit) 'from_sennit': true,
     'reply_to': ?replyTo,
+    'card': ?card?.toJson(),
   };
 
   @override
@@ -314,17 +340,33 @@ class CompanionMessage {
       other.at == at &&
       other.kind == kind &&
       other.reachOut == reachOut &&
-      other.replyTo == replyTo;
+      other.fromSennit == fromSennit &&
+      other.replyTo == replyTo &&
+      other.card == card;
 
   @override
-  int get hashCode =>
-      Object.hash(id, fromCompanion, text, at, kind, reachOut, replyTo);
+  int get hashCode => Object.hash(
+    id,
+    fromCompanion,
+    text,
+    at,
+    kind,
+    reachOut,
+    fromSennit,
+    replyTo,
+    card,
+  );
 }
 
 /// One thing the companion remembers about the user.
 @immutable
 class CompanionNote {
-  const CompanionNote({required this.id, required this.text, required this.at});
+  const CompanionNote({
+    required this.id,
+    required this.text,
+    required this.at,
+    this.fromSennit = false,
+  });
 
   static CompanionNote? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -336,6 +378,7 @@ class CompanionNote {
       id: id,
       text: text,
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+      fromSennit: (json['from_sennit'] ?? false) != false,
     );
   }
 
@@ -343,10 +386,14 @@ class CompanionNote {
   final String text;
   final DateTime at;
 
+  /// See [CompanionMessage.fromSennit].
+  final bool fromSennit;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'text': text,
     'at': at.toUtc().millisecondsSinceEpoch,
+    if (fromSennit) 'from_sennit': true,
   };
 
   @override
@@ -354,10 +401,11 @@ class CompanionNote {
       other is CompanionNote &&
       other.id == id &&
       other.text == text &&
-      other.at == at;
+      other.at == at &&
+      other.fromSennit == fromSennit;
 
   @override
-  int get hashCode => Object.hash(id, text, at);
+  int get hashCode => Object.hash(id, text, at, fromSennit);
 }
 
 /// The offset from UTC of the user's clock at an instant.
@@ -499,7 +547,15 @@ Duration companionTypingTime(String text) =>
     Duration(milliseconds: (1000 + 12 * text.length).clamp(1000, 3000));
 
 /// A model's answer, with the parts the app reads taken out.
-typedef CompanionAnswer = ({String text, List<String> remember, bool crisis});
+///
+/// `fromSennit` is [CompanionMessage.fromSennit]; whoever asked the model sets
+/// it.
+typedef CompanionAnswer = ({
+  String text,
+  List<String> remember,
+  bool crisis,
+  bool fromSennit,
+});
 
 final RegExp _rememberTag = RegExp(
   r'<remember>\s*([\s\S]*?)\s*(?:</remember>|$)',
@@ -514,7 +570,7 @@ final RegExp _thinking = RegExp(
 /// Reads the model's [raw] answer: the words for the user, the facts it
 /// asked to remember (`<remember>…</remember>`) and whether it marked the
 /// message as a crisis (`<crisis/>`).
-CompanionAnswer parseCompanionAnswer(String raw) {
+CompanionAnswer parseCompanionAnswer(String raw, {bool fromSennit = false}) {
   var text = raw.replaceAll(_thinking, '');
   final remember = <String>[
     for (final m in _rememberTag.allMatches(text))
@@ -529,7 +585,12 @@ CompanionAnswer parseCompanionAnswer(String raw) {
       .replaceAll(_crisisTag, '')
       .replaceAll(RegExp(r'\n{3,}'), '\n\n')
       .trim();
-  return (text: text, remember: remember, crisis: crisis);
+  return (
+    text: text,
+    remember: remember,
+    crisis: crisis,
+    fromSennit: fromSennit,
+  );
 }
 
 /// [notes] with [added] after them, without repeats, the oldest dropped
@@ -539,12 +600,15 @@ List<CompanionNote> rememberNotes(
   List<String> added, {
   required DateTime now,
   required String Function() newId,
+  bool fromSennit = false,
 }) {
   final known = {for (final n in notes) n.text.toLowerCase()};
   final next = [...notes];
   for (final text in added) {
     if (!known.add(text.toLowerCase())) continue;
-    next.add(CompanionNote(id: newId(), text: text, at: now));
+    next.add(
+      CompanionNote(id: newId(), text: text, at: now, fromSennit: fromSennit),
+    );
   }
   return next.length > kCompanionMaxNotes
       ? next.sublist(next.length - kCompanionMaxNotes)

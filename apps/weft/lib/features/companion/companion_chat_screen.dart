@@ -7,6 +7,8 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/chat_target.dart';
 import '../../app/companion_providers.dart';
+import '../../app/companion_tool_texts.dart';
+import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
 import '../../services/companion/companion.dart';
 import '../../services/companion/companion_prompt.dart' show CompanionFailure;
@@ -14,6 +16,7 @@ import '../../services/companion/companion_service.dart';
 import '../../services/companion/crisis.dart';
 import '../settings/companion_screen.dart';
 import 'companion_messages.dart';
+import 'companion_tool_cards.dart';
 
 /// The companion's picture: a spark on the accent, with an "AI" tag on its
 /// corner wherever it shows, so it is never taken for a person.
@@ -97,6 +100,8 @@ class CompanionEntry extends ConsumerWidget {
         ? l10n.companionAiLabel
         : last.kind == CompanionMessageKind.crisisResources
         ? l10n.companionCrisisTitle
+        : last.card != null
+        ? l10n.companionCardTo(last.card!.title)
         : last.text.replaceAll(RegExp(r'\s+'), ' ');
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -248,14 +253,24 @@ class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
         ),
         typing: state.thinking ? l10n.companionThinking(name) : null,
         notice: _Banner(name: name),
-        rowBuilder: (context, id) =>
-            byId[id]?.kind == CompanionMessageKind.crisisResources
-            ? const CrisisResourcesCard()
-            : null,
-        belowNewest: switch (state.failure) {
-          final failure? when !state.thinking => _Failure(failure: failure),
+        rowBuilder: (context, id) => switch (byId[id]) {
+          CompanionMessage(kind: CompanionMessageKind.crisisResources) =>
+            const CrisisResourcesCard(),
+          final message? when message.card != null => CompanionSendCardView(
+            message: message,
+          ),
           _ => null,
         },
+        belowNewest: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (state.failure case final failure? when !state.thinking)
+              _Failure(name: name, failure: failure),
+            CompanionToolStatus(name: name),
+          ],
+        ),
+        aboveComposer: on ? const CompanionModeChip() : null,
         insteadOfComposer: on ? null : const _OffNotice(),
         composerLabel: l10n.companionComposerHint(name),
         onSend: (text, {replyTo}) =>
@@ -295,13 +310,13 @@ class _OffNotice extends StatelessWidget {
 
 /// Says at the top of the chat that this is an AI and where the
 /// conversation stays.
-class _Banner extends StatelessWidget {
+class _Banner extends ConsumerWidget {
   const _Banner({required this.name});
 
   final String name;
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context, WidgetRef ref) => Padding(
     padding: const EdgeInsets.only(bottom: WeftSpace.lg),
     child: Container(
       padding: const EdgeInsets.all(WeftSpace.md),
@@ -318,7 +333,19 @@ class _Banner extends StatelessWidget {
           const SizedBox(width: WeftSpace.md),
           Expanded(
             child: Text(
-              context.l10n.companionBanner(name),
+              [
+                if (ref.watch(companionBackendProvider) ==
+                    CompanionBackend.onDevice)
+                  context.l10n.companionBanner(name)
+                else
+                  context.l10n.companionBannerRemote(name),
+                if (ref.watch(companionToolsActiveProvider))
+                  ...companionToolsPrivacy(
+                    context.l10n,
+                    name,
+                    ref.watch(companionToolSettingsProvider),
+                  ),
+              ].join(' '),
               style: context.text.bodySmall?.copyWith(
                 color: context.colors.onSecondaryContainer,
               ),
@@ -332,8 +359,9 @@ class _Banner extends StatelessWidget {
 
 /// Why no answer came, and a way to ask again.
 class _Failure extends ConsumerWidget {
-  const _Failure({required this.failure});
+  const _Failure({required this.name, required this.failure});
 
+  final String name;
   final CompanionFailure failure;
 
   @override
@@ -352,12 +380,12 @@ class _Failure extends ConsumerWidget {
               alignment: WrapAlignment.spaceBetween,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  failure == CompanionFailure.notConfigured
-                      ? l10n.aiFeatureHintNoAi
-                      : l10n.companionFailed,
-                  style: context.text.bodySmall,
-                ),
+                Text(switch (failure) {
+                  CompanionFailure.notConfigured => l10n.aiFeatureHintNoAi,
+                  CompanionFailure.stopped => l10n.companionStopped,
+                  CompanionFailure.toolLimit => l10n.companionToolLimit(name),
+                  _ => l10n.companionFailed,
+                }, style: context.text.bodySmall),
                 TextButton(
                   onPressed: () =>
                       unawaited(ref.read(companionServiceProvider).retry()),

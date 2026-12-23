@@ -81,31 +81,61 @@ String companionSystemPrompt({
 }
 
 /// The conversation as chat turns, newest last, as many of the newest as fit
-/// [maxMessages] and [maxChars]. The crisis cards are the app's, not words
-/// either side wrote, and are left out. A message that answers an earlier one
-/// starts with that one as a quote, cut short.
+/// [maxMessages] and [maxChars]. The crisis cards and the messages to other
+/// people are the app's, not words either side wrote, and are left out. A
+/// message that answers an earlier one starts with that one as a quote, cut
+/// short.
 List<Map<String, String>> companionTurns(
   List<CompanionMessage> conversation, {
   required int maxMessages,
   required int maxChars,
+}) => [
+  for (final (:message, :content, quoted: _) in _window(
+    conversation,
+    maxMessages: maxMessages,
+    maxChars: maxChars,
+  ))
+    {'role': message.fromCompanion ? 'assistant' : 'user', 'content': content},
+];
+
+/// Whether [companionTurns] with the same limits holds something from
+/// Sennit: a line that does, or one that quotes such a line.
+bool companionTurnsHoldSennitData(
+  List<CompanionMessage> conversation, {
+  required int maxMessages,
+  required int maxChars,
+}) => _window(conversation, maxMessages: maxMessages, maxChars: maxChars).any(
+  (turn) =>
+      turn.message.holdsSennitData || (turn.quoted?.holdsSennitData ?? false),
+);
+
+List<({CompanionMessage message, String content, CompanionMessage? quoted})>
+_window(
+  List<CompanionMessage> conversation, {
+  required int maxMessages,
+  required int maxChars,
 }) {
-  final turns = <Map<String, String>>[];
+  final turns =
+      <
+        ({CompanionMessage message, String content, CompanionMessage? quoted})
+      >[];
   final byId = {for (final m in conversation) m.id: m};
   var chars = 0;
   for (final message in conversation.reversed) {
-    if (message.kind == CompanionMessageKind.crisisResources) continue;
+    if (message.kind == CompanionMessageKind.crisisResources ||
+        message.kind == CompanionMessageKind.sendCard) {
+      continue;
+    }
     if (message.text.trim().isEmpty) continue;
     if (turns.length >= maxMessages) break;
-    final quoted = byId[message.replyTo]?.text.trim() ?? '';
-    final content = quoted.isEmpty
+    final quoted = byId[message.replyTo];
+    final quote = quoted?.text.trim() ?? '';
+    final content = quote.isEmpty
         ? message.text
-        : '> ${_shortened(quoted)}\n\n${message.text}';
+        : '> ${_shortened(quote)}\n\n${message.text}';
     chars += content.length;
     if (chars > maxChars && turns.isNotEmpty) break;
-    turns.insert(0, {
-      'role': message.fromCompanion ? 'assistant' : 'user',
-      'content': content,
-    });
+    turns.insert(0, (message: message, content: content, quoted: quoted));
   }
   return turns;
 }
@@ -156,7 +186,18 @@ String companionWhenPhrase(DateTime localWallClock) {
 }
 
 /// Why the companion did not answer.
-enum CompanionFailure { notConfigured, unreachable, timedOut, empty }
+enum CompanionFailure {
+  notConfigured,
+  unreachable,
+  timedOut,
+  empty,
+
+  /// The user stopped it.
+  stopped,
+
+  /// It used as many tools as one answer may and still had no answer.
+  toolLimit,
+}
 
 /// What the model said, or why it said nothing.
 typedef CompanionResult = ({
@@ -169,13 +210,15 @@ typedef CompanionResult = ({
 /// [task] is null for an answer to the user, whose message ends
 /// [conversation]; for a reach-out it is [companionReachOutTask], sent as
 /// the last turn. A reach-out is [background]: nobody waits for it, and
-/// Sennit AI's free requests never answer those.
+/// Sennit AI's free requests never answer those. [systemHoldsSennitData] says
+/// that [system] does, through a note in the memory.
 Future<CompanionResult> askCompanion({
   required String baseUrl,
   required String model,
   String? apiKey,
   required String system,
   required List<CompanionMessage> conversation,
+  bool systemHoldsSennitData = false,
   String? task,
   bool background = false,
   LlmBudget? budget,
@@ -193,6 +236,13 @@ Future<CompanionResult> askCompanion({
     maxMessages: room.maxMessages.clamp(6, 40),
     maxChars: room.transcriptChars,
   );
+  final fromSennit =
+      systemHoldsSennitData ||
+      companionTurnsHoldSennitData(
+        conversation,
+        maxMessages: room.maxMessages.clamp(6, 40),
+        maxChars: room.transcriptChars,
+      );
   final messages = <Map<String, String>>[
     {'role': 'system', 'content': system},
     ...turns,
@@ -243,7 +293,9 @@ Future<CompanionResult> askCompanion({
       return (answer: null, failure: CompanionFailure.unreachable);
     }
     final content = answer.content;
-    final parsed = content == null ? null : parseCompanionAnswer(content);
+    final parsed = content == null
+        ? null
+        : parseCompanionAnswer(content, fromSennit: fromSennit);
     if (parsed == null || parsed.text.isEmpty) {
       debugPrint(
         'weft: companion: nothing usable (${describeForLog(content)})',

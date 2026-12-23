@@ -41,7 +41,12 @@ CompanionWords companionWordsIn(AppL10n l10n) => (
 );
 
 CompanionResult companionSaid(String text, {bool crisis = false}) => (
-  answer: (text: text, remember: const <String>[], crisis: crisis),
+  answer: (
+    text: text,
+    remember: const <String>[],
+    crisis: crisis,
+    fromSennit: false,
+  ),
   failure: null,
 );
 

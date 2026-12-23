@@ -43,6 +43,19 @@ class McpApiKey {
     this.revoked = false,
   });
 
+  /// Who a part of the app itself calls the tools as.
+  ///
+  /// It passes the same scope check, rate limit and audit log as a key, but
+  /// it has no secret and is in no key ring, so nothing arriving over HTTP
+  /// can be it.
+  McpApiKey.inProcess({required this.id, required this.scopes})
+    : label = id,
+      salt = '',
+      hash = '',
+      createdAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      lastUsedAt = null,
+      revoked = false;
+
   /// Public identifier, safe to log and to show in settings.
   final String id;
 

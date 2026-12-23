@@ -192,7 +192,7 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
     // The notices that this is an AI stay beside them.
     expect(find.text(en.companionAiLabel), findsOneWidget);
-    expect(find.text(en.companionBanner('Robin')), findsOneWidget);
+    expect(find.text(en.companionBannerRemote('Robin')), findsOneWidget);
     semantics.dispose();
   });
 }

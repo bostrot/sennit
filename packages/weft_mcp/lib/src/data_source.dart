@@ -37,6 +37,62 @@ abstract class WeftMcpDataSource {
   Future<List<McpBridgeStatus>> bridgeStatus();
 }
 
+/// The to-do list and the calendar, for the callers that may read them.
+abstract class WeftMcpAgendaSource {
+  /// The to-do list, newest first.
+  Future<List<McpTodo>> listTodos({bool includeDone = false, int limit = 50});
+
+  /// The calendar entries from the day of [from] to the day of [to].
+  Future<List<McpEvent>> listEvents(DateTime from, DateTime to);
+}
+
+@immutable
+class McpTodo {
+  const McpTodo({
+    required this.title,
+    this.due,
+    this.done = false,
+    this.chatTitle,
+  });
+
+  final String title;
+  final DateTime? due;
+  final bool done;
+  final String? chatTitle;
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    if (due != null) 'due': due!.toIso8601String().split('T').first,
+    'done': done,
+    if (chatTitle != null) 'chat': chatTitle,
+  };
+}
+
+@immutable
+class McpEvent {
+  const McpEvent({
+    required this.title,
+    required this.start,
+    this.end,
+    this.allDay = false,
+    this.location,
+  });
+
+  final String title;
+  final DateTime start;
+  final DateTime? end;
+  final bool allDay;
+  final String? location;
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'start': start.toIso8601String(),
+    if (end != null) 'end': end!.toIso8601String(),
+    'all_day': allDay,
+    if (location != null && location!.isNotEmpty) 'location': location,
+  };
+}
+
 @immutable
 class McpChatSummary {
   const McpChatSummary({
