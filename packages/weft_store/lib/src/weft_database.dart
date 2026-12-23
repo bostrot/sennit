@@ -1,5 +1,8 @@
 import 'package:sqlite3/common.dart';
 
+import 'index_file_native.dart'
+    if (dart.library.js_interop) 'index_file_web.dart';
+import 'index_key.dart';
 import 'migrations.dart';
 import 'sqlite_native.dart' if (dart.library.js_interop) 'sqlite_web.dart';
 
@@ -10,40 +13,90 @@ import 'sqlite_native.dart' if (dart.library.js_interop) 'sqlite_web.dart';
 /// the search index. Keeping them apart means a Matrix SDK upgrade that
 /// rebuilds its schema never takes the user's merge decisions with it.
 class WeftDatabase {
-  WeftDatabase._(this.raw, this.path);
+  WeftDatabase._(this.raw, this.path, {required this.encryption});
 
   final CommonDatabase raw;
 
   /// File path, or `:memory:`.
   final String path;
 
-  /// Opens the app's database in the platform's support directory.
-  static Future<WeftDatabase> open({String? directoryOverride}) async {
+  final IndexEncryption encryption;
+
+  bool get encrypted => encryption == IndexEncryption.on;
+
+  /// Opens the app's database in the platform's support directory, encrypted
+  /// with the key in [keys].
+  ///
+  /// [convert] lets it encrypt an index from before encryption, which can take
+  /// a while; [onProgress] then hears how far it is, from 0 to 1. Only the app
+  /// itself asks for that. See [openIndexFile] for what it throws.
+  static Future<WeftDatabase> open({
+    String? directoryOverride,
+    IndexKeyStore? keys,
+    bool convert = false,
+    void Function(double progress)? onProgress,
+  }) async {
     await loadSqlite();
-    return WeftDatabase.openAt(
-      directoryOverride != null
-          ? databasePathIn(directoryOverride)
-          : await defaultDatabasePath(),
+    final path = await _path(directoryOverride);
+    final (db, encryption) = await openIndexFile(
+      path,
+      keys: keys,
+      convert: convert,
+      onProgress: onProgress,
     );
+    return _prepare(db, path, encryption: encryption);
   }
+
+  static Future<String> _path(String? directory) async =>
+      directory != null ? databasePathIn(directory) : defaultDatabasePath();
+
+  /// Moves an index that cannot be opened out of the way, so the next [open]
+  /// starts a new one. The old file is kept for thirty days.
+  static Future<void> setAside({String? directoryOverride}) async =>
+      setAsideIndexFile(await _path(directoryOverride));
+
+  /// Deletes every index [setAside] kept.
+  static Future<void> deleteSetAside({String? directoryOverride}) async =>
+      deleteSetAsideIndexFiles(await _path(directoryOverride));
 
   /// Loads the SQLite engine where it is not linked in — the browser build,
   /// which fetches it as WebAssembly. A no-op everywhere else. [openAt] needs
   /// it to have finished.
   static Future<void> loadEngine() => loadSqlite();
 
-  /// Opens (or creates) a database at [path]. Pass `:memory:` for tests.
-  factory WeftDatabase.openAt(String path) {
-    final db = openSqlite(path);
+  /// Opens (or creates) an unencrypted database at [path]. Pass `:memory:`
+  /// for tests.
+  factory WeftDatabase.openAt(String path) => _prepare(
+    openSqlite(path),
+    path,
+    encryption: path == ':memory:'
+        ? IndexEncryption.noFile
+        : IndexEncryption.pending,
+  );
 
-    // WAL lets the UI read while a backfill writes. Meaningless in memory, and
-    // sqlite refuses it there, so it is skipped.
-    if (path != ':memory:') db.execute('PRAGMA journal_mode = WAL');
-    db.execute('PRAGMA synchronous = NORMAL');
-    db.execute('PRAGMA busy_timeout = 5000');
+  static WeftDatabase _prepare(
+    CommonDatabase db,
+    String path, {
+    required IndexEncryption encryption,
+  }) {
+    try {
+      // WAL lets the UI read while a backfill writes. Meaningless in memory,
+      // and sqlite refuses it there, so it is skipped.
+      if (path != ':memory:') db.execute('PRAGMA journal_mode = WAL');
+      db.execute('PRAGMA synchronous = NORMAL');
+      db.execute('PRAGMA busy_timeout = 5000');
+      // Pages stay decrypted in this cache. At SQLite's default of 2 MB a
+      // search in a large index decrypts the same pages again every time.
+      if (encryption == IndexEncryption.on) {
+        db.execute('PRAGMA cache_size = -16000');
+      }
 
-    migrate(db);
-    return WeftDatabase._(db, path);
+      migrate(db);
+    } on Object {
+      db.close();
+      rethrow;
+    }
+    return WeftDatabase._(db, path, encryption: encryption);
   }
 
   int get schemaVersion =>

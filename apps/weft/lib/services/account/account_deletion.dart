@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show WeftDatabase;
 
 import '../../app/session_providers.dart';
 import '../../app/person_memory_providers.dart';
@@ -179,6 +180,11 @@ Future<void> wipeLocalData(Ref ref) async {
 }
 
 Future<void> _deleteDirectories() async {
+  try {
+    await WeftDatabase.deleteSetAside();
+  } on Object {
+    // Best effort; what is left is unreadable and goes after thirty days.
+  }
   try {
     final support = await getApplicationSupportDirectory();
     final cache = await getApplicationCacheDirectory();

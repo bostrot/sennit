@@ -271,8 +271,10 @@ declaration (builds 366 and 1565):
    encryption algorithms instead of, or in addition to, using or accessing the
    encryption within Apple's operating system.** End-to-end encryption runs
    in the app, in vodozemac (Olm and Megolm: AES-256, Curve25519, Ed25519,
-   HMAC-SHA256), not only through iOS. These are standard, published
-   algorithms; nothing is proprietary.
+   HMAC-SHA256), not only through iOS. The databases on the device are
+   encrypted with ChaCha20-Poly1305 (RFC 8439), through
+   SQLite3MultipleCiphers. These are standard, published algorithms; nothing
+   is proprietary.
 2. *Will your app be available for distribution in France?* **No.** France
    requires an encryption declaration for such apps, so Sennit is not offered
    there: in App Store Connect, Pricing and Availability lists France (and

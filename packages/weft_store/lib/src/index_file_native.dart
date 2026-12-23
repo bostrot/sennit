@@ -1,0 +1,530 @@
+/// The message index as a file: opening it with its key, and encrypting one
+/// that was written before there was a key.
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:collection/collection.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/common.dart' show CommonDatabase, SqlError;
+import 'package:sqlite3/sqlite3.dart';
+
+import 'index_key.dart';
+
+/// The encrypted copy while it is written and checked.
+const _newSuffix = '.new';
+
+/// The unencrypted original, from the swap until the encrypted file has been
+/// used once.
+const _oldSuffix = '.old';
+
+/// An index nobody can open, moved out of the way by the user.
+const _asideMark = '.unreadable-';
+
+/// When to try encrypting again after a failure such as a full disk.
+const _retrySuffix = '.retry';
+
+const _sidecars = ['-wal', '-shm', '-journal'];
+
+const Duration _retryAfter = Duration(hours: 12);
+const Duration _keepAside = Duration(days: 30);
+
+/// How much of a table [_verify] compares row by row. The tables that exist
+/// nowhere else are far smaller; only the search index is larger, and that
+/// gets its first and last rows compared besides the counts.
+const _compareAllUpTo = 5000;
+const _sampleRows = 200;
+
+/// Opens the index at [path] and says whether it is encrypted.
+///
+/// A new index is encrypted from the start. One from before encryption is
+/// converted when [convert] is set — by the app, which can show [onProgress];
+/// never by a background start, which has seconds — and otherwise opened as
+/// it is. Without anywhere to keep a key it stays unencrypted.
+///
+/// Throws [IndexKeyUnavailableException] or [IndexUnreadableException] for an
+/// encrypted index that cannot be opened. Neither touches the file.
+Future<(CommonDatabase, IndexEncryption)> openIndexFile(
+  String path, {
+  IndexKeyStore? keys,
+  bool convert = false,
+  void Function(double progress)? onProgress,
+}) => _locked(path, () => _open(path, keys, convert, onProgress));
+
+Future<(CommonDatabase, IndexEncryption)> _open(
+  String path,
+  IndexKeyStore? keys,
+  bool convert,
+  void Function(double progress)? onProgress,
+) async {
+  final file = File(path);
+  final old = File('$path$_oldSuffix');
+  _deleteFiles('$path$_newSuffix');
+  _deleteExpiredAside(path);
+  // Stopped between the two renames of the swap.
+  if (!file.existsSync() && old.existsSync()) old.renameSync(path);
+
+  String? key;
+  var keyStoreAnswers = keys != null;
+  if (keys != null) {
+    try {
+      final stored = await keys.read();
+      key = isIndexKey(stored) ? stored : null;
+    } on Object {
+      keyStoreAnswers = false;
+    }
+  }
+
+  // `length` and `existsSync` only: opening and closing a database file
+  // outside SQLite drops the locks SQLite holds on it in this process.
+  final fresh = !file.existsSync() || file.lengthSync() == 0;
+  if (fresh) {
+    key ??= keyStoreAnswers ? await _makeKey(keys!) : null;
+    return key == null
+        ? (_connect(path)!, IndexEncryption.noKeyStore)
+        : (_connect(path, key: key)!, IndexEncryption.on);
+  }
+
+  if (key != null) {
+    Database? db;
+    try {
+      db = _connect(path, key: key);
+      if (db != null && old.existsSync()) _finishSwap(db, path);
+    } on SqliteException {
+      db?.close();
+      db = null;
+      // Damaged, with nothing to go back to.
+      if (!old.existsSync()) rethrow;
+    }
+    if (db != null) return (db, IndexEncryption.on);
+  }
+
+  // With the original still beside it, what is here is the encrypted copy,
+  // whatever it opens as.
+  final plain = old.existsSync() ? null : _connect(path);
+  if (plain == null) {
+    if (keys != null && !keyStoreAnswers) {
+      throw const IndexKeyUnavailableException();
+    }
+    if (old.existsSync()) {
+      _moveAside(path);
+      old.renameSync(path);
+      _postpone(path);
+      return _open(path, keys, false, onProgress);
+    }
+    throw IndexUnreadableException(keyMissing: key == null);
+  }
+
+  if (!keyStoreAnswers) return (plain, IndexEncryption.noKeyStore);
+  if (!convert || !_mayConvert(path)) return (plain, IndexEncryption.pending);
+  plain.close();
+
+  key ??= await _makeKey(keys!);
+  if (key == null) return (_connect(path)!, IndexEncryption.noKeyStore);
+  try {
+    await _convert(path, key, onProgress);
+    _swap(path);
+  } on _Busy {
+    debugPrint('weft: the index is in use; it is encrypted another time');
+    _deleteFiles('$path$_newSuffix');
+    return (_connect(path)!, IndexEncryption.pending);
+  } on Object catch (error) {
+    // Never the error itself where it could carry the statement and with it
+    // the key.
+    debugPrint('weft: the index was not encrypted: ${_describe(error)}');
+    _deleteFiles('$path$_newSuffix');
+    if (!file.existsSync() && old.existsSync()) old.renameSync(path);
+    _postpone(path);
+    // Whichever file is in place now; the swap may have been through.
+    return _open(path, keys, false, onProgress);
+  }
+  return _open(path, keys, false, onProgress);
+}
+
+/// A key the store has kept and given back, or null when it does not.
+Future<String?> _makeKey(IndexKeyStore keys) async {
+  final key = newIndexKey();
+  try {
+    await keys.write(key);
+    if (await keys.read() == key) return key;
+  } on Object {
+    // Falls through to the same answer.
+  }
+  debugPrint('weft: no place for a key; the index stays unencrypted');
+  return null;
+}
+
+/// Opens [path], or returns null when it is not a database to this key (or,
+/// without one, not an unencrypted database).
+Database? _connect(String path, {String? key, bool uri = false}) {
+  final db = sqlite3.open(path, uri: uri);
+  try {
+    if (key != null) {
+      // Named rather than left to the library's defaults, so a file made
+      // today opens with a version whose default has moved on. The `raw:` form
+      // takes the 256 bits as the key itself: stretching a random key gains
+      // nothing and costs every start.
+      _secretly(() {
+        db.execute("PRAGMA cipher = 'chacha20'");
+        db.execute("PRAGMA key = 'raw:$key'");
+      });
+    }
+    db.execute('PRAGMA busy_timeout = 5000');
+    db.select('SELECT count(*) FROM sqlite_master');
+    return db;
+  } on SqliteException catch (error) {
+    db.close();
+    if (error.resultCode == SqlError.SQLITE_NOTADB) return null;
+    rethrow;
+  } on Object {
+    db.close();
+    rethrow;
+  }
+}
+
+/// Runs [action], whose statements hold the key, without letting an error
+/// carry it: a [SqliteException] prints the statement that caused it, and
+/// SQLite's own message can quote the file name with the key in it.
+T _secretly<T>(T Function() action) {
+  try {
+    return action();
+  } on SqliteException catch (error) {
+    throw SqliteException(
+      extendedResultCode: error.extendedResultCode,
+      message: 'in a statement with the key',
+    );
+  }
+}
+
+String _describe(Object error) => switch (error) {
+  SqliteException(:final extendedResultCode, :final message) =>
+    'SQLite $extendedResultCode, $message',
+  _ConversionMismatch() => '$error',
+  FileSystemException(:final osError) => 'file system, ${osError?.message}',
+  _ => '${error.runtimeType}',
+};
+
+// -------------------------------------------------------------- converting
+
+/// The steps of a conversion, in order. A test stops at each.
+@visibleForTesting
+enum IndexConversionStep {
+  exclusive,
+  copied,
+  checked,
+  flushed,
+  movedOld,
+  swapped,
+}
+
+/// Called after each step, on whichever isolate runs it.
+@visibleForTesting
+void Function(IndexConversionStep step)? debugOnIndexConversionStep;
+
+class _Busy implements Exception {}
+
+class _ConversionMismatch implements Exception {
+  _ConversionMismatch(this.what);
+
+  final String what;
+
+  @override
+  String toString() => 'the copy differs in $what';
+}
+
+/// Writes the encrypted, checked copy of [path] beside it.
+///
+/// On an isolate of its own, so the app keeps drawing. The copy is encrypted
+/// as it is written; no second readable file ever exists.
+Future<void> _convert(
+  String path,
+  String key,
+  void Function(double progress)? onProgress,
+) async {
+  final total = File(path).lengthSync();
+  final copy = File('$path$_newSuffix');
+  onProgress?.call(0);
+  // Copying is the part that can be measured, by the size of what is written.
+  // The checks cannot be, but take about three times as long as it did.
+  final clock = Stopwatch()..start();
+  Duration? copying;
+  final ticker = Timer.periodic(const Duration(milliseconds: 100), (_) {
+    final spent = copying;
+    if (spent == null) {
+      final written = copy.existsSync() ? copy.lengthSync() : 0;
+      onProgress?.call(total == 0 ? 0 : (written / total).clamp(0, 1) * 0.25);
+    } else {
+      final checking = clock.elapsedMilliseconds - spent.inMilliseconds;
+      final share = checking / (3 * spent.inMilliseconds + 1);
+      onProgress?.call(0.25 + share.clamp(0, 0.95) * 0.75);
+    }
+  });
+  final copied = ReceivePort()..listen((_) => copying = clock.elapsed);
+  final sender = copied.sendPort;
+  try {
+    final hook = debugOnIndexConversionStep;
+    await (hook == null
+        ? _onIsolate(path, key, sender)
+        : Future.sync(() => _copyEncrypted(path, key, hook)));
+  } finally {
+    ticker.cancel();
+    copied.close();
+  }
+}
+
+/// Apart from [_convert], whose timer and callback cannot be sent along.
+Future<void> _onIsolate(String path, String key, SendPort copied) =>
+    Isolate.run(
+      () => _copyEncrypted(path, key, (step) {
+        if (step == IndexConversionStep.copied) copied.send(null);
+      }),
+    );
+
+void _copyEncrypted(
+  String path,
+  String key,
+  void Function(IndexConversionStep step)? onStep,
+) {
+  final target = '$path$_newSuffix';
+  final source = sqlite3.open(path, uri: true);
+  Database? copy;
+  try {
+    _claim(source);
+    onStep?.call(IndexConversionStep.exclusive);
+
+    // Written through to the disk, not left in the system's cache.
+    source.execute('PRAGMA synchronous = FULL');
+    source.execute('PRAGMA fullfsync = ON');
+    final uri = Uri.file(
+      target,
+    ).replace(queryParameters: {'cipher': 'chacha20', 'key': 'raw:$key'});
+    _secretly(() => source.execute('VACUUM INTO ?', ['$uri']));
+    onStep?.call(IndexConversionStep.copied);
+
+    copy = _connect(target, key: key);
+    if (copy == null) throw _ConversionMismatch('its key');
+    _verify(source, copy);
+    onStep?.call(IndexConversionStep.checked);
+  } finally {
+    copy?.close();
+    source.close();
+  }
+  // Checking opened it in SQLite's default mode, so nothing sits beside it.
+  final file = File(target).openSync(mode: FileMode.append);
+  try {
+    file.flushSync();
+  } finally {
+    file.closeSync();
+  }
+  onStep?.call(IndexConversionStep.flushed);
+}
+
+/// Folds the write-ahead log into [source] and keeps everyone else out.
+///
+/// Leaving WAL mode needs the file to itself, so this also proves no other
+/// connection — a background start from before this one — could still write to
+/// a file that is about to be replaced.
+void _claim(Database source) {
+  try {
+    source.execute('PRAGMA busy_timeout = 2000');
+    source.execute('PRAGMA locking_mode = EXCLUSIVE');
+    source.select('PRAGMA wal_checkpoint(TRUNCATE)');
+    final mode = source.select('PRAGMA journal_mode = DELETE');
+    if (mode.first.values.first != 'delete') throw _Busy();
+    source.execute('BEGIN EXCLUSIVE');
+    source.execute('COMMIT');
+  } on SqliteException catch (error) {
+    if (error.resultCode == SqlError.SQLITE_BUSY ||
+        error.resultCode == SqlError.SQLITE_LOCKED) {
+      throw _Busy();
+    }
+    rethrow;
+  }
+}
+
+void _verify(Database source, Database copy) {
+  final health = copy.select('PRAGMA integrity_check').first.values.first;
+  if (health != 'ok') throw _ConversionMismatch('integrity');
+
+  Object? version(Database db) =>
+      db.select('PRAGMA user_version').first.values.first;
+  if (version(source) != version(copy)) throw _ConversionMismatch('version');
+
+  const equal = DeepCollectionEquality();
+  List<List<Object?>> schema(Database db) => [
+    for (final row in db.select(
+      'SELECT type, name, tbl_name, sql FROM sqlite_master '
+      'ORDER BY type, name',
+    ))
+      row.values,
+  ];
+  final tables = schema(source);
+  if (!equal.equals(tables, schema(copy))) throw _ConversionMismatch('schema');
+
+  for (final [type, name, _, sql] in tables) {
+    if (type != 'table') continue;
+    // A virtual table's rows are in its shadow tables, which are listed too.
+    if ('$sql'.toUpperCase().startsWith('CREATE VIRTUAL')) continue;
+    final table = '"${'$name'.replaceAll('"', '""')}"';
+
+    int count(Database db) =>
+        db.select('SELECT count(*) FROM $table').first.values.first! as int;
+    final rows = count(source);
+    if (rows != count(copy)) throw _ConversionMismatch('rows of $name');
+
+    List<List<Object?>> read(Database db, String tail) => [
+      for (final row in db.select('SELECT * FROM $table $tail')) row.values,
+    ];
+    final tails = rows <= _compareAllUpTo
+        ? const ['']
+        : [
+            'LIMIT $_sampleRows',
+            'LIMIT $_sampleRows OFFSET ${rows ~/ 2}',
+            'LIMIT $_sampleRows OFFSET ${rows - _sampleRows}',
+          ];
+    for (final tail in tails) {
+      if (!equal.equals(read(source, tail), read(copy, tail))) {
+        throw _ConversionMismatch('the content of $name');
+      }
+    }
+  }
+}
+
+/// Puts the encrypted copy in place and the original beside it.
+///
+/// Two renames, because the original stays until the copy has been used. A
+/// stop between them is noticed by the next [_open], which moves the original
+/// back.
+void _swap(String path) {
+  for (final sidecar in _sidecars) {
+    final file = File('$path$sidecar');
+    // Would be read as belonging to the new file.
+    if (file.existsSync() && file.lengthSync() > 0) throw _Busy();
+  }
+  File(path).renameSync('$path$_oldSuffix');
+  debugOnIndexConversionStep?.call(IndexConversionStep.movedOld);
+  File('$path$_newSuffix').renameSync(path);
+  debugOnIndexConversionStep?.call(IndexConversionStep.swapped);
+}
+
+/// Uses the encrypted index once — a write, a read, a search — and then
+/// deletes the unencrypted original.
+///
+/// Deleting is all an app can do: flash storage may keep remnants of a deleted
+/// file until it reuses the space.
+void _finishSwap(Database db, String path) {
+  final version = db.select('PRAGMA user_version').first.values.first! as int;
+  db.execute('PRAGMA user_version = $version');
+  db.select('SELECT count(*) FROM sqlite_master');
+  final searchable = db.select(
+    "SELECT 1 FROM sqlite_master WHERE name = 'search_fts'",
+  );
+  if (searchable.isNotEmpty) {
+    db.select(
+      "SELECT rowid FROM search_fts WHERE search_fts MATCH '\"a\"' LIMIT 1",
+    );
+  }
+  try {
+    _deleteFiles('$path$_oldSuffix');
+    _deleteFiles('$path$_retrySuffix');
+  } on FileSystemException {
+    // Still held open somewhere (Windows); the next start deletes it.
+  }
+}
+
+// ---------------------------------------------------------------- retrying
+
+bool _mayConvert(String path) {
+  final marker = File('$path$_retrySuffix');
+  if (!marker.existsSync()) return true;
+  final since = DateTime.now().difference(marker.lastModifiedSync());
+  return since > _retryAfter || since.isNegative;
+}
+
+void _postpone(String path) {
+  try {
+    File('$path$_retrySuffix')
+      ..writeAsStringSync('')
+      ..setLastModifiedSync(DateTime.now());
+  } on FileSystemException {
+    // No room even for that: the next start tries again, and finds out early.
+  }
+}
+
+// ------------------------------------------------------------ setting aside
+
+/// Moves an index nobody can open out of the way, so the next [openIndexFile]
+/// starts a new one. The file is kept for thirty days.
+Future<void> setAsideIndexFile(String path) =>
+    _locked(path, () async => _moveAside(path));
+
+void _moveAside(String path) {
+  final aside =
+      '$path$_asideMark${DateTime.now().millisecondsSinceEpoch.toString()}';
+  // The log first: left beside a new index it would be taken for that one's.
+  for (final suffix in [..._sidecars, '']) {
+    final file = File('$path$suffix');
+    if (file.existsSync()) file.renameSync('$aside$suffix');
+  }
+}
+
+/// Deletes what [setAsideIndexFile] kept, for a user erasing everything.
+Future<void> deleteSetAsideIndexFiles(String path) =>
+    _locked(path, () async => _deleteAside(path, (_) => true));
+
+void _deleteExpiredAside(String path) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  _deleteAside(path, (at) => now - at > _keepAside.inMilliseconds);
+}
+
+void _deleteAside(String path, bool Function(int movedAt) which) {
+  final mark = '${p.basename(path)}$_asideMark';
+  try {
+    for (final entity in File(path).parent.listSync()) {
+      final name = p.basename(entity.path);
+      if (entity is! File || !name.startsWith(mark)) continue;
+      final digits = RegExp(r'^\d+').stringMatch(name.substring(mark.length));
+      if (digits != null && which(int.parse(digits))) entity.deleteSync();
+    }
+  } on FileSystemException {
+    // Tried again on the next start.
+  }
+}
+
+void _deleteFiles(String path) {
+  for (final suffix in ['', ..._sidecars]) {
+    final file = File('$path$suffix');
+    if (file.existsSync()) file.deleteSync();
+  }
+}
+
+// ----------------------------------------------------------------- locking
+
+/// Runs [body] while no other isolate or process is opening, converting or
+/// moving the index at [path].
+///
+/// SQLite's own lock on an empty database beside it: it holds between isolates
+/// and between processes on every platform, and the system lets go of it when
+/// its holder dies.
+Future<T> _locked<T>(String path, Future<T> Function() body) async {
+  final lock = sqlite3.open('$path.lock');
+  try {
+    final waited = Stopwatch()..start();
+    while (true) {
+      try {
+        lock.execute('BEGIN EXCLUSIVE');
+        break;
+      } on SqliteException catch (error) {
+        if (error.resultCode != SqlError.SQLITE_BUSY) rethrow;
+        if (waited.elapsed > const Duration(minutes: 5)) rethrow;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+    return await body();
+  } finally {
+    lock.close();
+  }
+}

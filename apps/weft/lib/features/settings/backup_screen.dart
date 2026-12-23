@@ -17,6 +17,7 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_backup/weft_backup.dart';
@@ -218,6 +219,15 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+            if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+              const Divider(height: WeftSpace.xl),
+              SettingsSectionHeader(
+                title: l10n.backupNewIphoneTitle,
+                subtitle: l10n.backupNewIphoneBody(
+                  l10n.settingsDeviceSyncTitle,
+                ),
+              ),
+            ],
           ],
         ),
       ),
