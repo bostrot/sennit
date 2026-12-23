@@ -7,6 +7,7 @@ import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../services/todo/todo_stats.dart';
 import '../services/todo/todo_store.dart';
+import 'providers.dart' show clockProvider;
 import 'session_providers.dart';
 import 'stores.dart';
 import 'todo_providers.dart';
@@ -99,7 +100,7 @@ final todoStatsProvider = Provider<TodoStats>((ref) {
   final log = stores == null
       ? const <TodoCompletion>[]
       : TodoStore.readLog(stores.settings);
-  return TodoStats.of(log, now: DateTime.now(), weeklyGoal: goal);
+  return TodoStats.of(log, now: ref.watch(clockProvider)(), weeklyGoal: goal);
 });
 
 /// Forgets every completion.

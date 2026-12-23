@@ -30,5 +30,6 @@ export 'src/surface.dart';
 export 'src/tab_moves_focus.dart';
 export 'src/tap_target.dart';
 export 'src/theme.dart';
+export 'src/todo_colors.dart';
 export 'src/tokens.dart';
 export 'src/weft_app_bar.dart';
