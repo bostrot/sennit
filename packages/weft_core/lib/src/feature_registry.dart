@@ -53,6 +53,16 @@ class FeatureRegistry {
     for (final feature in features) ...feature.inboxActions(c),
   ];
 
+  /// The place with [id], or null when no feature has it.
+  HomePlace? homePlace(FeatureContext c, String id) {
+    for (final feature in features) {
+      for (final place in feature.homePlaces(c)) {
+        if (place.id == id) return place;
+      }
+    }
+    return null;
+  }
+
   /// The route named [name], or null when no feature has it.
   FeatureRoute? route(FeatureContext c, String name) {
     for (final feature in features) {

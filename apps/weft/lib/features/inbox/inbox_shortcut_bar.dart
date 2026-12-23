@@ -13,7 +13,8 @@ import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../bridges/bridges_screen.dart';
 import '../calendar/calendar_screen.dart';
 import '../chat/saved_messages_screen.dart';
-import '../companion/companion_chat_screen.dart' show openCompanionChat;
+import '../companion/companion_chat_screen.dart'
+    show CompanionChatScreen, openCompanionChat;
 import '../merge/merge_screen.dart';
 import '../schedule/scheduled_screen.dart';
 import '../search/search_screen.dart';
@@ -96,6 +97,7 @@ extension InboxShortcutLook on InboxShortcut {
   Widget? get page => switch (this) {
     InboxShortcut.todo => const TodoScreen(),
     InboxShortcut.calendar => const CalendarScreen(),
+    InboxShortcut.companion => const CompanionChatScreen(),
     _ => null,
   };
 

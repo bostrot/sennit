@@ -66,6 +66,15 @@ const Set<String> kSettingsExcludedFromBackup = {
   'notify.permission_asked',
 };
 
+/// Settings that are never written into an archive, by prefix.
+///
+/// `now.mark.` is whom the user put off or put away on the start tab.
+const Set<String> kSettingPrefixesExcludedFromBackup = {'now.mark.'};
+
+bool _leftOutOfBackup(String key) =>
+    kSettingsExcludedFromBackup.contains(key) ||
+    kSettingPrefixesExcludedFromBackup.any(key.startsWith);
+
 /// Rows read out of SQLite in pages of this size.
 ///
 /// Large enough that a 200 000-message export is 200 queries rather than
@@ -176,7 +185,7 @@ class StoreBackupSource implements BackupSource {
 
     yield* _page(
       'SELECT * FROM settings ORDER BY key',
-      (row) => kSettingsExcludedFromBackup.contains(row['key'])
+      (row) => _leftOutOfBackup(row['key'] as String)
           ? null
           : SettingRecord(
               key: row['key'] as String,

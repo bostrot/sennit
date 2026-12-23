@@ -12,6 +12,7 @@ import 'package:weft_core/weft_core.dart';
 
 import 'features/companion/companion_feature.dart';
 import 'features/greetings/greetings_feature.dart';
+import 'features/now/now_feature.dart';
 import 'features/reply_reminders/reply_reminders_feature.dart';
 import 'features/todo/todo_feature.dart';
 
@@ -21,6 +22,7 @@ const List<SennitFeature> sennitFeatures = [
   ReplyRemindersFeature(),
   GreetingsFeature(),
   CompanionFeature(),
+  NowFeature(),
 ];
 
 /// The registry of [sennitFeatures]. A test overrides it with a registry of

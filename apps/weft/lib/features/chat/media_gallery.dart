@@ -160,6 +160,25 @@ class MediaGallery extends StatelessWidget {
   static const double tileSize = 124;
   static const double gap = 3;
 
+  /// The corners of tile [i] of [count]: the album's own on its outside, the
+  /// others where two tiles meet.
+  static BorderRadiusGeometry _corners(BuildContext context, int i, int count) {
+    final outer = context.design.message.picture;
+    final inner = context.design.message.pictureInner;
+    final rows = (count / 2).ceil();
+    final top = i < 2;
+    final bottom = i ~/ 2 == rows - 1;
+    final start = i.isEven;
+    // The last tile of an odd album has nothing beside it.
+    final end = i.isOdd || i == count - 1;
+    return BorderRadiusDirectional.only(
+      topStart: top && start ? outer : inner,
+      topEnd: top && end ? outer : inner,
+      bottomStart: bottom && start ? outer : inner,
+      bottomEnd: bottom && end ? outer : inner,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final shown = items.take(4).toList();
@@ -178,6 +197,7 @@ class MediaGallery extends StatelessWidget {
               MediaTile(
                 key: ValueKey(mediaHeroTag(shown[i])),
                 message: shown[i],
+                corners: _corners(context, i, shown.length),
                 label: context.l10n.chatGalleryItem(i + 1, items.length),
                 more: i == shown.length - 1 ? more : 0,
                 onOpen: onOpen == null ? null : () => onOpen!(shown[i]),
@@ -207,12 +227,14 @@ class MediaTile extends ConsumerStatefulWidget {
     required this.label,
     this.size = MediaGallery.tileSize,
     this.more = 0,
+    this.corners = WeftRadius.allSm,
     this.onOpen,
     this.onActions,
     this.onActionsAt,
   });
 
   final WeftMessage message;
+  final BorderRadiusGeometry corners;
 
   /// What a screen reader says this tile is — "Photo 2 of 13", "Video". The
   /// count and the loading state are added to it here.
@@ -289,9 +311,9 @@ class _MediaTileState extends ConsumerState<MediaTile> {
         else if (!_failed && _bytes == null)
           l10n.attachmentLoading,
       ]),
-      borderRadius: WeftRadius.allSm,
+      borderRadius: widget.corners,
       child: ClipRRect(
-        borderRadius: WeftRadius.allSm,
+        borderRadius: widget.corners,
         child: SizedBox.square(
           dimension: size,
           child: Stack(

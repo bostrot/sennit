@@ -189,9 +189,17 @@ class CompanionChatScreen extends ConsumerStatefulWidget {
 class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
   final _messages = CompanionMessageAdapter();
 
+  /// Whether the conversation is in view. As a tab it stays built behind the
+  /// others, and what arrives there has not been read.
+  bool _inView = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inView = TickerMode.valuesOf(context).enabled;
+    if (inView == _inView) return;
+    _inView = inView;
+    if (!inView) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(companionServiceProvider).markRead();
@@ -212,7 +220,8 @@ class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
     final service = ref.watch(companionServiceProvider);
     final name = state.settings.nameOr(l10n.companionDefaultName);
     ref.listen(companionStateProvider, (previous, next) {
-      if (previous?.conversation.length != next.conversation.length) {
+      if (_inView &&
+          previous?.conversation.length != next.conversation.length) {
         ref.read(companionServiceProvider).markRead();
       }
     });

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
+import 'chat_body.dart';
+
 /// Caps how wide the thread is allowed to run, and centres what is left.
 ///
 /// A pass-through when [enabled] is false, so the phone's full-bleed timeline
@@ -29,7 +31,7 @@ class ChatReadingColumn extends StatelessWidget {
               child,
               PositionedDirectional(
                 end: WeftSpace.lg,
-                bottom: WeftSpace.md,
+                bottom: WeftSpace.md + ChatInsets.of(context).bottom,
                 child: overlay,
               ),
             ],

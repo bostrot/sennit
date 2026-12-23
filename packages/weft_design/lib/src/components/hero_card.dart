@@ -74,6 +74,19 @@ class WeftHeroCard extends StatelessWidget {
     );
   }
 
+  /// The style of a title in large type, or null where the header is a card
+  /// and its title has the size the screen gives it.
+  static TextStyle? largeType(BuildContext context) =>
+      context.design.hero.form == WeftHeroForm.type
+      ? context.text.headlineLarge?.copyWith(
+          color: context.colors.onSurface,
+          fontSize: 34,
+          height: 1.05,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -1.2,
+        )
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final style = context.design.hero;

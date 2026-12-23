@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollDirection;
@@ -45,6 +46,7 @@ import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/sennit_web_screen.dart'
     show SennitWebIndicator, sennitWebIndicatorShownProvider;
 
+part 'inbox_filter_tabs.dart';
 part 'inbox_header.dart';
 
 /// The conversation's verbs, at the cursor.
@@ -671,7 +673,12 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
         children: [
           // The action bar replaces the header rather than stacking under it,
           // so the row of destructive actions is never off screen.
-          if (selecting) InboxSelectionBar(selected: selection, visible: chats),
+          if (selecting)
+            InboxSelectionBar(
+              selected: selection,
+              visible: chats,
+              fades: layout.tabs,
+            ),
           Expanded(
             // One scroll surface for everything above the chats too: the
             // header card, the stories and the filter rows ride away with the
@@ -681,79 +688,90 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
               child: _FloatingSearch(
                 header: selecting ? null : _header,
                 child: CustomScrollView(
-                  slivers: [
-                    if (!selecting) ...[
-                      for (final part in layout.above(
-                        context,
-                        InboxParts(
-                          header: _InboxHeader(
-                            key: _header,
-                            activeFilter: filter,
+                  slivers: layout.slivers(
+                    context,
+                    selecting
+                        ? null
+                        : InboxParts(
+                            header: _InboxHeader(
+                              key: _header,
+                              activeFilter: filter,
+                            ),
+                            status: const StatusBar(),
+                            statusAfter: (before, {except = const {}}) =>
+                                StatusBar(before: before, except: except),
+                            statusMenu: (chat, entry) => unawaited(
+                              showStatusMenu(
+                                context,
+                                ref,
+                                entry,
+                                onPeek: () => unawaited(
+                                  showChatPreview(context, chat.id),
+                                ),
+                              ),
+                            ),
+                            filters: _FilterRows(
+                              activeFilter: filter,
+                              arrange: layout.filters,
+                            ),
+                            networks: const InboxNetworkChips(),
+                            requests: const RequestsEntry(),
+                            threads: const UnreadThreadsEntry(),
+                            companion: const CompanionEntry(),
+                            chats: chats,
+                            open: open,
+                            peek: (chat) =>
+                                unawaited(showChatPreview(context, chat.id)),
                           ),
-                          status: const StatusBar(),
-                          filters: _FilterRows(
-                            activeFilter: filter,
-                            arrange: layout.filters,
+                    [
+                      if (chats.isEmpty)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _EmptyInbox(rail: layout.rail),
+                        )
+                      else ...[
+                        if (pinCount > 0)
+                          PinnedChatsSliver(
+                            chats: chats,
+                            count: pinCount,
+                            indexOf: (key) => _rows.indexOf(key, chats),
+                            rowBuilder: (i) => rowAt(i, holdToPeek: false),
+                            onHold: (id) =>
+                                unawaited(showChatPreview(context, id)),
                           ),
-                          networks: const InboxNetworkChips(),
-                          requests: const RequestsEntry(),
-                          threads: const UnreadThreadsEntry(),
-                          companion: const CompanionEntry(),
-                          chats: chats,
-                          open: open,
-                          peek: (chat) =>
-                              unawaited(showChatPreview(context, chat.id)),
+                        SliverPadding(
+                          // Both layouts, because both float a compose button over
+                          // this list: one pane hands it to `Scaffold` above, two
+                          // panes position it into the pane's own `Stack` at the same
+                          // 16pt inset. The second is easy to miss precisely because
+                          // it is not in the `floatingActionButton` slot — and it
+                          // covers the last conversation just as completely.
+                          padding: EdgeInsetsDirectional.only(
+                            bottom: layout.tabs
+                                ? WeftNavBar.extent +
+                                      MediaQuery.paddingOf(context).bottom
+                                : WeftSpace.fabClearance,
+                          ),
+                          sliver: SliverList.builder(
+                            itemCount: chats.length - pinCount,
+                            // Rows are keyed by conversation and found by it, so
+                            // one that moves — a message arrives and its chat
+                            // jumps to the top — takes its element with it.
+                            // Without this the list matches rows by position, and
+                            // every row the jump displaced is handed another
+                            // conversation's widget and rebuilt from scratch.
+                            findChildIndexCallback: (key) {
+                              final i = _rows.indexOf(key, chats);
+                              return i == null || i < pinCount
+                                  ? null
+                                  : i - pinCount;
+                            },
+                            itemBuilder: (_, i) => rowAt(i + pinCount),
+                          ),
                         ),
-                      ))
-                        SliverToBoxAdapter(child: part),
+                      ],
                     ],
-                    if (chats.isEmpty)
-                      const SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: _EmptyInbox(),
-                      )
-                    else ...[
-                      if (pinCount > 0)
-                        PinnedChatsSliver(
-                          chats: chats,
-                          count: pinCount,
-                          indexOf: (key) => _rows.indexOf(key, chats),
-                          rowBuilder: (i) => rowAt(i, holdToPeek: false),
-                          onHold: (id) =>
-                              unawaited(showChatPreview(context, id)),
-                        ),
-                      SliverPadding(
-                        // Both layouts, because both float a compose button over
-                        // this list: one pane hands it to `Scaffold` above, two
-                        // panes position it into the pane's own `Stack` at the same
-                        // 16pt inset. The second is easy to miss precisely because
-                        // it is not in the `floatingActionButton` slot — and it
-                        // covers the last conversation just as completely.
-                        padding: EdgeInsetsDirectional.only(
-                          bottom: layout.tabs
-                              ? WeftNavBar.extent +
-                                    MediaQuery.paddingOf(context).bottom
-                              : WeftSpace.fabClearance,
-                        ),
-                        sliver: SliverList.builder(
-                          itemCount: chats.length - pinCount,
-                          // Rows are keyed by conversation and found by it, so
-                          // one that moves — a message arrives and its chat
-                          // jumps to the top — takes its element with it.
-                          // Without this the list matches rows by position, and
-                          // every row the jump displaced is handed another
-                          // conversation's widget and rebuilt from scratch.
-                          findChildIndexCallback: (key) {
-                            final i = _rows.indexOf(key, chats);
-                            return i == null || i < pinCount
-                                ? null
-                                : i - pinCount;
-                          },
-                          itemBuilder: (_, i) => rowAt(i + pinCount),
-                        ),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -761,7 +779,10 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
         ],
       ),
     );
+    // The same tree with and without the bar, so that the list stays where it
+    // was scrolled to when it comes and goes.
     return Stack(
+      fit: StackFit.expand,
       children: [
         pane,
         if (layout.tabs && !selecting)
@@ -777,10 +798,15 @@ class InboxSelectionBar extends ConsumerWidget {
     super.key,
     required this.selected,
     required this.visible,
+    this.fades = false,
   });
 
   final Set<String> selected;
   final List<Chat> visible;
+
+  /// Whether actions past the edge fade out there. Cut off, the first of them
+  /// reads as a part of the count.
+  final bool fades;
 
   Future<void> _apply(
     WidgetRef ref,
@@ -800,7 +826,7 @@ class InboxSelectionBar extends ConsumerWidget {
     final allSelected = selected.length == visible.length;
 
     return Material(
-      color: context.colors.primaryContainer,
+      color: context.palette.selection,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: WeftSpace.sm,
@@ -815,6 +841,9 @@ class InboxSelectionBar extends ConsumerWidget {
             ),
             Text(
               l10n.inboxSelectedCount(selected.length),
+              maxLines: 1,
+              softWrap: false,
+              semanticsLabel: l10n.inboxSelectedSemantics(selected.length),
               style: context.text.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
@@ -824,178 +853,229 @@ class InboxSelectionBar extends ConsumerWidget {
             // from its end so the count stays put and Delete — the one worth
             // being careful with — is where the thumb starts.
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                reverse: true,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: allSelected
-                          ? l10n.inboxSelectNone
-                          : l10n.inboxSelectAll,
-                      icon: Icon(
-                        allSelected
-                            ? Icons.deselect_rounded
-                            : Icons.select_all_rounded,
-                      ),
-                      onPressed: () {
-                        final notifier = ref.read(
-                          chatSelectionProvider.notifier,
-                        );
-                        if (allSelected) {
-                          notifier.clear();
-                        } else {
-                          notifier.selectAll(visible.map((c) => c.id));
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: l10n.inboxMarkRead,
-                      icon: const Icon(Icons.mark_email_read_outlined),
-                      onPressed: () => _apply(ref, repository.markRead),
-                    ),
-                    IconButton(
-                      tooltip: l10n.inboxMarkUnread,
-                      icon: const Icon(Icons.mark_email_unread_outlined),
-                      onPressed: () => _apply(ref, repository.markUnread),
-                    ),
-                    // One toggle, read off the selection: with every
-                    // selected chat already muted the same button unmutes —
-                    // there used to be no way back at all from here.
-                    Builder(
-                      builder: (context) {
-                        final chosen = visible
-                            .where((c) => selected.contains(c.id))
-                            .toList();
-                        final allMuted =
-                            chosen.isNotEmpty &&
-                            chosen.every((c) => isChatMuted(ref, c));
-                        return IconButton(
-                          tooltip: allMuted
-                              ? l10n.commonUnmute
-                              : l10n.commonMute,
-                          icon: Icon(
-                            allMuted
-                                ? Icons.notifications_active_outlined
-                                : Icons.notifications_off_outlined,
-                          ),
-                          onPressed: () async {
-                            if (!allMuted) {
-                              // Asks how long first; dismissing the sheet
-                              // keeps the selection as it was.
-                              if (await chooseAndMute(context, ref, selected)) {
-                                ref
-                                    .read(chatSelectionProvider.notifier)
-                                    .clear();
-                              }
-                              return;
-                            }
-                            await _apply(ref, (id) {
-                              final onServer = chosen.any(
-                                (c) => c.id == id && c.muted,
-                              );
-                              return unmuteChatEverywhere(
-                                ref,
-                                id,
-                                onServer: onServer,
-                              );
-                            });
-                          },
-                        );
-                      },
-                    ),
-                    if (ref.watch(showSnoozedProvider))
+              child: _StripFade(
+                enabled: fades,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       IconButton(
-                        tooltip: l10n.snoozeUnsnooze,
-                        icon: const Icon(Icons.alarm_off_rounded),
+                        tooltip: allSelected
+                            ? l10n.inboxSelectNone
+                            : l10n.inboxSelectAll,
+                        icon: Icon(
+                          allSelected
+                              ? Icons.deselect_rounded
+                              : Icons.select_all_rounded,
+                        ),
                         onPressed: () {
-                          unsnoozeChatsFrom(ref, selected);
-                          ref.read(chatSelectionProvider.notifier).clear();
+                          final notifier = ref.read(
+                            chatSelectionProvider.notifier,
+                          );
+                          if (allSelected) {
+                            notifier.clear();
+                          } else {
+                            notifier.selectAll(visible.map((c) => c.id));
+                          }
                         },
-                      )
-                    else
+                      ),
                       IconButton(
-                        tooltip: l10n.snoozeTooltip,
-                        icon: const Icon(Icons.snooze_rounded),
+                        tooltip: l10n.inboxMarkRead,
+                        icon: const Icon(Icons.mark_email_read_outlined),
+                        onPressed: () => _apply(ref, repository.markRead),
+                      ),
+                      IconButton(
+                        tooltip: l10n.inboxMarkUnread,
+                        icon: const Icon(Icons.mark_email_unread_outlined),
+                        onPressed: () => _apply(ref, repository.markUnread),
+                      ),
+                      // One toggle, read off the selection: with every
+                      // selected chat already muted the same button unmutes —
+                      // there used to be no way back at all from here.
+                      Builder(
+                        builder: (context) {
+                          final chosen = visible
+                              .where((c) => selected.contains(c.id))
+                              .toList();
+                          final allMuted =
+                              chosen.isNotEmpty &&
+                              chosen.every((c) => isChatMuted(ref, c));
+                          return IconButton(
+                            tooltip: allMuted
+                                ? l10n.commonUnmute
+                                : l10n.commonMute,
+                            icon: Icon(
+                              allMuted
+                                  ? Icons.notifications_active_outlined
+                                  : Icons.notifications_off_outlined,
+                            ),
+                            onPressed: () async {
+                              if (!allMuted) {
+                                // Asks how long first; dismissing the sheet
+                                // keeps the selection as it was.
+                                if (await chooseAndMute(
+                                  context,
+                                  ref,
+                                  selected,
+                                )) {
+                                  ref
+                                      .read(chatSelectionProvider.notifier)
+                                      .clear();
+                                }
+                                return;
+                              }
+                              await _apply(ref, (id) {
+                                final onServer = chosen.any(
+                                  (c) => c.id == id && c.muted,
+                                );
+                                return unmuteChatEverywhere(
+                                  ref,
+                                  id,
+                                  onServer: onServer,
+                                );
+                              });
+                            },
+                          );
+                        },
+                      ),
+                      if (ref.watch(showSnoozedProvider))
+                        IconButton(
+                          tooltip: l10n.snoozeUnsnooze,
+                          icon: const Icon(Icons.alarm_off_rounded),
+                          onPressed: () {
+                            unsnoozeChatsFrom(ref, selected);
+                            ref.read(chatSelectionProvider.notifier).clear();
+                          },
+                        )
+                      else
+                        IconButton(
+                          tooltip: l10n.snoozeTooltip,
+                          icon: const Icon(Icons.snooze_rounded),
+                          onPressed: () async {
+                            if (await chooseAndSnooze(context, ref, selected)) {
+                              ref.read(chatSelectionProvider.notifier).clear();
+                            }
+                          },
+                        ),
+                      IconButton(
+                        tooltip: l10n.inboxLabelTooltip,
+                        icon: const Icon(Icons.label_outline_rounded),
                         onPressed: () async {
-                          if (await chooseAndSnooze(context, ref, selected)) {
+                          final label = await showLabelSheet(
+                            context,
+                            ref,
+                            selected,
+                          );
+                          if (label != null) {
+                            ref
+                                .read(chatLabelsProvider.notifier)
+                                .toggle(selected, label);
                             ref.read(chatSelectionProvider.notifier).clear();
                           }
                         },
                       ),
-                    IconButton(
-                      tooltip: l10n.inboxLabelTooltip,
-                      icon: const Icon(Icons.label_outline_rounded),
-                      onPressed: () async {
-                        final label = await showLabelSheet(
-                          context,
+                      IconButton(
+                        tooltip: archived
+                            ? l10n.inboxUnarchive
+                            : l10n.inboxArchive,
+                        icon: Icon(
+                          archived
+                              ? Icons.unarchive_outlined
+                              : Icons.archive_outlined,
+                        ),
+                        onPressed: () => _apply(
                           ref,
-                          selected,
-                        );
-                        if (label != null) {
-                          ref
-                              .read(chatLabelsProvider.notifier)
-                              .toggle(selected, label);
-                          ref.read(chatSelectionProvider.notifier).clear();
-                        }
-                      },
-                    ),
-                    IconButton(
-                      tooltip: archived
-                          ? l10n.inboxUnarchive
-                          : l10n.inboxArchive,
-                      icon: Icon(
-                        archived
-                            ? Icons.unarchive_outlined
-                            : Icons.archive_outlined,
+                          (id) =>
+                              repository.setArchived(id, archived: !archived),
+                        ),
                       ),
-                      onPressed: () => _apply(
-                        ref,
-                        (id) => repository.setArchived(id, archived: !archived),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.inboxLeaveAndDelete,
-                      icon: Icon(
-                        Icons.delete_outline,
-                        color: context.colors.error,
-                      ),
-                      onPressed: () async {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: Text(
-                              l10n.inboxDeleteManyTitle(selected.length),
-                            ),
-                            content: Text(l10n.inboxDeleteManyBody),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.of(context).pop(false),
-                                child: Text(l10n.commonCancel),
+                      IconButton(
+                        tooltip: l10n.inboxLeaveAndDelete,
+                        icon: Icon(
+                          Icons.delete_outline,
+                          color: context.colors.error,
+                        ),
+                        onPressed: () async {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: Text(
+                                l10n.inboxDeleteManyTitle(selected.length),
                               ),
-                              FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: context.colors.error,
+                              content: Text(l10n.inboxDeleteManyBody),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.of(context).pop(false),
+                                  child: Text(l10n.commonCancel),
                                 ),
-                                onPressed: () =>
-                                    Navigator.of(context).pop(true),
-                                child: Text(l10n.commonDelete),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (confirmed ?? false) {
-                          await _apply(ref, repository.deleteChat);
-                        }
-                      },
-                    ),
-                  ],
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: context.colors.error,
+                                  ),
+                                  onPressed: () =>
+                                      Navigator.of(context).pop(true),
+                                  child: Text(l10n.commonDelete),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed ?? false) {
+                            await _apply(ref, repository.deleteChat);
+                          }
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades the leading edge of a strip that starts from its end, while there is
+/// more of it past that edge.
+class _StripFade extends StatefulWidget {
+  const _StripFade({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_StripFade> createState() => _StripFadeState();
+}
+
+class _StripFadeState extends State<_StripFade> {
+  bool _more = false;
+
+  bool _update(ScrollMetrics metrics) {
+    final more = metrics.extentAfter > 0;
+    if (more != _more) setState(() => _more = more);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _update(n.metrics),
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) => _update(n.metrics),
+        child: ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (bounds) => LinearGradient(
+            begin: AlignmentDirectional.centerStart,
+            end: AlignmentDirectional.centerEnd,
+            colors: [_more ? Colors.transparent : Colors.black, Colors.black],
+            stops: [0, (kWeftMinTapTarget / bounds.width).clamp(0, 1)],
+          ).createShader(bounds, textDirection: Directionality.of(context)),
+          child: widget.child,
         ),
       ),
     );
@@ -1016,6 +1096,9 @@ class _FilterRows extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (context.design.filters == WeftFilterForm.tabs) {
+      return InboxFilterTabs(activeFilter: activeFilter, arrange: arrange);
+    }
     final quick = ref.watch(inboxQuickFilterProvider);
     final archived = ref.watch(showArchivedProvider);
     final snoozed = ref.watch(showSnoozedProvider);
@@ -1185,7 +1268,10 @@ class _InboxEntranceState extends State<_InboxEntrance> {
 }
 
 class _EmptyInbox extends StatelessWidget {
-  const _EmptyInbox();
+  const _EmptyInbox({required this.rail});
+
+  /// Whether there is a rail the filter could be in.
+  final bool rail;
 
   @override
   Widget build(BuildContext context) {
@@ -1215,7 +1301,9 @@ class _EmptyInbox extends StatelessWidget {
               ),
               const SizedBox(height: WeftSpace.xs),
               Text(
-                context.l10n.inboxEmptyBody,
+                rail
+                    ? context.l10n.inboxEmptyBody
+                    : context.l10n.inboxEmptyBodyNoRail,
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                 ),

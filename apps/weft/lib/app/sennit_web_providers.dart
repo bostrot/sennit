@@ -11,6 +11,7 @@ import 'package:weft_store/weft_store.dart';
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/background/background_work.dart';
 import '../services/companion/companion.dart' show kCompanionPrefix;
+import '../services/now/now_marks.dart' show NowMarkStore;
 import '../services/remote/remote_protocol.dart';
 import '../services/web/pairing_registry.dart';
 import '../services/web/relay_connection.dart';
@@ -355,14 +356,16 @@ class SennitWebController extends Notifier<SennitWebServing> {
     return key;
   }
 
-  /// Every preference except this device's own pairing and sync state, and
-  /// the AI companion, whose conversation is not for the browser.
+  /// Every preference except this device's own pairing and sync state, whom
+  /// the user put off on the Now start tab, and the AI companion, whose
+  /// conversation is not for the browser.
   @visibleForTesting
   static Map<String, String> sennitWebSettings(WeftStores stores) => {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
       if (!(row['key'] as String).startsWith('web.') &&
           !(row['key'] as String).startsWith('sync.') &&
-          !(row['key'] as String).startsWith(kCompanionPrefix))
+          !(row['key'] as String).startsWith(kCompanionPrefix) &&
+          !(row['key'] as String).startsWith(NowMarkStore.prefix))
         row['key'] as String: row['value'] as String,
   };
 

@@ -86,6 +86,11 @@ The styles in `WeftDesignTokens`:
 | `card` | corners of tinted cards: events, to-dos, what was found in a chat |
 | `section` | how a settings section is set off from the page |
 | `nav` | words or icons, and the ink, of the floating bar with the app's places |
+| `suggestion` | something found in a chat as a small chip or a large card |
+| `bar` | the bar over a chat: one surface, floating pills or round buttons on the page |
+| `composer` | where a message is written: a row, floating pills or one pill |
+| `filters` | the quick filters over the list as chips or as underlined words |
+| `replies` | quick replies as filled chips, or as outlined pills with one for a draft |
 
 A style is added with the first design that needs it: `bar` and `composer`
 (floating pills) with Clean, `suggestion` (the large card) with Bold.

@@ -70,6 +70,70 @@ bool threadNotifies(
       null;
 }
 
+/// Whether [chat] may be held up to the user as waiting for them: the rule of
+/// [threadNotifies], asked about the conversation itself.
+///
+/// Each leg is asked about on its own, since a merged contact can be muted on
+/// one network and live on another: the [source] given, or else those with
+/// something unread, one of which is enough. What one person writes is
+/// addressed to the user, so mentions only leaves out groups alone.
+bool chatNotifies(
+  Chat chat, {
+  required NotificationPolicy policy,
+  required DateTime now,
+  LabelSchedules? labels,
+  ChatSource? source,
+}) {
+  bool notifies(ChatSource? leg) =>
+      notificationsOffBy(
+        chat: chat,
+        source: leg,
+        network:
+            leg?.network ?? chat.lastMessage?.network ?? ChatNetwork.unknown,
+        policy: policy,
+        now: now,
+        labels: labels,
+        mentioned: !chat.isGroup || chat.unreadMention,
+      ) ==
+      null;
+  if (source != null) return notifies(source);
+  final unread = chat.sources.where((leg) => leg.unread > 0);
+  return unread.isEmpty ? notifies(null) : unread.any(notifies);
+}
+
+/// [chatNotifies] as the settings stand, followed for as long as [ref] lives:
+/// a timed mute or a label's hours ending by the clock ask again.
+bool Function(Chat chat, {ChatSource? source}) watchChatNotifies(
+  Ref ref,
+  DateTime now,
+) {
+  final policy = ref.watch(notificationPolicyProvider);
+  final labels = ref.watch(labelSchedulesBookProvider);
+  DateTime? lapse;
+  for (final override in policy.chats.values) {
+    final until = override.mutedUntil;
+    if (until != null &&
+        now.isBefore(until) &&
+        (lapse == null || until.isBefore(lapse))) {
+      lapse = until;
+    }
+  }
+  if (lapse != null || !labels.isEmpty) {
+    // At least once a minute, as in [watchThreadAttention].
+    const minute = Duration(minutes: 1);
+    final left = lapse?.difference(now) ?? minute;
+    final timer = Timer(left < minute ? left : minute, ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
+  return (chat, {source}) => chatNotifies(
+    chat,
+    policy: policy,
+    now: now,
+    labels: labels,
+    source: source,
+  );
+}
+
 /// The unread threads of every conversation, by whether they may be counted.
 ///
 /// Archived conversations are in it on purpose: archiving a busy group is how

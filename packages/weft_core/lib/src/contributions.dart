@@ -86,3 +86,25 @@ class InboxAction {
   /// The [FeatureRoute.name] it opens.
   final String route;
 }
+
+/// A place of the app beside its chats: a tab in the inbox's floating bar, or
+/// a row in a Mac's sidebar.
+///
+/// Having one is the feature's; whether and where it shows is the design's,
+/// whose inbox layout names the ids it wants.
+@immutable
+class HomePlace {
+  const HomePlace({
+    required this.id,
+    required this.icon,
+    required this.label,
+    required this.page,
+  });
+
+  final String id;
+  final IconData icon;
+  final String Function(BuildContext context) label;
+
+  /// The page, without a bar at its bottom. Built when it is first opened.
+  final WidgetBuilder page;
+}

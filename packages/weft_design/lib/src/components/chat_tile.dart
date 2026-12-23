@@ -5,6 +5,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../bidi.dart';
 import '../designs/design_tokens.dart';
+import '../ground.dart';
 import '../focus.dart';
 import '../semantics.dart';
 import '../strings.dart';
@@ -109,9 +110,18 @@ class ChatTile extends StatefulWidget {
   /// so this package stays free of `intl`.
   final String? timeLabel;
 
+  /// What a row says about its conversation's [last] message.
+  static String previewOf(WeftDesignStrings words, WeftMessage? last) =>
+      _ChatTileState._preview(words, last);
+
   @override
   State<ChatTile> createState() => _ChatTileState();
 }
+
+/// [message] in a line of words, as the chat list says it: the text without
+/// what it quotes, "📷 Photo", a poll's question.
+String messageLine(BuildContext context, WeftMessage message) =>
+    _ChatTileState._messagePreview(WeftDesignStringsScope.of(context), message);
 
 class _ChatTileState extends State<ChatTile> {
   bool _hovered = false;
@@ -184,7 +194,7 @@ class _ChatTileState extends State<ChatTile> {
           decoration: BoxDecoration(
             color: switch ((widget.selected, _hovered, mac)) {
               (true, _, true) => colors.primary,
-              (true, _, false) => colors.primaryContainer,
+              (true, _, false) => context.palette.selection,
               (_, true, true) => colors.onSurface.withValues(alpha: 0.06),
               (_, true, false) => colors.surfaceContainerHigh,
               _ => Colors.transparent,
@@ -474,7 +484,7 @@ class _ChatTileState extends State<ChatTile> {
                     DeliveryState.read when ink == context.colors.onPrimary =>
                       ink,
                     DeliveryState.read => context.palette.readReceiptOn(
-                      context.colors.surface,
+                      WeftGround.of(context),
                     ),
                     _ => quiet,
                   },
@@ -621,11 +631,11 @@ class _ChatTileState extends State<ChatTile> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_mentioned)
-                _mentionBadge(palette.unreadDot, context.colors.onPrimary),
+                _mentionBadge(palette.unreadDot, palette.onUnreadDot),
               WeftUnreadBadge(
                 count: chat.unreadCount,
                 color: palette.unreadDot,
-                ink: context.colors.onPrimary,
+                ink: palette.onUnreadDot,
               ),
             ],
           ),

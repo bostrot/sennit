@@ -18,12 +18,13 @@ void main() {
   });
   tearDown(() => container.dispose());
 
-  test('the build has the four registered features, in order', () {
+  test('the build has the registered features, in order', () {
     expect(registry.features.map((f) => f.id), [
       'todo',
       'reply_reminders',
       'greetings',
       'companion',
+      'now',
     ]);
   });
 

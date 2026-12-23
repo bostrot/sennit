@@ -13,6 +13,7 @@ class _Recorder extends SennitFeature {
     this.log, {
     this.entries = const [],
     this.featureRoutes = const [],
+    this.places = const [],
     this.failSignIn = false,
   });
 
@@ -22,12 +23,16 @@ class _Recorder extends SennitFeature {
   final List<SettingsEntry> entries;
   final List<FeatureRoute> featureRoutes;
   final bool failSignIn;
+  final List<HomePlace> places;
 
   @override
   List<SettingsEntry> settingsEntries(FeatureContext c) => entries;
 
   @override
   List<FeatureRoute> routes(FeatureContext c) => featureRoutes;
+
+  @override
+  List<HomePlace> homePlaces(FeatureContext c) => places;
 
   @override
   Future<void> onSignedIn(FeatureContext c) async {
@@ -120,6 +125,22 @@ void main() {
           .map((e) => e.id),
       ['a/ai'],
     );
+  });
+
+  test('a place beside the chats is found by its id', () {
+    final place = HomePlace(
+      id: 'a',
+      icon: const IconData(0),
+      label: (_) => 'A',
+      page: (_) => const SizedBox(),
+    );
+    final registry = FeatureRegistry([
+      const _Bare(),
+      _Recorder('a', [], places: [place]),
+    ]);
+
+    expect(registry.homePlace(contextFor(registry), 'a'), same(place));
+    expect(registry.homePlace(contextFor(registry), 'bare'), isNull);
   });
 
   test('a route is found by name', () {

@@ -18,6 +18,7 @@ class WeftMessageFrame extends StatelessWidget {
     this.joinsAbove = false,
     this.joinsBelow = false,
     this.networkEdge,
+    this.outline,
     this.minHeight = 0,
     this.maxWidth = 520,
   });
@@ -38,6 +39,9 @@ class WeftMessageFrame extends StatelessWidget {
 
   final double minHeight;
   final double maxWidth;
+
+  /// A line all around, for the one message that is marked.
+  final Color? outline;
   final Widget child;
 
   /// Whether a message from someone else has no fill of its own, so its ink
@@ -73,7 +77,9 @@ class WeftMessageFrame extends StatelessWidget {
           joinsAbove: joinsAbove,
           joinsBelow: joinsBelow,
         ),
-        border: marked
+        border: outline != null
+            ? Border.all(color: outline!, width: 2)
+            : marked
             ? BorderDirectional(start: BorderSide(color: edge, width: 3))
             : null,
       ),

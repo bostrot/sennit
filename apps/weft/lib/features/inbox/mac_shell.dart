@@ -25,6 +25,7 @@ import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
 import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/settings_screen.dart';
+import 'home_tabs.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
 import 'pinned_chats_sliver.dart';
@@ -316,6 +317,14 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         ],
       ),
       children: [
+        for (final place in leadingPlaces(ref))
+          MacSidebarRow(
+            icon: place.icon,
+            label: place.label(context),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute<void>(builder: place.page)),
+          ),
         MacSidebarRow(
           icon: Icons.all_inbox_rounded,
           label: context.l10n.macSidebarAllConversations,

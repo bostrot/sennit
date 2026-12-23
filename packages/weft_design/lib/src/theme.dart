@@ -26,6 +26,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     required this.railBackground,
     required this.railSelected,
     required this.unreadDot,
+    required this.onUnreadDot,
+    required this.selection,
     required this.mergedAccent,
     required this.online,
     required this.readReceipt,
@@ -40,6 +42,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     required this.networkColors,
     required this.networkTextColors,
     required this.networkInk,
+    this.loud = const [],
   });
 
   final Color ownBubble;
@@ -49,6 +52,12 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   final Color railBackground;
   final Color railSelected;
   final Color unreadDot;
+
+  /// The count on [unreadDot].
+  final Color onUnreadDot;
+
+  /// Behind a chosen row, and the bar that counts what is chosen.
+  final Color selection;
 
   /// Accent marking a merged conversation — the visual signature of the
   /// feature, so it is a first-class token rather than a one-off colour.
@@ -131,6 +140,11 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
   /// bug rather than as contrast care.
   final Color networkInk;
 
+  /// The fills of cards meant to be seen first, in the order they take turns.
+  /// Draw them with `loudTone`, which picks the inks. Empty for a design
+  /// without any, and then such a card has the accent's container colour.
+  final List<Color> loud;
+
   Color networkColor(ChatNetwork network) =>
       networkColors[network] ?? Color(network.brandColor);
 
@@ -183,6 +197,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     Color? railBackground,
     Color? railSelected,
     Color? unreadDot,
+    Color? onUnreadDot,
+    Color? selection,
     Color? mergedAccent,
     Color? online,
     Color? readReceipt,
@@ -197,6 +213,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
     Map<ChatNetwork, Color>? networkColors,
     Map<ChatNetwork, Color>? networkTextColors,
     Color? networkInk,
+    List<Color>? loud,
   }) {
     return WeftPalette(
       ownBubble: ownBubble ?? this.ownBubble,
@@ -206,6 +223,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       railBackground: railBackground ?? this.railBackground,
       railSelected: railSelected ?? this.railSelected,
       unreadDot: unreadDot ?? this.unreadDot,
+      onUnreadDot: onUnreadDot ?? this.onUnreadDot,
+      selection: selection ?? this.selection,
       mergedAccent: mergedAccent ?? this.mergedAccent,
       online: online ?? this.online,
       readReceipt: readReceipt ?? this.readReceipt,
@@ -220,6 +239,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       networkColors: networkColors ?? this.networkColors,
       networkTextColors: networkTextColors ?? this.networkTextColors,
       networkInk: networkInk ?? this.networkInk,
+      loud: loud ?? this.loud,
     );
   }
 
@@ -234,6 +254,8 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       railBackground: Color.lerp(railBackground, other.railBackground, t)!,
       railSelected: Color.lerp(railSelected, other.railSelected, t)!,
       unreadDot: Color.lerp(unreadDot, other.unreadDot, t)!,
+      onUnreadDot: Color.lerp(onUnreadDot, other.onUnreadDot, t)!,
+      selection: Color.lerp(selection, other.selection, t)!,
       mergedAccent: Color.lerp(mergedAccent, other.mergedAccent, t)!,
       online: Color.lerp(online, other.online, t)!,
       readReceipt: Color.lerp(readReceipt, other.readReceipt, t)!,
@@ -248,6 +270,7 @@ class WeftPalette extends ThemeExtension<WeftPalette> {
       networkColors: t < 0.5 ? networkColors : other.networkColors,
       networkTextColors: t < 0.5 ? networkTextColors : other.networkTextColors,
       networkInk: Color.lerp(networkInk, other.networkInk, t)!,
+      loud: t < 0.5 ? loud : other.loud,
     );
   }
 }
@@ -768,6 +791,8 @@ abstract final class WeftTheme {
           : scheme.surfaceContainerLowest,
       railSelected: scheme.primaryContainer,
       unreadDot: scheme.primary,
+      onUnreadDot: scheme.onPrimary,
+      selection: scheme.primaryContainer,
       mergedAccent: mergedAccent,
       online: _ensureOn(brandGreen, (_) => backgrounds, WeftContrast.bodyText),
       // Read against the own bubble far more often than against the page, so

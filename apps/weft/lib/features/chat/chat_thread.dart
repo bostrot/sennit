@@ -19,6 +19,7 @@ import '../../app/localisation.dart';
 import '../../app/shortcuts.dart';
 import 'chat_composer.dart';
 import 'chat_search.dart';
+import 'chat_body.dart';
 import 'chat_timeline.dart';
 import 'copied_formatting.dart';
 import 'jump_to_date.dart';
@@ -95,6 +96,9 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   final composerFocus = FocusNode(debugLabel: 'Sennit composer');
 
   final threadScroll = ScrollController();
+
+  /// What of the list lies under the bar and the composer.
+  EdgeInsets _threadInsets = EdgeInsets.zero;
 
   /// Whether the reader has scrolled far enough from the newest message for
   /// the jump-to-latest button to be worth showing. A notifier rather than
@@ -448,7 +452,8 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (!threadScroll.hasClients) return;
     final position = threadScroll.position;
     // The list is reversed: the past is up, and up is the larger offset.
-    final step = position.viewportDimension * 0.85 * (older ? 1 : -1);
+    final page = position.viewportDimension - _threadInsets.vertical;
+    final step = page * 0.85 * (older ? 1 : -1);
     unawaited(
       threadScroll.animateTo(
         (position.pixels + step).clamp(
@@ -813,24 +818,31 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
           onPressed: jumpToLatest,
         ),
         child: selectableMessages(
-          ListView.builder(
-            controller: threadScroll,
-            reverse: true,
-            // Half a screen built past each edge — a screen of bubbles in all
-            // beyond what is showing, which is what a fling reaches before
-            // the next frame. More is rows nobody sees decoded and laid out on
-            // every open; the default's flat 250px was less than one photo on
-            // a tall window.
-            // ignore: deprecated_member_use
-            cacheExtent: MediaQuery.sizeOf(context).height / 2,
-            padding: const EdgeInsets.symmetric(
-              horizontal: WeftSpace.lg,
-              vertical: WeftSpace.md,
-            ),
-            findChildIndexCallback: (key) =>
-                key is ValueKey<String> ? indexOfKey(key.value) : null,
-            itemCount: itemCount,
-            itemBuilder: itemBuilder,
+          Builder(
+            builder: (context) {
+              final insets = _threadInsets = ChatInsets.of(context);
+              return ListView.builder(
+                controller: threadScroll,
+                reverse: true,
+                // Half a screen built past each edge — a screen of bubbles in all
+                // beyond what is showing, which is what a fling reaches before
+                // the next frame. More is rows nobody sees decoded and laid out on
+                // every open; the default's flat 250px was less than one photo on
+                // a tall window.
+                // ignore: deprecated_member_use
+                cacheExtent: MediaQuery.sizeOf(context).height / 2,
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  WeftSpace.lg,
+                  WeftSpace.md + insets.top,
+                  WeftSpace.lg,
+                  WeftSpace.md + insets.bottom,
+                ),
+                findChildIndexCallback: (key) =>
+                    key is ValueKey<String> ? indexOfKey(key.value) : null,
+                itemCount: itemCount,
+                itemBuilder: itemBuilder,
+              );
+            },
           ),
         ),
       );

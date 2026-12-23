@@ -10,6 +10,7 @@ import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/shortcuts.dart';
 import 'chat_bar.dart';
+import 'chat_body.dart';
 import 'chat_composer.dart';
 import 'chat_thread.dart';
 import 'emoji_picker_sheet.dart';
@@ -209,31 +210,30 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
     });
     return Scaffold(
       backgroundColor: context.colors.surfaceContainerLowest,
+      extendBodyBehindAppBar: true,
       appBar: searchOpen ? searchBar() : _bar(context),
       body: escapeCancels(
         child: FocusTraversalGroup(
           policy: OrderedTraversalPolicy(),
-          child: Column(
-            children: [
-              Expanded(
-                child: FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: messageList(
-                    indexOfKey: (id) {
-                      final i = rows[id];
-                      return i == null ? null : 1 + i;
-                    },
-                    itemCount: messages.length + 2,
-                    itemBuilder: (context, index) {
-                      if (index == 0) return _foot();
-                      if (index == messages.length + 1) {
-                        return target.notice ?? const SizedBox.shrink();
-                      }
-                      return _row(context, index - 1);
-                    },
-                  ),
-                ),
+          child: ChatBody(
+            thread: FocusTraversalOrder(
+              order: const NumericFocusOrder(1),
+              child: messageList(
+                indexOfKey: (id) {
+                  final i = rows[id];
+                  return i == null ? null : 1 + i;
+                },
+                itemCount: messages.length + 2,
+                itemBuilder: (context, index) {
+                  if (index == 0) return _foot();
+                  if (index == messages.length + 1) {
+                    return target.notice ?? const SizedBox.shrink();
+                  }
+                  return _row(context, index - 1);
+                },
               ),
+            ),
+            below: [
               ?target.aboveComposer,
               FocusTraversalOrder(
                 order: const NumericFocusOrder(2),
@@ -337,11 +337,18 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
                   message: message,
                   onDevice: true,
                   showNetwork: false,
+                  previousAt: older?.timestamp,
+                  senderAvatar: _target.avatar,
                   // Nothing groups across a row that is no bubble.
                   groupedWithPrevious:
                       older != null &&
                       !_isRow(older) &&
                       groupsWith(message, older),
+                  groupedWithNext:
+                      i > 0 &&
+                      !_isRow(messages[i - 1]) &&
+                      !needsDayDivider(messages[i - 1], message) &&
+                      groupsWith(messages[i - 1], message),
                   replyPreview: _replyPreviewFor(message),
                   highlighted: message.eventId == highlightEventId,
                   onActions: () => unawaited(_openActions(message)),

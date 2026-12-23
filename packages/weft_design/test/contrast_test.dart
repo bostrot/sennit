@@ -254,6 +254,38 @@ void main() {
         isNot(WeftTheme.build().pageTransitionsTheme),
       );
     });
+
+    for (final brightness in Brightness.values) {
+      for (final (amoled, highContrast) in [
+        (false, false),
+        (true, false),
+        (false, true),
+      ]) {
+        test('Clean: a chosen row reads, ${brightness.name} '
+            'amoled $amoled contrast $highContrast', () {
+          final theme = WeftTheme.build(
+            design: WeftDesign.clean,
+            brightness: brightness,
+            amoled: amoled,
+            highContrast: highContrast,
+          );
+          final scheme = theme.colorScheme;
+          final chosen = theme.extension<WeftPalette>()!.selection;
+          for (final ink in [
+            scheme.onSurface,
+            scheme.onSurfaceVariant,
+            scheme.primary,
+            scheme.error,
+          ]) {
+            expect(
+              WeftContrast.ratio(ink, chosen),
+              greaterThanOrEqualTo(4.5),
+              reason: '$ink',
+            );
+          }
+        });
+      }
+    }
   });
 }
 
@@ -389,7 +421,7 @@ List<_Pair> _pairsFor(ColorScheme scheme, WeftPalette palette) {
     ),
     (
       name: 'unread count on its badge',
-      foreground: scheme.onPrimary,
+      foreground: palette.onUnreadDot,
       background: palette.unreadDot,
       minRatio: body,
     ),
