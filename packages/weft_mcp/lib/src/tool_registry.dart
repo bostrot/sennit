@@ -55,17 +55,39 @@ class ToolCallOutcome {
 class WeftToolRegistry {
   WeftToolRegistry({
     required WeftMcpDataSource dataSource,
+    WeftMcpAgendaSource? agenda,
     ApiKeyManager? keyManager,
     RateLimiter? rateLimiter,
     McpAuditLog? auditLog,
   }) : _data = dataSource,
+       _agenda = agenda,
        keyManager = keyManager ?? ApiKeyManager(),
        rateLimiter = rateLimiter ?? RateLimiter(),
        auditLog = auditLog ?? McpAuditLog() {
-    _tools = {for (final tool in _build()) tool.name: tool};
+    _tools = {
+      for (final tool in [..._build(), ..._buildAgenda()]) tool.name: tool,
+    };
   }
 
+  /// The same tools, limits and audit log over another view of the data: for
+  /// a caller inside the app that may see less than an API key does.
+  ///
+  /// [agenda] adds the to-do and calendar tools. The server's own registry
+  /// is not given one, so an API key made before they existed does not
+  /// silently read more than it did.
+  WeftToolRegistry view(
+    WeftMcpDataSource dataSource, {
+    WeftMcpAgendaSource? agenda,
+  }) => WeftToolRegistry(
+    dataSource: dataSource,
+    agenda: agenda,
+    keyManager: keyManager,
+    rateLimiter: rateLimiter,
+    auditLog: auditLog,
+  );
+
   final WeftMcpDataSource _data;
+  final WeftMcpAgendaSource? _agenda;
   final ApiKeyManager keyManager;
   final RateLimiter rateLimiter;
   final McpAuditLog auditLog;
@@ -330,6 +352,61 @@ class WeftToolRegistry {
       },
     ),
   ];
+
+  List<WeftTool> _buildAgenda() {
+    final agenda = _agenda;
+    if (agenda == null) return const [];
+    return [
+      WeftTool(
+        name: 'list_todos',
+        description:
+            'List the entries of the to-do list, newest first, with their due '
+            'day and the conversation they came from.',
+        scope: McpScope.read,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'include_done': {'type': 'boolean', 'default': false},
+            'limit': {'type': 'integer', 'default': 50},
+          },
+        },
+        handler: (args) async {
+          final todos = await agenda.listTodos(
+            includeDone: args['include_done'] == true,
+            limit: _int(args['limit'], 50, max: 200),
+          );
+          return {'todos': todos.map((t) => t.toJson()).toList()};
+        },
+      ),
+      WeftTool(
+        name: 'list_calendar_events',
+        description:
+            'List the calendar entries between two days, both included. At '
+            'most 62 days at once.',
+        scope: McpScope.read,
+        inputSchema: {
+          'type': 'object',
+          'properties': {
+            'from': {'type': 'string', 'format': 'date'},
+            'to': {'type': 'string', 'format': 'date'},
+          },
+          'required': ['from', 'to'],
+        },
+        handler: (args) async {
+          final from = _dateTime(args['from']);
+          final to = _dateTime(args['to']);
+          if (from == null || to == null || to.isBefore(from)) {
+            throw ArgumentError('"from" and "to" must be days, in order');
+          }
+          if (to.difference(from).inDays > 62) {
+            throw ArgumentError('At most 62 days at once');
+          }
+          final events = await agenda.listEvents(from, to);
+          return {'events': events.map((e) => e.toJson()).toList()};
+        },
+      ),
+    ];
+  }
 
   static String _requiredString(Map<String, Object?> args, String key) {
     final value = args[key];

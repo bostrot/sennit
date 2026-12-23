@@ -93,6 +93,8 @@ const Set<String> _neverTranslated = {
   'Original',
   // The paid tier's name, like Sennit itself.
   'Pro',
+  // The AI companion's mode that never asks; its description says what it does.
+  'Yolo',
 };
 
 /// French: a non-breaking space belongs before each of these.

@@ -81,9 +81,10 @@ String companionSystemPrompt({
 }
 
 /// The conversation as chat turns, newest last, as many of the newest as fit
-/// [maxMessages] and [maxChars]. The crisis cards are the app's, not words
-/// either side wrote, and are left out. A message that answers an earlier one
-/// starts with that one as a quote, cut short.
+/// [maxMessages] and [maxChars]. The crisis cards and the messages to other
+/// people are the app's, not words either side wrote, and are left out. A
+/// message that answers an earlier one starts with that one as a quote, cut
+/// short.
 List<Map<String, String>> companionTurns(
   List<CompanionMessage> conversation, {
   required int maxMessages,
@@ -93,7 +94,10 @@ List<Map<String, String>> companionTurns(
   final byId = {for (final m in conversation) m.id: m};
   var chars = 0;
   for (final message in conversation.reversed) {
-    if (message.kind == CompanionMessageKind.crisisResources) continue;
+    if (message.kind == CompanionMessageKind.crisisResources ||
+        message.kind == CompanionMessageKind.sendCard) {
+      continue;
+    }
     if (message.text.trim().isEmpty) continue;
     if (turns.length >= maxMessages) break;
     final quoted = byId[message.replyTo]?.text.trim() ?? '';
@@ -156,7 +160,18 @@ String companionWhenPhrase(DateTime localWallClock) {
 }
 
 /// Why the companion did not answer.
-enum CompanionFailure { notConfigured, unreachable, timedOut, empty }
+enum CompanionFailure {
+  notConfigured,
+  unreachable,
+  timedOut,
+  empty,
+
+  /// The user stopped it.
+  stopped,
+
+  /// It used as many tools as one answer may and still had no answer.
+  toolLimit,
+}
 
 /// What the model said, or why it said nothing.
 typedef CompanionResult = ({

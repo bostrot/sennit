@@ -12668,76 +12668,76 @@
   },
   "sennitWebConnectButton": "Connect",
   "@sennitWebConnectButton": {
-      "description": "Sennit Web connect screen: button that asks the phone to pair this browser by number matching.",
-      "maxLength": 20
+    "description": "Sennit Web connect screen: button that asks the phone to pair this browser by number matching.",
+    "maxLength": 20
   },
   "sennitWebConnectPickOnPhone": "On your phone, select this number",
   "@sennitWebConnectPickOnPhone": {
-      "description": "Sennit Web connect screen, above the six-digit code: the user picks this code on the phone.",
-      "maxLength": 48
+    "description": "Sennit Web connect screen, above the six-digit code: the user picks this code on the phone.",
+    "maxLength": 48
   },
   "sennitWebConnectWaitingPhone": "Waiting for your phone…",
   "@sennitWebConnectWaitingPhone": {
-      "description": "Sennit Web connect screen, under the code: waiting for the user to pick it on the phone.",
-      "maxLength": 40
+    "description": "Sennit Web connect screen, under the code: waiting for the user to pick it on the phone.",
+    "maxLength": 40
   },
   "sennitWebPairMismatch": "The numbers did not match, so this browser was not connected. Try again.",
   "@sennitWebPairMismatch": {
-      "description": "Sennit Web connect screen: the user picked another number on the phone than the one this page showed."
+    "description": "Sennit Web connect screen: the user picked another number on the phone than the one this page showed."
   },
   "sennitWebPairDeclined": "The connection was declined on your phone.",
   "@sennitWebPairDeclined": {
-      "description": "Sennit Web connect screen: the user chose not to connect on the phone."
+    "description": "Sennit Web connect screen: the user chose not to connect on the phone."
   },
   "sennitWebPairTimeout": "Your phone did not answer in time. Try again.",
   "@sennitWebPairTimeout": {
-      "description": "Sennit Web connect screen: nobody answered the pairing request on the phone in time."
+    "description": "Sennit Web connect screen: nobody answered the pairing request on the phone in time."
   },
   "sennitWebPairBusy": "Your phone is connecting another browser right now. Try again in a moment.",
   "@sennitWebPairBusy": {
-      "description": "Sennit Web connect screen: the phone is already asking about another browser."
+    "description": "Sennit Web connect screen: the phone is already asking about another browser."
   },
   "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in Settings → Sennit Web on your phone instead.",
   "@sennitWebPairUnavailable": {
-      "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code."
+    "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code."
   },
   "sennitWebPairFailed": "Connecting did not work. Try again.",
   "@sennitWebPairFailed": {
-      "description": "Sennit Web connect screen: pairing failed for a technical reason."
+    "description": "Sennit Web connect screen: pairing failed for a technical reason."
   },
   "sennitWebPairPromptTitle": "Connect this browser?",
   "@sennitWebPairPromptTitle": {
-      "description": "Dialog on the phone when a browser asks to pair with Sennit Web.",
-      "maxLength": 40
+    "description": "Dialog on the phone when a browser asks to pair with Sennit Web.",
+    "maxLength": 40
   },
   "sennitWebPairPromptBody": "{browser} on your network wants to open Sennit Web. Pick the number that browser shows. If you did not just select Connect there, don’t connect.",
   "@sennitWebPairPromptBody": {
-      "description": "Dialog on the phone when a browser asks to pair: what to do. browser is e.g. 'Firefox · Windows'. Below come four six-digit numbers to pick from.",
-      "placeholders": {
-        "browser": {
-          "type": "String",
-          "example": "Firefox · Windows"
-        }
+    "description": "Dialog on the phone when a browser asks to pair: what to do. browser is e.g. 'Firefox · Windows'. Below come four six-digit numbers to pick from.",
+    "placeholders": {
+      "browser": {
+        "type": "String",
+        "example": "Firefox · Windows"
       }
+    }
   },
   "sennitWebPairPromptUnknown": "A browser",
   "@sennitWebPairPromptUnknown": {
-      "description": "Pairing dialog on the phone: stands in for the browser's name when it sent none. Used as the start of a sentence.",
-      "maxLength": 24
+    "description": "Pairing dialog on the phone: stands in for the browser's name when it sent none. Used as the start of a sentence.",
+    "maxLength": 24
   },
   "sennitWebPairPromptNone": "None of these",
   "@sennitWebPairPromptNone": {
-      "description": "Pairing dialog on the phone: button when none of the offered numbers is the one the browser shows.",
-      "maxLength": 20
+    "description": "Pairing dialog on the phone: button when none of the offered numbers is the one the browser shows.",
+    "maxLength": 20
   },
   "sennitWebPairPromptDecline": "Don’t connect",
   "@sennitWebPairPromptDecline": {
-      "description": "Pairing dialog on the phone: button that refuses the browser.",
-      "maxLength": 20
+    "description": "Pairing dialog on the phone: button that refuses the browser.",
+    "maxLength": 20
   },
   "sennitWebAddressHint": "Open this address in a browser and select Connect, or pair with the QR code.",
   "@sennitWebAddressHint": {
-      "description": "Sennit Web settings, under the address: how a browser pairs."
+    "description": "Sennit Web settings, under the address: how a browser pairs."
   },
   "sennitWebServeTitle": "Serve on this network",
   "@sennitWebServeTitle": {
@@ -17233,5 +17233,565 @@
   "homeTabTodos": "To-dos",
   "@homeTabTodos": {
     "description": "The tab with the to-do list, in the floating bar at the bottom. One short word; the screen itself is called 'To-do list'."
+  },
+  "companionEnabledSubtitle": "On. Your conversation is kept if you turn it off.",
+  "@companionEnabledSubtitle": {
+    "description": "Under the AI companion's switch while it is on."
+  },
+  "companionBannerRemote": "{name} is an AI, not a person. This conversation is saved only on this device. The AI you set up receives your messages to answer them.",
+  "@companionBannerRemote": {
+    "description": "Banner at the top of the AI companion's chat while an AI outside this device answers.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacySennitAiTools": "Your messages to {name} are processed by Sennit AI on servers in the EU and are not stored there. The conversation and what {name} remembers are saved only on this device.",
+  "@companionPrivacySennitAiTools": {
+    "description": "Privacy line in the AI companion's settings while Sennit AI runs the AI and tools are on. Sentences about the tools follow.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacyServerTools": "Your messages to {name} are processed by your own AI server. The conversation and what {name} remembers are saved only on this device.",
+  "@companionPrivacyServerTools": {
+    "description": "Privacy line in the AI companion's settings while the user's own AI server runs the AI and tools are on. Sentences about the tools follow.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacyRead": "What {name} looks up in your chats, to-dos and calendar is sent to this AI too.",
+  "@companionPrivacyRead": {
+    "description": "Privacy sentence, after the one about the AI, while the companion may read in Sennit.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacyWrite": "Messages {name} writes for you go to the people you see on their cards.",
+  "@companionPrivacyWrite": {
+    "description": "Privacy sentence while the companion may write to people.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionPrivacyServers": "What {name} passes to your MCP servers goes to whoever runs them, and their answers go to the AI.",
+  "@companionPrivacyServers": {
+    "description": "Privacy sentence while the companion uses MCP servers the user added.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionToolsTitle": "Tools",
+  "@companionToolsTitle": {
+    "description": "Section heading: what the AI companion may use besides chatting. Also heads the list of a server's tools."
+  },
+  "companionToolsSubtitle": "What {name} may do besides chatting. Everything is off until you turn it on.",
+  "@companionToolsSubtitle": {
+    "description": "Under the 'Tools' heading in the AI companion's settings.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionToolsReadTitle": "Use Sennit: read",
+  "@companionToolsReadTitle": {
+    "description": "Switch: the AI companion may read in Sennit."
+  },
+  "companionToolsReadBody": "Searches and reads your chats, contacts, to-dos and calendar",
+  "@companionToolsReadBody": {
+    "description": "Under the switch that lets the AI companion read in Sennit."
+  },
+  "companionToolsEncryptedTitle": "Include encrypted chats",
+  "@companionToolsEncryptedTitle": {
+    "description": "Switch: the AI companion may also read end-to-end encrypted chats."
+  },
+  "companionToolsEncryptedBody": "What is read there leaves the encryption and goes to the AI",
+  "@companionToolsEncryptedBody": {
+    "description": "Under the switch for encrypted chats: the cost of turning it on."
+  },
+  "companionToolsWriteTitle": "Use Sennit: write to people",
+  "@companionToolsWriteTitle": {
+    "description": "Switch: the AI companion may send messages to people."
+  },
+  "companionToolsWriteBody": "Writes messages in your name. Below you choose when it asks first.",
+  "@companionToolsWriteBody": {
+    "description": "Under the switch that lets the AI companion send messages."
+  },
+  "companionToolsExcludedTitle": "Chats left out",
+  "@companionToolsExcludedTitle": {
+    "description": "Row and screen title: chats the AI companion neither reads nor writes to."
+  },
+  "companionToolsExcludedBody": "{name} does not read these chats, does not write to them and does not know they exist. Archived, snoozed and hidden chats, requests, and chats you left out of the to-do assistant are left out as well.",
+  "@companionToolsExcludedBody": {
+    "description": "At the top of the list of chats left out for the AI companion.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionToolsIncludeAgain": "Include again",
+  "@companionToolsIncludeAgain": {
+    "description": "Tooltip of the button that takes a chat off the list of chats left out."
+  },
+  "companionToolsChecking": "Checking whether the AI model can use tools…",
+  "@companionToolsChecking": {
+    "description": "While Sennit asks the AI model whether it can use tools."
+  },
+  "companionToolsUnsupported": "The chosen AI model can’t use tools, so none of this works with it. Choose another model in the AI settings.",
+  "@companionToolsUnsupported": {
+    "description": "The chosen AI model cannot use tools, so none of this section works."
+  },
+  "companionToolsOnDevice": "The model on this device can’t use tools. Choose Sennit AI or your own AI server in the AI settings.",
+  "@companionToolsOnDevice": {
+    "description": "The AI model on this device gets no tools, so none of this section works."
+  },
+  "companionToolsFreeRequests": "An answer that uses tools takes several of your free Sennit AI requests.",
+  "@companionToolsFreeRequests": {
+    "description": "While Sennit AI's free requests are in use and tools are on: an answer that uses tools takes several requests."
+  },
+  "companionToolsCheckAgain": "Check again",
+  "@companionToolsCheckAgain": {
+    "description": "Button: ask the AI model again whether it can use tools.",
+    "maxLength": 24
+  },
+  "companionServersTitle": "MCP servers",
+  "@companionServersTitle": {
+    "description": "Section heading: MCP servers the user added for the AI companion."
+  },
+  "companionServersBody": "Tools from other services for {name}. Only add servers you trust.",
+  "@companionServersBody": {
+    "description": "Under the 'MCP servers' heading.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionServerAdd": "Add MCP server",
+  "@companionServerAdd": {
+    "description": "Row that adds an MCP server, and that page's title."
+  },
+  "companionServerToolsOn": "{count, plural, =0{No tools on} =1{1 tool on} other{{count} tools on}}",
+  "@companionServerToolsOn": {
+    "description": "Under an MCP server: how many of its tools are switched on.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "companionServerPaused": "Paused",
+  "@companionServerPaused": {
+    "description": "Under an MCP server that is switched off as a whole."
+  },
+  "companionServerIntro": "Connects over the internet or your own network (streamable HTTP). Servers that need a browser sign-in are not supported yet; an access token works.",
+  "@companionServerIntro": {
+    "description": "At the top of the page that adds or changes an MCP server."
+  },
+  "companionServerUrl": "Address",
+  "@companionServerUrl": {
+    "description": "Field: the MCP server's address (URL)."
+  },
+  "companionServerUrlInvalid": "Enter a full address that starts with https://",
+  "@companionServerUrlInvalid": {
+    "description": "Under the address field when it is no usable address. https:// stays as it is."
+  },
+  "companionServerUrlInsecure": "http:// only works for addresses in your own network. Use https:// here.",
+  "@companionServerUrlInsecure": {
+    "description": "Under the address field for an http:// address that is not in the local network."
+  },
+  "companionServerHttpWarning": "This connection is not encrypted. Anyone in the same network can read what is sent, including the access token.",
+  "@companionServerHttpWarning": {
+    "description": "Warning for an http:// address in the local network."
+  },
+  "companionServerToken": "Access token (optional)",
+  "@companionServerToken": {
+    "description": "Field: the access token for the MCP server."
+  },
+  "companionServerTokenHelp": "Kept in this device’s secure storage, never in a backup",
+  "@companionServerTokenHelp": {
+    "description": "Under the access token field."
+  },
+  "companionServerConnect": "Test and save",
+  "@companionServerConnect": {
+    "description": "Button: tests the connection to the MCP server and saves it when it works.",
+    "maxLength": 36
+  },
+  "companionServerConnected": "{count, plural, =0{Connected and saved. No tools found.} =1{Connected and saved. 1 tool found.} other{Connected and saved. {count} tools found.}}",
+  "@companionServerConnected": {
+    "description": "The MCP server answered and was saved.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "companionServerUnreachable": "The server does not answer. Check the address and your connection.",
+  "@companionServerUnreachable": {
+    "description": "The MCP server could not be reached."
+  },
+  "companionServerUnauthorized": "The server refused access. Check the access token.",
+  "@companionServerUnauthorized": {
+    "description": "The MCP server refused the access token, or wants one."
+  },
+  "companionServerNotMcp": "This address does not answer like an MCP server.",
+  "@companionServerNotMcp": {
+    "description": "Something answered at the address, but not as an MCP server."
+  },
+  "companionServerRedirected": "This address forwards to another one. Enter the final address.",
+  "@companionServerRedirected": {
+    "description": "The MCP server's address forwards to another one, which Sennit does not follow."
+  },
+  "companionServerTimedOut": "The server took too long to answer. Try again.",
+  "@companionServerTimedOut": {
+    "description": "The MCP server took too long to answer."
+  },
+  "companionServerOn": "Use this server",
+  "@companionServerOn": {
+    "description": "Switch: use this MCP server at all."
+  },
+  "companionServerToolsBody": "Each one is off until you turn it on. The names and descriptions come from the server.",
+  "@companionServerToolsBody": {
+    "description": "Under the heading of an MCP server's tools."
+  },
+  "companionServerNoTools": "This server offers no tools.",
+  "@companionServerNoTools": {
+    "description": "Under the heading of an MCP server's tools when it has none."
+  },
+  "companionServerToolReadOnly": "The server says it only reads. Sennit can’t check that.",
+  "@companionServerToolReadOnly": {
+    "description": "Under a tool: the server claims it only reads. Sennit does not rely on it."
+  },
+  "companionServerToolChanged": "Changed by the server. The next use asks again.",
+  "@companionServerToolChanged": {
+    "description": "Under a tool whose definition the server changed."
+  },
+  "companionServerToolAllow": "Use without asking, except in “Ask every time”",
+  "@companionServerToolAllow": {
+    "description": "Checkbox under a tool: use it without asking, except in the mode 'Ask every time'."
+  },
+  "companionServerRemove": "Remove server",
+  "@companionServerRemove": {
+    "description": "Row that removes the MCP server."
+  },
+  "companionServerRemoveConfirm": "Remove {server}?",
+  "@companionServerRemoveConfirm": {
+    "description": "Title of the dialog before an MCP server is removed.",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "Home"
+      }
+    }
+  },
+  "companionServerRemoveBody": "Its address, its access token and what you allowed are deleted from this device.",
+  "@companionServerRemoveBody": {
+    "description": "Text of the dialog before an MCP server is removed."
+  },
+  "companionModeTitle": "When it asks first",
+  "@companionModeTitle": {
+    "description": "Heading: how much the AI companion asks before it uses a tool. Also a tooltip."
+  },
+  "companionModeSubtitle": "How much {name} may do on its own. Only you can change this.",
+  "@companionModeSubtitle": {
+    "description": "Under the heading for how much the AI companion asks.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionModeManual": "Ask every time",
+  "@companionModeManual": {
+    "description": "Mode name: the AI companion asks before every tool call.",
+    "maxLength": 28
+  },
+  "companionModeManualBody": "Asks before every single step, reading included",
+  "@companionModeManualBody": {
+    "description": "What the mode 'Ask every time' does."
+  },
+  "companionModeAsk": "Ask before acting",
+  "@companionModeAsk": {
+    "description": "Mode name: reading runs without asking, everything else asks.",
+    "maxLength": 36
+  },
+  "companionModeAskBody": "Reads in Sennit without asking. Asks before it sends a message or uses another server’s tool you have not allowed.",
+  "@companionModeAskBody": {
+    "description": "What the mode 'Ask before acting' does."
+  },
+  "companionModeTrusted": "Trusted chats",
+  "@companionModeTrusted": {
+    "description": "Mode name: sends without asking to chats the user picked.",
+    "maxLength": 36
+  },
+  "companionModeTrustedBody": "Like “Ask before acting”, but sends without asking to the chats you pick",
+  "@companionModeTrustedBody": {
+    "description": "What the mode 'Trusted chats' does. Names the mode before it."
+  },
+  "companionModeYolo": "Yolo",
+  "@companionModeYolo": {
+    "description": "Mode name: never asks. 'Yolo' stays as it is; a plain description stands under it.",
+    "maxLength": 20
+  },
+  "companionModeYoloBody": "Never asks. Uses everything you turned on and sends messages on its own.",
+  "@companionModeYoloBody": {
+    "description": "What the mode 'Yolo' does."
+  },
+  "companionYoloTitle": "Never ask again?",
+  "@companionYoloTitle": {
+    "description": "Title of the warning before the mode 'Yolo' is turned on."
+  },
+  "companionYoloBody": "A message somebody sends you could trick the companion into writing to your contacts or passing on what it read. In this mode nothing asks you first.\n\nYou see every message it sends in this chat, and after a few in a row it asks again.",
+  "@companionYoloBody": {
+    "description": "The warning before the mode 'Yolo' is turned on."
+  },
+  "companionYoloConfirm": "Turn on Yolo",
+  "@companionYoloConfirm": {
+    "description": "Button that turns on the mode 'Yolo' after the warning.",
+    "maxLength": 32
+  },
+  "companionTrustedTitle": "Send without asking to",
+  "@companionTrustedTitle": {
+    "description": "Row and picker title: chats the AI companion sends to without asking."
+  },
+  "companionTrustedBody": "In the mode “Trusted chats”, {name} sends to these chats without asking. Every other chat asks first.",
+  "@companionTrustedBody": {
+    "description": "At the top of the list of chats the AI companion sends to without asking.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionTrustedEmpty": "No chats chosen yet.",
+  "@companionTrustedEmpty": {
+    "description": "When no chat was picked for sending without asking."
+  },
+  "companionTrustedAdd": "Choose chats",
+  "@companionTrustedAdd": {
+    "description": "Button and picker title: choose chats the AI companion sends to without asking."
+  },
+  "companionTrustedRemove": "Ask first again",
+  "@companionTrustedRemove": {
+    "description": "Tooltip of the button that takes a chat off that list."
+  },
+  "companionToolChats": "Chat list",
+  "@companionToolChats": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolChat": "Chat history",
+  "@companionToolChat": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolSearch": "Message search",
+  "@companionToolSearch": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolContacts": "Contacts",
+  "@companionToolContacts": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolNetworks": "Network status",
+  "@companionToolNetworks": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolTodos": "To-do list",
+  "@companionToolTodos": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolCalendar": "Calendar",
+  "@companionToolCalendar": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolSend": "Send message",
+  "@companionToolSend": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…' and in the question whether the companion may use it."
+  },
+  "companionToolOfServer": "{tool} ({server})",
+  "@companionToolOfServer": {
+    "description": "A tool of an MCP server, with the server's name.",
+    "placeholders": {
+      "tool": {
+        "type": "String",
+        "example": "Message search"
+      },
+      "server": {
+        "type": "String",
+        "example": "Home"
+      }
+    }
+  },
+  "companionToolUsing": "Using {tool}…",
+  "@companionToolUsing": {
+    "description": "In the AI companion's chat while it uses a tool, next to a Stop button.",
+    "placeholders": {
+      "tool": {
+        "type": "String",
+        "example": "Message search"
+      }
+    }
+  },
+  "companionAskTitle": "May {name} use {tool}?",
+  "@companionAskTitle": {
+    "description": "Question in the AI companion's chat before it uses a tool.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      },
+      "tool": {
+        "type": "String",
+        "example": "Message search"
+      }
+    }
+  },
+  "companionAskChanged": "The server changed this tool since you turned it on. Check it again.",
+  "@companionAskChanged": {
+    "description": "In that question when the server changed the tool since it was allowed."
+  },
+  "companionAskChat": "Chat: {chat}",
+  "@companionAskChat": {
+    "description": "In that question: the chat it is about.",
+    "placeholders": {
+      "chat": {
+        "type": "String",
+        "example": "Anna"
+      }
+    }
+  },
+  "companionAskArguments": "Details:",
+  "@companionAskArguments": {
+    "description": "In that question, above the technical details of the request."
+  },
+  "companionAskSentTo": "This is sent to {server}:",
+  "@companionAskSentTo": {
+    "description": "In that question, above everything that would be sent to the MCP server.",
+    "placeholders": {
+      "server": {
+        "type": "String",
+        "example": "Home"
+      }
+    }
+  },
+  "companionAskOnce": "Allow once",
+  "@companionAskOnce": {
+    "description": "Button: allow this one tool call.",
+    "maxLength": 28
+  },
+  "companionAskAlways": "Always allow",
+  "@companionAskAlways": {
+    "description": "Button: allow this tool for good.",
+    "maxLength": 28
+  },
+  "companionAskNo": "Don’t allow",
+  "@companionAskNo": {
+    "description": "Button: do not allow this tool call.",
+    "maxLength": 28
+  },
+  "companionStopped": "Stopped.",
+  "@companionStopped": {
+    "description": "In the AI companion's chat after the user stopped an answer."
+  },
+  "companionToolLimit": "{name} needed too many steps for this. Try a smaller question.",
+  "@companionToolLimit": {
+    "description": "In the AI companion's chat when an answer reached the limit of tool calls.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
+  "companionCardTo": "Message to {chat}",
+  "@companionCardTo": {
+    "description": "Title of a card with a message the AI companion wrote for the user, naming the chat it goes to. Also its preview in the inbox.",
+    "placeholders": {
+      "chat": {
+        "type": "String",
+        "example": "Anna"
+      }
+    }
+  },
+  "companionCardSameName": "Another chat has the same name. Check that this is the right one.",
+  "@companionCardSameName": {
+    "description": "Warning on that card when two chats have the same name."
+  },
+  "companionCardLimit": "Several messages already went out without asking, so this one waits for you.",
+  "@companionCardLimit": {
+    "description": "On that card when a limit on sending without asking was reached."
+  },
+  "companionCardPending": "Not sent yet",
+  "@companionCardPending": {
+    "description": "On that card: it was not sent yet."
+  },
+  "companionCardSending": "Sending…",
+  "@companionCardSending": {
+    "description": "On that card: it is being sent."
+  },
+  "companionCardSent": "Sent at {time}",
+  "@companionCardSent": {
+    "description": "On that card: the user sent it, with the time.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:32"
+      }
+    }
+  },
+  "companionCardSentAuto": "Sent without asking at {time}",
+  "@companionCardSentAuto": {
+    "description": "On that card: it was sent without asking the user, with the time.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:32"
+      }
+    }
+  },
+  "companionCardCancelled": "Cancelled, not sent",
+  "@companionCardCancelled": {
+    "description": "On that card: the user cancelled it."
+  },
+  "companionCardFailed": "Not confirmed as sent. Open the chat to check.",
+  "@companionCardFailed": {
+    "description": "On that card: sending failed, or it is not known whether it went out."
+  },
+  "companionCardDeleted": "Deleted for everyone",
+  "@companionCardDeleted": {
+    "description": "On that card: the message was sent and then deleted for everyone."
+  },
+  "companionCardDeleteFailed": "Could not delete it from here. Open the chat to delete the message there.",
+  "@companionCardDeleteFailed": {
+    "description": "After trying to delete the message of that card."
+  },
+  "companionCardEditTitle": "Edit message",
+  "@companionCardEditTitle": {
+    "description": "Title of the dialog that changes the words of that message before it is sent."
   }
 }

@@ -157,7 +157,7 @@ void main() {
       ]),
     );
     expect(find.text(en.companionAiLabel), findsOneWidget);
-    expect(find.text(en.companionBanner('Robin')), findsOneWidget);
+    expect(find.text(en.companionBannerRemote('Robin')), findsOneWidget);
     expect(find.text(en.companionAiBadge), findsOneWidget);
     expect(find.byTooltip(en.companionSettingsTitle), findsOneWidget);
 

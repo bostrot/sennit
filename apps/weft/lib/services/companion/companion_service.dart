@@ -7,6 +7,7 @@ import 'package:weft_store/weft_store.dart';
 import 'companion.dart';
 import 'companion_notices.dart';
 import 'companion_prompt.dart';
+import 'companion_tools.dart' show CompanionSendCard;
 import 'crisis.dart';
 
 /// Asks the model for the companion's next message: an answer when [task]
@@ -81,8 +82,10 @@ class CompanionService {
     bool Function()? showPreviews,
     UtcOffsetAt offsetAt = systemUtcOffsetAt,
     Duration Function(String text) typingTime = companionTypingTime,
+    void Function()? stopTools,
     this.active = true,
-  }) : _store = store,
+  }) : _stopTools = stopTools ?? _nothing,
+       _store = store,
        _enabled = enabled,
        _write = write,
        _notices = notices,
@@ -103,6 +106,11 @@ class CompanionService {
   final bool Function() _showPreviews;
   final UtcOffsetAt _offsetAt;
   final Duration Function(String text) _typingTime;
+
+  /// Stops an answer that is using tools: once nobody wants it, it must not
+  /// go on reading or sending.
+  final void Function() _stopTools;
+  static void _nothing() {}
 
   /// False where another device writes first: Sennit Web.
   final bool active;
@@ -313,10 +321,14 @@ class CompanionService {
   /// Asks again after an answer did not come.
   Future<void> retry() async {
     if (snapshot.thinking || !_enabled() || _all.isEmpty) return;
-    if (_all.last.fromCompanion &&
-        _all.last.kind != CompanionMessageKind.crisisResources) {
-      return;
-    }
+    // What was said last, by either side: the app's cards are neither.
+    final last = _all.lastWhere(
+      (m) =>
+          m.kind != CompanionMessageKind.crisisResources &&
+          m.kind != CompanionMessageKind.sendCard,
+      orElse: () => _all.last,
+    );
+    if (last.fromCompanion) return;
     await _answer(crisisShown: _crisisSinceUserWrote());
   }
 
@@ -405,6 +417,7 @@ class CompanionService {
   /// Stops waiting for an answer: nobody wants it any more. One that is
   /// written already is shown.
   void _stopAnswering() {
+    _stopTools();
     _round++;
     _asking = 0;
     _showHeld();
@@ -486,6 +499,55 @@ class CompanionService {
     _deletedAt = null;
     _changed();
     await switched();
+  }
+
+  // ---- messages to other people --------------------------------------------
+
+  /// Shows a message to somebody else in the conversation, and returns the
+  /// line's id.
+  String addCard(CompanionSendCard card, String text) {
+    final id = _newId();
+    _all = [
+      ..._all,
+      CompanionMessage(
+        id: id,
+        fromCompanion: true,
+        text: text,
+        at: clock.now(),
+        kind: CompanionMessageKind.sendCard,
+        card: card,
+      ),
+    ];
+    _saveConversation();
+    _changed();
+    return id;
+  }
+
+  /// The card with [id], or null when the conversation no longer has it.
+  CompanionMessage? cardOf(String id) {
+    for (final m in _all) {
+      if (m.id == id && m.card != null) return m;
+    }
+    return null;
+  }
+
+  /// Stores [card], and [text] when it was edited, on the line with [id].
+  void updateCard(String id, CompanionSendCard card, {String? text}) {
+    _all = [
+      for (final m in _all)
+        m.id == id && m.card != null
+            ? CompanionMessage(
+                id: m.id,
+                fromCompanion: true,
+                text: text ?? m.text,
+                at: m.at,
+                kind: m.kind,
+                card: card,
+              )
+            : m,
+    ];
+    _saveConversation();
+    _changed();
   }
 
   // ---- writing first --------------------------------------------------------

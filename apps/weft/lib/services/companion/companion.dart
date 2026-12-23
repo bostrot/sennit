@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'companion_tools.dart' show CompanionSendCard;
+
 /// The AI companion: a chat with an AI that has a personality of its own,
 /// for people who would like some company, and that writes first now and
 /// then when the user wants it to.
@@ -238,6 +240,9 @@ enum CompanionMessageKind {
   /// The crisis lines for the user's country, shown whenever a message reads
   /// like a crisis — whether or not the model noticed.
   crisisResources,
+
+  /// A message to somebody else: [CompanionMessage.card].
+  sendCard,
 }
 
 /// One line of the conversation.
@@ -251,6 +256,7 @@ class CompanionMessage {
     this.kind = CompanionMessageKind.text,
     this.reachOut = false,
     this.replyTo,
+    this.card,
   });
 
   static CompanionMessage? fromJson(Object? json) {
@@ -262,6 +268,8 @@ class CompanionMessage {
     for (final k in CompanionMessageKind.values) {
       if (k.name == json['kind']) kind = k;
     }
+    final card = CompanionSendCard.fromJson(json['card']);
+    if (kind == CompanionMessageKind.sendCard && card == null) return null;
     return CompanionMessage(
       id: id,
       fromCompanion: json['ai'] == true,
@@ -273,6 +281,7 @@ class CompanionMessage {
         final String id => id,
         _ => null,
       },
+      card: card,
     );
   }
 
@@ -293,6 +302,10 @@ class CompanionMessage {
   /// The id of the message this one answers, when the user picked one.
   final String? replyTo;
 
+  /// Who [text] is for and where it stands, on a
+  /// [CompanionMessageKind.sendCard].
+  final CompanionSendCard? card;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'ai': fromCompanion,
@@ -301,6 +314,7 @@ class CompanionMessage {
     if (kind != CompanionMessageKind.text) 'kind': kind.name,
     if (reachOut) 'reach_out': true,
     'reply_to': ?replyTo,
+    'card': ?card?.toJson(),
   };
 
   @override
@@ -312,11 +326,12 @@ class CompanionMessage {
       other.at == at &&
       other.kind == kind &&
       other.reachOut == reachOut &&
-      other.replyTo == replyTo;
+      other.replyTo == replyTo &&
+      other.card == card;
 
   @override
   int get hashCode =>
-      Object.hash(id, fromCompanion, text, at, kind, reachOut, replyTo);
+      Object.hash(id, fromCompanion, text, at, kind, reachOut, replyTo, card);
 }
 
 /// One thing the companion remembers about the user.

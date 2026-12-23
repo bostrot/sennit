@@ -18,6 +18,7 @@
     "See docs/TRANSLATING.md."
   ],
   "de": {
+    "companionAskChat": "Same word as settingsSectionChats, singular.",
     "aiSourceServerStatus": "'Server' is the German word; only the host varies.",
     "autoReplyAudienceLabel": "Same word as contactLabels: Sennit's German keeps 'Label'.",
     "autoReplyNameLabel": "'Name' is German.",
@@ -68,6 +69,7 @@
     "homeTabTodos": "'To-dos' is what this catalogue calls them in German."
   },
   "es": {
+    "companionAskChat": "Same word as settingsSectionChats, singular.",
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
     "composerPickerStickers": "Same word as messageKindSticker: Spanish messengers say 'Stickers'.",
     "messageKindAudio": "'Audio' is Spanish.",
@@ -88,6 +90,7 @@
     "homeTabChats": "Spanish messengers say 'Chats'."
   },
   "fr": {
+    "companionToolContacts": "'Contacts' is French.",
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
     "attachmentContactFallbackName": "'Contact' is French.",
     "attachmentKindApplication": "'Application' is French.",
