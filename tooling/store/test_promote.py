@@ -358,9 +358,10 @@ class PlayRunTest(unittest.TestCase):
     committed once, or not at all while Play still reviews earlier changes."""
 
     def run_play(self, refuse_commit=False, auto=False, env=None, build=None,
-                 restart_review=False, ci_green=True, uploaded_hours_ago=30):
+                 restart_review=False, ci_green=True, uploaded_hours_ago=30,
+                 newest_name='1.0.17'):
         tracks = {
-            'internal': {'releases': [{'name': '1.0.17', 'versionCodes': ['420'],
+            'internal': {'releases': [{'name': newest_name, 'versionCodes': ['420'],
                                        'status': 'completed', 'releaseNotes': []}]},
             'beta': {'releases': [{'name': '1.0.16', 'versionCodes': ['412'],
                                    'status': 'completed'}]},
@@ -458,6 +459,13 @@ class PlayRunTest(unittest.TestCase):
         self.assertEqual([(r['versionCodes'], r['status'], r.get('userFraction'))
                           for r in self.put['production']],
                          [(['418'], 'inProgress', 0.2), (['412'], 'completed', None)])
+
+    def test_a_newer_build_of_the_same_version_stays_with_the_testers(self):
+        # The internal track has 1.0.16 (420), a manual upload; 418 was asked for.
+        self.run_play(build='1.0.16+418', newest_name='1.0.16')
+        sent = [code for releases in self.put.values() for r in releases
+                for code in r['versionCodes']]
+        self.assertEqual(sorted(sent), ['412', '418', '418'])
 
     def test_a_named_build_keeps_the_rules(self):
         for case in ({'ci_green': False}, {'uploaded_hours_ago': WINDOW + 1}):
