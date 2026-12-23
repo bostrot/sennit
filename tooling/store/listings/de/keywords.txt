@@ -1,1 +1,1 @@
-matrix,bridge,brücke,privat,chat,verschlüsselt,e2ee,open source,homeserver,lokale ki,datenschutz,sms
+matrix,bridge,privat,verschlüsselt,sicher,open source,homeserver,self-hosted,ki,datenschutz,sms
