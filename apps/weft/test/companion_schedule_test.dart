@@ -308,7 +308,12 @@ void main() {
         write: (conversation, {task, background = false}) async {
           writes++;
           return (
-            answer: (text: reply, remember: <String>[], crisis: false),
+            answer: (
+              text: reply,
+              remember: <String>[],
+              crisis: false,
+              fromSennit: false,
+            ),
             failure: null,
           );
         },

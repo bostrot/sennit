@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart' show Intl;
 import 'package:path/path.dart' as p;
+import 'package:weft_ai/weft_ai.dart' show LlmClient;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart' show WeftMessage;
 
@@ -17,6 +19,10 @@ import 'package:weft_matrix/weft_matrix.dart'
 import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 
 import 'package:weft/app/billing_providers.dart' show sennitAiEnabledProvider;
+import 'package:weft/app/companion_providers.dart'
+    show companionAiClientProvider;
+import 'package:weft/app/companion_tools_providers.dart'
+    show companionChatEncryptedProvider, companionServerHttpProvider;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/calendar_providers.dart';
 import 'package:weft/app/chat_target.dart';
@@ -332,6 +338,13 @@ Future<void> pumpWeft(
   /// bootstrap, and a scene has no session to boot.
   bool catchingUp = false,
 
+  /// The model the AI companion asks. Null leaves the real client, which a
+  /// test host cannot reach.
+  LlmClient? companionAi,
+
+  /// The MCP server the companion's tools reach. Null leaves the real client.
+  http.Client? companionServer,
+
   /// Whether the build offers Sennit AI. Null leaves the real provider, off
   /// unless the build names a gateway.
   bool? sennitAi,
@@ -385,6 +398,12 @@ Future<void> pumpWeft(
         // the real one be read.
         if (linkPreviewFetch != null)
           linkPreviewFetchProvider.overrideWithValue(linkPreviewFetch),
+        if (companionAi != null)
+          companionAiClientProvider.overrideWithValue(companionAi),
+        if (companionServer != null)
+          companionServerHttpProvider.overrideWithValue(companionServer),
+        // No scene has a room to ask.
+        companionChatEncryptedProvider.overrideWithValue((chat) => false),
         if (deviceManager != null)
           deviceManagerProvider.overrideWithValue(deviceManager),
         if (keyBackup != null) keyBackupProvider.overrideWithValue(keyBackup),

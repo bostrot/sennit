@@ -251,6 +251,21 @@ void main() {
         expect(companionOf(target), kept);
       });
 
+      test('what it may do on this device is not in it', () async {
+        final settings = SettingsStore(source);
+        for (final key in const [
+          'companion.tools',
+          'companion.tools_account',
+          'companion.tool_sends',
+          'companion.tool_support',
+          'companion.open_cards',
+        ]) {
+          settings.setString(key, '{"mode":"yolo"}');
+        }
+        await restore(await archive(source), target);
+        expect(companionOf(target), kept);
+      });
+
       test('cannot be read in the file', () async {
         // An archive is always encrypted; there is no other way out.
         final text = String.fromCharCodes(await archive(source));

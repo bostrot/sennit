@@ -7,6 +7,8 @@ import 'package:weft_store/weft_store.dart';
 import 'companion.dart';
 import 'companion_notices.dart';
 import 'companion_prompt.dart';
+import 'companion_tools.dart'
+    show CompanionCardStatus, CompanionSendCard, kCompanionOpenCardsKey;
 import 'crisis.dart';
 
 /// Asks the model for the companion's next message: an answer when [task]
@@ -82,8 +84,10 @@ class CompanionService {
     bool Function()? showPreviews,
     UtcOffsetAt offsetAt = systemUtcOffsetAt,
     Duration Function(String text) typingTime = companionTypingTime,
+    void Function()? stopTools,
     this.active = true,
-  }) : _store = store,
+  }) : _stopTools = stopTools ?? _nothing,
+       _store = store,
        _enabled = enabled,
        _write = write,
        _notices = notices,
@@ -104,6 +108,11 @@ class CompanionService {
   final bool Function() _showPreviews;
   final UtcOffsetAt _offsetAt;
   final Duration Function(String text) _typingTime;
+
+  /// Stops an answer that is using tools: once nobody wants it, it must not
+  /// go on reading or sending.
+  final void Function() _stopTools;
+  static void _nothing() {}
 
   /// False where another device writes first: Sennit Web.
   final bool active;
@@ -199,6 +208,16 @@ class CompanionService {
     _all = [
       if (conversation is List)
         for (final raw in conversation) ?CompanionMessage.fromJson(raw),
+    ];
+    final open = store.getJson(kCompanionOpenCardsKey)?['ids'];
+    _openCards = {if (open is List) ...open.whereType<String>()};
+    _all = [
+      for (final m in _all)
+        // From a backup: nobody knows whether it went out after that.
+        m.card?.status == CompanionCardStatus.pending &&
+                !_openCards.contains(m.id)
+            ? _withCard(m, m.card!.copyWith(status: CompanionCardStatus.failed))
+            : m,
     ];
     final notes = store.getJson(kCompanionMemoryKey)?['notes'];
     _notes = [
@@ -314,10 +333,14 @@ class CompanionService {
   /// Asks again after an answer did not come.
   Future<void> retry() async {
     if (snapshot.thinking || !_enabled() || _all.isEmpty) return;
-    if (_all.last.fromCompanion &&
-        _all.last.kind != CompanionMessageKind.crisisResources) {
-      return;
-    }
+    // What was said last, by either side: the app's cards are neither.
+    final last = _all.lastWhere(
+      (m) =>
+          m.kind != CompanionMessageKind.crisisResources &&
+          m.kind != CompanionMessageKind.sendCard,
+      orElse: () => _all.last,
+    );
+    if (last.fromCompanion) return;
     await _answer(crisisShown: _crisisSinceUserWrote());
   }
 
@@ -369,10 +392,11 @@ class CompanionService {
       fromCompanion: true,
       text: answer.text,
       at: now,
+      fromSennit: answer.fromSennit,
     );
     _all = [..._all, message, if (crisis) _crisisCard(now)];
     _saveConversation();
-    _remember(answer.remember);
+    _remember(answer.remember, fromSennit: answer.fromSennit);
     final rest = _typingTime(answer.text) - waited.elapsed;
     // Helplines never wait for an animation.
     if (!crisis && rest > Duration.zero) {
@@ -406,6 +430,7 @@ class CompanionService {
   /// Stops waiting for an answer: nobody wants it any more. One that is
   /// written already is shown.
   void _stopAnswering() {
+    _stopTools();
     _round++;
     _asking = 0;
     _showHeld();
@@ -453,9 +478,15 @@ class CompanionService {
     await plan();
   }
 
-  void _remember(List<String> facts) {
+  void _remember(List<String> facts, {required bool fromSennit}) {
     if (facts.isEmpty) return;
-    _notes = rememberNotes(_notes, facts, now: clock.now(), newId: _newId);
+    _notes = rememberNotes(
+      _notes,
+      facts,
+      now: clock.now(),
+      newId: _newId,
+      fromSennit: fromSennit,
+    );
     _saveNotes();
   }
 
@@ -476,12 +507,14 @@ class CompanionService {
     await _notices.cancel();
     _all = [];
     _notes = [];
+    _openCards = {};
     _failure = null;
     _store
       ?..remove(kCompanionConversationKey)
       ..remove(kCompanionMemoryKey)
       ..remove(kCompanionReadKey)
       ..remove(kCompanionDraftKey)
+      ..remove(kCompanionOpenCardsKey)
       ..remove(kCompanionDeletedKey);
     _readAt = null;
     _deletedAt = null;
@@ -502,6 +535,73 @@ class CompanionService {
     await _drop();
     _changed();
     await switched();
+  }
+
+  // ---- messages to other people --------------------------------------------
+
+  /// Shows a message to somebody else in the conversation, and returns the
+  /// line's id.
+  String addCard(CompanionSendCard card, String text) {
+    final id = _newId();
+    _all = [
+      ..._all,
+      CompanionMessage(
+        id: id,
+        fromCompanion: true,
+        text: text,
+        at: clock.now(),
+        kind: CompanionMessageKind.sendCard,
+        card: card,
+      ),
+    ];
+    _noteOpen(id, card);
+    _saveConversation();
+    _changed();
+    return id;
+  }
+
+  /// The card with [id], or null when the conversation no longer has it.
+  CompanionMessage? cardOf(String id) {
+    for (final m in _all) {
+      if (m.id == id && m.card != null) return m;
+    }
+    return null;
+  }
+
+  /// The cards of this device that wait for a tap.
+  Set<String> _openCards = {};
+
+  /// Stored before anything else happens to the card: one that is no longer
+  /// waiting must never be found waiting again.
+  void _noteOpen(String id, CompanionSendCard card) {
+    final waits = card.status == CompanionCardStatus.pending;
+    if (waits == _openCards.contains(id)) return;
+    _openCards = waits ? {..._openCards, id} : ({..._openCards}..remove(id));
+    _store?.setJson(kCompanionOpenCardsKey, {'ids': _openCards.toList()});
+  }
+
+  static CompanionMessage _withCard(
+    CompanionMessage message,
+    CompanionSendCard card, {
+    String? text,
+  }) => CompanionMessage(
+    id: message.id,
+    fromCompanion: true,
+    text: text ?? message.text,
+    at: message.at,
+    kind: message.kind,
+    card: card,
+  );
+
+  /// Stores [card], and [text] when it was edited, on the line with [id].
+  void updateCard(String id, CompanionSendCard card, {String? text}) {
+    _noteOpen(id, card);
+    _all = [
+      for (final m in _all)
+        m.id == id && m.card != null ? _withCard(m, card, text: text) : m,
+    ];
+    _saveConversation();
+    _changed();
   }
 
   // ---- writing first --------------------------------------------------------
@@ -598,9 +698,10 @@ class CompanionService {
         debugPrint('weft: companion: reach-out failed (${error.runtimeType})');
         return;
       }
-      final text = result.answer?.text;
+      final answer = result.answer;
       // Switched off, or the user wrote, while it was being written.
-      if (_disposed || !_enabled() || text == null) return;
+      if (_disposed || !_enabled() || answer == null) return;
+      final text = answer.text;
       if (said.length != snapshot.conversation.length) return;
       // Renamed meanwhile: it may sign with the old name.
       if (askedAs != name) return;
@@ -610,10 +711,11 @@ class CompanionService {
         text: text,
         at: at,
         reachOut: true,
+        fromSennit: answer.fromSennit,
       );
       _all = [..._all, message];
       _saveConversation();
-      _remember(result.answer!.remember);
+      _remember(answer.remember, fromSennit: answer.fromSennit);
       final notice = CompanionNotice(
         title: _words().noticeTitle(name),
         body: _showPreviews() ? text : _words().hiddenBody,

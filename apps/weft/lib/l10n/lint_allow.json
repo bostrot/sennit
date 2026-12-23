@@ -65,7 +65,8 @@
     "mainScreenTitleStandard": "'Standard' is the German word for the default choice.",
     "appearanceDesign": "'Design' is the German word too.",
     "homeTabChats": "German messengers say 'Chats'.",
-    "homeTabTodos": "'To-dos' is what this catalogue calls them in German."
+    "homeTabTodos": "'To-dos' is what this catalogue calls them in German.",
+    "companionAskChat": "Same word as settingsSectionChats, singular."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -85,7 +86,8 @@
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Spanish messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
-    "homeTabChats": "Spanish messengers say 'Chats'."
+    "homeTabChats": "Spanish messengers say 'Chats'.",
+    "companionAskChat": "Same word as settingsSectionChats, singular."
   },
   "fr": {
     "chatLensPhotos": "French says photos too.",
@@ -135,7 +137,8 @@
     "todoPoints": "'point'/'points' is French, with the same plural.",
     "todoStatsTotalPoints": "'Points' is French.",
     "mainScreenTitleStandard": "'Standard' is the French word for the default choice.",
-    "appearanceDesign": "'Design' is the French word for it too."
+    "appearanceDesign": "'Design' is the French word for it too.",
+    "companionToolContacts": "'Contacts' is French."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",

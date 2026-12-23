@@ -106,10 +106,15 @@ class SettingsSectionHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.subtitle,
+    this.inset = false,
   });
 
   final String title;
   final String subtitle;
+
+  /// Keeps it off the edges, in a list whose rows have a padding of their
+  /// own.
+  final bool inset;
 
   @override
   Widget build(BuildContext context) {
@@ -122,7 +127,12 @@ class SettingsSectionHeader extends StatelessWidget {
       label: context.l10n.settingsSectionHeaderSemantics(title, subtitle),
       excludeSemantics: true,
       child: Padding(
-        padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          inset ? WeftSpace.lg : 0,
+          0,
+          inset ? WeftSpace.lg : 0,
+          WeftSpace.sm,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -173,6 +183,10 @@ class SettingsGroupTitle extends StatelessWidget {
   );
 }
 
+/// Several groups in one widget, laid out with [SettingsList.groups]. In a
+/// [SettingsList] it ends the group before it.
+abstract interface class SettingsOwnGroups implements Widget {}
+
 /// A settings screen's list, its groups set off the way the design does it
 /// ([WeftSectionStyle]).
 ///
@@ -191,7 +205,9 @@ class SettingsList extends StatelessWidget {
   final List<Widget> children;
 
   static bool _starts(Widget child) =>
-      child is SettingsSectionHeader || child is SettingsGroupTitle;
+      child is SettingsSectionHeader ||
+      child is SettingsGroupTitle ||
+      child is SettingsOwnGroups;
 
   /// Only there to keep two groups apart, which their cards do already.
   static bool _separates(Widget child) =>
@@ -200,16 +216,31 @@ class SettingsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     padding: padding,
-    children: switch (context.design.section.form) {
-      WeftSectionForm.open => children,
-      WeftSectionForm.card => _grouped(context),
-    },
+    children: groups(
+      context,
+      children,
+      // A screen either insets the whole list, and its rows have no padding
+      // of their own, or the other way round. The card needs the opposite.
+      inset: padding.resolve(Directionality.of(context)).left > 0,
+    ),
   );
 
-  List<Widget> _grouped(BuildContext context) {
-    // A screen either insets the whole list, and its rows have no padding of
-    // their own, or the other way round. The card needs the opposite.
-    final inset = padding.resolve(Directionality.of(context)).left > 0;
+  /// [children] with their groups set off. [inset] says that they stand in a
+  /// list with a padding at its sides.
+  static List<Widget> groups(
+    BuildContext context,
+    List<Widget> children, {
+    bool inset = false,
+  }) => switch (context.design.section.form) {
+    WeftSectionForm.open => children,
+    WeftSectionForm.card => _grouped(context, children, inset: inset),
+  };
+
+  static List<Widget> _grouped(
+    BuildContext context,
+    List<Widget> children, {
+    required bool inset,
+  }) {
     final out = <Widget>[];
     var i = 0;
     while (i < children.length && !_starts(children[i])) {

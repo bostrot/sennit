@@ -6,11 +6,15 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/ai_features.dart';
 import '../../app/companion_providers.dart';
+import '../../app/companion_tool_texts.dart';
+import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/session_providers.dart' show kRemoteClient;
 import '../../services/companion/companion.dart';
 import '../companion/companion_chat_screen.dart';
 import 'ai_features_screen.dart' show aiFeatureHint;
 import 'ai_prompt_screen.dart';
+import 'companion_tools_section.dart';
 import 'occasions_screen.dart' show occasionTimeLabel;
 import 'pro_screen.dart';
 import 'settings_section.dart';
@@ -30,6 +34,7 @@ class CompanionScreen extends ConsumerWidget {
     final on = ref.watch(companionOnProvider);
     final name = settings.nameOr(l10n.companionDefaultName);
     final service = ref.read(companionServiceProvider);
+    final tools = on && ref.watch(companionToolsActiveProvider);
     final introStyle = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
@@ -112,7 +117,12 @@ class CompanionScreen extends ConsumerWidget {
                   ],
                 ],
               ),
-              subtitle: Text(cannot ?? l10n.companionEnableSubtitle),
+              subtitle: Text(
+                cannot ??
+                    (on
+                        ? l10n.companionEnabledSubtitle
+                        : l10n.companionEnableSubtitle),
+              ),
               value: on,
               onChanged: (value) {
                 if (!unlocked) {
@@ -140,15 +150,29 @@ class CompanionScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: WeftSpace.sm),
                   Expanded(
-                    child: Text(switch (ref.watch(companionBackendProvider)) {
-                      CompanionBackend.sennitAi =>
-                        l10n.companionPrivacySennitAi(name),
-                      CompanionBackend.onDevice =>
-                        l10n.companionPrivacyOnDevice(name),
-                      CompanionBackend.server => l10n.companionPrivacyServer(
-                        name,
-                      ),
-                    }, style: introStyle),
+                    child: Text(
+                      [
+                        switch ((ref.watch(companionBackendProvider), tools)) {
+                          (CompanionBackend.sennitAi, false) =>
+                            l10n.companionPrivacySennitAi(name),
+                          (CompanionBackend.sennitAi, true) =>
+                            l10n.companionPrivacySennitAiTools(name),
+                          (CompanionBackend.onDevice, _) =>
+                            l10n.companionPrivacyOnDevice(name),
+                          (CompanionBackend.server, false) =>
+                            l10n.companionPrivacyServer(name),
+                          (CompanionBackend.server, true) =>
+                            l10n.companionPrivacyServerTools(name),
+                        },
+                        if (tools)
+                          ...companionToolsPrivacy(
+                            l10n,
+                            name,
+                            ref.watch(companionToolSettingsProvider),
+                          ),
+                      ].join(' '),
+                      style: introStyle,
+                    ),
                   ),
                 ],
               ),
@@ -186,7 +210,8 @@ class CompanionScreen extends ConsumerWidget {
                 onTap: () => unawaited(pickName()),
               ),
               const Divider(height: WeftSpace.xl),
-              _Header(
+              SettingsSectionHeader(
+                inset: true,
                 title: l10n.companionPersonalityTitle,
                 subtitle: l10n.companionPersonalitySubtitle,
               ),
@@ -229,7 +254,8 @@ class CompanionScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(height: WeftSpace.xl),
-              _Header(
+              SettingsSectionHeader(
+                inset: true,
                 title: l10n.companionReachOutTitle,
                 subtitle: l10n.companionReachOutSubtitle,
               ),
@@ -273,6 +299,11 @@ class CompanionScreen extends ConsumerWidget {
                 ),
               ],
               const Divider(height: WeftSpace.xl),
+              // Sennit Web has the phone's chats and none of its tools.
+              if (!kRemoteClient) ...[
+                CompanionToolsSection(name: name),
+                const Divider(height: WeftSpace.xl),
+              ],
               ListTile(
                 key: const ValueKey('companion-memory'),
                 leading: const Icon(Icons.psychology_outlined),
@@ -324,19 +355,6 @@ String companionFrequencyLabel(AppL10n l10n, CompanionFrequency f) =>
       CompanionFrequency.fewTimesAWeek => l10n.companionFrequencyFew,
       CompanionFrequency.daily => l10n.companionFrequencyDaily,
     };
-
-class _Header extends StatelessWidget {
-  const _Header({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-    child: SettingsSectionHeader(title: title, subtitle: subtitle),
-  );
-}
 
 class _TextDialog extends StatefulWidget {
   const _TextDialog({

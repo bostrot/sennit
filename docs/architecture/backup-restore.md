@@ -241,7 +241,7 @@ is where Sennit's own answer to "what was said, by whom, on which network, in
 which unified chat" lives, and that answer is what stops existing once a bridge
 is gone.
 
-Two settings keys are excluded by name, in `kSettingsExcludedFromBackup`. Not
+Some settings keys are excluded by name, in `kSettingsExcludedFromBackup`. Not
 secrets — those live in the platform keychain via `SecretStore` and were never in
 this table — but facts true of *one device*:
 
@@ -252,6 +252,10 @@ this table — but facts true of *one device*:
 - `notify.permission_asked`, because both platforms give an app exactly one
   prompt and restoring a `true` onto a fresh install spends that chance without
   ever showing the rationale sheet.
+- `companion.tools`, `companion.tool_sends`, `companion.tool_support` and
+  `companion.open_cards`, because what the AI companion may do without asking
+  was said on one device, for that device, and a message card in a restored
+  conversation must not be sent a second time. See [[companion-tools]].
 
 The AI companion's conversation, memory and settings (`companion.`) are in the
 archive like every other setting. They are not in device sync, and Sennit Web is

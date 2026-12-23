@@ -196,4 +196,65 @@ void main() {
       expect(answer.cutOff, isTrue);
     });
   });
+
+  group('tool calls', () {
+    Future<LlmAnswer> ask(int status, Object body, {bool tools = true}) =>
+        requestCompletion(
+          MockClient((_) async => http.Response(jsonEncode(body), status)),
+          Uri.parse('https://llm.example.org/v1/chat/completions'),
+          headers: const {},
+          body: {
+            'model': 'm',
+            'messages': const <Object>[],
+            if (tools) 'tools': const <Object>[],
+          },
+          maxTokens: 100,
+          retryMaxTokens: 100,
+          answered: (content) => content.isNotEmpty,
+          timeout: const Duration(seconds: 5),
+          what: 'test',
+        );
+
+    Map<String, Object?> message(Object? calls) => {
+      'choices': [
+        {
+          'message': {'content': null, 'tool_calls': calls},
+          'finish_reason': 'tool_calls',
+        },
+      ],
+    };
+
+    test('are read, with arguments as text or as an object', () async {
+      final answer = await ask(
+        200,
+        message([
+          {
+            'id': 'a',
+            'type': 'function',
+            'function': {'name': 'one', 'arguments': '{"q":1}'},
+          },
+          {
+            'function': {
+              'name': 'two',
+              'arguments': {'q': 2},
+            },
+          },
+          {'function': 'broken'},
+          'broken',
+        ]),
+      );
+      expect(answer.toolCalls.map((c) => c.name), ['one', 'two']);
+      expect(answer.toolCalls.map((c) => c.arguments), ['{"q":1}', '{"q":2}']);
+      expect(answer.toolCalls.first.id, 'a');
+      expect(answer.toolCalls.last.id, isNotEmpty);
+    });
+
+    test('a refusal that names tools is told from any other', () async {
+      const error = {'error': 'registry/model does not support tools'};
+      expect((await ask(400, error)).toolsRefused, isTrue);
+      expect((await ask(400, error, tools: false)).toolsRefused, isFalse);
+      expect((await ask(429, error)).toolsRefused, isFalse);
+      expect((await ask(400, {'error': 'nope'})).toolsRefused, isFalse);
+    });
+  });
 }

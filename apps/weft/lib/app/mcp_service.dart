@@ -183,6 +183,10 @@ class McpService {
   late final WeftMcpHttpServer _server;
   late final CloudflaredSupervisor _tunnel;
 
+  /// The tools, for a caller inside the app. There whether or not the server
+  /// runs.
+  WeftToolRegistry get registry => _registry;
+
   int? get boundPort => _server.boundPort;
   CloudflaredSupervisor get tunnel => _tunnel;
   McpAuditLog get auditLog => _registry.auditLog;

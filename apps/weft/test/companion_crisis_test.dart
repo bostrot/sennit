@@ -182,6 +182,7 @@ void main() {
             text: 'That sounds like a hard day.',
             remember: <String>[],
             crisis: false,
+            fromSennit: false,
           ),
           failure: null,
         ),
@@ -218,6 +219,7 @@ void main() {
             text: 'I hear you. Please talk to someone today.',
             remember: <String>[],
             crisis: true,
+            fromSennit: false,
           ),
           failure: null,
         ),
@@ -235,7 +237,12 @@ void main() {
     test('an ordinary message shows no helplines', () async {
       final s = service(
         (conversation, {task, background = false}) async => (
-          answer: (text: 'Nice!', remember: ['likes tea'], crisis: false),
+          answer: (
+            text: 'Nice!',
+            remember: ['likes tea'],
+            crisis: false,
+            fromSennit: false,
+          ),
           failure: null,
         ),
       );

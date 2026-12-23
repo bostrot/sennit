@@ -15,6 +15,7 @@ import 'ai_features.dart';
 import 'ai_sources.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'billing_providers.dart';
+import 'companion_tools_providers.dart';
 import 'localisation.dart';
 import 'notification_providers.dart';
 import 'session_providers.dart' show kRemoteClient;
@@ -98,22 +99,37 @@ Future<CompanionResult> writeCompanionMessage(
       if (!m.fromCompanion && m.kind == CompanionMessageKind.text) m.text,
   ];
   final language = detectChatLanguage(own, fallback: appLanguage);
+  final notes = service.snapshot.notes;
   final system = companionSystemPrompt(
     template:
         endpoint.prompts[AiPrompt.companion] ??
         AiPrompt.companion.defaultTemplate,
     name: service.name,
     settings: service.settings,
-    notes: service.snapshot.notes,
+    notes: notes,
     language: language,
     resources: companionCrisisResources(),
   );
+  final systemHoldsSennitData = notes.any((n) => n.fromSennit);
+  // Only an answer has tools: nobody is there to be asked about a message
+  // the companion writes on its own.
+  if (!background && task == null) {
+    final answer = answerWithTools(
+      ref,
+      endpoint: endpoint,
+      system: system,
+      conversation: conversation,
+      systemHoldsSennitData: systemHoldsSennitData,
+    );
+    if (answer != null) return answer;
+  }
   return askCompanion(
     baseUrl: endpoint.baseUrl,
     model: endpoint.model,
     apiKey: endpoint.apiKey,
     system: system,
     conversation: conversation,
+    systemHoldsSennitData: systemHoldsSennitData,
     task: task,
     background: background,
     budget: endpoint.budget,
@@ -148,6 +164,7 @@ final companionServiceProvider = Provider<CompanionService>((ref) {
     // the companion only answers.
     mayReachOut: () => !ref.read(aiAbilitiesProvider).freeRequests,
     showPreviews: () => ref.read(notificationPolicyProvider).showPreviews,
+    stopTools: () => ref.read(companionToolDeskProvider).stop(),
     // Sennit Web shows the phone's inbox; the phone keeps the companion.
     active: !kRemoteClient,
   );

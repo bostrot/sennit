@@ -70,6 +70,14 @@ const Set<String> kSettingsExcludedFromBackup = {
   'reminders.list',
   'reminders.links',
   'reminders.cleared_seen',
+  // What the AI companion may do without asking, to whom, and with which
+  // servers: said on this device, for this device. A restore starts with
+  // every tool off. (The servers' addresses and tokens are in the keychain.)
+  'companion.tools',
+  'companion.tools_account',
+  'companion.tool_sends',
+  'companion.tool_support',
+  'companion.open_cards',
 };
 
 /// Settings that are never written into an archive, by prefix.
