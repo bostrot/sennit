@@ -3,6 +3,7 @@
 
     promote.py [play|appstore|all] [--apply] [--audit]
                [--schedule CRON] [--max-age-hours N] [--play-tracks TRACKS]
+               [--play-build VERSION+BUILD] [--restart-review]
 
 Run every Saturday at 03:00 Berlin by promote_to_stores.yml; see
 docs/decisions/adr-005-daily-store-promotion.md and
@@ -63,6 +64,15 @@ Android Auto form factor is opted in under Advanced settings, which the
 Console offers only once a bundle declaring it is in the app library. The
 internal track, where the deploy puts it, is not reviewed for Auto, and the
 App Store is unaffected (docs/RELEASING.md).
+`--play-build 1.0.45+1783` promotes that build on Play instead of the newest
+one on the internal track. It must have been uploaded to the internal track
+by a deploy run, and rules 1 to 3 hold for it as for any other.
+
+`--restart-review` lets Play's commit cancel a review that is running, so
+that what was in it and this promotion are reviewed together from the start.
+Without it a running review is never cancelled. Both are for a run by hand of
+`play` alone: a scheduled run refuses them.
+
 `--audit` adds the list of what each store still wants before the first
 public release, as far as the APIs can tell.
 
@@ -118,6 +128,8 @@ STAGED_HOURS = 144
 PLAY_LIMIT = 500
 
 CI_WORKFLOW = 'ci.yaml'
+# The step of deploy_internal.yml that hands the build to the testers.
+UPLOAD_STEP = 'Upload to Play Store'
 
 # As in tooling/scripts/build_number.sh. Builds up to LAST_COUNT_BUILD came
 # before the offset and are the bare count; 551 to 999 never were main's
@@ -562,12 +574,28 @@ IN_REVIEW_SKIP = 'previous release still in review, not replacing'
 IN_REVIEW = re.compile(r'\b(?:in|under) review\b|being reviewed|IN_REVIEW', re.IGNORECASE)
 
 
-def play_commit(token, base):
+def play_commit(token, base, restart_review=False):
     """Commits the edit `base`, unless changes sent earlier are still in
     Google's review: a commit then would withdraw them and restart the review
     with this edit, and a weekly promotion would keep any release from ever
-    getting through. Returns False when Play refused for that reason."""
-    params = {'changesInReviewBehavior': 'ERROR_IF_IN_REVIEW'}
+    getting through. Returns False when Play refused for that reason.
+
+    With `restart_review`, and only once Play has refused for that reason,
+    it commits again and lets Play cancel the review: Play then reviews what
+    was in it and this edit together. The refusal leaves the edit valid."""
+    if play_commit_as(token, base, 'ERROR_IF_IN_REVIEW'):
+        return True
+    if not restart_review:
+        return False
+    log('play', 'RESTARTING THE REVIEW: Play still reviews earlier changes, and '
+                '--restart-review was given. Cancelling that review and sending its '
+                'changes again together with this promotion')
+    return play_commit_as(token, base, 'CANCEL_IN_REVIEW_AND_SUBMIT')
+
+
+def play_commit_as(token, base, behavior):
+    """One commit of the edit; False when Play says changes are in review."""
+    params = {'changesInReviewBehavior': behavior}
     if os.environ.get('PLAY_CHANGES_NOT_SENT_FOR_REVIEW') == 'true':
         params['changesNotSentForReview'] = 'true'
     try:
@@ -581,7 +609,48 @@ def play_commit(token, base):
     return True
 
 
-def play(apply, audit, now, max_age_hours, rollout, tracks):
+def uploaded_at(sha):
+    """When a deploy run put the build of `sha` on the internal track, or
+    None. A run that built nothing (no version bump) or was a dry run is
+    green too, so only its upload step counts."""
+    done = [
+        parse_time(step['completed_at'])
+        for run in successful_runs(DEPLOY_WORKFLOW['play'], sha)
+        for job in (github(f'actions/runs/{run["id"]}/jobs') or {}).get('jobs', [])
+        for step in job.get('steps', [])
+        if step.get('name') == UPLOAD_STEP and step.get('conclusion') == 'success'
+    ]
+    return min(done, default=None)
+
+
+def play_named_build(name):
+    """The (release, Candidate) of the build named `name`, '1.0.45+1783' as
+    pubspec.yaml writes it. Raises ApiError when no such build reached the
+    testers; the promotion rules are decide()'s, as for any build."""
+    match = re.fullmatch(r'(\d+\.\d+\.\d+)\+(\d+)', name)
+    if not match:
+        raise ApiError(f'--play-build wants VERSION+BUILD, like 1.0.45+1783, not {name!r}')
+    version, build = match.group(1), int(match.group(2))
+    candidate = Candidate(version, build)
+    check_commit(candidate, 'play')
+    if candidate.sha is None:
+        raise ApiError(f'no commit on main has the build number {build}')
+    if candidate.version != version:
+        raise ApiError(f'build {build} is {candidate.version}, not {version}')
+    candidate.landed = uploaded_at(candidate.sha)
+    if candidate.landed is None:
+        raise ApiError(f'{version} ({build}) never reached the testers: no deploy run '
+                       f'uploaded {candidate.sha[:10]} to the internal track')
+    release = {
+        'name': version,
+        'versionCodes': [str(build)],
+        'releaseNotes': release_notes(candidate.sha, version, '--play-dir'),
+    }
+    return release, candidate
+
+
+def play(apply, audit, now, max_age_hours, rollout, tracks, build=None,
+         restart_review=False):
     token = play_token()
     edit = call('POST', f'{PLAY}/edits', token, body={})['id']
     committed = False
@@ -590,11 +659,16 @@ def play(apply, audit, now, max_age_hours, rollout, tracks):
         internal = call('GET', f'{base}/tracks/internal', token)
         release = play_candidate_release(internal)
         candidate = None
-        if release:
+        if build:
+            newest = play_label(release) if release else 'nothing'
+            release, candidate = play_named_build(build)
+            log('play', f'internal track: {newest}; asked for {play_label(release)}')
+        elif release:
             code = max(int(c) for c in release['versionCodes'])
             candidate = Candidate(release.get('name') or '?', code)
             log('play', f'internal track: {release.get("name")} ({code})')
             check_commit(candidate, 'play')
+        if candidate:
             candidate.android_auto = bool(candidate.sha) and declares_android_auto(candidate.sha)
             log('play', f'commit {candidate.sha or "?"}, CI '
                         f'{"green" if candidate.ci_green else "not green"}, deploy '
@@ -626,7 +700,7 @@ def play(apply, audit, now, max_age_hours, rollout, tracks):
                 failed = True
                 planned = []
         if planned and apply:
-            if play_commit(token, base):
+            if play_commit(token, base, restart_review):
                 committed = True
                 log('play', f'DONE: {"; ".join(planned)}')
             else:
@@ -1115,9 +1189,11 @@ def main(argv):
     max_age_hours = DEFAULT_MAX_AGE_HOURS
     play_tracks = list(DEFAULT_PLAY_TRACKS)
     targets = []
+    play_build = None
+    restart_review = '--restart-review' in args
     while args:
         arg = args.pop(0)
-        if arg in ('--apply', '--audit'):
+        if arg in ('--apply', '--audit', '--restart-review'):
             continue
         if arg == '--schedule' and args:
             schedule = args.pop(0) or None
@@ -1126,11 +1202,16 @@ def main(argv):
                 DEFAULT_PLAY_TRACKS)
         elif arg == '--max-age-hours' and args:
             max_age_hours = int(args.pop(0) or DEFAULT_MAX_AGE_HOURS)
+        elif arg == '--play-build' and args:
+            play_build = args.pop(0) or None
         elif arg in ('play', 'appstore', 'all'):
             targets.append(arg)
         else:
             sys.exit(f'unknown option {arg!r}\n{__doc__}')
     chosen = ['play', 'appstore'] if not targets or 'all' in targets else targets
+
+    if (play_build or restart_review) and (schedule or chosen != ['play']):
+        sys.exit('--play-build and --restart-review are for a run by hand of `play` alone')
 
     now = datetime.datetime.now(datetime.timezone.utc)
     if not promotion_slot(schedule, now):
@@ -1146,11 +1227,18 @@ def main(argv):
                       for t in play_tracks)
           + f', staged rollouts completed after {STAGED_HOURS} h')
 
+    if play_build:
+        print(f'play: asked for build {play_build} instead of the newest')
+    if restart_review:
+        print('play: --restart-review: a review that is still running will be cancelled '
+              'and restarted with this promotion' + ('' if apply else ' (not in a dry run)'))
+
     failed = False
     for name in chosen:
         try:
             if name == 'play':
-                decision = play(apply, audit, now, max_age_hours, rollout, play_tracks)
+                decision = play(apply, audit, now, max_age_hours, rollout, play_tracks,
+                                play_build, restart_review)
             else:
                 decision = appstore(apply, audit, now, max_age_hours)
             failed |= decision.failed

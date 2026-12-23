@@ -357,7 +357,8 @@ class PlayRunTest(unittest.TestCase):
     """play() end to end against a mocked Play: one edit for both tracks,
     committed once, or not at all while Play still reviews earlier changes."""
 
-    def run_play(self, refuse_commit=False, auto=False, env=None):
+    def run_play(self, refuse_commit=False, auto=False, env=None, build=None,
+                 restart_review=False, ci_green=True, uploaded_hours_ago=30):
         tracks = {
             'internal': {'releases': [{'name': '1.0.17', 'versionCodes': ['420'],
                                        'status': 'completed', 'releaseNotes': []}]},
@@ -369,31 +370,45 @@ class PlayRunTest(unittest.TestCase):
                 {'name': '1.0.15', 'versionCodes': ['400'], 'status': 'completed'}]},
         }
         calls = []
+        self.put = {}
 
         def call(method, url, token, body=None):
             calls.append((method, url.rsplit('/', 1)[-1]))
+            if method == 'PUT':
+                self.put[body['track']] = body['releases']
             if method == 'POST' and url.endswith('/edits'):
                 return {'id': '7'}
             if method == 'GET':
                 return tracks[url.rsplit('/', 1)[-1]]
-            if ':commit' in url and refuse_commit:
+            if refuse_commit and 'ERROR_IF_IN_REVIEW' in url:
                 raise promote.ApiError(f'POST {url} -> 400\n{{"error": {{"message": '
                                        '"Changes are currently in review"}}')
             return {}
 
         def check(candidate, store):
+            if candidate.build == 999:
+                return
             candidate.sha = 'abc'
-            candidate.ci_green = candidate.deployed = True
+            candidate.ci_green, candidate.deployed = ci_green, True
+            if candidate.build == 418:
+                candidate.version = '1.0.16'
             candidate.landed = NOW - datetime.timedelta(hours=8 * 24 if candidate.build == 412 else 5)
 
+        def uploaded(sha):
+            return (None if uploaded_hours_ago is None
+                    else NOW - datetime.timedelta(hours=uploaded_hours_ago))
+
         with mock.patch.object(promote, 'call', call), \
+                mock.patch.object(promote, 'uploaded_at', uploaded), \
                 mock.patch.object(promote, 'play_token', lambda: 'token'), \
                 mock.patch.object(promote, 'check_commit', check), \
                 mock.patch.object(promote, 'release_notes', lambda *a: []), \
                 mock.patch.object(promote, 'declares_android_auto', lambda sha: auto), \
                 mock.patch.dict(os.environ, env or {'PLAY_AUTO_OPTIN_DONE': ''}), \
-                mock.patch('builtins.print'):
-            decision = promote.play(True, False, NOW, WINDOW, 0.2, ['beta', 'production'])
+                mock.patch('builtins.print') as printed:
+            decision = promote.play(True, False, NOW, WINDOW, 0.2, ['beta', 'production'],
+                                    build, restart_review)
+        self.printed = '\n'.join(str(c.args[0]) for c in printed.call_args_list)
         return decision, calls
 
     def test_both_tracks_and_the_completion_in_one_commit(self):
@@ -419,6 +434,84 @@ class PlayRunTest(unittest.TestCase):
         self.assertFalse(decision.promote)
         self.assertFalse(decision.failed)
         self.assertIn('DELETE', [c[0] for c in calls])
+        # The default never asks Play to cancel a review.
+        self.assertNotIn('CANCEL', str(calls))
+
+    def test_restarting_the_review_takes_the_promotion_along(self):
+        decision, calls = self.run_play(refuse_commit=True, restart_review=True)
+        self.assertTrue(decision.promote)
+        self.assertEqual([c[1].split('=')[-1] for c in calls if ':commit' in c[1]],
+                         ['ERROR_IF_IN_REVIEW', 'CANCEL_IN_REVIEW_AND_SUBMIT'])
+        self.assertNotIn('DELETE', [c[0] for c in calls])
+        self.assertIn('RESTARTING THE REVIEW', self.printed)
+
+    def test_nothing_is_cancelled_when_the_review_is_over(self):
+        decision, calls = self.run_play(restart_review=True)
+        self.assertTrue(decision.promote)
+        self.assertNotIn('CANCEL', str(calls))
+        self.assertNotIn('RESTARTING THE REVIEW', self.printed)
+
+    def test_a_named_build_goes_instead_of_the_newest(self):
+        decision, _ = self.run_play(build='1.0.16+418')
+        self.assertTrue(decision.promote)
+        self.assertEqual(self.put['beta'][0]['versionCodes'], ['418'])
+        self.assertEqual([(r['versionCodes'], r['status'], r.get('userFraction'))
+                          for r in self.put['production']],
+                         [(['418'], 'inProgress', 0.2), (['412'], 'completed', None)])
+
+    def test_a_named_build_keeps_the_rules(self):
+        for case in ({'ci_green': False}, {'uploaded_hours_ago': WINDOW + 1}):
+            self.run_play(build='1.0.16+418', **case)
+            self.assertNotIn('beta', self.put, case)
+
+    def test_a_named_build_must_have_reached_the_testers(self):
+        for build, hours in (('1.0.16+418', None),  # never uploaded
+                             ('1.0.15+418', 30),    # another version's build
+                             ('1.0.99+999', 30),    # no such build
+                             ('1.0.16', 30)):       # no build number
+            with self.assertRaises(promote.ApiError, msg=build):
+                self.run_play(build=build, uploaded_hours_ago=hours)
+            self.assertEqual(self.put, {})
+
+
+class UploadedAtTest(unittest.TestCase):
+    def uploaded(self, conclusion):
+        step = {'name': promote.UPLOAD_STEP, 'conclusion': conclusion,
+                'completed_at': '2026-11-20T21:58:34Z'}
+        with mock.patch.object(promote, 'successful_runs', lambda *a: [{'id': 1}]), \
+                mock.patch.object(promote, 'github', lambda path: {'jobs': [{'steps': [step]}]}):
+            return promote.uploaded_at('abc')
+
+    def test_only_a_run_that_uploaded_counts(self):
+        self.assertEqual(self.uploaded('success'), at('2026-11-20T21:58:34'))
+        self.assertIsNone(self.uploaded('skipped'))
+
+    def test_the_step_is_the_deploy_workflows(self):
+        path = os.path.join(promote.REPO, '.github', 'workflows', 'deploy_internal.yml')
+        with open(path) as workflow:
+            self.assertIn(f'- name: {promote.UPLOAD_STEP}\n', workflow.read())
+
+
+class ByHandOnlyTest(unittest.TestCase):
+    def test_the_switches_are_refused_on_the_schedule_and_for_the_app_store(self):
+        for switch in (['--restart-review'], ['--play-build', '1.0.16+418']):
+            for args in (['play', '--schedule', WINTER], ['all'], ['appstore'], []):
+                with mock.patch.object(promote, 'play') as play, \
+                        mock.patch.object(promote, 'appstore') as appstore, \
+                        self.assertRaises(SystemExit) as stopped:
+                    promote.main([*args, *switch])
+                self.assertIn('by hand', str(stopped.exception.code))
+                play.assert_not_called()
+                appstore.assert_not_called()
+
+    def test_the_workflow_leaves_them_off(self):
+        with open(WORKFLOW) as workflow:
+            text = workflow.read()
+        block = re.search(r'      restart_review:\n(?:        .*\n)+', text).group(0)
+        self.assertIn('default: false', block)
+        for name in ('PLAY_BUILD', 'RESTART_REVIEW'):
+            line = re.search(rf'^ +{name}: .*$', text, re.MULTILINE).group(0)
+            self.assertIn("github.event_name == 'workflow_dispatch' &&", line)
 
 
 class PlayCommitTest(unittest.TestCase):
