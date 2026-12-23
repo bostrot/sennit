@@ -37,6 +37,13 @@ on:
       max_age_hours:
         description: Only builds that reached testers this many hours ago or less (0 = any age)
         default: '192'
+      play_build:
+        description: "Google Play only: promote this build instead of the newest, e.g. 1.0.45+1783"
+        default: ''
+      restart_review:
+        description: "Google Play only: cancel a review that is still running and restart it with this promotion"
+        type: boolean
+        default: false
       audit:
         description: Also list what each store still wants before the first public release
         type: boolean
@@ -113,8 +120,14 @@ jobs:
           # Changes anything only with the switch on, and then only on the
           # schedule or a manual run with dry_run off.
           APPLY: ${{ vars.STORE_PROMOTION_ENABLED == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) && '--apply' || '' }}
+          # By hand only, and for Play alone; promote.py refuses them on the
+          # schedule. Without RESTART_REVIEW a running review is never
+          # cancelled.
+          PLAY_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.play_build || '' }}
+          RESTART_REVIEW: ${{ github.event_name == 'workflow_dispatch' && inputs.restart_review && '--restart-review' || '' }}
           AUDIT: ${{ inputs.audit && '--audit' || '' }}
         run: |
           python3 tooling/store/promote.py "$STORE" $APPLY $AUDIT \
             --schedule "$SCHEDULE" --max-age-hours "$MAX_AGE_HOURS" \
-            --play-tracks "$PLAY_PROMOTION_TRACKS"
+            --play-tracks "$PLAY_PROMOTION_TRACKS" \
+            --play-build "$PLAY_BUILD" $RESTART_REVIEW
