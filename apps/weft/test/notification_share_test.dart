@@ -59,6 +59,56 @@ const _climbing = Chat(
 
 void main() {
   group('notificationShareDirectory', () {
+    final now = DateTime.utc(2026, 12, 23, 12);
+
+    Map<String, Object?> directoryUnder(NotificationPolicy policy) =>
+        notificationShareDirectory(
+          chats: [_anna, _climbing],
+          showPreviews: true,
+          words: WeftNotifyStrings.english,
+          muteFor: (chat, source) => DeviceMute.of(
+            chatId: chat.id,
+            network: source.network,
+            policy: policy,
+            now: now,
+          ),
+          ownNames: () => {'Mia', '@me:hs'},
+        );
+    Object? muteOf(Map<String, Object?> directory, String roomId) =>
+        ((directory['rooms']! as Map)[roomId] as Map)['mute'];
+
+    test('says nothing of mutes while there are none', () {
+      final directory = directoryUnder(NotificationPolicy());
+      expect(muteOf(directory, '!climb:hs'), isNull);
+      expect(directory.containsKey('names'), isFalse);
+    });
+
+    // The homeserver pushes for these, and the extension shows whatever it
+    // is not told to keep quiet.
+    test('tells the extension of a mute with an end, for every leg', () {
+      final until = now.add(const Duration(hours: 1));
+      final directory = directoryUnder(
+        NotificationPolicy().muteChat('merged:anna', until: until),
+      );
+      final mute = {'until': until.millisecondsSinceEpoch, 'mentions': true};
+      expect(muteOf(directory, '!wa:hs'), mute);
+      expect(muteOf(directory, '!sig:hs'), mute);
+      expect(muteOf(directory, '!climb:hs'), isNull);
+      expect(directory['names'], ['@me:hs', 'Mia']);
+    });
+
+    test('a muted network is a mute for its leg alone', () {
+      final directory = directoryUnder(
+        NotificationPolicy(
+          mutedNetworks: const {ChatNetwork.whatsapp},
+          mentionsBypassMute: false,
+        ),
+      );
+      expect(muteOf(directory, '!wa:hs'), {'muted': true, 'mentions': false});
+      expect(muteOf(directory, '!sig:hs'), isNull);
+      // No mention gets through, so nobody needs the names.
+      expect(directory.containsKey('names'), isFalse);
+    });
     test('names the sound a chat plays, for the extension to play', () {
       final directory = notificationShareDirectory(
         chats: [_anna, _climbing],

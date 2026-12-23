@@ -37,6 +37,15 @@ the same message:
    and never for a picture the sender marked as a spoiler. A failed download
    leaves the text.
 
+6. A chat muted on this phone alone stays quiet (`Core/PushMute.swift`): a mute
+   with an end, a snooze, a network muted or switched off, label hours, mentions
+   only. The homeserver does not know of these and pushes. The directory carries
+   the mute per room, sealed like the rest, and the extension delivers an empty
+   notification, which the filtering entitlement keeps off the screen. A mention
+   gets through where the app would let it. A message that cannot be read stays
+   quiet too. Calls ring. Chats muted by a push rule are not listed: the server
+   sends nothing for them, and a copy would outlive an unmute on another device.
+
 Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
 a day, at most 200).
 
@@ -49,7 +58,7 @@ a day, at most 200).
   that message shows the generic text (with the sender and their picture).
 - **Refresh a token.** A refresh token is single-use; spending it here would
   sign the app out. An expired token shows the generic text until the app runs.
-- **Drop a notification.** Anything that fails — no session shared yet, no
+- **Drop a notification**, except in a chat the user muted on this phone. Anything that fails — no session shared yet, no
   network, no key, a 20-second deadline — shows what is known, down to "New
   message" in the room's thread.
 

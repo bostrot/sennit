@@ -72,6 +72,7 @@ class SennitWebServer {
     this.port = 0,
     this.extraHandlers = const {},
     this.settings,
+    this.countedUnread,
     this.askToPair,
   });
 
@@ -92,6 +93,9 @@ class SennitWebServer {
 
   /// The preferences each browser mirrors.
   final Map<String, String> Function()? settings;
+
+  /// The rooms that count for less than they hold; see `CountedUnread`.
+  final Map<String, int> Function()? countedUnread;
 
   /// Shows a pairing request to the user. Without it, a browser can only
   /// pair with the QR code.
@@ -336,6 +340,7 @@ class SennitWebServer {
         link,
         extraHandlers: extraHandlers,
         settings: settings,
+        countedUnread: countedUnread,
       );
       final browser = PairedBrowser(
         key: result.session.peerKey,

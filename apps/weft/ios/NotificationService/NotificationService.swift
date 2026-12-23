@@ -26,14 +26,18 @@ import UserNotifications
 /// refuses that is it shown, as "Incoming call" with the caller, so the phone
 /// still makes a sound.
 ///
-/// **It never drops a notification.** Whatever fails — no shared session yet,
+/// A chat the user muted on this phone alone (`PushMute`) is the exception: the
+/// homeserver does not know of that mute and pushes, and this extension
+/// delivers an empty notification, which iOS does not show.
+///
+/// **Otherwise it never drops a notification.** Whatever fails — no shared session yet,
 /// no network, an expired token, a room key that arrived while the app was
 /// closed — the notification is shown with what is known, down to the generic
 /// "New message" in the chat's thread. The app re-posts the real one when it
 /// next runs, as before.
 class NotificationService: UNNotificationServiceExtension {
   private var contentHandler: ((UNNotificationContent) -> Void)?
-  private var bestAttempt: UNMutableNotificationContent?
+  private var bestAttempt: UNNotificationContent?
   private let lock = NSLock()
   private var task: Task<Void, Never>?
 
@@ -76,14 +80,23 @@ class NotificationService: UNNotificationServiceExtension {
       return
     }
 
+    let resolver = PushResolver(session: session)
+    // What is shown if nothing more is learnt in time.
+    let unresolved: UNNotificationContent =
+      resolver.staysQuiet(roomId: roomId) ? UNNotificationContent() : content
+    bestAttempt = unresolved
+
     task = Task { [weak self] in
-      let resolver = PushResolver(session: session)
       let resolved = await Self.withDeadline(Self.deadline) {
         await resolver.resolve(roomId: roomId, eventId: eventId, fallbackBody: fallbackBody)
       }
       guard let self else { return }
       guard let resolved else {
-        self.deliver(content)
+        self.deliver(unresolved)
+        return
+      }
+      if resolved.silenced {
+        self.deliver(UNNotificationContent())
         return
       }
       if let call = resolved.call {

@@ -8,6 +8,7 @@ import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/thread_attention.dart';
+import 'package:weft/data/counted_unread.dart';
 import 'package:weft/data/thread_reader.dart';
 import 'package:weft/features/inbox/inbox_menu_badges.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
@@ -376,6 +377,49 @@ void main() {
       );
     });
 
+    test('Sennit Web counts what the phone counts', () async {
+      final chats = [chat(chatId), chat(quietId, unread: 3)];
+      final (_, phone) = await start(chats, [threadIn(quietId, unread: 3)]);
+      phone.read(notificationPolicyProvider.notifier).muteChat(quietId);
+      await pumpEventQueue();
+      final counted = countedUnreadOf(
+        phone.read(chatsProvider).value!,
+        phone.read(attentionChatsProvider)!,
+      );
+      expect(counted, {quietId: 0});
+
+      final stores = WeftStores.inMemory();
+      final browser = _Browser(chats)..countedUnread = counted;
+      final container = ProviderContainer(
+        overrides: [
+          storesProvider.overrideWithValue(stores),
+          chatRepositoryProvider.overrideWithValue(browser),
+        ],
+      );
+      addTearDown(() {
+        container.dispose();
+        browser.dispose();
+        stores.dispose();
+      });
+      container
+        ..listen(unreadByNetworkProvider, (_, _) {})
+        ..listen(visibleChatsProvider, (_, _) {});
+      await pumpEventQueue();
+      container
+          .read(inboxQuickFilterProvider.notifier)
+          .toggle(InboxQuickFilter.unread);
+      expect(badge(container), badge(phone));
+      expect(badge(container), 2);
+      expect(visible(container), [chatId]);
+
+      // Unmuted on the phone.
+      browser
+        ..countedUnread = const {}
+        ..emit([...chats]);
+      await pumpEventQueue();
+      expect(badge(container), 5);
+    });
+
     test('labels off duty silence their chats\' threads', () {
       final now = DateTime(2026, 12, 19, 12);
       final labels = LabelSchedules(
@@ -477,4 +521,12 @@ class _Repository extends StubChatRepository implements ThreadReader {
     await _changes.close();
     await super.dispose();
   }
+}
+
+/// Sennit Web's repository as far as the counts go: chats without threads.
+class _Browser extends _Repository implements CountedUnread {
+  _Browser(List<Chat> chats) : super(chats, const []);
+
+  @override
+  Map<String, int> countedUnread = const {};
 }

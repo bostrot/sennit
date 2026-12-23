@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:weft_domain/weft_domain.dart' show Chat;
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -23,6 +24,7 @@ import 'reply_draft_providers.dart' show LocalReplyDrafter;
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
+import 'thread_attention.dart';
 
 /// Where Sennit Web's files come from and go to. Overridden by tests.
 final webBundleStoreProvider = Provider<WebBundleStore>(
@@ -177,6 +179,19 @@ class SennitWebController extends Notifier<SennitWebServing> {
     return const SennitWebServing();
   }
 
+  ProviderSubscription<List<Chat>?>? _attention;
+
+  /// Keeps the browsers' badges with the phone's: a mute that starts or ends
+  /// changes what counts without a change to any chat. From the first browser
+  /// on, since following the chats builds the repository.
+  void _followAttention() {
+    _attention ??= ref.listen(attentionChatsProvider, (_, _) {
+      for (final s in _server?.sessions ?? const <WebSession>[]) {
+        s.host.refresh();
+      }
+    });
+  }
+
   /// The server object both paths share, made on first use.
   Future<SennitWebServer?> _ensureServer() async {
     if (_server case final server?) return server;
@@ -189,7 +204,14 @@ class SennitWebController extends Notifier<SennitWebServing> {
       bundle: bundle.directory,
       key: key,
       registry: pairing,
-      repository: () => ref.read(chatRepositoryProvider),
+      repository: () {
+        _followAttention();
+        return ref.read(chatRepositoryProvider);
+      },
+      countedUnread: () => countedUnreadOf(
+        ref.read(chatsProvider).value ?? const [],
+        ref.read(attentionChatsProvider) ?? const [],
+      ),
       deviceName: Platform.localHostname,
       port: kSennitWebPort,
       extraHandlers: {

@@ -17,6 +17,7 @@ library;
 
 // Consumers import this barrel, never src/.
 export 'src/content.dart';
+export 'src/device_mute.dart';
 export 'src/label_schedule.dart';
 export 'src/reactions.dart';
 export 'src/reply_reminders.dart';

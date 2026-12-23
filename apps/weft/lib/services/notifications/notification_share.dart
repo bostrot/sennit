@@ -88,27 +88,28 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 /// [soundFor] names the sound file a chat plays, one the user picked and
 /// that is in the App Group's `Library/Sounds`; null for the default. The
 /// extension names it on the notification it shows.
+///
+/// [muteFor] is the mute a chat's leg has on this device alone, which the
+/// homeserver pushes in spite of; the extension keeps those pushes quiet.
+/// [ownNames] is what the user is called, for telling a mention that gets
+/// through one, and is asked only when one can.
 Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
   required WeftNotifyStrings words,
   bool showImages = false,
   String? Function(String chatId)? soundFor,
-}) => {
-  'showPreviews': showPreviews,
-  'showImages': showPreviews && showImages,
-  'labels': {
-    'hiddenPreview': words.hiddenPreview,
-    'image': words.messageKind(MessageKind.image),
-    'video': words.messageKind(MessageKind.video),
-    'audio': words.messageKind(MessageKind.audio),
-    'voice': words.messageKind(MessageKind.voice),
-    'file': words.messageKind(MessageKind.file),
-    'location': words.messageKind(MessageKind.location),
-    'sticker': words.messageKind(MessageKind.sticker),
-    'poll': words.messageKind(MessageKind.poll),
-  },
-  'rooms': {
+  DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
+  Set<String> Function()? ownNames,
+}) {
+  var mentionsMatter = false;
+  Map<String, Object?>? muteOf(Chat chat, ChatSource source) {
+    final mute = muteFor?.call(chat, source);
+    if (mute?.heedsMentions ?? false) mentionsMatter = true;
+    return mute?.toJson();
+  }
+
+  final rooms = {
     for (final chat in chats)
       for (final source in chat.sources)
         source.roomId: {
@@ -118,9 +119,28 @@ Map<String, Object?> notificationShareDirectory({
             'avatar': avatar,
           'group': chat.isGroup,
           'sound': ?soundFor?.call(chat.id),
+          'mute': ?muteOf(chat, source),
         },
-  },
-};
+  };
+  return {
+    'showPreviews': showPreviews,
+    'showImages': showPreviews && showImages,
+    'labels': {
+      'hiddenPreview': words.hiddenPreview,
+      'image': words.messageKind(MessageKind.image),
+      'video': words.messageKind(MessageKind.video),
+      'audio': words.messageKind(MessageKind.audio),
+      'voice': words.messageKind(MessageKind.voice),
+      'file': words.messageKind(MessageKind.file),
+      'location': words.messageKind(MessageKind.location),
+      'sticker': words.messageKind(MessageKind.sticker),
+      'poll': words.messageKind(MessageKind.poll),
+    },
+    'rooms': rooms,
+    if (mentionsMatter && ownNames != null)
+      'names': ownNames().toList()..sort(),
+  };
+}
 
 /// Keeps the iOS notification service extension supplied: the account it
 /// fetches events with, the room directory it titles notifications from, and
@@ -198,6 +218,8 @@ class NotificationShareWriter {
     required WeftNotifyStrings words,
     bool showImages = false,
     String? Function(String chatId)? soundFor,
+    DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
+    Set<String> Function()? ownNames,
   }) async {
     if (_session == null) return;
     final chatList = chats.toList();
@@ -212,6 +234,8 @@ class NotificationShareWriter {
         words: words,
         showImages: showImages,
         soundFor: soundFor,
+        muteFor: muteFor,
+        ownNames: ownNames,
       ),
     );
     if (json != _directory && await _gateway.setDirectory(json)) {
