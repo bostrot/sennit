@@ -6,11 +6,11 @@ import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../ai/ai_binding.dart';
+import '../ai/carries_address.dart';
 import '../ai/conversation_context.dart' show fitTranscript;
 import '../ai/event_title.dart' show messageWords;
 import '../ai/quick_messages.dart' show languageNameFor;
 import '../diagnostics/log_scrubber.dart';
-import 'now_summary.dart' show carriesAddress;
 
 /// How many of a chat's newest messages topics are looked for in, and how
 /// much of them, which a model with a small window has room for.

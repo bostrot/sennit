@@ -131,7 +131,7 @@ class _Desk {
       messages,
     );
     if (stopped || !_ref.mounted) return null;
-    final replies = await _ref
+    return await _ref
         .read(replyDrafterProvider)
         .suggest(
           chat.id,
@@ -145,10 +145,6 @@ class _Desk {
           ),
           cancel: cancel,
         );
-    return [
-      for (final reply in replies)
-        if (!carriesAddress(reply)) reply,
-    ];
   }
 
   /// [chat]'s newest [count] messages, the last one among them even when the

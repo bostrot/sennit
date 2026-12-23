@@ -792,7 +792,9 @@ abstract final class WeftTheme {
       railSelected: scheme.primaryContainer,
       unreadDot: scheme.primary,
       onUnreadDot: scheme.onPrimary,
-      selection: scheme.primaryContainer,
+      // Words and marks on it are those of any other row, so it is a tint and
+      // not the accent.
+      selection: scheme.surfaceContainerHighest,
       mergedAccent: mergedAccent,
       online: _ensureOn(brandGreen, (_) => backgrounds, WeftContrast.bodyText),
       // Read against the own bubble far more often than against the page, so
