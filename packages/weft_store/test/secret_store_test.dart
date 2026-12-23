@@ -158,10 +158,11 @@ void main() {
     );
   });
 
-  test('deleteAll forgets the credentials but never the database key, '
+  test('deleteAll forgets the credentials but never the database keys, '
       'not even for a moment', () async {
     final storage = _RecordingStorage({
       SecretStore.matrixDatabaseKey: 'database-key',
+      KeychainIndexKeys.entry: 'index-key',
       SecretStore.llmApiKey: 'llm',
       SecretStore.personMemory: 'notes',
       'app_lock.pin': 'pin',
@@ -172,6 +173,7 @@ void main() {
 
     expect(await storage.readAll(), {
       SecretStore.matrixDatabaseKey: 'database-key',
+      KeychainIndexKeys.entry: 'index-key',
     });
     expect(storage.databaseKeyPresentAfterEachChange, isNotEmpty);
     expect(storage.databaseKeyPresentAfterEachChange, everyElement(isTrue));

@@ -132,6 +132,21 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 onPressed: _clearing || used == 0 ? null : _clear,
               ),
             ),
+            if (switch (ref.watch(storesProvider).db.encryption) {
+                  IndexEncryption.noKeyStore =>
+                    l10n.storageNotEncryptedNoKeyStore,
+                  IndexEncryption.pending => l10n.storageNotEncryptedYet,
+                  IndexEncryption.on || IndexEncryption.noFile => null,
+                }
+                case final note?) ...[
+              const Divider(height: WeftSpace.xl),
+              Text(
+                note,
+                style: context.text.bodySmall?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),

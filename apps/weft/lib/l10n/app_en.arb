@@ -19539,5 +19539,79 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "indexEncryptingTitle": "Encrypting your messages on this device",
+  "@indexEncryptingTitle": {
+    "description": "Heading of the screen shown once after an update while the messages stored on this device are encrypted."
+  },
+  "indexEncryptingBody": "This happens once. If it is interrupted, nothing is lost and it starts over.",
+  "@indexEncryptingBody": {
+    "description": "Under indexEncryptingTitle, above a progress bar."
+  },
+  "indexLockedTitle": "Secure storage isn’t answering",
+  "@indexLockedTitle": {
+    "description": "Heading shown at start when the system's secure storage (keychain, keystore) cannot be read for now."
+  },
+  "indexLockedBody": "The key to your messages is in this device’s secure storage, which can’t be read right now. Nothing was deleted, and Sennit keeps trying. If this doesn’t go away, unlock or restart the device.",
+  "@indexLockedBody": {
+    "description": "Under indexLockedTitle, above a Try again button. Reassures that nothing was deleted."
+  },
+  "indexUnreadableTitle": "Your message data can’t be opened",
+  "@indexUnreadableTitle": {
+    "description": "Heading shown at start when the encrypted message data on this device has no fitting key."
+  },
+  "indexUnreadableBody": "It is encrypted, and the key on this device is missing or doesn’t fit. This can happen after moving to a new device with a system backup, such as iCloud.",
+  "@indexUnreadableBody": {
+    "description": "First paragraph under indexUnreadableTitle: what happened."
+  },
+  "indexUnreadableFromServer": "Your chats and messages come back from the server bit by bit.",
+  "@indexUnreadableFromServer": {
+    "description": "Second paragraph: what returns without the user doing anything."
+  },
+  "indexUnreadableFromSync": "Merged chats, saved messages and most settings come back only if “{setting}” was on, or from a Sennit backup.",
+  "@indexUnreadableFromSync": {
+    "description": "Third paragraph: what needs device sync or a Sennit backup. {setting} is the name of the setting, settingsDeviceSyncTitle.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
+  },
+  "indexUnreadableLost": "Anything else that was only on this device can’t be recovered, such as voice transcripts that aren’t in a backup.",
+  "@indexUnreadableLost": {
+    "description": "Last paragraph: what cannot be recovered."
+  },
+  "indexStartNew": "Start fresh",
+  "@indexStartNew": {
+    "description": "Button that sets the unreadable data aside and starts with empty data. Short."
+  },
+  "indexStartNewConfirmTitle": "Start with empty message data?",
+  "@indexStartNewConfirmTitle": {
+    "description": "Title of the confirmation for indexStartNew."
+  },
+  "indexStartNewConfirmBody": "The old file stays on this device for 30 days and is then deleted. Sennit can’t open it.",
+  "@indexStartNewConfirmBody": {
+    "description": "Body of the confirmation for indexStartNew."
+  },
+  "storageNotEncryptedNoKeyStore": "Message data on this device isn’t encrypted, because Sennit found no secure storage for the key. On Linux, set up a keyring such as GNOME Keyring or KWallet, then restart Sennit.",
+  "@storageNotEncryptedNoKeyStore": {
+    "description": "Note in the storage settings on a device without a keychain, mostly Linux without a secret service. GNOME Keyring and KWallet are product names."
+  },
+  "storageNotEncryptedYet": "Message data on this device isn’t encrypted yet. Sennit needs free space for that and tries again when it starts.",
+  "@storageNotEncryptedYet": {
+    "description": "Note in the storage settings while the message data from before the update could not be encrypted yet."
+  },
+  "backupNewIphoneTitle": "Moving to a new iPhone",
+  "@backupNewIphoneTitle": {
+    "description": "Heading of a section on the backup screen, on iPhone and iPad only."
+  },
+  "backupNewIphoneBody": "An iCloud backup doesn’t bring merged chats, saved messages and settings to a new iPhone. Turn on “{setting}” before you move, or create a backup here and restore it there.",
+  "@backupNewIphoneBody": {
+    "description": "Under backupNewIphoneTitle. {setting} is the name of the setting, settingsDeviceSyncTitle.",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
   }
 }

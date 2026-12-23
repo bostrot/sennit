@@ -3409,5 +3409,21 @@
   "sessionOtherAccountTitle": "Anderes Konto verwenden?",
   "sessionOtherAccountBody": "Damit wird {account} von diesem Gerät entfernt, mit Chats, Schlüsseln und deinen Einstellungen. Ohne deinen Wiederherstellungsschlüssel oder ein anderes angemeldetes Gerät kannst du ältere verschlüsselte Nachrichten nicht mehr lesen.",
   "sessionOtherAccountAction": "Entfernen und weiter",
-  "loginErrorOtherAccount": "Das ist ein anderes Konto. Melde dich als {account} an oder wähle „Anderes Konto verwenden“."
+  "loginErrorOtherAccount": "Das ist ein anderes Konto. Melde dich als {account} an oder wähle „Anderes Konto verwenden“.",
+  "indexEncryptingTitle": "Deine Nachrichten auf diesem Gerät werden verschlüsselt",
+  "indexEncryptingBody": "Das passiert nur einmal. Wird es unterbrochen, geht nichts verloren und es beginnt von vorn.",
+  "indexLockedTitle": "Der sichere Speicher antwortet nicht",
+  "indexLockedBody": "Der Schlüssel zu deinen Nachrichten liegt im sicheren Speicher dieses Geräts, der sich gerade nicht lesen lässt. Es wurde nichts gelöscht, und Sennit versucht es weiter. Bleibt es dabei, entsperre das Gerät oder starte es neu.",
+  "indexUnreadableTitle": "Deine Nachrichtendaten lassen sich nicht öffnen",
+  "indexUnreadableBody": "Sie sind verschlüsselt, und der Schlüssel fehlt auf diesem Gerät oder passt nicht. Das kann passieren, wenn du mit einer Systemsicherung wie iCloud auf ein neues Gerät umgezogen bist.",
+  "indexUnreadableFromServer": "Deine Chats und Nachrichten kommen nach und nach vom Server zurück.",
+  "indexUnreadableFromSync": "Zusammengeführte Chats, gespeicherte Nachrichten und die meisten Einstellungen kommen nur zurück, wenn „{setting}“ an war, oder aus einer Sennit-Sicherung.",
+  "indexUnreadableLost": "Alles andere, was nur auf diesem Gerät war, lässt sich nicht wiederherstellen, zum Beispiel Transkripte, die in keiner Sicherung sind.",
+  "indexStartNew": "Neu beginnen",
+  "indexStartNewConfirmTitle": "Mit leeren Nachrichtendaten beginnen?",
+  "indexStartNewConfirmBody": "Die alte Datei bleibt 30 Tage auf diesem Gerät und wird dann gelöscht. Sennit kann sie nicht öffnen.",
+  "storageNotEncryptedNoKeyStore": "Die Nachrichtendaten auf diesem Gerät sind nicht verschlüsselt, weil Sennit keinen sicheren Speicher für den Schlüssel gefunden hat. Richte unter Linux einen Schlüsselbund wie GNOME Keyring oder KWallet ein und starte Sennit neu.",
+  "storageNotEncryptedYet": "Die Nachrichtendaten auf diesem Gerät sind noch nicht verschlüsselt. Sennit braucht dafür freien Speicherplatz und versucht es beim Start erneut.",
+  "backupNewIphoneTitle": "Umzug auf ein neues iPhone",
+  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her."
 }

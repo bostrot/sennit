@@ -3410,5 +3410,21 @@
   "sessionOtherAccountTitle": "使用其他账号？",
   "sessionOtherAccountBody": "这会从此设备移除 {account}，包括其聊天、密钥和你的设置。如果没有恢复密钥或其他已登录的设备，你将无法再阅读较早的加密消息。",
   "sessionOtherAccountAction": "移除并继续",
-  "loginErrorOtherAccount": "这是另一个账号。请以 {account} 登录，或选择“使用其他账号”。"
+  "loginErrorOtherAccount": "这是另一个账号。请以 {account} 登录，或选择“使用其他账号”。",
+  "indexEncryptingTitle": "正在加密此设备上的消息",
+  "indexEncryptingBody": "只需进行一次。即使中断也不会丢失任何内容，会重新开始。",
+  "indexLockedTitle": "安全存储没有响应",
+  "indexLockedBody": "消息的密钥保存在此设备的安全存储中，目前无法读取。没有删除任何内容，Sennit 会继续尝试。如果问题一直存在，请解锁或重启设备。",
+  "indexUnreadableTitle": "无法打开你的消息数据",
+  "indexUnreadableBody": "数据已加密，而此设备上的密钥丢失或不匹配。使用 iCloud 等系统备份换到新设备后可能会出现这种情况。",
+  "indexUnreadableFromServer": "你的聊天和消息会逐步从服务器恢复。",
+  "indexUnreadableFromSync": "合并的聊天、收藏的消息和大部分设置，只有在开启过“{setting}”或有 Sennit 备份时才能恢复。",
+  "indexUnreadableLost": "其他仅保存在此设备上的内容无法恢复，例如不在备份中的语音转写。",
+  "indexStartNew": "重新开始",
+  "indexStartNewConfirmTitle": "要从空的消息数据开始吗？",
+  "indexStartNewConfirmBody": "旧文件会在此设备上保留 30 天，然后删除。Sennit 无法打开它。",
+  "storageNotEncryptedNoKeyStore": "此设备上的消息数据未加密，因为 Sennit 没有找到可保存密钥的安全存储。在 Linux 上，请设置 GNOME Keyring 或 KWallet 等密钥环，然后重启 Sennit。",
+  "storageNotEncryptedYet": "此设备上的消息数据尚未加密。Sennit 需要可用空间才能加密，并会在启动时重试。",
+  "backupNewIphoneTitle": "换到新 iPhone",
+  "backupNewIphoneBody": "iCloud 备份不会把合并的聊天、收藏的消息和设置带到新 iPhone。请在更换前开启“{setting}”，或在这里创建备份并在新手机上恢复。"
 }

@@ -7,6 +7,7 @@ library;
 
 export 'src/backup_adapter.dart';
 export 'src/identity_store.dart';
+export 'src/index_key.dart' hide isIndexKey, newIndexKey;
 export 'src/link_preview_store.dart';
 export 'src/migrations.dart';
 export 'src/retention_store.dart';

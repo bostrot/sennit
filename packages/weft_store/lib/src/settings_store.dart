@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'index_key.dart';
 import 'weft_database.dart';
 
 /// Non-secret preferences, as a typed key/value store.
@@ -196,6 +197,9 @@ class SecretStore {
     mOptions: _afterFirstUnlockMac,
   );
 
+  /// The message index's key, kept as [KeychainIndexKeys] describes.
+  late final IndexKeyStore indexKeys = KeychainIndexKeys(storage: _storage);
+
   /// The value under [key], or null when there is none. Throws
   /// [SecretDamaged] when there is one that cannot be decrypted, and the
   /// platform's own error when the keychain cannot be asked.
@@ -250,9 +254,9 @@ class SecretStore {
 
   /// Forgets every credential Sennit stored on this device.
   ///
-  /// All but [matrixDatabaseKey]: the database it opens stays open, emptied,
-  /// and a sign-in after this writes into it. Its key gone, the next start
-  /// could not read that sign-in back and would sign the user out again.
+  /// All but the keys of the two databases: they stay open, emptied, and a
+  /// sign-in after this writes into them. A key gone, the next start could
+  /// not read that sign-in back and would sign the user out again.
   ///
   /// One entry at a time rather than wiping the store and writing the key
   /// back: the push handler may open the database in between, and a key
@@ -264,20 +268,27 @@ class SecretStore {
     } on Object {
       // The store does not read back (damaged entries): wipe it as a whole
       // and keep the database key as well as that allows.
-      String? databaseKey;
-      try {
-        databaseKey = await readMatrixDatabaseKey();
-      } on Object {
-        databaseKey = null;
-      }
+      final databaseKey = await _orNull(readMatrixDatabaseKey);
+      final indexKey = await _orNull(indexKeys.read);
       await _storage.deleteAll();
       if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
+      if (indexKey != null) await indexKeys.write(indexKey);
       return;
     }
     for (final key in keys) {
-      if (key == matrixDatabaseKey) continue;
+      if (key == matrixDatabaseKey || key == KeychainIndexKeys.entry) continue;
       await _storage.delete(key: key);
     }
+    // Brings the Windows copy of the secrets in line with what is left.
+    await _orNull(indexKeys.read);
+  }
+}
+
+Future<String?> _orNull(Future<String?> Function() read) async {
+  try {
+    return await read();
+  } on Object {
+    return null;
   }
 }
 

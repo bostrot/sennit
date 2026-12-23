@@ -26,6 +26,8 @@ Particularly interesting:
 - E2EE correctness: verification, cross-signing, key backup,
 - the embedded MCP server's authentication and scoping,
 - secrets handling in `weft_store` (keychain / keystore usage),
+- encryption of the message index and its key
+  ([docs/architecture/message-index.md](docs/architecture/message-index.md)),
 - notification content leaking through system surfaces it shouldn't.
 
 Out of scope: vulnerabilities in your homeserver, bridges, or the upstream

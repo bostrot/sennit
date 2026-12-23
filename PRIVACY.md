@@ -277,7 +277,11 @@ then Sennit cannot read or send text messages at all.
 
 ## What stays on your device
 
-- Message history, search indexes and media caches, stored locally.
+- Message history, search indexes and media caches, stored locally. The
+  message history and the search index are encrypted, with a key made on the
+  device and held in the platform keystore/keychain. A Linux desktop without a
+  secret service has nowhere to keep that key; there they are not encrypted,
+  and Settings → Storage says so.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens
