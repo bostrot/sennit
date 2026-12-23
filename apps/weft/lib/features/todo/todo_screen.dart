@@ -23,6 +23,7 @@ import '../settings/excluded_chats_list.dart';
 import '../settings/settings_section.dart';
 import 'todo_card.dart';
 import 'todo_points_card.dart';
+import 'todo_reminders_settings.dart';
 import 'todo_stats_screen.dart';
 
 /// The to-do list: what is open on top, grouped by when it is due, what is
@@ -582,7 +583,8 @@ const List<int> kTodoWeeklyGoals = [
   kTodoMaxWeeklyGoal,
 ];
 
-/// The two switches: the assistant, and the Home Assistant mirror.
+/// The switches: the assistant, the Home Assistant mirror, Apple Reminders
+/// and the points.
 ///
 /// Each says what it sends where before it can be switched on, like every
 /// other gate in settings. Neither can be switched on without what it needs —
@@ -740,6 +742,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                   );
                 },
               ),
+            const TodoRemindersSettings(),
             const Divider(height: WeftSpace.xl),
             SwitchListTile(
               key: const ValueKey('todo-gamification'),

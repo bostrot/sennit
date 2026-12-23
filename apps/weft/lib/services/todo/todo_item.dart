@@ -118,6 +118,7 @@ class TodoItem {
     this.fromAi = false,
     this.difficulty,
     this.sources = const [],
+    this.changedAt,
   });
 
   final String id;
@@ -147,6 +148,16 @@ class TodoItem {
   /// still have [chatId].
   final List<TodoSource> sources;
 
+  /// When the title, the day or the tick last changed after it was added.
+  /// Decides between two changes to the same entry, here and in Apple
+  /// Reminders. Null on an entry never changed, or changed by a build from
+  /// before this was kept.
+  final DateTime? changedAt;
+
+  /// The latest time this entry is known to have been written.
+  DateTime get touchedAt =>
+      [createdAt, ?doneAt, ?changedAt].reduce((a, b) => b.isAfter(a) ? b : a);
+
   /// [difficulty], or [kTodoDefaultDifficulty] when nobody rated it.
   int get effectiveDifficulty => difficulty ?? kTodoDefaultDifficulty;
 
@@ -163,22 +174,32 @@ class TodoItem {
     bool? done,
     int? difficulty,
     List<TodoSource>? sources,
+    DateTime? doneAt,
+    DateTime? changedAt,
   }) {
+    final nextTitle = title ?? this.title;
+    final nextDue = clearDue ? null : (due ?? this.due);
     final nextDone = done ?? this.done;
+    final changed =
+        nextTitle != this.title || nextDue != this.due || nextDone != this.done;
     return TodoItem(
       id: id,
-      title: title ?? this.title,
+      title: nextTitle,
       createdAt: createdAt,
-      due: clearDue ? null : (due ?? this.due),
+      due: nextDue,
       done: nextDone,
       // Stamped on the transition and dropped on the way back, so an entry
       // ticked by mistake does not keep a completion date it never earned.
-      doneAt: nextDone ? (this.done ? doneAt : DateTime.now()) : null,
+      // [doneAt] says when, for a tick made elsewhere.
+      doneAt: nextDone
+          ? (this.done ? this.doneAt : (doneAt ?? DateTime.now()))
+          : null,
       chatId: chatId,
       chatTitle: chatTitle,
       fromAi: fromAi,
       difficulty: difficulty ?? this.difficulty,
       sources: sources ?? this.sources,
+      changedAt: changed ? (changedAt ?? DateTime.now()) : this.changedAt,
     );
   }
 
@@ -195,6 +216,7 @@ class TodoItem {
     fromAi: fromAi,
     difficulty: difficulty,
     sources: sources,
+    changedAt: changedAt,
   );
 
   Map<String, Object?> toJson() => {
@@ -210,6 +232,7 @@ class TodoItem {
     if (difficulty != null) 'difficulty': difficulty,
     if (sources.isNotEmpty)
       'sources': [for (final source in sources) source.toJson()],
+    if (changedAt != null) 'changed': changedAt!.toUtc().toIso8601String(),
   };
 
   /// Null for anything that is not an entry — never throws, so one bad row
@@ -243,6 +266,7 @@ class TodoItem {
                 ?TodoSource.fromJson(entry),
             ])
           : const [],
+      changedAt: time(json['changed']),
     );
   }
 

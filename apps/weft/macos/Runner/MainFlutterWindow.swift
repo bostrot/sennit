@@ -55,6 +55,10 @@ class MainFlutterWindow: NSWindow {
     WeftTextRecognitionChannel.register(
       with: flutterViewController.registrar(forPlugin: "WeftTextRecognition"))
 
+    // Apple Reminders for the to-do list. Asks nothing until its switch is on.
+    WeftRemindersChannel.register(
+      with: flutterViewController.registrar(forPlugin: "WeftReminders"))
+
     // The screen shield: whether this window may be captured at all.
     registerPrivacyChannel(
       with: flutterViewController.registrar(forPlugin: "WeftPrivacy"))

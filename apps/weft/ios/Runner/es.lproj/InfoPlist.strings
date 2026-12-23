@@ -16,6 +16,8 @@
 "NSCalendarsUsageDescription" = "Sennit muestra tu calendario junto a tus chats, guarda como eventos las invitaciones que aceptas y las mantiene al día. Los eventos se quedan en este dispositivo; tu IA solo sabe cuándo estás ocupado, y solo si lo activas.";
 "NSCalendarsFullAccessUsageDescription" = "Sennit muestra tu calendario junto a tus chats, guarda como eventos las invitaciones que aceptas y las mantiene al día. Los eventos se quedan en este dispositivo; tu IA solo sabe cuándo estás ocupado, y solo si lo activas.";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "Sennit añade un evento a tu calendario cuando aceptas una invitación o se lo pides para una fecha mencionada en un chat.";
+"NSRemindersFullAccessUsageDescription" = "Sennit mantiene tus tareas en una lista de la app Recordatorios y recoge lo que marcas, cambias o añades allí. Nunca lee ni cambia tus otras listas.";
+"NSRemindersUsageDescription" = "Sennit mantiene tus tareas en una lista de la app Recordatorios y recoge lo que marcas, cambias o añades allí. Nunca lee ni cambia tus otras listas.";
 "NSFaceIDUsageDescription" = "Sennit usa Face ID para desbloquear la app cuando activas el bloqueo de la app.";
 "NSContactsUsageDescription" = "Sennit muestra los nombres de tu agenda en lugar de los que les asignan las redes de mensajería. Los contactos se comparan en este dispositivo y nunca se suben.";
 "NSMicrophoneUsageDescription" = "Sennit necesita el micrófono para que puedas hablar en una llamada de voz o de vídeo.";

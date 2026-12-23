@@ -110,6 +110,10 @@ import flutter_local_notifications
     {
       WeftTextRecognitionChannel.register(with: registrar)
     }
+    // Apple Reminders for the to-do list. Asks nothing until its switch is on.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftReminders") {
+      WeftRemindersChannel.register(with: registrar)
+    }
     // What the notification service extension reads: the account, the room
     // directory and the room keys.
     if let registrar = engineBridge.pluginRegistry.registrar(

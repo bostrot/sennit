@@ -12,6 +12,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
+import 'app/apple_reminders_providers.dart';
 import 'app/auto_reply_providers.dart';
 import 'app/companion_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
@@ -68,6 +69,7 @@ import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
+import 'features/todo/todo_screen.dart' show TodoScreen;
 import 'services/web/tab_title.dart';
 import 'services/agenda/calendar_mirror_background.dart';
 import 'services/analytics/usage_stats.dart';
@@ -257,6 +259,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
     // Answers and moves made while away, into Sennit's calendar on the phone.
     unawaited(_syncCalendarMirror());
+    // To-dos ticked in Apple Reminders while away.
+    ref.read(reminderSyncProvider)?.resumed();
     // A pusher the homeserver dropped while away, registered again.
     _recheckPusherIfDue();
     // The AI companion's next message, prepared or delivered. A no-op until
@@ -936,6 +940,19 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         navigator.push(
           MaterialPageRoute<void>(builder: (_) => const CompanionChatScreen()),
         );
+      case OpenTodoLink(:final todoId):
+        final todo = ref
+            .read(todoListProvider)
+            .where((item) => item.id == todoId)
+            .firstOrNull;
+        final source = todo?.latestSource;
+        if (source?.roomId ?? todo?.chatId case final chatId?) {
+          _openChat(navigator, chatId, eventId: source?.eventId);
+        } else {
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const TodoScreen()),
+          );
+        }
     }
   }
 
@@ -1115,6 +1132,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           if (ref.read(calendarMirrorProvider) case final mirror?) {
             unawaited(scheduleCalendarMirrorJob(enabled: mirror.enabled));
           }
+          // The to-do list in Apple Reminders, when the user connected it.
+          ref.read(reminderSyncProvider)?.start();
           // Held, not read once: a listener is what makes the backfill rebuild
           // — and so start — the moment a model or an endpoint is switched on,
           // rather than the next time something happens to ask for it.
