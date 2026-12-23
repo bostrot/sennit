@@ -206,6 +206,8 @@ class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
     final text = _text.text.trim();
     if (text.isEmpty) return;
     _text.clear();
+    // Down to the newest message, where the answer is being written.
+    if (_scroll.hasClients) _scroll.jumpTo(0);
     unawaited(ref.read(companionServiceProvider).send(text));
   }
 
@@ -399,7 +401,8 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// "Robin is writing…", or why no answer came and a way to ask again.
+/// The dots while the answer is being written, or why no answer came and a
+/// way to ask again.
 class _Status extends ConsumerWidget {
   const _Status({
     required this.name,
@@ -415,24 +418,7 @@ class _Status extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     if (thinking) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
-        child: Row(
-          children: [
-            const SizedBox.square(
-              dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: WeftSpace.sm),
-            Text(
-              l10n.companionThinking(name),
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      );
+      return WeftTypingBubble(semanticsLabel: l10n.companionThinking(name));
     }
     if (failure == null) return const SizedBox.shrink();
     return Padding(

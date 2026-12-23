@@ -471,6 +471,12 @@ bool reachOutDue({
   );
 }
 
+/// The least time the companion shows as typing before an answer of [text]
+/// appears, counted from when the user sent their message: a second for a
+/// word or two, three at most. A model that took longer adds nothing.
+Duration companionTypingTime(String text) =>
+    Duration(milliseconds: (1000 + 12 * text.length).clamp(1000, 3000));
+
 /// A model's answer, with the parts the app reads taken out.
 typedef CompanionAnswer = ({String text, List<String> remember, bool crisis});
 
