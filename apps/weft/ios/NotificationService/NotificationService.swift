@@ -26,7 +26,8 @@ import UserNotifications
 /// refuses that is it shown, as "Incoming call" with the caller, so the phone
 /// still makes a sound.
 ///
-/// **It never drops a notification.** Whatever fails — no shared session yet,
+/// **It never drops a notification**, except for a chat the user archived and
+/// keeps archived, which the directory marks `quiet`. Whatever fails — no shared session yet,
 /// no network, an expired token, a room key that arrived while the app was
 /// closed — the notification is shown with what is known, down to the generic
 /// "New message" in the chat's thread. The app re-posts the real one when it
@@ -88,6 +89,11 @@ class NotificationService: UNNotificationServiceExtension {
       }
       if let call = resolved.call {
         self.deliver(await Self.ring(call, presentation: resolved.presentation, over: content))
+        return
+      }
+      if resolved.presentation.quiet {
+        // An empty content is not shown, with the filtering entitlement.
+        self.deliver(UNNotificationContent())
         return
       }
       self.deliver(

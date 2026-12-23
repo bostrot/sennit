@@ -304,6 +304,7 @@ class MatrixNotificationPipeline {
     required NotificationPolicyLookup policy,
     ChatOpenLookup? isChatOpen,
     LabelSchedulesLookup? labels,
+    bool Function()? keepArchived,
     NotificationDedupe? dedupe,
     DateTime Function()? now,
     WeftNotifyStrings Function()? words,
@@ -312,6 +313,7 @@ class MatrixNotificationPipeline {
        _policy = policy,
        _isChatOpen = isChatOpen,
        _labels = labels,
+       _keepArchived = keepArchived,
        _dedupe = dedupe ?? NotificationDedupe(),
        _now = now ?? DateTime.now,
        _words = words ?? _englishWords;
@@ -327,6 +329,10 @@ class MatrixNotificationPipeline {
   /// Null when the caller has no labels to offer — every test that is not
   /// about them.
   final LabelSchedulesLookup? _labels;
+
+  /// Whether archived chats stay archived and quiet, read per message like the
+  /// policy. Null is the default: they come back, and notify.
+  final bool Function()? _keepArchived;
   final NotificationDedupe _dedupe;
 
   /// Chats that have already had their one notification as a pending request.
@@ -465,6 +471,7 @@ class MatrixNotificationPipeline {
       // with "you are looking at it" by whatever happens to be on screen.
       chatOpen: dedupe && (_isChatOpen?.call(chat.id) ?? false),
       labels: _labels?.call(),
+      keepArchived: _keepArchived?.call() ?? false,
     );
 
     if (decision case final DeliveredDecision delivered) {

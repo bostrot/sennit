@@ -55,6 +55,9 @@ enum WeftNotificationShare {
     /// The sound file the chat plays, one the user picked; in the App
     /// Group's `Library/Sounds`. Nil plays the default.
     var sound: String?
+    /// Set for an archived chat the user keeps archived: a message in it is
+    /// not shown. A call still rings.
+    var quiet: Bool? = nil
   }
 
   /// The words a notification body is built from, in the app's language.

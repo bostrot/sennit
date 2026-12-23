@@ -66,6 +66,8 @@
   "settingsAboutSubtitle": "Version, détails du build et licences",
   "settingsReadReceiptsTitle": "Envoyer les accusés de lecture",
   "settingsReadReceiptsSubtitle": "Désactivé, les expéditeurs ne savent pas que tu as lu leurs messages — y compris sur WhatsApp et consorts, via la passerelle. Tes propres appareils restent synchronisés.",
+  "settingsKeepArchivedTitle": "Garder les discussions archivées",
+  "settingsKeepArchivedSubtitle": "Les discussions archivées restent archivées et silencieuses à l’arrivée d’un message. Désactivé, elles reviennent dans la boîte de réception.",
   "settingsSharePresenceTitle": "Partager le statut en ligne",
   "settingsSharePresenceSubtitle": "Les autres te voient en ligne tant que Sennit est ouvert, et absent dès qu’il passe en arrière-plan. Désactivé, tu apparais toujours hors ligne.",
   "settingsContactNamesTitle": "Utiliser les noms du carnet d’adresses",

@@ -77,6 +77,11 @@ enum NotificationSuppression {
   /// is. A merged contact muted on WhatsApp and live on Signal lands here.
   sourceMuted,
 
+  /// The chat is archived and the user keeps archived chats where they are:
+  /// put away means quiet, a mention included. Without that setting the
+  /// message brings the chat back to the inbox and notifies like any other.
+  chatArchived,
+
   /// Mentions-only mode is on for this chat and the body does not mention the
   /// user.
   mentionsOnly,
@@ -897,6 +902,9 @@ class NotificationDedupe {
 /// [labels] carries the user's label schedules. Null — the default — is no
 /// schedule at all.
 ///
+/// [keepArchived] is the user's "Keep chats archived": an archived chat is
+/// then silent.
+///
 /// [chatOpen] is whether [chat] is on screen right now. False by default for
 /// the same reason: only the foreground app can know, and everything else
 /// behaves as it always has.
@@ -917,6 +925,7 @@ NotificationDecision evaluateNotification({
   NotificationDedupe? dedupe,
   bool isFirstFromSender = true,
   bool chatOpen = false,
+  bool keepArchived = false,
   LabelSchedules? labels,
 }) {
   // Before anything else, so that a second delivery of an event already
@@ -1009,6 +1018,11 @@ NotificationDecision evaluateNotification({
     mentionsBypassMute: policy.mentionsBypassMute,
   );
   if (off != null) return NotificationDecision.suppress(off);
+  if (keepArchived && chat.archived) {
+    return const NotificationDecision.suppress(
+      NotificationSuppression.chatArchived,
+    );
+  }
 
   final override = policy.overrideFor(chat.id);
   final quiet = policy.quietHours;

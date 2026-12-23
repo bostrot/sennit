@@ -67,6 +67,8 @@
   "settingsAboutSubtitle": "Versão, detalhes da compilação e licenças",
   "settingsReadReceiptsTitle": "Enviar confirmações de leitura",
   "settingsReadReceiptsSubtitle": "Desligado, quem escreve não fica sabendo que você leu as mensagens — nem no WhatsApp e afins, pela ponte. Seus próprios dispositivos continuam sincronizando.",
+  "settingsKeepArchivedTitle": "Manter conversas arquivadas",
+  "settingsKeepArchivedSubtitle": "As conversas arquivadas continuam arquivadas e em silêncio quando chega uma mensagem. Desligado, elas voltam para a caixa de entrada.",
   "settingsSharePresenceTitle": "Compartilhar status online",
   "settingsSharePresenceSubtitle": "Os outros veem você online enquanto o Sennit está aberto, e ausente quando ele vai para segundo plano. Desligado, você sempre aparece offline.",
   "settingsContactNamesTitle": "Usar nomes da agenda",

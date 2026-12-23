@@ -66,6 +66,8 @@
   "settingsAboutSubtitle": "الإصدار وتفاصيل البناء والتراخيص",
   "settingsReadReceiptsTitle": "إرسال إيصالات القراءة",
   "settingsReadReceiptsSubtitle": "عند الإيقاف، لا يعرف المرسلون أنك قرأت رسائلهم — حتى على WhatsApp وغيره عبر الجسر. تبقى أجهزتك متزامنة.",
+  "settingsKeepArchivedTitle": "إبقاء المحادثات مؤرشفة",
+  "settingsKeepArchivedSubtitle": "تبقى المحادثات المؤرشفة في الأرشيف وصامتة عند وصول رسالة جديدة. عند الإيقاف، تعود إلى صندوق الوارد.",
   "settingsSharePresenceTitle": "مشاركة حالة الاتصال",
   "settingsSharePresenceSubtitle": "يراك الآخرون متصلًا ما دام Sennit مفتوحًا، وغائبًا حين ينتقل إلى الخلفية. عند الإيقاف، تظهر دائمًا غير متصل.",
   "settingsContactNamesTitle": "استخدام أسماء دفتر العناوين",

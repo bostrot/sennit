@@ -426,6 +426,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         labels: stores.settings.getJson(kChatLabelsKey),
         schedules: stores.settings.getJson(kLabelSchedulesKey),
       ),
+      keepArchived: () => stores.settings.getBool(WeftSettings.keepArchived),
     );
     final sounds = await NotificationSoundLibrary.open();
     final service = WeftNotificationService(

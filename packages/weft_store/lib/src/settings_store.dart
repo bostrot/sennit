@@ -457,6 +457,20 @@ abstract final class WeftSettings {
   /// device, since each one reads its own timeline.
   static const String roomActivity = 'rooms.activity';
 
+  /// The labels on each chat, and the hours each label is active: what
+  /// `LabelSchedules.fromJson` reads.
+  static const String chatLabels = 'labels.by_chat';
+  static const String labelSchedules = 'labels.schedules';
+
+  /// Whether a chat stays in the archive, and quiet, when a message arrives in
+  /// it. Off by default: the chat comes back to the inbox. Synced, so two
+  /// devices never disagree about whether to bring one back.
+  static const String keepArchived = 'inbox.keep_archived';
+
+  /// Per archived room, the time up to which this device has looked at its
+  /// messages. Kept on this device; see `ArchiveSeen`.
+  static const String archiveSeen = 'rooms.archive_seen';
+
   /// Messages that failed to send and why, by event id. Kept on this device:
   /// the failed echoes it describes exist only here.
   static const String sendQueue = 'send.queue';

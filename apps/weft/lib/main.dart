@@ -12,6 +12,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
+import 'app/archive_settings.dart';
 import 'app/auto_reply_providers.dart';
 import 'app/companion_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
@@ -498,6 +499,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         showPreviews: policy.showPreviews,
         // Photos in notifications, never while the app lock is on.
         showImages: !appLockEnabled(ref.read(storesProvider).settings),
+        quietArchived: ref.read(keepArchivedProvider),
         words: weftNotifyStringsFrom(weftPlatformL10n()),
         // Only a file that is there: a missing one plays the default.
         soundFor: (chatId) => sounds?.resolve(policy.soundFor(chatId))?.name,
@@ -1163,6 +1165,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       notificationPolicyProvider,
       (_, _) => _refreshNotificationShare(),
     );
+    ref.listen(keepArchivedProvider, (_, _) => _refreshNotificationShare());
     // And the sounds, once their folder is known.
     ref.listen(
       notificationSoundLibraryProvider,

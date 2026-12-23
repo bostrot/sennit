@@ -25,6 +25,7 @@ import '../services/notifications/notification_sounds.dart';
 import '../services/notifications/open_chats.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
+import 'archive_settings.dart';
 import 'image_reader_providers.dart';
 import 'l10n_labels.dart';
 import 'labels.dart';
@@ -352,6 +353,7 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     // Read per message, like the policy: hours changed in settings apply to
     // the next one.
     labels: () => ref.read(labelSchedulesBookProvider),
+    keepArchived: () => ref.read(keepArchivedProvider),
   );
 
   final sounds = await ref.watch(notificationSoundLibraryProvider.future);

@@ -308,6 +308,15 @@
   "@settingsReadReceiptsSubtitle": {
     "description": "Two-to-three-line subtitle under the 'Send read receipts' switch. 'Off, ...' means 'when this is off'. 'WhatsApp and friends' means WhatsApp and similar messengers. The last sentence reassures that the reader's own phones and laptops still agree on what is unread. 'WhatsApp' is a product name and stays."
   },
+  "settingsKeepArchivedTitle": "Keep chats archived",
+  "@settingsKeepArchivedTitle": {
+    "description": "Title of a switch row in settings: archived chats do not come back to the inbox when a message arrives. Keep under ~34 chars.",
+    "maxLength": 34
+  },
+  "settingsKeepArchivedSubtitle": "Archived chats stay archived and silent when a new message arrives. When off, they return to the inbox.",
+  "@settingsKeepArchivedSubtitle": {
+    "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
+  },
   "settingsSharePresenceTitle": "Share online status",
   "@settingsSharePresenceTitle": {
     "description": "Title of a switch row in privacy settings. Online status is the green dot and 'last seen' others see for you. Keep under ~30 chars."
