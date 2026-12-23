@@ -705,3 +705,33 @@ The one thing on that list that cannot be reproduced is a *push*: it needs a
 sygnal instance and a Firebase project, neither of which this repository can
 host. On a device without them the settings screen says so in a sentence and
 notifications arrive from sync, which is what the run above exercised.
+
+## Archived chats
+
+The archive is Matrix's `m.lowpriority` tag on every room of the chat, so it is
+the same on all of the user's devices, other Matrix apps show it, and a bridge
+sets it for a chat archived on the network itself. A new message from somebody
+else takes the tag off again (`MatrixChatRepository._checkArchive`, once per
+applied sync; the headless push stack runs the same code).
+
+- **What counts** is an unread message newer than the moment of archiving. Not
+  the user's own, a reaction, an edit, a membership change, a notice, a call, or
+  anything older. A muted chat stays; with mentions only, a mention is needed.
+- **That moment is in the tag**, as its `order` (`archiveOrderFor`): the time of
+  the newest event the chat held. Every device decides from the same value and
+  only ever removes the tag, so two devices cannot fight. A tag another app or a
+  bridge set has no moment; there each device starts from what the chat held
+  when it first saw the tag.
+- **"Keep chats archived"** (`inbox.keep_archived`, synced, off by default)
+  leaves the tag alone and silences the chat, mentions included
+  (`NotificationSuppression.chatArchived`; on iOS the `quiet` mark in the
+  extension's directory). Calls still ring. Without it an archived chat notifies
+  like any other, since the message brings it back.
+- **The WhatsApp status broadcast** gets the same tag from its bridge, to keep it
+  low in lists rather than to archive it. It counts as archived only with a
+  moment, so when the user archived it in Sennit.
+- **The note after the update.** Versions before this one wrote the tag and never
+  read it. `ArchiveMoved` (`rooms.archive_moved`) keeps the rooms whose tag was
+  there or arrived within ten minutes of the first sync, on devices that had the
+  account before; `archiveNoteCountProvider` counts their chats after merging.
+  Closing it is `inbox.archive_note_closed`, synced.

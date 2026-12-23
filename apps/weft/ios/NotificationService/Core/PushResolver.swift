@@ -69,11 +69,14 @@ final class PushResolver {
   }
 
   /// Whether a push in [roomId] that nothing more is learnt about stays
-  /// quiet. It does in a chat muted on this phone: without the text there is
+  /// quiet. It does in an archived chat that stays so, and in one muted on
+  /// this phone: without the text there is
   /// no telling whether it mentions the user, and Sennit says so when it next
   /// runs.
   func staysQuiet(roomId: String) -> Bool {
-    guard let mute = directory()?.rooms[roomId]?.mute else { return false }
+    let room = directory()?.rooms[roomId]
+    if room?.quiet == true { return true }
+    guard let mute = room?.mute else { return false }
     return PushMute.silences(mute, at: now(), mentioned: false)
   }
 

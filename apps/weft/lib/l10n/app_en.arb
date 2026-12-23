@@ -308,6 +308,30 @@
   "@settingsReadReceiptsSubtitle": {
     "description": "Two-to-three-line subtitle under the 'Send read receipts' switch. 'Off, ...' means 'when this is off'. 'WhatsApp and friends' means WhatsApp and similar messengers. The last sentence reassures that the reader's own phones and laptops still agree on what is unread. 'WhatsApp' is a product name and stays."
   },
+  "settingsKeepArchivedTitle": "Keep chats archived",
+  "@settingsKeepArchivedTitle": {
+    "description": "Title of a switch row in settings: archived chats do not come back to the inbox when a message arrives. Keep under ~34 chars.",
+    "maxLength": 34
+  },
+  "settingsKeepArchivedSubtitle": "Archived chats stay archived and silent when a new message arrives. When off, they return to the inbox.",
+  "@settingsKeepArchivedSubtitle": {
+    "description": "Subtitle under the 'Keep chats archived' switch: what it does when on, then what happens when it is off. 'Silent' means no notification. Two or three lines."
+  },
+  "archiveNoteTitle": "{count, plural, =1{1 chat moved to the archive} other{{count} chats moved to the archive}}",
+  "@archiveNoteTitle": {
+    "description": "Title of a note at the top of the inbox, shown once after an update: this many chats left the inbox because they had been archived earlier. One line if possible.",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "archiveNoteBody": "A chat comes back when somebody writes, unless “{setting}” is on in Settings.",
+  "@archiveNoteBody": {
+    "description": "One short sentence under 'N chats moved to the archive': an archived chat returns to the inbox when someone writes in it, and which switch in Settings stops that. {setting} is that switch's title (settingsKeepArchivedTitle), in this language's quotation marks.",
+    "placeholders": { "setting": { "type": "String" } }
+  },
+  "archiveNoteShow": "Show",
+  "@archiveNoteShow": {
+    "description": "Button in the note 'N chats moved to the archive': opens the archived chats. Keep under ~14 chars.",
+    "maxLength": 20
+  },
   "settingsSharePresenceTitle": "Share online status",
   "@settingsSharePresenceTitle": {
     "description": "Title of a switch row in privacy settings. Online status is the green dot and 'last seen' others see for you. Keep under ~30 chars."

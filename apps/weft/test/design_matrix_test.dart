@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/features/calendar/calendar_screen.dart';
 import 'package:weft/features/chat/chat_view.dart';
+import 'package:weft/features/inbox/archive_note.dart';
 import 'package:weft/features/inbox/inbox_layout.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/layouts/layouts.dart';
@@ -14,6 +16,7 @@ import 'package:weft_design/weft_design.dart';
 
 import 'support/fake_native_calendar.dart';
 import 'support/golden_harness.dart';
+import 'support/phone_density.dart';
 import 'support/todo_fixtures.dart';
 
 /// Every design, finished or not, on every kind of screen it changes: nothing
@@ -52,6 +55,7 @@ void main() {
         overrides: [
           // As the app does it, but for a design that is not offered yet.
           inboxLayoutProvider.overrideWithValue(inboxLayoutOf(design)),
+          archiveNoteCountProvider.overrideWithValue(12),
         ],
         child: screen,
       ),
@@ -113,6 +117,7 @@ void main() {
             KeyedSubtree(key: ValueKey(name), child: screens[name]!()),
           );
           await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          await atPhoneDensity(tester);
           await expectLater(tester, meetsGuideline(textContrastGuideline));
         }
         semantics.dispose();
@@ -136,6 +141,7 @@ void main() {
         for (final filter in ['Unread', 'Groups', 'People']) {
           expect(find.text(filter), findsWidgets, reason: filter);
         }
+        expect(find.byType(ArchiveNote), findsOneWidget);
         expect(find.text('Message requests'), findsOneWidget);
         await tester.tap(find.byTooltip('More'));
         await tester.pump(const Duration(seconds: 1));

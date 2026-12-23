@@ -10,10 +10,10 @@ import 'stores.dart';
 
 /// Settings key of the labels on each chat. Read by the background push
 /// isolate too, which has no providers.
-const String kChatLabelsKey = 'labels.by_chat';
+const String kChatLabelsKey = WeftSettings.chatLabels;
 
 /// Settings key of each label's active hours. Synced, like the labels.
-const String kLabelSchedulesKey = 'labels.schedules';
+const String kLabelSchedulesKey = WeftSettings.labelSchedules;
 
 const String _labelsKey = kChatLabelsKey;
 

@@ -135,6 +135,20 @@ void main() {
       expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     });
 
+    testWidgets('archived chats come back until told to stay', (tester) async {
+      await pump(tester);
+      await type(tester, en.settingsKeepArchivedTitle);
+
+      final toggle = find.widgetWithText(
+        SwitchListTile,
+        en.settingsKeepArchivedTitle,
+      );
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    });
+
     testWidgets('says so when nothing matches, and clears back', (
       tester,
     ) async {

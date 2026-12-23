@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
 import 'contacts_access.dart' show showContactsAccessResult;
+import '../../app/archive_settings.dart';
 import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
 import '../../app/localisation.dart';
@@ -256,6 +257,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.mainScreenSettingsSubtitle,
               onTap: () => push(const MainScreenSettingsScreen()),
             ),
+          row(
+            const _KeepArchivedToggle(),
+            l10n.settingsKeepArchivedTitle,
+            l10n.settingsKeepArchivedSubtitle,
+          ),
           if (!kRemoteClient)
             tile(
               icon: Icons.notifications_outlined,
@@ -694,6 +700,33 @@ class _ReadReceiptsToggle extends ConsumerWidget {
       ),
       onChanged: (value) {
         stores.settings.setBool(WeftSettings.sendReadReceipts, value: value);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+/// Whether archived chats stay put when a message arrives. Off, they come
+/// back to the inbox; see [keepArchivedProvider].
+class _KeepArchivedToggle extends ConsumerWidget {
+  const _KeepArchivedToggle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final SettingsStore settings;
+    try {
+      settings = ref.watch(storesProvider).settings;
+    } on Object {
+      return const SizedBox.shrink();
+    }
+    return SwitchListTile(
+      key: const ValueKey('settings-keep-archived'),
+      secondary: const Icon(Icons.archive_outlined),
+      title: Text(context.l10n.settingsKeepArchivedTitle),
+      subtitle: Text(context.l10n.settingsKeepArchivedSubtitle),
+      value: ref.watch(keepArchivedProvider),
+      onChanged: (value) {
+        settings.setBool(WeftSettings.keepArchived, value: value);
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );

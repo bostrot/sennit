@@ -48,6 +48,7 @@ class BoldInboxLayout extends InboxLayout {
     BoldUnreadCards(chats: parts.chats, open: parts.open, peek: parts.peek),
     _Pills(child: parts.filters),
     _Networks(child: _Pills(child: parts.networks)),
+    parts.archiveNote,
     parts.requests,
     parts.threads,
     parts.companion,

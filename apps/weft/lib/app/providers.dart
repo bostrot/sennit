@@ -863,8 +863,9 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
               // conversation from someone the user has never talked to should
               // be something they *choose* to look at, not a row that has
               // already pushed a real conversation down the list. They are in
-              // [pendingRequestsProvider], one tap away.
-              !c.isPendingRequest &&
+              // [pendingRequestsProvider], one tap away. Archived, they are
+              // not in there, so the archive is where they are found.
+              (showArchived || !c.isPendingRequest) &&
               !service.contains(c.id) &&
               !statusChatIds.contains(c.id) &&
               (label == null || labels.ofChat(c.id).contains(label)) &&
@@ -949,6 +950,41 @@ final pendingRequestsProvider = Provider<List<Chat>>((ref) {
       .toList();
   requests.sort(Chat.byActivity);
   return ref.read(_pendingRequestsMemo)(List.unmodifiable(requests));
+});
+
+/// How many chats the note about the archive is about: those that left the
+/// inbox when their archive tag was first read and that the archive now
+/// shows. 0 when there is nothing to say, or it was closed on any device.
+final archiveNoteCountProvider = Provider<int>((ref) {
+  final repository = ref.watch(chatRepositoryProvider);
+  if (repository is! MatrixChatRepository) return 0;
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (settings?.getBool(WeftSettings.archiveNoteClosed) ?? false) return 0;
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final moved = repository.movedToArchive;
+  if (moved.isEmpty) return 0;
+  final service = repository.serviceChatIds;
+  final statuses = ref.watch(statusModeProvider) == StatusMode.group
+      ? const <String>{}
+      : ref.watch(statusChatIdsProvider);
+  final snoozes = ref.watch(snoozeViewProvider);
+  final hidden = ref.watch(hiddenFromAllProvider);
+  final offDuty = ref.watch(hiddenLabelsProvider);
+  final labels = ref.watch(chatLabelsProvider.notifier);
+  ref.watch(chatLabelsProvider);
+  return chats
+      .where(
+        (c) =>
+            c.archived &&
+            c.roomIds.any(moved.contains) &&
+            !service.contains(c.id) &&
+            !statuses.contains(c.id) &&
+            !snoozes.isSnoozed(c.id) &&
+            !labelsOffDuty(labels.ofChat(c.id), offDuty) &&
+            (c.networks.isEmpty || !c.networks.every(hidden.contains)),
+      )
+      .length;
 });
 
 /// Unread totals per network, for the rail badges.

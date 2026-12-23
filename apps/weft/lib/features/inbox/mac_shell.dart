@@ -25,6 +25,7 @@ import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
 import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/settings_screen.dart';
+import 'archive_note.dart';
 import 'home_tabs.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
@@ -704,6 +705,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                ArchiveNote(),
                 RequestsEntry(),
                 UnreadThreadsEntry(),
                 CompanionEntry(),

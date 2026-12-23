@@ -85,6 +85,9 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 /// [showImages] lets a photo's notification show the photo: the app passes
 /// previews on and the app lock off, as Android's `notificationShowsImage`.
 ///
+/// [quietArchived] is "Keep chats archived": a push for an archived chat is
+/// then not shown.
+///
 /// [soundFor] names the sound file a chat plays, one the user picked and
 /// that is in the App Group's `Library/Sounds`; null for the default. The
 /// extension names it on the notification it shows.
@@ -98,6 +101,7 @@ Map<String, Object?> notificationShareDirectory({
   required bool showPreviews,
   required WeftNotifyStrings words,
   bool showImages = false,
+  bool quietArchived = false,
   String? Function(String chatId)? soundFor,
   DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
   Set<String> Function()? ownNames,
@@ -118,6 +122,7 @@ Map<String, Object?> notificationShareDirectory({
           if (chat.avatarUrl case final avatar? when avatar.isNotEmpty)
             'avatar': avatar,
           'group': chat.isGroup,
+          if (quietArchived && chat.archived) 'quiet': true,
           'sound': ?soundFor?.call(chat.id),
           'mute': ?muteOf(chat, source),
         },
@@ -217,6 +222,7 @@ class NotificationShareWriter {
     required bool showPreviews,
     required WeftNotifyStrings words,
     bool showImages = false,
+    bool quietArchived = false,
     String? Function(String chatId)? soundFor,
     DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
     Set<String> Function()? ownNames,
@@ -233,6 +239,7 @@ class NotificationShareWriter {
         showPreviews: showPreviews,
         words: words,
         showImages: showImages,
+        quietArchived: quietArchived,
         soundFor: soundFor,
         muteFor: muteFor,
         ownNames: ownNames,
