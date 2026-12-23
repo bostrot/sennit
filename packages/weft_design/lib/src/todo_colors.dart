@@ -191,6 +191,14 @@ class WeftTodoColors extends ThemeExtension<WeftTodoColors> {
   /// The weekly points card, from its leading edge to its trailing one.
   final List<Color> heroGradient;
 
+  /// The gradient's far end as a line or a ring on [background]: the accent
+  /// of what is chosen or new. At least 3:1.
+  Color heroEdgeOn(Color background) => WeftContrast.ensure(
+    heroGradient.last,
+    background,
+    minRatio: WeftContrast.uiComponent,
+  );
+
   /// Text on [heroGradient]. At least 4.5:1 on every stop.
   final Color onHero;
 

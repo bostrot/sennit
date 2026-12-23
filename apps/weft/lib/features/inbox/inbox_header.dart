@@ -7,16 +7,17 @@ String inboxGreeting(AppL10n l10n, DateTime now) => switch (now.hour) {
   _ => l10n.greetingEvening,
 };
 
-/// How much waits: the messages the rail counts, and the to-dos that are late
-/// or due soon.
-String inboxSummary(AppL10n l10n, WidgetRef ref) {
-  final unread = ref.watch(
-    unreadByNetworkProvider.select(
-      (counts) => counts.values.fold(0, (sum, count) => sum + count),
-    ),
-  );
+/// The messages the rail counts.
+int _unreadMessages(WidgetRef ref) => ref.watch(
+  unreadByNetworkProvider.select(
+    (counts) => counts.values.fold(0, (sum, count) => sum + count),
+  ),
+);
+
+/// The to-dos that are late or due soon.
+int _dueTodos(WidgetRef ref) {
   final now = ref.watch(clockProvider)();
-  final due = ref.watch(
+  return ref.watch(
     todoListProvider.select(
       (items) => items
           .where(
@@ -30,6 +31,12 @@ String inboxSummary(AppL10n l10n, WidgetRef ref) {
           .length,
     ),
   );
+}
+
+/// How much waits: the messages, and the to-dos that are late or due soon.
+String inboxSummary(AppL10n l10n, WidgetRef ref) {
+  final unread = _unreadMessages(ref);
+  final due = _dueTodos(ref);
   if (unread == 0 && due == 0) return l10n.inboxHeaderNothing;
   return [
     if (unread > 0) l10n.inboxHeaderUnread(unread),
@@ -103,7 +110,19 @@ class _InboxHeader extends ConsumerWidget {
       fontWeight: FontWeight.w700,
       letterSpacing: -0.5,
     );
-    final pinned = availableInboxShortcuts(ref);
+    final largeType = WeftHeroCard.largeType(context);
+    final search = context.design.hero.search;
+    // What the design offers elsewhere on the screen has no second button.
+    final places = ref.watch(inboxLayoutProvider).tabs
+        ? {for (final tab in homeTabs(ref)) tab.id}
+        : const <String>{};
+    final pinned = [
+      for (final s in availableInboxShortcuts(ref))
+        if (!places.contains(s.id) &&
+            !((search == WeftHeroSearch.button || largeType != null) &&
+                s == InboxShortcut.search))
+          s,
+    ];
     final webShown = ref.watch(sennitWebIndicatorShownProvider);
     // The inbox draws from the local database the moment the app opens; until
     // the first sync of this run lands, what it shows is last run's state.
@@ -113,7 +132,25 @@ class _InboxHeader extends ConsumerWidget {
         ? context.l10n.inboxCatchingUp
         : titleSetting.mode == InboxTitleMode.hidden
         ? null
-        : inboxSummary(context.l10n, ref);
+        : largeType == null
+        ? inboxSummary(context.l10n, ref)
+        : switch (_dueTodos(ref)) {
+            0 => null,
+            final due => context.l10n.inboxHeaderTodos(due),
+          };
+    // Large type says what waits rather than greet; words and networks the
+    // reader chose still come first.
+    final List<String> lines = largeType == null || title == null
+        ? const []
+        : _largeLines(
+            context.l10n,
+            ref,
+            own:
+                titleSetting.mode == InboxTitleMode.standard &&
+                    activeFilter.isEmpty
+                ? null
+                : title,
+          );
 
     return WeftHeroCard(
       key: const ValueKey('inbox-header'),
@@ -123,7 +160,11 @@ class _InboxHeader extends ConsumerWidget {
           // for, in the user's order, and the rest wait in "More".
           final titleWidth = title == null
               ? null
-              : _textWidth(context, title, titleStyle);
+              : lines.isEmpty
+              ? _textWidth(context, title, titleStyle)
+              : lines
+                    .map((line) => _textWidth(context, line, largeType))
+                    .reduce(math.max);
           // In large text a greeting is wider than its share of the row: it
           // then goes under the icons, where it can wrap.
           final under =
@@ -134,7 +175,10 @@ class _InboxHeader extends ConsumerWidget {
             width: constraints.maxWidth,
             count: pinned.length,
             titleWidth: under ? null : titleWidth,
-            reserved: webShown ? kInboxShortcutExtent : 0,
+            reserved:
+                (webShown ? kInboxShortcutExtent : 0) +
+                (search == WeftHeroSearch.button ? kInboxShortcutExtent : 0) +
+                (largeType == null ? 0 : kInboxShortcutExtent + WeftSpace.xs),
           );
           final shown = pinned.take(fit).toList();
           final overflow = pinned.skip(fit).toList();
@@ -153,9 +197,17 @@ class _InboxHeader extends ConsumerWidget {
               menuDoors.any(
                 (s) => s.badgeKey != null && (badges[s.badgeKey] ?? 0) > 0,
               );
+          final type = lines.isEmpty
+              ? null
+              : _LargeTitle(lines: lines, style: largeType!);
           final row = Row(
+            crossAxisAlignment: type == null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             children: [
-              if (title != null && !under)
+              if (type != null && !under)
+                Expanded(child: type)
+              else if (title != null && !under)
                 Expanded(
                   child: Text(
                     title,
@@ -169,6 +221,13 @@ class _InboxHeader extends ConsumerWidget {
               SennitWebIndicator(color: hero.ink),
               for (final s in shown)
                 InboxShortcutButton(shortcut: s, color: hero.ink),
+              if (search == WeftHeroSearch.button)
+                IconButton(
+                  tooltip: context.l10n.inboxSearchAll,
+                  color: hero.ink,
+                  icon: const Icon(Icons.search_rounded),
+                  onPressed: () => InboxShortcut.search.open(context, ref),
+                ),
               PopupMenuButton<String>(
                 tooltip: context.l10n.commonMore,
                 iconColor: hero.ink,
@@ -240,13 +299,19 @@ class _InboxHeader extends ConsumerWidget {
                     ),
                 ],
               ),
+              if (largeType != null) ...[
+                const SizedBox(width: WeftSpace.xs),
+                _SearchField(hero: hero, round: true),
+              ],
             ],
           );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               row,
-              if (under)
+              if (under && type != null)
+                type
+              else if (under)
                 Text(
                   title!,
                   style: titleStyle,
@@ -255,17 +320,22 @@ class _InboxHeader extends ConsumerWidget {
                 ),
               if (line != null)
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: WeftSpace.sm),
+                  padding: EdgeInsetsDirectional.only(
+                    end: WeftSpace.sm,
+                    top: largeType == null ? 0 : WeftSpace.xs,
+                  ),
                   child: Text(
                     line,
                     style: context.text.bodyMedium?.copyWith(color: hero.ink),
                   ),
                 ),
-              const SizedBox(height: WeftSpace.md),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: WeftSpace.sm),
-                child: _SearchField(hero: hero),
-              ),
+              if (search == WeftHeroSearch.field && largeType == null) ...[
+                const SizedBox(height: WeftSpace.md),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: WeftSpace.sm),
+                  child: _SearchField(hero: hero),
+                ),
+              ],
             ],
           );
         },
@@ -274,8 +344,54 @@ class _InboxHeader extends ConsumerWidget {
   }
 }
 
+/// The header's lines in large type: the first loud, the others quieter.
+List<String> _largeLines(AppL10n l10n, WidgetRef ref, {String? own}) {
+  final unread = _unreadMessages(ref);
+  final fresh = unread == 0
+      ? l10n.inboxHeaderNothingNew
+      : l10n.inboxHeaderNew(unread);
+  return [
+    ?own,
+    fresh,
+    if (own == null && unread > 0)
+      l10n.inboxHeaderInChats(ref.watch(unreadChatCountProvider)),
+  ];
+}
+
+class _LargeTitle extends StatelessWidget {
+  const _LargeTitle({required this.lines, required this.style});
+
+  final List<String> lines;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      header: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, line) in lines.indexed)
+            Text(
+              line,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: i == 0
+                  ? style
+                  : style.copyWith(color: context.colors.onSurfaceVariant),
+            ),
+        ],
+      ),
+    ),
+  );
+}
+
 class _SearchField extends StatelessWidget {
-  const _SearchField({this.hero});
+  const _SearchField({this.hero, this.round = false});
+
+  /// A round button with only the magnifier, beside a header in large type.
+  final bool round;
 
   /// The card the field is set into. Null for the page.
   final WeftHeroInk? hero;
@@ -301,6 +417,29 @@ class _SearchField extends StatelessWidget {
     // shared widget carries the label, the focus node, the ring and
     // Enter/Space together, which is the point of it.
     final hero = this.hero;
+    if (round) {
+      return WeftFocusable(
+        onTap: open,
+        label: context.l10n.inboxSearchAll,
+        shape: BoxShape.circle,
+        child: Tooltip(
+          message: context.l10n.inboxSearchAll,
+          excludeFromSemantics: true,
+          child: Container(
+            width: kInboxShortcutExtent,
+            height: kInboxShortcutExtent,
+            decoration: BoxDecoration(
+              color: hero?.field,
+              shape: BoxShape.circle,
+              border: MediaQuery.highContrastOf(context)
+                  ? Border.all(color: context.colors.onSurface)
+                  : null,
+            ),
+            child: Icon(Icons.search_rounded, size: 22, color: hero?.ink),
+          ),
+        ),
+      );
+    }
     return WeftFocusable(
       onTap: open,
       ringColor: hero?.ink,

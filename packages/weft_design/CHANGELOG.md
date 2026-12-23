@@ -1,5 +1,22 @@
 ## Unreleased
 
+* `WeftDesignTokens.chatByTopic`: whether a chat has chips over its messages
+  and marks the open question. Off by default.
+* `WeftMessageFrame.outline`: a line around one message. None by default.
+* `messageLine`: a message in one line, as `ChatTile` shows it, for other
+  places that name what was said last.
+* `WeftFloatingSurface`: what a control that floats over other content stands
+  on: a round button or a pill, with an edge under high contrast and a ring
+  while a field inside has the focus.
+* `WeftPalette.onUnreadDot` and `WeftPalette.selection`: the count on the
+  unread badge, and what is behind a chosen row. By default the colours these
+  already had.
+* `WeftGround`: the colour widgets stand on where that is not the page, for the
+  ring around an avatar's badge.
+* `WeftSuggestionCard`: something found in a chat as a large card, with the
+  day and what it is in big type, one button to take it and one to put it
+  away. `loudTone` gives such cards their colours, from `WeftPalette.loud`,
+  always with readable ink.
 * `WeftTypingBubble`: the three dots shown while someone is writing, moved here
   from the app's chat view. The app passes the name and the screen-reader label.
 * `ChatTile` takes a `mutedLabel` that replaces the word "muted" in the mute

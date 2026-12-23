@@ -35,6 +35,7 @@ Future<List<String>> suggestSmartReplies({
   LlmClient? client,
   Duration? timeout,
   String? promptTemplate,
+  Future<void>? cancel,
 }) async {
   final base = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
   if (base.isEmpty || model.trim().isEmpty || transcript.isEmpty) {
@@ -79,6 +80,7 @@ Future<List<String>> suggestSmartReplies({
             ? noThinkingOptions(base)
             : const {},
         timeout: timeout ?? smartReplyTimeout(base),
+        cancel: cancel,
         what: 'smart replies',
       ),
     );

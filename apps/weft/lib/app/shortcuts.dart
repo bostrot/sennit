@@ -992,6 +992,21 @@ final composerHandleProvider = Provider<ComposerHandle>(
 /// send, which is the confirmation an App Action has no other way to ask for.
 class ComposerPrefill extends ChangeNotifier {
   final Map<String, String> _pending = {};
+  String? _answering;
+
+  /// Has [chatId]'s conversation open with the composer focused, for an
+  /// "Answer" button outside it.
+  void answer(String chatId) {
+    _answering = chatId;
+    notifyListeners();
+  }
+
+  /// Whether that was asked for any of [chatIds]; true once.
+  bool takeAnswer(Iterable<String> chatIds) {
+    if (!chatIds.contains(_answering)) return false;
+    _answering = null;
+    return true;
+  }
 
   /// Parks [text] for [chatId], replacing anything parked there before.
   void offer(String chatId, String text) {

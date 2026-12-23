@@ -174,8 +174,9 @@ abstract class ReplyDrafter {
   Future<List<String>> suggest(
     String chatId,
     String title,
-    List<String> transcript,
-  );
+    List<String> transcript, {
+    Future<void>? cancel,
+  });
 }
 
 final replyDrafterProvider = Provider<ReplyDrafter>((ref) {
@@ -240,8 +241,9 @@ class LocalReplyDrafter implements ReplyDrafter {
   Future<List<String>> suggest(
     String chatId,
     String title,
-    List<String> transcript,
-  ) async {
+    List<String> transcript, {
+    Future<void>? cancel,
+  }) async {
     if (transcript.isEmpty || !_ref.read(aiComposerChipsProvider)) {
       return const [];
     }
@@ -289,6 +291,7 @@ class LocalReplyDrafter implements ReplyDrafter {
         // model loading from disk is still worth the chips it writes.
         timeout: const Duration(minutes: 3),
         promptTemplate: endpoint.prompts[AiPrompt.smartReplies],
+        cancel: cancel,
       );
     } on Object {
       return const [];
@@ -351,8 +354,9 @@ class _RemoteReplyDrafter implements ReplyDrafter {
   Future<List<String>> suggest(
     String chatId,
     String title,
-    List<String> transcript,
-  ) => _repository.suggestReplies({
+    List<String> transcript, {
+    Future<void>? cancel,
+  }) => _repository.suggestReplies({
     'chat': chatId,
     'title': title,
     'transcript': transcript,

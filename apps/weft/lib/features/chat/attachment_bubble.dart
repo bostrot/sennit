@@ -562,7 +562,7 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ClipRRect(
-            borderRadius: WeftRadius.allSm,
+            borderRadius: BorderRadius.all(context.design.message.picture),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 320, minWidth: 140),
               child: Stack(

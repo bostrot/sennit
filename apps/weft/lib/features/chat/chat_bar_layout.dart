@@ -18,6 +18,10 @@ typedef ChatBarLayout = ({
   bool tight,
 });
 
+/// From this width on, a bar of floating pills has room for more buttons than
+/// the call and the menu.
+const double kChatBarRoomy = 600;
+
 /// The width of one toolbar button.
 const double chatBarButtonWidth = 48;
 

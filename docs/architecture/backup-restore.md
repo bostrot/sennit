@@ -261,6 +261,10 @@ there is none; the two are never mixed. After a restore the companion reads its
 rows again and drops a message prepared for later, whose notification is on the
 device that wrote the archive.
 
+And one prefix, in `kSettingPrefixesExcludedFromBackup`: `now.mark.`, whom the
+user put off or put away on the Now start tab
+([ADR-009](../decisions/adr-009-now.md)). Sennit Web is not sent it either.
+
 ## What an archive deliberately does not hold
 
 **No E2EE device keys. No access tokens. No bridge credentials.**

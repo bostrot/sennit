@@ -359,10 +359,12 @@ class _MonthHeader extends StatelessWidget {
               header: true,
               child: Text(
                 title.format(month),
-                style: context.text.headlineSmall?.copyWith(
-                  color: hero.ink,
-                  fontWeight: FontWeight.w700,
-                ),
+                style:
+                    WeftHeroCard.largeType(context) ??
+                    context.text.headlineSmall?.copyWith(
+                      color: hero.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
               ),
             ),
           ),

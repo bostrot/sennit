@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../services/audio/voice_recorder.dart';
+import 'composer_shell.dart';
 
 /// The composer row while a voice note is being recorded.
 ///
@@ -132,90 +133,89 @@ class _VoiceRecordingBarState extends State<VoiceRecordingBar> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.md,
-        WeftSpace.sm,
-        WeftSpace.md,
-        WeftSpace.md,
+    final discard = NamedButton(
+      label: context.l10n.voiceDiscardLabel,
+      onPressed: _cancel,
+      child: IconButton(
+        icon: const Icon(Icons.delete_outline_rounded),
+        color: context.colors.error,
+        tooltip: context.l10n.commonDiscard,
+        onPressed: _cancel,
       ),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        border: Border(top: BorderSide(color: context.palette.border)),
+    );
+    final take = [
+      _PulsingDot(active: _started, paused: _paused),
+      const SizedBox(width: WeftSpace.sm),
+      Text(
+        _clock,
+        style: context.text.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
-      child: SafeArea(
-        top: false,
-        // One live node for the whole row: the reader hears "Recording, 0:07"
-        // on the same cadence the sighted user watches the clock.
-        child: Semantics(
-          container: true,
-          liveRegion: true,
-          label: !_started
-              ? context.l10n.voiceStarting
-              : _paused
-              ? context.l10n.voicePausedSemantics(_clock)
-              : context.l10n.voiceRecordingSemantics(_clock),
-          child: Row(
-            children: [
-              NamedButton(
-                label: context.l10n.voiceDiscardLabel,
-                onPressed: _cancel,
-                child: IconButton(
-                  icon: const Icon(Icons.delete_outline_rounded),
-                  color: context.colors.error,
-                  tooltip: context.l10n.commonDiscard,
-                  onPressed: _cancel,
-                ),
-              ),
-              const SizedBox(width: WeftSpace.sm),
-              _PulsingDot(active: _started, paused: _paused),
-              const SizedBox(width: WeftSpace.sm),
-              Text(
-                _clock,
-                style: context.text.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: WeftSpace.md),
-              // A live level bar, so "is it hearing me?" has an answer before
-              // the note is sent.
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: WeftRadius.pill,
-                  child: LinearProgressIndicator(
-                    value: _level,
-                    minHeight: 6,
-                    backgroundColor: context.colors.surfaceContainerHighest,
-                  ),
-                ),
-              ),
-              const SizedBox(width: WeftSpace.xs),
-              NamedButton(
-                label: _paused
-                    ? context.l10n.voiceResumeLabel
-                    : context.l10n.voicePauseLabel,
-                onPressed: _started ? _togglePause : null,
-                child: IconButton(
-                  icon: Icon(_paused ? Icons.mic_rounded : Icons.pause_rounded),
-                  tooltip: _paused
-                      ? context.l10n.voiceResumeLabel
-                      : context.l10n.voicePauseLabel,
-                  onPressed: _started ? _togglePause : null,
-                ),
-              ),
-              NamedButton(
-                label: context.l10n.voiceSendLabel,
-                onPressed: _finish,
-                child: IconButton.filled(
-                  icon: const Icon(Icons.send_rounded, size: 18),
-                  tooltip: context.l10n.commonSend,
-                  onPressed: _finish,
-                ),
-              ),
-            ],
+      const SizedBox(width: WeftSpace.md),
+      // A live level bar, so "is it hearing me?" has an answer before
+      // the note is sent.
+      Expanded(
+        child: ClipRRect(
+          borderRadius: WeftRadius.pill,
+          child: LinearProgressIndicator(
+            value: _level,
+            minHeight: 6,
+            backgroundColor: context.colors.surfaceContainerHighest,
           ),
         ),
+      ),
+      const SizedBox(width: WeftSpace.xs),
+      NamedButton(
+        label: _paused
+            ? context.l10n.voiceResumeLabel
+            : context.l10n.voicePauseLabel,
+        onPressed: _started ? _togglePause : null,
+        child: IconButton(
+          icon: Icon(_paused ? Icons.mic_rounded : Icons.pause_rounded),
+          tooltip: _paused
+              ? context.l10n.voiceResumeLabel
+              : context.l10n.voicePauseLabel,
+          onPressed: _started ? _togglePause : null,
+        ),
+      ),
+    ];
+    final send = NamedButton(
+      label: context.l10n.voiceSendLabel,
+      onPressed: _finish,
+      child: ComposerSendButton(
+        icon: Icons.send_rounded,
+        tooltip: context.l10n.commonSend,
+        onPressed: _finish,
+      ),
+    );
+    // One live node for the whole row: the reader hears "Recording, 0:07"
+    // on the same cadence the sighted user watches the clock.
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: !_started
+          ? context.l10n.voiceStarting
+          : _paused
+          ? context.l10n.voicePausedSemantics(_clock)
+          : context.l10n.voiceRecordingSemantics(_clock),
+      child: ComposerShell(
+        edge: context.palette.border,
+        flat: (_) => Row(
+          children: [
+            discard,
+            const SizedBox(width: WeftSpace.sm),
+            ...take,
+            send,
+          ],
+        ),
+        start: discard,
+        middle: Padding(
+          padding: const EdgeInsetsDirectional.only(start: WeftSpace.lg),
+          child: Row(children: take),
+        ),
+        end: send,
       ),
     );
   }

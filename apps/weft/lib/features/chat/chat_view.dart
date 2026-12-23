@@ -43,6 +43,7 @@ import '../../app/quick_message_providers.dart';
 import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
 import '../../app/intents.dart';
+import '../../app/chat_topic_providers.dart';
 import '../../app/hidden_messages.dart';
 import '../../app/image_reader_providers.dart';
 import '../../app/l10n_labels.dart';
@@ -53,6 +54,7 @@ import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/review_providers.dart';
+import '../../app/now_providers.dart' show nowOpenQuestionProvider;
 import '../../app/saved_messages.dart';
 import '../../app/search_providers.dart';
 import '../../app/share_providers.dart';
@@ -64,6 +66,7 @@ import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
 import '../../data/link_preview_sender.dart';
 import '../../data/thread_reader.dart';
+import '../../services/now/chat_topics.dart' show kChatTopicsFrom;
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../../services/ai/event_title.dart'
     show messageWords, recentConversationTranscript;
@@ -96,6 +99,7 @@ import '../settings/models_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
 import 'composer_link_preview.dart';
+import 'composer_shell.dart';
 import 'deleted_runs.dart';
 import 'paperless_picker_sheet.dart';
 import 'poll_card.dart';
@@ -106,7 +110,9 @@ import '../call/call_labels.dart' show formatCallDuration;
 import '../call/chat_call_action.dart';
 import 'chat_bar.dart';
 import 'chat_bar_layout.dart';
+import 'chat_body.dart';
 import 'chat_composer.dart';
+import 'chat_lens.dart';
 import 'chat_thread.dart';
 import 'message_bubble.dart';
 import '../contact/block_flow.dart';
@@ -509,6 +515,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// nothing, so the text waits for the conversation itself.
   void _takePrefill() {
     if (!mounted || widget.preview) return;
+    if (_prefill.takeAnswer({widget.chatId, _chatId})) {
+      composerFocus.requestFocus();
+    }
     final text = _prefill.take({widget.chatId, _chatId});
     if (text == null) return;
     final current = composer.text.trimRight();
@@ -739,6 +748,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
     messageKeys.clear();
     highlightEventId = null;
+    _lens.choose(ChatLens.all, const []);
     _startAtNewest = true;
     // The composer's text and what it was answering belong to the chat that
     // was left; the next one gets its own draft back.
@@ -1069,6 +1079,27 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
   }
 
+  /// What of the chat is looked at, in a design that has chips for it.
+  final _lens = ChatLensView();
+
+  /// Chooses a lens. From the newest on, since the list is another one.
+  void _look(ChatLens lens) {
+    if (lens == _lens.lens) return;
+    setState(() => _lens.choose(lens, _shownCache?.shown ?? const []));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && threadScroll.hasClients) threadScroll.jumpTo(0);
+    });
+  }
+
+  /// A message the lens leaves out is shown among all of them.
+  @override
+  void showEvent(String eventId, {bool hold = false}) {
+    if (!drawnMessages.any((m) => m.eventId == eventId)) {
+      _lens.choose(ChatLens.all, const []);
+    }
+    super.showEvent(eventId, hold: hold);
+  }
+
   /// Loads history until [eventId] is visible, then scrolls to and highlights
   /// it. Bounded: a very old result stops after [maxRounds] of backfill rather
   /// than paging the whole conversation on one tap.
@@ -1217,6 +1248,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   void _topUpHistory() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !threadScroll.hasClients) return;
+      // A few photos never fill the screen, and would load the whole chat.
+      if (_lens.lens != ChatLens.all) return;
       final position = threadScroll.position;
       if (!position.hasContentDimensions) return;
       if (position.extentAfter < position.viewportDimension) {
@@ -2563,7 +2596,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // `threadMessages`, which returns reading order, because the list widget
     // below is itself reversed.
     final rootId = widget.threadRootId;
-    final visible = _shown(
+    final shown = _shown(
       rootId == null
           ? grouping.messages
           : threadMessages(
@@ -2572,6 +2605,24 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             ).reversed.toList(growable: false),
       isGroup: chat.isGroup,
     );
+    // Not in a thread or a preview: both already are a part of the chat.
+    final byTopic =
+        context.design.chatByTopic && rootId == null && !widget.preview;
+    if (!byTopic) _lens.choose(ChatLens.all, const []);
+    final topics = byTopic
+        ? ref.watch(chatTopicsProvider(_chatId))
+        : const ChatTopics();
+    final before = _lens.lens;
+    _lens.follow(topics.topics);
+    final visible = byTopic ? _lens.through(shown) : shown;
+    if (before != _lens.lens) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) jumpToLatest();
+      });
+    }
+    final question = byTopic
+        ? ref.watch(nowOpenQuestionProvider(_chatId))
+        : null;
     // Photos sent as a batch fold into one album bubble, drawn by the row of
     // the batch's newest photo; the rows of the others draw nothing.
     drawnMessages = visible;
@@ -2594,6 +2645,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
     return Scaffold(
       backgroundColor: context.colors.surfaceContainerLowest,
+      // [ChatBody] decides what of it lies under the bar.
+      extendBodyBehindAppBar: true,
       // A thread gets a bar of its own rather than the room's. The room's
       // carries a call button, a search and the contact's face, and every one
       // of those is about the conversation rather than about the topic the
@@ -2628,8 +2681,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         // is a warning that has to be met before either.
         child: FocusTraversalGroup(
           policy: OrderedTraversalPolicy(),
-          child: Column(
-            children: [
+          child: ChatBody(
+            above: [
               UnverifiedDevicesBanner(
                 // Absent while the key store is being read, which is the honest
                 // default: a warning that flashes in and out on every open would
@@ -2648,438 +2701,447 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                 visible: chat.networks.contains(ChatNetwork.sms),
               ),
               GroupNextEventBar(chat: chat),
-              Expanded(
-                child: FocusTraversalOrder(
-                  order: const NumericFocusOrder(1),
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: (n) {
-                      // Reversed list: "extent after" is older history, and
-                      // the next page is asked for once less than a screen of
-                      // it is left. The cooldown matters: scroll notifications
-                      // arrive per frame, and re-triggering a backfill the
-                      // instant the previous one finished kept the list
-                      // growing — and rebuilding — for as long as the reader
-                      // sat near the old end, which read as the chat "lagging
-                      // up". Only the thread's own scrolling counts; a code
-                      // block or an album scrolled sideways inside a bubble is
-                      // not the reader heading for older messages.
-                      if (n.depth == 0 &&
-                          n.metrics.extentAfter < n.metrics.viewportDimension &&
-                          !_loading &&
-                          DateTime.now().difference(_lastLoadOlderAt) >
-                              const Duration(milliseconds: 300)) {
-                        _loadOlderSoon();
-                      }
-                      return false;
-                    },
-                    child: messageList(
-                      indexOfKey: (key) {
-                        final i = rowIndex.indexOf(key);
-                        return i == null ? null : 1 + uploads.length + i;
-                      },
-                      itemCount: 1 + uploads.length + visible.length + 1,
-                      itemBuilder: (context, index) {
-                        // The list is reversed, so index 0 is the bottom of
-                        // the screen — which is where someone typing belongs,
-                        // under the last thing they said. Always there and
-                        // empty while nobody is, so that someone starting
-                        // to type redraws this row and not the list.
-                        if (index == 0) {
-                          return ValueListenableBuilder<_Presence>(
-                            valueListenable: _presence,
-                            builder: (context, presence, _) =>
-                                presence.typing.isEmpty
-                                ? const SizedBox.shrink()
-                                : _typingBubble(
-                                    context.l10n,
-                                    presence.typing,
-                                    isGroup: chat.isGroup,
-                                  ),
-                          );
-                        }
-                        index -= 1;
-                        if (index < uploads.length) {
-                          // Reversed: index 0 is the newest, and the newest upload is
-                          // the last one enqueued.
-                          return _uploadBubble(
-                            chat,
-                            uploads[uploads.length - 1 - index],
-                          );
-                        }
-                        final i = index - uploads.length;
-                        if (i == visible.length) {
-                          return _historyFooter();
-                        }
-                        if (galleries.hidden.contains(i) ||
-                            memberships.hidden.contains(i) ||
-                            deletedRuns.hidden.contains(i)) {
-                          // Empty, but keyed: a reply chip that jumps to
-                          // one of the album's photos still lands on it.
-                          return KeyedSubtree(
-                            key: ValueKey(visible[i].eventId),
-                            child: SizedBox.shrink(
-                              key: messageKeys.putIfAbsent(
-                                visible[i].eventId,
-                                GlobalKey.new,
+              if (byTopic &&
+                  (_lens.offersPhotos ||
+                      (topics.offered && _lens.count >= kChatTopicsFrom)))
+                ChatLensRow(
+                  photos: _lens.offersPhotos,
+                  topics: topics,
+                  onFind: topics.offered && _lens.count >= kChatTopicsFrom
+                      ? () => unawaited(
+                          ref
+                              .read(chatTopicsProvider(_chatId).notifier)
+                              .find(shown),
+                        )
+                      : null,
+                  onStop: ref.read(chatTopicsProvider(_chatId).notifier).giveUp,
+                  lens: _lens.lens,
+                  news: _lens.news,
+                  onChoose: _look,
+                ),
+            ],
+            thread: FocusTraversalOrder(
+              order: const NumericFocusOrder(1),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) {
+                  // Reversed list: "extent after" is older history, and
+                  // the next page is asked for once less than a screen of
+                  // it is left. The cooldown matters: scroll notifications
+                  // arrive per frame, and re-triggering a backfill the
+                  // instant the previous one finished kept the list
+                  // growing — and rebuilding — for as long as the reader
+                  // sat near the old end, which read as the chat "lagging
+                  // up". Only the thread's own scrolling counts; a code
+                  // block or an album scrolled sideways inside a bubble is
+                  // not the reader heading for older messages.
+                  if (n.depth == 0 &&
+                      _lens.lens == ChatLens.all &&
+                      n.metrics.extentAfter < n.metrics.viewportDimension &&
+                      !_loading &&
+                      DateTime.now().difference(_lastLoadOlderAt) >
+                          const Duration(milliseconds: 300)) {
+                    _loadOlderSoon();
+                  }
+                  return false;
+                },
+                child: messageList(
+                  indexOfKey: (key) {
+                    final i = rowIndex.indexOf(key);
+                    return i == null ? null : 1 + uploads.length + i;
+                  },
+                  itemCount: 1 + uploads.length + visible.length + 1,
+                  itemBuilder: (context, index) {
+                    // The list is reversed, so index 0 is the bottom of
+                    // the screen — which is where someone typing belongs,
+                    // under the last thing they said. Always there and
+                    // empty while nobody is, so that someone starting
+                    // to type redraws this row and not the list.
+                    if (index == 0) {
+                      return ValueListenableBuilder<_Presence>(
+                        valueListenable: _presence,
+                        builder: (context, presence, _) =>
+                            presence.typing.isEmpty
+                            ? const SizedBox.shrink()
+                            : _typingBubble(
+                                context.l10n,
+                                presence.typing,
+                                isGroup: chat.isGroup,
                               ),
-                            ),
-                          );
-                        }
-                        final gallery = galleries.runs[i];
-                        final deletedRun = deletedRuns.runs[i];
-                        var message = visible[i];
-                        // Transcripts arrive after the event was mapped; overlay the
-                        // session cache so a finished transcription shows in place.
-                        // Only a clip can have one, and the lookup behind
-                        // a cache miss is a database read.
-                        final cachedTranscript = message.canTranscribe
-                            ? transcripts.cached(
-                                message.eventId,
-                                roomId: message.roomId,
+                      );
+                    }
+                    index -= 1;
+                    if (index < uploads.length) {
+                      // Reversed: index 0 is the newest, and the newest upload is
+                      // the last one enqueued.
+                      return _uploadBubble(
+                        chat,
+                        uploads[uploads.length - 1 - index],
+                      );
+                    }
+                    final i = index - uploads.length;
+                    if (i == visible.length) {
+                      return _historyFooter();
+                    }
+                    if (galleries.hidden.contains(i) ||
+                        memberships.hidden.contains(i) ||
+                        deletedRuns.hidden.contains(i)) {
+                      // Empty, but keyed: a reply chip that jumps to
+                      // one of the album's photos still lands on it.
+                      return KeyedSubtree(
+                        key: ValueKey(visible[i].eventId),
+                        child: SizedBox.shrink(
+                          key: messageKeys.putIfAbsent(
+                            visible[i].eventId,
+                            GlobalKey.new,
+                          ),
+                        ),
+                      );
+                    }
+                    final gallery = galleries.runs[i];
+                    final deletedRun = deletedRuns.runs[i];
+                    var message = visible[i];
+                    // Transcripts arrive after the event was mapped; overlay the
+                    // session cache so a finished transcription shows in place.
+                    // Only a clip can have one, and the lookup behind
+                    // a cache miss is a database read.
+                    final cachedTranscript = message.canTranscribe
+                        ? transcripts.cached(
+                            message.eventId,
+                            roomId: message.roomId,
+                          )
+                        : null;
+                    if (cachedTranscript != null &&
+                        message.transcript == null) {
+                      message = message.copyWith(
+                        transcript: cachedTranscript.text,
+                      );
+                    }
+                    // An album reaches back to its oldest photo, so
+                    // the day divider and the sender's name are
+                    // decided by what came before the whole batch.
+                    final olderIndex =
+                        (gallery?.oldestIndex ??
+                            memberships.runs[i]?.oldestIndex ??
+                            deletedRun?.oldestIndex ??
+                            i) +
+                        1;
+                    final older = olderIndex < visible.length
+                        ? visible[olderIndex]
+                        : null;
+                    Widget row() {
+                      final delivery = _effectiveDelivery(
+                        message,
+                        chat,
+                        receiptsEnabled: receiptsEnabled,
+                      );
+                      // One message, one line in anything copied out of
+                      // a drag across several of them — the alternative
+                      // is `Hello thereSee you at six`, which is what a
+                      // `SelectionArea` does with two children left to
+                      // itself.
+                      return WeftSelectionLine(
+                        key: ValueKey(message.eventId),
+                        child: Column(
+                          key: messageKeys.putIfAbsent(
+                            message.eventId,
+                            GlobalKey.new,
+                          ),
+                          children: [
+                            if (needsDayDivider(message, older))
+                              DayDivider(
+                                date: message.timestamp,
+                                onTap: () => jumpToDate(message.timestamp),
+                              ),
+                            if (chat.isMerged &&
+                                NetworkChangeLine.belongs(
+                                  context,
+                                  message,
+                                  older,
+                                ))
+                              NetworkChangeLine(network: message.network),
+                            // The network narrating the chat, not
+                            // anybody in it: a line, not a bubble.
+                            if (message.membershipChange case final change?)
+                              MembershipLine(
+                                changes:
+                                    memberships.runs[i]?.changes ?? [change],
                               )
-                            : null;
-                        if (cachedTranscript != null &&
-                            message.transcript == null) {
-                          message = message.copyWith(
-                            transcript: cachedTranscript.text,
-                          );
-                        }
-                        // An album reaches back to its oldest photo, so
-                        // the day divider and the sender's name are
-                        // decided by what came before the whole batch.
-                        final olderIndex =
-                            (gallery?.oldestIndex ??
-                                memberships.runs[i]?.oldestIndex ??
-                                deletedRun?.oldestIndex ??
-                                i) +
-                            1;
-                        final older = olderIndex < visible.length
-                            ? visible[olderIndex]
-                            : null;
-                        Widget row() {
-                          final delivery = _effectiveDelivery(
-                            message,
-                            chat,
-                            receiptsEnabled: receiptsEnabled,
-                          );
-                          // One message, one line in anything copied out of
-                          // a drag across several of them — the alternative
-                          // is `Hello thereSee you at six`, which is what a
-                          // `SelectionArea` does with two children left to
-                          // itself.
-                          return WeftSelectionLine(
-                            key: ValueKey(message.eventId),
-                            child: Column(
-                              key: messageKeys.putIfAbsent(
-                                message.eventId,
-                                GlobalKey.new,
-                              ),
-                              children: [
-                                if (needsDayDivider(message, older))
-                                  DayDivider(
-                                    date: message.timestamp,
-                                    onTap: () => jumpToDate(message.timestamp),
+                            else if (message.isNetworkNotice)
+                              _NetworkNotice(body: message.body)
+                            // Several deleted messages in a row: one
+                            // line saying how many, not a row each.
+                            else if (deletedRun != null)
+                              _DeletedRunLine(count: deletedRun.count)
+                            // Someone blocked, in a group the user is
+                            // still in: what they said before the
+                            // block, folded until asked for.
+                            else if (!message.isOwn &&
+                                blockedSenders.contains(message.senderId) &&
+                                !_revealedBlocked.contains(message.eventId))
+                              _BlockedMessage(
+                                onShow: () => setState(
+                                  () => _revealedBlocked.add(message.eventId),
+                                ),
+                              )
+                            else
+                              SwipeToReply(
+                                enabled:
+                                    !widget.preview &&
+                                    answerable &&
+                                    !message.redacted,
+                                onReply: () => enterComposerContext(
+                                  ComposerContext.reply(message),
+                                ),
+                                child: MessageBubble(
+                                  message: message,
+                                  waiting: message.eventId == question,
+                                  conversation: () => _view.messages,
+                                  delivery: delivery,
+                                  sendFailure: delivery == DeliveryState.failed
+                                      ? sendFailures[message.eventId]
+                                      : null,
+                                  deliveryIsComplete: deliveryStateIsComplete(
+                                    state: delivery,
+                                    network: message.network,
+                                    receiptsEnabled: receiptsEnabled,
                                   ),
-                                // The network narrating the chat, not
-                                // anybody in it: a line, not a bubble.
-                                if (message.membershipChange case final change?)
-                                  MembershipLine(
-                                    changes:
-                                        memberships.runs[i]?.changes ??
-                                        [change],
-                                  )
-                                else if (message.isNetworkNotice)
-                                  _NetworkNotice(body: message.body)
-                                // Several deleted messages in a row: one
-                                // line saying how many, not a row each.
-                                else if (deletedRun != null)
-                                  _DeletedRunLine(count: deletedRun.count)
-                                // Someone blocked, in a group the user is
-                                // still in: what they said before the
-                                // block, folded until asked for.
-                                else if (!message.isOwn &&
-                                    blockedSenders.contains(message.senderId) &&
-                                    !_revealedBlocked.contains(message.eventId))
-                                  _BlockedMessage(
-                                    onShow: () => setState(
-                                      () =>
-                                          _revealedBlocked.add(message.eventId),
-                                    ),
-                                  )
-                                else
-                                  SwipeToReply(
-                                    enabled:
-                                        !widget.preview &&
-                                        answerable &&
-                                        !message.redacted,
-                                    onReply: () => enterComposerContext(
-                                      ComposerContext.reply(message),
-                                    ),
-                                    child: MessageBubble(
-                                      message: message,
-                                      conversation: () => _view.messages,
-                                      delivery: delivery,
-                                      sendFailure:
-                                          delivery == DeliveryState.failed
-                                          ? sendFailures[message.eventId]
-                                          : null,
-                                      deliveryIsComplete:
-                                          deliveryStateIsComplete(
-                                            state: delivery,
-                                            network: message.network,
-                                            receiptsEnabled: receiptsEnabled,
-                                          ),
-                                      replyPreview: _replyPreviewFor(message),
-                                      content: gallery == null
-                                          ? null
-                                          : MediaGallery(
-                                              items: gallery.items,
-                                              onOpen: widget.preview
-                                                  ? null
-                                                  : _openMedia,
-                                              onActions: widget.preview
-                                                  ? null
-                                                  : (photo) => unawaited(
-                                                      _openActions(photo),
-                                                    ),
-                                              onActionsAt: widget.preview
-                                                  ? null
-                                                  : (photo, position) =>
-                                                        unawaited(
-                                                          _openActions(
-                                                            photo,
-                                                            at: position,
-                                                          ),
-                                                        ),
-                                            ),
-                                      // Any photo of an album: a jump to one
-                                      // lands on the album that draws it.
-                                      highlighted:
-                                          message.eventId == highlightEventId ||
-                                          (gallery?.items.any(
-                                                (m) =>
-                                                    m.eventId ==
-                                                    highlightEventId,
-                                              ) ??
-                                              false),
-                                      transcribing:
-                                          _transcribing.contains(
-                                            message.eventId,
-                                          ) ||
-                                          transcripts.isTranscribing(
-                                            message.eventId,
-                                          ),
-                                      transcriptionError: _transcriptionError(
-                                        context,
-                                        transcripts.failure(message.eventId),
-                                      ),
-                                      transcriptionNeedsSetup:
-                                          transcripts
-                                              .failure(message.eventId)
-                                              ?.needsSetup ??
-                                          false,
-                                      onOpen:
-                                          !widget.preview &&
-                                              rendersAsAttachment(message)
-                                          ? () => _openMedia(message)
-                                          : null,
-                                      // Not offered at all for a
-                                      // network the user keeps away
-                                      // from transcription.
-                                      onTranscribe:
-                                          message.canTranscribe &&
-                                              message.transcript == null &&
-                                              !transcripts.excludes(message)
-                                          ? () => _transcribeOrSetUp(message)
-                                          : null,
-                                      onRetranscribe:
-                                          message.canTranscribe &&
-                                              message.transcript != null &&
-                                              !transcripts.excludes(message)
-                                          ? () => _retranscribe(message)
-                                          : null,
-                                      onActions: widget.preview
-                                          ? null
-                                          : () => _openActions(message),
-                                      onActionsAt: widget.preview
-                                          ? null
-                                          : (position) => unawaited(
-                                              _openActions(
-                                                message,
-                                                at: position,
-                                              ),
-                                            ),
-                                      onCopy: widget.preview
-                                          ? null
-                                          : () => unawaited(
-                                              copySelectionOr(message),
-                                            ),
-                                      onQuickReply: widget.preview
-                                          ? null
-                                          : () => enterComposerContext(
-                                              ComposerContext.reply(message),
-                                            ),
-                                      onQuickReact: widget.preview
-                                          ? null
-                                          : (anchor) => unawaited(
-                                              pickReaction(
-                                                message,
-                                                anchor: anchor,
-                                              ),
-                                            ),
-                                      onEdit:
-                                          !widget.preview && canEdit(message)
-                                          ? () => editMessage(message)
-                                          : null,
-                                      onDelete:
-                                          !widget.preview && canDelete(message)
-                                          ? () => unawaited(
-                                              deleteMessage(message),
-                                            )
-                                          : null,
-                                      onReact: widget.preview
-                                          ? null
-                                          : () => unawaited(
-                                              pickReaction(message),
-                                            ),
-                                      onHover: widget.preview
-                                          ? null
-                                          : (inside) => hoverOn(
-                                              message,
-                                              inside: inside,
-                                            ),
-                                      // A story reply quotes an event
-                                      // in the broadcast room, which no
-                                      // pagination here would reach.
-                                      onJumpToReply: _quotesElsewhere(message)
-                                          ? null
-                                          : (eventId) => _jumpTo(eventId),
-                                      onToggleReaction: widget.preview
-                                          ? null
-                                          : (tally) =>
-                                                _toggleReaction(message, tally),
-                                      onAddReaction: widget.preview
-                                          ? null
-                                          : (anchor) => pickReaction(
-                                              message,
-                                              anchor: anchor,
-                                            ),
-                                      onShowReactionSenders: (tally) =>
-                                          showReactionSendersSheet(
-                                            context,
-                                            tally: tally,
-                                            nameFor: _nameFor,
-                                          ),
-                                      onTapLink: openLink,
-                                      onTapMention: _openMention,
-                                      // Null inside a thread: the root is the
-                                      // thing being read, and an indicator on it
-                                      // would be a way back to where the reader
-                                      // already is.
-                                      thread: rootId == null
-                                          ? grouping.threadFor(message)
-                                          : null,
-                                      onOpenThread: widget.preview
-                                          ? null
-                                          : () => _openThread(message.eventId),
-                                      onRespondInvite:
-                                          message.calendarInvite == null
-                                          ? null
-                                          : (reply, proposedStart) =>
-                                                _respondInvite(
-                                                  message,
-                                                  reply,
-                                                  proposedStart,
+                                  replyPreview: _replyPreviewFor(message),
+                                  content: gallery == null
+                                      ? null
+                                      : MediaGallery(
+                                          items: gallery.items,
+                                          onOpen: widget.preview
+                                              ? null
+                                              : _openMedia,
+                                          onActions: widget.preview
+                                              ? null
+                                              : (photo) => unawaited(
+                                                  _openActions(photo),
                                                 ),
-                                      onAddInviteToCalendar:
-                                          message.calendarInvite == null
-                                          ? null
-                                          : () => _addInviteToCalendar(message),
-                                      onEditInvite:
-                                          message.calendarInvite == null
-                                          ? null
-                                          : () => _editInvite(message),
-                                      onCancelInvite:
-                                          message.calendarInvite == null
-                                          ? null
-                                          : () => _cancelInvite(message),
-                                      inviteSaved: _inviteSaved(
-                                        message.calendarInvite,
-                                      ),
-                                      onVote: message.kind == MessageKind.poll
-                                          ? (answers) => _run(
-                                              () => ref
-                                                  .read(chatRepositoryProvider)
-                                                  .votePoll(
-                                                    message.roomId,
-                                                    message.eventId,
-                                                    answers,
+                                          onActionsAt: widget.preview
+                                              ? null
+                                              : (photo, position) => unawaited(
+                                                  _openActions(
+                                                    photo,
+                                                    at: position,
                                                   ),
-                                            )
-                                          : null,
-                                      onEndPoll:
-                                          message.isOwn &&
-                                              message.poll?.ended == false &&
-                                              (ref
-                                                      .watch(
-                                                        pollSupportProvider(
-                                                          message.roomId,
-                                                        ),
-                                                      )
-                                                      .value
-                                                      ?.canEnd ??
-                                                  false)
-                                          ? () => _endPoll(message)
-                                          : null,
-                                      showNetwork: chat.isMerged,
-                                      showSender: chat.isGroup,
-                                      // Not after a folded line either:
-                                      // the bubble below it starts afresh.
-                                      groupedWithPrevious:
-                                          !deletedRuns.runs.containsKey(
-                                            olderIndex,
-                                          ) &&
-                                          groupsWith(message, older),
-                                    ),
-                                  ),
-                                if (_seenAt(message) case final DateTime seen)
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                      top: 2,
-                                      end: WeftSpace.xs,
-                                    ),
-                                    child: Align(
-                                      alignment: AlignmentDirectional.centerEnd,
-                                      child: Text(
-                                        _seenLabel(context.l10n, seen),
-                                        style: context.text.labelSmall
-                                            ?.copyWith(
-                                              color: context
-                                                  .colors
-                                                  .onSurfaceVariant,
-                                            ),
+                                                ),
+                                        ),
+                                  // Any photo of an album: a jump to one
+                                  // lands on the album that draws it.
+                                  highlighted:
+                                      message.eventId == highlightEventId ||
+                                      (gallery?.items.any(
+                                            (m) =>
+                                                m.eventId == highlightEventId,
+                                          ) ??
+                                          false),
+                                  transcribing:
+                                      _transcribing.contains(message.eventId) ||
+                                      transcripts.isTranscribing(
+                                        message.eventId,
                                       ),
+                                  transcriptionError: _transcriptionError(
+                                    context,
+                                    transcripts.failure(message.eventId),
+                                  ),
+                                  transcriptionNeedsSetup:
+                                      transcripts
+                                          .failure(message.eventId)
+                                          ?.needsSetup ??
+                                      false,
+                                  onOpen:
+                                      !widget.preview &&
+                                          rendersAsAttachment(message)
+                                      ? () => _openMedia(message)
+                                      : null,
+                                  // Not offered at all for a
+                                  // network the user keeps away
+                                  // from transcription.
+                                  onTranscribe:
+                                      message.canTranscribe &&
+                                          message.transcript == null &&
+                                          !transcripts.excludes(message)
+                                      ? () => _transcribeOrSetUp(message)
+                                      : null,
+                                  onRetranscribe:
+                                      message.canTranscribe &&
+                                          message.transcript != null &&
+                                          !transcripts.excludes(message)
+                                      ? () => _retranscribe(message)
+                                      : null,
+                                  onActions: widget.preview
+                                      ? null
+                                      : () => _openActions(message),
+                                  onActionsAt: widget.preview
+                                      ? null
+                                      : (position) => unawaited(
+                                          _openActions(message, at: position),
+                                        ),
+                                  onCopy: widget.preview
+                                      ? null
+                                      : () =>
+                                            unawaited(copySelectionOr(message)),
+                                  onQuickReply: widget.preview
+                                      ? null
+                                      : () => enterComposerContext(
+                                          ComposerContext.reply(message),
+                                        ),
+                                  onQuickReact: widget.preview
+                                      ? null
+                                      : (anchor) => unawaited(
+                                          pickReaction(message, anchor: anchor),
+                                        ),
+                                  onEdit: !widget.preview && canEdit(message)
+                                      ? () => editMessage(message)
+                                      : null,
+                                  onDelete:
+                                      !widget.preview && canDelete(message)
+                                      ? () => unawaited(deleteMessage(message))
+                                      : null,
+                                  onReact: widget.preview
+                                      ? null
+                                      : () => unawaited(pickReaction(message)),
+                                  onHover: widget.preview
+                                      ? null
+                                      : (inside) =>
+                                            hoverOn(message, inside: inside),
+                                  // A story reply quotes an event
+                                  // in the broadcast room, which no
+                                  // pagination here would reach.
+                                  onJumpToReply: _quotesElsewhere(message)
+                                      ? null
+                                      : (eventId) => _jumpTo(eventId),
+                                  onToggleReaction: widget.preview
+                                      ? null
+                                      : (tally) =>
+                                            _toggleReaction(message, tally),
+                                  onAddReaction: widget.preview
+                                      ? null
+                                      : (anchor) => pickReaction(
+                                          message,
+                                          anchor: anchor,
+                                        ),
+                                  onShowReactionSenders: (tally) =>
+                                      showReactionSendersSheet(
+                                        context,
+                                        tally: tally,
+                                        nameFor: _nameFor,
+                                      ),
+                                  onTapLink: openLink,
+                                  onTapMention: _openMention,
+                                  // Null inside a thread: the root is the
+                                  // thing being read, and an indicator on it
+                                  // would be a way back to where the reader
+                                  // already is.
+                                  thread: rootId == null
+                                      ? grouping.threadFor(message)
+                                      : null,
+                                  onOpenThread: widget.preview
+                                      ? null
+                                      : () => _openThread(message.eventId),
+                                  onRespondInvite:
+                                      message.calendarInvite == null
+                                      ? null
+                                      : (reply, proposedStart) =>
+                                            _respondInvite(
+                                              message,
+                                              reply,
+                                              proposedStart,
+                                            ),
+                                  onAddInviteToCalendar:
+                                      message.calendarInvite == null
+                                      ? null
+                                      : () => _addInviteToCalendar(message),
+                                  onEditInvite: message.calendarInvite == null
+                                      ? null
+                                      : () => _editInvite(message),
+                                  onCancelInvite: message.calendarInvite == null
+                                      ? null
+                                      : () => _cancelInvite(message),
+                                  inviteSaved: _inviteSaved(
+                                    message.calendarInvite,
+                                  ),
+                                  onVote: message.kind == MessageKind.poll
+                                      ? (answers) => _run(
+                                          () => ref
+                                              .read(chatRepositoryProvider)
+                                              .votePoll(
+                                                message.roomId,
+                                                message.eventId,
+                                                answers,
+                                              ),
+                                        )
+                                      : null,
+                                  onEndPoll:
+                                      message.isOwn &&
+                                          message.poll?.ended == false &&
+                                          (ref
+                                                  .watch(
+                                                    pollSupportProvider(
+                                                      message.roomId,
+                                                    ),
+                                                  )
+                                                  .value
+                                                  ?.canEnd ??
+                                              false)
+                                      ? () => _endPoll(message)
+                                      : null,
+                                  showNetwork: chat.isMerged,
+                                  showSender: chat.isGroup,
+                                  previousAt: older?.timestamp,
+                                  // Not after a folded line either:
+                                  // the bubble below it starts afresh.
+                                  groupedWithPrevious:
+                                      !deletedRuns.runs.containsKey(
+                                        olderIndex,
+                                      ) &&
+                                      groupsWith(message, older),
+                                  groupedWithNext:
+                                      i > 0 &&
+                                      !deletedRuns.runs.containsKey(i - 1) &&
+                                      !needsDayDivider(
+                                        visible[i - 1],
+                                        message,
+                                      ) &&
+                                      groupsWith(visible[i - 1], message),
+                                ),
+                              ),
+                            if (_seenAt(message) case final DateTime seen)
+                              Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  top: 2,
+                                  end: WeftSpace.xs,
+                                ),
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: Text(
+                                    _seenLabel(context.l10n, seen),
+                                    style: context.text.labelSmall?.copyWith(
+                                      color: context.colors.onSurfaceVariant,
                                     ),
                                   ),
-                              ],
-                            ),
-                          );
-                        }
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    }
 
-                        // The ticks and the "Seen" line under the user's
-                        // own messages follow the other side's receipts,
-                        // and nothing else on the row does.
-                        if (!message.isOwn) return row();
-                        return ValueListenableBuilder<int>(
-                          key: ValueKey(message.eventId),
-                          valueListenable: _peerReceipts,
-                          builder: (context, _, _) => row(),
-                        );
-                      },
-                    ),
-                  ),
+                    // The ticks and the "Seen" line under the user's
+                    // own messages follow the other side's receipts,
+                    // and nothing else on the row does.
+                    if (!message.isOwn) return row();
+                    return ValueListenableBuilder<int>(
+                      key: ValueKey(message.eventId),
+                      valueListenable: _peerReceipts,
+                      builder: (context, _, _) => row(),
+                    );
+                  },
                 ),
               ),
+            ),
+            below: [
               // A preview is a look, not a place to answer from: no composer,
               // and none of the state that hangs off one.
               if (!widget.preview) _ScheduledSendsBar(chatId: _chatId),
@@ -3109,6 +3171,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                       ? const SizedBox.shrink()
                       : AiReplyChips(
                           suggestions: _aiChips,
+                          onDraft:
+                              ref.watch(aiComposerStateProvider) ==
+                                  AiComposerState.ready
+                              ? () => unawaited(
+                                  _writeReply(chat, ReplyDraftMode.reply),
+                                )
+                              : null,
                           onPick: _pickAiChip,
                           onDismiss: () => setState(() => _aiChips = const []),
                         ),
@@ -4648,39 +4717,52 @@ class _ThreadAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
+    // One node, marked as the heading. "Bugs" and "in Design Team" read as
+    // two unrelated fragments when a reader lands on them separately.
+    final heading = MergeSemantics(
+      child: Semantics(
+        header: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title ?? context.l10n.threadTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            Text(
+              context.l10n.threadInChat(chat.title),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ChatBarShell.floats(context)) {
+      return ChatBarPills(
+        leading: const BackButton(),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: heading,
+          ),
+        ),
+      );
+    }
     // Pushed over the whole window: on a Mac the back arrow has to start
     // where the traffic lights stop.
     return WeftAppBar(
       backgroundColor: context.colors.surfaceContainerLowest,
-      // One node, marked as the heading. "Bugs" and "in Design Team" read as
-      // two unrelated fragments when a reader lands on them separately.
-      title: MergeSemantics(
-        child: Semantics(
-          header: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title ?? context.l10n.threadTitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Text(
-                context.l10n.threadInChat(chat.title),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      title: heading,
     );
   }
 }
@@ -4805,8 +4887,13 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
           final layout = preview
               ? (folded: const <ChatBarVerb>{}, tight: false)
+              : ChatBarShell.floats(context) &&
+                    constraints.maxWidth < kChatBarRoomy
+              // The pill is for who it is; what else there is to do is in
+              // its menu.
+              ? (folded: ChatBarVerb.values.toSet(), tight: true)
               : chatBarLayout(
-                  width: constraints.maxWidth,
+                  width: constraints.maxWidth - ChatBarShell.overhead(context),
                   hasLeading: hasLeading,
                   // Mute lives in the menu, so there always is one.
                   hasMenuAnyway: true,
@@ -4817,6 +4904,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                 );
           return _phoneBar(
             context,
+            call: preview ? null : _call(context, ref),
             layout: layout,
             canBlock: canBlock,
             hasLeading: hasLeading,
@@ -4832,8 +4920,20 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       chatCanBeBlocked(chat) &&
       ref.watch(personBlockerProvider) != null;
 
+  /// The call, where there is somebody to call.
+  Widget? _call(BuildContext context, WidgetRef ref) =>
+      switch (chatCallAction(context, ref, chat)) {
+        final call? => _action(
+          tooltip: call.tooltip,
+          icon: call.icon,
+          onPressed: call.onPressed,
+        ),
+        null => null,
+      };
+
   Widget _phoneBar(
     BuildContext context, {
+    required Widget? call,
     required ChatBarLayout layout,
     required bool canBlock,
     required bool hasLeading,
@@ -4851,6 +4951,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       subtitle: _subtitle(context),
       openHint: context.l10n.chatContactDetails,
       onOpen: preview ? null : () => _openProfile(context),
+      call: call,
       actions: _actions(context, folded: layout.folded, canBlock: canBlock),
     );
   }
@@ -4866,6 +4967,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       // and the one anyone actually notices.
       online: online,
       size: size,
+      shape: mac ? null : context.design.bar.avatarShape,
       // The lines beside it already say all of this.
       semanticsLabel: '',
     ),
@@ -4884,6 +4986,17 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           : context.l10n.chatTypingShort,
       color: context.colors.primary,
       strong: true,
+    ),
+    // How many, where the bar has no room for which: the lines between the
+    // messages name them, and so does the profile.
+    (_, true) when !mac && context.design.bar.countsNetworks => (
+      text: _withOnline(
+        context,
+        context.l10n.chatNetworkCount(chat.networks.length),
+        online: online,
+      ),
+      color: online ? context.palette.online : context.colors.onSurfaceVariant,
+      strong: online,
     ),
     (_, true) => (
       text: _withOnline(
@@ -4912,17 +5025,11 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   }) => preview
       ? const []
       : [
-          Consumer(
-            builder: (context, ref, _) {
-              final call = chatCallAction(context, ref, chat);
-              if (call == null) return const SizedBox.shrink();
-              return _action(
-                tooltip: call.tooltip,
-                icon: call.icon,
-                onPressed: call.onPressed,
-              );
-            },
-          ),
+          if (mac)
+            Consumer(
+              builder: (context, ref, _) =>
+                  _call(context, ref) ?? const SizedBox.shrink(),
+            ),
           if (!folded.contains(ChatBarVerb.merge))
             _action(
               tooltip: _mergeLabel(context),
@@ -5323,7 +5430,7 @@ class _ScheduledSendsBar extends ConsumerWidget {
     ];
     if (pending.isEmpty) return const SizedBox.shrink();
 
-    return Container(
+    return ComposerStrip(
       color: context.colors.surfaceContainerHigh,
       padding: const EdgeInsets.symmetric(
         horizontal: WeftSpace.lg,
@@ -5497,7 +5604,7 @@ class _QuickMessageBarState extends State<_QuickMessageBar> {
     final label = draft.busy
         ? l10n.quickMessageWriting(draft.title)
         : l10n.quickMessageWritten(draft.title);
-    return Container(
+    return ComposerStrip(
       color: context.colors.surfaceContainerHigh,
       padding: const EdgeInsetsDirectional.only(
         start: WeftSpace.lg,

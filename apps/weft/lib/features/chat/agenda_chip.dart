@@ -74,54 +74,63 @@ class _AgendaChipState extends ConsumerState<AgendaChip> {
     });
   }
 
-  String get _when {
+  String _when({required bool short}) {
     final candidate = _candidate!;
-    final day = DateFormat.MMMEd().format(candidate.start);
+    // Within the week the weekday says it, and is easier to read large.
+    final days = candidate.start.difference(DateTime.now()).inDays;
+    final day = (short && days < 6 ? DateFormat.E() : DateFormat.MMMEd())
+        .format(candidate.start);
     if (!candidate.hasTime) return day;
     return '$day, ${clockFormat().format(candidate.start)}';
   }
 
-  Future<void> _add() => showEventSheet(
-    context,
-    message: widget.message,
-    candidate: _candidate!,
-    conversation: widget.conversation?.call() ?? const [],
+  Future<void> _add() async {
+    final added = await showEventSheet(
+      context,
+      message: widget.message,
+      candidate: _candidate!,
+      conversation: widget.conversation?.call() ?? const [],
+    );
+    if (added && mounted) _putAway();
+  }
+
+  void _putAway() => setState(
+    () => ref.read(agendaServiceProvider).putAway(widget.message.eventId),
   );
 
   @override
   Widget build(BuildContext context) {
     final candidate = _candidate;
     if (candidate == null) return const SizedBox.shrink();
+    // The words on screen follow the device's 12- or 24-hour clock.
+    MediaQuery.alwaysUse24HourFormatOf(context);
 
     // No `NamedButton` here, deliberately: its `excludeSemantics` replaces the
     // chip's semantics with a static node, and a static node never reports
     // keyboard focus — which made the chip Tab-focusable in fact and
     // unreachable on paper. The chip's own visible label is already the whole
     // sentence a reader needs, so the chip speaks for itself.
-    // The chip draws small; `padded` is what grows its *own* hit area to the
-    // 48dp minimum — a box around it would not, because the tap target the
-    // audit measures is the chip's semantics node, not its neighbourhood.
-    return Padding(
-      padding: const EdgeInsets.only(top: WeftSpace.xxs),
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: ActionChip(
-          avatar: _adding
-              ? const SizedBox.square(
-                  dimension: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : Icon(
-                  Icons.event_rounded,
-                  size: 16,
-                  color: context.colors.primary,
-                ),
-          label: Text(context.l10n.chatAgendaAddToCalendar(_when)),
-          labelStyle: context.text.labelSmall,
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          onPressed: _run,
-        ),
-      ),
+    final l10n = context.l10n;
+    final service = ref.read(agendaServiceProvider);
+    return WeftSuggestionCard(
+      icon: Icons.event_rounded,
+      strip: l10n.chatAgendaAddToCalendar(_when(short: false)),
+      caption: l10n.chatAgendaFound,
+      when: _when(short: true),
+      title: candidate.title,
+      actionLabel: l10n.chatInviteAddToCalendar,
+      shortActionLabel: l10n.commonAdd,
+      dismissLabel: l10n.commonNotNow,
+      onAction: _run,
+      onDismiss: _putAway,
+      busy: _adding,
+      small:
+          WeftSuggestionCard.isCard(context) &&
+          (service.isPutAway(widget.message.eventId) ||
+              service.isRepeatedIn(
+                widget.message,
+                widget.conversation?.call() ?? const [],
+              )),
     );
   }
 

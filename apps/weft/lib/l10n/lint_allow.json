@@ -88,6 +88,8 @@
     "homeTabChats": "Spanish messengers say 'Chats'."
   },
   "fr": {
+    "chatLensPhotos": "French says photos too.",
+    "nowGroupMessages": "'message' is French too.",
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
     "attachmentContactFallbackName": "'Contact' is French.",
     "attachmentKindApplication": "'Application' is French.",

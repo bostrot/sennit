@@ -4,6 +4,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/inbox_shortcuts.dart';
 import '../../app/settings.dart';
+import '../../services/status/status_feed.dart';
 import 'layouts/layouts.dart';
 
 /// The parts of the inbox, made once by its shell. A layout places them and
@@ -13,6 +14,8 @@ class InboxParts {
   const InboxParts({
     required this.header,
     required this.status,
+    required this.statusAfter,
+    required this.statusMenu,
     required this.filters,
     required this.networks,
     required this.requests,
@@ -28,6 +31,16 @@ class InboxParts {
 
   /// The rings of people with a status.
   final Widget status;
+
+  /// The same rings behind others in one row, which scrolls as a whole. The
+  /// row is there while either is.
+  /// Whoever's chat is in `except` is left out, for a layout that shows their
+  /// status some other way.
+  final Widget Function(List<Widget> before, {Set<String> except}) statusAfter;
+
+  /// What holding someone with a status offers: the status, a look into the
+  /// chat, and hiding their statuses.
+  final void Function(Chat chat, StatusEntry status) statusMenu;
 
   /// The quick filters and the labels.
   final Widget filters;
@@ -73,12 +86,29 @@ abstract class InboxLayout {
     InboxShortcut.todo,
   ];
 
+  /// The ids of features' places before the chats, in the bar or a Mac's
+  /// sidebar. The app starts on the first one this build has.
+  List<String> get leading => const [];
+
   /// The row of quick filters from its [chips]: unread, groups, people and
   /// so on. A layout may add its own between them and has to keep them all.
   List<Widget> filters(List<Widget> chips) => chips;
 
   /// What scrolls above the conversations, from the top.
   List<Widget> above(BuildContext context, InboxParts parts);
+
+  /// The whole of what scrolls: [above] and the conversations, [chats], under
+  /// it. [parts] is null while conversations are being selected, when only
+  /// they are shown.
+  List<Widget> slivers(
+    BuildContext context,
+    InboxParts? parts,
+    List<Widget> chats,
+  ) => [
+    if (parts != null)
+      for (final part in above(context, parts)) SliverToBoxAdapter(child: part),
+    ...chats,
+  ];
 }
 
 /// The layout of the design in use.

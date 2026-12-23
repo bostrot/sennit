@@ -31,21 +31,25 @@ String messageEventUid(WeftMessage message) =>
 /// Save: a suggestion is a suggestion. Where Sennit may write the device
 /// calendar the event goes there directly; elsewhere Save hands it to the
 /// system editor or the share sheet, as the chip always did.
-Future<void> showEventSheet(
+///
+/// True once it was saved or handed to the calendar app.
+Future<bool> showEventSheet(
   BuildContext context, {
   required WeftMessage message,
   required AgendaCandidate candidate,
   Iterable<WeftMessage> conversation = const [],
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (context) => EventSheet(
-    message: message,
-    candidate: candidate,
-    conversation: conversation,
-  ),
-);
+}) async =>
+    await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => EventSheet(
+        message: message,
+        candidate: candidate,
+        conversation: conversation,
+      ),
+    ) ??
+    false;
 
 class EventSheet extends ConsumerStatefulWidget {
   const EventSheet({
@@ -223,7 +227,7 @@ class _EventSheetState extends ConsumerState<EventSheet> {
           final eventId = result.eventId;
           final device = ref.read(nativeCalendarProvider);
           final messenger = ScaffoldMessenger.maybeOf(context);
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true);
           showWeftMessage(
             context,
             name == null ? l10n.chatInviteSaved : l10n.chatInviteSavedIn(name),
@@ -280,7 +284,7 @@ class _EventSheetState extends ConsumerState<EventSheet> {
         uid: messageEventUid(widget.message),
         location: _placeText,
       );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {
       if (mounted) {
         showWeftMessage(context, l10n.chatAgendaCalendarFailed('$error'));

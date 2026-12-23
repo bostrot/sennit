@@ -24,6 +24,9 @@ abstract class SennitFeature {
   /// Ways into the feature from the inbox.
   List<InboxAction> inboxActions(FeatureContext c) => const [];
 
+  /// Places beside the chats, for a design that has room for them.
+  List<HomePlace> homePlaces(FeatureContext c) => const [];
+
   /// A session became ready. Called again on every reconnection, so it must
   /// be idempotent.
   Future<void> onSignedIn(FeatureContext c) async {}

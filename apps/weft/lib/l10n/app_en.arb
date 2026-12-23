@@ -730,7 +730,7 @@
   "@todoExcludedTitle": {
     "description": "Section header in the to-do settings above the chats the AI assistant never reads for to-dos."
   },
-  "todoExcludedSubtitle": "The assistant never reads these chats for to-dos. Their open entries stay on the list.",
+  "todoExcludedSubtitle": "The assistant never reads these chats for to-dos. Their open entries stay on the list. The Now tab’s AI leaves them out too.",
   "@todoExcludedSubtitle": {
     "description": "Explains the list of chats left out of the AI to-do list."
   },
@@ -976,6 +976,10 @@
   "@inboxMenuMorePending": {
     "description": "Screen-reader-only hint on the inbox overflow (⋮) button while it carries a dot because an entry behind it has something waiting; read after the button's \"More\" tooltip. Keep short.",
     "maxLength": 25
+  },
+  "inboxFilterAll": "All",
+  "@inboxFilterAll": {
+    "description": "First of the filters over the chat list: every conversation, no filter. One short word."
   },
   "inboxFilterUnread": "Unread",
   "@inboxFilterUnread": {
@@ -3243,6 +3247,15 @@
         "type": "int",
         "description": "How many people are writing.",
         "example": "2"
+      }
+    }
+  },
+  "chatNetworkCount": "{count, plural, =1{1 network} other{{count} networks}}",
+  "@chatNetworkCount": {
+    "description": "Under the name of a person in the bar of their chat, when their chats on several networks are merged into one: on how many. Very little room.",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -17233,5 +17246,461 @@
   "homeTabTodos": "To-dos",
   "@homeTabTodos": {
     "description": "The tab with the to-do list, in the floating bar at the bottom. One short word; the screen itself is called 'To-do list'."
+  },
+  "chatAgendaFound": "Found in this chat",
+  "@chatAgendaFound": {
+    "description": "Small line on the card that offers to add a date from a message to the calendar: where the date was found. Keep under ~28 chars."
+  },
+  "inboxEmptyBodyNoRail": "Clear the filter to see every conversation.",
+  "@inboxEmptyBodyNoRail": {
+    "description": "As inboxEmptyBody, in a design that has no rail: the filter is a tab or a chip above the list. Keep under ~50 chars."
+  },
+  "statusView": "View status",
+  "@statusView": {
+    "description": "Menu entry, and the hint for holding a favourite: opens what this person posted as a status. Keep under ~20 chars.",
+    "maxLength": 40
+  },
+  "inboxSelectedSemantics": "{count, plural, =1{1 chat selected} other{{count} chats selected}}",
+  "@inboxSelectedSemantics": {
+    "description": "What a screen reader says for the bare number in the selection toolbar.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "inboxHeaderNew": "{count, plural, =1{1 new} other{{count} new}}",
+  "@inboxHeaderNew": {
+    "description": "In very large type at the top of the chat list, and small on an unread chat's card: how many messages are new. Keep it to two short words.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "9"
+      }
+    }
+  },
+  "inboxHeaderInChats": "{count, plural, =1{in 1 chat} other{in {count} chats}}",
+  "@inboxHeaderInChats": {
+    "description": "Second line in very large type at the top of the chat list, right under '9 new': in how many conversations they are. Reads on from the first line.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many conversations.",
+        "example": "3"
+      }
+    }
+  },
+  "inboxHeaderNothingNew": "Nothing new",
+  "@inboxHeaderNothingNew": {
+    "description": "In very large type at the top of the chat list when no message is unread. Two short words."
+  },
+  "inboxFilterNetworks": "Networks",
+  "@inboxFilterNetworks": {
+    "description": "Last filter pill over the chat list, with a small arrow: opens the messengers to choose from. One word."
+  },
+  "aiReplyDraftPill": "Draft",
+  "@aiReplyDraftPill": {
+    "description": "Pill after the suggested replies in a chat, with a sparkle: writes a longer reply with AI into the message field, unsent. One short word, or two."
+  },
+  "nowTitle": "Now",
+  "@nowTitle": {
+    "description": "The start tab that shows who is waiting for an answer, in the floating bar and as a screen title. Very short, under ~10 chars."
+  },
+  "nowPeopleNeedYou": "{count, plural, =1{1 person needs you} other{{count} people need you}}",
+  "@nowPeopleNeedYou": {
+    "description": "Large heading of the start tab: how many people or groups wait for an answer.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "nowAboutMinutes": "{count, plural, =1{About 1 minute, then you are done} other{About {count} minutes, then you are done}}",
+  "@nowAboutMinutes": {
+    "description": "Under the heading of the start tab: roughly how long answering everyone takes.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "nowProgress": "{done}/{total}",
+  "@nowProgress": {
+    "description": "Inside a small ring on the start tab: how many of the people waiting have been dealt with. Two numbers only.",
+    "placeholders": {
+      "done": {
+        "type": "int",
+        "description": "How many are done.",
+        "example": "1"
+      },
+      "total": {
+        "type": "int",
+        "description": "How many there are.",
+        "example": "3"
+      }
+    }
+  },
+  "nowProgressSemantics": "{done} of {total} done",
+  "@nowProgressSemantics": {
+    "description": "What a screen reader says for the ring with nowProgress.",
+    "placeholders": {
+      "done": {
+        "type": "int",
+        "description": "How many are done.",
+        "example": "1"
+      },
+      "total": {
+        "type": "int",
+        "description": "How many there are.",
+        "example": "3"
+      }
+    }
+  },
+  "nowWaitingMinutes": "{count, plural, =1{waiting 1 min} other{waiting {count} min}}",
+  "@nowWaitingMinutes": {
+    "description": "Under the name on the start tab: how long this person has waited for an answer, in minutes. Short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "nowWaitingHours": "{count, plural, =1{waiting 1 h} other{waiting {count} h}}",
+  "@nowWaitingHours": {
+    "description": "As nowWaitingMinutes, in hours.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "nowWaitingDays": "{count, plural, =1{waiting 1 day} other{waiting {count} days}}",
+  "@nowWaitingDays": {
+    "description": "As nowWaitingMinutes, in days.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "nowGroupWaiting": "{name}, {waiting}",
+  "@nowGroupWaiting": {
+    "description": "Under a group’s name on the start tab: who asked, and how long ago.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Who wrote in the group.",
+        "example": "Lena"
+      },
+      "waiting": {
+        "type": "String",
+        "description": "nowWaitingMinutes, nowWaitingHours or nowWaitingDays.",
+        "example": "waiting 20 min"
+      }
+    }
+  },
+  "nowTonight": "Tonight",
+  "@nowTonight": {
+    "description": "Button on the start tab: ask about this person again this evening. Short."
+  },
+  "nowTomorrow": "Tomorrow",
+  "@nowTomorrow": {
+    "description": "As nowTonight, shown late in the evening: ask again tomorrow morning. Short."
+  },
+  "nowNoAnswer": "No answer needed",
+  "@nowNoAnswer": {
+    "description": "Button on the start tab: this message needs no answer; stop asking until the person writes again. Short."
+  },
+  "nowBackTonight": "Back at {time}",
+  "@nowBackTonight": {
+    "description": "Short notice after nowTonight, with an Undo button: when this person is asked about again.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "A time of day.",
+        "example": "18:00"
+      }
+    }
+  },
+  "nowBackTomorrow": "Back tomorrow at {time}",
+  "@nowBackTomorrow": {
+    "description": "As nowBackTonight, for tomorrow morning.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "A time of day.",
+        "example": "18:00"
+      }
+    }
+  },
+  "nowPutAway": "Gone until they write again",
+  "@nowPutAway": {
+    "description": "Short notice after nowNoAnswer, with an Undo button."
+  },
+  "nowDoneTitle": "Enjoy your day",
+  "@nowDoneTitle": {
+    "description": "Large heading of the start tab when nobody is waiting."
+  },
+  "nowDoneBody": "Nobody is waiting for you",
+  "@nowDoneBody": {
+    "description": "Under nowDoneTitle."
+  },
+  "nowCalmTitle": "All caught up",
+  "@nowCalmTitle": {
+    "description": "On a calm card on the start tab when nobody is waiting."
+  },
+  "nowCalmBody": "Whoever writes to you next shows up here.",
+  "@nowCalmBody": {
+    "description": "Under nowCalmTitle: what this tab does next."
+  },
+  "nowCalmLater": "{count, plural, =1{1 comes back later} other{{count} come back later}}",
+  "@nowCalmLater": {
+    "description": "Under nowCalmBody: how many people were put off with nowTonight or nowTomorrow.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "3"
+      }
+    }
+  },
+  "nowSuggest": "Suggest answers",
+  "@nowSuggest": {
+    "description": "Button on the start tab: lets the AI suggest answers to this message, where that does not happen by itself. Short."
+  },
+  "nowThinking": "Looking for an answer…",
+  "@nowThinking": {
+    "description": "On the start tab, where suggested answers appear: the AI is still working on them. Short."
+  },
+  "nowFound": "You wrote this in “{chat}”, {date}",
+  "@nowFound": {
+    "description": "On the start tab, over the user’s own words from another chat that may answer the question. Says where they are from. Short.",
+    "placeholders": {
+      "chat": {
+        "type": "String",
+        "description": "Another chat’s name.",
+        "example": "Sofia"
+      },
+      "date": {
+        "type": "String",
+        "description": "A date.",
+        "example": "Aug 8"
+      }
+    }
+  },
+  "nowFoundUse": "Use as an answer",
+  "@nowFoundUse": {
+    "description": "What a screen reader says a tap on nowFound does: puts those words into the message field, unsent."
+  },
+  "nowGoodToKnow": "Good to know",
+  "@nowGoodToKnow": {
+    "description": "Heading on the start tab over one line about each busy group. Also the name of that AI feature in the settings."
+  },
+  "nowGroupMessages": "{count, plural, =1{{name}, 1 message} other{{name}, {count} messages}}",
+  "@nowGroupMessages": {
+    "description": "A group on the start tab and how many new messages it has.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The group’s name.",
+        "example": "Choir"
+      },
+      "count": {
+        "type": "int",
+        "description": "How many messages are unread.",
+        "example": "24"
+      }
+    }
+  },
+  "nowKnowOffer": "AI can sum up busy groups here in one line.",
+  "@nowKnowOffer": {
+    "description": "A quiet line under nowGoodToKnow while that AI feature was never turned on: offers it. Beside it are nowKnowTurnOn and a close button."
+  },
+  "nowKnowTurnOn": "Turn on",
+  "@nowKnowTurnOn": {
+    "description": "Button beside nowKnowOffer. Short."
+  },
+  "aiFeatureGoodToKnowBody": "One line about busy groups on the Now tab. Off until you turn it on.",
+  "@aiFeatureGoodToKnowBody": {
+    "description": "In the AI features list, under nowGoodToKnow: what it does."
+  },
+  "nowForgottenTitle": "Nobody forgotten",
+  "@nowForgottenTitle": {
+    "description": "Title of the page that lists whom the user is waiting for, what is still to do for somebody, birthdays and old friends. Also the row on the start tab that opens it. Short."
+  },
+  "nowForgottenNone": "Nothing is left open.",
+  "@nowForgottenNone": {
+    "description": "Under nowForgottenTitle when the page has nothing to list."
+  },
+  "nowForgottenAnswers": "{count, plural, =1{1 answer missing} other{{count} answers missing}}",
+  "@nowForgottenAnswers": {
+    "description": "Part of the line under nowForgottenTitle: how many answers the user is waiting for. Joined with the other parts by a dot. Short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "2"
+      }
+    }
+  },
+  "nowForgottenTodos": "{count, plural, =1{1 thing to do} other{{count} things to do}}",
+  "@nowForgottenTodos": {
+    "description": "Part of the line under nowForgottenTitle: how many to-dos for somebody are open. Short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "2"
+      }
+    }
+  },
+  "nowForgottenBirthdays": "{count, plural, =1{1 birthday coming} other{{count} birthdays coming}}",
+  "@nowForgottenBirthdays": {
+    "description": "Part of the line under nowForgottenTitle: how many birthdays are in the next days. Short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "2"
+      }
+    }
+  },
+  "nowForgottenQuiet": "{count, plural, =1{1 person to greet} other{{count} people to greet}}",
+  "@nowForgottenQuiet": {
+    "description": "Part of the line under nowForgottenTitle: how many pinned people there was no message with for a long time. Short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "2"
+      }
+    }
+  },
+  "nowOwedAnswers": "You are waiting for",
+  "@nowOwedAnswers": {
+    "description": "Heading on the page nowForgottenTitle over people who have not answered the user’s question."
+  },
+  "nowOwedTodos": "Still to do",
+  "@nowOwedTodos": {
+    "description": "Heading on the page nowForgottenTitle over open to-dos that came from a chat with somebody."
+  },
+  "nowOwedBirthdays": "Birthday soon",
+  "@nowOwedBirthdays": {
+    "description": "Heading on the page nowForgottenTitle over people whose birthday is within a week."
+  },
+  "nowOwedQuiet": "It has been a while",
+  "@nowOwedQuiet": {
+    "description": "Heading on the page nowForgottenTitle over pinned people, or people with a birthday, there was no message with for a long time."
+  },
+  "nowAskedDays": "{count, plural, =1{asked 1 day ago} other{asked {count} days ago}}",
+  "@nowAskedDays": {
+    "description": "How long ago the user asked something that was not answered. Follows their question on the line below. Short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "2"
+      }
+    }
+  },
+  "nowBirthdayTomorrow": "Birthday tomorrow",
+  "@nowBirthdayTomorrow": {
+    "description": "On the page nowForgottenTitle, under a name."
+  },
+  "nowBirthdayOn": "Birthday on {day}",
+  "@nowBirthdayOn": {
+    "description": "On the page nowForgottenTitle, under a name: the birthday is on that day of this week.",
+    "placeholders": {
+      "day": {
+        "type": "String",
+        "description": "A day of the week.",
+        "example": "Sunday"
+      }
+    }
+  },
+  "nowLastChat": "Last chat in {month}",
+  "@nowLastChat": {
+    "description": "On the page nowForgottenTitle, under a name: the month of the last message with them, with the year if it is another one.",
+    "placeholders": {
+      "month": {
+        "type": "String",
+        "description": "A month, with its year when it is not this one.",
+        "example": "May"
+      }
+    }
+  },
+  "nowRemind": "Remind",
+  "@nowRemind": {
+    "description": "Button beside someone who has not answered: opens the chat with nowRemindText in the message field, unsent. Very short."
+  },
+  "nowDoIt": "Do it",
+  "@nowDoIt": {
+    "description": "Button beside a to-do: opens the chat it came from. Very short."
+  },
+  "nowSayHi": "Say hi",
+  "@nowSayHi": {
+    "description": "Button beside someone with a birthday or not heard from for long: opens the chat to write to them. Very short."
+  },
+  "nowRemindText": "Hi {name}, did you see my last message?",
+  "@nowRemindText": {
+    "description": "A message to somebody who has not answered the user’s question. Put into the message field, not sent. Casual and friendly, neither pushy nor gendered.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Their first name. Left out when it is not known.",
+        "example": "James"
+      }
+    }
+  },
+  "nowLeaveOut": "Leave out",
+  "@nowLeaveOut": {
+    "description": "In the menu of a row on the page nowForgottenTitle: takes the row off the page."
+  },
+  "nowLeftOut": "Taken off this page",
+  "@nowLeftOut": {
+    "description": "Message after nowLeaveOut, with an Undo button."
+  },
+  "chatLensAll": "All",
+  "@chatLensAll": {
+    "description": "Chip over the messages of a chat: show all of them, not only the photos. Very short."
+  },
+  "chatLensPhotos": "Photos",
+  "@chatLensPhotos": {
+    "description": "Chip over the messages of a chat: show only its photos. Very short."
+  },
+  "chatWaitingForYou": "Waiting for you",
+  "@chatWaitingForYou": {
+    "description": "In a chat, under the other person’s question that the user has not answered. Very short."
+  },
+  "chatTopicsFind": "Find topics",
+  "@chatTopicsFind": {
+    "description": "Chip at the end of the row over a chat’s messages: asks the AI for this chat’s topics, which then become chips to filter by. Very short."
+  },
+  "chatTopicsLooking": "Looking…",
+  "@chatTopicsLooking": {
+    "description": "The same chip while the AI looks. A tap stops it. Very short."
+  },
+  "chatTopicsStop": "Stop looking for topics",
+  "@chatTopicsStop": {
+    "description": "What a screen reader and a tooltip say a tap on the chip does while the AI looks for topics."
+  },
+  "chatTopicsNone": "No topics found",
+  "@chatTopicsNone": {
+    "description": "The same chip when the AI found no topics, or did not answer. A tap tries again. Very short."
+  },
+  "chatTopicsAgain": "Look for topics again",
+  "@chatTopicsAgain": {
+    "description": "Tooltip of the chip that asks the AI for this chat’s topics once more."
   }
 }

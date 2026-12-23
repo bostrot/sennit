@@ -621,6 +621,8 @@ class SelectedChatNotifier extends Notifier<String?> {
     // Choosing a chat by hand opens it where it was, not at a message some
     // earlier link pointed at.
     ref.read(chatJumpProvider.notifier).set(null);
+    // Chosen again, it still has to come into view from another tab.
+    if (chatId != null && chatId == state) return ref.notifyListeners();
     state = chatId;
   }
 }
@@ -866,7 +868,7 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
               !service.contains(c.id) &&
               !statusChatIds.contains(c.id) &&
               (label == null || labels.ofChat(c.id).contains(label)) &&
-              !_offDuty(labels.ofChat(c.id), offDuty) &&
+              !labelsOffDuty(labels.ofChat(c.id), offDuty) &&
               (filter.isNotEmpty ||
                   hiddenFromAll.isEmpty ||
                   c.networks.isEmpty ||
@@ -919,7 +921,7 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
 /// Whether a chat carrying [chatLabels] is out of the inbox because every one
 /// of them is off duty. One label still on keeps the chat — see
 /// `LabelSchedules` for why.
-bool _offDuty(Set<String> chatLabels, Set<String> offDuty) =>
+bool labelsOffDuty(Set<String> chatLabels, Set<String> offDuty) =>
     offDuty.isNotEmpty &&
     chatLabels.isNotEmpty &&
     chatLabels.every(offDuty.contains);
@@ -958,7 +960,17 @@ final pendingRequestsProvider = Provider<List<Chat>>((ref) {
 /// WhatsApp status broadcast and the bridge bots' service rooms each put a
 /// badge on a network whose inbox contains nothing unread. Tapping it showed
 /// an empty result and no way to clear the mark.
-final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
+final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>(
+  (ref) => ref.read(_unreadByNetworkMemo)(unreadByNetwork(_countedChats(ref))),
+);
+
+/// How many conversations those messages are in.
+final unreadChatCountProvider = Provider<int>(
+  (ref) => _countedChats(ref).where((chat) => chat.unreadCount > 0).length,
+);
+
+/// The conversations whose unread messages are counted.
+List<Chat> _countedChats(Ref ref) {
   // Without the threads the user turned notifications off for.
   final chats = watchAttentionChats(ref) ?? const <Chat>[];
   final service = ref.watch(chatRepositoryProvider).serviceChatIds;
@@ -971,14 +983,12 @@ final unreadByNetworkProvider = Provider<Map<InboxNetwork, int>>((ref) {
   // A snoozed chat is asked not to call for attention, badges included.
   final snoozes = ref.watch(snoozeViewProvider);
 
-  return ref.read(_unreadByNetworkMemo)(
-    unreadByNetwork([
-      for (final chat in chats)
-        if (!chat.archived &&
-            !snoozes.isSnoozed(chat.id) &&
-            !service.contains(chat.id) &&
-            !statusChatIds.contains(chat.id))
-          chat,
-    ]),
-  );
-});
+  return [
+    for (final chat in chats)
+      if (!chat.archived &&
+          !snoozes.isSnoozed(chat.id) &&
+          !service.contains(chat.id) &&
+          !statusChatIds.contains(chat.id))
+        chat,
+  ];
+}

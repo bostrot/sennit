@@ -407,6 +407,10 @@ abstract final class WeftSettings {
   /// event written for each entry — see `CalendarMirror`. Local.
   static const String calendarMirrorState = 'calendar.mirror_state';
 
+  /// Messages whose offer to add a date to the calendar was answered: a JSON
+  /// list of event ids. Local, like every `calendar.` key.
+  static const String calendarOffersPutAway = 'calendar.offers_put_away';
+
   /// Networks whose chats stay out of the combined "All" inbox, as a JSON
   /// list of ids under `networks`. Tapping the network in the rail is the
   /// way in — a work bridge that should not mingle with private chats, most

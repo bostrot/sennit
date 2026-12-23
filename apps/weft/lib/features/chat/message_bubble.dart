@@ -30,6 +30,52 @@ import 'rich_text_view.dart';
 import 'thread_indicator.dart';
 import 'voice_playback_problem.dart';
 
+/// Which network the messages below came over, in a merged conversation whose
+/// design names it only where it changes ([WeftNetworkMark.change]).
+///
+/// Silent and out of the selection, as the caption in a bubble is: each
+/// bubble says its network to a screen reader, and nobody wrote this.
+class NetworkChangeLine extends StatelessWidget {
+  const NetworkChangeLine({super.key, required this.network});
+
+  final ChatNetwork network;
+
+  /// Whether one belongs between [older] and [message].
+  static bool belongs(
+    BuildContext context,
+    WeftMessage message,
+    WeftMessage? older,
+  ) =>
+      context.design.message.networkMark == WeftNetworkMark.change &&
+      older?.network != message.network;
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: ExcludeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.only(top: WeftSpace.md, bottom: WeftSpace.xs),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            NetworkGlyph(network: network, size: 16),
+            const SizedBox(width: WeftSpace.dense),
+            Flexible(
+              child: Text(
+                network.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.labelMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class DayDivider extends StatelessWidget {
   const DayDivider({super.key, required this.date, this.onTap});
 
@@ -317,6 +363,9 @@ class MessageBubble extends ConsumerWidget {
     required this.showNetwork,
     this.showSender = false,
     required this.groupedWithPrevious,
+    this.groupedWithNext = false,
+    this.previousAt,
+    this.senderAvatar,
     this.replyPreview,
     this.onVote,
     this.onEndPoll,
@@ -327,6 +376,7 @@ class MessageBubble extends ConsumerWidget {
     this.inviteSaved = false,
     this.content,
     this.highlighted = false,
+    this.waiting = false,
     this.transcribing = false,
     this.onOpen,
     this.onTranscribe,
@@ -483,6 +533,9 @@ class MessageBubble extends ConsumerWidget {
   /// Pulse marking the message a jump landed on.
   final bool highlighted;
 
+  /// Whether it is the question the user has not answered.
+  final bool waiting;
+
   /// A transcription is running for this message.
   final bool transcribing;
 
@@ -529,6 +582,17 @@ class MessageBubble extends ConsumerWidget {
 
   final bool groupedWithPrevious;
 
+  /// When the message above was sent. Where a run says the time once, over its
+  /// first message, one sent in a later minute says its own.
+  final DateTime? previousAt;
+
+  /// The sender's face at a size, silent, for one the repository does not
+  /// know, such as the AI companion.
+  final Widget Function(double size)? senderAvatar;
+
+  /// Whether the message under this one continues its run.
+  final bool groupedWithNext;
+
   /// Who said this, and on what — the two facts a reader cannot get from the
   /// words, because the side of the screen a bubble sits on and the hairline
   /// down its edge are both purely visual.
@@ -567,6 +631,21 @@ class MessageBubble extends ConsumerWidget {
     final palette = context.palette;
     final own = message.isOwn;
     final accent = palette.networkColor(message.network);
+
+    // Without a bubble, a run stands beside its sender's face, under a line
+    // with their name and the time.
+    final style = context.design.message;
+    final plain = WeftMessageFrame.isPlain(context, own: own);
+    final headed = plain && !groupedWithPrevious;
+    final repeatsTime =
+        groupedWithPrevious &&
+        previousAt != null &&
+        message.timestamp.difference(previousAt!).inMinutes == 0 &&
+        message.timestamp.minute == previousAt!.minute;
+    final showClock = !plain || !headed && !repeatsTime;
+    final marked =
+        !message.redacted && (message.isAutoReply || message.isEdited);
+    final gutter = plain ? style.avatarSize + WeftSpace.md : 0.0;
 
     // Whether the words and the time share a line: only for a plain text
     // body. Media, polls, invitations and voice notes have a shape of their
@@ -628,110 +707,129 @@ class MessageBubble extends ConsumerWidget {
         // at six 13:57`. The clock is chrome about the
         // message, the same as the tick beside it, and
         // the reader who wants it can see it on screen.
-        SelectionContainer.disabled(
-          child: Semantics(
-            container: true,
-            excludeSemantics: true,
-            label: _metaLabel(context.l10n),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  clockFormat().format(message.timestamp),
-                  style: context.text.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: metaMuted,
-                  ),
-                ),
-                if (own && !onDevice) ...[
-                  const SizedBox(width: WeftSpace.xxs),
-                  Tooltip(
-                    // The reason rides on the tooltip, not
-                    // on a second glyph. There is no mark
-                    // for "we are not being told" that a
-                    // reader would not have to be taught,
-                    // and a third tick shape would be one
-                    // more thing to learn in a vocabulary
-                    // whose whole value is that it is
-                    // already known.
-                    message: semanticsSentence([
-                      if (sendFailure?.retriesAutomatically != true)
-                        context.l10n.deliveryState(delivery),
-                      if (sendFailure != null)
-                        context.l10n.sendFailureReason(sendFailure!),
-                      if (!deliveryIsComplete)
-                        context.l10n.deliveryUnknownReason,
-                    ]),
-                    // On a tap, not a hold. Holding a bubble is how its
-                    // actions are reached, and a hold that happened to land
-                    // on the tick raised this label instead and swallowed
-                    // the gesture. A pointer still gets it on hover.
-                    triggerMode: TooltipTriggerMode.tap,
-                    excludeFromSemantics: true,
-                    child: Icon(
-                      // The vocabulary everyone already
-                      // knows: one tick sent, two ticks
-                      // arrived, two blue ticks read. Every
-                      // state past sending used to draw the
-                      // same double tick in the same
-                      // colour, so the mark said only "not
-                      // failed" — and the one thing it is
-                      // looked at for is whether the other
-                      // side has seen it.
-                      switch (delivery) {
-                        DeliveryState.sending => Icons.schedule_rounded,
-                        DeliveryState.failed
-                            when sendFailure?.retriesAutomatically ?? false =>
-                          Icons.schedule_rounded,
-                        DeliveryState.failed => Icons.error_outline_rounded,
-                        DeliveryState.sent => Icons.done_rounded,
-                        _ => Icons.done_all_rounded,
-                      },
-                      size: 13,
-                      color: switch (delivery) {
-                        // Corrected against the bubble it
-                        // sits on, not taken raw. In high
-                        // contrast `colorScheme.error` is
-                        // a near-white pink meant for a
-                        // dark surface, and the own bubble
-                        // there is near-white too — so the
-                        // one tick that says a message
-                        // never left was invisible at
-                        // 1.05:1. Found by the golden, not
-                        // by reading this line.
-                        DeliveryState.failed
-                            when !(sendFailure?.retriesAutomatically ??
-                                false) =>
-                          WeftContrast.ensure(
-                            context.colors.error,
-                            metaGround,
-                            minRatio: WeftContrast.uiComponent,
-                          ),
-                        // Against the bubble, not the
-                        // page: the token is corrected for
-                        // the inbox row's background, and
-                        // in a dark theme that blue lands
-                        // on the own bubble's pale fill at
-                        // 1.3:1 — the most important of the
-                        // five marks, and the hardest to
-                        // see.
-                        DeliveryState.read => palette.readReceiptOn(metaGround),
-                        _ =>
-                          bare
-                              ? metaMuted
-                              : palette.mutedOnBubble(true, alpha: 0.7),
-                      },
+        if (showClock)
+          SelectionContainer.disabled(
+            child: Semantics(
+              container: true,
+              excludeSemantics: true,
+              // Said with the sender where there is not always a clock.
+              label: plain ? null : _metaLabel(context.l10n),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    clockFormat().format(message.timestamp),
+                    style: context.text.labelSmall?.copyWith(
+                      fontSize: 10,
+                      color: metaMuted,
                     ),
                   ),
+                  if (own && !onDevice) ...[
+                    const SizedBox(width: WeftSpace.xxs),
+                    Tooltip(
+                      // The reason rides on the tooltip, not
+                      // on a second glyph. There is no mark
+                      // for "we are not being told" that a
+                      // reader would not have to be taught,
+                      // and a third tick shape would be one
+                      // more thing to learn in a vocabulary
+                      // whose whole value is that it is
+                      // already known.
+                      message: semanticsSentence([
+                        if (sendFailure?.retriesAutomatically != true)
+                          context.l10n.deliveryState(delivery),
+                        if (sendFailure != null)
+                          context.l10n.sendFailureReason(sendFailure!),
+                        if (!deliveryIsComplete)
+                          context.l10n.deliveryUnknownReason,
+                      ]),
+                      // On a tap, not a hold. Holding a bubble is how its
+                      // actions are reached, and a hold that happened to land
+                      // on the tick raised this label instead and swallowed
+                      // the gesture. A pointer still gets it on hover.
+                      triggerMode: TooltipTriggerMode.tap,
+                      excludeFromSemantics: true,
+                      child: Icon(
+                        // The vocabulary everyone already
+                        // knows: one tick sent, two ticks
+                        // arrived, two blue ticks read. Every
+                        // state past sending used to draw the
+                        // same double tick in the same
+                        // colour, so the mark said only "not
+                        // failed" — and the one thing it is
+                        // looked at for is whether the other
+                        // side has seen it.
+                        switch (delivery) {
+                          DeliveryState.sending => Icons.schedule_rounded,
+                          DeliveryState.failed
+                              when sendFailure?.retriesAutomatically ?? false =>
+                            Icons.schedule_rounded,
+                          DeliveryState.failed => Icons.error_outline_rounded,
+                          DeliveryState.sent => Icons.done_rounded,
+                          _ => Icons.done_all_rounded,
+                        },
+                        size: 13,
+                        color: switch (delivery) {
+                          // Corrected against the bubble it
+                          // sits on, not taken raw. In high
+                          // contrast `colorScheme.error` is
+                          // a near-white pink meant for a
+                          // dark surface, and the own bubble
+                          // there is near-white too — so the
+                          // one tick that says a message
+                          // never left was invisible at
+                          // 1.05:1. Found by the golden, not
+                          // by reading this line.
+                          DeliveryState.failed
+                              when !(sendFailure?.retriesAutomatically ??
+                                  false) =>
+                            WeftContrast.ensure(
+                              context.colors.error,
+                              metaGround,
+                              minRatio: WeftContrast.uiComponent,
+                            ),
+                          // Against the bubble, not the
+                          // page: the token is corrected for
+                          // the inbox row's background, and
+                          // in a dark theme that blue lands
+                          // on the own bubble's pale fill at
+                          // 1.3:1 — the most important of the
+                          // five marks, and the hardest to
+                          // see.
+                          DeliveryState.read => palette.readReceiptOn(
+                            metaGround,
+                          ),
+                          _ =>
+                            bare
+                                ? metaMuted
+                                : palette.mutedOnBubble(true, alpha: 0.7),
+                        },
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
       ],
     );
 
-    return AnimatedContainer(
+    final Widget? agenda = content == null && !message.redacted && !onDevice
+        ? AgendaChip(message: message, conversation: conversation)
+        : null;
+    // A card is as wide as the conversation, so it goes under the message
+    // rather than into its column.
+    final agendaIsCard = WeftSuggestionCard.isCard(context);
+
+    // What belongs to a message without a bubble stands in its column.
+    Widget under(Widget child) => plain
+        ? Padding(
+            padding: EdgeInsetsDirectional.only(start: gutter),
+            child: child,
+          )
+        : child;
+
+    final bubble = AnimatedContainer(
       duration: WeftMotion.slow,
       curve: WeftMotion.standard,
       decoration: BoxDecoration(
@@ -745,9 +843,14 @@ class MessageBubble extends ConsumerWidget {
       // told apart from its reply by colour alone. A Mac window already caps
       // the reading column, and insetting it again would only narrow it.
       padding: EdgeInsetsDirectional.only(
-        top: groupedWithPrevious ? 2 : WeftSpace.sm,
+        top: groupedWithPrevious
+            ? 2
+            : WeftMessageFrame.isPlain(context, own: false)
+            ? WeftSpace.md
+            : WeftSpace.sm,
         start: own && !context.isMac ? WeftSpace.huge : 0,
-        end: !own && !context.isMac ? WeftSpace.huge : 0,
+        // Nothing on the page has a side to be told apart by.
+        end: !own && !plain && !context.isMac ? WeftSpace.huge : 0,
       ),
       child: Column(
         crossAxisAlignment: own
@@ -759,7 +862,9 @@ class MessageBubble extends ConsumerWidget {
             mainAxisAlignment: own
                 ? MainAxisAlignment.end
                 : MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: plain
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.end,
             children: [
               // Who said it, as a face. A group named its senders in text and
               // showed no picture at all, which leaves a wall of identical
@@ -767,38 +872,46 @@ class MessageBubble extends ConsumerWidget {
               // appears on the first message of a run, so most of them said
               // nothing. The gutter is held even on grouped messages, so a run
               // stays aligned under its own avatar.
-              if (showSender && !own) ...[
+              if (plain || showSender && !own) ...[
                 SizedBox(
-                  width: 26,
+                  width: plain ? style.avatarSize : style.avatarSize + 2,
                   child: groupedWithPrevious
                       ? null
-                      : Consumer(
-                          builder: (context, ref, _) => WeftAvatar(
-                            label: message.senderName,
-                            // Asked again after each sync, and redrawn when
-                            // the answer changes. The repository may only be
-                            // *fetching* the picture the first time it is
-                            // asked, and nothing else tells this bubble when
-                            // it has arrived.
-                            imageUrl: ref.watch(
-                              chatsProvider.select(
-                                (_) => ref
-                                    .read(chatRepositoryProvider)
-                                    .avatarUrlFor(
-                                      message.senderId,
-                                      roomId: message.roomId,
-                                    ),
+                      : senderAvatar?.call(style.avatarSize) ??
+                            Consumer(
+                              builder: (context, ref, _) => WeftAvatar(
+                                label: message.senderName,
+                                // Asked again after each sync, and redrawn when
+                                // the answer changes. The repository may only be
+                                // *fetching* the picture the first time it is
+                                // asked, and nothing else tells this bubble when
+                                // it has arrived.
+                                imageUrl: ref.watch(
+                                  chatsProvider.select(
+                                    (_) => ref
+                                        .read(chatRepositoryProvider)
+                                        .avatarUrlFor(
+                                          message.senderId,
+                                          roomId: message.roomId,
+                                        ),
+                                  ),
+                                ),
+                                imageHeaders: ref.watch(mediaHeadersProvider),
+                                size: style.avatarSize,
+                                networks: [
+                                  if (showNetwork &&
+                                      style.networkMark ==
+                                          WeftNetworkMark.avatar)
+                                    message.network,
+                                ],
+                                badgeShare: 0.45,
+                                // The bubble's own node already opens with the
+                                // sender's name; a second one would say it twice.
+                                semanticsLabel: '',
                               ),
                             ),
-                            imageHeaders: ref.watch(mediaHeadersProvider),
-                            size: 24,
-                            // The bubble's own node already opens with the
-                            // sender's name; a second one would say it twice.
-                            semanticsLabel: '',
-                          ),
-                        ),
                 ),
-                const SizedBox(width: WeftSpace.xs),
+                SizedBox(width: plain ? WeftSpace.md : WeftSpace.xs),
               ],
               Flexible(
                 child: _BubbleHoverShell(
@@ -829,7 +942,12 @@ class MessageBubble extends ConsumerWidget {
                       // what leg.
                       button: false,
                       excludeSemantics: false,
-                      label: _senderLabel(context.l10n),
+                      label: plain
+                          ? semanticsSentence([
+                              _senderLabel(context.l10n),
+                              _metaLabel(context.l10n),
+                            ])
+                          : _senderLabel(context.l10n),
                       // Long-press rather than a visible affordance: a button per
                       // bubble is six controls per screen the reader has to look
                       // past to read the conversation. On a keyboard the same
@@ -848,56 +966,46 @@ class MessageBubble extends ConsumerWidget {
                       onLongPressHint: context.l10n.chatShowActionsHint,
                       customSemanticsActions: _semanticsActions(context.l10n),
                       borderRadius: WeftRadius.allLg,
-                      child: Container(
+                      child: WeftMessageFrame(
+                        own: own,
+                        bare: bare,
+                        joinsAbove: groupedWithPrevious,
+                        joinsBelow: groupedWithNext,
+                        // A merged chat marks each bubble's origin with a
+                        // hairline in the network's colour — readable without
+                        // stealing attention.
+                        networkEdge: showNetwork ? accent : null,
+                        outline: waiting
+                            ? WeftContrast.ensure(
+                                context.todoColors.medium.strong,
+                                context.colors.surfaceContainerLowest,
+                                minRatio: 3,
+                              )
+                            : null,
                         // Never shorter than a finger. With the time on
                         // the text's own line a one-line message is 36
                         // points tall, and the bubble is a long-press target:
                         // under the 48 the touch guideline asks for. A
                         // pointer needs no such floor.
-                        constraints: BoxConstraints(
-                          maxWidth: 520,
-                          minHeight: context.hasPointer ? 0 : kWeftMinTapTarget,
-                        ),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: bare ? WeftSpace.xs : WeftSpace.md,
-                          vertical: WeftSpace.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: bare
-                              ? Colors.transparent
-                              : own
-                              ? palette.ownBubble
-                              : palette.peerBubble,
-                          // The tail is on the corner nearest the side of the thread
-                          // the bubble sits on, and both are resolved from the
-                          // reader's direction rather than from physical space: the
-                          // row above already puts an own message at the *end*, so
-                          // a physically-computed tail would point away from the
-                          // speaker the moment the app is mirrored.
-                          borderRadius: BorderRadiusDirectional.only(
-                            topStart: WeftRadius.lg,
-                            topEnd: WeftRadius.lg,
-                            bottomStart: own ? WeftRadius.lg : WeftRadius.xs,
-                            bottomEnd: own ? WeftRadius.xs : WeftRadius.lg,
-                          ),
-                          // A merged chat marks each bubble's origin with a
-                          // hairline in the network's colour — readable without
-                          // stealing attention. On the leading edge, which is the
-                          // one facing the middle of the thread in either
-                          // direction.
-                          border: showNetwork
-                              ? BorderDirectional(
-                                  start: BorderSide(color: accent, width: 3),
-                                )
-                              : null,
-                        ),
+                        //
+                        // Nor does a line in a run without bubbles: the rows
+                        // touch, so there is no gap between them to give it,
+                        // and the run would fall apart into single messages.
+                        minHeight: context.hasPointer
+                            ? 0
+                            : plain && !headed
+                            ? _plainLineHeight
+                            : kWeftMinTapTarget,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           // Centred in whatever the floor above adds.
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            if (showNetwork && !groupedWithPrevious) ...[
+                            if (showNetwork &&
+                                !groupedWithPrevious &&
+                                context.design.message.networkMark ==
+                                    WeftNetworkMark.bubble) ...[
                               // Silent, all of it. The bubble's group node opens
                               // with "Anna Maven, on WhatsApp"; the glyph carries
                               // the network's name and the caption beside it
@@ -952,7 +1060,11 @@ class MessageBubble extends ConsumerWidget {
                             // the same colour all the way up the thread; excluded
                             // from semantics because the bubble's group node
                             // already opens with the sender's name.
-                            if (showSender && !own && !groupedWithPrevious) ...[
+                            if (headed)
+                              _PlainHeader(message: message)
+                            else if (showSender &&
+                                !own &&
+                                !groupedWithPrevious) ...[
                               ExcludeSemantics(
                                 child: Text(
                                   message.senderName,
@@ -1095,7 +1207,7 @@ class MessageBubble extends ConsumerWidget {
                                       onTapMention: onTapMention,
                                     ),
                                   ),
-                                  meta,
+                                  if (showClock || marked) meta,
                                 ],
                               ),
                               // Buttons a business sent, which the bridge
@@ -1111,10 +1223,21 @@ class MessageBubble extends ConsumerWidget {
                                   onTapLink: onTapLink,
                                 ),
                             ],
-                            if (!inlineMeta) ...[
+                            if (!inlineMeta && (showClock || marked)) ...[
                               const SizedBox(height: 2),
                               meta,
                             ],
+                            if (waiting)
+                              Text(
+                                context.l10n.chatWaitingForYou,
+                                style: context.text.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: WeftContrast.ensure(
+                                    context.todoColors.medium.strong,
+                                    palette.peerBubble,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                       ),
@@ -1130,12 +1253,13 @@ class MessageBubble extends ConsumerWidget {
           // switched previews on and the homeserver had an answer — see
           // [LinkPreviewCard].
           if (content == null && !onDevice)
-            LinkPreviewCard(message: message, own: own, onTapUrl: onTapLink),
+            under(
+              LinkPreviewCard(message: message, own: own, onTapUrl: onTapLink),
+            ),
           // Same reasoning, same place: the chip is an action *about* the
           // message. It renders nothing unless the detector found a date
           // worth offering — see [AgendaChip].
-          if (content == null && !message.redacted && !onDevice)
-            AgendaChip(message: message, conversation: conversation),
+          if (agenda != null && !agendaIsCard) agenda,
           // Outside the bubble's decoration, deliberately. A chip on the own
           // bubble's primary fill would have to fight it for contrast, and the
           // bar belongs to the message rather than being part of what it says.
@@ -1154,8 +1278,8 @@ class MessageBubble extends ConsumerWidget {
           // was said.
           if (thread != null)
             Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: WeftSpace.xs,
+              padding: EdgeInsetsDirectional.only(
+                start: plain ? gutter : WeftSpace.xs,
                 end: WeftSpace.xs,
                 top: WeftSpace.xxs,
               ),
@@ -1167,8 +1291,8 @@ class MessageBubble extends ConsumerWidget {
             ),
           if (message.reactions.isNotEmpty && onToggleReaction != null)
             Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: WeftSpace.xs,
+              padding: EdgeInsetsDirectional.only(
+                start: plain ? gutter : WeftSpace.xs,
                 end: WeftSpace.xs,
                 top: WeftSpace.xxs,
               ),
@@ -1183,7 +1307,55 @@ class MessageBubble extends ConsumerWidget {
         ],
       ),
     );
+    if (agenda == null || !agendaIsCard) return bubble;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [bubble, agenda],
+    );
   }
+}
+
+/// The least height of a line in a run without bubbles, for a finger.
+const double _plainLineHeight = 28;
+
+/// Who and when, once over a run of messages that has no bubble. The message
+/// itself says both to a screen reader, and nobody typed this into the chat,
+/// so it is out of the selection.
+class _PlainHeader extends StatelessWidget {
+  const _PlainHeader({required this.message});
+
+  final WeftMessage message;
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(
+            child: Text(
+              message.senderName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleSmall?.copyWith(
+                color: context.palette.peerBubbleText,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: WeftSpace.dense),
+          Text(
+            clockFormat().format(message.timestamp),
+            style: context.text.labelSmall?.copyWith(
+              color: context.palette.mutedOnBubble(false),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// The size of an emoji-only message's glyphs: largest alone, a little smaller

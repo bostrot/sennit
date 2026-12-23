@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../designs/design_tokens.dart';
+import '../ground.dart';
 import '../motion_gate.dart';
 import '../semantics.dart';
 import '../strings.dart';
@@ -76,7 +77,19 @@ class WeftAvatar extends StatelessWidget {
     this.online = false,
     this.semanticsLabel,
     this.shape,
+    this.fill,
+    this.ink,
+    this.badgeShare = 0.36,
   });
+
+  /// The network badge's size, as a share of [size]. More for a small avatar
+  /// whose badge is the only thing naming the network.
+  final double badgeShare;
+
+  /// The colours behind and of the initials, on a card whose own colour the
+  /// person's would clash with. Null for the person's.
+  final Color? fill;
+  final Color? ink;
 
   /// Instead of the design's own, where a picture sits inside something round.
   final WeftAvatarShape? shape;
@@ -157,7 +170,12 @@ class WeftAvatar extends StatelessWidget {
     Widget avatar = Container(
       width: inner,
       height: inner,
-      decoration: shaped(_initialsGradient(context), corners),
+      decoration: shaped(
+        fill == null
+            ? _initialsGradient(context)
+            : LinearGradient(colors: [fill!, fill!]),
+        corners,
+      ),
       alignment: Alignment.center,
       child: Stack(
         alignment: Alignment.center,
@@ -178,7 +196,7 @@ class WeftAvatar extends StatelessWidget {
               style: TextStyle(
                 fontSize: inner * 0.36,
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: ink ?? Colors.white,
                 height: 1,
               ),
             ),
@@ -246,13 +264,14 @@ class WeftAvatar extends StatelessWidget {
             // where it does not sit between the picture and the name.
             if (showNetworkBadge && networks.length == 1)
               PositionedDirectional(
-                end: -1,
-                bottom: -1,
+                // Further out where the corner is: a square reaches into it.
+                end: round ? -1 : -4,
+                bottom: round ? -1 : -4,
                 child: _Badged(
                   size: size,
                   child: NetworkGlyph(
                     network: networks.single,
-                    size: size * 0.36,
+                    size: size * badgeShare,
                   ),
                 ),
               ),
@@ -330,7 +349,7 @@ class _Badged extends StatelessWidget {
     return Container(
       padding: EdgeInsets.all(size * 0.035),
       decoration: BoxDecoration(
-        color: context.colors.surface,
+        color: WeftGround.of(context),
         shape: BoxShape.circle,
       ),
       child: child,
