@@ -11,6 +11,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/session_providers.dart' show kDemoMode;
 import 'package:weft/app/shortcuts.dart';
 import 'package:weft/features/chat/message_actions_sheet.dart';
+import 'package:weft/features/chat/message_bubble.dart';
 import 'package:weft/main.dart';
 
 /// Desktop text selection, against a real clipboard.
@@ -85,9 +86,7 @@ void main() {
       /// The painted bubbles, newest first — see `route_walk_test.dart` for why
       /// the focusable rather than the row.
       Finder bubbles() => find.descendant(
-        of: find.byWidgetPredicate(
-          (widget) => widget.runtimeType.toString() == '_MessageBubble',
-        ),
+        of: find.byType(MessageBubble),
         matching: find.byType(WeftFocusable),
       );
 
