@@ -64,6 +64,12 @@ const Set<String> kSettingsExcludedFromBackup = {
   // platforms give an app exactly one prompt; restoring a `true` onto a fresh
   // install spends that one chance without ever showing the rationale sheet.
   'notify.permission_asked',
+  // Apple Reminders: the list's id and what this device last saw in it.
+  // Restored elsewhere, to-dos would look deleted in a list never read.
+  'reminders.enabled',
+  'reminders.list',
+  'reminders.links',
+  'reminders.cleared_seen',
 };
 
 /// Settings that are never written into an archive, by prefix.

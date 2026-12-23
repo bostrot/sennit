@@ -302,6 +302,22 @@ class TodoList extends Notifier<List<TodoItem>> {
 
   void remove(String id) => _write(removed: [id]);
 
+  /// What changed in Apple Reminders, applied. An entry new from there is not
+  /// rated by the AI: only its title is known, and it was typed elsewhere.
+  void applyFromReminders({
+    List<TodoItem> changed = const [],
+    List<String> removed = const [],
+  }) {
+    final before = {for (final i in state) i.id: i.done};
+    _write(changed: changed, removed: removed);
+    for (final item in changed) {
+      if ((before[item.id] ?? item.done) == item.done) continue;
+      _mirror(
+        (ha, entity) => ha.setTodoItemDone(entity, item.title, done: item.done),
+      );
+    }
+  }
+
   /// Drops every finished entry; returns how many went.
   int clearDone() {
     final done = [

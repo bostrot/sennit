@@ -16,6 +16,8 @@
 "NSCalendarsUsageDescription" = "Sennit 会在聊天旁显示你的日历，把你接受的邀请保存为日程并保持更新。日程只保存在本设备上；你的人工智能只会知道你何时忙碌，而且只在你开启后才会。";
 "NSCalendarsFullAccessUsageDescription" = "Sennit 会在聊天旁显示你的日历，把你接受的邀请保存为日程并保持更新。日程只保存在本设备上；你的人工智能只会知道你何时忙碌，而且只在你开启后才会。";
 "NSCalendarsWriteOnlyAccessUsageDescription" = "当你接受邀请，或为聊天中提到的日期提出要求时，Sennit 会在你的日历中添加日程。";
+"NSRemindersFullAccessUsageDescription" = "Sennit 会把你的待办保存在“提醒事项”App 的一个列表中，并同步你在那里勾选、更改或添加的内容。它绝不会读取或更改你的其他列表。";
+"NSRemindersUsageDescription" = "Sennit 会把你的待办保存在“提醒事项”App 的一个列表中，并同步你在那里勾选、更改或添加的内容。它绝不会读取或更改你的其他列表。";
 "NSFaceIDUsageDescription" = "开启应用锁后，Sennit 会用面容 ID 解锁应用。";
 "NSContactsUsageDescription" = "Sennit 会显示你通讯录中的名字，而不是消息网络分配的名字。匹配只在本设备上进行，绝不会上传。";
 "NSMicrophoneUsageDescription" = "Sennit 需要使用麦克风，以便你在语音或视频通话中讲话。";
