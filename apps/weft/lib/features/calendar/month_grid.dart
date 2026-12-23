@@ -180,6 +180,9 @@ const int _kWeeksEachWay = 600;
 /// The width of the week number column.
 const double _kWeekColumn = 30;
 
+/// The gap between the header card and the window's edge.
+const double _kHeaderMargin = WeftSpace.xs;
+
 /// The month as a full-height grid, scrolling on through the weeks: Monday
 /// first, the ISO week number beside each row, every event a coloured chip
 /// on its day and an event over several days one bar across them.
@@ -288,8 +291,8 @@ class MonthGridState extends ConsumerState<MonthGrid> {
 
     return Column(
       children: [
-        _WeekdayHeader(today: widget.today),
-        Divider(height: 1, color: context.colors.outlineVariant),
+        _MonthHeader(month: _month, today: widget.today),
+        const SizedBox(height: WeftSpace.sm),
         Expanded(
           child: LayoutBuilder(
             builder: (context, box) {
@@ -328,39 +331,79 @@ class MonthGridState extends ConsumerState<MonthGrid> {
   }
 }
 
-/// The weekday letters over the grid, Monday first; today's in colour.
-class _WeekdayHeader extends StatelessWidget {
-  const _WeekdayHeader({required this.today});
+/// The month in view and the weekday letters over the grid, Monday first and
+/// today's marked, as the screen's header card.
+class _MonthHeader extends StatelessWidget {
+  const _MonthHeader({required this.month, required this.today});
 
+  final DateTime month;
   final DateTime today;
 
   @override
   Widget build(BuildContext context) {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final narrow = DateFormat.EEEEE(locale);
-    final colors = context.colors;
-    return ExcludeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
-        child: Row(
-          children: [
-            const SizedBox(width: _kWeekColumn),
-            for (var i = 0; i < 7; i++)
-              Expanded(
-                child: Text(
-                  // 2024-01-01 was a Monday.
-                  narrow.format(DateTime(2024, 1, 1 + i)),
-                  textAlign: TextAlign.center,
-                  style: context.text.labelMedium?.copyWith(
-                    color: today.weekday == i + 1
-                        ? colors.primary
-                        : colors.onSurfaceVariant,
-                    fontWeight: today.weekday == i + 1 ? FontWeight.w700 : null,
-                  ),
+    final title = month.year == today.year
+        ? DateFormat.MMMM(locale)
+        : DateFormat.yMMMM(locale);
+    return WeftHeroCard(
+      // Nearly to the window's edges, so each letter stands over its column.
+      margin: const EdgeInsets.symmetric(horizontal: _kHeaderMargin),
+      padding: const EdgeInsets.symmetric(vertical: WeftSpace.md),
+      builder: (context, hero) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title.format(month),
+                style: context.text.headlineSmall?.copyWith(
+                  color: hero.ink,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+          const SizedBox(height: WeftSpace.sm),
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                const SizedBox(width: _kWeekColumn - _kHeaderMargin),
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Center(
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 26),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WeftSpace.xs,
+                          vertical: WeftSpace.xxs,
+                        ),
+                        decoration: today.weekday == i + 1
+                            ? BoxDecoration(
+                                color: hero.chosen,
+                                borderRadius: WeftRadius.pill,
+                              )
+                            : null,
+                        child: Text(
+                          // 2024-01-01 was a Monday.
+                          narrow.format(DateTime(2024, 1, 1 + i)),
+                          textAlign: TextAlign.center,
+                          style: context.text.labelMedium?.copyWith(
+                            color: today.weekday == i + 1
+                                ? hero.onChosen
+                                : hero.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -533,7 +576,7 @@ class _WeekRow extends ConsumerWidget {
   }
 }
 
-/// One day of the grid: its lines, its date at the top — outlined when it
+/// One day of the grid: its lines, its date at the top — filled when it
 /// is today, greyed outside the month in view — and a tap for the day.
 class _DayCell extends StatelessWidget {
   const _DayCell({
@@ -578,7 +621,7 @@ class _DayCell extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 5),
                   decoration: isToday
                       ? BoxDecoration(
-                          border: Border.all(color: colors.primary, width: 1.5),
+                          color: colors.primary,
                           borderRadius: BorderRadius.circular(6),
                         )
                       : null,
@@ -586,7 +629,7 @@ class _DayCell extends StatelessWidget {
                     number.format(day),
                     style: context.text.bodyMedium?.copyWith(
                       color: isToday
-                          ? colors.primary
+                          ? colors.onPrimary
                           : inMonth
                           ? colors.onSurface
                           : colors.onSurfaceVariant.withValues(alpha: 0.6),

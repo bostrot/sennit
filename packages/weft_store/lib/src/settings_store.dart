@@ -268,6 +268,10 @@ abstract final class WeftSettings {
   static const String seedColor = 'appearance.seed_color';
   static const String density = 'appearance.density';
 
+  /// The look of the whole app, by its id: `current`, `clean`, `bold` or
+  /// `now`. Unset, unknown, or not offered yet is `current`.
+  static const String design = 'appearance.design';
+
   /// Sennit's own text size, multiplied into the system's: 1.0 (the default)
   /// follows the phone, 1.4 is the phone's size and 40 % more. Synced, because
   /// the reader who needs bigger text on the phone needs it on the laptop too.

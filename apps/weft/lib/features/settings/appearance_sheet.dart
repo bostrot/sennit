@@ -15,6 +15,7 @@ import '../../app/settings.dart';
 import '../../app/stores.dart';
 import '../../app/text_size.dart';
 import '../../services/attachments/local_media_storage.dart';
+import 'design_picker.dart';
 
 /// The most of a phone's height the appearance sheet takes.
 const double appearanceSheetMaxHeightFactor = 0.9;
@@ -88,6 +89,13 @@ class _AppearanceSheet extends ConsumerWidget {
                 ],
               ),
               SizedBox(height: context.isDesktop ? WeftSpace.lg : WeftSpace.xl),
+
+              if (WeftDesign.offered.length > 1) ...[
+                _SheetHeading(context.l10n.appearanceDesign),
+                const SizedBox(height: WeftSpace.md),
+                const DesignPicker(),
+                const SizedBox(height: WeftSpace.xl),
+              ],
 
               _SheetHeading('Theme'),
               const SizedBox(height: WeftSpace.sm),

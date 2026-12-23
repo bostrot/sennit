@@ -276,7 +276,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
       return const Center(child: CircularProgressIndicator());
     }
 
-    return ListView(
+    return SettingsList(
       padding: const EdgeInsets.all(WeftSpace.lg),
       children: [
         SettingsSectionHeader(

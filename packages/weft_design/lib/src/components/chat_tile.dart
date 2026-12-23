@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../bidi.dart';
+import '../designs/design_tokens.dart';
 import '../focus.dart';
 import '../semantics.dart';
 import '../strings.dart';
@@ -120,6 +121,8 @@ class _ChatTileState extends State<ChatTile> {
     final chat = widget.chat;
     final colors = context.colors;
     final mac = context.isMac;
+    final style = context.design.chatRow;
+    final avatarSize = mac ? 32.0 : style.avatarSize;
 
     // On a Mac a selected row is filled with the accent colour, so every piece
     // of ink inside it has to move to `onPrimary` or become unreadable. Held
@@ -133,7 +136,7 @@ class _ChatTileState extends State<ChatTile> {
     final words = WeftDesignStringsScope.of(context);
     final radius = mac
         ? BorderRadius.circular(MacMetrics.listRowRadius)
-        : WeftRadius.allLg;
+        : style.radius;
 
     // Exclusive, and that is the whole fix for what a reader hears. The label
     // was right and the node was not a container, so the title, the pin, the
@@ -177,10 +180,7 @@ class _ChatTileState extends State<ChatTile> {
                   horizontal: WeftSpace.sm,
                   vertical: WeftSpace.dense,
                 )
-              : const EdgeInsets.symmetric(
-                  horizontal: WeftSpace.md,
-                  vertical: WeftSpace.md,
-                ),
+              : style.padding,
           decoration: BoxDecoration(
             color: switch ((widget.selected, _hovered, mac)) {
               (true, _, true) => colors.primary,
@@ -209,7 +209,7 @@ class _ChatTileState extends State<ChatTile> {
                       imageHeaders: widget.avatarHeaders,
                       networks: chat.networks,
                       online: widget.online,
-                      size: mac ? 32 : 46,
+                      size: avatarSize,
                     ),
                 SizedBox(width: mac ? WeftSpace.sm : WeftSpace.md),
                 Expanded(
@@ -227,7 +227,7 @@ class _ChatTileState extends State<ChatTile> {
                     maxWidth: math.max(
                       constraints.maxWidth * _trailingShare,
                       constraints.maxWidth -
-                          (mac ? 32 + WeftSpace.sm : 46 + WeftSpace.md) -
+                          (avatarSize + (mac ? WeftSpace.sm : WeftSpace.md)) -
                           WeftSpace.sm -
                           _minimumBody,
                     ),
@@ -385,7 +385,11 @@ class _ChatTileState extends State<ChatTile> {
                 style: (mac ? context.text.bodyMedium : context.text.titleSmall)
                     ?.copyWith(
                       color: ink,
-                      fontWeight: unread ? FontWeight.w700 : FontWeight.w600,
+                      fontWeight: mac
+                          ? (unread ? FontWeight.w700 : FontWeight.w600)
+                          : unread
+                          ? context.design.chatRow.unreadTitleWeight
+                          : context.design.chatRow.titleWeight,
                     ),
               ),
             ),

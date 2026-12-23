@@ -62,7 +62,10 @@
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies.",
     "companionNameTitle": "'Name' is German.",
-    "mainScreenTitleStandard": "'Standard' is the German word for the default choice."
+    "mainScreenTitleStandard": "'Standard' is the German word for the default choice.",
+    "appearanceDesign": "'Design' is the German word too.",
+    "homeTabChats": "German messengers say 'Chats'.",
+    "homeTabTodos": "'To-dos' is what this catalogue calls them in German."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -81,7 +84,8 @@
     "networkExperimental": "'Experimental' is the ordinary word in this language too.",
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Spanish messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "homeTabChats": "Spanish messengers say 'Chats'."
   },
   "fr": {
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",
@@ -128,7 +132,8 @@
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "todoPoints": "'point'/'points' is French, with the same plural.",
     "todoStatsTotalPoints": "'Points' is French.",
-    "mainScreenTitleStandard": "'Standard' is the French word for the default choice."
+    "mainScreenTitleStandard": "'Standard' is the French word for the default choice.",
+    "appearanceDesign": "'Design' is the French word for it too."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
@@ -143,7 +148,8 @@
     "networkExperimental": "'Experimental' is the ordinary word in this language too.",
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Brazilian messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "appearanceDesign": "'Design' is the Portuguese word for it too."
   },
   "zh": {
     "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."

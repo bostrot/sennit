@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'contrast.dart';
+import 'designs/design.dart';
 import 'surface.dart';
 import 'todo_colors.dart';
 import 'tokens.dart';
@@ -281,7 +282,10 @@ abstract final class WeftTheme {
     bool reduceMotion = false,
     WeftSurface surface = WeftSurface.touch,
     bool? pointer,
+    WeftDesign design = WeftDesign.current,
   }) {
+    final spec = design.spec;
+    final when = (seed: seed, amoled: amoled, highContrast: highContrast);
     final scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
@@ -319,7 +323,7 @@ abstract final class WeftTheme {
     // AMOLED pushes the base surface to true black to save power on OLED and
     // to make the accent colours pop, but keeps elevated surfaces lifted so the
     // hierarchy doesn't collapse into an unreadable void.
-    final effectiveScheme = amoled && brightness == Brightness.dark
+    final accented = amoled && brightness == Brightness.dark
         ? seeded.copyWith(
             surface: const Color(0xFF000000),
             surfaceContainerLowest: const Color(0xFF000000),
@@ -329,14 +333,19 @@ abstract final class WeftTheme {
             surfaceContainerHighest: const Color(0xFF222229),
           )
         : seeded;
+    // The design's own colours before anything is derived from them, so the
+    // corrections in [_paletteFor] hold for them too.
+    final effectiveScheme = spec.scheme?.call(accented, when) ?? accented;
 
     final isDark = brightness == Brightness.dark;
-    final palette = _paletteFor(
+    final derived = _paletteFor(
       effectiveScheme,
       isDark: isDark,
       amoled: amoled,
       highContrast: highContrast,
     );
+    final palette =
+        spec.palette?.call(derived, effectiveScheme, when) ?? derived;
 
     // A visible ring rather than Material's default focus overlay, which is an
     // alpha wash of `onSurface` — on the AMOLED palette that is a very dark
@@ -441,6 +450,7 @@ abstract final class WeftTheme {
       ),
       extensions: [
         palette,
+        spec.tokens,
         WeftTodoColors.from(
           effectiveScheme,
           amoled: amoled,
@@ -451,7 +461,9 @@ abstract final class WeftTheme {
       ],
     );
 
-    return mac ? _macify(base, palette) : base;
+    if (mac) return _macify(base, palette);
+    final text = spec.text;
+    return text == null ? base : base.copyWith(textTheme: text(base.textTheme));
   }
 
   /// Re-fits a built theme to the desktop.

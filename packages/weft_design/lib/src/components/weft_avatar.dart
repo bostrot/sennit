@@ -5,11 +5,15 @@ import 'package:flutter/foundation.dart' show Uint8List, mapEquals;
 import 'package:flutter/material.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../designs/design_tokens.dart';
 import '../motion_gate.dart';
 import '../semantics.dart';
 import '../strings.dart';
 import '../theme.dart';
 import 'network_glyph.dart';
+
+/// The corner of a squircle avatar, as a share of its size.
+const double kWeftSquircleRadius = 0.35;
 
 /// Where avatar pictures come from when not straight from the network.
 ///
@@ -71,7 +75,11 @@ class WeftAvatar extends StatelessWidget {
     this.showNetworkBadge = true,
     this.online = false,
     this.semanticsLabel,
+    this.shape,
   });
+
+  /// Instead of the design's own, where a picture sits inside something round.
+  final WeftAvatarShape? shape;
 
   final String label;
   final String? imageUrl;
@@ -123,6 +131,20 @@ class WeftAvatar extends StatelessWidget {
     final palette = context.palette;
     final ringWidth = _isMerged ? size * 0.055 : 0.0;
     final inner = size - ringWidth * 2;
+    final round =
+        (shape ?? context.design.avatarShape) == WeftAvatarShape.circle;
+    // The mockups' 17 on 48, at any size; the picture inside the merged ring
+    // follows the ring's curve.
+    final outer = BorderRadius.circular(size * kWeftSquircleRadius);
+    final corners = BorderRadius.circular(
+      size * kWeftSquircleRadius - ringWidth,
+    );
+    BoxDecoration shaped(Gradient gradient, BorderRadius radius) =>
+        BoxDecoration(
+          shape: round ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: round ? null : radius,
+          gradient: gradient,
+        );
 
     // Initials are always painted; the picture covers them once it loads.
     //
@@ -135,10 +157,7 @@ class WeftAvatar extends StatelessWidget {
     Widget avatar = Container(
       width: inner,
       height: inner,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: _initialsGradient(context),
-      ),
+      decoration: shaped(_initialsGradient(context), corners),
       alignment: Alignment.center,
       child: Stack(
         alignment: Alignment.center,
@@ -165,8 +184,10 @@ class WeftAvatar extends StatelessWidget {
             ),
           ),
           if (imageUrl != null)
-            ClipOval(
-              child: _AvatarPicture(
+            _clip(
+              round,
+              corners,
+              _AvatarPicture(
                 url: imageUrl!,
                 headers: imageHeaders,
                 image: ResizeImage.resizeIfNeeded(
@@ -188,15 +209,15 @@ class WeftAvatar extends StatelessWidget {
         width: size,
         height: size,
         padding: EdgeInsets.all(ringWidth),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: SweepGradient(
+        decoration: shaped(
+          SweepGradient(
             colors: [
               ...networks.map(palette.networkColor),
               palette.networkColor(networks.first),
             ],
             stops: _evenStops(networks.length + 1),
           ),
+          outer,
         ),
         child: avatar,
       );
@@ -256,6 +277,10 @@ class WeftAvatar extends StatelessWidget {
       ),
     );
   }
+
+  static Widget _clip(bool round, BorderRadius corners, Widget child) => round
+      ? ClipOval(child: child)
+      : ClipRRect(borderRadius: corners, child: child);
 
   static List<double> _evenStops(int count) => [
     for (var i = 0; i < count; i++) i / (count - 1),

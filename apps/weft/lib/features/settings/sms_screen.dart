@@ -71,7 +71,7 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
         ],
       ),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: repository == null
               ? [SettingsMessage(message: context.l10n.smsUnsupportedDevice)]

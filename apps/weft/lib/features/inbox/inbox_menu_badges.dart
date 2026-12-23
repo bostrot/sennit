@@ -131,9 +131,12 @@ class InboxMenuLabel extends StatelessWidget {
 /// The overflow button's icon, with a small dot while any entry behind it
 /// has something waiting.
 class InboxMenuIcon extends StatelessWidget {
-  const InboxMenuIcon({super.key, required this.pending});
+  const InboxMenuIcon({super.key, required this.pending, this.dot});
 
   final bool pending;
+
+  /// The dot's colour. Null for the unread dot's.
+  final Color? dot;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -143,7 +146,7 @@ class InboxMenuIcon extends StatelessWidget {
     child: Badge(
       isLabelVisible: pending,
       smallSize: 8,
-      backgroundColor: context.palette.unreadDot,
+      backgroundColor: dot ?? context.palette.unreadDot,
       child: const Icon(Icons.more_vert),
     ),
   );

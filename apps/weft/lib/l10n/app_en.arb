@@ -942,11 +942,6 @@
     "description": "Small line under the inbox title while the first sync of this app start is still fetching news from the server. The chats on screen are from the last run until it finishes. Keep short, like a phone status line.",
     "maxLength": 24
   },
-  "inboxTitleConversations": "Conversations",
-  "@inboxTitleConversations": {
-    "description": "Headline at the top of the inbox when no network filter is active. Replaced by the network names when one is. Keep under ~20 chars.",
-    "maxLength": 40
-  },
   "inboxMenuSelect": "Select conversations",
   "@inboxMenuSelect": {
     "description": "Overflow menu entry that turns on multi-select in the inbox. Keep under ~26 chars."
@@ -17059,7 +17054,7 @@
   },
   "mainScreenTitleStandard": "Standard",
   "@mainScreenTitleStandard": {
-    "description": "Radio option: the default header title ('Conversations').",
+    "description": "Radio option: the default header title, a greeting such as 'Good morning'.",
     "maxLength": 30
   },
   "mainScreenTitleCustom": "Your own",
@@ -17146,5 +17141,87 @@
   "@mainScreenShortcutCompanionOff": {
     "description": "Under the AI companion shortcut in 'Main screen' settings while the companion is switched off.",
     "maxLength": 50
+  },
+  "appearanceDesign": "Design",
+  "@appearanceDesign": {
+    "description": "Heading over the choice between the app's designs, in the Appearance sheet."
+  },
+  "designClassic": "Classic",
+  "@designClassic": {
+    "description": "Name of the design the app has always had. Under a small picture; keep it to one word."
+  },
+  "designClassicHint": "As before",
+  "@designClassicHint": {
+    "description": "What the Classic design is like, under its name. Very short."
+  },
+  "designClean": "Clean",
+  "@designClean": {
+    "description": "Name of a plain, quiet design. Under a small picture; keep it to one word."
+  },
+  "designCleanHint": "Plain and calm",
+  "@designCleanHint": {
+    "description": "What the Clean design is like, under its name. Very short."
+  },
+  "designBold": "Bold",
+  "@designBold": {
+    "description": "Name of a loud design with large type and cards. Under a small picture; keep it to one word."
+  },
+  "designBoldHint": "Large type and cards",
+  "@designBoldHint": {
+    "description": "What the Bold design is like, under its name. Very short."
+  },
+  "designNow": "Now",
+  "@designNow": {
+    "description": "Name of a design whose first screen shows what needs an answer now. Under a small picture; keep it to one word."
+  },
+  "designNowHint": "What needs you first",
+  "@designNowHint": {
+    "description": "What the Now design is like, under its name. Very short."
+  },
+  "greetingMorning": "Good morning",
+  "@greetingMorning": {
+    "description": "Greeting at the top of the chat list from 5 to 12 o'clock. Keep it to two words."
+  },
+  "greetingAfternoon": "Good afternoon",
+  "@greetingAfternoon": {
+    "description": "Greeting at the top of the chat list from 12 to 18 o'clock. Keep it to two words."
+  },
+  "greetingEvening": "Good evening",
+  "@greetingEvening": {
+    "description": "Greeting at the top of the chat list from 18 to 5 o'clock. Keep it to two words."
+  },
+  "inboxHeaderUnread": "{count, plural, =1{1 unread} other{{count} unread}}",
+  "@inboxHeaderUnread": {
+    "description": "Under the greeting: how many messages are unread. May be followed by ' · 2 to-dos due'.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "9"
+      }
+    }
+  },
+  "inboxHeaderTodos": "{count, plural, =1{1 to-do due soon} other{{count} to-dos due soon}}",
+  "@inboxHeaderTodos": {
+    "description": "Under the greeting, after the unread count: how many to-dos are late or due in the next days.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many.",
+        "example": "2"
+      }
+    }
+  },
+  "inboxHeaderNothing": "All caught up",
+  "@inboxHeaderNothing": {
+    "description": "Under the greeting when nothing is unread and no to-do is due soon."
+  },
+  "homeTabChats": "Chats",
+  "@homeTabChats": {
+    "description": "The tab with the conversations, in the floating bar at the bottom. One short word."
+  },
+  "homeTabTodos": "To-dos",
+  "@homeTabTodos": {
+    "description": "The tab with the to-do list, in the floating bar at the bottom. One short word; the screen itself is called 'To-do list'."
   }
 }
