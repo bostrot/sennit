@@ -16507,6 +16507,61 @@
   "@todoStatsWeeklyGoalReached": {
     "description": "Shown once the week's points reach the goal."
   },
+  "todoFromYou": "From you",
+  "@todoFromYou": {
+    "description": "Under a to-do the user typed in themselves, where others name the person it came from. Keep under ~16 chars."
+  },
+  "todoDueToday": "Today",
+  "@todoDueToday": {
+    "description": "Pill under a to-do that is due today. Keep under ~10 chars."
+  },
+  "todoGroupOverdue": "Overdue",
+  "@todoGroupOverdue": {
+    "description": "Heading over the to-dos whose due day has passed, followed by how many. Keep under ~16 chars."
+  },
+  "todoGroupSoon": "Due soon",
+  "@todoGroupSoon": {
+    "description": "Heading over the to-dos due today or within two weeks, followed by how many. Keep under ~16 chars."
+  },
+  "todoGroupLater": "Later",
+  "@todoGroupLater": {
+    "description": "Heading over the to-dos due in more than two weeks, followed by how many. Keep under ~16 chars."
+  },
+  "todoGroupNoDate": "No date",
+  "@todoGroupNoDate": {
+    "description": "Heading over the to-dos without a due day, followed by how many. Keep under ~16 chars."
+  },
+  "todoPointsOfGoal": "{points} of {goal} points",
+  "@todoPointsOfGoal": {
+    "description": "Title of the card with this week's points towards the weekly goal; the line below names the goal. Keep under ~22 chars.",
+    "placeholders": {
+      "points": {
+        "type": "int",
+        "description": "Points since Monday.",
+        "example": "12"
+      },
+      "goal": {
+        "type": "int",
+        "description": "The weekly goal in points.",
+        "example": "20"
+      }
+    }
+  },
+  "todoPointsToGoal": "{count, plural, =1{1 more to your weekly goal} other{{count} more to your weekly goal}}",
+  "@todoPointsToGoal": {
+    "description": "Under this week's points: how many are missing to the weekly goal.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Points still missing, at least 1.",
+        "example": "5"
+      }
+    }
+  },
+  "todoNoStreak": "No streak yet",
+  "@todoNoStreak": {
+    "description": "In place of the streak's length while there is none. Keep under ~18 chars."
+  },
   "todoStatsPeriodDay": "Days",
   "@todoStatsPeriodDay": {
     "description": "Chart grouping: by day. Keep under ~10 chars."

@@ -3,6 +3,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'contrast.dart';
 import 'surface.dart';
+import 'todo_colors.dart';
 import 'tokens.dart';
 
 /// How dark Weft should be. Kept separate from [ThemeMode] because AMOLED is a
@@ -440,6 +441,11 @@ abstract final class WeftTheme {
       ),
       extensions: [
         palette,
+        WeftTodoColors.from(
+          effectiveScheme,
+          amoled: amoled,
+          highContrast: highContrast,
+        ),
         WeftMotionTokens(reduced: reduceMotion),
         WeftSurfaceTokens(surface: surface, pointer: pointer),
       ],
