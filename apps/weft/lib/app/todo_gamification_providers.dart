@@ -22,6 +22,16 @@ abstract final class TodoGamificationSettings {
   /// nothing leaves the device until the user says so.
   static const String share = 'todo.share_scores';
 
+  /// When one of the two switches was last turned, as an ISO time: of two
+  /// devices that disagree on sharing, the newer choice holds.
+  static const String shareChanged = 'todo.share_changed';
+
+  /// Kept on this device: `{"user": …, "kept": [room ids]}` once every score
+  /// was taken back with sharing off. `kept` are the chats where the right to
+  /// remove it was gone. Missing until then, so also after an update from a
+  /// version that left scores behind, and removed while sharing is on.
+  static const String takenBack = 'todo_score.taken_back';
+
   /// The weekly goal, in points.
   static const String weeklyGoal = 'todo.weekly_goal';
 }
@@ -87,6 +97,13 @@ void writeTodoGamification(WidgetRef ref, String key, Object value) {
     case int():
       settings.setString(key, '$value');
   }
+  if (key == TodoGamificationSettings.enabled ||
+      key == TodoGamificationSettings.share) {
+    settings.setString(
+      TodoGamificationSettings.shareChanged,
+      ref.read(clockProvider)().toUtc().toIso8601String(),
+    );
+  }
   ref.read(settingsRevisionProvider.notifier).bump();
 }
 
@@ -109,13 +126,16 @@ void clearTodoStats(WidgetRef ref) {
   ref.read(settingsRevisionProvider.notifier).bump();
 }
 
-/// The score the user shares, from [stats].
-TodoScore todoScoreOf(TodoStats stats) => TodoScore(
+/// The score the user shares, from [stats], whose points last changed at
+/// [changed].
+TodoScore todoScoreOf(TodoStats stats, {DateTime? changed}) => TodoScore(
   week: weekStart(stats.now),
   weekPoints: stats.weekPoints,
   totalPoints: stats.totalPoints,
   level: stats.level.level,
   streak: stats.currentStreak,
+  changed: changed,
+  day: dateOnly(stats.now),
 );
 
 /// The direct chats the score travels in, or null without a Matrix session.
@@ -162,16 +182,16 @@ final todoLeaderboardProvider = StreamProvider<List<TodoLeaderboardEntry>>((
     return;
   }
   final channel = ref.watch(todoScoreChannelProvider);
-  List<TodoLeaderboardEntry> board() => rankTodoLeaderboard(
+  Future<List<TodoLeaderboardEntry>> board() async => rankTodoLeaderboard(
     own: own,
-    peers: channel?.peers() ?? const [],
+    peers: await channel?.peers() ?? const [],
     now: stats.now,
   );
-  yield board();
+  yield await board();
   if (channel == null) return;
   final session = ref.watch(matrixSessionProvider);
   await for (final _ in session.client.onSync.stream) {
-    yield board();
+    yield await board();
   }
 });
 
@@ -206,22 +226,33 @@ List<TodoLeaderboardEntry> rankTodoLeaderboard({
 }
 
 /// Keeps the user's side of their direct chats up to date: the score while
-/// sharing is on, `{"share": false}` once it is off.
+/// sharing is on, and none left anywhere once it is off.
 ///
 /// Runs after a change to the points or the switches, and after a sync —
 /// which is when a contact may have switched sharing on and is now owed the
 /// numbers. Each round writes only the chats whose state says something
 /// else, so a quiet round sends nothing.
+///
+/// With sharing off, rounds go on until every score is taken back, also
+/// across restarts, and then stop.
 class TodoScorePublisher {
   TodoScorePublisher(this._ref);
 
   final Ref _ref;
-  Timer? _debounce;
+  Timer? _next;
+  Timer? _due;
   StreamSubscription<Object?>? _syncs;
   bool _running = false;
   bool _again = false;
+  bool _disposed = false;
+
+  /// Rounds that failed in a row, and when the next may run.
+  int _failures = 0;
+  DateTime? _notBefore;
 
   static const Duration _delay = Duration(seconds: 5);
+  static const Duration _firstRetry = Duration(minutes: 1);
+  static const Duration _longestRetry = Duration(minutes: 15);
 
   void start() {
     if (_syncs != null) return;
@@ -239,9 +270,16 @@ class TodoScorePublisher {
     schedule();
   }
 
+  /// Runs a round soon. One already waiting stays where it is: on a busy
+  /// account syncs come faster than the delay, and would put it off for ever.
   void schedule() {
-    _debounce?.cancel();
-    _debounce = Timer(_delay, () => unawaited(_publish()));
+    if (_disposed || (_next?.isActive ?? false)) return;
+    var wait = _delay;
+    if (_notBefore case final at?) {
+      final left = at.difference(DateTime.now());
+      if (left > wait) wait = left;
+    }
+    _next = Timer(wait, () => unawaited(_publish()));
   }
 
   Future<void> _publish() async {
@@ -251,17 +289,10 @@ class TodoScorePublisher {
     }
     _running = true;
     try {
-      final channel = _ref.read(todoScoreChannelProvider);
-      if (channel == null) return;
-      final prefs = _ref.read(todoGamificationProvider);
-      final written = await channel.publish(
-        share: prefs.share,
-        score: prefs.share ? todoScoreOf(_ref.read(todoStatsProvider)) : null,
-      );
-      // How many chats, never which or what.
-      if (written > 0) debugPrint('weft: to-do score written to $written');
+      await _round();
     } on Object catch (error) {
       debugPrint('weft: to-do score not written: ${error.runtimeType}');
+      _failed(null);
     } finally {
       _running = false;
       if (_again) {
@@ -271,8 +302,79 @@ class TodoScorePublisher {
     }
   }
 
+  Future<void> _round() async {
+    final channel = _ref.read(todoScoreChannelProvider);
+    if (channel == null) return;
+    final settings = _ref.read(storesProvider).settings;
+    final share = TodoGamificationPrefs.of(settings).share;
+    final user = _ref.read(matrixSessionProvider).client.userID;
+    const takenBack = TodoGamificationSettings.takenBack;
+    if (share) {
+      // Before anything is written, so there is no score this device forgets.
+      if (settings.getString(takenBack) != null) settings.remove(takenBack);
+    } else if (user == null || settings.getJson(takenBack)?['user'] == user) {
+      return;
+    }
+
+    final round = await channel.publish(
+      share: share,
+      score: share
+          ? todoScoreOf(
+              _ref.read(todoStatsProvider),
+              changed: TodoStore.pointsChanged(
+                settings,
+                TodoStore.readLog(settings),
+              ),
+            )
+          : null,
+      shareChanged: DateTime.tryParse(
+        settings.getString(TodoGamificationSettings.shareChanged) ?? '',
+      ),
+    );
+    if (_disposed) return;
+    // How many chats, never which or what.
+    if (round.written > 0) {
+      debugPrint('weft: to-do score written to ${round.written}');
+    }
+    if (round.failed) {
+      _failed(round.retryAfter);
+      return;
+    }
+    _failures = 0;
+    _notBefore = null;
+    if (round.nextDue case final wait?) {
+      _due?.cancel();
+      _due = Timer(wait, schedule);
+    }
+    // Sharing may have been switched on while the round ran.
+    if (!share && round.complete && !TodoGamificationPrefs.of(settings).share) {
+      if (round.notTakenBack.isNotEmpty) {
+        debugPrint(
+          'weft: to-do score kept by ${round.notTakenBack.length}, no right',
+        );
+      }
+      settings.setJson(takenBack, {
+        'user': user,
+        'kept': round.notTakenBack.toList(),
+      });
+    }
+  }
+
+  /// Tries again later, longer each time, whatever the syncs do meanwhile.
+  void _failed(Duration? retryAfter) {
+    if (_disposed) return;
+    var wait = _firstRetry * (1 << _failures.clamp(0, 4));
+    if (wait > _longestRetry) wait = _longestRetry;
+    if (retryAfter != null && retryAfter > wait) wait = retryAfter;
+    _failures++;
+    _notBefore = DateTime.now().add(wait);
+    schedule();
+  }
+
   void dispose() {
-    _debounce?.cancel();
+    _disposed = true;
+    _next?.cancel();
+    _due?.cancel();
     unawaited(_syncs?.cancel());
   }
 }
