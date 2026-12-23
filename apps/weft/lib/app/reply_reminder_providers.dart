@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -137,7 +138,9 @@ final replyReminderServiceProvider = Provider<ReplyReminderService>((ref) {
     poster: ref.watch(replyReminderPosterProvider),
     store: storesOrNull(ref)?.settings,
     settings: () => ref.read(replyReminderSettingsProvider),
-    policy: () => ref.read(notificationPolicyProvider),
+    policy: () => ref
+        .read(notificationPolicyProvider)
+        .onClock(clock.now().timeZoneOffset),
     words: () {
       final l10n = weftPlatformL10n();
       return (

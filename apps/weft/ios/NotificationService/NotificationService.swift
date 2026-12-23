@@ -26,10 +26,10 @@ import UserNotifications
 /// refuses that is it shown, as "Incoming call" with the caller, so the phone
 /// still makes a sound.
 ///
-/// A chat the user muted on this phone alone (`PushMute`) is the exception: the
-/// homeserver does not know of that mute and pushes, and this extension
-/// delivers an empty notification, which iOS does not show. So is a chat the
-/// user archived and keeps archived, which the directory marks `quiet`.
+/// What the user turned off on this phone alone is the exception: a muted chat
+/// (`PushMute`), an archived one that stays archived, quiet hours and the main switch (`PushDelivery`). The
+/// homeserver does not know of these and pushes, and this extension delivers an
+/// empty notification, which iOS does not show, or one without a sound.
 ///
 /// **Otherwise it never drops a notification.** Whatever fails — no shared session yet,
 /// no network, an expired token, a room key that arrived while the app was
@@ -83,8 +83,12 @@ class NotificationService: UNNotificationServiceExtension {
 
     let resolver = PushResolver(session: session)
     // What is shown if nothing more is learnt in time.
-    let unresolved: UNNotificationContent =
-      resolver.staysQuiet(roomId: roomId) ? UNNotificationContent() : content
+    let unresolved: UNNotificationContent
+    switch resolver.deliveryUnresolved(roomId: roomId) {
+    case .alert: unresolved = content
+    case .silent: unresolved = Self.silent(content)
+    case .nothing: unresolved = UNNotificationContent()
+    }
     bestAttempt = unresolved
 
     task = Task { [weak self] in
@@ -96,7 +100,7 @@ class NotificationService: UNNotificationServiceExtension {
         self.deliver(unresolved)
         return
       }
-      if resolved.silenced {
+      if resolved.delivery == .nothing {
         self.deliver(UNNotificationContent())
         return
       }
@@ -104,13 +108,8 @@ class NotificationService: UNNotificationServiceExtension {
         self.deliver(await Self.ring(call, presentation: resolved.presentation, over: content))
         return
       }
-      if resolved.presentation.quiet {
-        // An empty content is not shown, with the filtering entitlement.
-        self.deliver(UNNotificationContent())
-        return
-      }
-      self.deliver(
-        await Self.apply(resolved, to: content, selfUserId: session.userId))
+      let shown = await Self.apply(resolved, to: content, selfUserId: session.userId)
+      self.deliver(resolved.delivery == .silent ? Self.silent(shown) : shown)
     }
   }
 
@@ -128,6 +127,17 @@ class NotificationService: UNNotificationServiceExtension {
     contentHandler = nil
     lock.unlock()
     handler?(content)
+  }
+
+  /// [content] as quiet hours show it: listed, with no sound, and not lighting
+  /// the screen.
+  static func silent(_ content: UNNotificationContent) -> UNNotificationContent {
+    guard let copy = content.mutableCopy() as? UNMutableNotificationContent else {
+      return content
+    }
+    copy.sound = nil
+    copy.interruptionLevel = .passive
+    return copy
   }
 
   /// Hands [call] to the app to ring through CallKit, and what to deliver

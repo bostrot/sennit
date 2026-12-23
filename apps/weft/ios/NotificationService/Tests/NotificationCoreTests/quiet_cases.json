@@ -1,0 +1,397 @@
+[
+  {
+    "name": "no settings",
+    "at": "2026-12-23T22:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "main switch off",
+    "at": "2026-12-23T12:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "off": true,
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "main switch off, mentioned",
+    "at": "2026-12-23T12:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "off": true,
+    "mentioned": true,
+    "result": "nothing"
+  },
+  {
+    "name": "main switch off, a chat that ignores quiet hours",
+    "at": "2026-12-23T22:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "off": true,
+    "bypassQuiet": true,
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "a minute before the start",
+    "at": "2026-12-23T20:59:59Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "at the start",
+    "at": "2026-12-23T21:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "past midnight",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "the last minute",
+    "at": "2026-12-24T05:59:59Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "at the end",
+    "at": "2026-12-24T06:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "a window within the day",
+    "at": "2026-12-23T12:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 780,
+      "end": 840,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "outside a window within the day",
+    "at": "2026-12-23T13:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 780,
+      "end": 840,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "no length is no quiet hours",
+    "at": "2026-12-23T12:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 780,
+      "end": 780,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "a mention gets through",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": true,
+    "result": "alert"
+  },
+  {
+    "name": "a mention that may not",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": false,
+      "silent": false
+    },
+    "mentioned": true,
+    "result": "nothing"
+  },
+  {
+    "name": "shown without a sound",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": true
+    },
+    "mentioned": false,
+    "result": "silent"
+  },
+  {
+    "name": "a mention in hours without a sound",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": true
+    },
+    "mentioned": true,
+    "result": "alert"
+  },
+  {
+    "name": "a chat that ignores quiet hours",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "bypassQuiet": true,
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "a muted chat outside quiet hours",
+    "at": "2026-12-23T12:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "muted": true,
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "a muted chat in hours without a sound",
+    "at": "2026-12-24T01:00:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": true
+    },
+    "muted": true,
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "winter: 06:30 is quiet",
+    "at": "2026-03-28T05:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "summer time began: 07:30 is not",
+    "at": "2026-03-29T05:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 120,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "summer time: 22:30 is quiet",
+    "at": "2026-07-01T20:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 120,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "winter again: 21:30 is not",
+    "at": "2026-10-25T20:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "before the clock is put back: 02:30",
+    "at": "2026-10-25T00:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 120,
+    "quiet": {
+      "start": 120,
+      "end": 180,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "the same 02:30 an hour later",
+    "at": "2026-10-25T01:30:00Z",
+    "zone": "Europe/Berlin",
+    "offset": 60,
+    "quiet": {
+      "start": 120,
+      "end": 180,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "after a flight west: afternoon",
+    "at": "2026-12-23T22:30:00Z",
+    "zone": "America/New_York",
+    "offset": -300,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  },
+  {
+    "name": "after a flight west: night",
+    "at": "2026-12-24T04:00:00Z",
+    "zone": "America/New_York",
+    "offset": -300,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "half an hour off",
+    "at": "2026-12-23T16:30:00Z",
+    "zone": "Asia/Kolkata",
+    "offset": 330,
+    "quiet": {
+      "start": 1320,
+      "end": 420,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "nothing"
+  },
+  {
+    "name": "three quarters off",
+    "at": "2026-12-23T08:14:00Z",
+    "zone": "Asia/Kathmandu",
+    "offset": 345,
+    "quiet": {
+      "start": 840,
+      "end": 900,
+      "mentions": true,
+      "silent": false
+    },
+    "mentioned": false,
+    "result": "alert"
+  }
+]

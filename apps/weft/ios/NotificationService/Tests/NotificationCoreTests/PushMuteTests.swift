@@ -41,7 +41,7 @@ final class PushMuteTests: XCTestCase {
     Homeserver.event = ["type": type, "sender": "@them:example.org", "content": content]
     let resolved = await resolver(mute).resolve(
       roomId: "!r:example.org", eventId: "$e", fallbackBody: "New message")
-    return try !XCTUnwrap(resolved).silenced
+    return try XCTUnwrap(resolved).delivery != .nothing
   }
 
   let text: [String: Any] = ["msgtype": "m.text", "body": "done"]
@@ -98,10 +98,13 @@ final class PushMuteTests: XCTestCase {
   }
 
   func testWhatIsShownWhenNothingCanBeFetched() {
-    XCTAssertTrue(resolver(Mute(muted: true, mentions: true)).staysQuiet(roomId: "!r:example.org"))
-    XCTAssertFalse(resolver(Mute(until: until(-1), mentions: true)).staysQuiet(roomId: "!r:example.org"))
-    XCTAssertFalse(resolver(nil).staysQuiet(roomId: "!r:example.org"))
-    XCTAssertFalse(resolver(Mute(muted: true, mentions: true)).staysQuiet(roomId: "!new:example.org"))
+    func delivery(_ mute: Mute?, _ room: String = "!r:example.org") -> PushDelivery {
+      resolver(mute).deliveryUnresolved(roomId: room)
+    }
+    XCTAssertEqual(delivery(Mute(muted: true, mentions: true)), .nothing)
+    XCTAssertEqual(delivery(Mute(until: until(-1), mentions: true)), .alert)
+    XCTAssertEqual(delivery(nil), .alert)
+    XCTAssertEqual(delivery(Mute(muted: true, mentions: true), "!new:example.org"), .alert)
   }
 
   func testACallStillRingsInAMutedChat() async throws {
@@ -112,7 +115,7 @@ final class PushMuteTests: XCTestCase {
     let resolved = await resolver(Mute(muted: true, mentions: false)).resolve(
       roomId: "!r:example.org", eventId: "$e", fallbackBody: "New message")
     XCTAssertNotNil(resolved?.call)
-    XCTAssertEqual(resolved?.silenced, false)
+    XCTAssertEqual(resolved?.delivery, .alert)
   }
 
   func testNamesMatchWholeWordsOnly() {
@@ -152,7 +155,7 @@ final class PushMuteTests: XCTestCase {
 }
 
 /// Answers for the homeserver: [event] for the event, nothing for the rest.
-private final class Homeserver: URLProtocol {
+final class Homeserver: URLProtocol {
   nonisolated(unsafe) static var event: [String: Any] = [:]
 
   override class func canInit(with request: URLRequest) -> Bool { true }

@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import 'dart:ui' show DartPluginRegistrant, IsolateNameServer;
 
+import 'package:clock/clock.dart';
 import 'package:firebase_messaging/firebase_messaging.dart' show RemoteMessage;
 
 import 'package:flutter/foundation.dart';
@@ -419,7 +420,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       chatForRoom: chatForRoom,
       policy: () => NotificationPolicy.fromJson(
         stores.settings.getJson(WeftSettings.notifyPolicy),
-      ),
+      ).onClock(clock.now().timeZoneOffset),
       // The same two blobs the UI reads, so a Work chat on a Saturday is as
       // muted here as it is with the app open.
       labels: () => LabelSchedules.fromJson(

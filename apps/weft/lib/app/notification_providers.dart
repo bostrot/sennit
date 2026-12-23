@@ -347,7 +347,9 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     chatForRoom: chatForRoom,
     // A function rather than a value — a mute applied from the notification
     // shade must affect the next message, not the next launch.
-    policy: () => ref.read(notificationPolicyProvider),
+    policy: () => ref
+        .read(notificationPolicyProvider)
+        .onClock(clock.now().timeZoneOffset),
     // A message landing in the conversation on screen has been seen already.
     isChatOpen: ref.watch(openChatsProvider).isOpen,
     // Read per message, like the policy: hours changed in settings apply to

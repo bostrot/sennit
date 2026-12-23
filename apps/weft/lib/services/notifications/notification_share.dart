@@ -94,8 +94,10 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 ///
 /// [muteFor] is the mute a chat's leg has on this device alone, which the
 /// homeserver pushes in spite of; the extension keeps those pushes quiet.
-/// [ownNames] is what the user is called, for telling a mention that gets
-/// through one, and is asked only when one can.
+/// [quiet] is the main switch and quiet hours, and [bypassesQuiet] the chats
+/// quiet hours do not hold for. [ownNames] is what the user is called, for
+/// telling a mention that gets through any of these, and is asked only when
+/// one can.
 Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
@@ -104,9 +106,11 @@ Map<String, Object?> notificationShareDirectory({
   bool quietArchived = false,
   String? Function(String chatId)? soundFor,
   DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
+  DeviceQuiet quiet = const DeviceQuiet(),
+  bool Function(String chatId)? bypassesQuiet,
   Set<String> Function()? ownNames,
 }) {
-  var mentionsMatter = false;
+  var mentionsMatter = quiet.heedsMentions;
   Map<String, Object?>? muteOf(Chat chat, ChatSource source) {
     final mute = muteFor?.call(chat, source);
     if (mute?.heedsMentions ?? false) mentionsMatter = true;
@@ -125,6 +129,7 @@ Map<String, Object?> notificationShareDirectory({
           if (quietArchived && chat.archived) 'quiet': true,
           'sound': ?soundFor?.call(chat.id),
           'mute': ?muteOf(chat, source),
+          if (bypassesQuiet?.call(chat.id) ?? false) 'bypassQuiet': true,
         },
   };
   return {
@@ -142,6 +147,7 @@ Map<String, Object?> notificationShareDirectory({
       'poll': words.messageKind(MessageKind.poll),
     },
     'rooms': rooms,
+    ...quiet.toJson(),
     if (mentionsMatter && ownNames != null)
       'names': ownNames().toList()..sort(),
   };
@@ -225,6 +231,8 @@ class NotificationShareWriter {
     bool quietArchived = false,
     String? Function(String chatId)? soundFor,
     DeviceMute? Function(Chat chat, ChatSource source)? muteFor,
+    DeviceQuiet quiet = const DeviceQuiet(),
+    bool Function(String chatId)? bypassesQuiet,
     Set<String> Function()? ownNames,
   }) async {
     if (_session == null) return;
@@ -242,6 +250,8 @@ class NotificationShareWriter {
         quietArchived: quietArchived,
         soundFor: soundFor,
         muteFor: muteFor,
+        quiet: quiet,
+        bypassesQuiet: bypassesQuiet,
         ownNames: ownNames,
       ),
     );

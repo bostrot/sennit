@@ -337,8 +337,20 @@ builds the same object from the same two settings rows.
   only. `DeviceMute` in `weft_notify` writes them into the sealed directory,
   `PushMute.swift` reads them. They come from `notify.policy` and the labels, so
   they are written again on the first start after a reinstall once device sync
-  or a backup has brought those back. Quiet hours and the global switch are not
-  applied there.
+  or a backup has brought those back.
+
+### Quiet hours and the main switch
+
+- **Clock.** The window is a time of day. The stored offset is the one of the
+  day it was edited, so whoever decides about a message passes the device's own
+  of that moment (`NotificationPolicy.onClock`): the app, the background push
+  boot and the reply reminders. It is not written back, or two synced devices in
+  different time zones would take turns.
+- **While the iPhone app is closed.** `DeviceQuiet` puts the switch and the
+  window, without an offset, into the sealed directory; `PushQuiet.swift` reads
+  them on the phone's clock. Both sides are tested with the same cases
+  (`quiet_cases.json`). An unreadable directory shows the notification.
+- **Calls** consult neither, nor a mute: they ring, with the app open or closed.
 
 `reactionsOff` and `staleReaction` cover the one kind of notice that is not a
 message; see [Reactions to the user's messages](#reactions-to-the-users-messages).

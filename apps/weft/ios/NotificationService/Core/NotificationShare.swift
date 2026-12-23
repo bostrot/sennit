@@ -61,6 +61,19 @@ enum WeftNotificationShare {
     /// Set for an archived chat the user keeps archived: a message in it is
     /// not shown. A call still rings.
     var quiet: Bool? = nil
+    /// Quiet hours do not hold for this chat.
+    var bypassQuiet: Bool? = nil
+  }
+
+  /// The app's quiet hours, for `PushQuiet`: every day from [start] to [end],
+  /// exclusive, in minutes since midnight on the phone's own clock.
+  struct Quiet: Codable, Equatable {
+    var start: Int
+    var end: Int
+    /// Whether a mention gets through.
+    var mentions: Bool
+    /// Show without a sound rather than not at all.
+    var silent: Bool
   }
 
   /// A chat's mute as the homeserver does not know it: with an end, by
@@ -116,9 +129,12 @@ enum WeftNotificationShare {
     /// app lock off. Absent from a directory an older app wrote, which shows
     /// none.
     var showImages: Bool? = nil
-    /// The names the user goes by, to tell a mention in a muted chat. Present
-    /// only while one of the rooms has a mute a mention gets through.
+    /// The names the user goes by, to tell a mention. Present only while a
+    /// mention gets through one of the mutes or quiet hours.
     var names: [String]? = nil
+    /// The app's main switch for notifications is off.
+    var off: Bool? = nil
+    var quiet: Quiet? = nil
   }
 
   /// One exported room key, by session id.

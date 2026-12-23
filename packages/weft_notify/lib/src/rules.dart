@@ -618,6 +618,21 @@ class NotificationPolicy {
     );
   }
 
+  /// This policy with quiet hours read on a clock [offset] ahead of UTC.
+  ///
+  /// The stored offset is the one of the day the hours were last edited. Who
+  /// decides about a message passes the device's own of this moment, or the
+  /// window is an hour off once summer time begins or ends, and further after
+  /// a flight. Not written back: two synced devices in different time zones
+  /// would take turns.
+  NotificationPolicy onClock(Duration offset) {
+    final quiet = quietHours;
+    if (quiet == null || quiet.offset == offset) return this;
+    return copyWith(
+      quietHours: quiet.copyWith(offsetMinutes: offset.inMinutes),
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'enabled': enabled,
     'mentionsOnly': mentionsOnly,

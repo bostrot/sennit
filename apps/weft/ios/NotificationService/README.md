@@ -46,6 +46,16 @@ the same message:
    quiet too. Calls ring. Chats muted by a push rule are not listed: the server
    sends nothing for them, and a copy would outlive an unmute on another device.
 
+7. The main switch and quiet hours hold here too (`Core/PushQuiet.swift`). The
+   directory carries the window as times of day, and the extension reads them on
+   the phone's clock when the push arrives, so summer time and a flight need no
+   start of the app. Quiet hours let through a mention, where the user allows it,
+   and a chat set to ignore them. "Deliver silently" lists the notification
+   without a sound and without lighting the screen; otherwise nothing is shown.
+   Calls ring. Without a readable directory the notification is shown.
+   `Tests/.../quiet_cases.json` is run against this and against the app's own
+   rule (`test/quiet_cases_test.dart`).
+
 Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
 a day, at most 200).
 
@@ -58,9 +68,10 @@ a day, at most 200).
   that message shows the generic text (with the sender and their picture).
 - **Refresh a token.** A refresh token is single-use; spending it here would
   sign the app out. An expired token shows the generic text until the app runs.
-- **Drop a notification**, except in a chat the user muted on this phone. Anything that fails — no session shared yet, no
-  network, no key, a 20-second deadline — shows what is known, down to "New
-  message" in the room's thread.
+- **Drop a notification**, except where a setting on this phone says so (6 and
+  7). Anything that fails — no session shared yet, no network, no key, a
+  20-second deadline — shows what is known, down to "New message" in the room's
+  thread.
 
 With previews off in Sennit, the text is "New message" and the names and
 pictures stay — Android's behaviour. iOS's own "Show Previews" applies on top.
