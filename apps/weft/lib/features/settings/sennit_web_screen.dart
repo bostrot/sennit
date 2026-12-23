@@ -359,7 +359,10 @@ final sennitWebIndicatorShownProvider = Provider<bool>(
 );
 
 class SennitWebIndicator extends ConsumerWidget {
-  const SennitWebIndicator({super.key});
+  const SennitWebIndicator({super.key, this.color});
+
+  /// Null for the accent.
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -369,7 +372,10 @@ class SennitWebIndicator extends ConsumerWidget {
     }
     return IconButton(
       tooltip: context.l10n.sennitWebServingBanner,
-      icon: Icon(Icons.language_rounded, color: context.colors.primary),
+      icon: Icon(
+        Icons.language_rounded,
+        color: color ?? context.colors.primary,
+      ),
       onPressed: () => Navigator.of(
         context,
       ).push(MaterialPageRoute<void>(builder: (_) => const SennitWebScreen())),

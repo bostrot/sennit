@@ -91,15 +91,21 @@ extension InboxShortcutLook on InboxShortcut {
     _ => true,
   };
 
+  /// The screen behind a shortcut that can also stand beside the chats, as a
+  /// tab. Null for the others.
+  Widget? get page => switch (this) {
+    InboxShortcut.todo => const TodoScreen(),
+    InboxShortcut.calendar => const CalendarScreen(),
+    _ => null,
+  };
+
   void open(BuildContext context, WidgetRef ref) {
     void push(Widget screen) => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
     switch (this) {
-      case InboxShortcut.todo:
-        push(const TodoScreen());
-      case InboxShortcut.calendar:
-        push(const CalendarScreen());
+      case InboxShortcut.todo || InboxShortcut.calendar:
+        push(page!);
       case InboxShortcut.search:
         push(const SearchScreen());
       case InboxShortcut.appearance:
@@ -159,9 +165,12 @@ int inboxShortcutsThatFit({
 
 /// One shortcut as an icon button, with what waits behind it as a badge.
 class InboxShortcutButton extends ConsumerWidget {
-  const InboxShortcutButton({super.key, required this.shortcut});
+  const InboxShortcutButton({super.key, required this.shortcut, this.color});
 
   final InboxShortcut shortcut;
+
+  /// The icon's colour. Null for the theme's.
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -187,6 +196,7 @@ class InboxShortcutButton extends ConsumerWidget {
           ? context.l10n.inboxMenuItemPending(label, shown)
           : label,
       isSelected: shortcut == InboxShortcut.archived ? archived : null,
+      color: color,
       onPressed: () => shortcut.open(context, ref),
       // The chat row's pill, in the quiet tone like the menu's counts; a
       // network in trouble is the one in the error colour.

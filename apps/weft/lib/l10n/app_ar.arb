@@ -188,7 +188,6 @@
   "inboxDeleteManyTitle": "{count, plural, =1{حذف محادثة واحدة؟} =2{حذف محادثتين؟} few{حذف {count} محادثات؟} other{حذف {count} محادثة؟}}",
   "inboxDeleteManyBody": "يغادر هذا الغرف ويحذفها. يختفي السجل من هذا الحساب ولا يمكن استرداده هنا. الأرشفة تخفي المحادثة دون فقدان أي شيء.",
   "inboxCatchingUp": "جارٍ التحديث…",
-  "inboxTitleConversations": "المحادثات",
   "inboxMenuSelect": "تحديد محادثات",
   "inboxMenuMarkAllRead": "تعليم الكل كمقروء",
   "inboxMenuShowArchived": "عرض المؤرشفة",
@@ -2989,5 +2988,13 @@
   "designBold": "جريء",
   "designBoldHint": "خط وبطاقات كبيرة",
   "designNow": "الآن",
-  "designNowHint": "الأهم أولًا"
+  "designNowHint": "الأهم أولًا",
+  "greetingMorning": "صباح الخير",
+  "greetingAfternoon": "طاب يومك",
+  "greetingEvening": "مساء الخير",
+  "inboxHeaderUnread": "{count, plural, =1{رسالة غير مقروءة} =2{رسالتان غير مقروءتين} few{{count} رسائل غير مقروءة} other{{count} رسالة غير مقروءة}}",
+  "inboxHeaderTodos": "{count, plural, =1{مهمة مستحقة قريبًا} =2{مهمتان مستحقتان قريبًا} few{{count} مهام مستحقة قريبًا} other{{count} مهمة مستحقة قريبًا}}",
+  "inboxHeaderNothing": "لا شيء بانتظارك",
+  "homeTabChats": "المحادثات",
+  "homeTabTodos": "المهام"
 }

@@ -63,7 +63,9 @@
     "todoStatsLevel": "'Level' is the ordinary German word in games; only the number varies.",
     "companionNameTitle": "'Name' is German.",
     "mainScreenTitleStandard": "'Standard' is the German word for the default choice.",
-    "appearanceDesign": "'Design' is the German word too."
+    "appearanceDesign": "'Design' is the German word too.",
+    "homeTabChats": "German messengers say 'Chats'.",
+    "homeTabTodos": "'To-dos' is what this catalogue calls them in German."
   },
   "es": {
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
@@ -82,7 +84,8 @@
     "networkExperimental": "'Experimental' is the ordinary word in this language too.",
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Spanish messengers say 'Spoiler'.",
-    "notificationSpoiler": "Same word as composerFormatSpoiler."
+    "notificationSpoiler": "Same word as composerFormatSpoiler.",
+    "homeTabChats": "Spanish messengers say 'Chats'."
   },
   "fr": {
     "appLockAfterMinutes": "'min' is the usual French abbreviation for minutes.",

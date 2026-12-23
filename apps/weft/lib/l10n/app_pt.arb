@@ -189,7 +189,6 @@
   "inboxDeleteManyTitle": "{count, plural, =1{Excluir 1 conversa?} other{Excluir {count} conversas?}}",
   "inboxDeleteManyBody": "Isto sai das salas e as esquece. O histórico desaparece desta conta e não pode ser recuperado aqui. Arquivar oculta uma conversa sem perder nada.",
   "inboxCatchingUp": "Atualizando…",
-  "inboxTitleConversations": "Conversas",
   "inboxMenuSelect": "Selecionar conversas",
   "inboxMenuMarkAllRead": "Marcar tudo como lido",
   "inboxMenuShowArchived": "Ver arquivadas",
@@ -2990,5 +2989,13 @@
   "designBold": "Ousado",
   "designBoldHint": "Letras e cartões grandes",
   "designNow": "Agora",
-  "designNowHint": "O importante primeiro"
+  "designNowHint": "O importante primeiro",
+  "greetingMorning": "Bom dia",
+  "greetingAfternoon": "Boa tarde",
+  "greetingEvening": "Boa noite",
+  "inboxHeaderUnread": "{count, plural, =1{1 não lida} other{{count} não lidas}}",
+  "inboxHeaderTodos": "{count, plural, =1{1 tarefa vence em breve} other{{count} tarefas vencem em breve}}",
+  "inboxHeaderNothing": "Tudo em dia",
+  "homeTabChats": "Conversas",
+  "homeTabTodos": "Tarefas"
 }

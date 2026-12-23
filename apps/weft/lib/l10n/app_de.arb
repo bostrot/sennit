@@ -188,7 +188,6 @@
   "inboxDeleteManyTitle": "{count, plural, =1{1 Unterhaltung löschen?} other{{count} Unterhaltungen löschen?}}",
   "inboxDeleteManyBody": "Dabei werden die Räume verlassen und vergessen. Der Verlauf ist für dieses Konto weg und lässt sich hier nicht wiederherstellen. Archivieren blendet einen Chat aus, ohne etwas zu verlieren.",
   "inboxCatchingUp": "Wird aktualisiert…",
-  "inboxTitleConversations": "Unterhaltungen",
   "inboxMenuSelect": "Unterhaltungen auswählen",
   "inboxMenuMarkAllRead": "Alle als gelesen markieren",
   "inboxMenuShowArchived": "Archiv anzeigen",
@@ -2989,5 +2988,13 @@
   "designBold": "Kräftig",
   "designBoldHint": "Große Schrift und Karten",
   "designNow": "Jetzt",
-  "designNowHint": "Das Wichtigste zuerst"
+  "designNowHint": "Das Wichtigste zuerst",
+  "greetingMorning": "Guten Morgen",
+  "greetingAfternoon": "Guten Tag",
+  "greetingEvening": "Guten Abend",
+  "inboxHeaderUnread": "{count, plural, =1{1 ungelesen} other{{count} ungelesen}}",
+  "inboxHeaderTodos": "{count, plural, =1{1 To-do bald fällig} other{{count} To-dos bald fällig}}",
+  "inboxHeaderNothing": "Alles erledigt",
+  "homeTabChats": "Chats",
+  "homeTabTodos": "To-dos"
 }

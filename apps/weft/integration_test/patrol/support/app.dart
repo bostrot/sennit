@@ -65,9 +65,8 @@ Future<void> pumpUntil(
 /// make a signed-in two-pane window read as signed out.
 final Finder loginScreen = find.text('Every conversation, one thread.');
 
-/// The inbox header. Only shown with no rail filter applied, which is how every
-/// scenario starts.
-final Finder inbox = find.text('Conversations');
+/// The inbox's header card, whatever it says at this hour.
+final Finder inbox = find.byKey(const ValueKey('inbox-header'));
 
 /// The auth gate's verification step, shown after a login on a device the
 /// account has never verified.

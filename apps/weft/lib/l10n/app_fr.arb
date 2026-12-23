@@ -188,7 +188,6 @@
   "inboxDeleteManyTitle": "{count, plural, =1{Supprimer 1 conversation ?} other{Supprimer {count} conversations ?}}",
   "inboxDeleteManyBody": "Cette action quitte et oublie les salons. L’historique disparaît de ce compte et ne peut pas être récupéré ici. L’archivage masque une discussion sans rien perdre.",
   "inboxCatchingUp": "Mise à jour…",
-  "inboxTitleConversations": "Conversations",
   "inboxMenuSelect": "Sélectionner des conversations",
   "inboxMenuMarkAllRead": "Tout marquer comme lu",
   "inboxMenuShowArchived": "Afficher les archives",
@@ -2989,5 +2988,13 @@
   "designBold": "Audacieux",
   "designBoldHint": "Grands textes et cartes",
   "designNow": "Maintenant",
-  "designNowHint": "L’essentiel d’abord"
+  "designNowHint": "L’essentiel d’abord",
+  "greetingMorning": "Bonjour",
+  "greetingAfternoon": "Bonjour",
+  "greetingEvening": "Bonsoir",
+  "inboxHeaderUnread": "{count, plural, =1{1 non lu} other{{count} non lus}}",
+  "inboxHeaderTodos": "{count, plural, =1{1 tâche bientôt due} other{{count} tâches bientôt dues}}",
+  "inboxHeaderNothing": "Tout est à jour",
+  "homeTabChats": "Discussions",
+  "homeTabTodos": "Tâches"
 }

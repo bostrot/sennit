@@ -188,7 +188,6 @@
   "inboxDeleteManyTitle": "{count, plural, =1{1 बातचीत हटाएँ?} other{{count} बातचीत हटाएँ?}}",
   "inboxDeleteManyBody": "इससे रूम छोड़ दिए जाते हैं और भुला दिए जाते हैं। इतिहास इस खाते से चला जाता है और यहाँ वापस नहीं आ सकता। आर्काइव करने से चैट बिना कुछ खोए छिप जाती है।",
   "inboxCatchingUp": "अपडेट हो रहा है…",
-  "inboxTitleConversations": "बातचीत",
   "inboxMenuSelect": "बातचीत चुनें",
   "inboxMenuMarkAllRead": "सभी को पढ़ा हुआ करें",
   "inboxMenuShowArchived": "आर्काइव दिखाएँ",
@@ -2989,5 +2988,13 @@
   "designBold": "बोल्ड",
   "designBoldHint": "बड़े अक्षर और कार्ड",
   "designNow": "अभी",
-  "designNowHint": "ज़रूरी बातें पहले"
+  "designNowHint": "ज़रूरी बातें पहले",
+  "greetingMorning": "सुप्रभात",
+  "greetingAfternoon": "नमस्ते",
+  "greetingEvening": "शुभ संध्या",
+  "inboxHeaderUnread": "{count, plural, =1{1 अपठित} other{{count} अपठित}}",
+  "inboxHeaderTodos": "{count, plural, =1{1 टू-डू जल्द नियत} other{{count} टू-डू जल्द नियत}}",
+  "inboxHeaderNothing": "सब निपट गया",
+  "homeTabChats": "चैट",
+  "homeTabTodos": "टू-डू"
 }
