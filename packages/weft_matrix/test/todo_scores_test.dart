@@ -138,6 +138,71 @@ void main() {
     });
   });
 
+  group('two devices of the user', () {
+    TodoScore of(int points, {int? changed, int? day}) => TodoScore(
+      week: DateTime(2026, 12, 14),
+      weekPoints: points,
+      totalPoints: points,
+      level: 1,
+      streak: 1,
+      changed: changed == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(changed),
+      day: day == null ? null : DateTime(2026, 12, day),
+    );
+    Map<String, Object?>? update(TodoScore mine, TodoScore there, {int? at}) =>
+        todoScoreUpdate(
+          share: true,
+          score: mine,
+          mine: todoScoreContent(share: true, score: there, peerShares: true),
+          mineAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+          theirs: {'share': true},
+        );
+
+    test('the newest change of the points wins, also with fewer points', () {
+      final older = of(20, changed: 1000, day: 16);
+      final newer = of(5, changed: 2000, day: 16);
+      expect(update(newer, older), isNotNull);
+      expect(update(older, newer), isNull);
+    });
+
+    test('the same change: the later day wins, and a tie writes nothing', () {
+      final before = of(20, changed: 1000, day: 16);
+      final after = of(0, changed: 1000, day: 17);
+      expect(update(after, before), isNotNull);
+      expect(update(before, after), isNull);
+      final tie = of(7, changed: 1000, day: 16);
+      expect(update(tie, before), isNull);
+      expect(update(before, tie), isNull);
+    });
+
+    test('a clock running ahead does not win for ever', () {
+      final ahead = of(20, changed: 900000, day: 16);
+      expect(update(of(5, changed: 2000, day: 16), ahead, at: 1500), isNotNull);
+    });
+
+    test('a score from an older version counts from when it was written', () {
+      expect(update(of(5, changed: 1000), of(20), at: 1500), isNull);
+      expect(update(of(5, changed: 2000), of(20), at: 1500), isNotNull);
+    });
+
+    test('the newer choice on sharing holds', () {
+      Map<String, Object?>? share(int? on, {int? off}) => todoScoreUpdate(
+        share: true,
+        score: score,
+        mine: {'share': false, 'changed': ?off},
+        theirs: null,
+        shareChanged: on == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(on),
+      );
+      expect(share(1000, off: 2000), isNull);
+      expect(share(3000, off: 2000), {'share': true});
+      // Nobody noted when, before that was noted.
+      expect(share(null), {'share': true});
+    });
+  });
+
   test('last week\'s points are not this week\'s', () {
     expect(score.weekPointsFor(DateTime(2026, 12, 14)), 12);
     expect(score.weekPointsFor(DateTime(2026, 12, 21)), 0);
