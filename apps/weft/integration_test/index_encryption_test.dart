@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:path/path.dart' as p;
@@ -38,27 +38,33 @@ void main() {
       plain.dispose();
       expect(_readable(directory), contains('weft.db'));
 
-      // A frame has to come through while it works.
-      var frames = 0;
-      void frame(Duration _) {
-        frames++;
-        WidgetsBinding.instance.scheduleFrameCallback(frame);
-      }
-
-      WidgetsBinding.instance.scheduleFrameCallback(frame);
-      await tester.pumpWidget(const SizedBox());
-      final clock = Stopwatch()..start();
       late WeftDatabase db;
+      final clock = Stopwatch();
+      var silence = 0;
       await tester.runAsync(() async {
+        // The isolate that draws has to stay free while it works. Counting
+        // frames would not show it: the test binding holds them back.
+        final beat = Stopwatch()..start();
+        void onBeat() {
+          silence = max(silence, beat.elapsedMilliseconds);
+          beat.reset();
+        }
+
+        final timer = Timer.periodic(
+          const Duration(milliseconds: 8),
+          (_) => onBeat(),
+        );
+        clock.start();
         db = await WeftDatabase.open(
           directoryOverride: directory.path,
           keys: keys,
           convert: true,
           onProgress: (_) {},
         );
+        clock.stop();
+        onBeat();
+        timer.cancel();
       });
-      clock.stop();
-      expect(frames, greaterThan(5), reason: 'the app keeps drawing');
       expect(db.encryption, IndexEncryption.on);
       expect(SearchStore(db).indexedCount, _messages);
       expect(_readable(directory), isEmpty);
@@ -78,13 +84,16 @@ void main() {
         again.dispose();
       }
       starts.sort();
+      // Printed before it is judged, so a failure shows its number.
       // ignore: avoid_print
       print(
         'BENCH index ${Platform.operatingSystem} $_messages msgs: conversion '
-        '${clock.elapsedMilliseconds}ms, open with key '
+        '${clock.elapsedMilliseconds}ms, longest silence ${silence}ms, '
+        'open with key '
         '${(starts[2] / 1000).toStringAsFixed(1)}ms\n'
         'BENCH plain $before\nBENCH encrypted $after',
       );
+      expect(silence, lessThan(1000), reason: 'the app keeps drawing');
     },
     timeout: const Timeout(Duration(minutes: 15)),
   );
