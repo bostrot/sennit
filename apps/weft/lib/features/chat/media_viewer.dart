@@ -713,7 +713,7 @@ class _ViewerTitle extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           Text(
-            DateFormat.yMMMd().add_Hm().format(message.timestamp),
+            DateFormat.yMMMd().addClock().format(message.timestamp),
             style: context.text.labelSmall?.copyWith(color: Colors.white70),
           ),
         ],

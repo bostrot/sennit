@@ -2241,7 +2241,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         );
     if (mounted) {
       _showMessage(
-        l10n.chatWillRemindAt(DateFormat.MMMEd().add_Hm().format(choice)),
+        l10n.chatWillRemindAt(DateFormat.MMMEd().addClock().format(choice)),
       );
     }
   }
@@ -2636,8 +2636,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final sameDay =
         at.year == now.year && at.month == now.month && at.day == now.day;
     return sameDay
-        ? l10n.chatSeenAtTime(DateFormat.Hm().format(at))
-        : l10n.chatSeenOnDate(DateFormat.MMMEd().add_Hm().format(at));
+        ? l10n.chatSeenAtTime(clockFormat().format(at))
+        : l10n.chatSeenOnDate(DateFormat.MMMEd().addClock().format(at));
   }
 
   /// The message in a view where a *part* of it can be selected and copied —
@@ -4237,7 +4237,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         );
     _composer.clear();
     _showMessage(
-      context.l10n.chatScheduledFor(DateFormat.MMMEd().add_Hm().format(when)),
+      context.l10n.chatScheduledFor(DateFormat.MMMEd().addClock().format(when)),
     );
   }
 
@@ -6761,7 +6761,7 @@ class _MessageBubble extends ConsumerWidget {
   /// messages — how far it got. Currently three nodes, one of which is an
   /// unlabelled 13dp tick.
   String _metaLabel(AppL10n l10n) => semanticsSentence([
-    l10n.chatSentAt(DateFormat.Hm().format(message.timestamp)),
+    l10n.chatSentAt(clockFormat().format(message.timestamp)),
     // The effective state, so a reader is told "Read" exactly when the ticks
     // are blue. Two answers to the same question is worse than either.
     if (message.isOwn && sendFailure?.retriesAutomatically != true)
@@ -6778,6 +6778,8 @@ class _MessageBubble extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Rewrites the bubble's times when the device's 12/24-hour setting changes.
+    MediaQuery.alwaysUse24HourFormatOf(context);
     final palette = context.palette;
     final own = message.isOwn;
     final accent = palette.networkColor(message.network);
@@ -6851,7 +6853,7 @@ class _MessageBubble extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  DateFormat.Hm().format(message.timestamp),
+                  clockFormat().format(message.timestamp),
                   style: context.text.labelSmall?.copyWith(
                     fontSize: 10,
                     color: metaMuted,
@@ -7487,17 +7489,13 @@ class _EditedMarker extends StatelessWidget {
         label: semanticsSentence([
           editedAt == null
               ? context.l10n.chatEditedLabel
-              : context.l10n.chatEditedAtLabel(
-                  DateFormat.Hm().format(editedAt),
-                ),
+              : context.l10n.chatEditedAtLabel(clockFormat().format(editedAt)),
           if (hasHistory) context.l10n.chatEditedVersionsHint,
         ]),
         child: Text(
           editedAt == null
               ? context.l10n.chatEditedShort
-              : context.l10n.chatEditedAtShort(
-                  DateFormat.Hm().format(editedAt),
-                ),
+              : context.l10n.chatEditedAtShort(clockFormat().format(editedAt)),
           style: context.text.labelSmall?.copyWith(
             fontSize: 10,
             fontStyle: FontStyle.italic,
@@ -8474,7 +8472,7 @@ class _ScheduledSendsBar extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     context.l10n.chatScheduledPreview(
-                      DateFormat.MMMEd().add_Hm().format(message.dueAt),
+                      DateFormat.MMMEd().addClock().format(message.dueAt),
                       message.body,
                     ),
                     maxLines: 1,
@@ -8815,7 +8813,7 @@ class _CalendarInviteContent extends StatelessWidget {
     final palette = context.palette;
     final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
     final invite = message.calendarInvite!;
-    final when = DateFormat.yMMMEd().add_Hm().format(invite.start);
+    final when = DateFormat.yMMMEd().addClock().format(invite.start);
     // A cancelled invitation keeps its card, struck through, and loses its
     // verbs: there is nothing left to answer or move.
     final live = !invite.cancelled;
@@ -8890,7 +8888,7 @@ class _CalendarInviteContent extends StatelessWidget {
                 response.senderName,
                 response.proposedStart == null
                     ? context.l10n.chatInviteAnotherTime
-                    : DateFormat.MMMEd().add_Hm().format(
+                    : DateFormat.MMMEd().addClock().format(
                         response.proposedStart!,
                       ),
               ),
@@ -8986,7 +8984,7 @@ class _CalendarInviteContent extends StatelessWidget {
                   icon: const Icon(Icons.update_rounded, size: 16),
                   label: Text(
                     context.l10n.chatInviteUseTime(
-                      DateFormat.MMMEd().add_Hm().format(
+                      DateFormat.MMMEd().addClock().format(
                         response.proposedStart!,
                       ),
                     ),

@@ -58,6 +58,7 @@ and what was noticed but not done.
 - 2026-12-21 · Feature · The mute sheet offers "For 1 day" between 8 hours and 1 week, muting the chat on this device for 24 hours · https://github.com/bostrot/sennit/pull/306
 
 - 2026-12-22 · User experience · Swiping a photo up or down in the full-screen viewer closes it: the photo follows the finger, the black thins to the chat behind, and the picture flies back to its bubble from where it was let go; a zoomed photo still pans, a pinch still zooms · https://github.com/bostrot/sennit/pull/323
+- 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
 
 ## Lessons from reviews
 
@@ -254,6 +255,16 @@ and what was noticed but not done.
   Before picking an audit item, check it against the code: UI-04c/d
   ("Attach" 20 × 20, "Record voice message" 16 × 16) are already 28 and 24
   on `main`, so the UI audit's open table is stale there.
+
+- 2026-12-23 · #323 merged with no review comments; nothing closed
+  unmerged; the open PRs are unrelated. Flutter's `MediaQuery` does not
+  listen for the 12/24-hour setting (only metrics, text scale, brightness
+  and accessibility features refresh it), so a widget reading
+  `alwaysUse24HourFormatOf` stays stale after a change: `DeviceClock` asks
+  again on resume. In a test, set `alwaysUse24HourFormatTestValue`, then
+  send the lifecycle through `inactive`, `hidden` and back. `intl` writes a
+  narrow no-break space (U+202F) before AM and PM, so compare after
+  replacing it.
 
 ## Ideas backlog
 
@@ -487,3 +498,11 @@ and what was noticed but not done.
   `showTimePicker`/`showDatePicker`; `muteChatFor` already takes any
   duration. Open question: whether a sixth row crowds the phone sheet at
   large text.
+- **The Mac chat overflows at 2× text.** Found 2026-12-23: an open chat on
+  the Mac surface with a text scaler of 2 overflows a column by 17 px at the
+  bottom (`ChatView(chatId: 'merged:anna')`, any width, 12- or 24-hour
+  clock); 1.5× is fine. Probably a fixed-height bar.
+- **A 12/24-hour switch of Sennit's own.** Times follow the device since
+  2026-12-23. Somebody who wants "15:30" in Sennit on a 12-hour Mac has no
+  way to say so; `applyClockFormat` is the one place a setting would go.
+  Only worth it if people ask.

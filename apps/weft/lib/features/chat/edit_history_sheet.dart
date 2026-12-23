@@ -121,7 +121,7 @@ class _Version extends StatelessWidget {
           excludeSemantics: true,
           label: context.l10n.editHistoryVersionSemantics(
             label,
-            DateFormat.yMMMd().add_Hm().format(record.timestamp),
+            DateFormat.yMMMd().addClock().format(record.timestamp),
           ),
           child: Row(
             children: [
@@ -134,7 +134,7 @@ class _Version extends StatelessWidget {
               ),
               const SizedBox(width: WeftSpace.sm),
               Text(
-                DateFormat.yMMMd().add_Hm().format(record.timestamp),
+                DateFormat.yMMMd().addClock().format(record.timestamp),
                 style: context.text.labelSmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
                 ),

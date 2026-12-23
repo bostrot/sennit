@@ -337,7 +337,9 @@ class _EventSheetState extends ConsumerState<EventSheet> {
         ? l10n.eventSheetLocalOnly
         : null;
 
-    final format = _allDay ? DateFormat.yMMMEd() : DateFormat.yMMMEd().add_Hm();
+    final format = _allDay
+        ? DateFormat.yMMMEd()
+        : DateFormat.yMMMEd().addClock();
     final status = switch (_suggested) {
       null => l10n.eventSheetSuggesting,
       true => l10n.eventSheetSuggested,

@@ -245,8 +245,8 @@ String snoozedUntilLabel(AppL10n l10n, DateTime until, {DateTime? now}) {
       end.month == today.month &&
       end.day == today.day;
   return sameDay
-      ? l10n.snoozedUntilTime(DateFormat.Hm().format(end))
-      : l10n.snoozedUntilDate(DateFormat.MMMEd().add_Hm().format(end));
+      ? l10n.snoozedUntilTime(clockFormat().format(end))
+      : l10n.snoozedUntilDate(DateFormat.MMMEd().addClock().format(end));
 }
 
 /// The preset times the snooze sheet offers.

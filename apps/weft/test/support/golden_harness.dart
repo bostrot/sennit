@@ -330,12 +330,18 @@ Future<void> pumpWeft(
   /// Whether the build offers Sennit AI. Null leaves the real provider, off
   /// unless the build names a gateway.
   bool? sennitAi,
+
+  /// Whether times follow `alwaysUse24HourFormat`, which a test sets on
+  /// `tester.platformDispatcher`, as they do in the app. Otherwise the scene
+  /// has a 24-hour clock, which is what every golden was captured with.
+  bool deviceClock = false,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await _applyLocale(variant.locale);
+  addTearDown(() => applyClockFormat(use24Hour: true));
 
   await tester.pumpWidget(
     ProviderScope(
@@ -417,13 +423,18 @@ Future<void> pumpWeft(
         // from the view by `MediaQuery.fromView`, so a text scaler set there
         // reaches the tree only by the platform-data back door and a route
         // pushed later would not see it at all.
-        builder: (context, app) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(variant.textScale),
-            highContrast: variant.highContrast,
-          ),
-          child: app ?? const SizedBox.shrink(),
-        ),
+        builder: (context, app) {
+          final scene = Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(variant.textScale),
+                highContrast: variant.highContrast,
+              ),
+              child: app ?? const SizedBox.shrink(),
+            ),
+          );
+          return deviceClock ? DeviceClock(child: scene) : scene;
+        },
         home: child,
       ),
     ),
