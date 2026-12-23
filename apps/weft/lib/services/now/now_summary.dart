@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:weft_ai/weft_ai.dart';
 
 import '../ai/ai_binding.dart';
+import '../ai/carries_address.dart';
 import '../ai/conversation_context.dart' show fitTranscript;
 import '../ai/quick_messages.dart' show languageNameFor;
 import '../diagnostics/log_scrubber.dart';
@@ -50,12 +51,6 @@ List<Map<String, String>> nowSummaryMessages({
     {'role': 'user', 'content': '<chat>\n$chat\n</chat>'},
   ];
 }
-
-/// Whether [text] has a link or an e-mail address in it. Small models repeat
-/// one that a message told them to, so what a model wrote is not shown with it.
-bool carriesAddress(String text) => text.contains(
-  RegExp(r'://|www\.|\S@\S|\b[\w-]+\.[a-z]{2,}/', caseSensitive: false),
-);
 
 /// The line in a model's answer, or null when it is not one: JSON or nothing,
 /// short, a single line, and without a link or an address that somebody in

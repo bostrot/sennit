@@ -95,10 +95,14 @@ Future<ReplyVerdict?> askReplyNeeded(Ref ref, Chat chat) async {
   final endpoint = ref.read(autoReplyEndpointProvider);
   if (endpoint == null) return null;
   final timeline = await ref.read(chatRepositoryProvider).timelineFor(chat.id);
-  final messages = timeline.view().messages;
-  final recent = messages.length > kReplyCheckMessages * 2
-      ? messages.sublist(messages.length - kReplyCheckMessages * 2)
-      : messages;
+  // The view is newest first, the transcript oldest first.
+  final recent = timeline
+      .view()
+      .messages
+      .take(kReplyCheckMessages * 2)
+      .toList()
+      .reversed
+      .toList();
   // The last message may not be what is encrypted; nothing of such a chat
   // goes, as with learning.
   if (recent.any((m) => m.encrypted) && !_encryptedChatsAllowed(ref)) {

@@ -91,11 +91,9 @@ WeftPalette cleanPalette(
   ColorScheme scheme,
   WeftDesignConditions when,
 ) {
-  // Words and marks on it are those of any other row, so it stays a tint.
-  final chosen = base.copyWith(selection: scheme.surfaceContainerHighest);
   return when.highContrast
-      ? chosen
-      : chosen.copyWith(
+      ? base
+      : base.copyWith(
           unreadDot: base.ownBubble,
           onUnreadDot: base.ownBubbleText,
         );

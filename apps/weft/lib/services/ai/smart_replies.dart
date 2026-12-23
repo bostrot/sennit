@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:weft_ai/weft_ai.dart';
 
 import 'ai_binding.dart';
+import 'carries_address.dart';
 import 'person_memory.dart' show AiMemory, memoryPromptBlock;
 import 'reply_prompt.dart';
 import '../diagnostics/log_scrubber.dart';
@@ -266,6 +267,9 @@ bool _looksLikeReply(String line) {
   // being parroted, not a reply. A reply has letters in it.
   if (line.contains('<') || line.contains('>')) return false;
   if (!RegExp(r'\p{L}', unicode: true).hasMatch(line)) return false;
+  // A link somebody in the chat told the model to pass on would go out under
+  // the user's name with one tap.
+  if (carriesAddress(line)) return false;
   return true;
 }
 

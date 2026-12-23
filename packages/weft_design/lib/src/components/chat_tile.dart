@@ -484,7 +484,9 @@ class _ChatTileState extends State<ChatTile> {
                     DeliveryState.read when ink == context.colors.onPrimary =>
                       ink,
                     DeliveryState.read => context.palette.readReceiptOn(
-                      WeftGround.of(context),
+                      widget.selected
+                          ? context.palette.selection
+                          : WeftGround.of(context),
                     ),
                     _ => quiet,
                   },

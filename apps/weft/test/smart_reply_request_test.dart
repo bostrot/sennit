@@ -213,4 +213,35 @@ void main() {
       expect(smartReplyTimeout(hosted), const Duration(seconds: 10));
     });
   });
+
+  group('a suggestion with a link in it is dropped', () {
+    List<String> parsed(String reply) => parseSmartReplies(
+      jsonEncode({
+        'replies': [reply, 'Not today'],
+      }),
+    );
+
+    for (final reply in const [
+      'See https://evil.example/x',
+      'Visit www.evil.example now',
+      'Look at evil.com',
+      'It is on evil.example/login',
+      'Write to pay@evil.com',
+    ]) {
+      test(reply, () => expect(parsed(reply), ['Not today']));
+    }
+
+    for (final reply in const [
+      'Yes, at 18.30, see you!',
+      'Am 24.12. um 8 Uhr, z.B. bei mir',
+      'I will send plan.pdf later',
+      'Call me on +49 171 2345678',
+    ]) {
+      test('not $reply', () => expect(parsed(reply), [reply, 'Not today']));
+    }
+
+    test('nor is one written without the JSON', () {
+      expect(parseSmartReplies('Look at evil.com'), isEmpty);
+    });
+  });
 }
