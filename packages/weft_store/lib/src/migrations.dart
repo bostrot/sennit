@@ -274,8 +274,16 @@ int migrate(CommonDatabase db, {List<String> migrations = weftMigrations}) {
   if (current >= migrations.length) return current;
 
   for (var version = current; version < migrations.length; version++) {
-    db.execute('BEGIN');
+    // Takes the write lock before looking again: the app and a background
+    // start can open the same file at the same moment, and the later one
+    // finds this step done.
+    db.execute('BEGIN IMMEDIATE');
     try {
+      final now = db.select('PRAGMA user_version').first.values.first! as int;
+      if (now > version) {
+        db.execute('COMMIT');
+        continue;
+      }
       db.execute(migrations[version]);
       // user_version does not accept a bound parameter.
       db.execute('PRAGMA user_version = ${version + 1}');
