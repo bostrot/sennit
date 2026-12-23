@@ -45,19 +45,27 @@ const _sampleRows = 200;
 /// never by a background start, which has seconds — and otherwise opened as
 /// it is. Without anywhere to keep a key it stays unencrypted.
 ///
+/// A conversion needs the file to itself. [beforeConverting] is the moment to
+/// have other isolates close theirs.
+///
 /// Throws [IndexKeyUnavailableException] or [IndexUnreadableException] for an
 /// encrypted index that cannot be opened. Neither touches the file.
 Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   String path, {
   IndexKeyStore? keys,
   bool convert = false,
+  Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
-}) => _locked(path, () => _open(path, keys, convert, onProgress));
+}) => _locked(
+  path,
+  () => _open(path, keys, convert, beforeConverting, onProgress),
+);
 
 Future<(CommonDatabase, IndexEncryption)> _open(
   String path,
   IndexKeyStore? keys,
   bool convert,
+  Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
 ) async {
   final file = File(path);
@@ -113,7 +121,7 @@ Future<(CommonDatabase, IndexEncryption)> _open(
       _moveAside(path);
       old.renameSync(path);
       _postpone(path);
-      return _open(path, keys, false, onProgress);
+      return _open(path, keys, false, null, null);
     }
     throw IndexUnreadableException(keyMissing: key == null);
   }
@@ -125,6 +133,7 @@ Future<(CommonDatabase, IndexEncryption)> _open(
   key ??= await _makeKey(keys!);
   if (key == null) return (_connect(path)!, IndexEncryption.noKeyStore);
   try {
+    await beforeConverting?.call();
     await _convert(path, key, onProgress);
     _swap(path);
   } on _Busy {
@@ -139,9 +148,9 @@ Future<(CommonDatabase, IndexEncryption)> _open(
     if (!file.existsSync() && old.existsSync()) old.renameSync(path);
     _postpone(path);
     // Whichever file is in place now; the swap may have been through.
-    return _open(path, keys, false, onProgress);
+    return _open(path, keys, false, null, null);
   }
-  return _open(path, keys, false, onProgress);
+  return _open(path, keys, false, null, null);
 }
 
 /// A key the store has kept and given back, or null when it does not.

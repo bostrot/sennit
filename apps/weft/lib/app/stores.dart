@@ -4,6 +4,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../features/whats_new/whats_new.dart' show recordLaunchVersion;
 import '../services/backup/backup_service.dart' show kSennitVersion;
+import '../services/notifications/client_lease.dart' show releaseHeadlessStores;
 import '../services/review/review_prompt.dart';
 import 'session_providers.dart';
 
@@ -135,6 +136,7 @@ class WeftStores {
         : await WeftDatabase.open(
             keys: secrets.indexKeys,
             convert: encryptOld,
+            beforeConverting: releaseHeadlessStores,
             onProgress: onProgress,
           );
     final settings = SettingsStore(db);
