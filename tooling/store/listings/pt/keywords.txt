@@ -1,1 +1,1 @@
-matrix,ponte,privado,chat,criptografia,e2ee,código aberto,auto-hospedado,ia local,privacidade,sms
+matrix,ponte,privado,criptografia,seguro,código aberto,auto-hospedado,ia local,privacidade,sms

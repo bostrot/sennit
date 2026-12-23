@@ -1,1 +1,1 @@
-matrix,passerelle,privé,chat,chiffré,e2ee,open source,auto-hébergé,ia locale,confidentialité,sms
+matrix,passerelle,privé,chat,chiffré,sécurisé,open source,auto-hébergé,ia locale,confidentialité,sms
