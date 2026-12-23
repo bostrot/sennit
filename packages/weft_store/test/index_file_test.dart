@@ -100,6 +100,30 @@ void _expectFilled(WeftDatabase db, {int messages = 300}) {
   );
 }
 
+Object? _integrity(WeftDatabase db) =>
+    db.raw.select('PRAGMA integrity_check').first.values.first;
+
+/// Leaves [path] as a process does that is killed while it writes: half a
+/// transaction in the file and the way back in its journal.
+void _cutOffWrite(String path, {String? key}) {
+  final db = sqlite3.open(path);
+  if (key != null) {
+    db
+      ..execute("PRAGMA cipher = 'chacha20'")
+      ..execute("PRAGMA key = 'raw:$key'");
+  }
+  db
+    ..execute('PRAGMA journal_mode = DELETE')
+    ..execute('PRAGMA cache_size = 5')
+    ..execute('BEGIN')
+    ..execute("UPDATE search_message SET body = 'half ' || hex(zeroblob(400))");
+  final file = File(path).readAsBytesSync();
+  final journal = File('$path-journal').readAsBytesSync();
+  db.close();
+  File(path).writeAsBytesSync(file);
+  File('$path-journal').writeAsBytesSync(journal);
+}
+
 /// The files under [directory] that hold [text] as it is.
 List<String> _readable(Directory directory, String text) {
   final needles = [
@@ -334,6 +358,41 @@ void main() {
       });
     }
 
+    test(
+      'is converted although a stopped conversion left its journal',
+      () async {
+        final before = WeftDatabase.openAt(path);
+        _fill(before);
+        before.raw.execute('PRAGMA journal_mode = DELETE');
+        before.dispose();
+        // What a killed process leaves: finished, its header zeroed.
+        File('$path-journal').writeAsBytesSync(Uint8List(4616));
+
+        final db = await open();
+        expect(db.encryption, IndexEncryption.on);
+        _expectFilled(db);
+        db.dispose();
+        expect(_readable(directory, _word), isEmpty);
+      },
+    );
+
+    test(
+      'is put right when a write was cut off, whatever key exists',
+      () async {
+        final before = WeftDatabase.openAt(path);
+        _fill(before);
+        before.dispose();
+        _cutOffWrite(path);
+        keys.key = newIndexKey();
+
+        final db = await open(convert: false);
+        expect(db.encryption, IndexEncryption.pending);
+        _expectFilled(db);
+        expect(_integrity(db), 'ok');
+        db.dispose();
+      },
+    );
+
     test('goes back to the original when the copy turns out damaged', () async {
       writePlain();
       final killed = Directory(p.join(directory.path, 'killed'))..createSync();
@@ -397,6 +456,27 @@ void main() {
       _expectFilled(db);
       db.dispose();
     });
+
+    test(
+      'keeps the journal of a cut off write until its key is there',
+      () async {
+        final key = keys.key!;
+        _cutOffWrite(path, key: key);
+
+        keys.key = null;
+        await expectLater(open(), throwsA(isA<IndexUnreadableException>()));
+        keys.locked = true;
+        await expectLater(open(), throwsA(isA<IndexKeyUnavailableException>()));
+
+        keys
+          ..locked = false
+          ..key = key;
+        final db = await open();
+        _expectFilled(db);
+        expect(_integrity(db), 'ok');
+        db.dispose();
+      },
+    );
 
     test('with another key says so', () async {
       keys.key = newIndexKey();

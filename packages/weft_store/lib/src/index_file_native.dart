@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -96,7 +97,11 @@ Future<(CommonDatabase, IndexEncryption)> _open(
         : (_connect(path, key: key)!, IndexEncryption.on);
   }
 
-  if (key != null) {
+  // With the original still beside it, what is here is the encrypted copy,
+  // whatever it opens as.
+  final unencrypted = !old.existsSync() && _isUnencrypted(path);
+
+  if (key != null && !unencrypted) {
     Database? db;
     try {
       db = _connect(path, key: key);
@@ -110,9 +115,7 @@ Future<(CommonDatabase, IndexEncryption)> _open(
     if (db != null) return (db, IndexEncryption.on);
   }
 
-  // With the original still beside it, what is here is the encrypted copy,
-  // whatever it opens as.
-  final plain = old.existsSync() ? null : _connect(path);
+  final plain = unencrypted ? _connect(path) : null;
   if (plain == null) {
     if (keys != null && !keyStoreAnswers) {
       throw const IndexKeyUnavailableException();
@@ -164,6 +167,31 @@ Future<String?> _makeKey(IndexKeyStore keys) async {
   }
   debugPrint('weft: no place for a key; the index stays unencrypted');
   return null;
+}
+
+/// Whether [path] is an index from before there was a key.
+///
+/// Asked before anything opens the file for writing. SQLite plays back a
+/// journal left by a process that was stopped as soon as it can write, and
+/// with the wrong idea of the encryption that loses the rollback: half a
+/// transaction would stay in the file. Reading only, it leaves it alone.
+bool _isUnencrypted(String path) {
+  final uri = Uri.file(path).replace(queryParameters: {'mode': 'ro'});
+  try {
+    final db = _connect('$uri', uri: true);
+    db?.close();
+    return db != null;
+  } on SqliteException catch (error) {
+    if (error.resultCode != SqlError.SQLITE_READONLY) rethrow;
+  }
+  // There is a journal to play back, so nobody has the file locked, and
+  // looking at it outside SQLite takes no lock away from anyone.
+  final file = File(path).openSync();
+  try {
+    return latin1.decode(file.readSync(15)) == 'SQLite format 3';
+  } finally {
+    file.closeSync();
+  }
 }
 
 /// Opens [path], or returns null when it is not a database to this key (or,
@@ -343,7 +371,12 @@ void _claim(Database source) {
     source.select('PRAGMA wal_checkpoint(TRUNCATE)');
     final mode = source.select('PRAGMA journal_mode = DELETE');
     if (mode.first.values.first != 'delete') throw _Busy();
+    // A conversion that was stopped leaves its finished journal behind, which
+    // [_swap] could not tell from somebody else's. Writing makes SQLite clear
+    // it away.
+    final version = source.select('PRAGMA user_version').first.values.first;
     source.execute('BEGIN EXCLUSIVE');
+    source.execute('PRAGMA user_version = $version');
     source.execute('COMMIT');
   } on SqliteException catch (error) {
     if (error.resultCode == SqlError.SQLITE_BUSY ||
