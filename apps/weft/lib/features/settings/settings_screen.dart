@@ -54,6 +54,7 @@ import 'profile_picture_screen.dart';
 import 'security_screen.dart';
 import 'blocked_people_screen.dart';
 import 'sennit_web_screen.dart';
+import 'settings_section.dart';
 import 'settings_search.dart';
 import 'shortcuts_sheet.dart';
 import 'sms_screen.dart';
@@ -593,25 +594,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     ];
 
-    Widget header(String text) => Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.lg,
-        WeftSpace.lg,
-        WeftSpace.lg,
-        WeftSpace.xs,
-      ),
-      child: Semantics(
-        header: true,
-        child: Text(
-          text,
-          style: context.text.labelLarge?.copyWith(
-            color: context.colors.primary,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ),
-    );
-
     List<Widget> results() {
       final all = [
         for (final section in sections) ...section.rows,
@@ -654,7 +636,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
           children: [
             Padding(
@@ -674,7 +656,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             else
               for (final section in sections)
                 if (section.rows.isNotEmpty) ...[
-                  header(section.title),
+                  SettingsGroupTitle(section.title),
                   for (final row in section.rows) row.child!,
                 ],
           ],

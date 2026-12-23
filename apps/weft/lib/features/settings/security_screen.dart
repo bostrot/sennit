@@ -317,7 +317,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       otherDeviceCount: _otherDevices,
     );
 
-    return ListView(
+    return SettingsList(
       padding: const EdgeInsets.all(WeftSpace.lg),
       children: [
         SettingsSectionHeader(
@@ -374,7 +374,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     final key = _newKey;
     if (key == null) return const SizedBox.shrink();
 
-    return ListView(
+    return SettingsList(
       padding: const EdgeInsets.all(WeftSpace.lg),
       children: [
         SettingsSectionHeader(
@@ -439,7 +439,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
   }
 
   Widget _confirmKeyBody(BuildContext context) {
-    return ListView(
+    return SettingsList(
       padding: const EdgeInsets.all(WeftSpace.lg),
       children: [
         SettingsSectionHeader(
@@ -481,7 +481,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
   }
 
   Widget _restoreBody(BuildContext context) {
-    return ListView(
+    return SettingsList(
       padding: const EdgeInsets.all(WeftSpace.lg),
       children: [
         SettingsSectionHeader(

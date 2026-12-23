@@ -218,7 +218,7 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
         ],
       ),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             SettingsSectionHeader(

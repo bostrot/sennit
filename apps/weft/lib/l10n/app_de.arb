@@ -2980,5 +2980,14 @@
   "mainScreenShortcutsReset": "Auf Standard zurücksetzen",
   "inboxShortcutSearch": "Suchen",
   "inboxShortcutArchived": "Archivierte Chats",
-  "mainScreenShortcutCompanionOff": "Erscheint, sobald der KI-Begleiter an ist"
+  "mainScreenShortcutCompanionOff": "Erscheint, sobald der KI-Begleiter an ist",
+  "appearanceDesign": "Design",
+  "designClassic": "Klassisch",
+  "designClassicHint": "Wie bisher",
+  "designClean": "Klar",
+  "designCleanHint": "Schlicht und ruhig",
+  "designBold": "Kräftig",
+  "designBoldHint": "Große Schrift und Karten",
+  "designNow": "Jetzt",
+  "designNowHint": "Das Wichtigste zuerst"
 }

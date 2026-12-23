@@ -2981,5 +2981,14 @@
   "mainScreenShortcutsReset": "恢复默认",
   "inboxShortcutSearch": "搜索",
   "inboxShortcutArchived": "已归档的聊天",
-  "mainScreenShortcutCompanionOff": "开启 AI 陪伴后显示"
+  "mainScreenShortcutCompanionOff": "开启 AI 陪伴后显示",
+  "appearanceDesign": "设计",
+  "designClassic": "经典",
+  "designClassicHint": "保持原样",
+  "designClean": "简洁",
+  "designCleanHint": "朴素安静",
+  "designBold": "醒目",
+  "designBoldHint": "大字体与卡片",
+  "designNow": "此刻",
+  "designNowHint": "要事优先"
 }

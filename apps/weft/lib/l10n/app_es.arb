@@ -2980,5 +2980,14 @@
   "mainScreenShortcutsReset": "Restablecer predeterminados",
   "inboxShortcutSearch": "Buscar",
   "inboxShortcutArchived": "Chats archivados",
-  "mainScreenShortcutCompanionOff": "Aparece cuando el compañero de IA está activado"
+  "mainScreenShortcutCompanionOff": "Aparece cuando el compañero de IA está activado",
+  "appearanceDesign": "Diseño",
+  "designClassic": "Clásico",
+  "designClassicHint": "Como siempre",
+  "designClean": "Limpio",
+  "designCleanHint": "Sencillo y tranquilo",
+  "designBold": "Atrevido",
+  "designBoldHint": "Letras y tarjetas grandes",
+  "designNow": "Ahora",
+  "designNowHint": "Lo importante primero"
 }

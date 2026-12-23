@@ -146,6 +146,120 @@ class SettingsSectionHeader extends StatelessWidget {
   }
 }
 
+/// The plain heading over a group of rows.
+class SettingsGroupTitle extends StatelessWidget {
+  const SettingsGroupTitle(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(
+      WeftSpace.lg,
+      WeftSpace.lg,
+      WeftSpace.lg,
+      WeftSpace.xs,
+    ),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: context.text.labelLarge?.copyWith(
+          color: context.colors.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A settings screen's list, its groups set off the way the design does it
+/// ([WeftSectionStyle]).
+///
+/// Written like a `ListView`: a [SettingsSectionHeader] or a
+/// [SettingsGroupTitle] among [children] starts a group, which runs to the
+/// next one. What stands before the first — a warning, a picture — stays on
+/// the page.
+class SettingsList extends StatelessWidget {
+  const SettingsList({
+    super.key,
+    this.padding = EdgeInsets.zero,
+    required this.children,
+  });
+
+  final EdgeInsetsGeometry padding;
+  final List<Widget> children;
+
+  static bool _starts(Widget child) =>
+      child is SettingsSectionHeader || child is SettingsGroupTitle;
+
+  /// Only there to keep two groups apart, which their cards do already.
+  static bool _separates(Widget child) =>
+      child is Divider || child is SizedBox && child.child == null;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: padding,
+    children: switch (context.design.section.form) {
+      WeftSectionForm.open => children,
+      WeftSectionForm.card => _grouped(context),
+    },
+  );
+
+  List<Widget> _grouped(BuildContext context) {
+    // A screen either insets the whole list, and its rows have no padding of
+    // their own, or the other way round. The card needs the opposite.
+    final inset = padding.resolve(Directionality.of(context)).left > 0;
+    final out = <Widget>[];
+    var i = 0;
+    while (i < children.length && !_starts(children[i])) {
+      out.add(children[i++]);
+    }
+    while (i < children.length) {
+      out.add(children[i++]);
+      final rows = <Widget>[];
+      while (i < children.length && !_starts(children[i])) {
+        rows.add(children[i++]);
+      }
+      while (rows.isNotEmpty && _separates(rows.last)) {
+        rows.removeLast();
+      }
+      while (rows.isNotEmpty && _separates(rows.first)) {
+        rows.removeAt(0);
+      }
+      if (rows.isNotEmpty) {
+        out.add(
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset ? 0 : WeftSpace.md),
+            child: Material(
+              color: context.colors.surfaceContainer,
+              shape: RoundedRectangleBorder(
+                borderRadius: context.design.section.radius,
+                side: MediaQuery.highContrastOf(context)
+                    ? BorderSide(color: context.colors.outline)
+                    : BorderSide.none,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: inset ? WeftSpace.lg : 0,
+                  vertical: inset ? WeftSpace.sm : WeftSpace.xs,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: rows,
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      out.add(SizedBox(height: inset ? WeftSpace.xl : WeftSpace.sm));
+    }
+    return out;
+  }
+}
+
 /// One network, and whether a privacy gate lets it through.
 ///
 /// Every gate of this shape has the same escape hatch under it — previews for

@@ -266,6 +266,9 @@ Future<void> pumpWeft(
   Size size = const Size(1400, 900),
   WeftThemeMode mode = WeftThemeMode.dark,
   Color seed = WeftTheme.defaultSeed,
+
+  /// The look the scene is drawn in, finished or not.
+  WeftDesign design = WeftDesign.current,
   WeftGoldenVariant variant = weftGoldenBaseline,
   WeftSurface surface = WeftSurface.touch,
 
@@ -412,7 +415,7 @@ Future<void> pumpWeft(
         locale: variant.locale,
         localizationsDelegates: weftLocalizationsDelegates,
         supportedLocales: weftSupportedLocales,
-        theme: WeftAppearance(mode: mode, seed: seed).themeFor(
+        theme: WeftAppearance(mode: mode, seed: seed, design: design).themeFor(
           Brightness.dark,
           highContrast: variant.highContrast,
           surface: surface,

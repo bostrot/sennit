@@ -17146,5 +17146,41 @@
   "@mainScreenShortcutCompanionOff": {
     "description": "Under the AI companion shortcut in 'Main screen' settings while the companion is switched off.",
     "maxLength": 50
+  },
+  "appearanceDesign": "Design",
+  "@appearanceDesign": {
+    "description": "Heading over the choice between the app's designs, in the Appearance sheet."
+  },
+  "designClassic": "Classic",
+  "@designClassic": {
+    "description": "Name of the design the app has always had. Under a small picture; keep it to one word."
+  },
+  "designClassicHint": "As before",
+  "@designClassicHint": {
+    "description": "What the Classic design is like, under its name. Very short."
+  },
+  "designClean": "Clean",
+  "@designClean": {
+    "description": "Name of a plain, quiet design. Under a small picture; keep it to one word."
+  },
+  "designCleanHint": "Plain and calm",
+  "@designCleanHint": {
+    "description": "What the Clean design is like, under its name. Very short."
+  },
+  "designBold": "Bold",
+  "@designBold": {
+    "description": "Name of a loud design with large type and cards. Under a small picture; keep it to one word."
+  },
+  "designBoldHint": "Large type and cards",
+  "@designBoldHint": {
+    "description": "What the Bold design is like, under its name. Very short."
+  },
+  "designNow": "Now",
+  "@designNow": {
+    "description": "Name of a design whose first screen shows what needs an answer now. Under a small picture; keep it to one word."
+  },
+  "designNowHint": "What needs you first",
+  "@designNowHint": {
+    "description": "What the Now design is like, under its name. Very short."
   }
 }

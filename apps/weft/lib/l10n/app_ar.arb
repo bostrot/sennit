@@ -2980,5 +2980,14 @@
   "mainScreenShortcutsReset": "إعادة الافتراضي",
   "inboxShortcutSearch": "بحث",
   "inboxShortcutArchived": "المحادثات المؤرشفة",
-  "mainScreenShortcutCompanionOff": "يظهر بعد تشغيل رفيق الذكاء الاصطناعي"
+  "mainScreenShortcutCompanionOff": "يظهر بعد تشغيل رفيق الذكاء الاصطناعي",
+  "appearanceDesign": "التصميم",
+  "designClassic": "كلاسيكي",
+  "designClassicHint": "كما كان",
+  "designClean": "بسيط",
+  "designCleanHint": "هادئ وواضح",
+  "designBold": "جريء",
+  "designBoldHint": "خط وبطاقات كبيرة",
+  "designNow": "الآن",
+  "designNowHint": "الأهم أولًا"
 }

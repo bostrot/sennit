@@ -2980,5 +2980,14 @@
   "mainScreenShortcutsReset": "डिफ़ॉल्ट पर लौटाएँ",
   "inboxShortcutSearch": "खोजें",
   "inboxShortcutArchived": "आर्काइव की गई चैट",
-  "mainScreenShortcutCompanionOff": "AI साथी चालू होने पर दिखता है"
+  "mainScreenShortcutCompanionOff": "AI साथी चालू होने पर दिखता है",
+  "appearanceDesign": "डिज़ाइन",
+  "designClassic": "क्लासिक",
+  "designClassicHint": "पहले जैसा",
+  "designClean": "सादा",
+  "designCleanHint": "सरल और शांत",
+  "designBold": "बोल्ड",
+  "designBoldHint": "बड़े अक्षर और कार्ड",
+  "designNow": "अभी",
+  "designNowHint": "ज़रूरी बातें पहले"
 }

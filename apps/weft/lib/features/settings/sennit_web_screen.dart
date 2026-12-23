@@ -48,7 +48,7 @@ class SennitWebScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsSennitWebTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             PrivacyNotice(message: l10n.sennitWebNotice),

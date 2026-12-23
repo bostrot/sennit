@@ -30,7 +30,7 @@ class LinkPreviewsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(context.l10n.linkPreviewsTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             PrivacyNotice(message: context.l10n.linkPreviewsNotice),

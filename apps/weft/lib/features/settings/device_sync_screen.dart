@@ -35,7 +35,7 @@ class DeviceSyncScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsDeviceSyncTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             PrivacyNotice(message: l10n.deviceSyncNotice),
