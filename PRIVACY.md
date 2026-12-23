@@ -258,6 +258,10 @@ then Sennit cannot read or send text messages at all.
   entirely on the device; your address book is never uploaded.
 - Notifications are decrypted on the device.
 
+On Android, Sennit keeps all of this out of the system's own backup to your
+Google account and out of the transfer to a new phone. To move to a new
+phone, sign in there and restore a Sennit backup, described below.
+
 ## Backups
 
 Sennit can write your history to a single `.sennit` file. That file is
