@@ -10,6 +10,7 @@ import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import '../services/remote/remote_protocol.dart';
 import 'chat_repository.dart';
+import 'counted_unread.dart';
 import 'formatted_text_sender.dart';
 import 'person_blocker.dart';
 import 'send_queue_source.dart';
@@ -25,6 +26,7 @@ class RemoteChatRepository
         ChatRepository,
         SendQueueSource,
         PersonBlocker,
+        CountedUnread,
         FormattedTextSender {
   RemoteChatRepository(RemoteLink link) {
     _peer = RpcPeer(link, onEvent: _onEvent);
@@ -140,6 +142,12 @@ class RemoteChatRepository
       _chatById.removeWhere((id, _) => !_order.contains(id));
       _chats = [for (final id in _order) ?_chatById[id]];
     }
+    if (frame['counted'] case final Map<Object?, Object?> counted) {
+      _countedUnread = {
+        for (final MapEntry(:key, :value) in counted.entries)
+          key! as String: value! as int,
+      };
+    }
     if (frame['networks'] case final List<Object?> networks) {
       _networks = [for (final n in networks) ChatNetwork.fromId(n! as String)];
     }
@@ -245,6 +253,11 @@ class RemoteChatRepository
 
   @override
   int get timelineEpoch => _epoch;
+
+  /// As the phone counts; none from a phone on an older Sennit.
+  @override
+  Map<String, int> get countedUnread => _countedUnread;
+  Map<String, int> _countedUnread = const {};
 
   /// The phone's send queue, as it pushes it.
   @override

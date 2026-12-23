@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
@@ -9,6 +10,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_notify/weft_notify.dart' show DeviceMute;
 import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
@@ -42,6 +44,7 @@ import 'app/stores.dart';
 import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
 import 'app/text_size.dart';
+import 'app/labels.dart' show labelSchedulesBookProvider;
 import 'app/thread_attention.dart';
 import 'app/todo_gamification_providers.dart';
 import 'app/todo_providers.dart';
@@ -497,6 +500,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final list = chats ?? ref.read(chatsProvider).value;
     if (share == null || list == null) return;
     final policy = ref.read(notificationPolicyProvider);
+    final labels = ref.read(labelSchedulesBookProvider);
+    final now = clock.now();
     final sounds = ref.read(notificationSoundLibraryProvider).value;
     unawaited(
       share.refresh(
@@ -507,6 +512,16 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         words: weftNotifyStringsFrom(weftPlatformL10n()),
         // Only a file that is there: a missing one plays the default.
         soundFor: (chatId) => sounds?.resolve(policy.soundFor(chatId))?.name,
+        muteFor: (chat, source) => DeviceMute.of(
+          chatId: chat.id,
+          network: source.network,
+          policy: policy,
+          now: now,
+          labels: labels,
+        ),
+        ownNames: () => MatrixNotificationSession.forClient(
+          ref.read(matrixSessionProvider).client,
+        ).ownDisplayNames,
       ),
     );
   }
@@ -1169,6 +1184,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       notificationPolicyProvider,
       (_, _) => _refreshNotificationShare(),
     );
+    // And a chat's label or a label's hours, which mute it.
+    ref.listen(
+      labelSchedulesBookProvider,
+      (_, _) => _refreshNotificationShare(),
+    );
     // And the sounds, once their folder is known.
     ref.listen(
       notificationSoundLibraryProvider,
@@ -1176,8 +1196,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     );
     // Sennit Web: unread chats as a count in the tab's title.
     if (kRemoteClient) {
-      ref.listen(chatsProvider, (_, next) {
-        final chats = next.value;
+      ref.listen(attentionChatsProvider, (_, chats) {
         if (chats == null) return;
         showUnreadInTab(
           chats

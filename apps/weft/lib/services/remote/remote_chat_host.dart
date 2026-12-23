@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 
 import '../../data/chat_repository.dart';
+import '../../data/counted_unread.dart';
 import '../../data/formatted_text_sender.dart';
 import '../../data/person_blocker.dart';
 import '../../data/send_queue_source.dart';
@@ -25,7 +27,9 @@ class RemoteChatHost {
     RemoteLink link, {
     Map<String, RpcHandler> extraHandlers = const {},
     Map<String, String> Function()? settings,
-  }) : _settings = settings {
+    Map<String, int> Function()? countedUnread,
+  }) : _settings = settings,
+       _countedUnread = countedUnread {
     _peer = RpcPeer(link, handlers: {..._handlers(), ...extraHandlers});
     _chats = _repo.watchChats().listen((chats) {
       _lastChats = chats;
@@ -43,6 +47,10 @@ class RemoteChatHost {
   final ChatRepository _repo;
   final Map<String, String> Function()? _settings;
   final Map<String, String> _sentSettings = {};
+
+  /// See [CountedUnread]; null serves no such rooms.
+  final Map<String, int> Function()? _countedUnread;
+  Map<String, int> _sentCounted = const {};
   late final RpcPeer _peer;
   late final StreamSubscription<List<Chat>> _chats;
   StreamSubscription<Object?>? _failures;
@@ -109,6 +117,15 @@ class RemoteChatHost {
     if (changed.isNotEmpty || !_sameList(order, _sentOrder)) {
       frame['chats'] = {'order': order, 'set': changed};
       _sentOrder = order;
+    }
+
+    // Which rooms count for less than they hold, for the browser's badges.
+    if (_countedUnread case final read?) {
+      final counted = read();
+      if (!mapEquals(counted, _sentCounted)) {
+        frame['counted'] = counted;
+        _sentCounted = counted;
+      }
     }
 
     final networks = jsonEncode([

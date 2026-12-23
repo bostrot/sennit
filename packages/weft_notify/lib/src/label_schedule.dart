@@ -183,6 +183,18 @@ class LabelSchedules {
   bool isMutedAt(String chatId, DateTime now) =>
       _offAt(chatId, now, (s) => s.muteOutside);
 
+  /// The hours that mute [chatId]: it is muted while none of them is active.
+  /// Empty when no hour can, because it has no label or one label never mutes.
+  List<LabelSchedule> mutingHours(String chatId) {
+    final hours = <LabelSchedule>[];
+    for (final label in labelsByChat[chatId] ?? const <String>{}) {
+      final schedule = schedules[label];
+      if (schedule == null || !schedule.muteOutside) return const [];
+      hours.add(schedule);
+    }
+    return hours;
+  }
+
   /// The labels outside their hours at [now] with [hideOutside] on.
   Set<String> hiddenLabelsAt(DateTime now) => {
     for (final entry in schedules.entries)

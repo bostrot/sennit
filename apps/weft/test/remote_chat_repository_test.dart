@@ -80,6 +80,36 @@ void main() {
     );
   });
 
+  test('what counts as unread comes from the phone, and goes again', () async {
+    final chat = (await phone.watchChats().first).firstWhere(
+      (c) => c.unreadCount > 0,
+    );
+    final roomId = chat.sources.first.roomId;
+    var counted = {roomId: 0};
+    final link = linkedPair();
+    final counting = RemoteChatHost(
+      phone,
+      link.a,
+      countedUnread: () => counted,
+    );
+    final tab = RemoteChatRepository(link.b);
+    addTearDown(() async {
+      await tab.dispose();
+      counting.dispose();
+    });
+    await tab.connect();
+    expect(tab.countedUnread, {roomId: 0});
+    // The row keeps its mark.
+    expect(tab.chatForRoom(roomId)!.unreadCount, chat.unreadCount);
+
+    counted = {};
+    counting.refresh();
+    await settle();
+    expect(tab.countedUnread, isEmpty);
+    // A phone on an older Sennit says nothing.
+    expect(browser.countedUnread, isEmpty);
+  });
+
   test('a merged timeline carries every leg and pages older history', () async {
     final chat = (await phone.watchChats().first).firstWhere(
       (c) => c.sources.length > 1,

@@ -8,6 +8,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_notify/weft_notify.dart';
 
 import '../data/chat_repository.dart';
+import '../data/counted_unread.dart';
 import '../data/thread_reader.dart';
 import 'labels.dart';
 import 'notification_providers.dart';
@@ -286,6 +287,10 @@ final unreadThreadsProvider = Provider<List<UnreadThread>>(
 List<Chat>? watchAttentionChats(Ref ref) {
   final chats = ref.watch(chatsProvider).value;
   if (chats == null) return null;
+  // Sennit Web is told by the phone, which has the threads.
+  if (ref.watch(chatRepositoryProvider) case final CountedUnread phone) {
+    return withCountedUnread(chats, phone.countedUnread);
+  }
   return withoutSilencedThreads(chats, watchThreadAttention(ref));
 }
 
@@ -317,20 +322,49 @@ List<Chat> withoutSilencedThreads(List<Chat> chats, ThreadAttention attention) {
     return left > 0 ? left : 1;
   }
 
+  return withCountedUnread(chats, {
+    for (final chat in chats)
+      for (final source in chat.sources)
+        if (replies.containsKey(source.roomId))
+          if (counted(source) case final left when left != source.unread)
+            source.roomId: left,
+  });
+}
+
+/// [chats] with the rooms in [counted] holding that many unread messages.
+List<Chat> withCountedUnread(List<Chat> chats, Map<String, int> counted) {
+  if (counted.isEmpty) return chats;
   return [
     for (final chat in chats)
-      if (chat.unreadCount > 0 && chat.roomIds.any(replies.containsKey))
-        () {
-          final sources = [
-            for (final source in chat.sources)
-              source.withUnread(counted(source)),
-          ];
-          return chat.copyWith(
-            sources: sources,
-            unreadCount: sources.fold<int>(0, (sum, s) => sum + s.unread),
-          );
-        }()
+      if (chat.unreadCount > 0 && chat.roomIds.any(counted.containsKey))
+        _recounted(chat, counted)
       else
         chat,
   ];
+}
+
+Chat _recounted(Chat chat, Map<String, int> counted) {
+  final sources = [
+    for (final source in chat.sources)
+      source.withUnread(counted[source.roomId] ?? source.unread),
+  ];
+  return chat.copyWith(
+    sources: sources,
+    unreadCount: sources.fold<int>(0, (sum, s) => sum + s.unread),
+  );
+}
+
+/// The rooms that count for less in [attention] than they hold in [chats], as
+/// [CountedUnread.countedUnread] names them to Sennit Web.
+Map<String, int> countedUnreadOf(List<Chat> chats, List<Chat> attention) {
+  if (identical(chats, attention)) return const {};
+  final held = {
+    for (final chat in chats)
+      for (final source in chat.sources) source.roomId: source.unread,
+  };
+  return {
+    for (final chat in attention)
+      for (final source in chat.sources)
+        if (held[source.roomId] != source.unread) source.roomId: source.unread,
+  };
 }

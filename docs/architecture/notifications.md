@@ -331,7 +331,14 @@ builds the same object from the same two settings rows.
   nothing does when it is off.
 - **Never sent to the server.** Like quiet hours, it is local policy, not a push
   rule, so other clients are not silenced. The iOS notification service
-  extension does not evaluate the policy and is not affected.
+  extension gets the hours with the room directory; see below.
+- **While the iPhone app is closed.** The extension applies the mutes that exist
+  only on the device: timed mutes, snoozes, networks, label hours and mentions
+  only. `DeviceMute` in `weft_notify` writes them into the sealed directory,
+  `PushMute.swift` reads them. They come from `notify.policy` and the labels, so
+  they are written again on the first start after a reinstall once device sync
+  or a backup has brought those back. Quiet hours and the global switch are not
+  applied there.
 
 `reactionsOff` and `staleReaction` cover the one kind of notice that is not a
 message; see [Reactions to the user's messages](#reactions-to-the-users-messages).

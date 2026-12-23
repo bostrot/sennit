@@ -19,14 +19,18 @@ final class PushResolver {
   private let directory: () -> WeftNotificationShare.Directory?
   private let roomKeys: () -> WeftNotificationShare.RoomKeys?
   private let avatarCache: URL?
+  private let now: () -> Date
 
   /// [directory], [roomKeys] and [avatarCache] default to what the app left
-  /// in the App Group; a test hands in its own.
+  /// in the App Group; a test hands in its own, and [protocolClasses] that
+  /// answer for the homeserver.
   init(
     session: WeftNotificationShare.Session,
     directory: (() -> WeftNotificationShare.Directory?)? = nil,
     roomKeys: (() -> WeftNotificationShare.RoomKeys?)? = nil,
-    avatarCache: URL? = WeftNotificationShare.avatarsURL()
+    avatarCache: URL? = WeftNotificationShare.avatarsURL(),
+    protocolClasses: [AnyClass]? = nil,
+    now: @escaping () -> Date = Date.init
   ) {
     self.session = session
     let key = session.fileKey
@@ -39,6 +43,7 @@ final class PushResolver {
         WeftNotificationShare.RoomKeys.self, from: WeftNotificationShare.keysFile, key: key)
     }
     self.avatarCache = avatarCache
+    self.now = now
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = 8
     configuration.timeoutIntervalForResource = 12
@@ -46,6 +51,7 @@ final class PushResolver {
     configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
     configuration.urlCache = nil
     configuration.httpCookieStorage = nil
+    if let protocolClasses { configuration.protocolClasses = protocolClasses }
     http = URLSession(configuration: configuration)
   }
 
@@ -58,6 +64,17 @@ final class PushResolver {
     var messageImage: Data? = nil
     /// Set when the event is a live `m.call.invite` for us: ring, don't notify.
     var call: CallPush?
+    /// The user muted this chat on this phone: show nothing.
+    var silenced = false
+  }
+
+  /// Whether a push in [roomId] that nothing more is learnt about stays
+  /// quiet. It does in a chat muted on this phone: without the text there is
+  /// no telling whether it mentions the user, and Sennit says so when it next
+  /// runs.
+  func staysQuiet(roomId: String) -> Bool {
+    guard let mute = directory()?.rooms[roomId]?.mute else { return false }
+    return PushMute.silences(mute, at: now(), mentioned: false)
   }
 
   func resolve(roomId: String, eventId: String, fallbackBody: String) async -> Resolved? {
@@ -93,6 +110,16 @@ final class PushResolver {
     }
 
     let readable = event["type"] as? String == "m.room.encrypted" ? decrypted : event
+    // After the call: a muted chat still rings.
+    if let mute = room?.mute,
+      PushMute.silences(
+        mute, at: now(),
+        mentioned: PushMute.mentions(
+          readable, userId: session.userId, names: directory?.names ?? []))
+    {
+      return Resolved(
+        presentation: presentation, senderImage: nil, groupImage: nil, silenced: true)
+    }
     let pictureSource = PushImage.source(
       type: readable?["type"] as? String, content: readable?["content"] as? [String: Any],
       showImages: (directory?.showPreviews ?? false) && (directory?.showImages ?? false))
