@@ -3751,13 +3751,27 @@ class MatrixChatRepository
       final chat = _chatByRoomId[roomId];
       final room = _client.getRoomById(roomId);
       if (chat == null || room == null || chat.isPendingRequest) continue;
-      for (final summary in _unreadThreadsIn(room)) {
+      final unread = _unreadThreadsIn(room);
+      if (unread.isEmpty) continue;
+      final mainUnread =
+          room.markedUnread || !_isMainReadLocally(room, room.lastEvent);
+      final replies = _threads.threadsIn(roomId);
+      for (final summary in unread) {
+        final readUpTo = _threadReadPoint(room, summary.rootEventId);
         out.add(
           UnreadThread(
             chatId: chat.id,
             chatTitle: chat.title,
             summary: summary,
             root: _threads.rootOf(roomId, summary.rootEventId),
+            mentioned: (replies[summary.rootEventId] ?? const []).any(
+              (reply) =>
+                  !reply.isOwn &&
+                  readUpTo != null &&
+                  reply.timestamp.isAfter(readUpTo) &&
+                  _namesUser(room, reply),
+            ),
+            mainUnread: mainUnread,
           ),
         );
       }
@@ -4823,6 +4837,14 @@ class MatrixChatRepository
   /// — and then reported whatever `notificationCount` still held as the count
   /// of messages they had not seen, which was their own.
   bool _isReadLocally(sdk.Room room, sdk.Event? lastEvent) {
+    // Its own timeline is read, and every thread in it is.
+    return _isMainReadLocally(room, lastEvent) &&
+        (lastEvent == null || _unreadThreadsIn(room).isEmpty);
+  }
+
+  /// [_isReadLocally] for [room]'s own timeline, whatever waits in its
+  /// threads.
+  bool _isMainReadLocally(sdk.Room room, sdk.Event? lastEvent) {
     if (lastEvent == null) return true;
     final own = room.receiptState.global.latestOwnReceipt;
     if (_keepsThreads(room)) {
@@ -4846,8 +4868,7 @@ class MatrixChatRepository
         }
         main = _threads.newestMain(room.id);
       }
-      final mainRead =
-          main == null ||
+      return main == null ||
           isReadLocally(
             lastEventId: main.eventId,
             lastEventSenderId: main.senderId,
@@ -4857,7 +4878,6 @@ class MatrixChatRepository
             receiptEventId: own?.eventId,
             receiptTs: own?.ts,
           );
-      return mainRead && _unreadThreadsIn(room).isEmpty;
     }
     return isReadLocally(
       lastEventId: lastEvent.eventId,
@@ -4961,6 +4981,12 @@ class MatrixChatRepository
   bool _mentionsUser(sdk.Room room, WeftMessage? preview) {
     if (room.highlightCount > 0) return true;
     if (preview == null || preview.isOwn) return false;
+    return _namesUser(room, preview);
+  }
+
+  /// Whether [message] in [room] names the user, by id, by the name they have
+  /// there, or with `@room`.
+  bool _namesUser(sdk.Room room, WeftMessage message) {
     final ownId = _client.userID;
     final ownName = ownId == null
         ? null
@@ -4969,7 +4995,7 @@ class MatrixChatRepository
               ?.content
               .tryGet<String>('displayname');
     return mentionsUser(
-      preview,
+      message,
       ownUserIds: {?ownId},
       ownDisplayNames: {?ownName},
     );

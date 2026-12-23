@@ -37,6 +37,7 @@ import 'session_providers.dart';
 import 'billing_providers.dart';
 import 'llm_settings.dart' show llmApiKeyOf;
 import 'stores.dart';
+import 'thread_attention.dart';
 import '../features/lock/app_lock.dart' show appLockEnabled;
 import 'transcription_service.dart';
 import 'calendar_providers.dart';
@@ -199,7 +200,7 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
       // captured earlier is one taken before the read was recorded, and
       // republishing it would put back the unread count this was meant to
       // remove.
-      final chats = ref.read(chatsProvider).value;
+      final chats = ref.read(attentionChatsProvider);
       if (chats == null) return;
       await ref.read(snapshotWriterProvider).refresh(chats);
     },

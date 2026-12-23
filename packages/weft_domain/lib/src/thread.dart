@@ -223,6 +223,8 @@ class UnreadThread {
     required this.chatTitle,
     required this.summary,
     this.root,
+    this.mentioned = false,
+    this.mainUnread = false,
   });
 
   /// The conversation the thread is in — the one a tap opens it inside.
@@ -237,6 +239,15 @@ class UnreadThread {
   /// The message the thread hangs off, once it has been read back. Null until
   /// then; the row says what it can without it.
   final WeftMessage? root;
+
+  /// Whether one of the replies not read yet mentions the user, which is what
+  /// makes the thread count in a chat set to mentions only.
+  final bool mentioned;
+
+  /// Whether the thread's room has something unread besides its threads: a
+  /// message in its own timeline, or a mark the user set by hand. A room
+  /// without either is unread for its threads alone.
+  final bool mainUnread;
 
   String get roomId => summary.roomId;
 
@@ -254,6 +265,8 @@ class UnreadThread {
     chatTitle: chatTitle ?? this.chatTitle,
     summary: summary,
     root: root ?? this.root,
+    mentioned: mentioned,
+    mainUnread: mainUnread,
   );
 
   /// [threads] newest activity first; see [compareThreadActivity].
@@ -269,10 +282,13 @@ class UnreadThread {
       other.chatId == chatId &&
       other.chatTitle == chatTitle &&
       other.summary == summary &&
-      other.root == root;
+      other.root == root &&
+      other.mentioned == mentioned &&
+      other.mainUnread == mainUnread;
 
   @override
-  int get hashCode => Object.hash(chatId, chatTitle, summary, root);
+  int get hashCode =>
+      Object.hash(chatId, chatTitle, summary, root, mentioned, mainUnread);
 
   @override
   String toString() => 'UnreadThread($chatId, $summary)';

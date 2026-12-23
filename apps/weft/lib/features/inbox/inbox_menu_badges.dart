@@ -6,6 +6,7 @@ import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
 import '../../app/native_calendar_providers.dart';
 import '../../app/providers.dart';
+import '../../app/thread_attention.dart';
 import '../../app/todo_providers.dart';
 import '../../app/update_providers.dart';
 import '../../services/agenda/native_calendar.dart'
@@ -20,7 +21,7 @@ final openTodoCountProvider = Provider<int>(
 /// Archived conversations with something unread in them — the archive is
 /// where a chat goes to be out of the way, not where messages go unseen.
 final archivedUnreadCountProvider = Provider<int>((ref) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final chats = watchAttentionChats(ref) ?? const <Chat>[];
   final service = ref.watch(chatRepositoryProvider).serviceChatIds;
   return chats
       .where((c) => c.archived && c.unreadCount > 0 && !service.contains(c.id))

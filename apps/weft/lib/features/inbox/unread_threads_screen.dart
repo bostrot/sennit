@@ -6,6 +6,7 @@ import 'package:weft_richtext/weft_richtext.dart';
 
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
+import '../../app/thread_attention.dart';
 import '../chat/chat_view.dart';
 import '../chat/thread_indicator.dart' show replyPreviewOf;
 

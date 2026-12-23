@@ -42,6 +42,16 @@ class ChatSource {
   /// message marked Signal, Telegram and Instagram unread as well.
   final int unread;
 
+  /// This leg with [unread] messages waiting.
+  ChatSource withUnread(int unread) => ChatSource(
+    roomId: roomId,
+    network: network,
+    handleId: handleId,
+    muted: muted,
+    unread: unread,
+    bridge: bridge,
+  );
+
   /// Whether [other] is this leg in every respect, not merely the same room.
   ///
   /// `==` is identity — the room — which is what a set of legs wants. This is
