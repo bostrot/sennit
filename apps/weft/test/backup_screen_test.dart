@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft_backup/weft_backup.dart';
 import 'package:weft_design/weft_design.dart';
 
+import 'package:weft/app/companion_providers.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/backup_screen.dart';
 import 'package:weft/services/backup/backup_service.dart';
+import 'package:weft/services/companion/companion.dart';
 
 import 'support/backup_fakes.dart';
 
@@ -23,10 +26,16 @@ void main() {
 
   setUp(() => service = FakeBackupService());
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {WeftStores? stores}) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [backupServiceProvider.overrideWithValue(service)],
+        overrides: [
+          backupServiceProvider.overrideWithValue(service),
+          if (stores != null) ...[
+            storesProvider.overrideWithValue(stores),
+            storesBootstrapProvider.overrideWith((ref) async => stores),
+          ],
+        ],
         child: MaterialApp(
           localizationsDelegates: weftLocalizationsDelegates,
           supportedLocales: weftSupportedLocales,
@@ -390,6 +399,25 @@ void main() {
       expect(find.textContaining('4300 items restored'), findsOneWidget);
     });
 
+    testWidgets('the AI companion shows a restored conversation', (
+      tester,
+    ) async {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      service = _RestoringCompanion(stores);
+      await pump(tester, stores: stores);
+      final companion = ProviderScope.containerOf(
+        tester.element(find.byType(BackupScreen)),
+      ).read(companionServiceProvider);
+      expect(companion.snapshot.conversation, isEmpty);
+
+      await reachModeDialog(tester);
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+
+      expect(companion.snapshot.conversation.single.text, 'From the old phone');
+    });
+
     testWidgets('replace asks a second time before anything is deleted', (
       tester,
     ) async {
@@ -546,4 +574,38 @@ void main() {
 /// rather than the one nobody exercised until a disk filled up.
 class _UnexpectedFailure implements Exception {
   const _UnexpectedFailure();
+}
+
+/// A restore that puts a conversation with the AI companion in the store.
+class _RestoringCompanion extends FakeBackupService {
+  _RestoringCompanion(this.stores);
+
+  final WeftStores stores;
+
+  @override
+  Future<ImportOutcome> restore({
+    required PickedArchive archive,
+    required String passphrase,
+    ImportMode mode = ImportMode.merge,
+    void Function(BackupProgress progress)? onProgress,
+    Future<bool> Function()? shouldContinue,
+  }) {
+    stores.settings.setJson(kCompanionConversationKey, {
+      'messages': [
+        CompanionMessage(
+          id: 'a',
+          fromCompanion: false,
+          text: 'From the old phone',
+          at: DateTime.utc(2026, 12),
+        ).toJson(),
+      ],
+    });
+    return super.restore(
+      archive: archive,
+      passphrase: passphrase,
+      mode: mode,
+      onProgress: onProgress,
+      shouldContinue: shouldContinue,
+    );
+  }
 }

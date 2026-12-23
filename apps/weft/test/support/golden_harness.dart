@@ -19,8 +19,10 @@ import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 import 'package:weft/app/billing_providers.dart' show sennitAiEnabledProvider;
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/calendar_providers.dart';
+import 'package:weft/app/chat_target.dart';
 import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
+import 'package:weft/features/chat/target_chat_view.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
@@ -363,6 +365,10 @@ Future<void> pumpWeft(
         // Nothing staged and nothing to fetch: a file bubble is drawn in its
         // "not downloaded" state rather than racing a download into the image.
         mediaFileStoreProvider.overrideWithValue(_GoldenMediaStore()),
+        // As in `main.dart`.
+        chatTargetViewProvider.overrideWithValue(
+          (target) => TargetChatView(target: target),
+        ),
         catchingUpProvider.overrideWith((ref) => Stream.value(catchingUp)),
         if (fileReader != null)
           attachmentFileReaderProvider.overrideWithValue(fileReader),

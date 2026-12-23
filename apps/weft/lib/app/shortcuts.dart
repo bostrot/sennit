@@ -963,7 +963,10 @@ class ComposerHandle {
 
   bool get isAvailable => _node?.canRequestFocus ?? false;
 
-  /// The open conversation, or null when none is.
+  /// Whether a conversation is open, a chat or not.
+  bool get isRegistered => _owner != null;
+
+  /// The open chat, or null when none is or the conversation is no chat.
   String? get chatId => _chatId?.call();
 
   /// Moves focus to the composer. False when there is no conversation open.
@@ -1199,8 +1202,13 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
 
   /// The conversation "this chat" means: the one on screen, or the one
   /// selected in the inbox while it is still opening.
-  String? get _openChatId =>
-      ref.read(composerHandleProvider).chatId ?? ref.read(selectedChatProvider);
+  ///
+  /// Null on a conversation that is no chat, the AI companion's: the shortcut
+  /// must neither name it to the server nor act on the chat hidden under it.
+  String? get _openChatId {
+    final open = ref.read(composerHandleProvider);
+    return open.isRegistered ? open.chatId : ref.read(selectedChatProvider);
+  }
 
   void _markAllRead() {
     final repository = ref.read(chatRepositoryProvider);

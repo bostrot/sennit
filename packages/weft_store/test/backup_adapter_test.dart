@@ -228,6 +228,69 @@ void main() {
       );
     });
 
+    group('the AI companion', () {
+      const kept = {
+        'companion.enabled': 'true',
+        'companion.settings': '{"name":"Robin"}',
+        'companion.conversation': '{"messages":["Rehearsal went well"]}',
+        'companion.memory': '{"notes":["Sings in a choir"]}',
+      };
+
+      Map<String, String> companionOf(WeftDatabase db) => {
+        for (final MapEntry(:key, :value) in SettingsStore(db).all().entries)
+          if (key.startsWith('companion.')) key: value,
+      };
+
+      setUp(() {
+        seed(source);
+        kept.forEach(SettingsStore(source).setString);
+      });
+
+      test('is all there on another phone', () async {
+        await restore(await archive(source), target);
+        expect(companionOf(target), kept);
+      });
+
+      test('cannot be read in the file', () async {
+        // An archive is always encrypted; there is no other way out.
+        final text = String.fromCharCodes(await archive(source));
+        for (final secret in ['companion', 'Robin', 'Rehearsal', 'choir']) {
+          expect(text, isNot(contains(secret)));
+        }
+      });
+
+      test('a merging restore leaves the conversation here alone', () async {
+        final here = SettingsStore(target)
+          ..setString('companion.conversation', '{"messages":["Here"]}');
+        final bytes = await archive(source);
+        await restore(bytes, target);
+        await restore(bytes, target);
+        expect(here.getString('companion.conversation'), contains('Here'));
+        expect(
+          here.getString('companion.conversation'),
+          isNot(contains('Rehearsal')),
+        );
+      });
+
+      test('a replacing restore takes the one in the file', () async {
+        SettingsStore(
+          target,
+        ).setString('companion.conversation', '{"messages":["Here"]}');
+        await restore(await archive(source), target, mode: ImportMode.replace);
+        expect(companionOf(target), kept);
+      });
+
+      test('a file without one restores all the same', () async {
+        kept.keys.forEach(SettingsStore(source).remove);
+        await restore(await archive(source), target);
+        expect(companionOf(target), isEmpty);
+        expect(
+          SettingsStore(target).getString('appearance.theme_mode'),
+          'dark',
+        );
+      });
+    });
+
     test('the link preview cache is deliberately left behind', () async {
       seed(source);
       await restore(await archive(source), target);

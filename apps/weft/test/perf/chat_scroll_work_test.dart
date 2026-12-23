@@ -82,7 +82,7 @@ void main() {
     }
     HotPath.stop();
     final scrolled = work.summary();
-    final bubbleBuilds = work.buildsOf('_MessageBubble');
+    final bubbleBuilds = work.buildsOf('MessageBubble');
 
     // A sync that changes no message, as most syncs are: a receipt, a
     // typing notice. Nothing on screen should build for it.
@@ -92,7 +92,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     }
     final idle = work.summary();
-    final idleBubbleBuilds = work.buildsOf('_MessageBubble');
+    final idleBubbleBuilds = work.buildsOf('MessageBubble');
     work.stop();
 
     double per(int n) => n / bubbles;

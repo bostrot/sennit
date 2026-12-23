@@ -23,6 +23,7 @@ import 'package:weft_backup/weft_backup.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/a11y.dart';
+import '../../app/companion_providers.dart' show reloadAfterRestore;
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../services/backup/backup_service.dart';
@@ -318,13 +319,19 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     if (mode == null || !mounted) return;
 
     final progress = _ProgressController();
-    final running = service.restore(
-      archive: picked,
-      passphrase: passphrase,
-      mode: mode,
-      onProgress: progress.report,
-      shouldContinue: progress.shouldContinue,
-    );
+    final reload = reloadAfterRestore(ref);
+    final running = service
+        .restore(
+          archive: picked,
+          passphrase: passphrase,
+          mode: mode,
+          onProgress: progress.report,
+          shouldContinue: progress.shouldContinue,
+        )
+        .then((outcome) async {
+          await reload();
+          return outcome;
+        });
 
     try {
       final outcome = await _runWithProgress(
