@@ -785,6 +785,76 @@
       }
     }
   },
+  "todoRemindersTitle": "Apple Reminders",
+  "@todoRemindersTitle": {
+    "description": "Switch title in the to-do settings on iPhone, iPad and Mac: keep the to-dos in Apple's Reminders app too. Use Apple's own name for the Reminders app in this language."
+  },
+  "todoRemindersSubtitle": "Keeps your to-dos in the Reminders app too. Only title and date go there and through iCloud, never the chat message.",
+  "@todoRemindersSubtitle": {
+    "description": "One line under the Apple Reminders switch: what it does, and that only a to-do's title and date reach Reminders and iCloud, never the text of the chat message."
+  },
+  "todoRemindersListField": "Reminders list",
+  "@todoRemindersListField": {
+    "description": "Label of the drop-down choosing which list in Apple's Reminders app Sennit uses."
+  },
+  "todoRemindersListHint": "Open reminders in this list become to-dos in Sennit. Your other lists are never read or changed.",
+  "@todoRemindersListHint": {
+    "description": "Under the drop-down choosing the Reminders list. 'Open' means not completed."
+  },
+  "todoRemindersNewList": "New list “{name}”",
+  "@todoRemindersNewList": {
+    "description": "Drop-down entry that makes a new list in Apple's Reminders app, with the list's name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The new list's name.",
+        "example": "Sennit"
+      }
+    }
+  },
+  "todoRemindersNoAccess": "Sennit has no access to Reminders. You can allow it in the system settings.",
+  "@todoRemindersNoAccess": {
+    "description": "Shown at the Apple Reminders switch when the system permission was refused or withdrawn. A button beside it opens the system settings."
+  },
+  "todoRemindersListGone": "This list is no longer in Reminders. Your to-dos are still in Sennit. Choose another list to go on.",
+  "@todoRemindersListGone": {
+    "description": "Shown at the Apple Reminders switch when the chosen list was deleted in the Reminders app. The drop-down under it offers the others."
+  },
+  "todoRemindersEmptied": "All reminders disappeared from the list at once. Your to-dos are still in Sennit.",
+  "@todoRemindersEmptied": {
+    "description": "Shown at the Apple Reminders switch when every reminder vanished from the list at once, so Sennit stopped instead of deleting the to-dos."
+  },
+  "todoRemindersAddAgain": "Add again",
+  "@todoRemindersAddAgain": {
+    "description": "Button after all reminders vanished from the list: puts the open to-dos back into it."
+  },
+  "todoRemindersFailed": "Sennit could not change the list in Reminders.",
+  "@todoRemindersFailed": {
+    "description": "Shown at the Apple Reminders switch when the Reminders app refused a change."
+  },
+  "todoRemindersOffTitle": "Keep the reminders?",
+  "@todoRemindersOffTitle": {
+    "description": "Dialog title when Apple Reminders is switched off or another list is chosen: keep or remove the reminders Sennit has in the current list."
+  },
+  "todoRemindersOffBody": "Your to-dos stay in Sennit either way. Removing takes them out of the list “{list}” and turns Apple Reminders off on your other devices too.",
+  "@todoRemindersOffBody": {
+    "description": "Dialog text when Apple Reminders is switched off or another list is chosen, with the current list's name.",
+    "placeholders": {
+      "list": {
+        "type": "String",
+        "description": "The current list's name in the Reminders app.",
+        "example": "Sennit"
+      }
+    }
+  },
+  "todoRemindersKeep": "Keep",
+  "@todoRemindersKeep": {
+    "description": "Dialog button: leave the reminders in the list."
+  },
+  "todoRemindersRemove": "Remove",
+  "@todoRemindersRemove": {
+    "description": "Dialog button: delete the reminders from the list."
+  },
   "inboxTimeNow": "Now",
   "@inboxTimeNow": {
     "description": "Timestamp shown beside a conversation whose newest message arrived less than a minute ago. Extremely tight — it sits at the end of a one-line row; keep under ~6 chars.",

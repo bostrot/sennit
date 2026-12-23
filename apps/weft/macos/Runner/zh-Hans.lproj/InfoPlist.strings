@@ -12,3 +12,4 @@
 "NSLocationUsageDescription" = "Weft 只有在你于聊天中点按「共享位置」时才会共享你的位置。";
 "NSMicrophoneUsageDescription" = "Weft 需要使用麦克风，以便你在语音或视频通话中讲话。";
 "NSCameraUsageDescription" = "Weft 需要使用相机，以便你在视频通话中被看到。";
+"NSRemindersFullAccessUsageDescription" = "Sennit 会把你的待办保存在“提醒事项”App 的一个列表中，并同步你在那里勾选、更改或添加的内容。它绝不会读取或更改你的其他列表。";

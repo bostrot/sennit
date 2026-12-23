@@ -33,6 +33,8 @@ sealed class WeftLink {
   ///                              notification
   ///   `/companion`             → the AI companion's chat, from its
   ///                              notification
+  ///   `/todo/{id}`             → the message a to-do came from, from the
+  ///                              link in its Apple reminder
   ///
   /// Plus Matrix room links — `https://matrix.to/#/#room:server` and
   /// `matrix:r/room:server` — which open the room, or offer to join it.
@@ -95,6 +97,8 @@ sealed class WeftLink {
         return const OpenUpdatesLink();
       case 'companion':
         return const OpenCompanionLink();
+      case 'todo':
+        return OpenTodoLink(segments.length < 2 ? '' : segments[1]);
       default:
         return null;
     }
@@ -113,6 +117,14 @@ class OpenUpdatesLink extends WeftLink {
 /// The AI companion's chat, which its notification opens.
 class OpenCompanionLink extends WeftLink {
   const OpenCompanionLink();
+}
+
+/// A to-do: the message it came from, or the list for one typed by hand or
+/// no longer there.
+class OpenTodoLink extends WeftLink {
+  const OpenTodoLink(this.todoId);
+
+  final String todoId;
 }
 
 class OpenChatLink extends WeftLink {
