@@ -82,11 +82,12 @@ class WeftDatabase {
     required IndexEncryption encryption,
   }) {
     try {
+      // First, so the statements below already wait for another isolate.
+      db.execute('PRAGMA busy_timeout = 5000');
       // WAL lets the UI read while a backfill writes. Meaningless in memory,
       // and sqlite refuses it there, so it is skipped.
       if (path != ':memory:') db.execute('PRAGMA journal_mode = WAL');
       db.execute('PRAGMA synchronous = NORMAL');
-      db.execute('PRAGMA busy_timeout = 5000');
       // Pages stay decrypted in this cache. At SQLite's default of 2 MB a
       // search in a large index decrypts the same pages again every time.
       if (encryption == IndexEncryption.on) {

@@ -67,6 +67,15 @@ Future<bool> _openWithFileKeys(String directory) async {
   return encrypted;
 }
 
+/// Opens [path] at [start], so several isolates do it together.
+int _openPlainAt(String path, DateTime start) {
+  while (DateTime.now().isBefore(start)) {}
+  final db = WeftDatabase.openAt(path);
+  final version = db.schemaVersion;
+  db.dispose();
+  return version;
+}
+
 void _fill(WeftDatabase db, {int messages = 300}) {
   SearchStore(db).indexMessages(
     [
@@ -200,6 +209,22 @@ void main() {
         final db = await open();
         expect(db.encrypted, isFalse);
         db.dispose();
+      }
+    });
+
+    test('opened at the same moment by two gets its tables once', () async {
+      // Once is luck: whichever is a little later finds it done.
+      for (var round = 0; round < 20; round++) {
+        final file = p.join(directory.path, 'both-$round.db');
+        sqlite3.open(file)
+          ..execute('PRAGMA journal_mode = WAL')
+          ..close();
+        final start = DateTime.now().add(const Duration(milliseconds: 60));
+        final versions = await Future.wait([
+          for (var i = 0; i < 4; i++)
+            Isolate.run(() => _openPlainAt(file, start)),
+        ]);
+        expect(versions.toSet(), hasLength(1));
       }
     });
 
