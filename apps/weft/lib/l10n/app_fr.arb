@@ -2954,6 +2954,7 @@
   "companionMemoryIntro": "Ce que {name} a retenu de vos conversations, pour y revenir plus tard. Ça reste sur cet appareil, et tu peux faire oublier n’importe quel élément à {name} ici.",
   "companionMemoryEmpty": "Rien de retenu pour l’instant.",
   "companionMemoryForget": "Oublier",
+  "companionDeleteMessageBody": "Il est supprimé de cette conversation. Ce que {name} en a retenu reste jusqu’à ce que vous le supprimiez dans les réglages.",
   "companionDeleteAllTitle": "Supprimer la conversation et les souvenirs",
   "companionDeleteAllSubtitle": "Tout recommence depuis le début",
   "companionDeleteAllConfirm": "Supprimer toute la conversation avec {name} et tout ce dont {name} se souvient ? C’est irréversible.",

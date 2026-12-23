@@ -22,7 +22,7 @@ void main() {
     bool ai = false,
     CompanionMessageKind kind = CompanionMessageKind.text,
   }) => CompanionMessage(
-    id: 'm$minutes',
+    id: 'm$minutes-${kind.name}-$ai',
     fromCompanion: ai,
     text: text,
     at: start.add(Duration(minutes: minutes)),

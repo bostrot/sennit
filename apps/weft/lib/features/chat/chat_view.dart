@@ -1,18 +1,14 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart'
-    show ValueListenable, kIsWeb, listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 // `SelectionArea` reports what it holds as a `SelectedContent`, which lives in
 // the rendering layer and is not re-exported by `material.dart`.
-import 'package:flutter/rendering.dart' show SelectedContent;
-import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart' show DateFormat;
-import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_ai/weft_ai.dart' show AiFeature, kLlmMinTranscriptChars;
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
@@ -46,7 +42,6 @@ import '../../app/chat_mute.dart'
 import '../../app/quick_message_providers.dart';
 import '../../app/reply_draft_providers.dart';
 import '../../app/draft_providers.dart';
-import '../../app/emoji_only.dart';
 import '../../app/intents.dart';
 import '../../app/hidden_messages.dart';
 import '../../app/image_reader_providers.dart';
@@ -63,7 +58,6 @@ import '../../app/search_providers.dart';
 import '../../app/share_providers.dart';
 import '../../app/shortcuts.dart';
 import '../../app/stores.dart';
-import '../../app/text_size.dart';
 import '../../app/transcription_service.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
@@ -88,7 +82,6 @@ import '../../services/transcription/transcription_languages.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/attachments/media_windows.dart';
 import '../../services/attachments/send_attachments.dart';
-import '../../services/audio/voice_player.dart';
 import '../../services/audio/voice_recorder.dart';
 import '../../services/attachments/clipboard_images.dart';
 import '../../services/links/link_preview_service.dart';
@@ -102,8 +95,6 @@ import '../settings/integrations_screen.dart';
 import '../settings/models_screen.dart';
 import '../settings/pro_screen.dart';
 import '../settings/quick_messages_screen.dart';
-import 'composer_formatting.dart';
-import 'copied_formatting.dart';
 import 'composer_link_preview.dart';
 import 'deleted_runs.dart';
 import 'paperless_picker_sheet.dart';
@@ -113,7 +104,11 @@ import '../auth/verification_screen.dart';
 import '../bridges/network_connection.dart';
 import '../call/call_labels.dart' show formatCallDuration;
 import '../call/chat_call_action.dart';
+import 'chat_bar.dart';
 import 'chat_bar_layout.dart';
+import 'chat_composer.dart';
+import 'chat_thread.dart';
+import 'message_bubble.dart';
 import '../contact/block_flow.dart';
 import '../inbox/inbox_shell.dart' show formatLastSeen;
 import '../inbox/mute_sheet.dart' show chooseAndMute;
@@ -126,39 +121,26 @@ import '../stickers/stickers_screen.dart' show showRoomStickerPacksSheet;
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/invite_calendar.dart';
 import '../calendar/group_calendar.dart';
-import 'agenda_chip.dart';
 import 'ai_reply_button.dart';
 import 'attachment_bubble.dart';
 import 'attachment_preview_sheet.dart';
 import 'attachment_source_sheet.dart';
-import 'chat_search.dart';
 import 'invite_time_picker.dart';
 import 'edit_history_sheet.dart';
-import 'emoji_autocomplete.dart';
 import 'emoji_picker_sheet.dart';
-import 'bridge_buttons_bar.dart';
 import 'jump_to_date.dart';
-import 'jump_to_latest_button.dart';
-import 'link_actions_sheet.dart';
-import 'link_preview_card.dart';
 import 'media_gallery.dart';
 import 'media_viewer.dart';
 import 'membership_lines.dart';
-import 'mention_autocomplete.dart';
 import 'message_actions_sheet.dart';
 import 'message_link.dart';
 import 'reaction_bar.dart';
-import 'reply_chip.dart';
 import 'reply_network.dart';
 import 'rich_text_view.dart';
-import 'send_network_chip.dart';
-import 'thread_indicator.dart';
 import 'room_link.dart';
 import 'translation_sheet.dart';
 import 'unread_from.dart';
-import 'voice_playback_problem.dart';
 import 'voice_recording_bar.dart';
-import 'sms_composer_bar.dart';
 import 'network_disconnected_banner.dart';
 import 'unverified_devices_banner.dart';
 
@@ -246,7 +228,46 @@ class ChatView extends ConsumerStatefulWidget {
   ConsumerState<ChatView> createState() => _ChatViewState();
 }
 
-class _ChatViewState extends ConsumerState<ChatView> {
+class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
+  @override
+  List<WeftMessage> get loadedMessages => _view.messages;
+
+  @override
+  Object? get threadIdentity => _timeline;
+
+  @override
+  bool get previewing => widget.preview;
+
+  @override
+  bool get reactions => true;
+
+  @override
+  bool get searchesSenders => _inboxChat()?.isGroup ?? false;
+
+  Chat? _inboxChat() {
+    final chatId = _chatId;
+    return ref
+        .read(chatsProvider)
+        .value
+        ?.where((c) => c.id == chatId)
+        .firstOrNull;
+  }
+
+  /// A reply folded into a thread has no bubble in the room's list; its
+  /// thread's root, with the indicator leading to it, is where it lives.
+  @override
+  String searchTargetFor(String eventId) {
+    final rootId = _view.messages
+        .firstWhere((m) => m.eventId == eventId)
+        .threadRootId;
+    final chat = _inboxChat();
+    return rootId != null &&
+            chat != null &&
+            !_threadGrouping(chat).messages.any((m) => m.eventId == eventId)
+        ? rootId
+        : eventId;
+  }
+
   /// Null until [_open] resolves; the timeline has to be fetched before it can
   /// be read.
   MergedTimeline? _timeline;
@@ -278,8 +299,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// Set when the chat cannot be opened at all; rendered instead of a timeline.
   String? _unavailable;
-
-  final _composer = TextEditingController();
 
   /// The link preview card above the composer, and what it will send.
   late final _linkPreview = ComposerLinkPreviewController(
@@ -333,73 +352,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
   List<String> _aiChips = const [];
   String? _aiChipsFor;
 
-  /// The composer's focus, held here rather than left to the `TextField` for
-  /// one reason: `FocusComposerIntent` is pressed while the user is in the
-  /// inbox list, which on a two-pane window is a *sibling* of this widget. The
-  /// registry in `shortcuts.dart` is how the shortcut reaches across.
-  final _composerFocus = FocusNode(debugLabel: 'Sennit composer');
-
-  final _scroll = ScrollController();
-
-  /// Whether the reader has scrolled far enough from the newest message for
-  /// the jump-to-latest button to be worth showing. A notifier rather than
-  /// `setState`: it is decided on every scroll frame, and only the button
-  /// depends on it.
-  final _awayFromLatest = ValueNotifier<bool>(false);
-
-  /// Messages from others that landed at the bottom while the reader was up
-  /// in the history — the count on the jump-to-latest button, so the reader
-  /// knows there is something to go back down for. Cleared once they are
-  /// back near the newest message, where they can see the arrivals.
-  final _arrivedWhileAway = ValueNotifier<int>(0);
-
-  /// The newest drawn message [_arrivedWhileAway] has counted up to.
-  String? _countedEventId;
-
-  /// Keys for built bubbles, so a jump can scroll to one that is on screen.
-  final Map<String, GlobalKey> _messageKeys = {};
-
-  /// Highlighted bubble, cleared shortly after the jump.
-  String? _highlightEventId;
-
-  /// Whether the bar is this conversation's search rather than its name.
-  bool _searchOpen = false;
-
-  final _searchQuery = TextEditingController();
-  final _searchFocus = FocusNode(debugLabel: 'Sennit chat search');
-  Timer? _searchDebounce;
-
-  /// The answer to the query in [_searchQuery], newest first; null while
-  /// nothing has been asked, which the bar draws differently from "no matches".
-  List<String>? _searchMatches;
-
-  /// Which of [_searchMatches] is on screen. 0 is the newest.
-  int _searchPosition = 0;
-
-  bool _searchBusy = false;
-
-  /// Bumped per query, so an answer that arrives after the reader typed on
-  /// does not overwrite the newer one.
-  int _searchGeneration = 0;
-
-  /// Where the current match is highlighted — the match itself, or the root
-  /// of the thread it was folded into — so the highlight can go with it.
-  String? _searchTarget;
-
-  /// What is selected across the thread, on a machine that can select.
-  ///
-  /// Held rather than read on demand because `SelectableRegion` has no public
-  /// way to ask; the callback is the API. Deliberately not `setState` — this
-  /// changes on every pointer move during a drag, and rebuilding the whole
-  /// conversation at that rate would be a dropped frame per message. Nothing
-  /// on screen depends on it; only ⌘C reads it, and it reads it late.
-  SelectedContent? _selection;
-
-  bool get _hasSelection => (_selection?.plainText.trim().isNotEmpty ?? false);
-
-  /// What the composer is answering or rewriting, or null for a plain message.
-  ComposerContext? _composerContext;
-
   /// The leg the open reply sends on, while one is open: the quoted message's
   /// own, or the one the user picked on the chip since. Never persisted, so
   /// cancelling the reply puts the chat's own choice back. See
@@ -424,13 +376,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// Messages from blocked people the user tapped to read anyway.
   final Set<String> _revealedBlocked = {};
-
-  /// The newest message a screen reader has already been told about.
-  ///
-  /// Set without announcing on the first populated frame — the opening load is
-  /// the whole visible history, and announcing it would read the conversation
-  /// aloud from the top the moment it opens.
-  String? _announcedEventId;
 
   /// Already written to the search index this session.
   ///
@@ -527,15 +472,15 @@ class _ChatViewState extends ConsumerState<ChatView> {
     _openChats = ref.read(openChatsProvider);
     _mediaWindows = ref.read(mediaWindowsProvider);
     _composerHandle = ref.read(composerHandleProvider)
-      ..register(this, _composerFocus, chatId: () => _chatId);
+      ..register(this, composerFocus, chatId: () => _chatId);
     _latestHandle = ref.read(latestMessageHandleProvider);
     // A preview is a peek over a conversation that is still open underneath;
     // the key belongs to that one.
     if (!widget.preview) {
       _latestHandle.register(
         this,
-        isAway: () => _awayFromLatest.value,
-        jump: _jumpToLatest,
+        isAway: () => awayFromLatest.value,
+        jump: jumpToLatest,
       );
     }
     // Every sync re-emits the chat list, which makes it the heartbeat this
@@ -547,8 +492,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     ref.listenManual(bridgeRefusalsProvider, (_, next) {
       if (next.value case final refusal?) unawaited(_onBridgeRefusal(refusal));
     });
-    _composer.addListener(_onComposerChanged);
-    _scroll.addListener(_onScrolled);
+    composer.addListener(_onComposerChanged);
     _open();
     _drafts = ref.read(draftsProvider.notifier);
     _restoreDraft();
@@ -567,12 +511,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (!mounted || widget.preview) return;
     final text = _prefill.take({widget.chatId, _chatId});
     if (text == null) return;
-    final current = _composer.text.trimRight();
+    final current = composer.text.trimRight();
     // Already there: a greeting is also kept as the chat's draft, which the
     // composer restored before this ran.
     if (current.endsWith(text.trim())) return;
     final next = current.isEmpty ? text : '$current $text';
-    _composer.value = TextEditingValue(
+    composer.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: next.length),
     );
@@ -584,8 +528,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final chatId = _chatId;
     _draftChatId = chatId;
     final text = _drafts.draftFor({chatId, widget.chatId});
-    if (text == null || _composer.text.isNotEmpty) return;
-    _composer.value = TextEditingValue(
+    if (text == null || composer.text.isNotEmpty) return;
+    composer.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
@@ -599,11 +543,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void _saveDraft({bool leaving = false}) {
     _draftSave?.cancel();
     final chatId = _draftChatId;
-    if (chatId == null || _composerContext?.mode == ComposerMode.edit) return;
+    if (chatId == null || composerContext?.mode == ComposerMode.edit) return;
     if (leaving) {
-      _drafts.keep(chatId, _composer.text);
+      _drafts.keep(chatId, composer.text);
     } else {
-      _drafts.save(chatId, _composer.text);
+      _drafts.save(chatId, composer.text);
     }
   }
 
@@ -626,13 +570,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
   bool _typingSent = false;
 
   void _onComposerChanged() {
-    _linkPreview.textChanged(_composer.text);
+    _linkPreview.textChanged(composer.text);
     if (_draftChatId != null) {
       _draftSave?.cancel();
       _draftSave = Timer(const Duration(seconds: 1), _saveDraft);
     }
     final repository = ref.read(chatRepositoryProvider);
-    final hasText = _composer.text.trim().isNotEmpty;
+    final hasText = composer.text.trim().isNotEmpty;
     // Sent, or deleted by hand: the bar's "check it, then send" is about a
     // draft that is no longer there.
     if (!hasText && _quick != null && !_quick!.busy) {
@@ -782,7 +726,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // A search is about the conversation it was typed in. On a two-pane
     // window this state serves the next chat clicked, which the matches
     // say nothing about.
-    _closeSearch();
+    closeSearch();
     // Another conversation in the same pane. Nothing of the last one may be
     // drawn under this one's name while its rooms open: not its messages, not
     // its spinner, and not its keys, which would otherwise pile up for every
@@ -793,16 +737,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
       watermark: null,
       hasMoreHistory: true,
     );
-    _messageKeys.clear();
-    _highlightEventId = null;
+    messageKeys.clear();
+    highlightEventId = null;
     _startAtNewest = true;
     // The composer's text and what it was answering belong to the chat that
     // was left; the next one gets its own draft back.
     _saveDraft(leaving: true);
     _draftChatId = null;
-    _composer.clear();
+    composer.clear();
     _linkPreview.reset();
-    _composerContext = null;
+    composerContext = null;
     _replyNetwork = null;
     _open();
     _restoreDraft();
@@ -824,59 +768,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // A conversation left before it arrived.
     _stopWaitingForChat();
     _saveDraft(leaving: true);
-    _composerFocus.dispose();
-    _composer.dispose();
     _linkPreview.dispose();
-    _scroll.dispose();
-    _awayFromLatest.dispose();
-    _arrivedWhileAway.dispose();
     _presence.dispose();
     _peerReceipts.dispose();
-    _searchDebounce?.cancel();
-    _searchQuery.dispose();
     _cancelQuickRequest();
     _cancelAiRequest();
-    _searchFocus.dispose();
     super.dispose();
-  }
-
-  void _jumpToLatest() {
-    if (!mounted) return;
-    unawaited(scrollToLatest(_scroll, duration: context.motion.normal));
-  }
-
-  void _onScrolled() {
-    if (!_scroll.hasClients) return;
-    final away = isAwayFromLatest(_scroll.position);
-    _awayFromLatest.value = away;
-    if (!away) _arrivedWhileAway.value = 0;
-  }
-
-  /// Adds to [_arrivedWhileAway] what is new at the bottom of [drawn] since
-  /// the last frame, while the reader is away from it.
-  ///
-  /// Counted from what the list draws rather than from the timeline: a reply
-  /// folded into a thread, or a message the user hid, never appears at the
-  /// bottom, so a number promising it would send them down for nothing. The
-  /// user's own messages — sent from another device — are not news to them.
-  ///
-  /// `drawn` is newest-first, matching the reversed list.
-  void _countArrivals(List<WeftMessage> drawn) {
-    final newest = drawn.firstOrNull;
-    if (newest == null) return;
-    final previous = _countedEventId;
-    _countedEventId = newest.eventId;
-    if (previous == null || previous == newest.eventId) return;
-    if (!_awayFromLatest.value) return;
-    final seen = drawn.indexWhere((m) => m.eventId == previous);
-    // The old newest is gone — deleted and hidden, or the list was replaced.
-    // Nothing says how much arrived, and a guess too high is worse than none.
-    if (seen < 0) return;
-    final fresh = drawn
-        .take(seen)
-        .where((m) => !m.isOwn && !m.isMembershipChange)
-        .length;
-    if (fresh > 0) _arrivedWhileAway.value += fresh;
   }
 
   Future<void> _open() async {
@@ -897,10 +794,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // [State] serves every chat the user clicks through, and without this the
     // newest message of the chat they just *opened* would be announced as one
     // that had arrived.
-    _announcedEventId = null;
+    announcedEventId = null;
     // Per conversation too: the count was the last chat's news.
-    _countedEventId = null;
-    _arrivedWhileAway.value = 0;
+    countedEventId = null;
+    arrivedWhileAway.value = 0;
     final chatId = _chatId;
     _timelineChatId = chatId;
     final repository = ref.read(chatRepositoryProvider);
@@ -931,7 +828,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         _unavailable = null;
         _view = timeline.view();
       });
-      if (_startAtNewest && _scroll.hasClients) _scroll.jumpTo(0);
+      if (_startAtNewest && threadScroll.hasClients) threadScroll.jumpTo(0);
       _startAtNewest = false;
       // The one thing a preview must not do. Everything else about this
       // screen is the same in both modes, which is the point of the flag.
@@ -1176,13 +1073,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// it. Bounded: a very old result stops after [maxRounds] of backfill rather
   /// than paging the whole conversation on one tap.
   Future<void> _jumpTo(String eventId, {int maxRounds = 40}) async {
-    if (!await _loadUntil(eventId, maxRounds: maxRounds)) return;
-    _showEvent(eventId);
+    if (!await loadUntil(eventId, maxRounds: maxRounds)) return;
+    showEvent(eventId);
   }
 
   /// Backfills until [eventId] is among the loaded messages, and says whether
   /// it got there.
-  Future<bool> _loadUntil(String eventId, {int maxRounds = 40}) async {
+  @override
+  Future<bool> loadUntil(String eventId, {int maxRounds = 40}) async {
     final timeline = _timeline;
     if (timeline == null) return false;
 
@@ -1200,187 +1098,20 @@ class _ChatViewState extends ConsumerState<ChatView> {
         _view.messages.any((m) => m.eventId == eventId);
   }
 
-  /// Asks for a day and scrolls to the first message sent on it.
-  ///
-  /// History is backfilled until it reaches back past that day, bounded like
-  /// [_loadUntil]: a day before the conversation began lands on its oldest
-  /// message instead of paging for ever. A day nobody wrote on lands on the
-  /// next one that has messages, and says so — a jump that quietly arrives
-  /// somewhere else reads as a wrong one.
-  Future<void> _jumpToDate(DateTime shown, {int maxRounds = 200}) async {
-    final l10n = context.l10n;
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: shown.isAfter(now) ? now : shown,
-      firstDate: DateTime(2000),
-      lastDate: now,
-      helpText: l10n.chatJumpToDate,
-    );
+  @override
+  Future<bool> loadBackTo(DateTime day) async {
     final timeline = _timeline;
-    if (picked == null || timeline == null || !mounted) return;
-
+    if (timeline == null) return false;
     var rounds = 0;
-    while (!reachesBefore(_view.messages, picked) &&
+    while (!reachesBefore(_view.messages, day) &&
         timeline.hasMoreHistory &&
-        rounds++ < maxRounds) {
+        rounds++ < 200) {
       final next = await timeline.loadMoreUntilVisibleGrowth();
-      if (!mounted || !identical(timeline, _timeline)) return;
+      if (!mounted || !identical(timeline, _timeline)) return false;
       setState(() => _view = next);
       _indexNewMessages(next.messages);
     }
-    // [_drawn] is what the list shows — thread replies folded away — and is
-    // only current once the backfilled rows have been through a build.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || !identical(timeline, _timeline)) return;
-    final target = firstMessageOnOrAfter(_drawn, picked);
-    if (target == null) return;
-    if (!DateUtils.isSameDay(target.timestamp.toLocal(), picked)) {
-      _showMessage(
-        l10n.chatJumpToDateNearest(
-          DateFormat.yMMMd().format(target.timestamp.toLocal()),
-        ),
-      );
-    }
-    _showEvent(target.eventId);
-  }
-
-  /// Scrolls a loaded [eventId] into view and highlights it — briefly, or for
-  /// as long as it stays the [hold]ing search match.
-  void _showEvent(String eventId, {bool hold = false}) {
-    final timeline = _timeline;
-    setState(() => _highlightEventId = eventId);
-    // Scrolls to the widget itself rather than to an index: index-anchored
-    // scrolling is what made the list snap back whenever an image finished
-    // loading and changed a row's height.
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      for (var attempt = 0; attempt < 40 && mounted; attempt++) {
-        if (!identical(timeline, _timeline)) return;
-        final target = _messageKeys[eventId]?.currentContext;
-        if (target != null && target.mounted) {
-          await Scrollable.ensureVisible(
-            target,
-            alignment: 0.4,
-            duration: WeftMotion.normal,
-          );
-          return;
-        }
-        // Not built yet. The list builds only around what is on screen, so a
-        // bubble a dozen screens away has no widget to scroll to until the
-        // list is somewhere near it: move a screen toward it, or, with
-        // nowhere left to move, let the list extend.
-        if (_scrollToward(eventId)) {
-          await WidgetsBinding.instance.endOfFrame;
-          continue;
-        }
-        await _loadOlder();
-        await Future<void>.delayed(WeftMotion.fast);
-      }
-    });
-    if (hold) return;
-    Future<void>.delayed(const Duration(seconds: 3), () {
-      if (mounted && _highlightEventId == eventId) {
-        setState(() => _highlightEventId = null);
-      }
-    });
-  }
-
-  /// The rows the list draws, newest first, as of the last build.
-  ///
-  /// Kept for [_scrollToward], which runs between frames and has to know
-  /// which way an unbuilt row lies from the ones on screen.
-  List<WeftMessage> _drawn = const [];
-
-  /// Moves the list one screen toward [eventId], and says whether it moved.
-  bool _scrollToward(String eventId) {
-    if (!_scroll.hasClients) return false;
-    final at = _drawn.indexWhere((m) => m.eventId == eventId);
-    if (at < 0) return false;
-    var newestBuilt = -1;
-    for (final (i, message) in _drawn.indexed) {
-      if (_messageKeys[message.eventId]?.currentContext == null) continue;
-      newestBuilt = i;
-      break;
-    }
-    if (newestBuilt < 0) return false;
-    // Reversed: further down the list is further back in time.
-    final position = _scroll.position;
-    final step = position.viewportDimension * (at > newestBuilt ? 1 : -1);
-    final to = (position.pixels + step).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-    if (to == position.pixels) return false;
-    position.jumpTo(to);
     return true;
-  }
-
-  void _openSearch() => setState(() => _searchOpen = true);
-
-  void _closeSearch() {
-    if (!_searchOpen) return;
-    _searchDebounce?.cancel();
-    _searchGeneration++;
-    setState(() {
-      _searchOpen = false;
-      _searchQuery.clear();
-      _searchMatches = null;
-      _searchPosition = 0;
-      _searchBusy = false;
-      _dropSearchHighlight();
-    });
-  }
-
-  /// Takes down the highlight the last match left, inside a `setState`.
-  void _dropSearchHighlight() {
-    if (_searchTarget != null && _highlightEventId == _searchTarget) {
-      _highlightEventId = null;
-    }
-    _searchTarget = null;
-  }
-
-  void _onSearchChanged(String _) {
-    _searchDebounce?.cancel();
-    // Debounced for the index's sake, which is SQLite on this isolate; the
-    // loaded messages alone would keep up with every keystroke.
-    _searchDebounce = Timer(const Duration(milliseconds: 250), _runSearch);
-  }
-
-  Future<void> _runSearch() async {
-    final query = _searchQuery.text;
-    final generation = ++_searchGeneration;
-    if (chatSearchTerms(query).isEmpty) {
-      setState(() {
-        _searchMatches = null;
-        _searchBusy = false;
-        _dropSearchHighlight();
-      });
-      return;
-    }
-    setState(() => _searchBusy = true);
-
-    final chatId = _chatId;
-    final chat = ref
-        .read(chatsProvider)
-        .value
-        ?.where((c) => c.id == chatId)
-        .firstOrNull;
-    final indexed = await _searchIndex(query, chat);
-    if (!mounted || generation != _searchGeneration) return;
-
-    final matches = chatSearchMatches(
-      query: query,
-      indexed: indexed,
-      loaded: _view.messages,
-      matchSenders: chat?.isGroup ?? false,
-    );
-    setState(() {
-      _searchMatches = matches;
-      _searchPosition = 0;
-      _searchBusy = false;
-      if (matches.isEmpty) _dropSearchHighlight();
-    });
-    if (matches.isNotEmpty) await _showSearchMatch();
   }
 
   /// This conversation's rows of the shared search index, keyword side only.
@@ -1392,7 +1123,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// Filed under the conversation's id, and also under each leg's room id —
   /// which is what a row written before the person was merged is still filed
   /// under until the timeline next passes over it.
-  Future<List<SearchResult>> _searchIndex(String query, Chat? chat) async {
+  @override
+  Future<List<SearchResult>> searchIndexed(String query) async {
+    final chat = _inboxChat();
     final SearchEngine engine;
     try {
       engine = ref.read(searchEngineProvider);
@@ -1420,51 +1153,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
   }
 
-  void _stepSearch(int delta) {
-    final matches = _searchMatches;
-    if (matches == null) return;
-    final next = _searchPosition + delta;
-    if (next < 0 || next >= matches.length) return;
-    setState(() => _searchPosition = next);
-    unawaited(_showSearchMatch());
-  }
-
-  /// Brings the current match into view, paging history back to it if the
-  /// index found it further back than the timeline has loaded.
-  Future<void> _showSearchMatch() async {
-    final matches = _searchMatches;
-    if (matches == null || matches.isEmpty) return;
-    final eventId = matches[_searchPosition];
-    final generation = _searchGeneration;
-    if (!await _loadUntil(eventId)) {
-      if (mounted && generation == _searchGeneration) {
-        _showMessage(context.l10n.chatSearchNotLoaded);
-      }
-      return;
-    }
-    if (!mounted || !_searchOpen || generation != _searchGeneration) return;
-    // A reply folded into a thread has no bubble in the room's list; its
-    // thread's root, with the indicator leading to it, is where it lives.
-    final message = _view.messages.firstWhere((m) => m.eventId == eventId);
-    final rootId = message.threadRootId;
-    final chat = ref
-        .read(chatsProvider)
-        .value
-        ?.where((c) => c.id == _chatId)
-        .firstOrNull;
-    final target =
-        rootId != null &&
-            chat != null &&
-            !_threadGrouping(chat).messages.any((m) => m.eventId == eventId)
-        ? rootId
-        : eventId;
-    _searchTarget = target;
-    _showEvent(target, hold: true);
-  }
-
   DateTime _lastLoadOlderAt = DateTime.fromMillisecondsSinceEpoch(0);
 
-  Future<void> _loadOlder() async {
+  @override
+  Future<void> loadOlder() async {
     final timeline = _timeline;
     if (timeline == null || _loading || !timeline.hasMoreHistory) return;
     _lastLoadOlderAt = DateTime.now();
@@ -1494,7 +1186,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (next.messages.length > before) _topUpHistory();
   }
 
-  /// [_loadOlder], from a scroll notification.
+  /// [loadOlder], from a scroll notification.
   ///
   /// Most of those come from a gesture or an animation tick, between frames,
   /// but not all: when the list's extent changes under the reader — a page
@@ -1504,14 +1196,14 @@ class _ChatViewState extends ConsumerState<ChatView> {
   void _loadOlderSoon() {
     if (SchedulerBinding.instance.schedulerPhase !=
         SchedulerPhase.persistentCallbacks) {
-      _loadOlder();
+      loadOlder();
       return;
     }
     // Stamped now, so the notifications still to come in this frame do not
     // queue a callback each.
     _lastLoadOlderAt = DateTime.now();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _loadOlder();
+      if (mounted) loadOlder();
     });
   }
 
@@ -1524,46 +1216,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// and after a page that fell short.
   void _topUpHistory() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final position = _scroll.position;
+      if (!mounted || !threadScroll.hasClients) return;
+      final position = threadScroll.position;
       if (!position.hasContentDimensions) return;
       if (position.extentAfter < position.viewportDimension) {
-        unawaited(_loadOlder());
+        unawaited(loadOlder());
       }
     });
-  }
-
-  /// Announces a message that arrived while the conversation was open.
-  ///
-  /// A live region on the list itself would be wrong twice over: the list's
-  /// label is the whole timeline, and backfilling older history changes it just
-  /// as much as a new message does. What a reader needs is the one sentence
-  /// that the sighted user got for free by watching a bubble appear, so this
-  /// announces only when the *newest* message changed and it is not the user's
-  /// own — a send the user just made is not news to them.
-  ///
-  /// `_view.messages` is newest-first, matching the reversed list.
-  void _announceIncoming(List<WeftMessage> messages, {required bool merged}) {
-    final newest = messages.firstOrNull;
-    if (newest == null) return;
-
-    final previous = _announcedEventId;
-    _announcedEventId = newest.eventId;
-    if (previous == null || previous == newest.eventId || newest.isOwn) return;
-    // Somebody joining is not a message from them.
-    if (newest.isMembershipChange) return;
-
-    final body = newest.kind == MessageKind.text && !newest.redacted
-        ? messageDocument(newest).plainText
-        : context.l10n.messageKind(newest.kind);
-    announce(
-      context,
-      semanticsSentence([
-        context.l10n.chatNewMessageFrom(newest.senderName),
-        if (merged) context.l10n.chatOnNetwork(newest.network.label),
-        body,
-      ]),
-    );
   }
 
   /// Indexes only messages not seen before, and after the frame so the write
@@ -1659,7 +1318,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       await action();
     } on Object catch (error) {
       debugPrint('weft: message action failed: $error');
-      _showMessage(failed);
+      showMessage(failed);
       return false;
     }
     _refresh();
@@ -1907,7 +1566,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // focus, and a `SelectableRegion` that loses focus while the app is in
     // the foreground clears its selection — so by the time Copy is chosen
     // there is nothing left to read, and the whole bubble went out instead.
-    final selected = _selection?.plainText.trim() ?? '';
+    final selected = threadSelection?.plainText.trim() ?? '';
     final canOpenInWindow =
         ref.read(mediaWindowsProvider).supported && opensInWindow(message);
     final stickers = ref.read(stickerPacksProvider);
@@ -1979,27 +1638,27 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
     switch (choice.action) {
       case MessageAction.reply:
-        _enterComposerContext(ComposerContext.reply(message));
+        enterComposerContext(ComposerContext.reply(message));
       case MessageAction.edit:
         _startEdit(message);
       case MessageAction.react:
         await _react(message, choice.emoji!);
       case MessageAction.moreReactions:
-        await _pickReaction(message);
+        await pickReaction(message);
       case MessageAction.copy:
         // The selection first, when there is one. Right-clicking a phrase you
         // have just dragged across and choosing Copy means that phrase; the
         // whole message is what Copy means when nothing is selected, which on
         // a phone is always.
-        await _copySelectionOr(message, selected: selected);
+        await copySelectionOr(message, selected: selected);
       case MessageAction.selectText:
-        await _selectText(message);
+        await selectText(message);
       case MessageAction.translate:
         await _translate(message);
       case MessageAction.copyLink:
         final copied = context.l10n.chatCopiedToClipboard;
         await Clipboard.setData(ClipboardData(text: link!));
-        _showMessage(copied);
+        showMessage(copied);
       case MessageAction.retrySend:
         await _run(
           () => ref
@@ -2019,7 +1678,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       case MessageAction.toggleSaved:
         _toggleSaved(message);
       case MessageAction.delete:
-        await _delete(message);
+        await deleteMessage(message);
       case MessageAction.hideForMe:
         _hideForMe(message);
       case MessageAction.transcribe:
@@ -2056,9 +1715,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
         'body': messageDocument(message).plainText,
         'timestamp': message.timestamp.toIso8601String(),
       });
-      _showMessage(l10n.chatSentToHomeAssistant);
+      showMessage(l10n.chatSentToHomeAssistant);
     } on Object catch (error) {
-      _showMessage(l10n.chatHomeAssistantRefused('$error'));
+      showMessage(l10n.chatHomeAssistantRefused('$error'));
     }
   }
 
@@ -2165,10 +1824,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
           );
     } on Object catch (error) {
       debugPrint('weft: mark unread from a message failed: $error');
-      if (mounted) _showMessage(l10n.chatActionFailed);
+      if (mounted) showMessage(l10n.chatActionFailed);
       return;
     }
-    if (mounted) _showMessage(l10n.chatMarkedUnreadFrom);
+    if (mounted) showMessage(l10n.chatMarkedUnreadFrom);
   }
 
   /// "Remind me": a handful of natural offsets, then the OS carries it.
@@ -2206,7 +1865,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
               title: Text(context.l10n.chatRemindPickTime),
               onTap: () async {
                 final navigator = Navigator.of(context);
-                final when = await _pickDateTime(context, from: now);
+                final when = await pickFutureDateTime(context, from: now);
                 navigator.pop(when);
               },
             ),
@@ -2240,41 +1899,23 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ),
         );
     if (mounted) {
-      _showMessage(
+      showMessage(
         l10n.chatWillRemindAt(DateFormat.MMMEd().addClock().format(choice)),
       );
     }
   }
 
-  /// Date then time, composed; null when either step is dismissed.
-  static Future<DateTime?> _pickDateTime(
-    BuildContext context, {
-    required DateTime from,
-  }) async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: from,
-      firstDate: from,
-      lastDate: from.add(const Duration(days: 365)),
-    );
-    if (date == null || !context.mounted) return null;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(from.add(const Duration(hours: 1))),
-    );
-    if (time == null) return null;
-    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
-  }
-
   /// Whether [message] is one the reader may rewrite: their own words, still
-  /// there. The network is asked separately, by [_tryEdit], so that a key
+  /// there. The network is asked separately, by [editMessage], so that a key
   /// pressed on an SMS can say why nothing happened.
-  bool _isEditable(WeftMessage message) =>
+  @override
+  bool canEdit(WeftMessage message) =>
       message.isOwn && message.kind == MessageKind.text && !message.redacted;
 
-  bool _isDeletable(WeftMessage message) => message.isOwn && !message.redacted;
+  @override
+  bool canDelete(WeftMessage message) => message.isOwn && !message.redacted;
 
-  /// The reader's newest message that [_isEditable] — what ↑ in an empty
+  /// The reader's newest message that [canEdit] — what ↑ in an empty
   /// composer rewrites. One still sending or that failed is skipped: there is
   /// nothing on the server yet to replace.
   WeftMessage? _lastEditable() {
@@ -2284,97 +1925,32 @@ class _ChatViewState extends ConsumerState<ChatView> {
           message.deliveryState == DeliveryState.failed) {
         continue;
       }
-      return _isEditable(message) ? message : null;
+      return canEdit(message) ? message : null;
     }
     return null;
   }
 
   /// [_startEdit] from the keyboard, or a line saying the network cannot.
-  void _tryEdit(WeftMessage message) {
+  @override
+  void editMessage(WeftMessage message) {
     if (!message.network.supportsEdits) {
-      _showMessage(context.l10n.chatEditUnsupported(message.network.label));
+      showMessage(context.l10n.chatEditUnsupported(message.network.label));
       return;
     }
     _startEdit(message);
-  }
-
-  /// The bubble under the pointer, for the message keys when no bubble has the
-  /// focus. Not state: nothing is drawn from it.
-  WeftMessage? _hovered;
-
-  void _hoverOn(WeftMessage message, {required bool inside}) {
-    if (inside) {
-      _hovered = message;
-    } else if (_hovered?.eventId == message.eventId) {
-      _hovered = null;
-    }
-  }
-
-  /// Scrolls the thread a screen towards [older] messages or back down.
-  void _scrollPage({required bool older}) {
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    // The list is reversed: the past is up, and up is the larger offset.
-    final step = position.viewportDimension * 0.85 * (older ? 1 : -1);
-    unawaited(
-      _scroll.animateTo(
-        (position.pixels + step).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        ),
-        duration: context.motion.normal,
-        curve: Curves.easeOutCubic,
-      ),
-    );
-  }
-
-  /// The message list's own keys — R, E, Delete — for the bubble under the
-  /// pointer. A focused bubble answers for itself first (see
-  /// [_MessageBubble.onEdit]); this is what is left when the focus is
-  /// elsewhere in the list, which is where a click in the thread puts it.
-  Widget _messageKeyHandlers(Widget list) {
-    if (widget.preview) return list;
-    WeftMessage? hovered() => _hovered?.redacted ?? true ? null : _hovered;
-    return Shortcuts(
-      shortcuts: messageKeyShortcuts,
-      child: Actions(
-        actions: messageKeyActions(
-          reply: () {
-            final message = hovered();
-            if (message != null) {
-              _enterComposerContext(ComposerContext.reply(message));
-            }
-          },
-          replyEnabled: () => hovered() != null,
-          edit: () => _tryEdit(hovered()!),
-          editEnabled: () {
-            final message = hovered();
-            return message != null && _isEditable(message);
-          },
-          delete: () => unawaited(_delete(hovered()!)),
-          deleteEnabled: () {
-            final message = hovered();
-            return message != null && _isDeletable(message);
-          },
-        ),
-        child: list,
-      ),
-    );
   }
 
   void _startEdit(WeftMessage message) {
     // The fallback goes: an edit of a reply must not put the quoted context
     // back into the words the user is about to re-send.
     // The body as typed, with any spoiler's words put back between its bars.
-    _composer.text = editableMessageText(
+    composer.text = editableMessageText(
       body: message.body,
       formattedBody: message.formattedBody,
     );
-    _composer.selection = TextSelection.collapsed(
-      offset: _composer.text.length,
-    );
-    _enterComposerContext(ComposerContext.edit(message));
-    _linkPreview.startEdit(message, _composer.text);
+    composer.selection = TextSelection.collapsed(offset: composer.text.length);
+    enterComposerContext(ComposerContext.edit(message));
+    _linkPreview.startEdit(message, composer.text);
   }
 
   /// Where a link typed in the composer would be looked up, or null when it
@@ -2390,7 +1966,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (repository is! LinkPreviewSender) return null;
     final chat = _currentChat();
     if (chat == null) return null;
-    final message = _composerContext?.message;
+    final message = composerContext?.message;
     final via = composerChat(chat, _replyNetwork).sendNetwork;
     final network = message?.network ?? via;
     if (network == null || network == ChatNetwork.sms) return null;
@@ -2429,10 +2005,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// an earlier WhatsApp message in a chat whose last word came in on
   /// Mattermost belongs on WhatsApp. Inside a thread the root's room decides
   /// anyway, so nothing is held there.
-  void _enterComposerContext(ComposerContext context) {
+  @override
+  void enterComposerContext(ComposerContext context) {
     final chat = _currentChat();
     setState(() {
-      _composerContext = context;
+      composerContext = context;
       _replyNetwork =
           context.mode == ComposerMode.reply &&
               widget.threadRootId == null &&
@@ -2440,7 +2017,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ? replyNetworkFor(chat, context.message)
           : null;
     });
-    _composerFocus.requestFocus();
+    composerFocus.requestFocus();
   }
 
   Chat? _currentChat() {
@@ -2450,93 +2027,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
         .value
         ?.where((c) => c.id == chatId)
         .firstOrNull;
-  }
-
-  /// The plain-text projection, never the markup.
-  ///
-  /// Copying a formatted message has to put "meet at six" on the clipboard, not
-  /// `<p>meet at <b>six</b></p>` — the same projection the search index and the
-  /// notification bodies take.
-  ///
-  /// Its formatting is remembered beside it, so pasting it back into the
-  /// composer brings the bold and the mentions back — see
-  /// [rememberCopiedFormatting].
-  Future<void> _copy(WeftMessage message) async {
-    final copied = context.l10n.chatCopiedToClipboard;
-    final document = messageDocument(message);
-    final text = document.plainText;
-    await Clipboard.setData(ClipboardData(text: text));
-    rememberCopiedFormatting(text, composerMarkdown(document));
-    _showMessage(copied);
-  }
-
-  /// ⌘C, which is one key meaning two things.
-  ///
-  /// A selection wins wherever the focus happens to be: someone who has just
-  /// dragged across three messages and pressed Copy means those three, not the
-  /// one bubble the focus ring is on. With nothing selected it falls back to
-  /// [_copy] — the same whole-message copy the actions sheet has always
-  /// offered, and the only thing ⌘C can sensibly mean when [message] is the
-  /// only thing the reader has pointed at.
-  ///
-  /// The selection's own text, not a re-projection of it: `SelectedContent`
-  /// carries what the renderer laid out, so a mention pill copies as "Anna" —
-  /// its `Text` holds the display name and never the mxid — and a code block
-  /// copies with its indentation intact.
-  ///
-  /// [selected] is for a caller that read the selection earlier and has since
-  /// done something that may have cleared it — see [_openActions].
-  Future<void> _copySelectionOr(
-    WeftMessage? message, {
-    String? selected,
-  }) async {
-    selected ??= _selection?.plainText.trim() ?? '';
-    if (selected.isEmpty) {
-      if (message != null) await _copy(message);
-      return;
-    }
-    final copied = context.l10n.chatCopiedToClipboard;
-    await Clipboard.setData(ClipboardData(text: selected));
-    rememberCopiedFormatting(selected, null);
-    _showMessage(copied);
-  }
-
-  /// The message list, made selectable on a machine that has a pointer.
-  ///
-  /// A [SelectionArea] around the *list* rather than a `SelectableText` per
-  /// bubble, because the thing desktop users actually do is drag across an
-  /// exchange and copy both halves of it — a per-bubble selectable cannot span
-  /// two messages, and would also break the moment a message held a link, a
-  /// mention pill or a code block, none of which are plain text.
-  ///
-  /// The keyboard wrapper goes outside the area, not inside: `SelectableRegion`
-  /// takes focus when a selection starts, so its node has to be *under* the
-  /// [Shortcuts] for ⌘C to be seen at all. It is scoped to the list and not to
-  /// the screen so the composer keeps the framework's own copy for its caret.
-  ///
-  /// The message keys go outside both, for the same reason.
-  Widget _selectableMessages(Widget list) {
-    if (!context.hasPointer) return _messageKeyHandlers(list);
-    return _messageKeyHandlers(
-      Shortcuts(
-        shortcuts: messageCopyShortcuts,
-        child: Actions(
-          actions: <Type, Action<Intent>>{
-            // Disabled with nothing selected, so the key carries on to the
-            // focused bubble's own handler — or, failing that, out of the chat
-            // entirely — rather than being swallowed here.
-            CopyMessageIntent: WeftGuardedAction<CopyMessageIntent>(
-              onInvoke: () => unawaited(_copySelectionOr(null)),
-              enabled: () => _hasSelection,
-            ),
-          },
-          child: SelectionArea(
-            onSelectionChanged: (content) => _selection = content,
-            child: list,
-          ),
-        ),
-      ),
-    );
   }
 
   /// When the other side read [message] — set only on the newest own message,
@@ -2615,7 +2105,9 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // newest one not folded into a thread. Taken from everything loaded, a
     // reply the user wrote in a thread took the line away from their last
     // message in the room, under a bubble the room does not show.
-    if (_rowIndexFor(_drawn).newestOwnEventId != message.eventId) return null;
+    if (_rowIndexFor(drawnMessages).newestOwnEventId != message.eventId) {
+      return null;
+    }
     final loaded = _loaded;
     for (final marker in _peerMarkers) {
       if (marker.roomId != message.roomId) continue;
@@ -2638,28 +2130,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
     return sameDay
         ? l10n.chatSeenAtTime(clockFormat().format(at))
         : l10n.chatSeenOnDate(DateFormat.MMMEd().addClock().format(at));
-  }
-
-  /// The message in a view where a *part* of it can be selected and copied —
-  /// long-press on the bubble acts on the whole message, so partial copy
-  /// lives here.
-  Future<void> _selectText(WeftMessage message) async {
-    final text = messageDocument(message).plainText;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.messageActionSelectText),
-        content: SingleChildScrollView(
-          child: SelectableText(text, style: context.text.bodyMedium),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(context.l10n.commonDone),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _addInviteToCalendar(WeftMessage message) async {
@@ -2689,13 +2159,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
       switch (result?.outcome) {
         case InviteSaveOutcome.created || InviteSaveOutcome.updated:
           final name = result!.calendarName;
-          _showMessage(
+          showMessage(
             name == null ? l10n.chatInviteSaved : l10n.chatInviteSavedIn(name),
           );
           if (mounted) setState(() {});
           return;
         case InviteSaveOutcome.noCalendar:
-          _showMessage(l10n.chatInviteNoCalendar);
+          showMessage(l10n.chatInviteNoCalendar);
           return;
         case InviteSaveOutcome.noAccess || InviteSaveOutcome.notSaved || null:
           // No access, or the calendar did not keep it: the system editor
@@ -2714,7 +2184,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       );
     } on Object catch (error) {
       debugPrint('weft: add to calendar failed: $error');
-      _showMessage(l10n.chatCalendarOpenFailed);
+      showMessage(l10n.chatCalendarOpenFailed);
     }
   }
 
@@ -2797,7 +2267,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
   }
 
-  Future<void> _delete(WeftMessage message) async {
+  @override
+  Future<void> deleteMessage(WeftMessage message) async {
     if (!await confirmRedaction(context)) return;
     if (!mounted) return;
     await _run(
@@ -2827,10 +2298,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
   }
 
-  Future<void> _pickReaction(
-    WeftMessage message, {
-    BuildContext? anchor,
-  }) async {
+  @override
+  Future<void> pickReaction(WeftMessage message, {BuildContext? anchor}) async {
     final key = await showEmojiPickerSheet(context, anchorContext: anchor);
     if (key == null || !mounted) return;
     await _react(message, key);
@@ -2868,7 +2337,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         await repository.react(_chatId, message.eventId, key);
       } on ReactionRejectedException catch (rejected) {
         debugPrint('weft: reaction refused: $rejected');
-        _showMessage(l10n.reactionRejectedByNetwork(rejected.network.label));
+        showMessage(l10n.reactionRejectedByNetwork(rejected.network.label));
       }
     });
   }
@@ -2883,72 +2352,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
     }
     ref.read(reactionRecentsProvider.notifier).note(tally.key);
     await _sendReaction(message, tally.key);
-  }
-
-  /// Opens a link a message carried.
-  ///
-  /// [label] is what the sender wrote as the anchor text, and the reason this
-  /// is not a bare `launchUrl`. The parser guarantees the *scheme* is safe; it
-  /// cannot guarantee the sender was honest, and an anchor reading
-  /// `bank.example` that points at `bank.example.evil.test` is the oldest trick
-  /// there is. Formatted bodies arrive from bridged networks and from anyone
-  /// who can get an event into a room, so a label that names a different host
-  /// asks first. A label that is not pretending to be a url — the ordinary case
-  /// — opens straight away.
-  Future<void> _openLink(String url, String label) async {
-    final l10n = context.l10n;
-    final uri = Uri.tryParse(url);
-    if (uri == null) return;
-
-    // A number has more than one thing it could mean; the sheet asks which.
-    if (uri.scheme.toLowerCase() == 'tel') {
-      await showLinkActions(context, url: url, label: label, onOpen: () {});
-      return;
-    }
-
-    if (linkLabelMisleads(label, uri) && !await _confirmLink(url)) return;
-
-    try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched) _showMessage(l10n.chatLinkNoHandler);
-    } on Object catch (error) {
-      // Deliberately Object: a platform with no handler registered throws out
-      // of the method channel rather than answering false.
-      debugPrint('weft: could not open $url: $error');
-      _showMessage(l10n.chatLinkNoHandler);
-    }
-  }
-
-  Future<bool> _confirmLink(String url) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.chatConfirmLinkTitle),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(context.l10n.chatConfirmLinkBody),
-            const SizedBox(height: WeftSpace.sm),
-            SelectableText(url, style: context.text.bodySmall),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(context.l10n.commonCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.l10n.commonOpen),
-          ),
-        ],
-      ),
-    );
-    return confirmed ?? false;
   }
 
   void _openMention(RichMention mention) {
@@ -2970,7 +2373,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         // Opening a DM from a mention needs the start-chat flow, which is the
         // same thing `OpenUserLink` is waiting on in the router. Naming the
         // person is the honest interim answer.
-        _showMessage(mention.targetId);
+        showMessage(mention.targetId);
     }
   }
 
@@ -2997,10 +2400,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// [_jumpTo], saying so when the message is out of reach — a link that is
   /// tapped and then does nothing reads as a broken one.
   Future<void> _jumpToLinked(String eventId) async {
-    if (await _loadUntil(eventId)) {
-      _showEvent(eventId);
+    if (await loadUntil(eventId)) {
+      showEvent(eventId);
     } else if (mounted) {
-      _showMessage(context.l10n.chatSearchNotLoaded);
+      showMessage(context.l10n.chatSearchNotLoaded);
     }
   }
 
@@ -3171,7 +2574,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     );
     // Photos sent as a batch fold into one album bubble, drawn by the row of
     // the batch's newest photo; the rows of the others draw nothing.
-    _drawn = visible;
+    drawnMessages = visible;
     final galleries = _galleriesFor(visible, grouping);
     // A burst of joins and leaves folds into one line, drawn by its newest.
     final memberships = _membershipsFor(visible);
@@ -3185,8 +2588,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // has to be on screen by the time a reader goes looking for it.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _announceIncoming(_view.messages, merged: chat.isMerged);
-      _countArrivals(visible);
+      announceIncoming(_view.messages, merged: chat.isMerged);
+      countArrivals(visible);
     });
 
     return Scaffold(
@@ -3204,20 +2607,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 null => null,
               },
             )
-          : _searchOpen
-          ? ChatSearchBar(
-              mac: context.isMac,
-              controller: _searchQuery,
-              focusNode: _searchFocus,
-              matchSenders: chat.isGroup,
-              matches: _searchMatches,
-              position: _searchPosition,
-              searching: _searchBusy,
-              onChanged: _onSearchChanged,
-              onOlder: () => _stepSearch(1),
-              onNewer: () => _stepSearch(-1),
-              onClose: _closeSearch,
-            )
+          : searchOpen
+          ? searchBar()
           : _LiveChatAppBar(
               presence: _presence,
               mac: context.isMac,
@@ -3228,10 +2619,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 online: presence.online,
                 lastSeen: presence.lastSeen,
                 preview: widget.preview,
-                onSearch: _openSearch,
+                onSearch: openSearch,
               ),
             ),
-      body: _escapeCancels(
+      body: escapeCancels(
         // Ordered rather than reading order: the timeline comes before the
         // composer whichever way the text runs, and the banner above them both
         // is a warning that has to be met before either.
@@ -3281,501 +2672,410 @@ class _ChatViewState extends ConsumerState<ChatView> {
                       }
                       return false;
                     },
-                    // A window is not a phone, and a bubble run to the full
-                    // width of one is unreadable: the eye has to travel back
-                    // across a 27" display for every line. Every desktop
-                    // messenger caps this, and the cap is what stops a wide
-                    // window from looking like a stretched phone screen.
-                    child: _ReadingColumn(
-                      enabled: context.isMac,
-                      // Part of the reading column, so on a wide window the
-                      // button sits at the edge of the messages rather than
-                      // out at the edge of the glass.
-                      overlay: JumpToLatestButton(
-                        visible: _awayFromLatest,
-                        arrived: _arrivedWhileAway,
-                        onPressed: _jumpToLatest,
-                      ),
-                      child: _selectableMessages(
-                        ListView.builder(
-                          controller: _scroll,
-                          reverse: true,
-                          // Half a screen built past each edge — a screen of
-                          // bubbles in all beyond what is showing, which is
-                          // what a fling reaches before the next frame. More
-                          // is rows nobody sees decoded and laid out on every
-                          // open; the default's flat 250px was less than one
-                          // photo on a tall window.
-                          // ignore: deprecated_member_use
-                          cacheExtent: MediaQuery.sizeOf(context).height / 2,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: WeftSpace.lg,
-                            vertical: WeftSpace.md,
-                          ),
-                          // A message keeps its row when one arrives below
-                          // it. Every arrival moves every index by one, and
-                          // matched by position each row on screen was handed
-                          // its neighbour's message and rebuilt from scratch —
-                          // pictures, link cards and all.
-                          findChildIndexCallback: (key) {
-                            if (key is! ValueKey<String>) return null;
-                            final i = rowIndex.indexOf(key.value);
-                            if (i == null) return null;
-                            return 1 + uploads.length + i;
-                          },
-                          itemCount: 1 + uploads.length + visible.length + 1,
-                          itemBuilder: (context, index) {
-                            // The list is reversed, so index 0 is the bottom of
-                            // the screen — which is where someone typing belongs,
-                            // under the last thing they said. Always there and
-                            // empty while nobody is, so that someone starting
-                            // to type redraws this row and not the list.
-                            if (index == 0) {
-                              return ValueListenableBuilder<_Presence>(
-                                valueListenable: _presence,
-                                builder: (context, presence, _) =>
-                                    presence.typing.isEmpty
-                                    ? const SizedBox.shrink()
-                                    : _typingBubble(
-                                        context.l10n,
-                                        presence.typing,
-                                        isGroup: chat.isGroup,
-                                      ),
-                              );
-                            }
-                            index -= 1;
-                            if (index < uploads.length) {
-                              // Reversed: index 0 is the newest, and the newest upload is
-                              // the last one enqueued.
-                              return _uploadBubble(
-                                chat,
-                                uploads[uploads.length - 1 - index],
-                              );
-                            }
-                            final i = index - uploads.length;
-                            if (i == visible.length) {
-                              return _historyFooter();
-                            }
-                            if (galleries.hidden.contains(i) ||
-                                memberships.hidden.contains(i) ||
-                                deletedRuns.hidden.contains(i)) {
-                              // Empty, but keyed: a reply chip that jumps to
-                              // one of the album's photos still lands on it.
-                              return KeyedSubtree(
-                                key: ValueKey(visible[i].eventId),
-                                child: SizedBox.shrink(
-                                  key: _messageKeys.putIfAbsent(
-                                    visible[i].eventId,
-                                    GlobalKey.new,
+                    child: messageList(
+                      indexOfKey: (key) {
+                        final i = rowIndex.indexOf(key);
+                        return i == null ? null : 1 + uploads.length + i;
+                      },
+                      itemCount: 1 + uploads.length + visible.length + 1,
+                      itemBuilder: (context, index) {
+                        // The list is reversed, so index 0 is the bottom of
+                        // the screen — which is where someone typing belongs,
+                        // under the last thing they said. Always there and
+                        // empty while nobody is, so that someone starting
+                        // to type redraws this row and not the list.
+                        if (index == 0) {
+                          return ValueListenableBuilder<_Presence>(
+                            valueListenable: _presence,
+                            builder: (context, presence, _) =>
+                                presence.typing.isEmpty
+                                ? const SizedBox.shrink()
+                                : _typingBubble(
+                                    context.l10n,
+                                    presence.typing,
+                                    isGroup: chat.isGroup,
                                   ),
-                                ),
-                              );
-                            }
-                            final gallery = galleries.runs[i];
-                            final deletedRun = deletedRuns.runs[i];
-                            var message = visible[i];
-                            // Transcripts arrive after the event was mapped; overlay the
-                            // session cache so a finished transcription shows in place.
-                            // Only a clip can have one, and the lookup behind
-                            // a cache miss is a database read.
-                            final cachedTranscript = message.canTranscribe
-                                ? transcripts.cached(
-                                    message.eventId,
-                                    roomId: message.roomId,
+                          );
+                        }
+                        index -= 1;
+                        if (index < uploads.length) {
+                          // Reversed: index 0 is the newest, and the newest upload is
+                          // the last one enqueued.
+                          return _uploadBubble(
+                            chat,
+                            uploads[uploads.length - 1 - index],
+                          );
+                        }
+                        final i = index - uploads.length;
+                        if (i == visible.length) {
+                          return _historyFooter();
+                        }
+                        if (galleries.hidden.contains(i) ||
+                            memberships.hidden.contains(i) ||
+                            deletedRuns.hidden.contains(i)) {
+                          // Empty, but keyed: a reply chip that jumps to
+                          // one of the album's photos still lands on it.
+                          return KeyedSubtree(
+                            key: ValueKey(visible[i].eventId),
+                            child: SizedBox.shrink(
+                              key: messageKeys.putIfAbsent(
+                                visible[i].eventId,
+                                GlobalKey.new,
+                              ),
+                            ),
+                          );
+                        }
+                        final gallery = galleries.runs[i];
+                        final deletedRun = deletedRuns.runs[i];
+                        var message = visible[i];
+                        // Transcripts arrive after the event was mapped; overlay the
+                        // session cache so a finished transcription shows in place.
+                        // Only a clip can have one, and the lookup behind
+                        // a cache miss is a database read.
+                        final cachedTranscript = message.canTranscribe
+                            ? transcripts.cached(
+                                message.eventId,
+                                roomId: message.roomId,
+                              )
+                            : null;
+                        if (cachedTranscript != null &&
+                            message.transcript == null) {
+                          message = message.copyWith(
+                            transcript: cachedTranscript.text,
+                          );
+                        }
+                        // An album reaches back to its oldest photo, so
+                        // the day divider and the sender's name are
+                        // decided by what came before the whole batch.
+                        final olderIndex =
+                            (gallery?.oldestIndex ??
+                                memberships.runs[i]?.oldestIndex ??
+                                deletedRun?.oldestIndex ??
+                                i) +
+                            1;
+                        final older = olderIndex < visible.length
+                            ? visible[olderIndex]
+                            : null;
+                        Widget row() {
+                          final delivery = _effectiveDelivery(
+                            message,
+                            chat,
+                            receiptsEnabled: receiptsEnabled,
+                          );
+                          // One message, one line in anything copied out of
+                          // a drag across several of them — the alternative
+                          // is `Hello thereSee you at six`, which is what a
+                          // `SelectionArea` does with two children left to
+                          // itself.
+                          return WeftSelectionLine(
+                            key: ValueKey(message.eventId),
+                            child: Column(
+                              key: messageKeys.putIfAbsent(
+                                message.eventId,
+                                GlobalKey.new,
+                              ),
+                              children: [
+                                if (needsDayDivider(message, older))
+                                  DayDivider(
+                                    date: message.timestamp,
+                                    onTap: () => jumpToDate(message.timestamp),
+                                  ),
+                                // The network narrating the chat, not
+                                // anybody in it: a line, not a bubble.
+                                if (message.membershipChange case final change?)
+                                  MembershipLine(
+                                    changes:
+                                        memberships.runs[i]?.changes ??
+                                        [change],
                                   )
-                                : null;
-                            if (cachedTranscript != null &&
-                                message.transcript == null) {
-                              message = message.copyWith(
-                                transcript: cachedTranscript.text,
-                              );
-                            }
-                            // An album reaches back to its oldest photo, so
-                            // the day divider and the sender's name are
-                            // decided by what came before the whole batch.
-                            final olderIndex =
-                                (gallery?.oldestIndex ??
-                                    memberships.runs[i]?.oldestIndex ??
-                                    deletedRun?.oldestIndex ??
-                                    i) +
-                                1;
-                            final older = olderIndex < visible.length
-                                ? visible[olderIndex]
-                                : null;
-                            Widget row() {
-                              final delivery = _effectiveDelivery(
-                                message,
-                                chat,
-                                receiptsEnabled: receiptsEnabled,
-                              );
-                              // One message, one line in anything copied out of
-                              // a drag across several of them — the alternative
-                              // is `Hello thereSee you at six`, which is what a
-                              // `SelectionArea` does with two children left to
-                              // itself.
-                              return WeftSelectionLine(
-                                key: ValueKey(message.eventId),
-                                child: Column(
-                                  key: _messageKeys.putIfAbsent(
-                                    message.eventId,
-                                    GlobalKey.new,
-                                  ),
-                                  children: [
-                                    if (_needsDayDivider(message, older))
-                                      _DayDivider(
-                                        date: message.timestamp,
-                                        onTap: () =>
-                                            _jumpToDate(message.timestamp),
-                                      ),
-                                    // The network narrating the chat, not
-                                    // anybody in it: a line, not a bubble.
-                                    if (message.membershipChange
-                                        case final change?)
-                                      MembershipLine(
-                                        changes:
-                                            memberships.runs[i]?.changes ??
-                                            [change],
-                                      )
-                                    else if (message.isNetworkNotice)
-                                      _NetworkNotice(body: message.body)
-                                    // Several deleted messages in a row: one
-                                    // line saying how many, not a row each.
-                                    else if (deletedRun != null)
-                                      _DeletedRunLine(count: deletedRun.count)
-                                    // Someone blocked, in a group the user is
-                                    // still in: what they said before the
-                                    // block, folded until asked for.
-                                    else if (!message.isOwn &&
-                                        blockedSenders.contains(
-                                          message.senderId,
-                                        ) &&
-                                        !_revealedBlocked.contains(
-                                          message.eventId,
-                                        ))
-                                      _BlockedMessage(
-                                        onShow: () => setState(
-                                          () => _revealedBlocked.add(
+                                else if (message.isNetworkNotice)
+                                  _NetworkNotice(body: message.body)
+                                // Several deleted messages in a row: one
+                                // line saying how many, not a row each.
+                                else if (deletedRun != null)
+                                  _DeletedRunLine(count: deletedRun.count)
+                                // Someone blocked, in a group the user is
+                                // still in: what they said before the
+                                // block, folded until asked for.
+                                else if (!message.isOwn &&
+                                    blockedSenders.contains(message.senderId) &&
+                                    !_revealedBlocked.contains(message.eventId))
+                                  _BlockedMessage(
+                                    onShow: () => setState(
+                                      () =>
+                                          _revealedBlocked.add(message.eventId),
+                                    ),
+                                  )
+                                else
+                                  SwipeToReply(
+                                    enabled:
+                                        !widget.preview &&
+                                        answerable &&
+                                        !message.redacted,
+                                    onReply: () => enterComposerContext(
+                                      ComposerContext.reply(message),
+                                    ),
+                                    child: MessageBubble(
+                                      message: message,
+                                      conversation: () => _view.messages,
+                                      delivery: delivery,
+                                      sendFailure:
+                                          delivery == DeliveryState.failed
+                                          ? sendFailures[message.eventId]
+                                          : null,
+                                      deliveryIsComplete:
+                                          deliveryStateIsComplete(
+                                            state: delivery,
+                                            network: message.network,
+                                            receiptsEnabled: receiptsEnabled,
+                                          ),
+                                      replyPreview: _replyPreviewFor(message),
+                                      content: gallery == null
+                                          ? null
+                                          : MediaGallery(
+                                              items: gallery.items,
+                                              onOpen: widget.preview
+                                                  ? null
+                                                  : _openMedia,
+                                              onActions: widget.preview
+                                                  ? null
+                                                  : (photo) => unawaited(
+                                                      _openActions(photo),
+                                                    ),
+                                              onActionsAt: widget.preview
+                                                  ? null
+                                                  : (photo, position) =>
+                                                        unawaited(
+                                                          _openActions(
+                                                            photo,
+                                                            at: position,
+                                                          ),
+                                                        ),
+                                            ),
+                                      // Any photo of an album: a jump to one
+                                      // lands on the album that draws it.
+                                      highlighted:
+                                          message.eventId == highlightEventId ||
+                                          (gallery?.items.any(
+                                                (m) =>
+                                                    m.eventId ==
+                                                    highlightEventId,
+                                              ) ??
+                                              false),
+                                      transcribing:
+                                          _transcribing.contains(
+                                            message.eventId,
+                                          ) ||
+                                          transcripts.isTranscribing(
                                             message.eventId,
                                           ),
-                                        ),
-                                      )
-                                    else
-                                      _SwipeToReply(
-                                        enabled:
-                                            !widget.preview &&
-                                            answerable &&
-                                            !message.redacted,
-                                        onReply: () => _enterComposerContext(
-                                          ComposerContext.reply(message),
-                                        ),
-                                        child: _MessageBubble(
-                                          message: message,
-                                          conversation: () => _view.messages,
-                                          delivery: delivery,
-                                          sendFailure:
-                                              delivery == DeliveryState.failed
-                                              ? sendFailures[message.eventId]
-                                              : null,
-                                          deliveryIsComplete:
-                                              deliveryStateIsComplete(
-                                                state: delivery,
-                                                network: message.network,
-                                                receiptsEnabled:
-                                                    receiptsEnabled,
-                                              ),
-                                          replyPreview: _replyPreviewFor(
-                                            message,
-                                          ),
-                                          content: gallery == null
-                                              ? null
-                                              : MediaGallery(
-                                                  items: gallery.items,
-                                                  onOpen: widget.preview
-                                                      ? null
-                                                      : _openMedia,
-                                                  onActions: widget.preview
-                                                      ? null
-                                                      : (photo) => unawaited(
-                                                          _openActions(photo),
-                                                        ),
-                                                  onActionsAt: widget.preview
-                                                      ? null
-                                                      : (photo, position) =>
-                                                            unawaited(
-                                                              _openActions(
-                                                                photo,
-                                                                at: position,
-                                                              ),
-                                                            ),
-                                                ),
-                                          // Any photo of an album: a jump to one
-                                          // lands on the album that draws it.
-                                          highlighted:
-                                              message.eventId ==
-                                                  _highlightEventId ||
-                                              (gallery?.items.any(
-                                                    (m) =>
-                                                        m.eventId ==
-                                                        _highlightEventId,
-                                                  ) ??
-                                                  false),
-                                          transcribing:
-                                              _transcribing.contains(
-                                                message.eventId,
-                                              ) ||
-                                              transcripts.isTranscribing(
-                                                message.eventId,
-                                              ),
-                                          transcriptionError:
-                                              _transcriptionError(
-                                                context,
-                                                transcripts.failure(
-                                                  message.eventId,
-                                                ),
-                                              ),
-                                          transcriptionNeedsSetup:
-                                              transcripts
-                                                  .failure(message.eventId)
-                                                  ?.needsSetup ??
-                                              false,
-                                          onOpen:
-                                              !widget.preview &&
-                                                  rendersAsAttachment(message)
-                                              ? () => _openMedia(message)
-                                              : null,
-                                          // Not offered at all for a
-                                          // network the user keeps away
-                                          // from transcription.
-                                          onTranscribe:
-                                              message.canTranscribe &&
-                                                  message.transcript == null &&
-                                                  !transcripts.excludes(message)
-                                              ? () =>
-                                                    _transcribeOrSetUp(message)
-                                              : null,
-                                          onRetranscribe:
-                                              message.canTranscribe &&
-                                                  message.transcript != null &&
-                                                  !transcripts.excludes(message)
-                                              ? () => _retranscribe(message)
-                                              : null,
-                                          onActions: widget.preview
-                                              ? null
-                                              : () => _openActions(message),
-                                          onActionsAt: widget.preview
-                                              ? null
-                                              : (position) => unawaited(
-                                                  _openActions(
-                                                    message,
-                                                    at: position,
-                                                  ),
-                                                ),
-                                          onCopy: widget.preview
-                                              ? null
-                                              : () => unawaited(
-                                                  _copySelectionOr(message),
-                                                ),
-                                          onQuickReply: widget.preview
-                                              ? null
-                                              : () => _enterComposerContext(
-                                                  ComposerContext.reply(
-                                                    message,
-                                                  ),
-                                                ),
-                                          onQuickReact: widget.preview
-                                              ? null
-                                              : (anchor) => unawaited(
-                                                  _pickReaction(
-                                                    message,
-                                                    anchor: anchor,
-                                                  ),
-                                                ),
-                                          onEdit:
-                                              !widget.preview &&
-                                                  _isEditable(message)
-                                              ? () => _tryEdit(message)
-                                              : null,
-                                          onDelete:
-                                              !widget.preview &&
-                                                  _isDeletable(message)
-                                              ? () =>
-                                                    unawaited(_delete(message))
-                                              : null,
-                                          onReact: widget.preview
-                                              ? null
-                                              : () => unawaited(
-                                                  _pickReaction(message),
-                                                ),
-                                          onHover: widget.preview
-                                              ? null
-                                              : (inside) => _hoverOn(
-                                                  message,
-                                                  inside: inside,
-                                                ),
-                                          // A story reply quotes an event
-                                          // in the broadcast room, which no
-                                          // pagination here would reach.
-                                          onJumpToReply:
-                                              _quotesElsewhere(message)
-                                              ? null
-                                              : (eventId) => _jumpTo(eventId),
-                                          onToggleReaction: widget.preview
-                                              ? null
-                                              : (tally) => _toggleReaction(
-                                                  message,
-                                                  tally,
-                                                ),
-                                          onAddReaction: widget.preview
-                                              ? null
-                                              : (anchor) => _pickReaction(
-                                                  message,
-                                                  anchor: anchor,
-                                                ),
-                                          onShowReactionSenders: (tally) =>
-                                              showReactionSendersSheet(
-                                                context,
-                                                tally: tally,
-                                                nameFor: _nameFor,
-                                              ),
-                                          onTapLink: _openLink,
-                                          onTapMention: _openMention,
-                                          // Null inside a thread: the root is the
-                                          // thing being read, and an indicator on it
-                                          // would be a way back to where the reader
-                                          // already is.
-                                          thread: rootId == null
-                                              ? grouping.threadFor(message)
-                                              : null,
-                                          onOpenThread: widget.preview
-                                              ? null
-                                              : () => _openThread(
-                                                  message.eventId,
-                                                ),
-                                          onRespondInvite:
-                                              message.calendarInvite == null
-                                              ? null
-                                              : (reply, proposedStart) =>
-                                                    _respondInvite(
-                                                      message,
-                                                      reply,
-                                                      proposedStart,
-                                                    ),
-                                          onAddInviteToCalendar:
-                                              message.calendarInvite == null
-                                              ? null
-                                              : () => _addInviteToCalendar(
-                                                  message,
-                                                ),
-                                          onEditInvite:
-                                              message.calendarInvite == null
-                                              ? null
-                                              : () => _editInvite(message),
-                                          onCancelInvite:
-                                              message.calendarInvite == null
-                                              ? null
-                                              : () => _cancelInvite(message),
-                                          inviteSaved: _inviteSaved(
-                                            message.calendarInvite,
-                                          ),
-                                          onVote:
-                                              message.kind == MessageKind.poll
-                                              ? (answers) => _run(
-                                                  () => ref
-                                                      .read(
-                                                        chatRepositoryProvider,
-                                                      )
-                                                      .votePoll(
-                                                        message.roomId,
-                                                        message.eventId,
-                                                        answers,
-                                                      ),
-                                                )
-                                              : null,
-                                          onEndPoll:
-                                              message.isOwn &&
-                                                  message.poll?.ended ==
-                                                      false &&
-                                                  (ref
-                                                          .watch(
-                                                            pollSupportProvider(
-                                                              message.roomId,
-                                                            ),
-                                                          )
-                                                          .value
-                                                          ?.canEnd ??
-                                                      false)
-                                              ? () => _endPoll(message)
-                                              : null,
-                                          showNetwork: chat.isMerged,
-                                          showSender: chat.isGroup,
-                                          // Same *person*, not merely the same side
-                                          // of the thread. Without the sender check a
-                                          // group ran two people's messages together
-                                          // whenever they landed within five minutes,
-                                          // and the second one lost its name — so a
-                                          // reply from someone else read as a second
-                                          // line from whoever spoke first, which is
-                                          // the one thing a group chat must never get
-                                          // wrong.
-                                          // Not after a folded line either:
-                                          // the bubble below it starts afresh.
-                                          groupedWithPrevious:
-                                              older != null &&
-                                              !deletedRuns.runs.containsKey(
-                                                olderIndex,
-                                              ) &&
-                                              older.senderId ==
-                                                  message.senderId &&
-                                              older.isOwn == message.isOwn &&
-                                              older.network ==
-                                                  message.network &&
-                                              message.timestamp
-                                                      .difference(
-                                                        older.timestamp,
-                                                      )
-                                                      .inMinutes <
-                                                  5,
-                                        ),
+                                      transcriptionError: _transcriptionError(
+                                        context,
+                                        transcripts.failure(message.eventId),
                                       ),
-                                    if (_seenAt(message)
-                                        case final DateTime seen)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsetsDirectional.only(
-                                              top: 2,
-                                              end: WeftSpace.xs,
+                                      transcriptionNeedsSetup:
+                                          transcripts
+                                              .failure(message.eventId)
+                                              ?.needsSetup ??
+                                          false,
+                                      onOpen:
+                                          !widget.preview &&
+                                              rendersAsAttachment(message)
+                                          ? () => _openMedia(message)
+                                          : null,
+                                      // Not offered at all for a
+                                      // network the user keeps away
+                                      // from transcription.
+                                      onTranscribe:
+                                          message.canTranscribe &&
+                                              message.transcript == null &&
+                                              !transcripts.excludes(message)
+                                          ? () => _transcribeOrSetUp(message)
+                                          : null,
+                                      onRetranscribe:
+                                          message.canTranscribe &&
+                                              message.transcript != null &&
+                                              !transcripts.excludes(message)
+                                          ? () => _retranscribe(message)
+                                          : null,
+                                      onActions: widget.preview
+                                          ? null
+                                          : () => _openActions(message),
+                                      onActionsAt: widget.preview
+                                          ? null
+                                          : (position) => unawaited(
+                                              _openActions(
+                                                message,
+                                                at: position,
+                                              ),
                                             ),
-                                        child: Align(
-                                          alignment:
-                                              AlignmentDirectional.centerEnd,
-                                          child: Text(
-                                            _seenLabel(context.l10n, seen),
-                                            style: context.text.labelSmall
-                                                ?.copyWith(
-                                                  color: context
-                                                      .colors
-                                                      .onSurfaceVariant,
-                                                ),
+                                      onCopy: widget.preview
+                                          ? null
+                                          : () => unawaited(
+                                              copySelectionOr(message),
+                                            ),
+                                      onQuickReply: widget.preview
+                                          ? null
+                                          : () => enterComposerContext(
+                                              ComposerContext.reply(message),
+                                            ),
+                                      onQuickReact: widget.preview
+                                          ? null
+                                          : (anchor) => unawaited(
+                                              pickReaction(
+                                                message,
+                                                anchor: anchor,
+                                              ),
+                                            ),
+                                      onEdit:
+                                          !widget.preview && canEdit(message)
+                                          ? () => editMessage(message)
+                                          : null,
+                                      onDelete:
+                                          !widget.preview && canDelete(message)
+                                          ? () => unawaited(
+                                              deleteMessage(message),
+                                            )
+                                          : null,
+                                      onReact: widget.preview
+                                          ? null
+                                          : () => unawaited(
+                                              pickReaction(message),
+                                            ),
+                                      onHover: widget.preview
+                                          ? null
+                                          : (inside) => hoverOn(
+                                              message,
+                                              inside: inside,
+                                            ),
+                                      // A story reply quotes an event
+                                      // in the broadcast room, which no
+                                      // pagination here would reach.
+                                      onJumpToReply: _quotesElsewhere(message)
+                                          ? null
+                                          : (eventId) => _jumpTo(eventId),
+                                      onToggleReaction: widget.preview
+                                          ? null
+                                          : (tally) =>
+                                                _toggleReaction(message, tally),
+                                      onAddReaction: widget.preview
+                                          ? null
+                                          : (anchor) => pickReaction(
+                                              message,
+                                              anchor: anchor,
+                                            ),
+                                      onShowReactionSenders: (tally) =>
+                                          showReactionSendersSheet(
+                                            context,
+                                            tally: tally,
+                                            nameFor: _nameFor,
                                           ),
-                                        ),
+                                      onTapLink: openLink,
+                                      onTapMention: _openMention,
+                                      // Null inside a thread: the root is the
+                                      // thing being read, and an indicator on it
+                                      // would be a way back to where the reader
+                                      // already is.
+                                      thread: rootId == null
+                                          ? grouping.threadFor(message)
+                                          : null,
+                                      onOpenThread: widget.preview
+                                          ? null
+                                          : () => _openThread(message.eventId),
+                                      onRespondInvite:
+                                          message.calendarInvite == null
+                                          ? null
+                                          : (reply, proposedStart) =>
+                                                _respondInvite(
+                                                  message,
+                                                  reply,
+                                                  proposedStart,
+                                                ),
+                                      onAddInviteToCalendar:
+                                          message.calendarInvite == null
+                                          ? null
+                                          : () => _addInviteToCalendar(message),
+                                      onEditInvite:
+                                          message.calendarInvite == null
+                                          ? null
+                                          : () => _editInvite(message),
+                                      onCancelInvite:
+                                          message.calendarInvite == null
+                                          ? null
+                                          : () => _cancelInvite(message),
+                                      inviteSaved: _inviteSaved(
+                                        message.calendarInvite,
                                       ),
-                                  ],
-                                ),
-                              );
-                            }
+                                      onVote: message.kind == MessageKind.poll
+                                          ? (answers) => _run(
+                                              () => ref
+                                                  .read(chatRepositoryProvider)
+                                                  .votePoll(
+                                                    message.roomId,
+                                                    message.eventId,
+                                                    answers,
+                                                  ),
+                                            )
+                                          : null,
+                                      onEndPoll:
+                                          message.isOwn &&
+                                              message.poll?.ended == false &&
+                                              (ref
+                                                      .watch(
+                                                        pollSupportProvider(
+                                                          message.roomId,
+                                                        ),
+                                                      )
+                                                      .value
+                                                      ?.canEnd ??
+                                                  false)
+                                          ? () => _endPoll(message)
+                                          : null,
+                                      showNetwork: chat.isMerged,
+                                      showSender: chat.isGroup,
+                                      // Not after a folded line either:
+                                      // the bubble below it starts afresh.
+                                      groupedWithPrevious:
+                                          !deletedRuns.runs.containsKey(
+                                            olderIndex,
+                                          ) &&
+                                          groupsWith(message, older),
+                                    ),
+                                  ),
+                                if (_seenAt(message) case final DateTime seen)
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(
+                                      top: 2,
+                                      end: WeftSpace.xs,
+                                    ),
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: Text(
+                                        _seenLabel(context.l10n, seen),
+                                        style: context.text.labelSmall
+                                            ?.copyWith(
+                                              color: context
+                                                  .colors
+                                                  .onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        }
 
-                            // The ticks and the "Seen" line under the user's
-                            // own messages follow the other side's receipts,
-                            // and nothing else on the row does.
-                            if (!message.isOwn) return row();
-                            return ValueListenableBuilder<int>(
-                              key: ValueKey(message.eventId),
-                              valueListenable: _peerReceipts,
-                              builder: (context, _, _) => row(),
-                            );
-                          },
-                        ),
-                      ),
+                        // The ticks and the "Seen" line under the user's
+                        // own messages follow the other side's receipts,
+                        // and nothing else on the row does.
+                        if (!message.isOwn) return row();
+                        return ValueListenableBuilder<int>(
+                          key: ValueKey(message.eventId),
+                          valueListenable: _peerReceipts,
+                          builder: (context, _, _) => row(),
+                        );
+                      },
                     ),
                   ),
                 ),
@@ -3804,7 +3104,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                   _aiDraft == null &&
                   _aiChips.isNotEmpty)
                 ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: _composer,
+                  valueListenable: composer,
                   builder: (context, value, _) => value.text.trim().isNotEmpty
                       ? const SizedBox.shrink()
                       : AiReplyChips(
@@ -3823,7 +3123,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
                 ComposerLinkPreviewBar(
                   controller: _linkPreview,
                   network:
-                      _composerContext?.message.network ??
+                      composerContext?.message.network ??
                       sending.sendNetwork ??
                       ChatNetwork.unknown,
                 ),
@@ -3836,12 +3136,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           onSend: (recording) =>
                               _sendVoiceNote(sending, recording),
                         )
-                      : _Composer(
+                      : ChatComposer(
                           chat: sending,
-                          controller: _composer,
-                          focusNode: _composerFocus,
-                          composing: _composerContext,
-                          onCancelContext: _cancelComposerContext,
+                          controller: composer,
+                          focusNode: composerFocus,
+                          composing: composerContext,
+                          onCancelContext: cancelComposerContext,
                           onSend: _send,
                           onAttach: (anchor, emojiAndStickers) => _attach(
                             sending,
@@ -3859,74 +3159,13 @@ class _ChatViewState extends ConsumerState<ChatView> {
                           inThread: rootId != null,
                           aiButton: _aiButton(chat),
                           onEditLast: switch (_lastEditable()) {
-                            final message? => () => _tryEdit(message),
+                            final message? => () => editMessage(message),
                             null => null,
                           },
                         ),
                 ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  /// [child] with Escape wired to leaving reply or edit mode, or else to
-  /// closing the conversation's search — as Back on a phone is too.
-  ///
-  /// Here rather than in the app-wide map, and *disabled* rather than absent
-  /// when there is no mode to leave. Escape belongs to whatever is on top: a
-  /// dialog over a conversation with a reply half-typed has to close on the
-  /// first press, and an action that reports itself disabled lets `Shortcuts`
-  /// pass the key on to the `DismissIntent` that does it.
-  ///
-  /// Back closes a search before it closes the conversation. A reader who has
-  /// stepped a month into the history and presses Back means "stop
-  /// searching", and leaving the conversation instead loses their place in it.
-  Widget _escapeCancels({required Widget child}) {
-    return PopScope(
-      canPop: !_searchOpen,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _closeSearch();
-      },
-      child: Shortcuts(
-        shortcuts: {
-          const SingleActivator(LogicalKeyboardKey.escape):
-              const CancelComposerContextIntent(),
-          ...conversationShortcuts(),
-        },
-        child: Actions(
-          actions: <Type, Action<Intent>>{
-            ScrollConversationIntent: CallbackAction<ScrollConversationIntent>(
-              onInvoke: (intent) {
-                _scrollPage(older: intent.older);
-                return null;
-              },
-            ),
-            // The bubble the reader is on answers first; this is the hovered
-            // one, or else the newest message — "react to the last thing
-            // said", which is what the key is for most of the time.
-            ReactToMessageIntent: WeftGuardedAction<ReactToMessageIntent>(
-              onInvoke: () {
-                final message = _hovered ?? _view.messages.firstOrNull;
-                if (message != null) unawaited(_pickReaction(message));
-              },
-              enabled: () =>
-                  !widget.preview &&
-                  (_hovered != null || _view.messages.isNotEmpty),
-            ),
-            CancelComposerContextIntent:
-                WeftGuardedAction<CancelComposerContextIntent>(
-                  onInvoke: () => _composerContext != null
-                      ? _cancelComposerContext()
-                      : _closeSearch(),
-                  // Disabled rather than absent: with nothing to cancel the
-                  // key has to reach the `DismissIntent` above, or a dialog
-                  // over a conversation would need two presses to close.
-                  enabled: () => _composerContext != null || _searchOpen,
-                ),
-          },
-          child: child,
         ),
       ),
     );
@@ -3948,7 +3187,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         ChatNetwork.matrix;
     final repository = ref.read(chatRepositoryProvider);
 
-    return _MessageBubble(
+    return MessageBubble(
       message: uploadEchoMessage(
         task,
         network: network,
@@ -3992,7 +3231,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         padding: const EdgeInsets.all(WeftSpace.md),
         child: Center(
           child: TextButton.icon(
-            onPressed: _loadOlder,
+            onPressed: loadOlder,
             icon: const Icon(Icons.history_rounded, size: 16),
             label: Text(context.l10n.chatLoadOlder),
           ),
@@ -4044,11 +3283,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
         ),
       ),
     );
-  }
-
-  static bool _needsDayDivider(WeftMessage current, WeftMessage? older) {
-    if (older == null) return true;
-    return !DateUtils.isSameDay(current.timestamp, older.timestamp);
   }
 
   /// Auto-detection sometimes picks wrong on short clips; the fix is one
@@ -4172,7 +3406,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
         );
     } on UnsupportedTranscriptionLanguage catch (e) {
       if (!mounted) return;
-      _showMessage(
+      showMessage(
         context.l10n.chatTranscriptionLanguageUnsupported(
           kTranscriptionLanguages[e.language] ?? e.language,
         ),
@@ -4182,7 +3416,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       // fail with an Error, and swallowing that made the button look inert.
       debugPrint('weft: transcription failed for ${message.eventId}: $e');
       if (!mounted) return;
-      _showMessage(context.l10n.chatTranscriptionFailed('$e'));
+      showMessage(context.l10n.chatTranscriptionFailed('$e'));
     } finally {
       if (mounted) setState(() => _transcribing.remove(message.eventId));
     }
@@ -4207,20 +3441,20 @@ class _ChatViewState extends ConsumerState<ChatView> {
       isVoiceNote: true,
       durationMs: recording.durationMs,
     );
-    if (problems.isNotEmpty && mounted) _showMessage(problems.first);
+    if (problems.isNotEmpty && mounted) showMessage(problems.first);
   }
 
   /// Long-press on Send: pick a moment, park the text in the outbox.
   Future<void> _sendLater(Chat chat) async {
-    final text = _composer.text.trim();
+    final text = composer.text.trim();
     if (text.isEmpty) {
-      _showMessage(context.l10n.chatWriteBeforeSchedule);
+      showMessage(context.l10n.chatWriteBeforeSchedule);
       return;
     }
-    final when = await _pickDateTime(context, from: DateTime.now());
+    final when = await pickFutureDateTime(context, from: DateTime.now());
     if (when == null || !mounted) return;
     if (!when.isAfter(DateTime.now())) {
-      _showMessage(context.l10n.chatTimeAlreadyPast);
+      showMessage(context.l10n.chatTimeAlreadyPast);
       return;
     }
 
@@ -4236,16 +3470,16 @@ class _ChatViewState extends ConsumerState<ChatView> {
             networkId: chat.sendNetwork?.id,
           ),
         );
-    _composer.clear();
-    _showMessage(
+    composer.clear();
+    showMessage(
       context.l10n.chatScheduledFor(DateFormat.MMMEd().addClock().format(when)),
     );
   }
 
   Future<void> _send() async {
-    final text = _composer.text.trim();
+    final text = composer.text.trim();
     if (text.isEmpty) return;
-    final composing = _composerContext;
+    final composing = composerContext;
     final chat = _currentChat();
     final via = chat == null
         ? null
@@ -4258,10 +3492,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // Read before the field is emptied, which forgets the card: what was
     // shown, dismissed or still being looked up is decided here.
     final deciding = _linkPreview.decisionFor(text);
-    _composer.clear();
+    composer.clear();
     _linkPreview.reset();
     setState(() {
-      _composerContext = null;
+      composerContext = null;
       _replyNetwork = null;
     });
 
@@ -4429,18 +3663,19 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (mounted) _refresh();
   }
 
-  void _cancelComposerContext() {
+  @override
+  void cancelComposerContext() {
     // Cancelling an edit empties the field, because what is in it is the
     // *message's* words — put there by [_startEdit], not typed. Leaving them
     // behind would arm the composer with a duplicate of a message that is
     // already in the thread. Cancelling a reply keeps the text, which the user
     // did type and may still want to send.
-    if (_composerContext?.mode == ComposerMode.edit) {
-      _composer.clear();
+    if (composerContext?.mode == ComposerMode.edit) {
+      composer.clear();
       _linkPreview.reset();
     }
     setState(() {
-      _composerContext = null;
+      composerContext = null;
       _replyNetwork = null;
     });
   }
@@ -4462,7 +3697,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final moment = currentReviewMoment(
       ref,
       prompter.settings,
-      composing: _composer.text.trim().isNotEmpty,
+      composing: composer.text.trim().isNotEmpty,
     );
     unawaited(prompter.noteMessageSent(moment));
   }
@@ -4489,10 +3724,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
         actions: MediaViewerActions(
           onReply: switch (_currentChat()) {
             final chat? when isStatusBroadcastChat(chat) => null,
-            _ => (item) => _enterComposerContext(ComposerContext.reply(item)),
+            _ => (item) => enterComposerContext(ComposerContext.reply(item)),
           },
           onForward: (item) => unawaited(_forward(item)),
-          onReact: (item) => unawaited(_pickReaction(item)),
+          onReact: (item) => unawaited(pickReaction(item)),
         ),
       ),
     );
@@ -4503,7 +3738,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// reply goes out there; it is persisted as always, so it is still the
   /// choice after the reply is sent or cancelled.
   void _pickNetwork(ChatNetwork network) {
-    if (_composerContext?.mode == ComposerMode.reply) {
+    if (composerContext?.mode == ComposerMode.reply) {
       setState(() => _replyNetwork = network);
     }
     unawaited(
@@ -4528,24 +3763,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (!mounted) return;
 
     if (images.isEmpty) {
-      // A message copied in Sennit comes back with its formatting.
-      if (await pasteCopiedFormatting(
-        _composer.value,
-        (value) => _composer.value = value,
-      )) {
-        return;
-      }
-      if (!mounted) return;
-      // Resolved from the caret rather than from here: the actions that
-      // implement a text paste are registered by `EditableText`, below this
-      // widget, and only a context inside it can reach them.
-      final caret = primaryFocus?.context;
-      if (caret != null && caret.mounted) {
-        Actions.maybeInvoke(
-          caret,
-          const PasteTextIntent(SelectionChangedCause.keyboard),
-        );
-      }
+      await pasteText();
       return;
     }
 
@@ -4637,7 +3855,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       // Deliberately Object: a picker is a method channel, and a platform that
       // denies the photo permission throws rather than returning nothing.
       debugPrint('weft: attachment picker failed: $error');
-      _showMessage(pickerFailed);
+      showMessage(pickerFailed);
       return;
     }
     if (picked.isEmpty || !mounted) return;
@@ -4662,7 +3880,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (pick == null || !mounted) return;
     switch (pick) {
       case EmojiPick(:final emoji):
-        _insertIntoComposer(emoji);
+        insertIntoComposer(emoji);
       case StickerPick(:final sticker):
         await _sendSticker(target!, sticker);
     }
@@ -4672,7 +3890,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   /// is open, else the chat's send leg. Null while editing — a message is not
   /// edited into a sticker — and on SMS, which cannot carry one.
   ({String roomId, String? threadRootId})? _stickerTarget(Chat chat) {
-    if (_composerContext?.mode == ComposerMode.edit) return null;
+    if (composerContext?.mode == ComposerMode.edit) return null;
     final rootId = widget.threadRootId;
     if (rootId != null) {
       final root = _view.messages.where((m) => m.eventId == rootId).firstOrNull;
@@ -4695,19 +3913,8 @@ class _ChatViewState extends ConsumerState<ChatView> {
           ?.send(target.roomId, sticker, threadRootId: target.threadRootId);
     } on Object catch (error) {
       debugPrint('weft: sending a sticker failed: $error');
-      _showMessage(failed);
+      showMessage(failed);
     }
-  }
-
-  void _insertIntoComposer(String text) {
-    final value = _composer.value;
-    final selection = value.selection;
-    final start = selection.isValid ? selection.start : value.text.length;
-    final end = selection.isValid ? selection.end : value.text.length;
-    _composer.value = TextEditingValue(
-      text: value.text.replaceRange(start, end, text),
-      selection: TextSelection.collapsed(offset: start + text.length),
-    );
   }
 
   Future<void> _saveSticker(WeftMessage message) async {
@@ -4720,10 +3927,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
         message.eventId,
         packName: l10n.stickersPersonalPack,
       );
-      _showMessage(saved ? l10n.stickerSaved : l10n.stickerAlreadySaved);
+      showMessage(saved ? l10n.stickerSaved : l10n.stickerAlreadySaved);
     } on Object catch (error) {
       debugPrint('weft: saving a sticker failed: $error');
-      _showMessage(l10n.stickerSaveFailed);
+      showMessage(l10n.stickerSaveFailed);
     }
   }
 
@@ -4742,10 +3949,10 @@ class _ChatViewState extends ConsumerState<ChatView> {
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        _showMessage(l10n.chatNoLocationPermission);
+        showMessage(l10n.chatNoLocationPermission);
         return;
       }
-      _showMessage(l10n.chatGettingPosition);
+      showMessage(l10n.chatGettingPosition);
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
@@ -4763,7 +3970,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           );
     } on Object catch (error) {
       debugPrint('weft: share location failed: $error');
-      if (mounted) _showMessage(l10n.chatPositionFailed);
+      if (mounted) showMessage(l10n.chatPositionFailed);
     }
   }
 
@@ -5006,7 +4213,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
       caption: confirmed.caption,
     );
     if (problems.length < sources.length) _noteSend();
-    if (problems.isNotEmpty) _showMessage(problems.join('\n'));
+    if (problems.isNotEmpty) showMessage(problems.join('\n'));
   }
 
   /// Reports something to the user, in both channels.
@@ -5131,7 +4338,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
             ? null
             : _QuickDraft(message: message, title: title, written: written),
       );
-      _showMessage(
+      showMessage(
         l10n.quickMessageFailed(l10n.autoReplyOutcome(draft.outcome)),
       );
       return;
@@ -5139,7 +4346,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
     // Over the previous draft, or into an empty composer; after anything the
     // user typed themselves, which is theirs and is not replaced.
-    final current = _composer.text.trimRight();
+    final current = composer.text.trimRight();
     final previous = _quick?.written;
     final next = current.isEmpty || current == previous?.trimRight()
         ? text
@@ -5147,11 +4354,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
     setState(
       () => _quick = _QuickDraft(message: message, title: title, written: next),
     );
-    _composer.value = TextEditingValue(
+    composer.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: next.length),
     );
-    _composerFocus.requestFocus();
+    composerFocus.requestFocus();
   }
 
   /// The first name of whoever a one-to-one chat is with: the chat's own name
@@ -5186,11 +4393,11 @@ class _ChatViewState extends ConsumerState<ChatView> {
   Widget? _aiButton(Chat chat) {
     final state = ref.watch(aiComposerStateProvider);
     if (state == AiComposerState.hidden ||
-        _composerContext?.mode == ComposerMode.edit) {
+        composerContext?.mode == ComposerMode.edit) {
       return null;
     }
     return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: _composer,
+      valueListenable: composer,
       builder: (context, value, _) => AiReplyButton(
         state: state,
         busy: _aiDraft?.busy ?? false,
@@ -5251,12 +4458,12 @@ class _ChatViewState extends ConsumerState<ChatView> {
 
   /// A chip's words into the field, unsent.
   void _pickAiChip(String reply) {
-    _composer.value = TextEditingValue(
+    composer.value = TextEditingValue(
       text: reply,
       selection: TextSelection.collapsed(offset: reply.length),
     );
     setState(() => _aiChips = const []);
-    _composerFocus.requestFocus();
+    composerFocus.requestFocus();
   }
 
   /// Asks the user's model for a reply draft and writes it into the composer
@@ -5304,7 +4511,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
     // Asked again over its own untouched draft — the bar's Regenerate, or
     // the button tapped once more — it starts from what it started from.
     final previous = _aiDraft;
-    final current = _composer.text;
+    final current = composer.text;
     final untouched =
         previous != null &&
         !previous.busy &&
@@ -5355,7 +4562,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
           cancel: cancel.future,
           onPartial: (partial) {
             if (!mounted || generation != _aiGeneration) return;
-            _composer.value = TextEditingValue(
+            composer.value = TextEditingValue(
               text: partial,
               selection: TextSelection.collapsed(offset: partial.length),
             );
@@ -5368,15 +4575,15 @@ class _ChatViewState extends ConsumerState<ChatView> {
     if (text == null) {
       _restoreComposer(before);
       setState(() => _aiDraft = null);
-      _showMessage(l10n.aiReplyFailed(l10n.autoReplyOutcome(draft.outcome)));
+      showMessage(l10n.aiReplyFailed(l10n.autoReplyOutcome(draft.outcome)));
       return;
     }
     setState(() => _aiDraft = _aiDraft!.withText(text));
-    _composer.value = TextEditingValue(
+    composer.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
-    _composerFocus.requestFocus();
+    composerFocus.requestFocus();
   }
 
   /// Cancel while writing puts back what the field held; Close after keeps
@@ -5397,7 +4604,7 @@ class _ChatViewState extends ConsumerState<ChatView> {
   }
 
   void _restoreComposer(String text) {
-    _composer.value = TextEditingValue(
+    composer.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
@@ -5407,11 +4614,6 @@ class _ChatViewState extends ConsumerState<ChatView> {
     final cancel = _aiCancel;
     _aiCancel = null;
     if (cancel != null && !cancel.isCompleted) cancel.complete();
-  }
-
-  void _showMessage(String message) {
-    if (!mounted) return;
-    showWeftMessage(context, message);
   }
 }
 
@@ -5581,9 +4783,12 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required IconData icon,
     required String tooltip,
     required VoidCallback? onPressed,
-  }) => mac
-      ? MacToolbarButton(icon: icon, tooltip: tooltip, onPressed: onPressed)
-      : IconButton(tooltip: tooltip, icon: Icon(icon), onPressed: onPressed);
+  }) => ChatBarAction(
+    mac: mac,
+    icon: icon,
+    tooltip: tooltip,
+    onPressed: onPressed,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -5633,122 +4838,70 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required bool canBlock,
     required bool hasLeading,
   }) {
-    final avatarBox = layout.tight ? chatBarAvatarBoxTight : chatBarAvatarBox;
-    return AppBar(
-      toolbarHeight: 64,
-      backgroundColor: context.colors.surfaceContainerLowest,
-      titleSpacing: layout.tight && hasLeading ? 0 : null,
-      // The whole title — face, name and subtitle — opens the contact
-      // profile, the way every messenger's header does; only the actions on
-      // the trailing edge are something else. One node, marked as the
-      // screen's heading, with the profile as what pressing it does: three
-      // nodes read in isolation ("Anna", "Merged · WhatsApp, Signal", and an
-      // avatar reading "AK") is the same failure the inbox row had.
-      title: MergeSemantics(
-        child: Semantics(
-          header: true,
-          button: !preview,
-          hint: preview ? null : context.l10n.chatContactDetails,
-          child: InkWell(
-            borderRadius: WeftRadius.allSm,
-            onTap: preview ? null : () => _openProfile(context),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: avatarBox,
-                  height: 48,
-                  child: Center(
-                    child: Consumer(
-                      builder: (context, ref, _) => WeftAvatar(
-                        label: chat.title,
-                        imageUrl: chat.avatarUrl,
-                        imageHeaders: ref.watch(mediaHeadersProvider),
-                        networks: chat.networks,
-                        // The dot, not only the word. "· online" in 11pt under
-                        // a name is true and unreadable; the mark on the face
-                        // is the one every messenger uses and the one anyone
-                        // actually notices.
-                        online: online,
-                        size: 38,
-                        // The lines beside it already say all of this.
-                        semanticsLabel: '',
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: chatBarAvatarGap),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _ChatBarName(
-                        chat: chat,
-                        nameKey: const ValueKey('chat-bar-title'),
-                        style: context.text.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (typing.isNotEmpty)
-                        Text(
-                          chat.isGroup
-                              ? context.l10n.chatTypingNames(
-                                  typing.join(context.l10n.listSeparator),
-                                  typing.length,
-                                )
-                              : context.l10n.chatTypingShort,
-                          style: context.text.labelSmall?.copyWith(
-                            color: context.colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      else if (chat.isMerged)
-                        Text(
-                          _withOnline(
-                            context,
-                            context.l10n.chatMergedNetworks(
-                              chat.networks
-                                  .map((n) => n.label)
-                                  .join(context.l10n.listSeparator),
-                            ),
-                            online: online,
-                          ),
-                          style: context.text.labelSmall?.copyWith(
-                            color: context.palette.mergedAccent,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        )
-                      else
-                        Text(
-                          _withOnline(
-                            context,
-                            _networkLine(context),
-                            online: online,
-                          ),
-                          style: context.text.labelSmall?.copyWith(
-                            color: online
-                                ? context.palette.online
-                                : context.colors.onSurfaceVariant,
-                            fontWeight: online ? FontWeight.w600 : null,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    return ChatBarShell(
+      mac: false,
+      tight: layout.tight,
+      hasLeading: hasLeading,
+      avatar: _avatar,
+      name: _ChatBarName(
+        chat: chat,
+        nameKey: const ValueKey('chat-bar-title'),
+        style: context.text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       ),
+      subtitle: _subtitle(context),
+      openHint: context.l10n.chatContactDetails,
+      onOpen: preview ? null : () => _openProfile(context),
       actions: _actions(context, folded: layout.folded, canBlock: canBlock),
     );
   }
+
+  Widget _avatar(double size) => Consumer(
+    builder: (context, ref, _) => WeftAvatar(
+      label: chat.title,
+      imageUrl: chat.avatarUrl,
+      imageHeaders: ref.watch(mediaHeadersProvider),
+      networks: chat.networks,
+      // The dot, not only the word. "· online" in 11pt under a name is true
+      // and unreadable; the mark on the face is the one every messenger uses
+      // and the one anyone actually notices.
+      online: online,
+      size: size,
+      // The lines beside it already say all of this.
+      semanticsLabel: '',
+    ),
+  );
+
+  /// The line under the name, on either bar.
+  ({String text, Color color, bool strong}) _subtitle(
+    BuildContext context,
+  ) => switch ((typing.isNotEmpty, chat.isMerged)) {
+    (true, _) => (
+      text: chat.isGroup
+          ? context.l10n.chatTypingNames(
+              typing.join(context.l10n.listSeparator),
+              typing.length,
+            )
+          : context.l10n.chatTypingShort,
+      color: context.colors.primary,
+      strong: true,
+    ),
+    (_, true) => (
+      text: _withOnline(
+        context,
+        context.l10n.chatMergedNetworks(
+          chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
+        ),
+        online: online,
+      ),
+      color: context.palette.mergedAccent,
+      strong: true,
+    ),
+    _ => (
+      text: _withOnline(context, _networkLine(context), online: online),
+      color: online ? context.palette.online : context.colors.onSurfaceVariant,
+      strong: online,
+    ),
+  };
 
   /// The conversation's verbs. Shared by both bars — a call is a call, and the
   /// only thing the surface changes is which button shape draws it.
@@ -5929,117 +5082,15 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// The thread's slice of the window's toolbar.
-  ///
-  /// The same three facts the phone's bar carries — who, on what, and what can
-  /// be done about it — at a quarter of the height. A 48pt avatar and a 22pt
-  /// name over a window is a phone screen's proportions; the system puts the
-  /// conversation's name at 13pt and gets on with showing the conversation.
-  Widget _macBar(BuildContext context) {
-    final subtitle = switch ((typing.isNotEmpty, chat.isMerged)) {
-      (true, _) =>
-        chat.isGroup
-            ? context.l10n.chatTypingNames(
-                typing.join(context.l10n.listSeparator),
-                typing.length,
-              )
-            : context.l10n.chatTypingShort,
-      (_, true) => _withOnline(
-        context,
-        context.l10n.chatMergedNetworks(
-          chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
-        ),
-        online: online,
-      ),
-      _ => _withOnline(context, _networkLine(context), online: online),
-    };
-    final subtitleColor = switch ((typing.isNotEmpty, chat.isMerged, online)) {
-      (true, _, _) => context.colors.primary,
-      (_, true, _) => context.palette.mergedAccent,
-      (_, _, true) => context.palette.online,
-      _ => context.colors.onSurfaceVariant,
-    };
-
-    return MacGlass(
-      kind: MacGlassKind.toolbar,
-      border: Border(
-        bottom: BorderSide(color: context.palette.divider, width: 0.5),
-      ),
-      child: MacToolbar(
-        // Opened over the whole window — from search, a notification, a
-        // link — the bar starts under the traffic lights and has no list
-        // beside it to go back to. It keeps clear of the one and offers the
-        // other; in the shell's thread pane it is neither.
-        leadingInset: macToolbarInsetFor(context),
-        leading: Consumer(
-          builder: (context, ref, _) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (macRouteCoversWindow(context)) ...[
-                MacToolbarButton(
-                  icon: Icons.arrow_back_ios_new_rounded,
-                  tooltip: context.l10n.commonBack,
-                  onPressed: () => Navigator.of(context).maybePop(),
-                ),
-                const SizedBox(width: WeftSpace.xs),
-              ],
-              Semantics(
-                button: true,
-                label: context.l10n.chatContactDetails,
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.basic,
-                  child: GestureDetector(
-                    onTap: preview ? null : () => _openProfile(context),
-                    child: ExcludeSemantics(
-                      child: WeftAvatar(
-                        label: chat.title,
-                        imageUrl: chat.avatarUrl,
-                        imageHeaders: ref.watch(mediaHeadersProvider),
-                        networks: chat.networks,
-                        online: online,
-                        size: 26,
-                        semanticsLabel: '',
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        // The name opens the profile as well as the face beside it: the
-        // whole title is one target on every other surface, and a click on
-        // the name that did nothing would be the odd one out. The avatar
-        // stays the screen reader's button, so this one adds no node.
-        titleWidget: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: preview ? null : () => _openProfile(context),
-          child: MergeSemantics(
-            child: Semantics(
-              header: true,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _ChatBarName(chat: chat, style: context.text.titleSmall),
-                  if (subtitle.isNotEmpty)
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.labelSmall?.copyWith(
-                        color: subtitleColor,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        actions: [MacToolbarGroup(children: _actions(context))],
-      ),
-    );
-  }
+  Widget _macBar(BuildContext context) => ChatBarShell(
+    mac: true,
+    avatar: _avatar,
+    name: _ChatBarName(chat: chat, style: context.text.titleSmall),
+    subtitle: _subtitle(context),
+    openHint: context.l10n.chatContactDetails,
+    onOpen: preview ? null : () => _openProfile(context),
+    actions: _actions(context),
+  );
 }
 
 /// The conversation's name in its bar, followed by the inbox row's bell-off
@@ -6229,58 +5280,6 @@ class _DeletedRunLine extends StatelessWidget {
   }
 }
 
-class _DayDivider extends StatelessWidget {
-  const _DayDivider({required this.date, this.onTap});
-
-  final DateTime date;
-
-  /// Opens the jump-to-date picker. The divider itself is the control: the
-  /// date is where someone looking for "what did we say in March" is already
-  /// looking, and the whole row is a target a thumb finds.
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final onTap = this.onTap;
-    // A heading, which is what it is: the two rules either side are the visual
-    // form of "a new section starts here", and marking it as a header is what
-    // lets a reader jump between days instead of scrolling through them.
-    Widget divider = Padding(
-      padding: const EdgeInsets.symmetric(vertical: WeftSpace.lg),
-      child: Row(
-        children: [
-          Expanded(child: Divider(color: context.palette.divider)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WeftSpace.md),
-            child: Text(
-              DateFormat.MMMd().format(date),
-              style: context.text.labelSmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Expanded(child: Divider(color: context.palette.divider)),
-        ],
-      ),
-    );
-    if (onTap != null) {
-      divider = Tooltip(
-        message: context.l10n.chatJumpToDate,
-        child: InkWell(onTap: onTap, child: divider),
-      );
-    }
-    return Semantics(
-      header: true,
-      container: true,
-      excludeSemantics: true,
-      label: context.l10n.chatMessagesFromDate(DateFormat.MMMd().format(date)),
-      hint: onTap == null ? null : context.l10n.chatJumpToDate,
-      onTap: onTap,
-      child: divider,
-    );
-  }
-}
-
 /// Drag a bubble towards the reading direction to quote it — the reply
 /// gesture every messenger has taught thumbs. The bubble follows the finger,
 /// a reply arrow fades in behind it, and passing the threshold ticks once
@@ -6306,2134 +5305,6 @@ class _StatusReadOnlyBar extends StatelessWidget {
       ),
     ),
   );
-}
-
-class _SwipeToReply extends StatefulWidget {
-  const _SwipeToReply({
-    required this.enabled,
-    required this.onReply,
-    required this.child,
-  });
-
-  final bool enabled;
-  final VoidCallback onReply;
-  final Widget child;
-
-  @override
-  State<_SwipeToReply> createState() => _SwipeToReplyState();
-}
-
-class _SwipeToReplyState extends State<_SwipeToReply> {
-  double _drag = 0;
-  bool _armed = false;
-
-  static const double _trigger = 56;
-  static const double _max = 84;
-
-  void _update(DragUpdateDetails details, double direction) {
-    final next = (_drag + details.delta.dx * direction).clamp(0.0, _max);
-    if (next == _drag) return;
-    final arming = next >= _trigger;
-    if (arming && !_armed) unawaited(HapticFeedback.lightImpact());
-    setState(() {
-      _drag = next;
-      _armed = arming;
-    });
-  }
-
-  void _settle() {
-    if (_armed) widget.onReply();
-    setState(() {
-      _drag = 0;
-      _armed = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.enabled || context.hasPointer) return widget.child;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
-    final direction = rtl ? -1.0 : 1.0;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onHorizontalDragUpdate: (details) => _update(details, direction),
-      onHorizontalDragEnd: (_) => _settle(),
-      onHorizontalDragCancel: _settle,
-      child: Stack(
-        children: [
-          PositionedDirectional(
-            start: 0,
-            top: 0,
-            bottom: 0,
-            child: Opacity(
-              opacity: (_drag / _trigger).clamp(0.0, 1.0),
-              child: Icon(
-                Icons.reply_rounded,
-                color: _armed
-                    ? context.colors.primary
-                    : context.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          AnimatedContainer(
-            // Instant under the finger, sprung on release.
-            duration: _drag == 0 ? WeftMotion.fast : Duration.zero,
-            curve: Curves.easeOut,
-            transform: Matrix4.translationValues(_drag * direction, 0, 0),
-            child: widget.child,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Hover and right-click, for platforms that have a pointer.
-///
-/// The Slack shape: resting, the bubble is clean; hovering slides in a small
-/// cluster — reply, react, more — at the bubble's shoulder, and a secondary
-/// click anywhere on the bubble opens the full context menu at the cursor.
-/// On touch platforms this is a pass-through and costs one widget.
-class _BubbleHoverShell extends StatefulWidget {
-  const _BubbleHoverShell({
-    required this.own,
-    required this.child,
-    this.onQuickReply,
-    this.onQuickReact,
-    this.onActionsAt,
-    this.onHover,
-  });
-
-  final bool own;
-  final Widget child;
-  final VoidCallback? onQuickReply;
-  final ValueChanged<BuildContext>? onQuickReact;
-  final void Function(Offset globalPosition)? onActionsAt;
-  final ValueChanged<bool>? onHover;
-
-  @override
-  State<_BubbleHoverShell> createState() => _BubbleHoverShellState();
-}
-
-class _BubbleHoverShellState extends State<_BubbleHoverShell> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.hasPointer) return widget.child;
-
-    return MouseRegion(
-      onEnter: (_) {
-        setState(() => _hovered = true);
-        widget.onHover?.call(true);
-      },
-      onExit: (_) {
-        setState(() => _hovered = false);
-        widget.onHover?.call(false);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        // Silent to a screen reader. A `GestureDetector` that declares any tap
-        // recogniser exports a tappable node, and a right-click-only one
-        // exports it with nothing to say — an unnamed control the width of the
-        // row, sitting over the named one. The route walk found ten of them on
-        // the Mac inbox and nine more in a conversation. The menu itself loses
-        // nothing: every verb in it is reachable from the row's own actions,
-        // and a pointer is the only thing that can raise it.
-        excludeFromSemantics: true,
-        onSecondaryTapUp: widget.onActionsAt == null
-            ? null
-            : (details) => widget.onActionsAt!(details.globalPosition),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            widget.child,
-            PositionedDirectional(
-              top: -10,
-              // At the bubble's shoulder: the side away from the screen edge,
-              // so the cluster never hangs outside the window.
-              start: widget.own ? 0 : null,
-              end: widget.own ? null : 0,
-              child: IgnorePointer(
-                ignoring: !_hovered,
-                child: AnimatedOpacity(
-                  opacity: _hovered ? 1 : 0,
-                  duration: WeftMotion.fast,
-                  child: Material(
-                    elevation: 3,
-                    borderRadius: WeftRadius.pill,
-                    color: context.colors.surfaceContainerHigh,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (widget.onQuickReply != null)
-                          IconButton(
-                            tooltip: context.l10n.messageActionReply,
-                            visualDensity: VisualDensity.compact,
-                            iconSize: 17,
-                            icon: const Icon(Icons.reply_rounded),
-                            onPressed: widget.onQuickReply,
-                          ),
-                        if (widget.onQuickReact != null)
-                          Builder(
-                            builder: (anchor) => IconButton(
-                              tooltip: context.l10n.chatQuickReact,
-                              visualDensity: VisualDensity.compact,
-                              iconSize: 17,
-                              icon: const Icon(Icons.add_reaction_outlined),
-                              onPressed: () => widget.onQuickReact!(anchor),
-                            ),
-                          ),
-                        if (widget.onActionsAt != null)
-                          Builder(
-                            builder: (buttonContext) => IconButton(
-                              tooltip: context.l10n.commonMore,
-                              visualDensity: VisualDensity.compact,
-                              iconSize: 17,
-                              icon: const Icon(Icons.more_horiz_rounded),
-                              onPressed: () {
-                                final box =
-                                    buttonContext.findRenderObject()!
-                                        as RenderBox;
-                                widget.onActionsAt!(
-                                  box.localToGlobal(
-                                    box.size.bottomCenter(Offset.zero),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A stable, readable colour for one sender, derived from their id.
-///
-/// Hue from the hash, saturation fixed, lightness picked per theme so the
-/// name clears the peer bubble's fill in both modes.
-Color _senderColor(BuildContext context, String senderId) {
-  final hue = (senderId.hashCode & 0x7fffffff) % 360;
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return HSLColor.fromAHSL(
-    1,
-    hue.toDouble(),
-    0.55,
-    dark ? 0.72 : 0.34,
-  ).toColor();
-}
-
-class _MessageBubble extends ConsumerWidget {
-  const _MessageBubble({
-    required this.message,
-    this.delivery,
-    this.deliveryIsComplete = true,
-    this.sendFailure,
-    required this.showNetwork,
-    this.showSender = false,
-    required this.groupedWithPrevious,
-    this.replyPreview,
-    this.onVote,
-    this.onEndPoll,
-    this.onRespondInvite,
-    this.onAddInviteToCalendar,
-    this.onEditInvite,
-    this.onCancelInvite,
-    this.inviteSaved = false,
-    this.content,
-    this.highlighted = false,
-    this.transcribing = false,
-    this.onOpen,
-    this.onTranscribe,
-    this.transcriptionError,
-    this.transcriptionNeedsSetup = false,
-    this.onRetranscribe,
-    this.onActions,
-    this.onActionsAt,
-    this.onCopy,
-    this.onQuickReply,
-    this.onQuickReact,
-    this.onEdit,
-    this.onDelete,
-    this.onReact,
-    this.onHover,
-    this.onJumpToReply,
-    this.onToggleReaction,
-    this.onAddReaction,
-    this.onShowReactionSenders,
-    this.onTapLink,
-    this.onTapMention,
-    this.thread,
-    this.onOpenThread,
-    this.conversation,
-  });
-
-  /// The loaded messages of this conversation, for the calendar chip's title.
-  /// Read only when the chip is tapped.
-  final Iterable<WeftMessage> Function()? conversation;
-
-  /// The thread hanging off this message, when one does. Null for the
-  /// overwhelming majority of bubbles, and null inside a thread view — where
-  /// the root is already the thing being read and an indicator pointing at it
-  /// would be a way back to where the reader already is.
-  final ThreadSummary? thread;
-
-  /// Opens [thread]. Null in a preview, where nothing on a message acts.
-  final VoidCallback? onOpenThread;
-
-  /// Opens the attachment full screen. Null for a message that has none.
-  final VoidCallback? onOpen;
-
-  /// Sends the local user's new selection on this message's poll. Null for
-  /// everything else.
-  final ValueChanged<Set<String>>? onVote;
-
-  /// Ends this message's poll. Null unless the reader may.
-  final VoidCallback? onEndPoll;
-
-  /// Answers this message's calendar invitation.
-  final void Function(CalendarReply reply, DateTime? proposedStart)?
-  onRespondInvite;
-
-  /// Puts this message's invitation into the device calendar.
-  final VoidCallback? onAddInviteToCalendar;
-
-  /// Sender only: re-times this message's invitation.
-  final VoidCallback? onEditInvite;
-
-  /// Sender only: calls this message's invitation off.
-  final VoidCallback? onCancelInvite;
-
-  /// Whether this message's invitation was saved to the device calendar,
-  /// which then follows it.
-  final bool inviteSaved;
-
-  /// Whether to print the sender's name above the content — group chats,
-  /// where "who wrote this" is not answered by which side it sits on.
-  final bool showSender;
-
-  /// What this message is answering, already resolved across every leg of a
-  /// merged chat. Null when it is not a reply.
-  final ReplyPreview? replyPreview;
-
-  /// Long-press: the action sheet.
-  final VoidCallback? onActions;
-
-  /// Right-click and the hover cluster's "more": the context menu, at the
-  /// pointer.
-  final void Function(Offset globalPosition)? onActionsAt;
-
-  /// ⌘C while this bubble holds focus.
-  ///
-  /// Registered on the bubble rather than on the list so that the *focused*
-  /// message is the one copied — `Actions` resolves from the focus outwards, so
-  /// the innermost handler is by definition the bubble the reader is on. The
-  /// chat's own handler sits above it and is what answers when the focus is
-  /// anywhere else in the thread, which is where a live selection puts it.
-  final VoidCallback? onCopy;
-
-  /// The hover cluster's one-click verbs.
-  final VoidCallback? onQuickReply;
-  final ValueChanged<BuildContext>? onQuickReact;
-
-  /// E, Delete and ⌘⇧\ with this bubble focused — null where the verb does
-  /// not apply, so the key carries on to the chat, which answers for the
-  /// bubble under the pointer instead. R is [onQuickReply].
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
-  final VoidCallback? onReact;
-
-  /// The pointer arriving on the bubble (true) or leaving it (false).
-  final ValueChanged<bool>? onHover;
-
-  /// The sheet's everyday verbs, offered on the bubble itself.
-  ///
-  /// A screen reader reaches the action sheet through the long-press action,
-  /// but that is a gesture to know about and a sheet to walk through for every
-  /// reply. As custom actions the same verbs are in TalkBack's actions menu, on
-  /// VoiceOver's rotor and in Switch Access's menu, one step from the message.
-  /// Each one only where the bubble already offers it — a message that cannot
-  /// be edited has no Edit here either.
-  Map<CustomSemanticsAction, VoidCallback> _semanticsActions(AppL10n l10n) {
-    final react = onReact;
-    final hasText =
-        message.kind == MessageKind.text && message.body.trim().isNotEmpty;
-    return {
-      if (onQuickReply case final reply? when !message.redacted)
-        CustomSemanticsAction(label: l10n.messageActionReply): reply,
-      if (react != null && !message.redacted)
-        CustomSemanticsAction(label: l10n.chatQuickReact): react,
-      if (onCopy case final copy? when hasText && !message.redacted)
-        CustomSemanticsAction(label: l10n.messageActionCopy): copy,
-      CustomSemanticsAction(label: l10n.messageActionEdit): ?onEdit,
-      CustomSemanticsAction(label: l10n.commonDelete): ?onDelete,
-    };
-  }
-
-  /// Reply-chip tap. Takes the target's event id rather than closing over it,
-  /// so the bubble does not need to know how the list scrolls.
-  final ValueChanged<String>? onJumpToReply;
-
-  final ValueChanged<ReactionTally>? onToggleReaction;
-  final ValueChanged<BuildContext>? onAddReaction;
-  final ValueChanged<ReactionTally>? onShowReactionSenders;
-
-  final void Function(String url, String label)? onTapLink;
-  final void Function(RichMention mention)? onTapMention;
-
-  /// Replaces the bubble's own content.
-  ///
-  /// Set for an in-flight upload, which is driven by an `UploadTask` rather
-  /// than by the stand-in message supplying the chrome around it, and for an
-  /// album, which draws several messages inside the chrome of its newest.
-  final Widget? content;
-
-  /// Pulse marking the message a jump landed on.
-  final bool highlighted;
-
-  /// A transcription is running for this message.
-  final bool transcribing;
-
-  final WeftMessage message;
-
-  /// The ticks to draw, which is not always what the message carries: a read
-  /// receipt is the only thing that can turn `delivered` into `read`, and it
-  /// arrives separately from the event that is being ticked.
-  final DeliveryState? delivery;
-
-  /// Why a [DeliveryState.failed] message did not leave, when that is known.
-  /// One that is only waiting for the connection draws the clock it drew
-  /// while sending, because it is still on its way.
-  final SendFailure? sendFailure;
-
-  /// Whether [delivery] is the whole truth, or as far as anything can see.
-  ///
-  /// False when the user has read receipts switched off. Bridges relay the
-  /// public receipt to the remote network as its own read marker and nearly all
-  /// of them stop relaying the other direction in return, so the user who
-  /// turned it off is also the user whose blue ticks will never arrive — and two
-  /// grey ticks then say "they have not looked at it" about a message that may
-  /// well have been read an hour ago. Saying so is the honest version; leaving
-  /// the mark to be misread is not.
-  final bool deliveryIsComplete;
-
-  /// Set for an untranscribed voice message when an endpoint is configured.
-  final VoidCallback? onTranscribe;
-
-  /// Why the last transcription of this message failed, shown with a
-  /// retry; null when it did not.
-  final String? transcriptionError;
-
-  /// Whether it failed because nothing is set up to transcribe: the line
-  /// says so and [onTranscribe] sets it up instead of retrying.
-  final bool transcriptionNeedsSetup;
-
-  /// Long-press action on an existing transcript.
-  final VoidCallback? onRetranscribe;
-
-  /// In a merged chat every bubble states which network it came from —
-  /// otherwise the merged view loses information the user needs.
-  final bool showNetwork;
-
-  final bool groupedWithPrevious;
-
-  /// Who said this, and on what — the two facts a reader cannot get from the
-  /// words, because the side of the screen a bubble sits on and the hairline
-  /// down its edge are both purely visual.
-  ///
-  /// Deliberately *not* the whole bubble as one node. The body carries links
-  /// and mention pills that have to stay reachable as controls, and merging
-  /// them into a sentence would trade six findings for a worse one.
-  String _senderLabel(AppL10n l10n) => semanticsSentence([
-    message.isOwn ? l10n.commonYou : message.senderName,
-    if (showNetwork) l10n.chatOnNetwork(message.network.label),
-  ]);
-
-  /// The metadata row as one clause: when it was sent, and — for the user's own
-  /// messages — how far it got. Currently three nodes, one of which is an
-  /// unlabelled 13dp tick.
-  String _metaLabel(AppL10n l10n) => semanticsSentence([
-    l10n.chatSentAt(clockFormat().format(message.timestamp)),
-    // The effective state, so a reader is told "Read" exactly when the ticks
-    // are blue. Two answers to the same question is worse than either.
-    if (message.isOwn && sendFailure?.retriesAutomatically != true)
-      l10n.deliveryState(delivery ?? message.deliveryState),
-    if (message.isOwn && sendFailure != null)
-      l10n.sendFailureReason(sendFailure!),
-    // And, when the ticks cannot say more, *why*. Two grey ticks with receipts
-    // switched off do not mean "they have not looked at it" — they mean nobody
-    // is telling us, and the difference is the whole reason the tick is looked
-    // at. A screen reader gets it in the same clause the sighted reader gets
-    // from the tooltip.
-    if (message.isOwn && !deliveryIsComplete) l10n.deliveryUnknownReason,
-  ]);
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // Rewrites the bubble's times when the device's 12/24-hour setting changes.
-    MediaQuery.alwaysUse24HourFormatOf(context);
-    final palette = context.palette;
-    final own = message.isOwn;
-    final accent = palette.networkColor(message.network);
-
-    // Whether the words and the time share a line: only for a plain text
-    // body. Media, polls, invitations and voice notes have a shape of their
-    // own, and the time goes under them as it always has.
-    final inlineMeta =
-        content == null &&
-        !message.redacted &&
-        !rendersAsAttachment(message) &&
-        message.kind != MessageKind.location &&
-        message.calendarInvite == null &&
-        !(message.kind == MessageKind.poll && message.poll != null) &&
-        message.kind != MessageKind.voice;
-
-    // A few emoji and nothing else are drawn large, the way every messenger
-    // draws them: a single 👍 at body size is a speck in its bubble.
-    final emojiCount = inlineMeta && message.kind == MessageKind.text
-        ? emojiOnlyCount(messageDocument(message).plainText)
-        : 0;
-    // And, if the reader asked, without the bubble behind them — though not
-    // on a reply, whose quote needs the bubble to belong to anything.
-    final bare =
-        emojiCount > 0 &&
-        replyPreview == null &&
-        !ref.watch(emojiOnlyBubbleProvider);
-    // The clock and the ticks are coloured for the fill they sit on, which
-    // without a bubble is the page.
-    final metaGround = bare ? context.colors.surface : palette.ownBubble;
-    final metaMuted = bare
-        ? context.colors.onSurfaceVariant
-        : palette.mutedOnBubble(own);
-
-    final meta = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        // Before the edited marker and before the
-        // clock, because it is the one fact about this
-        // bubble a reader could not work out for
-        // themselves: nobody typed it. Six months
-        // later, "did I say that or did the model" is
-        // not a question a transcript should leave
-        // open.
-        if (message.isAutoReply && !message.redacted) ...[
-          _AutoReplyMarker(own: own),
-          const SizedBox(width: WeftSpace.xs),
-        ],
-        if (message.isEdited && !message.redacted) ...[
-          _EditedMarker(message: message, own: own),
-          const SizedBox(width: WeftSpace.xs),
-        ],
-        // The time and the tick are one clause — "Sent
-        // 14:32, Read" — rather than a bare number followed
-        // by an unlabelled 13dp glyph whose only difference
-        // between delivered and read is its colour.
-        //
-        // And out of the selection: dragging across an
-        // exchange to paste it into a mail should give
-        // what was said, not `Hello there 13:56 See you
-        // at six 13:57`. The clock is chrome about the
-        // message, the same as the tick beside it, and
-        // the reader who wants it can see it on screen.
-        SelectionContainer.disabled(
-          child: Semantics(
-            container: true,
-            excludeSemantics: true,
-            label: _metaLabel(context.l10n),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  clockFormat().format(message.timestamp),
-                  style: context.text.labelSmall?.copyWith(
-                    fontSize: 10,
-                    color: metaMuted,
-                  ),
-                ),
-                if (own) ...[
-                  const SizedBox(width: WeftSpace.xxs),
-                  Tooltip(
-                    // The reason rides on the tooltip, not
-                    // on a second glyph. There is no mark
-                    // for "we are not being told" that a
-                    // reader would not have to be taught,
-                    // and a third tick shape would be one
-                    // more thing to learn in a vocabulary
-                    // whose whole value is that it is
-                    // already known.
-                    message: semanticsSentence([
-                      if (sendFailure?.retriesAutomatically != true)
-                        context.l10n.deliveryState(delivery),
-                      if (sendFailure != null)
-                        context.l10n.sendFailureReason(sendFailure!),
-                      if (!deliveryIsComplete)
-                        context.l10n.deliveryUnknownReason,
-                    ]),
-                    // On a tap, not a hold. Holding a bubble is how its
-                    // actions are reached, and a hold that happened to land
-                    // on the tick raised this label instead and swallowed
-                    // the gesture. A pointer still gets it on hover.
-                    triggerMode: TooltipTriggerMode.tap,
-                    excludeFromSemantics: true,
-                    child: Icon(
-                      // The vocabulary everyone already
-                      // knows: one tick sent, two ticks
-                      // arrived, two blue ticks read. Every
-                      // state past sending used to draw the
-                      // same double tick in the same
-                      // colour, so the mark said only "not
-                      // failed" — and the one thing it is
-                      // looked at for is whether the other
-                      // side has seen it.
-                      switch (delivery) {
-                        DeliveryState.sending => Icons.schedule_rounded,
-                        DeliveryState.failed
-                            when sendFailure?.retriesAutomatically ?? false =>
-                          Icons.schedule_rounded,
-                        DeliveryState.failed => Icons.error_outline_rounded,
-                        DeliveryState.sent => Icons.done_rounded,
-                        _ => Icons.done_all_rounded,
-                      },
-                      size: 13,
-                      color: switch (delivery) {
-                        // Corrected against the bubble it
-                        // sits on, not taken raw. In high
-                        // contrast `colorScheme.error` is
-                        // a near-white pink meant for a
-                        // dark surface, and the own bubble
-                        // there is near-white too — so the
-                        // one tick that says a message
-                        // never left was invisible at
-                        // 1.05:1. Found by the golden, not
-                        // by reading this line.
-                        DeliveryState.failed
-                            when !(sendFailure?.retriesAutomatically ??
-                                false) =>
-                          WeftContrast.ensure(
-                            context.colors.error,
-                            metaGround,
-                            minRatio: WeftContrast.uiComponent,
-                          ),
-                        // Against the bubble, not the
-                        // page: the token is corrected for
-                        // the inbox row's background, and
-                        // in a dark theme that blue lands
-                        // on the own bubble's pale fill at
-                        // 1.3:1 — the most important of the
-                        // five marks, and the hardest to
-                        // see.
-                        DeliveryState.read => palette.readReceiptOn(metaGround),
-                        _ =>
-                          bare
-                              ? metaMuted
-                              : palette.mutedOnBubble(true, alpha: 0.7),
-                      },
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-
-    return AnimatedContainer(
-      duration: WeftMotion.slow,
-      curve: WeftMotion.standard,
-      decoration: BoxDecoration(
-        color: highlighted
-            ? context.colors.primary.withValues(alpha: 0.14)
-            : Colors.transparent,
-        borderRadius: WeftRadius.allMd,
-      ),
-      // Held off the far edge on a phone, so the two sides of a conversation
-      // read as two sides: a bubble that runs the full width of the screen is
-      // told apart from its reply by colour alone. A Mac window already caps
-      // the reading column, and insetting it again would only narrow it.
-      padding: EdgeInsetsDirectional.only(
-        top: groupedWithPrevious ? 2 : WeftSpace.sm,
-        start: own && !context.isMac ? WeftSpace.huge : 0,
-        end: !own && !context.isMac ? WeftSpace.huge : 0,
-      ),
-      child: Column(
-        crossAxisAlignment: own
-            ? CrossAxisAlignment.end
-            : CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: own
-                ? MainAxisAlignment.end
-                : MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              // Who said it, as a face. A group named its senders in text and
-              // showed no picture at all, which leaves a wall of identical
-              // bubbles to be told apart by reading — and the name only
-              // appears on the first message of a run, so most of them said
-              // nothing. The gutter is held even on grouped messages, so a run
-              // stays aligned under its own avatar.
-              if (showSender && !own) ...[
-                SizedBox(
-                  width: 26,
-                  child: groupedWithPrevious
-                      ? null
-                      : Consumer(
-                          builder: (context, ref, _) => WeftAvatar(
-                            label: message.senderName,
-                            // Asked again after each sync, and redrawn when
-                            // the answer changes. The repository may only be
-                            // *fetching* the picture the first time it is
-                            // asked, and nothing else tells this bubble when
-                            // it has arrived.
-                            imageUrl: ref.watch(
-                              chatsProvider.select(
-                                (_) => ref
-                                    .read(chatRepositoryProvider)
-                                    .avatarUrlFor(
-                                      message.senderId,
-                                      roomId: message.roomId,
-                                    ),
-                              ),
-                            ),
-                            imageHeaders: ref.watch(mediaHeadersProvider),
-                            size: 24,
-                            // The bubble's own node already opens with the
-                            // sender's name; a second one would say it twice.
-                            semanticsLabel: '',
-                          ),
-                        ),
-                ),
-                const SizedBox(width: WeftSpace.xs),
-              ],
-              Flexible(
-                child: _BubbleHoverShell(
-                  own: own,
-                  onQuickReply: onQuickReply,
-                  onQuickReact: onQuickReact,
-                  onActionsAt: onActionsAt,
-                  onHover: onHover,
-                  child: Actions(
-                    actions: <Type, Action<Intent>>{
-                      CopyMessageIntent: WeftGuardedAction<CopyMessageIntent>(
-                        onInvoke: () => onCopy?.call(),
-                        enabled: () => onCopy != null,
-                      ),
-                      ...messageKeyActions(
-                        reply: onQuickReply,
-                        edit: onEdit,
-                        delete: onDelete,
-                        react: onReact,
-                      ),
-                    },
-                    child: WeftFocusable(
-                      // The bubble is a group, not a control: it holds a body whose
-                      // links and mention pills must stay individually reachable,
-                      // so its children keep speaking and keep their own focus
-                      // nodes. What the group adds is the header a sighted user
-                      // reads off the bubble's position and colour — who, and on
-                      // what leg.
-                      button: false,
-                      excludeSemantics: false,
-                      label: _senderLabel(context.l10n),
-                      // Long-press rather than a visible affordance: a button per
-                      // bubble is six controls per screen the reader has to look
-                      // past to read the conversation. On a keyboard the same
-                      // sheet is Enter, since there is no long-press to make — and
-                      // deliberately not a tap, which would put a menu in front of
-                      // anyone who touched a message.
-                      //
-                      // Not on a pointer, though. A mouse's long-press is a click
-                      // held still for half a second, which is how a careful
-                      // drag-select *starts* — and a menu opening under the
-                      // cursor mid-selection is the worst possible answer to it.
-                      // Desktop has two better affordances for the same sheet
-                      // already: right-click and the hover cluster.
-                      onActivate: onActions,
-                      onLongPress: context.hasPointer ? null : onActions,
-                      onLongPressHint: context.l10n.chatShowActionsHint,
-                      customSemanticsActions: _semanticsActions(context.l10n),
-                      borderRadius: WeftRadius.allLg,
-                      child: Container(
-                        // Never shorter than a finger. With the time on
-                        // the text's own line a one-line message is 36
-                        // points tall, and the bubble is a long-press target:
-                        // under the 48 the touch guideline asks for. A
-                        // pointer needs no such floor.
-                        constraints: BoxConstraints(
-                          maxWidth: 520,
-                          minHeight: context.hasPointer ? 0 : kWeftMinTapTarget,
-                        ),
-                        padding: EdgeInsets.symmetric(
-                          horizontal: bare ? WeftSpace.xs : WeftSpace.md,
-                          vertical: WeftSpace.sm,
-                        ),
-                        decoration: BoxDecoration(
-                          color: bare
-                              ? Colors.transparent
-                              : own
-                              ? palette.ownBubble
-                              : palette.peerBubble,
-                          // The tail is on the corner nearest the side of the thread
-                          // the bubble sits on, and both are resolved from the
-                          // reader's direction rather than from physical space: the
-                          // row above already puts an own message at the *end*, so
-                          // a physically-computed tail would point away from the
-                          // speaker the moment the app is mirrored.
-                          borderRadius: BorderRadiusDirectional.only(
-                            topStart: WeftRadius.lg,
-                            topEnd: WeftRadius.lg,
-                            bottomStart: own ? WeftRadius.lg : WeftRadius.xs,
-                            bottomEnd: own ? WeftRadius.xs : WeftRadius.lg,
-                          ),
-                          // A merged chat marks each bubble's origin with a
-                          // hairline in the network's colour — readable without
-                          // stealing attention. On the leading edge, which is the
-                          // one facing the middle of the thread in either
-                          // direction.
-                          border: showNetwork
-                              ? BorderDirectional(
-                                  start: BorderSide(color: accent, width: 3),
-                                )
-                              : null,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          // Centred in whatever the floor above adds.
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (showNetwork && !groupedWithPrevious) ...[
-                              // Silent, all of it. The bubble's group node opens
-                              // with "Anna Maven, on WhatsApp"; the glyph carries
-                              // the network's name and the caption beside it
-                              // repeats the same word, so on a device a merged
-                              // thread announced every leg three times over —
-                              // "Anna Maven, on WhatsApp. WhatsApp. WhatsApp."
-                              // This row is how a *sighted* reader learns which
-                              // network a bubble came from, and a reader who has
-                              // already been told does not need it twice more.
-                              //
-                              // And out of the selection, for the reason the
-                              // clock under the bubble is: it is a badge about
-                              // the message, not a word anybody wrote, and an
-                              // excerpt dragged out of a merged thread should
-                              // not paste as `Signal Got it, thanks`.
-                              SelectionContainer.disabled(
-                                child: ExcludeSemantics(
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      NetworkGlyph(
-                                        network: message.network,
-                                        size: 12,
-                                      ),
-                                      const SizedBox(width: WeftSpace.xs),
-                                      Text(
-                                        message.network.label,
-                                        style: context.text.labelSmall?.copyWith(
-                                          // The label is text and owes 4.5:1; the
-                                          // hairline beside it is a graphic and owes
-                                          // 3:1, which is why they are two tokens.
-                                          color: own
-                                              ? palette.mutedOnBubble(
-                                                  true,
-                                                  alpha: 0.8,
-                                                )
-                                              : palette.networkTextColor(
-                                                  message.network,
-                                                ),
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 10,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: WeftSpace.xxs),
-                            ],
-                            // Groups say who wrote each message. Coloured by a
-                            // stable hash of the sender so the same person keeps
-                            // the same colour all the way up the thread; excluded
-                            // from semantics because the bubble's group node
-                            // already opens with the sender's name.
-                            if (showSender && !own && !groupedWithPrevious) ...[
-                              ExcludeSemantics(
-                                child: Text(
-                                  message.senderName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.text.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: _senderColor(
-                                      context,
-                                      message.senderId,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                            ],
-                            // Inside the bubble, above everything: the quote is
-                            // part of what this message says, not chrome around it.
-                            if (replyPreview != null)
-                              ReplyChip(
-                                preview: replyPreview!,
-                                own: own,
-                                onTap: onJumpToReply == null
-                                    ? null
-                                    : () =>
-                                          onJumpToReply!(replyPreview!.eventId),
-                              ),
-                            if (content != null)
-                              content!
-                            // Before the attachment and voice branches, not after:
-                            // a redacted event keeps whatever `attachmentUrl` it
-                            // was mapped with, and a deleted photo that still drew
-                            // its own bubble would be a deletion that did nothing.
-                            else if (message.redacted)
-                              Text(
-                                context.l10n.chatMessageDeleted,
-                                style: context.text.bodyMedium?.copyWith(
-                                  fontStyle: FontStyle.italic,
-                                  color: palette.mutedOnBubble(own),
-                                ),
-                              )
-                            // Before the attachment branch too: an encrypted
-                            // event's metadata says nothing about what is in it.
-                            else if (message.undecryptable)
-                              _UndecryptableContent(own: own)
-                            else if (rendersAsAttachment(message))
-                              AttachmentBubble(
-                                message: message,
-                                own: own,
-                                onOpen: onOpen,
-                                transcribing: transcribing,
-                                onTranscribe: onTranscribe,
-                                transcriptionError: transcriptionError,
-                                transcriptionNeedsSetup:
-                                    transcriptionNeedsSetup,
-                                onRetranscribe: onRetranscribe,
-                                // A caption is message text under a picture, so
-                                // it takes the same accent and the same handlers
-                                // the text branch below does — a link the reader
-                                // taps must open the same way whichever bubble it
-                                // is in.
-                                accent: accent,
-                                onTapLink: onTapLink,
-                                onTapMention: onTapMention,
-                              )
-                            else if (message.kind == MessageKind.location)
-                              _LocationContent(message: message, own: own)
-                            else if (message.calendarInvite != null)
-                              _CalendarInviteContent(
-                                message: message,
-                                own: own,
-                                onRespond: onRespondInvite,
-                                onAddToCalendar: onAddInviteToCalendar,
-                                onEditTime: own ? onEditInvite : null,
-                                onCancel: own ? onCancelInvite : null,
-                                saved: inviteSaved,
-                              )
-                            else if (message.kind == MessageKind.poll &&
-                                message.poll != null)
-                              PollCard(
-                                poll: message.poll!,
-                                own: own,
-                                onVote: onVote,
-                                onEnd: onEndPoll,
-                              )
-                            else if (message.kind == MessageKind.voice)
-                              _VoiceContent(
-                                message: message,
-                                own: own,
-                                transcribing: transcribing,
-                                onTranscribe: onTranscribe,
-                                transcriptionError: transcriptionError,
-                                transcriptionNeedsSetup:
-                                    transcriptionNeedsSetup,
-                                onRetranscribe: onRetranscribe,
-                              )
-                            else ...[
-                              // The time rides the last line of the words
-                              // when there is room beside them and drops
-                              // under, at the trailing edge, when there is
-                              // not. A line of its own under every message
-                              // made a one-word reply three rows tall, and a
-                              // thread mostly whitespace and timestamps.
-                              Wrap(
-                                alignment: WrapAlignment.end,
-                                crossAxisAlignment: WrapCrossAlignment.end,
-                                spacing: WeftSpace.sm,
-                                runSpacing: 0,
-                                children: [
-                                  MessageTextScale(
-                                    child: RichTextView.message(
-                                      message: message,
-                                      baseStyle:
-                                          context.text.bodyMedium?.copyWith(
-                                            fontSize: emojiCount > 0
-                                                ? _emojiOnlySize(
-                                                    context,
-                                                    emojiCount,
-                                                  )
-                                                : null,
-                                            color: own
-                                                ? palette.ownBubbleText
-                                                : palette.peerBubbleText,
-                                          ) ??
-                                          TextStyle(
-                                            color: own
-                                                ? palette.ownBubbleText
-                                                : palette.peerBubbleText,
-                                          ),
-                                      // Links and mention pills take the
-                                      // network's colour on a peer bubble and
-                                      // the bubble's own ink on the user's,
-                                      // where the accent would be invisible
-                                      // against the primary fill it is
-                                      // derived from.
-                                      accent: own
-                                          ? palette.ownBubbleText
-                                          : accent,
-                                      onTapLink: onTapLink,
-                                      onTapMention: onTapMention,
-                                    ),
-                                  ),
-                                  meta,
-                                ],
-                              ),
-                              // Buttons a business sent, which the bridge
-                              // could only write out as text — see
-                              // [BridgeButtonsBar].
-                              if (messageContent(message).buttons
-                                  case final buttons when buttons.isNotEmpty)
-                                BridgeButtonsBar(
-                                  buttons: buttons,
-                                  senderId: message.senderId,
-                                  accent: own ? palette.ownBubbleText : accent,
-                                  onTapLink: onTapLink,
-                                ),
-                            ],
-                            if (!inlineMeta) ...[
-                              const SizedBox(height: 2),
-                              meta,
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          // Under the bubble rather than inside it, for the same reason the
-          // reaction bar is: the card is *about* the message, not part of what
-          // the sender said. It draws nothing at all unless the reader has
-          // switched previews on and the homeserver had an answer — see
-          // [LinkPreviewCard].
-          if (content == null)
-            LinkPreviewCard(message: message, own: own, onTapUrl: onTapLink),
-          // Same reasoning, same place: the chip is an action *about* the
-          // message. It renders nothing unless the detector found a date
-          // worth offering — see [AgendaChip].
-          if (content == null && !message.redacted)
-            AgendaChip(message: message, conversation: conversation),
-          // Outside the bubble's decoration, deliberately. A chip on the own
-          // bubble's primary fill would have to fight it for contrast, and the
-          // bar belongs to the message rather than being part of what it says.
-          //
-          // Two points above it and no more. Outside the bubble is not the same
-          // as *away* from it: a bar a thumb's width below reads as belonging to
-          // the gap rather than to the message, which is what it looked like
-          // while the chips' tap padding was centred. The chips now grow
-          // downwards, so this is the whole of the gap and it is deliberate.
-          // Directional insets throughout, so a mirrored thread keeps the bar
-          // under the edge the bubble is anchored to.
-          // Under the bubble, above the reactions. A thread is *where the rest
-          // of this conversation went*, so it belongs closer to the message
-          // than a tally of emoji does — and outside the bubble for the same
-          // reason the bar is: it is about the message rather than part of what
-          // was said.
-          if (thread != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: WeftSpace.xs,
-                end: WeftSpace.xs,
-                top: WeftSpace.xxs,
-              ),
-              child: ThreadIndicator(
-                thread: thread!,
-                own: own,
-                onOpen: onOpenThread,
-              ),
-            ),
-          if (message.reactions.isNotEmpty && onToggleReaction != null)
-            Padding(
-              padding: const EdgeInsetsDirectional.only(
-                start: WeftSpace.xs,
-                end: WeftSpace.xs,
-                top: WeftSpace.xxs,
-              ),
-              child: ReactionBar(
-                tallies: message.reactions,
-                own: own,
-                onToggle: onToggleReaction!,
-                onShowSenders: onShowReactionSenders,
-                onAdd: onAddReaction,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The size of an emoji-only message's glyphs: largest alone, a little smaller
-/// for each one beside it, so three still sit on one line in a narrow bubble.
-double _emojiOnlySize(BuildContext context, int count) {
-  final body = context.text.bodyMedium?.fontSize ?? 14;
-  return body *
-      switch (count) {
-        1 => 3.0,
-        2 => 2.5,
-        _ => 2.0,
-      };
-}
-
-/// The "sent automatically" marker.
-///
-/// A glyph and a tooltip rather than the word, because it sits in the busiest
-/// eight pixels of the bubble beside the clock, the tick and possibly "edited"
-/// — and because unlike those it appears on a handful of messages in a
-/// conversation rather than on every one. The screen reader gets the sentence;
-/// the eye gets a small mark it can learn once.
-///
-/// Drawn for a peer's auto-reply as well as the user's own, which is the honest
-/// reading of the flag: another Sennit saying "this was written by a machine" is
-/// exactly as worth showing as our own having said it.
-class _AutoReplyMarker extends StatelessWidget {
-  const _AutoReplyMarker({required this.own});
-
-  final bool own;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: context.l10n.chatAutoReplyTooltip,
-      excludeFromSemantics: true,
-      child: Semantics(
-        container: true,
-        excludeSemantics: true,
-        label: context.l10n.chatAutoReplyLabel,
-        child: Icon(
-          Icons.smart_toy_outlined,
-          size: 12,
-          color: context.palette.mutedOnBubble(own),
-        ),
-      ),
-    );
-  }
-}
-
-/// The "edited" marker, and the way into the history behind it.
-///
-/// A marker with nothing behind it asks the reader to take the sender's word
-/// for what a message used to say, which in a conversation that can be
-/// screenshotted is exactly the wrong default. The tap target is the whole
-/// marker rather than an added icon: the row it sits in is already the busiest
-/// eight pixels of the bubble.
-class _EditedMarker extends StatelessWidget {
-  const _EditedMarker({required this.message, required this.own});
-
-  final WeftMessage message;
-  final bool own;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final ink = palette.mutedOnBubble(own);
-    final editedAt = message.editedAt;
-    final hasHistory = message.editHistory.isNotEmpty;
-
-    return Tooltip(
-      message: hasHistory
-          ? context.l10n.chatEditedTooltipWithHistory
-          : context.l10n.chatEditedTooltip,
-      excludeFromSemantics: true,
-      // A statement, not a control. It used to open the edit history on tap,
-      // which made a 10dp italic run the entire target for the operation
-      // (TAP-15) — and a run of text inside a metadata line cannot be grown to
-      // 48dp without pushing the bubble apart. The history moved to the
-      // message actions sheet, where the other eight operations on a message
-      // already are and where the keyboard can reach it.
-      //
-      // Still its own node rather than a fragment merged into the words above
-      // it: "edited at 13:58" qualifies the message, and a reader who meets it
-      // inside the paragraph cannot tell it apart from something that was said.
-      child: Semantics(
-        container: true,
-        excludeSemantics: true,
-        label: semanticsSentence([
-          editedAt == null
-              ? context.l10n.chatEditedLabel
-              : context.l10n.chatEditedAtLabel(clockFormat().format(editedAt)),
-          if (hasHistory) context.l10n.chatEditedVersionsHint,
-        ]),
-        child: Text(
-          editedAt == null
-              ? context.l10n.chatEditedShort
-              : context.l10n.chatEditedAtShort(clockFormat().format(editedAt)),
-          style: context.text.labelSmall?.copyWith(
-            fontSize: 10,
-            fontStyle: FontStyle.italic,
-            color: ink,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Voice message with a waveform placeholder and, when available, the
-/// transcript produced by the user's own STT endpoint.
-class _VoiceContent extends ConsumerWidget {
-  const _VoiceContent({
-    required this.message,
-    required this.own,
-    this.transcribing = false,
-    this.onTranscribe,
-    this.transcriptionError,
-    this.transcriptionNeedsSetup = false,
-    this.onRetranscribe,
-  });
-
-  final WeftMessage message;
-  final bool own;
-  final bool transcribing;
-  final VoidCallback? onTranscribe;
-
-  /// Why the last transcription of this message failed, shown with a
-  /// retry; null when it did not.
-  final String? transcriptionError;
-
-  /// Whether it failed because nothing is set up to transcribe: the line
-  /// says so and [onTranscribe] sets it up instead of retrying.
-  final bool transcriptionNeedsSetup;
-  final VoidCallback? onRetranscribe;
-
-  Future<void> _toggle(BuildContext context, WidgetRef ref) async {
-    try {
-      await ref.read(voicePlayerProvider.notifier).toggle(message);
-    } on Exception catch (e) {
-      if (context.mounted) {
-        showWeftMessage(context, voicePlaybackFailureText(context.l10n, e));
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = context.palette;
-    final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
-    final bubble = own ? palette.ownBubble : palette.peerBubble;
-
-    final playback = ref.watch(voicePlayerProvider);
-    final isCurrent = playback.eventId == message.eventId;
-    final playing = isCurrent && playback.playing;
-    final loading = isCurrent && playback.loading;
-    final progress = isCurrent ? playback.progress : 0.0;
-
-    // While playing, the clock counts up; at rest it states the length.
-    final shownDuration = isCurrent && playback.position > Duration.zero
-        ? formatMediaDuration(playback.position.inMilliseconds)
-        : formatMediaDuration(message.durationMs);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          // Max, not min: a voice note is drawn as a full-width instrument the
-          // way every messenger draws one, and the waveform below expands to
-          // whatever the bubble has — bars that stopped mid-bubble read as a
-          // rendering bug, and were reported as one.
-          children: [
-            // A real control, not an icon-shaped decoration: this is the
-            // play/pause button the whole bubble is drawn around. Its own
-            // semantics node, 48dp — the merged description beside it is a
-            // label, and a label is not a button.
-            Semantics(
-              container: true,
-              button: true,
-              excludeSemantics: true,
-              label: loading
-                  ? context.l10n.chatVoiceLoading
-                  : playing
-                  ? context.l10n.chatVoicePause
-                  : context.l10n.chatVoicePlay,
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: loading
-                    ? Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: onBubble,
-                        ),
-                      )
-                    : IconButton(
-                        padding: EdgeInsets.zero,
-                        tooltip: playing
-                            ? context.l10n.commonPause
-                            : context.l10n.commonPlay,
-                        icon: Icon(
-                          playing
-                              ? Icons.pause_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 26,
-                          color: onBubble,
-                        ),
-                        onPressed: () => _toggle(context, ref),
-                      ),
-              ),
-            ),
-            const SizedBox(width: WeftSpace.xs),
-            // One node for the recording itself: a reader was told the duration
-            // and never that this was a voice message at all, because "0:42"
-            // beside a row of coloured bars is the entire visual signal.
-            // Whether there is a transcript belongs here too — it is the
-            // difference between a message this reader can read and one they
-            // cannot.
-            Expanded(
-              child: Semantics(
-                container: true,
-                excludeSemantics: true,
-                label: semanticsSentence([
-                  context.l10n.messageKindVoice,
-                  formatMediaDuration(message.durationMs),
-                  if (playing) context.l10n.attachmentPlaying,
-                  if (transcribing)
-                    context.l10n.chatVoiceTranscribing
-                  else if (message.transcript != null)
-                    context.l10n.chatVoiceTranscriptBelow
-                  else if (onTranscribe != null)
-                    context.l10n.chatVoiceNoTranscript,
-                ]),
-                child: Row(
-                  children: [
-                    // Waveform takes the space the bubble actually has rather than a
-                    // fixed 22 bars: previously the bubble stretched to full width
-                    // while the bars and timestamp stopped around the middle.
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final barCount = (constraints.maxWidth / 5.5)
-                              .floor()
-                              .clamp(8, 160);
-                          final playedBars = (progress * barCount).round();
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              // Deterministic pseudo-waveform: real amplitude data arrives with
-                              // the recorder in M9. During playback the bars fill left
-                              // to right — the progress indicator and the waveform are
-                              // one drawing.
-                              for (var i = 0; i < barCount; i++)
-                                Container(
-                                  width: 2.5,
-                                  height:
-                                      6 +
-                                      ((message.eventId.hashCode >> (i % 28)) &
-                                              0x0F)
-                                          .toDouble(),
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    // A waveform bar is a graphic, not text, so 3:1
-                                    // rather than 4.5:1 — it can stay fainter than the
-                                    // duration beside it and still be seen.
-                                    color: i < playedBars
-                                        ? onBubble
-                                        : WeftContrast.dim(
-                                            onBubble,
-                                            bubble,
-                                            alpha: 0.55,
-                                            minRatio: WeftContrast.uiComponent,
-                                          ),
-                                    borderRadius: WeftRadius.pill,
-                                  ),
-                                ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: WeftSpace.sm),
-                    Text(
-                      shownDuration ?? '',
-                      style: context.text.labelSmall?.copyWith(
-                        color: palette.muted(onBubble, bubble, alpha: 0.75),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Only on the note in hand: a speed button on every bubble is
-            // noise, and the speed carries over to the next note anyway.
-            if (isCurrent && !loading)
-              _VoiceSpeedButton(
-                speed: playback.speed,
-                color: onBubble,
-                onPressed: () =>
-                    ref.read(voicePlayerProvider.notifier).cycleSpeed(),
-              ),
-          ],
-        ),
-        AttachmentTranscript(
-          message: message,
-          own: own,
-          transcribing: transcribing,
-          onTranscribe: onTranscribe,
-          transcriptionError: transcriptionError,
-          transcriptionNeedsSetup: transcriptionNeedsSetup,
-          onRetranscribe: onRetranscribe,
-        ),
-      ],
-    );
-  }
-}
-
-/// The 1× / 1.5× / 2× button beside a playing voice note.
-class _VoiceSpeedButton extends StatelessWidget {
-  const _VoiceSpeedButton({
-    required this.speed,
-    required this.color,
-    required this.onPressed,
-  });
-
-  final double speed;
-  final Color color;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = context.l10n.chatVoiceSpeedValue(speed);
-    return Semantics(
-      container: true,
-      button: true,
-      excludeSemantics: true,
-      label: context.l10n.chatVoiceSpeedLabel(speed),
-      onTap: onPressed,
-      child: Tooltip(
-        message: context.l10n.chatVoiceSpeedTooltip,
-        child: InkWell(
-          borderRadius: WeftRadius.pill,
-          onTap: onPressed,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: WeftSpace.sm,
-                  vertical: 2,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: WeftRadius.pill,
-                  border: Border.all(color: color.withValues(alpha: 0.6)),
-                ),
-                child: Text(
-                  shown,
-                  style: context.text.labelSmall?.copyWith(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Whether the composer is writing a new message, answering one, or rewriting
-/// one.
-enum ComposerMode { reply, edit }
-
-/// What the composer is pointed at.
-///
-/// One nullable value rather than two flags and a message, so "replying" and
-/// "editing" cannot both be true — a composer in both states at once would have
-/// to choose a send path at the moment the user pressed the button, which is
-/// the worst possible time to be guessing.
-@immutable
-class ComposerContext {
-  const ComposerContext.reply(this.message) : mode = ComposerMode.reply;
-  const ComposerContext.edit(this.message) : mode = ComposerMode.edit;
-
-  final ComposerMode mode;
-  final WeftMessage message;
-}
-
-/// The composer, including the send-network chip.
-///
-/// In a merged chat the chip is the answer to "which app does this actually go
-/// out on?" — always visible, never a hidden default.
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.chat,
-    required this.controller,
-    required this.focusNode,
-    required this.onSend,
-    required this.onAttach,
-    required this.onPaste,
-    required this.onPickNetwork,
-    required this.sendOnEnter,
-    this.sendWithReturn = false,
-    this.onOpenPicker,
-    this.composing,
-    this.onCancelContext,
-    this.onRecordVoice,
-    this.inThread = false,
-    this.aiButton,
-    this.onEditLast,
-  });
-
-  /// Rewrites the reader's newest message — ↑ in an empty field. Null when
-  /// they have none to rewrite, which leaves ↑ to the field.
-  final VoidCallback? onEditLast;
-
-  /// The AI reply button, beside Send; null where it is switched off. On a
-  /// phone it sits inside the field instead, where the emoji button was.
-  final Widget? aiButton;
-
-  /// Whether the message being written goes into an open thread rather than
-  /// into the room. Only changes the field's words, and that is the whole of
-  /// what it needs to change: everything else about sending a message into a
-  /// thread is the same, and the one thing the user cannot see from the
-  /// composer alone is *where it will land*.
-  final bool inThread;
-
-  /// Switches the row into voice recording. Null hides the microphone —
-  /// editing a message into a voice note is not a thing.
-  final VoidCallback? onRecordVoice;
-
-  final Chat chat;
-  final TextEditingController controller;
-
-  /// Owned by the chat, so `FocusComposerIntent` can reach it from the inbox.
-  final FocusNode focusNode;
-
-  /// The message being answered or rewritten, or null for an ordinary send.
-  ///
-  /// Named `composing` rather than `context`, which is what it is: a widget
-  /// field called `context` shadows the `BuildContext` every design-token
-  /// extension hangs off, and `context.palette` would stop compiling for a
-  /// reason nobody reading the call site could see.
-  final ComposerContext? composing;
-
-  /// Dismisses [context]. Required whenever one is set: a mode the user cannot
-  /// leave is a trap, and the back gesture belongs to the route.
-  final VoidCallback? onCancelContext;
-
-  final VoidCallback onSend;
-
-  /// Opens the attach menu; handed the button's context to anchor it to.
-  ///
-  /// [emojiAndStickers] when the menu should offer the emoji and stickers
-  /// panel too: on a phone the AI button takes that button's place.
-  final void Function(BuildContext anchor, bool emojiAndStickers) onAttach;
-
-  /// Opens the emoji and stickers panel; handed the button's context too.
-  final ValueChanged<BuildContext>? onOpenPicker;
-
-  /// ⌘V / Ctrl+V, which may be an image rather than text.
-  final VoidCallback onPaste;
-
-  /// Whether Return sends. Off, it breaks the line and ⌘/Ctrl+Return sends.
-  final bool sendOnEnter;
-
-  /// Whether the on-screen keyboard's Return sends. Off, it breaks the line
-  /// and the Send button sends. See [composerSoftReturn].
-  final bool sendWithReturn;
-
-  final ValueChanged<ChatNetwork> onPickNetwork;
-
-  /// What the next send will do, in one phrase.
-  ///
-  /// The accessible name, so the mode survives the first keystroke. It names
-  /// the network too; the visible hint does not (see [_fieldHint]).
-  String _fieldLabel(AppL10n l10n, ChatNetwork? sendNetwork) =>
-      switch (composing?.mode) {
-        ComposerMode.edit => l10n.chatComposerEdit,
-        ComposerMode.reply => l10n.messageActionReply,
-        // The thread wins over the network. Inside a thread the network is not
-        // in question — a thread lives in exactly one room — and *which
-        // conversation this lands in* is.
-        null when inThread => l10n.threadComposerMessage,
-        null =>
-          sendNetwork == null
-              ? l10n.chatComposerMessage
-              : l10n.chatComposerMessageVia(sendNetwork.label),
-      };
-
-  /// The quoted message's network, when the open reply goes out on another
-  /// leg and so without its quote; null when the quote rides along.
-  ChatNetwork? _quoteStaysOn(ChatNetwork? sendNetwork) {
-    final context = composing;
-    if (context == null || context.mode != ComposerMode.reply) return null;
-    if (inThread || !chat.isMerged || sendNetwork == null) return null;
-    final quoted = context.message.network;
-    return quoted == sendNetwork ? null : quoted;
-  }
-
-  /// [_fieldLabel] without the network: the chip beside the field already
-  /// shows it, and "Message via …" wrapped to two lines on a narrow phone.
-  String _fieldHint(AppL10n l10n) => _fieldLabel(l10n, null);
-
-  @override
-  Widget build(BuildContext context) {
-    final sendNetwork = chat.sendNetwork;
-    final editing = composing?.mode == ComposerMode.edit;
-    final mac = context.isMac;
-    final softReturn = composerSoftReturn(sendWithReturn: sendWithReturn);
-
-    return Container(
-      padding: mac
-          ? const EdgeInsetsDirectional.fromSTEB(
-              WeftSpace.sm,
-              WeftSpace.sm,
-              WeftSpace.md,
-              WeftSpace.sm,
-            )
-          : const EdgeInsetsDirectional.fromSTEB(
-              WeftSpace.md,
-              WeftSpace.sm,
-              WeftSpace.md,
-              WeftSpace.md,
-            ),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        // `border`, not `divider`: this bounds the composer rather than
-        // separating two blocks of text, and a low-vision user relies on it to
-        // find where the message goes.
-        // A hairline, not a rule: this separates two regions of one screen,
-        // and the heavier border token drew a hard line across the bottom of
-        // every conversation.
-        border: Border(top: BorderSide(color: context.palette.divider)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: _ReadingColumn(
-          // Lined up with the thread rather than spanning the pane: a composer
-          // that starts where the bubbles stop looks like a bar bolted on.
-          enabled: mac,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (composing != null)
-                _ComposerContextBar(
-                  composing: composing!,
-                  onCancel: onCancelContext,
-                  quoteStaysOn: _quoteStaysOn(sendNetwork),
-                ),
-              // Rebuilt per keystroke rather than with the whole view: the
-              // segment count is a live number, and the encryption warning has to
-              // be on screen before the first character is typed, not after.
-              if (sendNetwork == ChatNetwork.sms)
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: controller,
-                  builder: (context, value, _) =>
-                      SmsComposerBar(body: value.text),
-                ),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  // A phone gives the field its width back. Five 48dp
-                  // controls beside it left a 360dp screen 120dp of field,
-                  // and the hint wrapped letter by letter. There the network
-                  // shrinks to its glyph inside the field, the AI button takes
-                  // the emoji button's place in it, and emoji and stickers
-                  // move into the attach menu.
-                  final compact =
-                      !mac && constraints.maxWidth < _compactComposerWidth;
-                  final aiInField = compact && aiButton != null;
-                  return Row(
-                    // At the field's foot, on every surface: the field grows to
-                    // five lines, and the buttons belong where the caret is when
-                    // the message is done. On a Mac each control sits in a lane as
-                    // tall as the field's first line (see [_macLane]), so a
-                    // one-line field still has them all on one line.
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (!compact && chat.isMerged && sendNetwork != null) ...[
-                        _macLane(
-                          mac,
-                          SendNetworkChip(
-                            chat: chat,
-                            current: sendNetwork,
-                            onPick: onPickNetwork,
-                          ),
-                        ),
-                        const SizedBox(width: WeftSpace.sm),
-                      ],
-                      // In a `Builder` for its context: on a Mac the attach menu
-                      // is a popover, and it points at this button rather than
-                      // dropping from the top of the window, a screen's height
-                      // away from where the pointer is.
-                      _macLane(
-                        mac,
-                        Builder(
-                          builder: (button) => IconButton(
-                            icon: const Icon(Icons.add_rounded),
-                            iconSize: mac ? 17 : null,
-                            visualDensity: mac ? VisualDensity.compact : null,
-                            // Wider than the round send button on purpose. Squeezed to
-                            // 24 with no padding it stopped reading as a control at all
-                            // — a stray plus sign between the network chip and the
-                            // field, with nothing to hover.
-                            constraints: mac
-                                ? const BoxConstraints.tightFor(
-                                    width: 28,
-                                    height: 28,
-                                  )
-                                : null,
-                            padding: mac ? EdgeInsets.zero : null,
-                            tooltip: context.l10n.attachSheetTitle,
-                            // An edit replaces one event's text. There is no such thing
-                            // as editing a message into a photo, so the picker is closed
-                            // rather than left to fail somewhere further down.
-                            onPressed: editing
-                                ? null
-                                : () => onAttach(button, aiInField),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        // The hint is the *only* place the composer's mode is stated
-                        // in words, and a hint disappears the moment a character is
-                        // typed — so a reader who started replying and then typed had
-                        // no way left to find out that the next send is a reply. The
-                        // label says it whether the field is empty or not.
-                        child: WeftLabelledField(
-                          label: _fieldLabel(context.l10n, sendNetwork),
-                          // Around the field, so the key is resolved from the focused
-                          // node outward and marked handled before the platform's
-                          // text input ever sees it. That is what makes Shift+Enter
-                          // able to mean something other than Enter: with
-                          // `TextInputAction.send` alone the embedder called
-                          // `performAction` for both, so a five-line composer had no
-                          // reachable line two.
-                          child: SoftKeyboardShownBuilder(
-                            builder: (context, softKeyboardShown) {
-                              final returnSends = composerReturnSends(
-                                sendOnEnter: sendOnEnter,
-                                sendWithReturn: sendWithReturn,
-                                softKeyboardShown: softKeyboardShown,
-                              );
-                              return Shortcuts(
-                                shortcuts: {
-                                  ...kIsWeb
-                                      ? browserComposerShortcutsFor(
-                                          sendOnEnter: returnSends,
-                                        )
-                                      : composerShortcutsFor(
-                                          sendOnEnter: returnSends,
-                                        ),
-                                  ...composerFormatShortcuts(),
-                                },
-                                child: Actions(
-                                  actions: <Type, Action<Intent>>{
-                                    // Disabled — so ↑ moves the caret as ever —
-                                    // unless the field is empty and the composer is
-                                    // not already replying or editing.
-                                    EditLastMessageIntent:
-                                        WeftGuardedAction<
-                                          EditLastMessageIntent
-                                        >(
-                                          onInvoke: () => onEditLast?.call(),
-                                          enabled: () =>
-                                              onEditLast != null &&
-                                              composing == null &&
-                                              controller.text.isEmpty,
-                                        ),
-                                    SendComposerIntent:
-                                        CallbackAction<SendComposerIntent>(
-                                          onInvoke: (_) {
-                                            onSend();
-                                            return null;
-                                          },
-                                        ),
-                                    InsertComposerNewlineIntent:
-                                        CallbackAction<
-                                          InsertComposerNewlineIntent
-                                        >(
-                                          onInvoke: (_) {
-                                            insertComposerNewline(controller);
-                                            return null;
-                                          },
-                                        ),
-                                    PasteIntoComposerIntent:
-                                        CallbackAction<PasteIntoComposerIntent>(
-                                          onInvoke: (_) {
-                                            onPaste();
-                                            return null;
-                                          },
-                                        ),
-                                    FormatComposerIntent:
-                                        CallbackAction<FormatComposerIntent>(
-                                          onInvoke: (intent) {
-                                            controller.value =
-                                                applyComposerFormat(
-                                                  controller.value,
-                                                  intent.format,
-                                                );
-                                            return null;
-                                          },
-                                        ),
-                                  },
-                                  // Rebuilt per keystroke for one reason: the field's
-                                  // base direction follows what is being typed, the same
-                                  // way a sent message's follows what was typed. Someone
-                                  // answering a Hebrew message in an English UI gets a
-                                  // caret that starts on the right and punctuation that
-                                  // lands where they meant it, without having to change
-                                  // the app's language to write one sentence. The SMS bar
-                                  // above listens to the same controller for the same
-                                  // reason.
-                                  child: EmojiShortcodeAutocomplete(
-                                    controller: controller,
-                                    focusNode: focusNode,
-                                    // A hardware keyboard's feature: on a phone the
-                                    // soft keyboard has emoji of its own, and the list
-                                    // would sit on top of it.
-                                    enabled: context.hasPointer,
-                                    child: MentionAutocomplete(
-                                      controller: controller,
-                                      focusNode: focusNode,
-                                      // An `@room` only pings anyone where the
-                                      // room's power levels let the user send one.
-                                      enabled:
-                                          chat.isGroup &&
-                                          chat.canMentionEveryone,
-                                      child: ValueListenableBuilder<TextEditingValue>(
-                                        valueListenable: controller,
-                                        builder: (context, value, _) => _RtlCaretKeys(
-                                          text: value.text,
-                                          child: TextField(
-                                            controller: controller,
-                                            focusNode: focusNode,
-                                            inputFormatters: const [
-                                              TabMovesFocusFormatter(),
-                                            ],
-                                            minLines: 1,
-                                            maxLines: 5,
-                                            textDirection: textDirectionOf(
-                                              value.text,
-                                            ),
-                                            // Centred in the taller Mac line rather than
-                                            // stuck to its top, where a multi-line field
-                                            // puts the caret by default.
-                                            textAlignVertical: mac
-                                                ? TextAlignVertical.center
-                                                : null,
-                                            // For a soft keyboard, which sends no key
-                                            // events at all: on a phone this is what
-                                            // puts a send glyph on the return key and
-                                            // fires `onSend` — or, with "Send with
-                                            // Return" off, a plain Return that breaks
-                                            // the line.
-                                            textInputAction: softReturn,
-                                            onSubmitted: (_) => onSend(),
-                                            // The selection toolbar on a phone
-                                            // and the right-click menu on a
-                                            // desktop, with the formats added.
-                                            // A tear-off, never a lambda: this
-                                            // field is rebuilt per selection
-                                            // change, and a new builder makes
-                                            // EditableText drop its handles.
-                                            contextMenuBuilder:
-                                                composerContextMenu,
-                                            decoration: InputDecoration(
-                                              hintText: _fieldHint(
-                                                context.l10n,
-                                              ),
-                                              // One line, whatever the text size: a
-                                              // hint that wraps pushes the field up.
-                                              hintMaxLines: 1,
-                                              isDense: true,
-                                              prefixIcon:
-                                                  compact &&
-                                                      chat.isMerged &&
-                                                      sendNetwork != null
-                                                  ? SendNetworkChip(
-                                                      chat: chat,
-                                                      current: sendNetwork,
-                                                      onPick: onPickNetwork,
-                                                      compact: true,
-                                                    )
-                                                  : null,
-                                              // Inside the field, where every messenger
-                                              // keeps it: the row beside it is full.
-                                              suffixIcon: aiInField
-                                                  ? aiButton
-                                                  : onOpenPicker == null
-                                                  ? null
-                                                  : Builder(
-                                                      builder: (button) => IconButton(
-                                                        icon: const Icon(
-                                                          Icons
-                                                              .emoji_emotions_outlined,
-                                                        ),
-                                                        iconSize: mac
-                                                            ? 17
-                                                            : null,
-                                                        visualDensity: mac
-                                                            ? VisualDensity
-                                                                  .compact
-                                                            : null,
-                                                        // As small as the attach button
-                                                        // on a Mac, so the field stays
-                                                        // one line tall.
-                                                        constraints: mac
-                                                            ? const BoxConstraints.tightFor(
-                                                                width: 28,
-                                                                height: 28,
-                                                              )
-                                                            : null,
-                                                        padding: mac
-                                                            ? EdgeInsets.zero
-                                                            : null,
-                                                        tooltip: context
-                                                            .l10n
-                                                            .composerPickerTooltip,
-                                                        onPressed: () =>
-                                                            onOpenPicker!(
-                                                              button,
-                                                            ),
-                                                      ),
-                                                    ),
-                                              suffixIconConstraints: mac
-                                                  ? const BoxConstraints.tightFor(
-                                                      width: 32,
-                                                      height: 28,
-                                                    )
-                                                  : null,
-                                              // The Mac theme's 6-point padding is a form
-                                              // field's, and left the one place a message
-                                              // is written 23 points tall — a search box,
-                                              // not a composer. One line is
-                                              // [_macComposerLine] tall, like Messages.
-                                              contentPadding: mac
-                                                  ? const EdgeInsets.symmetric(
-                                                      horizontal: WeftSpace.md,
-                                                      vertical: WeftSpace.sm,
-                                                    )
-                                                  : null,
-                                              constraints: mac
-                                                  ? const BoxConstraints(
-                                                      minHeight:
-                                                          _macComposerLine,
-                                                    )
-                                                  : null,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-                      if (aiButton != null && !aiInField)
-                        _macLane(mac, aiButton!),
-                      const SizedBox(width: WeftSpace.sm),
-                      // WhatsApp's swap: an empty field sends nothing, so its button
-                      // is the microphone; the first typed character turns it into
-                      // send. Listening to the controller keeps the swap in step
-                      // with typing without rebuilding the whole composer.
-                      _macLane(
-                        mac,
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: controller,
-                          builder: (context, value, _) {
-                            final showMic =
-                                !editing &&
-                                onRecordVoice != null &&
-                                value.text.trim().isEmpty;
-                            if (showMic) {
-                              return IconButton.filled(
-                                onPressed: onRecordVoice,
-                                iconSize: mac ? 13 : 18,
-                                visualDensity: mac
-                                    ? VisualDensity.compact
-                                    : null,
-                                constraints: mac ? _macButton : null,
-                                padding: mac ? EdgeInsets.zero : null,
-                                icon: const Icon(Icons.mic_rounded),
-                                tooltip: context.l10n.chatRecordVoice,
-                              );
-                            }
-                            // A press on Send sends, however long it is held.
-                            // Holding it used to open the scheduler's date picker,
-                            // and half a second is not a deliberate act: a slow
-                            // press, a thumb that lingered, a click on a busy
-                            // machine all landed in a calendar with the message
-                            // unsent. Scheduling is "Send later" in the attach
-                            // menu, where it has a name.
-                            return Tooltip(
-                              message: editing
-                                  ? context.l10n.chatSaveEdit
-                                  : context.l10n.commonSend,
-                              // Hover shows it; a hold does not. A `Tooltip` claims
-                              // long presses by default and would win the press
-                              // from the button under it — the label would appear
-                              // and nothing would be sent.
-                              triggerMode: TooltipTriggerMode.manual,
-                              child: IconButton.filled(
-                                onPressed: onSend,
-                                iconSize: mac ? 13 : 18,
-                                visualDensity: mac
-                                    ? VisualDensity.compact
-                                    : null,
-                                constraints: mac ? _macButton : null,
-                                padding: mac ? EdgeInsets.zero : null,
-                                icon: Icon(
-                                  editing
-                                      ? Icons.check_rounded
-                                      : Icons.send_rounded,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The bar above the input saying what the next send will do.
-///
-/// It states the mode in words as well as with an icon. "Replying to Anna" and
-/// "Editing your message" produce very different events, and a composer that
-/// only differed by a small glyph would let a reply be sent as a replacement of
-/// something the user last touched ten minutes ago.
-class _ComposerContextBar extends StatelessWidget {
-  const _ComposerContextBar({
-    required this.composing,
-    this.onCancel,
-    this.quoteStaysOn,
-  });
-
-  final ComposerContext composing;
-  final VoidCallback? onCancel;
-
-  /// Set when the reply goes out on another network than the message it
-  /// answers. The quote cannot cross networks, so it is left behind, and the
-  /// bar says so before Send rather than the other person finding out.
-  final ChatNetwork? quoteStaysOn;
-
-  @override
-  Widget build(BuildContext context) {
-    final editing = composing.mode == ComposerMode.edit;
-    final message = composing.message;
-    final preview = ReplyPreview(
-      eventId: message.eventId,
-      roomId: message.roomId,
-      senderId: message.senderId,
-      senderName: editing
-          ? context.l10n.chatEditingYourMessage
-          : message.senderName,
-      kind: message.kind,
-      network: message.network,
-      body: replyPreviewText(message),
-      redacted: message.redacted,
-      isOwn: !editing && message.isOwn,
-    );
-
-    // A live region, because this bar *appearing* is the whole event: it is put
-    // there by a long-press three bubbles up the thread, and a reader who was
-    // reading the timeline gets no other sign that the composer has changed
-    // what it does.
-    final staysOn = editing ? null : quoteStaysOn;
-    final row = Row(
-      children: [
-        ExcludeSemantics(
-          child: Icon(
-            editing ? Icons.edit_outlined : Icons.reply_rounded,
-            size: 16,
-            color: context.colors.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: WeftSpace.sm),
-        Expanded(child: ReplyChip(preview: preview, own: false, compact: true)),
-        IconButton(
-          tooltip: editing
-              ? context.l10n.chatCancelEdit
-              : context.l10n.chatCancelReply,
-          icon: const Icon(Icons.close_rounded, size: 18),
-          onPressed: onCancel,
-        ),
-      ],
-    );
-
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      label: editing
-          ? context.l10n.chatEditingYourMessage
-          : message.isOwn
-          ? context.l10n.replyChipToYou
-          : context.l10n.chatReplyingTo(message.senderName),
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: WeftSpace.xs),
-        child: staysOn == null
-            ? row
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  row,
-                  Text(
-                    context.l10n.chatReplyQuoteStaysOn(staysOn.label),
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
 }
 
 /// The thin strip above the composer when this chat has messages waiting to
@@ -8685,391 +5556,6 @@ class _QuickMessageBarState extends State<_QuickMessageBar> {
   }
 }
 
-/// A shared position: a pin, the coordinates, and a tap into the maps app.
-///
-/// No embedded map tile on purpose — fetching one would send the sender's
-/// position to a tile server the user never chose. The maps app the tap opens
-/// is the user's own.
-class _LocationContent extends StatelessWidget {
-  const _LocationContent({required this.message, required this.own});
-
-  final WeftMessage message;
-  final bool own;
-
-  /// `geo:52.5,13.4;u=10` → (52.5, 13.4), or null when unparseable.
-  (double, double)? get _coordinates {
-    final raw = message.geoUri;
-    if (raw == null) return null;
-    final match = RegExp(
-      r'^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)',
-    ).firstMatch(raw.trim());
-    if (match == null) return null;
-    return (double.parse(match.group(1)!), double.parse(match.group(2)!));
-  }
-
-  Future<void> _open(BuildContext context) async {
-    final coordinates = _coordinates;
-    if (coordinates == null) return;
-    final (lat, lng) = coordinates;
-    // The geo: scheme reaches whatever maps app the platform has; the https
-    // fallback covers a desktop with none registered.
-    final geo = Uri.parse('geo:$lat,$lng?q=$lat,$lng');
-    final web = Uri.parse('https://www.openstreetmap.org/?mlat=$lat&mlon=$lng');
-    final opened = await launchUrl(
-      geo,
-      mode: LaunchMode.externalApplication,
-    ).onError((_, _) => false);
-    if (!opened) {
-      await launchUrl(web, mode: LaunchMode.externalApplication);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
-    final coordinates = _coordinates;
-    final label = coordinates == null
-        ? context.l10n.messageKindLocation
-        : '${coordinates.$1.toStringAsFixed(5)}, '
-              '${coordinates.$2.toStringAsFixed(5)}';
-
-    return WeftFocusable(
-      button: coordinates != null,
-      onTap: coordinates == null ? null : () => _open(context),
-      label: semanticsSentence([
-        context.l10n.chatSharedLocation,
-        label,
-        context.l10n.chatOpensInMaps,
-      ]),
-      borderRadius: WeftRadius.allSm,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.location_on_rounded, size: 28, color: onBubble),
-          const SizedBox(width: WeftSpace.sm),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                context.l10n.messageKindLocation,
-                style: context.text.bodyMedium?.copyWith(
-                  color: onBubble,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                coordinates == null
-                    ? message.body
-                    : context.l10n.chatLocationOpenInMaps(label),
-                style: context.text.labelSmall?.copyWith(
-                  color: palette.mutedOnBubble(own),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A proposed calendar entry, with the negotiation the sender asked for.
-///
-/// The receiving side can accept — which also saves it to their device
-/// calendar, because that is what accepting *means* — decline, or propose
-/// another time. The sender watches the answers arrive, adopts a proposed time
-/// with one tap (an edit, so the saved events move along), or calls it off.
-class _CalendarInviteContent extends StatelessWidget {
-  const _CalendarInviteContent({
-    required this.message,
-    required this.own,
-    this.onRespond,
-    this.onAddToCalendar,
-    this.onEditTime,
-    this.onCancel,
-    this.saved = false,
-  });
-
-  final WeftMessage message;
-  final bool own;
-  final void Function(CalendarReply reply, DateTime? proposedStart)? onRespond;
-
-  /// Sender only: calls the proposal off, sent as an edit.
-  final VoidCallback? onCancel;
-
-  /// Whether it was saved to the device calendar, which then follows it.
-  final bool saved;
-
-  /// Puts the proposal into the device calendar. On every card: the sender
-  /// wants their own proposal in their calendar too.
-  final VoidCallback? onAddToCalendar;
-
-  /// Sender only: moves the proposal, sent as an edit.
-  final VoidCallback? onEditTime;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
-    final invite = message.calendarInvite!;
-    final when = DateFormat.yMMMEd().addClock().format(invite.start);
-    // A cancelled invitation keeps its card, struck through, and loses its
-    // verbs: there is nothing left to answer or move.
-    final live = !invite.cancelled;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          container: true,
-          excludeSemantics: true,
-          label: semanticsSentence([
-            context.l10n.chatCalendarInvitation,
-            invite.title,
-            when,
-            if (!live) context.l10n.chatInviteCancelled,
-            if (live && saved) context.l10n.chatInviteInCalendar,
-          ]),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.event_rounded, size: 26, color: onBubble),
-              const SizedBox(width: WeftSpace.sm),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      invite.title,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: onBubble,
-                        fontWeight: FontWeight.w700,
-                        decoration: live ? null : TextDecoration.lineThrough,
-                      ),
-                    ),
-                    Text(
-                      when,
-                      style: context.text.labelSmall?.copyWith(
-                        color: palette.mutedOnBubble(own),
-                        decoration: live ? null : TextDecoration.lineThrough,
-                      ),
-                    ),
-                    if (!live || saved)
-                      Text(
-                        live
-                            ? context.l10n.chatInviteInCalendar
-                            : context.l10n.chatInviteCancelled,
-                        style: context.text.labelSmall?.copyWith(
-                          color: onBubble,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        // The answers, one line each — who, what, and any new time proposed.
-        for (final response in invite.responses)
-          Padding(
-            padding: const EdgeInsets.only(top: WeftSpace.xs),
-            child: Text(switch (response.reply) {
-              CalendarReply.accepted => context.l10n.chatInviteAccepted(
-                response.senderName,
-              ),
-              CalendarReply.declined => context.l10n.chatInviteDeclined(
-                response.senderName,
-              ),
-              CalendarReply.reschedule => context.l10n.chatInviteReschedule(
-                response.senderName,
-                response.proposedStart == null
-                    ? context.l10n.chatInviteAnotherTime
-                    : DateFormat.MMMEd().addClock().format(
-                        response.proposedStart!,
-                      ),
-              ),
-            }, style: context.text.labelSmall?.copyWith(color: onBubble)),
-          ),
-        if (live && onRespond != null && !own) ...[
-          const SizedBox(height: WeftSpace.sm),
-          Wrap(
-            spacing: WeftSpace.sm,
-            children: [
-              FilledButton.tonal(
-                onPressed: () => onRespond!(CalendarReply.accepted, null),
-                child: Text(context.l10n.commonAccept),
-              ),
-              OutlinedButton(
-                onPressed: () => onRespond!(CalendarReply.declined, null),
-                child: Text(context.l10n.commonDecline),
-              ),
-              OutlinedButton(
-                onPressed: () async {
-                  final when = await _ChatViewState._pickDateTime(
-                    context,
-                    from: DateTime.now(),
-                  );
-                  if (when != null) {
-                    onRespond!(CalendarReply.reschedule, when);
-                  }
-                },
-                child: Text(context.l10n.chatInviteNewTime),
-              ),
-            ],
-          ),
-        ],
-        // The sender's own card used to be inert — nothing happened on tap,
-        // which read as broken. Its verbs: into my calendar, or move it.
-        if (live &&
-            own &&
-            (onAddToCalendar != null ||
-                onEditTime != null ||
-                onCancel != null)) ...[
-          const SizedBox(height: WeftSpace.sm),
-          Wrap(
-            spacing: WeftSpace.sm,
-            children: [
-              if (onAddToCalendar != null)
-                FilledButton.tonalIcon(
-                  onPressed: onAddToCalendar,
-                  icon: const Icon(Icons.event_available_rounded, size: 16),
-                  label: Text(context.l10n.chatInviteAddToCalendar),
-                ),
-              if (onEditTime != null)
-                OutlinedButton.icon(
-                  onPressed: onEditTime,
-                  // Explicit ink: the theme's outlined-button colours are
-                  // picked for the surface, and on the sender's filled bubble
-                  // they vanished into it — a pill with no visible label.
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: onBubble,
-                    side: BorderSide(color: onBubble.withValues(alpha: 0.55)),
-                  ),
-                  icon: const Icon(Icons.edit_calendar_rounded, size: 16),
-                  label: Text(context.l10n.chatInviteChangeTime),
-                ),
-              if (onCancel != null)
-                OutlinedButton.icon(
-                  onPressed: onCancel,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: onBubble,
-                    side: BorderSide(color: onBubble.withValues(alpha: 0.55)),
-                  ),
-                  icon: const Icon(Icons.event_busy_rounded, size: 16),
-                  label: Text(context.l10n.chatInviteCancel),
-                ),
-            ],
-          ),
-        ],
-        // The sender's shortcut: someone proposed a time, make it the plan.
-        if (live && onRespond != null && own)
-          for (final response in invite.responses)
-            if (response.reply == CalendarReply.reschedule &&
-                response.proposedStart != null)
-              Padding(
-                padding: const EdgeInsets.only(top: WeftSpace.sm),
-                child: OutlinedButton.icon(
-                  onPressed: () => onRespond!(
-                    CalendarReply.accepted,
-                    response.proposedStart,
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: onBubble,
-                    side: BorderSide(color: onBubble.withValues(alpha: 0.55)),
-                  ),
-                  icon: const Icon(Icons.update_rounded, size: 16),
-                  label: Text(
-                    context.l10n.chatInviteUseTime(
-                      DateFormat.MMMEd().addClock().format(
-                        response.proposedStart!,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-      ],
-    );
-  }
-}
-
-/// The composer's round buttons at the system's size.
-///
-/// `IconButton` sizes itself from a 48dp tap target, which is a thumb. Nothing
-/// on this surface is pressed with a thumb, and a 34pt circle beside a 24pt
-/// field is the composer's loudest remaining phone tell.
-/// Below this a composer is a phone's, and keeps only the attach and send
-/// buttons beside its field.
-const double _compactComposerWidth = 600;
-
-/// How tall the Mac composer's field is on one line, and so the lane each
-/// control beside it is centred in.
-const double _macComposerLine = 36;
-
-/// [child] centred in a lane as tall as the composer's first line, on a Mac.
-///
-/// The row is aligned to its foot, which is right once the field has grown
-/// and wrong for a 24-point button next to a 36-point field: it sat on the
-/// field's bottom edge. Centred in the lane it lines up with the text, and
-/// still stays at the foot as the field grows.
-Widget _macLane(bool mac, Widget child) => mac
-    ? SizedBox(
-        height: _macComposerLine,
-        child: Center(child: child),
-      )
-    : child;
-
-const BoxConstraints _macButton = BoxConstraints.tightFor(
-  width: 24,
-  height: 24,
-);
-
-/// Caps how wide the thread is allowed to run, and centres what is left.
-///
-/// A pass-through when [enabled] is false, so the phone's full-bleed timeline
-/// is untouched and there is no second layout to keep in step with this one.
-class _ReadingColumn extends StatelessWidget {
-  const _ReadingColumn({
-    required this.enabled,
-    this.overlay,
-    required this.child,
-  });
-
-  final bool enabled;
-
-  /// Floats over the bottom trailing corner of [child], on both surfaces.
-  final Widget? overlay;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final overlay = this.overlay;
-    final column = overlay == null
-        ? child
-        : Stack(
-            children: [
-              child,
-              PositionedDirectional(
-                end: WeftSpace.lg,
-                bottom: WeftSpace.md,
-                child: overlay,
-              ),
-            ],
-          );
-    if (!enabled) return column;
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: MacMetrics.readingColumn),
-        child: column,
-      ),
-    );
-  }
-}
-
 /// Who is writing, as the bubble under the last message.
 ///
 /// Named in a group only. A one-to-one chat needs no name — there is only one
@@ -9145,74 +5631,4 @@ class _LoadedIndex {
   /// room it was sent in, and a merged chat's other legs do not count.
   WeftMessage? inRoom(String roomId, String eventId) =>
       _byRoom[roomId]?[eventId];
-}
-
-/// An encrypted message this device has no key for, in the user's words.
-///
-/// The SDK's own sentence ("The sender has not sent us the session key.") was
-/// shown here before, in English, as if the other person had written it. The
-/// hint says what the user can do about it; when the key comes in — from the
-/// backup once this device is verified, or from another of their devices — the
-/// bubble turns into the message on its own.
-class _UndecryptableContent extends StatelessWidget {
-  const _UndecryptableContent({required this.own});
-
-  final bool own;
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = context.palette.mutedOnBubble(own);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.lock_clock_outlined, size: 16, color: muted),
-            const SizedBox(width: WeftSpace.xs),
-            Flexible(
-              child: Text(
-                context.l10n.chatMessageUndecryptable,
-                style: context.text.bodyMedium?.copyWith(
-                  fontStyle: FontStyle.italic,
-                  color: muted,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          context.l10n.chatMessageUndecryptableHint,
-          style: context.text.bodySmall?.copyWith(color: muted),
-        ),
-      ],
-    );
-  }
-}
-
-/// Mirrors Left and Right while [text] runs right to left — see
-/// [rtlCaretShortcuts]. Nothing is bound for left-to-right text, so the
-/// framework's own keys apply unchanged.
-class _RtlCaretKeys extends StatelessWidget {
-  const _RtlCaretKeys({required this.text, required this.child});
-
-  final String text;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final direction = textDirectionOf(text) ?? Directionality.of(context);
-    // The same [Shortcuts] either way, only its map changes: returning the
-    // bare child for left-to-right text changed the tree's shape at the first
-    // right-to-left letter, and the field below was built anew — its
-    // selection, handles and input connection with it.
-    return Shortcuts(
-      shortcuts: direction == TextDirection.rtl
-          ? rtlCaretShortcuts(Theme.of(context).platform)
-          : const <ShortcutActivator, Intent>{},
-      child: child,
-    );
-  }
 }

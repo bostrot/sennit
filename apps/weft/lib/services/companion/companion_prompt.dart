@@ -82,26 +82,42 @@ String companionSystemPrompt({
 
 /// The conversation as chat turns, newest last, as many of the newest as fit
 /// [maxMessages] and [maxChars]. The crisis cards are the app's, not words
-/// either side wrote, and are left out.
+/// either side wrote, and are left out. A message that answers an earlier one
+/// starts with that one as a quote, cut short.
 List<Map<String, String>> companionTurns(
   List<CompanionMessage> conversation, {
   required int maxMessages,
   required int maxChars,
 }) {
   final turns = <Map<String, String>>[];
+  final byId = {for (final m in conversation) m.id: m};
   var chars = 0;
   for (final message in conversation.reversed) {
     if (message.kind == CompanionMessageKind.crisisResources) continue;
     if (message.text.trim().isEmpty) continue;
     if (turns.length >= maxMessages) break;
-    chars += message.text.length;
+    final quoted = byId[message.replyTo]?.text.trim() ?? '';
+    final content = quoted.isEmpty
+        ? message.text
+        : '> ${_shortened(quoted)}\n\n${message.text}';
+    chars += content.length;
     if (chars > maxChars && turns.isNotEmpty) break;
     turns.insert(0, {
       'role': message.fromCompanion ? 'assistant' : 'user',
-      'content': message.text,
+      'content': content,
     });
   }
   return turns;
+}
+
+/// The longest a quoted message is in the prompt; the whole of it is usually
+/// among the turns anyway.
+const int _maxQuoteChars = 200;
+
+String _shortened(String text) {
+  final line = text.replaceAll(RegExp(r'\s+'), ' ');
+  if (line.length <= _maxQuoteChars) return line;
+  return '${String.fromCharCodes(line.runes.take(_maxQuoteChars))}…';
 }
 
 /// The instruction for writing first: what time it will be when it is read,

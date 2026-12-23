@@ -2954,6 +2954,7 @@
   "companionMemoryIntro": "أشياء لاحظها {name} في محادثاتكما ليعود إليها لاحقًا. تبقى على هذا الجهاز، ويمكنك هنا أن تجعل {name} ينسى أيًّا منها.",
   "companionMemoryEmpty": "لم يتذكر شيئًا بعد.",
   "companionMemoryForget": "انسَ",
+  "companionDeleteMessageBody": "ستُحذف من هذه المحادثة. ما تذكّره {name} منها يبقى حتى تحذفه من الإعدادات.",
   "companionDeleteAllTitle": "حذف المحادثة والذاكرة",
   "companionDeleteAllSubtitle": "يبدأ كل شيء من جديد",
   "companionDeleteAllConfirm": "هل تريد حذف المحادثة كلها مع {name} وكل ما يتذكره {name}؟ لا يمكن التراجع عن ذلك.",

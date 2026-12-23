@@ -191,7 +191,7 @@ Apart from the push gateway described above, Sennit talks only to servers
   an encrypted chat only if you allow learning from those.
 - **AI companion.** Off until you turn it on. Its conversation and the notes
   it keeps about you stay on this device, are not synced to your other
-  devices and are used for nothing else; you can view and delete the notes,
+  devices, not part of a backup and used for nothing else; you can view and delete the notes,
   or the whole conversation, in its settings. What you write to it, its
   recent messages and those notes are sent to the AI you set up (Sennit AI,
   your own server, or nowhere with the model on this device) when it

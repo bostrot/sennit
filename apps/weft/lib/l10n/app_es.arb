@@ -2954,6 +2954,7 @@
   "companionMemoryIntro": "Cosas que {name} ha captado en vuestras conversaciones para retomarlas más tarde. Se quedan en este dispositivo y aquí puedes hacer que {name} olvide cualquiera.",
   "companionMemoryEmpty": "Aún no recuerda nada.",
   "companionMemoryForget": "Olvidar",
+  "companionDeleteMessageBody": "Se elimina de esta conversación. Lo que {name} haya recordado de él se conserva hasta que lo elimines en los ajustes.",
   "companionDeleteAllTitle": "Borrar conversación y memoria",
   "companionDeleteAllSubtitle": "Empieza de cero",
   "companionDeleteAllConfirm": "¿Borrar toda la conversación con {name} y todo lo que recuerda {name}? No se puede deshacer.",

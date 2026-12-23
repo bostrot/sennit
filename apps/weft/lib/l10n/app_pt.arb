@@ -2955,6 +2955,7 @@
   "companionMemoryIntro": "Coisas que {name} percebeu nas conversas de vocês, para retomar depois. Elas ficam neste dispositivo, e aqui você pode fazer {name} esquecer qualquer uma.",
   "companionMemoryEmpty": "Nada lembrado ainda.",
   "companionMemoryForget": "Esquecer",
+  "companionDeleteMessageBody": "Ela é apagada desta conversa. O que {name} guardou dela fica até você apagar nas configurações.",
   "companionDeleteAllTitle": "Apagar conversa e memória",
   "companionDeleteAllSubtitle": "Recomeça do zero",
   "companionDeleteAllConfirm": "Apagar toda a conversa com {name} e tudo o que {name} lembra? Isso não pode ser desfeito.",

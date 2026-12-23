@@ -253,6 +253,11 @@ this table — but facts true of *one device*:
   prompt and restoring a `true` onto a fresh install spends that chance without
   ever showing the rationale sheet.
 
+And one prefix, in `kSettingPrefixesExcludedFromBackup`: `companion.`, the AI
+companion's conversation, memory and settings. The app tells the user that they
+stay on this device. An archive written before that filter may hold them, and is
+restored whole. Sennit Web is not sent them either.
+
 ## What an archive deliberately does not hold
 
 **No E2EE device keys. No access tokens. No bridge credentials.**

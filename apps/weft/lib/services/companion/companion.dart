@@ -26,6 +26,14 @@ const String kCompanionConversationKey = 'companion.conversation';
 /// Where the remembered notes are stored.
 const String kCompanionMemoryKey = 'companion.memory';
 
+/// Where what the user typed and did not send is stored. Here and not with
+/// the chats' drafts, which device sync and backups carry.
+const String kCompanionDraftKey = 'companion.draft';
+
+/// When the user last deleted a message, so that deleting the newest one does
+/// not make the next reach-out due at once.
+const String kCompanionDeletedKey = 'companion.deleted_at';
+
 /// When the user last looked at the conversation, for the inbox row.
 const String kCompanionReadKey = 'companion.read_at';
 
@@ -242,6 +250,7 @@ class CompanionMessage {
     required this.at,
     this.kind = CompanionMessageKind.text,
     this.reachOut = false,
+    this.replyTo,
   });
 
   static CompanionMessage? fromJson(Object? json) {
@@ -260,6 +269,10 @@ class CompanionMessage {
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       kind: kind,
       reachOut: json['reach_out'] == true,
+      replyTo: switch (json['reply_to']) {
+        final String id => id,
+        _ => null,
+      },
     );
   }
 
@@ -277,6 +290,9 @@ class CompanionMessage {
   /// Written by the companion on its own, not in answer to the user.
   final bool reachOut;
 
+  /// The id of the message this one answers, when the user picked one.
+  final String? replyTo;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'ai': fromCompanion,
@@ -284,6 +300,7 @@ class CompanionMessage {
     'at': at.toUtc().millisecondsSinceEpoch,
     if (kind != CompanionMessageKind.text) 'kind': kind.name,
     if (reachOut) 'reach_out': true,
+    'reply_to': ?replyTo,
   };
 
   @override
@@ -294,10 +311,12 @@ class CompanionMessage {
       other.text == text &&
       other.at == at &&
       other.kind == kind &&
-      other.reachOut == reachOut;
+      other.reachOut == reachOut &&
+      other.replyTo == replyTo;
 
   @override
-  int get hashCode => Object.hash(id, fromCompanion, text, at, kind, reachOut);
+  int get hashCode =>
+      Object.hash(id, fromCompanion, text, at, kind, reachOut, replyTo);
 }
 
 /// One thing the companion remembers about the user.

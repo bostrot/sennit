@@ -66,6 +66,17 @@ const Set<String> kSettingsExcludedFromBackup = {
   'notify.permission_asked',
 };
 
+/// Settings that are never written into an archive, by prefix.
+///
+/// The AI companion keeps its conversation, its memory and its settings under
+/// `companion.`, and tells the user that they stay on this device. An archive
+/// written before this filter may still hold them, and is restored whole.
+const Set<String> kSettingPrefixesExcludedFromBackup = {'companion.'};
+
+bool _leftOutOfBackup(String key) =>
+    kSettingsExcludedFromBackup.contains(key) ||
+    kSettingPrefixesExcludedFromBackup.any(key.startsWith);
+
 /// Rows read out of SQLite in pages of this size.
 ///
 /// Large enough that a 200 000-message export is 200 queries rather than
@@ -176,7 +187,7 @@ class StoreBackupSource implements BackupSource {
 
     yield* _page(
       'SELECT * FROM settings ORDER BY key',
-      (row) => kSettingsExcludedFromBackup.contains(row['key'])
+      (row) => _leftOutOfBackup(row['key'] as String)
           ? null
           : SettingRecord(
               key: row['key'] as String,

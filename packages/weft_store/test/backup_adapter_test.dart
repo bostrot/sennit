@@ -228,6 +228,28 @@ void main() {
       );
     });
 
+    test('nothing of the AI companion travels', () async {
+      const keys = [
+        'companion.enabled',
+        'companion.settings',
+        'companion.conversation',
+        'companion.memory',
+        'companion.draft',
+      ];
+      seed(source);
+      final settings = SettingsStore(source);
+      for (final key in keys) {
+        settings.setString(key, 'stays here');
+      }
+      await restore(await archive(source), target);
+
+      for (final key in keys) {
+        expect(SettingsStore(target).getString(key), isNull, reason: key);
+      }
+      // The rest of the settings did.
+      expect(SettingsStore(target).getString('appearance.theme_mode'), 'dark');
+    });
+
     test('the link preview cache is deliberately left behind', () async {
       seed(source);
       await restore(await archive(source), target);

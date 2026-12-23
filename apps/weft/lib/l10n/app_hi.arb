@@ -2954,6 +2954,7 @@
   "companionMemoryIntro": "आपकी बातचीत में {name} ने जो बातें ध्यान में रखीं, ताकि बाद में उन पर लौट सके। ये इसी डिवाइस पर रहती हैं, और आप यहाँ {name} से कोई भी बात भुलवा सकते हैं।",
   "companionMemoryEmpty": "अभी कुछ याद नहीं।",
   "companionMemoryForget": "भूल जाएँ",
+  "companionDeleteMessageBody": "यह इस बातचीत से हटा दिया जाएगा। {name} ने इससे जो याद रखा है, वह तब तक रहेगा जब तक आप उसे सेटिंग में नहीं हटाते।",
   "companionDeleteAllTitle": "बातचीत और याद मिटाएँ",
   "companionDeleteAllSubtitle": "सब कुछ फिर से शुरू होता है",
   "companionDeleteAllConfirm": "{name} के साथ पूरी बातचीत और {name} को याद सब कुछ मिटाएँ? इसे वापस नहीं लाया जा सकता।",

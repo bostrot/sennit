@@ -18,6 +18,7 @@ import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
 import 'app/chat_opener.dart';
+import 'app/chat_target.dart';
 import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
@@ -56,6 +57,7 @@ import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
+import 'features/chat/target_chat_view.dart';
 import 'features/lock/app_lock.dart' show appLockEnabled;
 import 'features/lock/lock_screen.dart';
 import 'features/lock/screen_shield.dart';
@@ -156,6 +158,10 @@ void main(List<String> args) async {
           (context, chatId, {eventId}) => unawaited(
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
+        ),
+        // The AI companion's conversation, in the parts of a normal chat.
+        chatTargetViewProvider.overrideWithValue(
+          (target) => TargetChatView(target: target),
         ),
       ],
       child: AppRestartScope(builder: (key) => WeftApp(key: key)),

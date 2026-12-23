@@ -17003,6 +17003,16 @@
   "@companionMemoryForget": {
     "description": "Tooltip of the button that deletes one remembered note."
   },
+  "companionDeleteMessageBody": "It is deleted from this conversation. What {name} remembered from it stays until you delete it in the settings.",
+  "@companionDeleteMessageBody": {
+    "description": "Under 'Delete this message?', before deleting one message of the conversation with the AI companion. 'It' is the message. The conversation is only on this device.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Robin"
+      }
+    }
+  },
   "companionDeleteAllTitle": "Delete conversation and memory",
   "@companionDeleteAllTitle": {
     "description": "Row that deletes the whole conversation with the AI companion and its memory."

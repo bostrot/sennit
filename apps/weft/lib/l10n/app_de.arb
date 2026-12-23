@@ -2954,6 +2954,7 @@
   "companionMemoryIntro": "Was {name} in euren Gesprächen aufgeschnappt hat, um später darauf zurückzukommen. Es bleibt auf diesem Gerät, und hier kannst du {name} alles davon vergessen lassen.",
   "companionMemoryEmpty": "Noch nichts gemerkt.",
   "companionMemoryForget": "Vergessen",
+  "companionDeleteMessageBody": "Sie wird aus diesem Gespräch gelöscht. Was sich {name} daraus gemerkt hat, bleibt, bis du es in den Einstellungen löschst.",
   "companionDeleteAllTitle": "Gespräch und Erinnerungen löschen",
   "companionDeleteAllSubtitle": "Fängt ganz von vorn an",
   "companionDeleteAllConfirm": "Das ganze Gespräch mit {name} und alles, was sich {name} merkt, löschen? Das lässt sich nicht rückgängig machen.",

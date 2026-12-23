@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:matrix/matrix.dart' as sdk;
 // The SDK's own markdown renderer, so a message with a mention is formatted
 // exactly like one without: same spoilers, pills, emotes and line breaks.
@@ -54,3 +56,16 @@ Map<String, Object?>? mentionTextContent(
 /// The user ids [body] links to, so their names can be looked up before
 /// [mentionTextContent] needs them.
 List<String> linkedUserIds(String body) => linkMentions(body).userIds;
+
+/// [body] as a formatted body, for a message that is shown but never sent:
+/// the markdown a chat message may use, without mentions or formulas. Null
+/// when it holds no formatting.
+String? markdownFormattedBody(String body) {
+  final html = sdk_markdown.markdown(body, enableLatex: false);
+  final same = html
+      .replaceAll(RegExp(r'<br ?/>\n?'), '\n')
+      .replaceAll('&quot;', '"');
+  return same == const HtmlEscape(HtmlEscapeMode.element).convert(body)
+      ? null
+      : html;
+}

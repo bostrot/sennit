@@ -406,6 +406,27 @@ void main() {
       });
     });
 
+    test('deleting its last message does not make it write at once', () async {
+      await withClock(Clock.fixed(DateTime.utc(2026, 12, 20, 10)), () async {
+        final s = service(reply: 'Lovely to hear from you.');
+        await s.switched();
+        await s.send('Hello there');
+        // Long after the next message would be due, counted from the greeting.
+        await withClock(Clock.fixed(DateTime.utc(2027, 1, 20, 10)), () async {
+          final before = writes;
+          for (final m in s.snapshot.conversation) {
+            await s.deleteMessage(m.id);
+          }
+          expect(
+            s.snapshot.conversation.single.kind,
+            CompanionMessageKind.intro,
+          );
+          expect(writes, before);
+          expect(s.prepared, isNull);
+        });
+      });
+    });
+
     test('the conversation is kept on this device only', () async {
       await withClock(Clock.fixed(DateTime.utc(2026, 12, 20, 10)), () async {
         final s = service();

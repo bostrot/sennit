@@ -2955,6 +2955,7 @@
   "companionMemoryIntro": "{name} 在你们的对话中记下的内容，方便以后再聊起。这些只保存在这台设备上，你可以在这里让 {name} 忘掉任何一条。",
   "companionMemoryEmpty": "还没有记住任何内容。",
   "companionMemoryForget": "忘掉",
+  "companionDeleteMessageBody": "它会从此对话中删除。{name} 从中记住的内容会保留，直到你在设置中将其删除。",
   "companionDeleteAllTitle": "删除对话和记忆",
   "companionDeleteAllSubtitle": "一切从头开始",
   "companionDeleteAllConfirm": "要删除与 {name} 的全部对话以及 {name} 记住的所有内容吗？此操作无法撤销。",
