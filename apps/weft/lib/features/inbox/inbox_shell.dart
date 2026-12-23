@@ -238,19 +238,20 @@ String formatLastSeen(DateTime ts, {required DateTime now}) {
 }
 
 /// The three formatters [formatInboxTime] chooses between, built once per
-/// locale rather than once per row per frame.
+/// locale and clock rather than once per row per frame.
 ///
 /// A `DateFormat` parses its pattern and looks up its locale's symbols when
 /// it is constructed, and the label is asked for by every visible row on
-/// every rebuild. Keyed on `Intl`'s current locale, which is the one a bare
-/// `DateFormat.Hm()` would have read, so switching language still reformats.
+/// every rebuild. Keyed on `Intl`'s current locale and the 12/24-hour setting,
+/// the two a new formatter would have read, so changing either reformats.
 class _InboxTimeFormats {
-  _InboxTimeFormats._(this.locale)
-    : clock = DateFormat.Hm(),
+  _InboxTimeFormats._(this.locale, this.use24Hour)
+    : clock = clockFormat(),
       weekday = DateFormat.E(),
       date = DateFormat.yMd();
 
   final String locale;
+  final bool use24Hour;
   final DateFormat clock;
   final DateFormat weekday;
   final DateFormat date;
@@ -260,8 +261,12 @@ class _InboxTimeFormats {
   static _InboxTimeFormats current() {
     final locale = Intl.getCurrentLocale();
     final cached = _cached;
-    if (cached != null && cached.locale == locale) return cached;
-    return _cached = _InboxTimeFormats._(locale);
+    if (cached != null &&
+        cached.locale == locale &&
+        cached.use24Hour == uses24HourClock) {
+      return cached;
+    }
+    return _cached = _InboxTimeFormats._(locale, uses24HourClock);
   }
 }
 
@@ -344,6 +349,8 @@ class LiveChatTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Rewrites the row's times when the device's 12/24-hour setting changes.
+    MediaQuery.alwaysUse24HourFormatOf(context);
     final justNow = context.l10n.inboxTimeNow;
     final now = ref.watch(clockProvider);
     // Selected *off* the chat list so it is re-asked whenever the repository

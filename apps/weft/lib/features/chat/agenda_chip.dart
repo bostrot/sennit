@@ -78,7 +78,7 @@ class _AgendaChipState extends ConsumerState<AgendaChip> {
     final candidate = _candidate!;
     final day = DateFormat.MMMEd().format(candidate.start);
     if (!candidate.hasTime) return day;
-    return '$day, ${DateFormat.Hm().format(candidate.start)}';
+    return '$day, ${clockFormat().format(candidate.start)}';
   }
 
   Future<void> _add() => showEventSheet(

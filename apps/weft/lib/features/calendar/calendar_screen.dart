@@ -713,7 +713,7 @@ class EventRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final locale = Localizations.localeOf(context).toLanguageTag();
-    final time = DateFormat.Hm(locale);
+    final time = clockFormat(locale);
     final when = event.allDay
         ? l10n.eventSheetAllDay
         : '${time.format(event.start)} – ${time.format(event.end)}';
@@ -849,7 +849,7 @@ class DeviceEventSheet extends ConsumerWidget {
     // A shared calendar's event is not in the phone's calendar app at all.
     final shared = isSharedCalendarEvent(event);
     final readOnly = calendar?.readOnly ?? false;
-    final time = DateFormat.Hm(locale);
+    final time = clockFormat(locale);
     final day = DateFormat.MMMMEEEEd(locale);
     final when = event.allDay
         ? '${day.format(event.start)} · ${l10n.eventSheetAllDay}'

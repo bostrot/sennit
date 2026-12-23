@@ -186,7 +186,7 @@ class _EntryTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            DateFormat.MMMEd().add_Hm().format(dueAt),
+            DateFormat.MMMEd().addClock().format(dueAt),
             style: context.text.labelMedium?.copyWith(
               color: context.colors.primary,
             ),

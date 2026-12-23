@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -528,7 +527,7 @@ class TextSizePreview extends StatelessWidget {
                   ChatTile(
                     chat: chat,
                     onTap: () {},
-                    timeLabel: DateFormat.Hm().format(at),
+                    timeLabel: clockFormat().format(at),
                   ),
                   Divider(height: 1, color: context.colors.outlineVariant),
                   Padding(

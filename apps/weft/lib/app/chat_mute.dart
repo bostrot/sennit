@@ -71,8 +71,8 @@ String mutedUntilLabel(AppL10n l10n, DateTime until, {DateTime? now}) {
       end.month == today.month &&
       end.day == today.day;
   return sameDay
-      ? l10n.chatMutedUntilTime(DateFormat.Hm().format(end))
-      : l10n.chatMutedUntilDate(DateFormat.MMMEd().add_Hm().format(end));
+      ? l10n.chatMutedUntilTime(clockFormat().format(end))
+      : l10n.chatMutedUntilDate(DateFormat.MMMEd().addClock().format(end));
 }
 
 /// Whether [chat] is muted in either place, for a menu deciding which verb to

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
 
@@ -349,7 +348,7 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final own = !message.fromCompanion;
     final palette = context.palette;
-    final time = DateFormat.Hm(
+    final time = clockFormat(
       context.l10n.localeName,
     ).format(message.at.toLocal());
     return Align(

@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart' show DateFormat;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import '../../app/localisation.dart';
@@ -357,7 +356,7 @@ class _PersonStoriesState extends ConsumerState<_PersonStories>
                             child: Text(
                               l10n.statusViewerCaption(
                                 entry.senderName,
-                                DateFormat.Hm().format(story.timestamp),
+                                clockFormat().format(story.timestamp),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

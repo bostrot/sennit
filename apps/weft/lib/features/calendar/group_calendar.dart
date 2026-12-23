@@ -136,7 +136,7 @@ class GroupNextEventBar extends ConsumerWidget {
     final locale = Localizations.localeOf(context).toLanguageTag();
     final when = next.allDay
         ? DateFormat.MMMEd(locale).format(next.start)
-        : DateFormat.MMMEd(locale).add_Hm().format(next.start);
+        : DateFormat.MMMEd(locale).addClock().format(next.start);
     final text = context.l10n.groupCalendarNext(next.title, when);
     return Material(
       color: context.colors.surfaceContainerHigh,

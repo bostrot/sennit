@@ -44,7 +44,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/chat/media_window.dart` | 66 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 108 | `'$title · $count'` | an interpolation of a room name and a count already formatted. |
 | `apps/weft/lib/features/chat/thread_indicator.dart` | 180 | `'$count'` | a bare number, not a sentence. |
-| `apps/weft/lib/features/companion/companion_chat_screen.dart` | 587 | `'${line.number} · ${line.note}'` | a helpline's number and its own note. |
+| `apps/weft/lib/features/companion/companion_chat_screen.dart` | 586 | `'${line.number} · ${line.note}'` | a helpline's number and its own note. |
 | `apps/weft/lib/features/search/search_screen.dart` | 600 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
 | `apps/weft/lib/features/settings/endpoints_screen.dart` | 62 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 305 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |

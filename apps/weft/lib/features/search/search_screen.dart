@@ -326,7 +326,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       itemBuilder: (context, index) {
         if (index < chatRows.length) return chatRows[index];
         final result = _results[index - chatRows.length];
-        final when = DateFormat.yMMMd().add_Hm().format(result.timestamp);
+        final when = DateFormat.yMMMd().addClock().format(result.timestamp);
         final attribution = result.senderName.trim().isEmpty
             ? when
             : '${result.senderName} · $when';

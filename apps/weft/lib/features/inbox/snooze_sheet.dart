@@ -36,8 +36,8 @@ Future<DateTime?> showSnoozeSheet(BuildContext context) async {
       String when(DateTime at) {
         final day = DateTime(at.year, at.month, at.day);
         return day == today
-            ? DateFormat.Hm().format(at)
-            : DateFormat.MMMEd().add_Hm().format(at);
+            ? clockFormat().format(at)
+            : DateFormat.MMMEd().addClock().format(at);
       }
 
       ListTile row(IconData icon, String label, DateTime at) => ListTile(
