@@ -9,6 +9,7 @@ Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   String path, {
   IndexKeyStore? keys,
   bool convert = false,
+  Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
 }) async => (openSqlite(path), IndexEncryption.noFile);
 

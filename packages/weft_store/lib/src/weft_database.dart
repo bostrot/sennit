@@ -34,6 +34,7 @@ class WeftDatabase {
     String? directoryOverride,
     IndexKeyStore? keys,
     bool convert = false,
+    Future<void> Function()? beforeConverting,
     void Function(double progress)? onProgress,
   }) async {
     await loadSqlite();
@@ -42,6 +43,7 @@ class WeftDatabase {
       path,
       keys: keys,
       convert: convert,
+      beforeConverting: beforeConverting,
       onProgress: onProgress,
     );
     return _prepare(db, path, encryption: encryption);

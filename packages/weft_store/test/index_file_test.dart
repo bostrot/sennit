@@ -251,6 +251,23 @@ void main() {
       next.dispose();
     });
 
+    test(
+      'is converted at once when the other side closes on request',
+      () async {
+        writePlain();
+        final other = WeftDatabase.openAt(path);
+        final db = await WeftDatabase.open(
+          directoryOverride: directory.path,
+          keys: keys,
+          convert: true,
+          beforeConverting: () async => other.dispose(),
+        );
+        expect(db.encrypted, isTrue);
+        _expectFilled(db);
+        db.dispose();
+      },
+    );
+
     for (final step in IndexConversionStep.values) {
       test('survives a stop after "${step.name}"', () async {
         writePlain();
