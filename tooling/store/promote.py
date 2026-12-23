@@ -20,6 +20,11 @@ internal track, TestFlight — and promotes it when all of these hold:
 3. CI passed on the commit it was built from, and the deploy workflow that
    uploaded it succeeded on that commit.
 
+4. it is a release: its commit carries the tag v<version> of its own version.
+   release.yml puts it on the commit the nightly was built from. A build
+   uploaded by hand from main has none; it stays with the testers, and the
+   newest release below it is tried instead, on Play and the App Store.
+
 On the App Store, a build that fails only the third rule — say its CI was
 cancelled because a later push superseded it — is skipped, and the next
 older App Store eligible build on TestFlight is tried under the same rules.
@@ -66,7 +71,7 @@ internal track, where the deploy puts it, is not reviewed for Auto, and the
 App Store is unaffected (docs/RELEASING.md).
 `--play-build 1.0.45+1783` promotes that build on Play instead of the newest
 one on the internal track. It must have been uploaded to the internal track
-by a deploy run, and rules 1 to 3 hold for it as for any other.
+by a deploy run, and rules 1 to 4 hold for it as for any other.
 
 `--restart-review` lets Play's commit cancel a review that is running, so
 that what was in it and this promotion are reviewed together from the start.
@@ -190,6 +195,8 @@ class Candidate:
     sha: str | None = None
     ci_green: bool = False
     deployed: bool = False
+    # Whether the commit carries the tag v<version>.
+    released: bool = False
     android_auto: bool = False
 
 
@@ -199,6 +206,8 @@ class Decision:
     reason: str
     # A refusal someone has to look at fails the run; a quiet week does not.
     failed: bool = False
+    # Refused only because the build is no release: an older one may do.
+    unreleased: bool = False
     steps: list = field(default_factory=list)
 
 
@@ -220,6 +229,9 @@ def decide(candidate, store_build, now, max_age_hours):
     if candidate.sha is None:
         return Decision(False, f'no commit on main has the build number {candidate.build}',
                         failed=True)
+    if not candidate.released:
+        return Decision(False, f'{label} is no release: its commit {candidate.sha[:10]} does '
+                               f'not carry the tag v{candidate.version}', unreleased=True)
     if not candidate.ci_green:
         return Decision(False, f'CI did not pass on {candidate.sha[:10]}, the commit of {label}',
                         failed=True)
@@ -426,26 +438,32 @@ def appstore_choice(builds, versions, now, max_age_hours, check):
     promotes, or the refusal that holds for the older ones too. A build kept
     back only by its commit — CI cancelled by a later push, say — is
     skipped, with why, in `skipped`, and the next older one is tried.
+    A build that is no release is skipped the same way, but fails nothing.
     `check` fills in a Candidate's commit, as check_commit does."""
     skipped = []
+    refused = []
     for build in sorted(builds, key=lambda b: b['build'], reverse=True):
         candidate = Candidate(build['version'], build['build'], landed=build['uploaded'])
         check(candidate)
         decision = appstore_plan(candidate, versions, now, max_age_hours)
         if decision.promote:
             return build, candidate, decision, skipped
-        if decision.failed and commit_refused(candidate):
+        if decision.unreleased:
             skipped.append(decision.reason)
             continue
-        if skipped:
+        if decision.failed and commit_refused(candidate):
+            skipped.append(decision.reason)
+            refused.append(decision.reason)
+            continue
+        if refused:
             # The older builds are out too; what kept the newer ones back
             # still needs a look.
-            decision = Decision(False, f'{decision.reason}; and {"; ".join(skipped)}',
+            decision = Decision(False, f'{decision.reason}; and {"; ".join(refused)}',
                                 failed=True)
         return build, candidate, decision, skipped
     if skipped:
         return None, None, Decision(False, 'no build qualifies: ' + '; '.join(skipped),
-                                    failed=True), skipped
+                                    failed=bool(refused)), skipped
     return None, None, decide(None, None, now, max_age_hours), skipped
 
 
@@ -479,6 +497,14 @@ def sha_for_build(build, ref='origin/main'):
         if count < build:
             return None
     return None
+
+
+def release_commit(version):
+    """The commit the tag v<version> is on, or None without that tag."""
+    try:
+        return git('rev-parse', '--verify', '--quiet', f'refs/tags/v{version}^{{commit}}')
+    except subprocess.CalledProcessError:
+        return None
 
 
 def github(path):
@@ -523,6 +549,7 @@ def check_commit(candidate, store):
     # Play names a release whatever the uploader called it; the version is
     # what pubspec.yaml said on that commit.
     candidate.version = pubspec_version(candidate.sha) or candidate.version
+    candidate.released = release_commit(candidate.version) == candidate.sha
     candidate.ci_green = bool(successful_runs(CI_WORKFLOW, candidate.sha))
     deploys = successful_runs(DEPLOY_WORKFLOW[store], candidate.sha)
     candidate.deployed = bool(deploys)
@@ -641,12 +668,31 @@ def play_named_build(name):
     if candidate.landed is None:
         raise ApiError(f'{version} ({build}) never reached the testers: no deploy run '
                        f'uploaded {candidate.sha[:10]} to the internal track')
+    if not candidate.released:
+        raise ApiError(f'{version} ({build}) is no release: {candidate.sha[:10]} does not '
+                       f'carry the tag v{version}')
     release = {
         'name': version,
         'versionCodes': [str(build)],
         'releaseNotes': release_notes(candidate.sha, version, '--play-dir'),
     }
     return release, candidate
+
+
+def newest_release_below(build):
+    """The newest release that reached the testers with a build number below
+    `build`, as '1.0.45+1783', or None. Play's internal track lists only the
+    newest build, so the ones before it are found from their tags."""
+    for tag in git('tag', '--list', 'v*.*.*', '--sort=-v:refname').split():
+        version = tag[1:]
+        if not re.fullmatch(r'\d+\.\d+\.\d+', version):
+            continue
+        sha = release_commit(version)
+        number = int(git('rev-list', '--count', sha)) + BUILD_OFFSET
+        if (number < build and sha_for_build(number) == sha
+                and pubspec_version(sha) == version and uploaded_at(sha)):
+            return f'{version}+{number}'
+    return None
 
 
 def play(apply, audit, now, max_age_hours, rollout, tracks, build=None,
@@ -668,6 +714,14 @@ def play(apply, audit, now, max_age_hours, rollout, tracks, build=None,
             candidate = Candidate(release.get('name') or '?', code)
             log('play', f'internal track: {release.get("name")} ({code})')
             check_commit(candidate, 'play')
+            if candidate.sha and not candidate.released:
+                older = newest_release_below(code)
+                log('play', f'skipped: {candidate.version} ({code}) is no release, its commit '
+                            f'{candidate.sha[:10]} does not carry the tag '
+                            f'v{candidate.version}; the newest release before it is '
+                            f'{older or "none"}')
+                if older:
+                    release, candidate = play_named_build(older)
         if candidate:
             candidate.android_auto = bool(candidate.sha) and declares_android_auto(candidate.sha)
             log('play', f'commit {candidate.sha or "?"}, CI '

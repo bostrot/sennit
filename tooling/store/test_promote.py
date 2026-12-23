@@ -32,7 +32,7 @@ WINDOW = promote.DEFAULT_MAX_AGE_HOURS
 
 def tested(build=412, version='1.0.16', hours_ago=5):
     return Candidate(version, build, landed=NOW - datetime.timedelta(hours=hours_ago),
-                     sha='a' * 40, ci_green=True, deployed=True)
+                     sha='a' * 40, ci_green=True, deployed=True, released=True)
 
 
 WORKFLOW = os.path.join(promote.REPO, '.github', 'workflows', 'promote_to_stores.yml')
@@ -359,7 +359,7 @@ class PlayRunTest(unittest.TestCase):
 
     def run_play(self, refuse_commit=False, auto=False, env=None, build=None,
                  restart_review=False, ci_green=True, uploaded_hours_ago=30,
-                 newest_name='1.0.17'):
+                 newest_name='1.0.17', unreleased=(), older=None):
         tracks = {
             'internal': {'releases': [{'name': newest_name, 'versionCodes': ['420'],
                                        'status': 'completed', 'releaseNotes': []}]},
@@ -391,6 +391,7 @@ class PlayRunTest(unittest.TestCase):
                 return
             candidate.sha = 'abc'
             candidate.ci_green, candidate.deployed = ci_green, True
+            candidate.released = candidate.build not in unreleased
             if candidate.build == 418:
                 candidate.version = '1.0.16'
             candidate.landed = NOW - datetime.timedelta(hours=8 * 24 if candidate.build == 412 else 5)
@@ -401,6 +402,7 @@ class PlayRunTest(unittest.TestCase):
 
         with mock.patch.object(promote, 'call', call), \
                 mock.patch.object(promote, 'uploaded_at', uploaded), \
+                mock.patch.object(promote, 'newest_release_below', lambda build: older), \
                 mock.patch.object(promote, 'play_token', lambda: 'token'), \
                 mock.patch.object(promote, 'check_commit', check), \
                 mock.patch.object(promote, 'release_notes', lambda *a: []), \
@@ -466,6 +468,22 @@ class PlayRunTest(unittest.TestCase):
         sent = [code for releases in self.put.values() for r in releases
                 for code in r['versionCodes']]
         self.assertEqual(sorted(sent), ['412', '418', '418'])
+
+    def test_an_untagged_build_is_skipped_for_the_newest_release(self):
+        decision, _ = self.run_play(unreleased={420}, older='1.0.16+418')
+        self.assertTrue(decision.promote)
+        self.assertFalse(decision.failed)
+        self.assertEqual(self.put['beta'][0]['versionCodes'], ['418'])
+        self.assertIn('skipped: 1.0.17 (420) is no release', self.printed)
+
+    def test_an_untagged_build_without_a_release_before_it_stays(self):
+        decision, _ = self.run_play(unreleased={420})
+        self.assertNotIn('beta', self.put)
+        self.assertFalse(decision.failed)
+
+    def test_a_named_build_must_be_a_release(self):
+        with self.assertRaisesRegex(promote.ApiError, 'no release'):
+            self.run_play(build='1.0.16+418', unreleased={418})
 
     def test_a_named_build_keeps_the_rules(self):
         for case in ({'ci_green': False}, {'uploaded_hours_ago': WINDOW + 1}):
@@ -634,13 +652,14 @@ class AppStoreChoiceTest(unittest.TestCase):
         return {'id': f'b{number}', 'build': number, 'version': version,
                 'uploaded': NOW - datetime.timedelta(hours=hours_ago)}
 
-    def choose(self, builds, green, versions=(), max_age_hours=WINDOW):
+    def choose(self, builds, green, versions=(), max_age_hours=WINDOW, unreleased=()):
         checked = []
 
         def check(candidate):
             checked.append(candidate.build)
             candidate.sha = f'{candidate.build:040d}'
             candidate.ci_green = candidate.deployed = candidate.build in green
+            candidate.released = candidate.build not in unreleased
 
         result = appstore_choice(builds, list(versions), NOW, max_age_hours, check)
         return result, checked
@@ -689,6 +708,22 @@ class AppStoreChoiceTest(unittest.TestCase):
         self.assertFalse(decision.failed)
         self.assertEqual(skipped, [])
 
+    def test_an_untagged_build_is_skipped_for_the_newest_release(self):
+        (best, _, decision, skipped), checked = self.choose(
+            [self.build(469, hours_ago=20), self.build(487)], green={469, 487},
+            unreleased={487})
+        self.assertTrue(decision.promote, decision.reason)
+        self.assertEqual(best['build'], 469)
+        self.assertIn('is no release', skipped[0])
+
+    def test_only_untagged_builds_are_a_quiet_week(self):
+        (best, _, decision, skipped), _ = self.choose(
+            [self.build(487)], green={487}, unreleased={487})
+        self.assertIsNone(best)
+        self.assertFalse(decision.promote)
+        self.assertFalse(decision.failed)
+        self.assertEqual(len(skipped), 1)
+
     def test_nothing_eligible(self):
         (best, _, decision, _), checked = self.choose([], green=set())
         self.assertIsNone(best)
@@ -733,6 +768,29 @@ class ShaForBuildTest(unittest.TestCase):
         # Commit four (count 4) was never main's tip.
         self.assertIsNone(promote.sha_for_build(4))
         self.assertIsNone(promote.sha_for_build(99))
+
+    def test_a_release_is_the_tagged_commit_only(self):
+        merge = self.run_git('rev-parse', 'HEAD')
+        self.run_git('tag', 'v1.0.2', 'HEAD~1')
+        self.run_git('tag', '-a', 'v1.0.5', '-m', 'annotated', 'HEAD')
+        self.assertEqual(promote.release_commit('1.0.5'), merge)
+        self.assertNotEqual(promote.release_commit('1.0.2'), merge)
+        self.assertIsNone(promote.release_commit('1.0.9'))
+
+    def test_the_newest_release_below_a_build_reached_the_testers(self):
+        self.run_git('tag', 'v1.0.2', 'HEAD~1')
+        self.run_git('tag', 'v1.0.5', 'HEAD')
+        merge = self.run_git('rev-parse', 'HEAD')
+        versions = {merge: '1.0.5'}
+        with mock.patch.object(promote, 'pubspec_version',
+                               lambda sha: versions.get(sha, '1.0.2')), \
+                mock.patch.object(promote, 'uploaded_at', lambda sha: NOW):
+            self.assertEqual(promote.newest_release_below(1006), '1.0.5+1005')
+            self.assertEqual(promote.newest_release_below(1005), '1.0.2+1002')
+            self.assertIsNone(promote.newest_release_below(1002))
+            with mock.patch.object(promote, 'uploaded_at',
+                                   lambda sha: None if sha == merge else NOW):
+                self.assertEqual(promote.newest_release_below(1006), '1.0.2+1002')
 
     def test_finds_the_commit_from_an_offset_number(self):
         merge = self.run_git('rev-parse', 'HEAD')

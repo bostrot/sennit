@@ -294,8 +294,10 @@ and the newest eligible TestFlight build to **App Review**, released
 automatically once approved. A build goes only when it is newer than what the
 track or store has, reached testers within the last 192 hours (the week
 since the last run, plus a day because GitHub starts this repository's
-night runs about ten hours late), and CI and its deploy passed on its
-commit. Apple reviews one version at a time, so a build that finds another
+night runs about ten hours late), CI and its deploy passed on its
+commit, and that commit carries the tag `v<version>` of its version. A build
+uploaded by hand from `main` has no such tag: it stays with the testers, the
+log says `is no release`, and the newest release before it goes instead. Apple reviews one version at a time, so a build that finds another
 in review waits for next week's run (or a manual run once the review is
 done). The rules, and why: [[adr-005-daily-store-promotion]], made weekly by
 [[adr-007-weekly-store-promotion]].
