@@ -385,6 +385,7 @@ class InboxSnapshot {
 ///    preview for several networks, and there is no way to render "the Signal
 ///    half" of it. Excluding a network has to mean its messages do not leave
 ///    the encrypted store, and half a merged row does not clear that bar.
+///    Archived chats are left out too, as they are of the inbox.
 /// 3. [InboxSnapshot.totalUnread] is summed over everything that survived step
 ///    2, *before* the row cap, so the watch complication also counts the
 ///    conversations the list had no room for.
@@ -405,7 +406,7 @@ InboxSnapshot buildSnapshot({
   if (!policy.enabled) return InboxSnapshot.disabled(now);
 
   final allowed = chats
-      .where((chat) => chat.networks.every(policy.allows))
+      .where((chat) => !chat.archived && chat.networks.every(policy.allows))
       .toList(growable: false);
 
   final totalUnread = allowed.fold<int>(

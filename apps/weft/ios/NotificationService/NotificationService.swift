@@ -28,7 +28,8 @@ import UserNotifications
 ///
 /// A chat the user muted on this phone alone (`PushMute`) is the exception: the
 /// homeserver does not know of that mute and pushes, and this extension
-/// delivers an empty notification, which iOS does not show.
+/// delivers an empty notification, which iOS does not show. So is a chat the
+/// user archived and keeps archived, which the directory marks `quiet`.
 ///
 /// **Otherwise it never drops a notification.** Whatever fails — no shared session yet,
 /// no network, an expired token, a room key that arrived while the app was
@@ -101,6 +102,11 @@ class NotificationService: UNNotificationServiceExtension {
       }
       if let call = resolved.call {
         self.deliver(await Self.ring(call, presentation: resolved.presentation, over: content))
+        return
+      }
+      if resolved.presentation.quiet {
+        // An empty content is not shown, with the filtering entitlement.
+        self.deliver(UNNotificationContent())
         return
       }
       self.deliver(

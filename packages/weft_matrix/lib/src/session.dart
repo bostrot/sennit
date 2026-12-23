@@ -85,6 +85,11 @@ class WeftMatrixSession {
 
   bool get isInitialized => _client != null;
 
+  /// Whether this start picked up a session that had synced in an earlier
+  /// one, as opposed to a sign-in whose rooms are all new to this device.
+  bool get resumed => _resumed;
+  bool _resumed = false;
+
   /// What every sync tells the homeserver about this user's own presence.
   ///
   /// Null is the SDK's default, which marks the user online on every sync —
@@ -190,6 +195,7 @@ class WeftMatrixSession {
     // in the background and its news streams in through `onSync` exactly as it
     // would have a minute later.
     await client.init(waitForFirstSync: false);
+    _resumed = client.isLogged() && client.prevBatch != null;
 
     // The one start with nothing cached to show: a device that has never
     // completed a sync (`prevBatch` is only ever written by one). Declaring
@@ -776,6 +782,7 @@ class WeftMatrixSession {
     if (loginState == sdk.LoginState.loggedIn && !_tokenController.isClosed) {
       _tokenController.add(_client?.accessToken);
     }
+    if (loginState == sdk.LoginState.loggedOut) _resumed = false;
     _emit(
       sessionStateAfterLogin(
         loginState,

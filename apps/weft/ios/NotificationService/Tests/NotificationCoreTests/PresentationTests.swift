@@ -50,6 +50,16 @@ final class PresentationTests: XCTestCase {
     XCTAssertEqual(p.sound, "bell-1a2b3c4d.wav")
   }
 
+  func testAnArchivedChatThatStaysArchivedIsQuiet() throws {
+    let hi = message(["msgtype": "m.text", "body": "Hi"])
+    let json = #"{"chat":"c","title":"Anna","group":false,"quiet":true}"#
+    let room = try JSONDecoder().decode(Share.Room.self, from: Data(json.utf8))
+    XCTAssertTrue(make(event: hi, room: room, directory: directory()).quiet)
+    let other = Share.Room(chat: "c", title: "Anna", avatar: nil, group: false)
+    XCTAssertFalse(make(event: hi, room: other, directory: directory()).quiet)
+    XCTAssertFalse(make(event: hi, directory: directory()).quiet)
+  }
+
   func testASoundIsPlayedOnlyWhenItsFileIsThere() throws {
     let folder = FileManager.default.temporaryDirectory
       .appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -29,6 +29,8 @@ struct PushPresentation: Equatable {
   var groupAvatar: String?
   /// The sound file the chat plays, as the app listed it; nil for the default.
   var sound: String? = nil
+  /// The chat is archived and stays so: nothing is shown.
+  var quiet = false
 
   /// Longest body a notification carries, as `kMaxNotificationBodyLength`.
   static let maxBodyLength = 240
@@ -96,7 +98,8 @@ struct PushPresentation: Equatable {
       isGroup: isGroup,
       senderAvatar: senderAvatar,
       groupAvatar: isGroup ? (room?.avatar.flatMap(nonEmpty) ?? roomAvatar.flatMap(nonEmpty)) : nil,
-      sound: room?.sound
+      sound: room?.sound,
+      quiet: room?.quiet ?? false
     )
   }
 

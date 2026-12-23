@@ -28,6 +28,7 @@ import '../chat/chat_view.dart';
 import '../companion/companion_chat_screen.dart' show CompanionEntry;
 import '../contact/block_flow.dart';
 import '../status/status_bar.dart';
+import 'archive_note.dart';
 import 'home_tabs.dart';
 import 'inbox_layout.dart';
 import 'inbox_menu_badges.dart';
@@ -715,6 +716,7 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                               arrange: layout.filters,
                             ),
                             networks: const InboxNetworkChips(),
+                            archiveNote: const ArchiveNote(),
                             requests: const RequestsEntry(),
                             threads: const UnreadThreadsEntry(),
                             companion: const CompanionEntry(),

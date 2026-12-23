@@ -18,6 +18,7 @@ class InboxParts {
     required this.statusMenu,
     required this.filters,
     required this.networks,
+    required this.archiveNote,
     required this.requests,
     required this.threads,
     required this.companion,
@@ -47,6 +48,9 @@ class InboxParts {
 
   /// The networks as chips, for a layout without the rail.
   final Widget networks;
+
+  /// What the update moved to the archive, until it is closed.
+  final Widget archiveNote;
 
   /// The rows for message requests, waiting threads and the AI companion.
   /// Each draws nothing while it has nothing.

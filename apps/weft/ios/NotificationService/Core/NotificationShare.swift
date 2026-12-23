@@ -58,6 +58,9 @@ enum WeftNotificationShare {
     /// The mute set for this chat on this phone, for `PushMute`; nil when
     /// there is none. Absent from a directory an older app wrote.
     var mute: Mute? = nil
+    /// Set for an archived chat the user keeps archived: a message in it is
+    /// not shown. A call still rings.
+    var quiet: Bool? = nil
   }
 
   /// A chat's mute as the homeserver does not know it: with an end, by

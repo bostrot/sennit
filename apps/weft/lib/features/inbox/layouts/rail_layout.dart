@@ -15,6 +15,7 @@ class RailInboxLayout extends InboxLayout {
       child: parts.status,
     ),
     parts.filters,
+    parts.archiveNote,
     // Under the filters and above the conversations, so it is the first row
     // of the list rather than a fifth thing in the header — and so a request
     // cannot be filtered away by a rail selection the user made for another

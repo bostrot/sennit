@@ -27,6 +27,7 @@ class CleanInboxLayout extends InboxLayout {
   /// At the head of the sheet, in the order the rail's layout has them.
   List<Widget> _onSheet(InboxParts parts) => [
     parts.filters,
+    parts.archiveNote,
     parts.requests,
     parts.threads,
     parts.companion,

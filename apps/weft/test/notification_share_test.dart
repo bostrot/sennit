@@ -124,6 +124,31 @@ void main() {
       expect((rooms['!climb:hs'] as Map).containsKey('sound'), isFalse);
     });
 
+    test('marks an archived chat quiet, when archived chats stay put', () {
+      Map<String, Object?> room({required bool quietArchived}) =>
+          ((notificationShareDirectory(
+                        chats: [_climbing.copyWith(archived: true), _anna],
+                        showPreviews: true,
+                        words: WeftNotifyStrings.english,
+                        quietArchived: quietArchived,
+                      )['rooms']!
+                      as Map)['!climb:hs']
+                  as Map)
+              .cast();
+
+      expect(room(quietArchived: true)['quiet'], isTrue);
+      expect(room(quietArchived: false).containsKey('quiet'), isFalse);
+      final others =
+          notificationShareDirectory(
+                chats: [_anna],
+                showPreviews: true,
+                words: WeftNotifyStrings.english,
+                quietArchived: true,
+              )['rooms']!
+              as Map;
+      expect((others['!wa:hs'] as Map).containsKey('quiet'), isFalse);
+    });
+
     test('lists every leg under its chat, as the extension decodes it', () {
       final directory = notificationShareDirectory(
         chats: [_anna, _climbing],

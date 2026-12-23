@@ -16,6 +16,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../services/attachments/background_upload.dart';
 import '../services/attachments/video_poster.dart';
+import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
 import 'device_contact_finder.dart';
@@ -98,6 +99,7 @@ class MatrixChatRepository
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
     BridgeCommandPrefixLookup? commandPrefixFor,
+    this.archiveNoteDelay = const Duration(seconds: 5),
   }) : _store = store,
        _settings = settings,
        _searchStore = searchStore,
@@ -137,9 +139,11 @@ class MatrixChatRepository
     );
     _resolveMediaSupport();
     _rebuild();
+    _noteMoved(synced: false);
     _syncSub = _session.client.onSync.stream.listen((update) {
       _forgetStalePeers(update);
       _scheduleRebuild();
+      unawaited(_checkArchive());
     });
     _ownReactionSub = _session.client.onTimelineEvent.stream.listen(
       (event) => unawaited(_noteOwnReaction(event)),
@@ -165,7 +169,11 @@ class MatrixChatRepository
             messages,
             chatTitle: chatTitle,
           );
-      _smsSub = sms.updates.listen((_) => _rebuild());
+      _smsSub = sms.updates.listen((_) {
+        _rebuild();
+        // Not before the first sync: the tags may be days old until then.
+        if (_archiveChecked) unawaited(_checkArchive());
+      });
       // Not awaited, and it must not be: reading the provider is a method
       // channel round trip, and the inbox has four other networks to draw
       // meanwhile. A phone where Sennit is not the default SMS app settles
@@ -173,6 +181,9 @@ class MatrixChatRepository
       unawaited(sms.start());
     }
   }
+
+  /// How long the archive has to be quiet before [movedToArchive] tells.
+  final Duration archiveNoteDelay;
 
   final WeftMatrixSession _session;
   final IdentityStore? _store;
@@ -2438,12 +2449,401 @@ class MatrixChatRepository
 
   @override
   Future<void> setArchived(String chatId, {required bool archived}) async {
-    for (final room in _roomsOf(chatId)) {
-      // Matrix has no "archive"; m.low_priority is the standard equivalent and
-      // syncs to the user's other clients rather than being a local-only flag.
-      await room.setLowPriority(archived);
+    final rooms = _roomsOf(chatId).toList();
+    // One moment for every leg, so what is already unread on one network does
+    // not bring the chat back the second it was put away.
+    final order = archiveOrderFor(_newestInChat(_chatById[chatId], rooms));
+    for (final room in rooms) {
+      _archivePending[room.id] = (
+        before: _archiveTag(room),
+        archived: archived,
+      );
     }
     _rebuild();
+    for (final room in rooms) {
+      try {
+        // Matrix has no "archive"; m.lowpriority is the standard equivalent
+        // and syncs to the user's other clients rather than being a
+        // local-only flag.
+        if (archived) {
+          await room.addTag(sdk.TagType.lowPriority, order: order);
+        } else {
+          await room.removeTag(sdk.TagType.lowPriority);
+        }
+      } on Object {
+        for (final room in rooms) {
+          _archivePending.remove(room.id);
+        }
+        _scheduleRebuild();
+        rethrow;
+      }
+    }
+    _scheduleRebuild();
+  }
+
+  /// Archiving and unarchiving written but not yet back from the server, by
+  /// room, with the tag as it was before: once that has moved, the server's
+  /// word counts again, whatever it is.
+  final Map<String, ({(bool, double?) before, bool archived})> _archivePending =
+      {};
+
+  (bool, double?) _archiveTag(sdk.Room room) {
+    final tag = room.tags[sdk.TagType.lowPriority];
+    return (tag != null, tag?.order);
+  }
+
+  bool _isArchived(sdk.Room room) {
+    if (room.membership == sdk.Membership.leave) return true;
+    var server = _archiveTag(room);
+    // The WhatsApp bridge gives the status broadcast this tag to keep it low
+    // in other apps' lists. Only Sennit's own mark says it was archived.
+    if (server.$1 &&
+        archivedAtFrom(server.$2, now: clock.now()) == null &&
+        isStatusBroadcastRoom(room)) {
+      server = (false, server.$2);
+    }
+    final pending = _archivePending[room.id];
+    if (pending == null) return server.$1;
+    if (pending.before != server || pending.archived == server.$1) {
+      _archivePending.remove(room.id);
+      return server.$1;
+    }
+    return pending.archived;
+  }
+
+  /// The time of the newest thing [rooms] and [chat] hold, or now for a chat
+  /// nothing is known of.
+  DateTime _newestInChat(Chat? chat, Iterable<sdk.Room> rooms) {
+    var newest = chat?.lastActivityAt;
+    void take(DateTime? at) {
+      if (at != null && (newest == null || at.isAfter(newest!))) newest = at;
+    }
+
+    for (final room in rooms) {
+      take(room.lastEvent?.originServerTs);
+      take(_activity[room.id]?.message?.at);
+      take(_activity[room.id]?.reaction?.at);
+    }
+    return newest ?? clock.now();
+  }
+
+  late final ArchiveMoved _moved = ArchiveMoved.read(
+    _settings,
+    userId: _client.userID,
+    resumed: _session.resumed,
+  );
+  Timer? _movedTimer;
+  bool _movedSettled = false;
+
+  /// The rooms whose archive tag was read for the first time by this version,
+  /// so that they left the inbox; see [ArchiveMoved]. Empty until the first
+  /// syncs have told the final number, and whether another device already
+  /// closed the note about it.
+  Set<String> get movedToArchive =>
+      _movedSettled ? _moved.rooms : const <String>{};
+
+  void _noteMoved({required bool synced}) {
+    final now = clock.now();
+    final more = _moved.update(
+      {
+        for (final room in _client.rooms)
+          if (room.membership == sdk.Membership.join &&
+              _archiveTag(room).$1 &&
+              archivedAtFrom(_archiveTag(room).$2, now: now) == null &&
+              _isArchived(room))
+            room.id,
+      },
+      now: now,
+      synced: synced,
+    );
+    if (!synced || _movedSettled || _moved.rooms.isEmpty) return;
+    if (_movedTimer != null && !more) return;
+    _movedTimer?.cancel();
+    _movedTimer = Timer(archiveNoteDelay, () {
+      _movedSettled = true;
+      _scheduleRebuild();
+    });
+  }
+
+  bool _archiveChecking = false;
+  bool _archiveCheckAgain = false;
+  bool _archiveChecked = false;
+
+  /// When a refused unarchive may be tried again, by room.
+  final Map<String, DateTime> _archiveRetryAt = {};
+
+  /// Brings archived chats somebody wrote in back to the inbox; see
+  /// [archiveOrderFor].
+  ///
+  /// Run once a sync has been applied in full, never in the middle of one: a
+  /// device that was off gets the message, the receipt for it and a newer
+  /// archive tag in the same response, and must weigh all three.
+  Future<void> _checkArchive() async {
+    if (_archiveChecking) {
+      _archiveCheckAgain = true;
+      return;
+    }
+    _archiveChecking = true;
+    _archiveChecked = true;
+    try {
+      do {
+        _archiveCheckAgain = false;
+        // The sync's events reach the activity log in the same turn.
+        await Future<void>.delayed(Duration.zero);
+        if (_chatsController.isClosed) return;
+        await _returnArchived();
+      } while (_archiveCheckAgain);
+    } on Object catch (error) {
+      debugPrint('weft: checking the archive failed: $error');
+    } finally {
+      _archiveChecking = false;
+    }
+  }
+
+  Future<void> _returnArchived() async {
+    _noteMoved(synced: true);
+    final archived = [
+      for (final room in _client.rooms)
+        if (room.membership == sdk.Membership.join &&
+            _archiveTag(room).$1 &&
+            _isArchived(room))
+          room,
+    ];
+    final weighed = {for (final room in archived) room.id: _archiveTag(room)};
+    final seen = ArchiveSeen.read(_settings)
+      ..retainOnly({for (final room in archived) room.id});
+    if (archived.isEmpty) return seen.write();
+
+    // A mute can come down in the sync that brought the message.
+    _mutedRoomIds = null;
+    final keep = _settings?.getBool(WeftSettings.keepArchived) ?? false;
+    final policy = NotificationPolicy.fromJson(
+      _settings?.getJson(WeftSettings.notifyPolicy),
+    );
+    final labels = LabelSchedules.fromJson(
+      labels: _settings?.getJson(WeftSettings.chatLabels),
+      schedules: _settings?.getJson(WeftSettings.labelSchedules),
+    );
+    final now = clock.now();
+    final since = <String, DateTime>{};
+    final back = <sdk.Room>{};
+    for (final room in archived) {
+      final chat = _chatByRoomId[room.id];
+      final from = _laterOf(
+        seen[room.id],
+        archivedAtFrom(_archiveTag(room).$2, now: now),
+      );
+      if (from == null) {
+        // Archived elsewhere: what it holds now is what was put away.
+        final newest = _newestInChat(chat, [room]);
+        seen.note(room.id, newest);
+        since[room.id] = newest;
+        continue;
+      }
+      since[room.id] = from;
+      final newest = _activity[room.id]?.message?.at;
+      if (newest == null || !newest.isAfter(from)) continue;
+      if (keep ||
+          _isServiceChat(room) ||
+          _isStatusRoom(room.id) ||
+          _isMuted(room) ||
+          (chat != null &&
+              _policyMutes(policy, labels, chat, _networkOf(room), now))) {
+        seen.note(room.id, newest);
+        continue;
+      }
+      final verdict = await _bringsBack(room, from, policy);
+      if (verdict == true) {
+        back.add(room);
+      } else if (verdict == false) {
+        seen.note(room.id, newest);
+      }
+    }
+    for (final (rooms, at, returns) in _smsNews(
+      archived,
+      since,
+      policy,
+      labels,
+      now,
+    )) {
+      if (returns && !keep) {
+        back.addAll(rooms);
+      } else {
+        for (final room in rooms) {
+          seen.note(room.id, at);
+        }
+      }
+    }
+    seen.write();
+    await Future.wait([
+      for (final room in back)
+        // Unless it was archived again while its messages were being read.
+        if (_archiveTag(room) == weighed[room.id] &&
+            !_archivePending.containsKey(room.id))
+          _takeOutOfArchive(room),
+    ]);
+  }
+
+  DateTime? _laterOf(DateTime? a, DateTime? b) {
+    if (a == null || b == null) return a ?? b;
+    return a.isAfter(b) ? a : b;
+  }
+
+  /// Whether [chat] is muted for [network], a mention or not: by
+  /// [notificationsOffBy], the rule its notifications are held to.
+  ///
+  /// The push rule is left to the caller, who reads it fresh: [_chats] is from
+  /// before the sync that may have brought it together with the message.
+  bool _policyMutes(
+    NotificationPolicy policy,
+    LabelSchedules labels,
+    Chat chat,
+    ChatNetwork network,
+    DateTime now,
+  ) =>
+      notificationsOffBy(
+        chat: chat.copyWith(muted: false),
+        source: null,
+        network: network,
+        policy: policy,
+        now: now,
+        labels: labels,
+        mentioned: true,
+      ) !=
+      null;
+
+  bool _wantsMention(NotificationPolicy policy, String chatId) =>
+      policy.overrideFor(chatId).mentionsOnly ?? policy.mentionsOnly;
+
+  /// Whether [room] holds an unread message from somebody else that is newer
+  /// than [from] — a mention, where the chat is set to those. Null when that
+  /// cannot be told yet: the message is not stored or not decrypted.
+  ///
+  /// Every message since, not only the newest: a mention is easily followed
+  /// by ten messages that are none, above all while the app was closed.
+  Future<bool?> _bringsBack(
+    sdk.Room room,
+    DateTime from,
+    NotificationPolicy policy,
+  ) async {
+    final stored = await _client.database.getEventList(
+      room,
+      limit: _activityScanDepth,
+    );
+    final marked = _activity[room.id]?.message?.event;
+    final events = {
+      for (final event in stored) event.eventId: event,
+      ?marked?.eventId: ?marked,
+    };
+    final mentionsOnly = _wantsMention(
+      policy,
+      _chatByRoomId[room.id]?.id ?? room.id,
+    );
+    final network = _networkOf(room);
+    var known = false;
+    var unreadable = false;
+    for (final event in events.values) {
+      if (!event.originServerTs.isAfter(from) ||
+          roomActivityOf(event) != RoomActivityKind.message) {
+        continue;
+      }
+      known = true;
+      if (event.redacted ||
+          isOwnSender(event.senderId) ||
+          bridgeBotNetworkOf(event.senderId) != null ||
+          _isEventRead(room, event)) {
+        continue;
+      }
+      final message = mapEvent(
+        event,
+        network: network,
+        ownUserId: _client.userID,
+      );
+      if (message == null || message.isNetworkNotice) continue;
+      // Calls and the like: something happened, nobody wrote.
+      if (message.kind == MessageKind.event && message.calendarInvite == null) {
+        continue;
+      }
+      if (!mentionsOnly || _namesUser(room, message)) return true;
+      if (message.undecryptable) unreadable = true;
+    }
+    // More came in than this device was given: the server's own count of
+    // unread mentions speaks for the ones in between.
+    if (mentionsOnly &&
+        room.highlightCount > 0 &&
+        stored.every((e) => e.originServerTs.isAfter(from))) {
+      return true;
+    }
+    return known && !unreadable ? false : null;
+  }
+
+  /// Whether the user has read [event], here or on another device.
+  bool _isEventRead(sdk.Room room, sdk.Event event) {
+    final root = threadRootEventId(event.content);
+    final receipts = room.receiptState;
+    return [
+      receipts.global.latestOwnReceipt,
+      receipts.mainThread?.latestOwnReceipt,
+      if (root != null) receipts.byThread[root]?.latestOwnReceipt,
+    ].any(
+      (own) => isReadLocally(
+        lastEventId: event.eventId,
+        lastEventSenderId: event.senderId,
+        lastEventTs: event.originServerTs.millisecondsSinceEpoch,
+        ownUserId: _client.userID,
+        readUpToEventId: _readUpTo[room.id],
+        receiptEventId: own?.eventId,
+        receiptTs: own?.ts,
+      ),
+    );
+  }
+
+  /// New messages in the SMS threads of archived people: the person's
+  /// archived rooms, the message's time, and whether it brings them back. An
+  /// SMS thread has no archive of its own, but the merged row comes back with
+  /// any of its legs.
+  Iterable<(List<sdk.Room>, DateTime, bool)> _smsNews(
+    List<sdk.Room> archived,
+    Map<String, DateTime> since,
+    NotificationPolicy policy,
+    LabelSchedules labels,
+    DateTime now,
+  ) sync* {
+    for (final leg in _sms?.chats ?? const <Chat>[]) {
+      final last = leg.lastMessage;
+      final chat = _chatByRoomId[leg.id];
+      if (last == null || last.isOwn || leg.unreadCount == 0) continue;
+      if (chat == null || !chat.archived) continue;
+      final rooms = archived.where((r) => chat.roomIds.contains(r.id)).toList();
+      if (rooms.isEmpty ||
+          rooms.any((r) => !last.timestamp.isAfter(since[r.id]!))) {
+        continue;
+      }
+      final quiet =
+          leg.muted ||
+          _policyMutes(policy, labels, chat, ChatNetwork.sms, now) ||
+          (_wantsMention(policy, chat.id) && !_namesUser(rooms.first, last));
+      yield (rooms, last.timestamp, !quiet);
+    }
+  }
+
+  /// Takes the tag off. Once: the row is out of the archive from here on, and
+  /// the next pass skips it.
+  Future<void> _takeOutOfArchive(sdk.Room room) async {
+    final now = clock.now();
+    final retryAt = _archiveRetryAt[room.id];
+    if (retryAt != null && now.isBefore(retryAt)) return;
+    _archivePending[room.id] = (before: _archiveTag(room), archived: false);
+    _scheduleRebuild();
+    try {
+      await room.removeTag(sdk.TagType.lowPriority);
+      _archiveRetryAt.remove(room.id);
+    } on Object catch (error) {
+      _archivePending.remove(room.id);
+      _archiveRetryAt[room.id] = now.add(const Duration(minutes: 1));
+      _scheduleRebuild();
+      debugPrint('weft: could not unarchive ${room.id}: $error');
+    }
   }
 
   @override
@@ -3981,6 +4381,7 @@ class MatrixChatRepository
       );
 
   Future<void> dispose() async {
+    _movedTimer?.cancel();
     await _syncSub?.cancel();
     await _ownReactionSub?.cancel();
     await _syncStatusSub?.cancel();
@@ -4954,7 +5355,7 @@ class MatrixChatRepository
       isGroup: isGroup,
       pinned: pin.$1,
       pinOrder: pin.$1 ? pin.$2 : null,
-      archived: room.membership == sdk.Membership.leave,
+      archived: _isArchived(room),
       muted: _isMuted(room),
       request: _requestStateOf(room),
       participantCount: _peerCountOf(room),
@@ -5150,6 +5551,16 @@ class MatrixChatRepository
     }
   }
 
+  /// Whether a person merged from [legs] is archived: only when every leg is,
+  /// so one that comes back brings the row with it. SMS threads have no
+  /// archive and do not count.
+  bool _legsArchived(List<Chat> legs) {
+    final able = legs.where(
+      (leg) => leg.sources.single.network != ChatNetwork.sms,
+    );
+    return able.isNotEmpty && able.every((leg) => leg.archived);
+  }
+
   bool _isStatusRoom(String roomId) {
     final room = _client.getRoomById(roomId);
     return room != null && isStatusBroadcastRoom(room);
@@ -5229,6 +5640,7 @@ class MatrixChatRepository
                 (low, order) => low == null || order < low ? order : low,
               ),
           muted: legs.every((leg) => leg.muted),
+          archived: _legsArchived(legs),
           // A reaction on any leg answers the person.
           reactedUpTo: legs
               .map((leg) => leg.reactedUpTo)
