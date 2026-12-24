@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:weft_mcp/weft_mcp.dart';
 
+import '../schedule/outgoing_person.dart';
+
 /// What the companion may use besides talking: Sennit's own MCP tools and
 /// the MCP servers the user added. What is switched on, how much it asks
 /// before it acts, and the one function that decides whether it asks.
@@ -23,6 +25,13 @@ const String kCompanionToolSupportKey = 'companion.tool_support';
 
 /// The most tool calls for one answer.
 const int kCompanionMaxToolCalls = 8;
+
+/// The characters a model's window should have left for what the tools
+/// answer. With less, tools it can do without are not offered.
+const int kCompanionToolRoom = 2000;
+
+/// The same for the end of the conversation.
+const int kCompanionTurnsRoom = 600;
 
 /// The most messages sent without asking for one answer, and in an hour.
 /// Past either the companion asks again.
@@ -410,12 +419,35 @@ class CompanionToolSettings {
   };
 }
 
+/// What the user agrees to on a card.
+enum CompanionCardAction {
+  /// A message that goes out at once.
+  send,
+
+  /// One that goes out at its time.
+  schedule,
+
+  /// Another text, time or recipient for a scheduled one.
+  change,
+
+  /// A scheduled one that is not to be sent.
+  cancel,
+}
+
 /// Where a message to somebody stands.
 enum CompanionCardStatus {
   /// Waiting for the user's tap.
   pending,
   sending,
   sent,
+
+  /// On the list of scheduled messages.
+  scheduled,
+
+  /// Taken off that list.
+  unscheduled,
+
+  /// The user said no.
   cancelled,
 
   /// It did not go out, or it is not known whether it did.
@@ -425,9 +457,10 @@ enum CompanionCardStatus {
   deleted,
 }
 
-/// A message to somebody, shown in the companion's chat: before it goes out,
-/// for the user to send, or after it went out without asking. Its words are
-/// the conversation line's text.
+/// A message to somebody, shown in the companion's chat or, asked for by
+/// another program, under "Scheduled": before it goes out, for the user to
+/// agree to, or after it went out without asking. Its words are the
+/// conversation line's text.
 @immutable
 class CompanionSendCard {
   const CompanionSendCard({
@@ -439,7 +472,67 @@ class CompanionSendCard {
     this.auto = false,
     this.overLimit = false,
     this.doneAt,
+    this.action = CompanionCardAction.send,
+    this.people = const [],
+    this.leftOut = 0,
+    this.dueAt,
+    this.scheduledId,
+    this.before,
+    this.client,
+    this.clientId,
   });
+
+  /// To one person.
+  CompanionSendCard.to(
+    OutgoingPerson person, {
+    CompanionCardAction action = CompanionCardAction.send,
+    bool overLimit = false,
+    DateTime? dueAt,
+    String? scheduledId,
+    CompanionCardBefore? before,
+    String? client,
+    String? clientId,
+  }) : this(
+         chatId: person.chatId,
+         roomId: person.roomId,
+         network: person.network,
+         title: companionVisibleText(person.name),
+         action: action,
+         overLimit: overLimit,
+         dueAt: dueAt,
+         scheduledId: scheduledId,
+         before: before,
+         client: client,
+         clientId: clientId,
+       );
+
+  /// To each of [people], who are on the list called [title].
+  const CompanionSendCard.toMany(
+    List<OutgoingPerson> people, {
+    required String title,
+    int leftOut = 0,
+    CompanionCardAction action = CompanionCardAction.send,
+    bool overLimit = false,
+    DateTime? dueAt,
+    String? scheduledId,
+    CompanionCardBefore? before,
+    String? client,
+    String? clientId,
+  }) : this(
+         chatId: '',
+         roomId: '',
+         network: '',
+         title: title,
+         people: people,
+         leftOut: leftOut,
+         action: action,
+         overLimit: overLimit,
+         dueAt: dueAt,
+         scheduledId: scheduledId,
+         before: before,
+         client: client,
+         clientId: clientId,
+       );
 
   static CompanionSendCard? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -447,11 +540,20 @@ class CompanionSendCard {
     final room = json['room'];
     final network = json['network'];
     if (chat is! String || room is! String || network is! String) return null;
-    final done = json['done_at'];
+    // What this version does not know is not something to say yes to.
+    CompanionCardAction? action;
+    for (final a in CompanionCardAction.values) {
+      if (a.name == (json['action'] ?? CompanionCardAction.send.name)) {
+        action = a;
+      }
+    }
+    if (action == null) return null;
     var status = CompanionCardStatus.failed;
     for (final s in CompanionCardStatus.values) {
       if (s.name == json['status']) status = s;
     }
+    final people = json['people'];
+    final leftOut = json['left_out'];
     return CompanionSendCard(
       chatId: chat,
       roomId: room,
@@ -463,12 +565,25 @@ class CompanionSendCard {
           : status,
       auto: json['auto'] == true,
       overLimit: json['over_limit'] == true,
-      doneAt: done is int
-          ? DateTime.fromMillisecondsSinceEpoch(done, isUtc: true)
-          : null,
+      doneAt: _time(json['done_at']),
+      action: action,
+      people: [
+        if (people is List)
+          for (final person in people) ?OutgoingPerson.fromJson(person),
+      ],
+      leftOut: leftOut is int ? leftOut : 0,
+      dueAt: _time(json['due_at']),
+      scheduledId: json['scheduled'] as String?,
+      before: CompanionCardBefore.fromJson(json['before']),
+      client: json['client'] as String?,
+      clientId: json['client_id'] as String?,
     );
   }
 
+  static DateTime? _time(Object? ms) =>
+      ms is int ? DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true) : null;
+
+  /// The chat it goes to; empty for a broadcast list.
   final String chatId;
 
   /// The room it goes to. Checked again when it is sent.
@@ -477,23 +592,83 @@ class CompanionSendCard {
   /// The `ChatNetwork.id` it goes out on.
   final String network;
 
-  /// What the chat was called when the card was made.
+  /// What the chat or the list was called when the card was made.
   final String title;
   final CompanionCardStatus status;
 
-  /// Sent without asking.
+  /// Done without asking.
   final bool auto;
 
   /// It waits because a limit on sending without asking was reached.
   final bool overLimit;
 
-  /// When it was sent.
+  /// When it was sent, scheduled or taken off the list.
   final DateTime? doneAt;
+
+  final CompanionCardAction action;
+
+  /// Everybody on the list who gets it. These and nobody else, whatever
+  /// becomes of the list.
+  final List<OutgoingPerson> people;
+
+  /// How many on the list cannot be written to and are not in [people].
+  final int leftOut;
+
+  /// When it goes out; null for now.
+  final DateTime? dueAt;
+
+  /// The scheduled message it is about.
+  final String? scheduledId;
+
+  /// What it changes, for [CompanionCardAction.change].
+  final CompanionCardBefore? before;
+
+  /// The program that asked, by the name the user gave its key; null for the
+  /// companion.
+  final String? client;
+
+  /// The id of that key; two may have the same name.
+  final String? clientId;
+
+  bool get isBroadcast => people.isNotEmpty;
+
+  /// Everybody it goes to.
+  List<OutgoingPerson> get everyone => isBroadcast
+      ? people
+      : [
+          OutgoingPerson(
+            chatId: chatId,
+            roomId: roomId,
+            network: network,
+            name: title,
+          ),
+        ];
+
+  /// Whether its time has come and gone while it waited for a yes. Then
+  /// there is nothing to say yes to before it has another.
+  bool isLate(DateTime now) =>
+      status == CompanionCardStatus.pending &&
+      action != CompanionCardAction.cancel &&
+      dueAt != null &&
+      !dueAt!.isAfter(now);
+
+  /// Whether it is the same message to the same people at the same time.
+  bool sameAs(CompanionSendCard other) =>
+      other.action == action &&
+      other.scheduledId == scheduledId &&
+      other.dueAt == dueAt &&
+      setEquals(
+        {for (final p in everyone) p.key},
+        {for (final p in other.everyone) p.key},
+      );
 
   CompanionSendCard copyWith({
     CompanionCardStatus? status,
     DateTime? doneAt,
     bool? auto,
+    DateTime? dueAt,
+    String? scheduledId,
+    bool? overLimit,
   }) => CompanionSendCard(
     chatId: chatId,
     roomId: roomId,
@@ -501,8 +676,16 @@ class CompanionSendCard {
     title: title,
     status: status ?? this.status,
     auto: auto ?? this.auto,
-    overLimit: overLimit,
+    overLimit: overLimit ?? this.overLimit,
     doneAt: doneAt ?? this.doneAt,
+    action: action,
+    people: people,
+    leftOut: leftOut,
+    dueAt: dueAt ?? this.dueAt,
+    scheduledId: scheduledId ?? this.scheduledId,
+    before: before,
+    client: client,
+    clientId: clientId,
   );
 
   Map<String, Object?> toJson() => {
@@ -514,6 +697,14 @@ class CompanionSendCard {
     if (auto) 'auto': true,
     if (overLimit) 'over_limit': true,
     'done_at': ?doneAt?.toUtc().millisecondsSinceEpoch,
+    if (action != CompanionCardAction.send) 'action': action.name,
+    if (people.isNotEmpty) 'people': [for (final p in people) p.toJson()],
+    if (leftOut > 0) 'left_out': leftOut,
+    'due_at': ?dueAt?.toUtc().millisecondsSinceEpoch,
+    'scheduled': ?scheduledId,
+    'before': ?before?.toJson(),
+    'client': ?client,
+    'client_id': ?clientId,
   };
 
   @override
@@ -526,7 +717,15 @@ class CompanionSendCard {
       other.status == status &&
       other.auto == auto &&
       other.overLimit == overLimit &&
-      other.doneAt == doneAt;
+      other.doneAt == doneAt &&
+      other.action == action &&
+      listEquals(other.people, people) &&
+      other.leftOut == leftOut &&
+      other.dueAt == dueAt &&
+      other.scheduledId == scheduledId &&
+      other.before == before &&
+      other.client == client &&
+      other.clientId == clientId;
 
   @override
   int get hashCode => Object.hash(
@@ -538,7 +737,69 @@ class CompanionSendCard {
     auto,
     overLimit,
     doneAt,
+    action,
+    Object.hashAll(people),
+    leftOut,
+    dueAt,
+    scheduledId,
+    before,
+    client,
+    clientId,
   );
+}
+
+/// A scheduled message as it was before the change on a card.
+@immutable
+class CompanionCardBefore {
+  const CompanionCardBefore({
+    required this.title,
+    required this.text,
+    required this.dueAt,
+  });
+
+  static CompanionCardBefore? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final due = json['due_at'];
+    if (due is! int) return null;
+    return CompanionCardBefore(
+      title: json['title'] as String? ?? '',
+      text: json['text'] as String? ?? '',
+      dueAt: DateTime.fromMillisecondsSinceEpoch(due, isUtc: true),
+    );
+  }
+
+  final String title;
+  final String text;
+  final DateTime dueAt;
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'text': text,
+    'due_at': dueAt.toUtc().millisecondsSinceEpoch,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CompanionCardBefore &&
+      other.title == title &&
+      other.text == text &&
+      other.dueAt.isAtSameMomentAs(dueAt);
+
+  @override
+  int get hashCode => Object.hash(title, text, dueAt.millisecondsSinceEpoch);
+}
+
+/// Where cards are kept until the user answers them, and after.
+abstract interface class CompanionCardShelf {
+  /// Every card with its words, oldest first.
+  List<({String id, String text, DateTime at, CompanionSendCard card})>
+  get cards;
+
+  /// Keeps [card] and returns its id.
+  String addCard(CompanionSendCard card, String text);
+
+  /// Stores [card], and [text] when it was edited, under [id].
+  void updateCard(String id, CompanionSendCard card, {String? text});
 }
 
 /// Characters that make a line read differently from what it is (direction

@@ -97,6 +97,8 @@ sealed class WeftLink {
         return const OpenUpdatesLink();
       case 'companion':
         return const OpenCompanionLink();
+      case 'scheduled':
+        return const OpenScheduledLink();
       case 'todo':
         return OpenTodoLink(segments.length < 2 ? '' : segments[1]);
       default:
@@ -117,6 +119,11 @@ class OpenUpdatesLink extends WeftLink {
 /// The AI companion's chat, which its notification opens.
 class OpenCompanionLink extends WeftLink {
   const OpenCompanionLink();
+}
+
+/// The scheduled messages, and above them what programs want to send.
+class OpenScheduledLink extends WeftLink {
+  const OpenScheduledLink();
 }
 
 /// A to-do: the message it came from, or the list for one typed by hand or

@@ -13,7 +13,8 @@ import '../../app/menus.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../services/contacts/device_contacts.dart';
-import '../../services/schedule/scheduled_actions.dart';
+import '../../app/message_scheduler.dart';
+import '../../app/outgoing_waiting_entry.dart';
 import '../bridges/bridges_screen.dart';
 import '../bridges/network_connection.dart';
 import '../chat/chat_preview.dart';
@@ -709,6 +710,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
                 ArchiveNote(),
                 RequestsEntry(),
                 UnreadThreadsEntry(),
+                OutgoingWaitingEntry(),
                 CompanionEntry(),
               ],
             ),

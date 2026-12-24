@@ -1,19 +1,19 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
-import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/localisation.dart';
-import '../../app/providers.dart';
 import '../../app/stores.dart';
+import 'outgoing_person.dart';
 
-/// One message waiting for its send time.
+export 'outgoing_person.dart';
+
+/// One message waiting for its send time: to one chat, or to several people
+/// who each get their own.
+@immutable
 class ScheduledMessage {
   const ScheduledMessage({
     required this.id,
@@ -22,32 +22,162 @@ class ScheduledMessage {
     required this.body,
     required this.dueAtMs,
     this.networkId,
+    this.roomId,
+    this.people = const [],
+    this.done = const {},
+    this.failed = const {},
+    this.sending,
+    this.unsure = false,
   });
 
+  /// To one person.
+  ScheduledMessage.to(
+    OutgoingPerson person, {
+    required String id,
+    required String body,
+    required DateTime dueAt,
+  }) : this(
+         id: id,
+         chatId: person.chatId,
+         chatTitle: person.name,
+         body: body,
+         dueAtMs: dueAt.millisecondsSinceEpoch,
+         networkId: person.network,
+         roomId: person.roomId,
+       );
+
+  /// To each of [people]; [listName] is the broadcast list they come from,
+  /// empty for chats ticked one by one.
+  ScheduledMessage.toMany(
+    List<OutgoingPerson> people, {
+    required String id,
+    required String listName,
+    required String body,
+    required DateTime dueAt,
+  }) : this(
+         id: id,
+         chatId: '',
+         chatTitle: listName,
+         body: body,
+         dueAtMs: dueAt.millisecondsSinceEpoch,
+         people: people,
+       );
+
   final String id;
+
+  /// The chat it goes to; empty when it goes to [people].
   final String chatId;
 
   /// For the outbox list and the confirmation — the chat may have been
-  /// renamed or merged by the time it sends.
+  /// renamed or merged by the time it sends. The list's name for [people].
   final String chatTitle;
 
   final String body;
   final int dueAtMs;
   final String? networkId;
 
+  /// The room of [chatId] it goes to; null for one scheduled before rooms
+  /// were kept.
+  final String? roomId;
+
+  /// Everybody it goes to, when that is not one chat. Fixed when it was
+  /// scheduled: a list changed since does not change who gets this.
+  final List<OutgoingPerson> people;
+
+  /// Whom it went to already, by [OutgoingPerson.key], and whom it did not
+  /// reach. Neither gets it again by itself.
+  final Set<String> done;
+  final Set<String> failed;
+
+  /// Whom it is on its way to right now. Stored before it leaves: found
+  /// again after a restart, nobody knows whether it arrived.
+  final String? sending;
+
+  /// One of [failed] may have got it after all.
+  final bool unsure;
+
+  bool get isBroadcast => people.isNotEmpty;
+
+  /// Everybody it goes to.
+  List<OutgoingPerson> get everyone => isBroadcast
+      ? people
+      : [
+          OutgoingPerson(
+            chatId: chatId,
+            roomId: roomId ?? '',
+            network: networkId ?? '',
+            name: chatTitle,
+          ),
+        ];
+
+  /// Who still gets it when its time comes.
+  List<OutgoingPerson> get waiting => [
+    for (final person in everyone)
+      if (!done.contains(person.key) && !failed.contains(person.key)) person,
+  ];
+
+  /// Its time came and it did not reach everybody. It waits for the user.
+  bool get stuck => failed.isNotEmpty && waiting.isEmpty;
+
   DateTime get dueAt => DateTime.fromMillisecondsSinceEpoch(dueAtMs);
 
   /// The same message with new words or a new time — what editing it in the
-  /// overview writes back.
-  ScheduledMessage copyWith({String? body, DateTime? dueAt}) =>
-      ScheduledMessage(
-        id: id,
-        chatId: chatId,
-        chatTitle: chatTitle,
-        body: body ?? this.body,
-        dueAtMs: dueAt?.millisecondsSinceEpoch ?? dueAtMs,
-        networkId: networkId,
+  /// overview writes back. Whoever did not get it is tried again.
+  ScheduledMessage copyWith({String? body, DateTime? dueAt}) => _with(
+    body: body,
+    dueAtMs: dueAt?.millisecondsSinceEpoch,
+    failed: dueAt == null ? null : const {},
+    unsure: dueAt == null ? null : false,
+  );
+
+  ScheduledMessage _with({
+    String? body,
+    int? dueAtMs,
+    Set<String>? done,
+    Set<String>? failed,
+    String? Function()? sending,
+    bool? unsure,
+  }) => ScheduledMessage(
+    id: id,
+    chatId: chatId,
+    chatTitle: chatTitle,
+    body: body ?? this.body,
+    dueAtMs: dueAtMs ?? this.dueAtMs,
+    networkId: networkId,
+    roomId: roomId,
+    people: people,
+    done: done ?? this.done,
+    failed: failed ?? this.failed,
+    sending: sending == null ? this.sending : sending(),
+    unsure: unsure ?? this.unsure,
+  );
+
+  /// About to go to [key].
+  ScheduledMessage leavingFor(String key) => _with(sending: () => key);
+
+  /// It went to [key], or it did not.
+  ScheduledMessage settled(String key, {required bool sent}) => _with(
+    sending: () => null,
+    done: sent ? {...done, key} : null,
+    failed: sent ? null : {...failed, key},
+  );
+
+  /// As it is found when the app starts. One that was on its way is not sent
+  /// again by itself, and with [foreign] nothing of it is: it comes from a
+  /// backup, and may have gone out since that was made.
+  ScheduledMessage reopened({bool foreign = false}) {
+    if (foreign && waiting.isNotEmpty) {
+      return _with(
+        sending: () => null,
+        failed: {...failed, for (final person in waiting) person.key},
+        unsure: true,
       );
+    }
+    final last = sending;
+    return last == null
+        ? this
+        : _with(sending: () => null, failed: {...failed, last}, unsure: true);
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -56,6 +186,12 @@ class ScheduledMessage {
     'body': body,
     'dueAtMs': dueAtMs,
     'network': ?networkId,
+    'room': ?roomId,
+    if (people.isNotEmpty) 'people': [for (final p in people) p.toJson()],
+    if (done.isNotEmpty) 'done': done.toList(),
+    if (failed.isNotEmpty) 'failed': failed.toList(),
+    'sending': ?sending,
+    if (unsure) 'unsure': true,
   };
 
   static ScheduledMessage? fromJson(Object? raw) {
@@ -66,6 +202,10 @@ class ScheduledMessage {
     final dueAtMs = raw['dueAtMs'];
     if (id is! String || chatId is! String || body is! String) return null;
     if (dueAtMs is! int) return null;
+    Set<String> keys(Object? list) => {
+      if (list is List) ...list.whereType<String>(),
+    };
+    final people = raw['people'];
     return ScheduledMessage(
       id: id,
       chatId: chatId,
@@ -73,118 +213,34 @@ class ScheduledMessage {
       body: body,
       dueAtMs: dueAtMs,
       networkId: raw['network'] as String?,
+      roomId: raw['room'] as String?,
+      people: [
+        if (people is List)
+          for (final person in people) ?OutgoingPerson.fromJson(person),
+      ],
+      done: keys(raw['done']),
+      failed: keys(raw['failed']),
+      sending: raw['sending'] as String?,
+      unsure: raw['unsure'] == true,
     );
   }
 }
 
-/// Sends messages at the time the user chose.
-///
-/// Honest about its shape: the sends happen when Weft is *running* — the
-/// queue is persisted, checked every half minute in the foreground and on
-/// every startup, and anything that came due while the app was dead goes out
-/// the moment it opens. What this is not is an OS-level background job; a
-/// message that must leave at 09:00 sharp from a phone that stays off all
-/// morning will leave at open.
-class MessageScheduler extends Notifier<List<ScheduledMessage>> {
-  static const _key = 'schedule.outbox';
-  Timer? _ticker;
+/// The one list of messages to send later, whoever put them there.
+abstract interface class ScheduledOutbox {
+  List<ScheduledMessage> get messages;
 
-  /// Last attempt per id, so a failing send retries on a breath, not a spin.
-  final Map<String, DateTime> _attempts = {};
+  /// Adds [message]. One with an id that is there already changes nothing.
+  void schedule(ScheduledMessage message);
 
-  /// True under `flutter test`, where a live ticker is poison: the a11y
-  /// harness holds its provider container past the widget tree's disposal, so
-  /// a timer started here is still pending when the framework's end-of-test
-  /// invariant runs — and every test pumping the inbox fails on it.
-  ///
-  /// Read off the binding's runtime type rather than a `FLUTTER_TEST` define,
-  /// which this workspace's test compilation demonstrably does not carry.
-  static bool get _underTest =>
-      WidgetsBinding.instance.runtimeType.toString().contains('Test');
+  /// Puts [message] in place of the one with its id. False when that one is
+  /// gone or on its way.
+  bool replace(ScheduledMessage message);
 
-  @override
-  List<ScheduledMessage> build() {
-    if (!_underTest) {
-      _ticker?.cancel();
-      _ticker = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
-      // Startup flush: whatever came due while the app was closed.
-      final kick = Timer(const Duration(seconds: 3), _tick);
-      ref.onDispose(() {
-        _ticker?.cancel();
-        kick.cancel();
-      });
-    }
-
-    final json = storesOrNull(ref)?.settings.getJson(_key);
-    final list = json?['pending'];
-    if (list is! List) return const [];
-    return [for (final entry in list) ?ScheduledMessage.fromJson(entry)];
-  }
-
-  void schedule(ScheduledMessage message) {
-    state = [...state, message];
-    _persist();
-  }
-
-  void cancel(String id) {
-    state = [
-      for (final m in state)
-        if (m.id != id) m,
-    ];
-    _persist();
-  }
-
-  /// Puts an edited [message] in place of the one with its id. A message that
-  /// sent in the meantime is gone and stays gone.
-  void replace(ScheduledMessage message) {
-    if (!state.any((m) => m.id == message.id)) return;
-    _attempts.remove(message.id);
-    state = [for (final m in state) m.id == message.id ? message : m];
-    _persist();
-  }
-
-  Future<void> _tick() async {
-    final now = DateTime.now();
-    final due = [
-      for (final m in state)
-        if (!m.dueAt.isAfter(now) &&
-            (_attempts[m.id] == null ||
-                now.difference(_attempts[m.id]!) > const Duration(seconds: 60)))
-          m,
-    ];
-    if (due.isEmpty) return;
-
-    final repository = ref.read(chatRepositoryProvider);
-    for (final message in due) {
-      _attempts[message.id] = now;
-      try {
-        await repository.send(
-          message.chatId,
-          message.body,
-          via: message.networkId == null
-              ? null
-              : ChatNetwork.fromId(message.networkId!),
-        );
-        cancel(message.id);
-      } on Object catch (error) {
-        // Stays queued; the next tick retries. A send that keeps failing keeps
-        // its place rather than silently vanishing.
-        debugPrint('weft: scheduled send ${message.id} failed: $error');
-      }
-    }
-  }
-
-  void _persist() {
-    storesOrNull(ref)?.settings.setJson(_key, {
-      'pending': [for (final m in state) m.toJson()],
-    });
-  }
+  /// Takes it off the list. False when it was not there any more, or is on
+  /// its way to the last one it goes to.
+  bool cancel(String id);
 }
-
-final messageSchedulerProvider =
-    NotifierProvider<MessageScheduler, List<ScheduledMessage>>(
-      MessageScheduler.new,
-    );
 
 /// Posts "you wanted to come back to this" notifications.
 ///

@@ -49,6 +49,11 @@ String companionToolLabel(AppL10n l10n, CompanionToolActivity activity) {
     'list_todos' => l10n.companionToolTodos,
     'list_calendar_events' => l10n.companionToolCalendar,
     'send_message' => l10n.companionToolSend,
+    'schedule_message' => l10n.companionToolSchedule,
+    'change_scheduled_message' => l10n.companionToolChangeScheduled,
+    'cancel_scheduled_message' => l10n.companionToolCancelScheduled,
+    'list_scheduled_messages' => l10n.settingsScheduledTitle,
+    'list_broadcast_lists' => l10n.broadcastListsTitle,
     final other => other,
   };
 }

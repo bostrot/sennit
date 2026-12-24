@@ -21,6 +21,7 @@ import '../services/web/web_bundle_store.dart';
 import 'broadcast_lists.dart' show saveBroadcastRow;
 import 'localisation.dart';
 import 'reply_draft_providers.dart' show LocalReplyDrafter;
+import 'outgoing_requests.dart' show kOutgoingRequestsKey;
 import 'providers.dart';
 import 'session_providers.dart';
 import 'stores.dart';
@@ -379,14 +380,17 @@ class SennitWebController extends Notifier<SennitWebServing> {
   }
 
   /// Every preference except this device's own pairing and sync state, whom
-  /// the user put off on the Now start tab, and the AI companion, whose
-  /// conversation is not for the browser.
+  /// the user put off on the Now start tab, the AI companion, whose
+  /// conversation is not for the browser, and what waits to be sent: a
+  /// browser that had the scheduled messages would send them as well.
   @visibleForTesting
   static Map<String, String> sennitWebSettings(WeftStores stores) => {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
       if (!(row['key'] as String).startsWith('web.') &&
           !(row['key'] as String).startsWith('sync.') &&
           !(row['key'] as String).startsWith(kCompanionPrefix) &&
+          !(row['key'] as String).startsWith('schedule.') &&
+          row['key'] != kOutgoingRequestsKey &&
           !(row['key'] as String).startsWith(NowMarkStore.prefix))
         row['key'] as String: row['value'] as String,
   };

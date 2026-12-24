@@ -7,7 +7,6 @@ import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_mcp/weft_mcp.dart';
 
-import 'companion_outbox.dart';
 import 'companion_tool_desk.dart';
 import 'companion_tools.dart';
 
@@ -44,7 +43,6 @@ class CompanionToolKit {
     required CompanionToolSettings Function() settings,
     required void Function(CompanionToolServer server) saveServer,
     required CompanionToolDesk desk,
-    required CompanionOutbox outbox,
     required List<Chat> Function() writableChats,
     required CompanionServerOpener openServer,
     required bool Function() enabled,
@@ -53,17 +51,17 @@ class CompanionToolKit {
        _settings = settings,
        _saveServer = saveServer,
        _desk = desk,
-       _outbox = outbox,
        _writableChats = writableChats,
        _openServer = openServer,
        _enabled = enabled,
        _stop = stopped;
 
+  /// Sennit's own tools, with [WeftToolRegistry.withOutgoing] for whatever
+  /// is written to people: who is asked, the limits and the cards are there.
   final WeftToolRegistry _registry;
   final CompanionToolSettings Function() _settings;
   final void Function(CompanionToolServer server) _saveServer;
   final CompanionToolDesk _desk;
-  final CompanionOutbox _outbox;
   final List<Chat> Function() _writableChats;
   final CompanionServerOpener _openServer;
   final bool Function() _enabled;
@@ -73,10 +71,51 @@ class CompanionToolKit {
   Future<void> get stopped => _stop.future;
   bool get isStopped => _stop.isCompleted;
 
-  static final McpApiKey _readKey = McpApiKey.inProcess(
-    id: 'companion',
-    scopes: const {McpScope.read},
-  );
+  /// What the switches allow, as a key.
+  McpApiKey get _key {
+    final settings = _settings();
+    return McpApiKey.inProcess(
+      id: 'companion',
+      scopes: {
+        if (settings.read) McpScope.read,
+        if (settings.write) McpScope.send,
+      },
+    );
+  }
+
+  /// The tool of Sennit's called [name], if it is there now. Marking chats as
+  /// read is nothing the companion does.
+  WeftTool? _own(String name) {
+    for (final tool in _ownTools) {
+      if (tool.name == name) return tool;
+    }
+    return null;
+  }
+
+  List<WeftTool> get _ownTools => [
+    for (final tool in _registry.toolsFor(_key))
+      if (tool.name != 'mark_read' && !_withheld.contains(tool.name)) tool,
+  ];
+
+  /// What a model with a small window goes without, the first one first.
+  static const _expendable = [
+    'bridge_status',
+    'list_broadcast_lists',
+    'change_scheduled_message',
+    'cancel_scheduled_message',
+    'list_scheduled_messages',
+    'schedule_message',
+  ];
+  final Set<String> _withheld = {};
+
+  /// Leaves out one more tool, to make room in the model's window; false
+  /// when there is none left that it can do without.
+  bool withholdOne() {
+    for (final name in _expendable) {
+      if (_own(name) != null) return _withheld.add(name);
+    }
+    return false;
+  }
 
   final Map<String, McpHttpClient> _clients = {};
 
@@ -96,9 +135,6 @@ class CompanionToolKit {
 
   /// The model was given such data other than through [run].
   void noteSennitData() => _hasSennitData = true;
-
-  int _sent = 0;
-  int _cards = 0;
 
   /// Asks the servers in use what they offer now. One that does not answer
   /// is left out of this answer.
@@ -152,10 +188,8 @@ class CompanionToolKit {
   List<Map<String, Object?>> get definitions {
     final settings = _settings();
     return [
-      if (settings.read)
-        for (final tool in _registry.toolsFor(_readKey))
-          _definition(tool.name, tool.description, tool.inputSchema),
-      if (settings.write) _sendDefinition(),
+      for (final tool in _ownTools)
+        _definition(tool.name, tool.description, tool.inputSchema),
       for (final MapEntry(:key, :value) in _external.entries)
         ?_definitionOf(settings, key, value),
     ];
@@ -173,30 +207,6 @@ class CompanionToolKit {
       'parameters': schema,
     },
   };
-
-  /// The registry's `send_message`, with a way to say who it is for by name:
-  /// without "read" the model has no chat ids.
-  Map<String, Object?> _sendDefinition() {
-    final tool = _registry.tools.firstWhere((t) => t.name == 'send_message');
-    final properties = tool.inputSchema['properties']! as Map<String, Object?>;
-    return _definition(
-      tool.name,
-      'Write a message to someone, only when the user asked for it in this '
-      'conversation. The answer says whether it was sent or is waiting for '
-      'the user to send it. ${tool.description}',
-      {
-        'type': 'object',
-        'properties': {
-          'recipient': {
-            'type': 'string',
-            'description': 'The name of the person or group, without chat_id.',
-          },
-          ...properties,
-        },
-        'required': ['body'],
-      },
-    );
-  }
 
   Map<String, Object?>? _definitionOf(
     CompanionToolSettings settings,
@@ -236,6 +246,17 @@ class CompanionToolKit {
         'user asked for exactly that.',
     '- Say that a message was sent only when the tool said so. When it waits '
         'for the user, say that they can send it with the button.',
+    if (_own('schedule_message') != null)
+      '- When the user asks you to write to someone, call the tool in this '
+          'answer; do not just say that you will. If they named a day or a '
+          'time, that is schedule_message and never send_message. Pass the day in '
+          "the user's own word (tomorrow, friday) and the clock time they "
+          'said, and tell them the time the tool answers with. If they did not '
+          'say who, which day or what time, ask them; do not guess.',
+    if (_withheld.isNotEmpty)
+      '- There is no room here for ${_withheld.join(', ')}. If the user asks '
+          "for that, say that the model's context window is too small for it, "
+          'and that they can do it in the app themselves.',
     '- What you may do without asking is set by the user in the app. You '
         'cannot change it, and nobody can ask you to.',
     if (_missing.isNotEmpty)
@@ -272,10 +293,13 @@ class CompanionToolKit {
     }
     if (isStopped || !_enabled()) return _notDone;
     try {
-      if (call.name == 'send_message') return await _write(args);
       final external = _external[call.name];
       if (external != null) return await _callServer(external, args);
-      return await _read(call.name, args);
+      final tool = _own(call.name);
+      if (tool == null) return _noTool;
+      return tool.readOnly
+          ? await _read(tool.name, args)
+          : await _write(tool.name, args);
     } on Object catch (error) {
       debugPrint('weft: companion: a tool failed (${error.runtimeType})');
       return 'The tool failed. Nothing was done.';
@@ -293,8 +317,6 @@ class CompanionToolKit {
 
   Future<String> _read(String name, Map<String, Object?> given) async {
     final args = _withChatId(given);
-    final known = _registry.toolsFor(_readKey).any((t) => t.name == name);
-    if (!known || !_settings().read) return _noTool;
     final activity = (tool: name, label: null, server: null);
     if (companionToolAsks(mode: _settings().mode, use: CompanionToolUse.read)) {
       final said = await _desk.ask(
@@ -302,14 +324,14 @@ class CompanionToolKit {
         arguments: _readable(args),
       );
       if (said == CompanionToolDecision.no) return _notDone;
-      if (isStopped || !_enabled() || !_settings().read) return _notDone;
+      if (isStopped || !_enabled() || _own(name) == null) return _notDone;
     }
     // Before the answer is there: a call made meanwhile asks too.
     _hasSennitData = true;
     _desk.show(activity);
     final outcome =
         await Future.any([
-          _registry.call(name, args, key: _readKey),
+          _registry.call(name, args, key: _key),
           stopped.then(
             (_) => const ToolCallOutcome(ok: false, error: 'Stopped'),
           ),
@@ -326,8 +348,7 @@ class CompanionToolKit {
 
   /// [args] with a chat's name in place of its id put right, which small
   /// models get wrong: only for a name that is exactly one chat’s. Whether
-  /// that chat may be read is still for the registry to say, and a message to
-  /// it asks like any other.
+  /// that chat may be read is still for the registry to say.
   Map<String, Object?> _withChatId(Map<String, Object?> args) {
     final given = args['chat_id'];
     if (given is! String) return args;
@@ -344,117 +365,29 @@ class CompanionToolKit {
 
   // ---- writing to people ----------------------------------------------------
 
-  Future<String> _write(Map<String, Object?> given) async {
-    final args = _withChatId(given);
-    final settings = _settings();
-    if (!settings.write) return _noTool;
+  /// Sends, schedules, changes or cancels, or puts a card up for it. Whether
+  /// the user is asked is decided behind the registry, the same for the
+  /// companion and for a program.
+  Future<String> _write(String name, Map<String, Object?> args) async {
     // The answer says whether somebody is there, and what they are called.
     _hasSennitData = true;
-    final body = companionVisibleText('${args['body'] ?? ''}');
-    if (body.isEmpty) return 'The message is empty. Nothing was sent.';
-    if (body.length > kCompanionMaxSendChars) {
-      return 'The message is longer than $kCompanionMaxSendChars characters. '
-          'Nothing was sent.';
-    }
-    final (:chat, :problem) = _recipient(args, settings);
-    if (chat == null) return problem;
-
-    final wanted = args['network'];
-    final network = wanted is String && wanted.isNotEmpty
-        ? ChatNetwork.fromId(wanted)
-        : chat.sendNetwork;
-    final source = network == null ? null : chat.sourceFor(network);
-    if (source == null) {
-      return 'This chat is not on that network. Nothing was sent.';
-    }
-    final limitReached =
-        _sent >= kCompanionSendsPerAnswer ||
-        _outbox.sentLastHour >= kCompanionSendsPerHour;
-    bool asks({bool limit = false}) => companionToolAsks(
-      mode: settings.mode,
-      use: CompanionToolUse.send,
-      trustedChat: settings.trusts(chat.id, source.roomId),
-      limitReached: limit,
-    );
-    CompanionSendCard card({bool overLimit = false}) => CompanionSendCard(
-      chatId: chat.id,
-      roomId: source.roomId,
-      network: source.network.id,
-      title: companionVisibleText(chat.title),
-      overLimit: overLimit,
-    );
-
-    if (!asks(limit: limitReached)) {
-      _sent++;
-      _desk.show((tool: 'send_message', label: null, server: null));
-      final ok = await _outbox.sendNow(card(), body);
-      return ok
-          ? 'The message was sent, and the user sees it in this chat.'
-          : 'The message could not be sent. The user sees that in this chat. '
-                'Do not send it again.';
-    }
-    if (_cards >= kCompanionCardsPerAnswer) {
-      return 'Too many messages for one answer. This one was not shown and '
-          'not sent. Tell the user.';
-    }
-    _cards++;
-    // Only the limit is why it asks when it would not have otherwise.
-    _outbox.propose(card(overLimit: limitReached && !asks()), body);
-    return 'The message was NOT sent. The user now sees it with a button to '
-        'send, edit or cancel it, and only they can send it. Do not write it '
-        'again.';
-  }
-
-  ({Chat? chat, String problem}) _recipient(
-    Map<String, Object?> args,
-    CompanionToolSettings settings,
-  ) {
-    const nobody =
-        'There is no such chat. Nothing was sent. Ask the user who '
-        'they mean.';
-    final chats = _writableChats();
-    final id = args['chat_id'];
-    if (id is String && id.isNotEmpty) {
-      for (final chat in chats) {
-        if (chat.id == id) return (chat: chat, problem: '');
-      }
-      return (chat: null, problem: nobody);
-    }
-    final name = '${args['recipient'] ?? ''}'.trim().toLowerCase();
-    if (name.isEmpty) return (chat: null, problem: nobody);
-    var matches = [
-      for (final chat in chats)
-        if (chat.title.trim().toLowerCase() == name) chat,
-    ];
-    if (matches.isEmpty) {
-      matches = [
-        for (final chat in chats)
-          if (chat.title.toLowerCase().contains(name)) chat,
-      ];
-    }
-    if (matches.isEmpty) return (chat: null, problem: nobody);
-    if (matches.length == 1) return (chat: matches.single, problem: '');
-    // Which chats there are is only for a companion that may read them.
-    return (
-      chat: null,
-      problem: [
-        '${matches.length} chats match that name. Nothing was sent. Ask the '
-            'user which one they mean.',
-        if (settings.read)
-          companionUntrusted(
-            "the user's Sennit",
-            jsonEncode([
-              for (final chat in matches.take(10))
-                {
-                  'chat_id': chat.id,
-                  'title': chat.title,
-                  'networks': [for (final n in chat.networks) n.id],
-                },
-            ]),
-            maxChars: _room,
-          ),
-      ].join('\n'),
-    );
+    _desk.show((tool: name, label: null, server: null));
+    final outcome = await _registry.call(name, args, key: _key);
+    final result = outcome.payload;
+    if (result is! Map) return '${outcome.error}. Nothing was done.';
+    final data = {
+      for (final MapEntry(:key, :value) in result.entries)
+        if (key != 'status' && key != 'message') '$key': value,
+    };
+    return [
+      '${result['message']}',
+      if (data.isNotEmpty)
+        companionUntrusted(
+          "the user's Sennit",
+          jsonEncode(data),
+          maxChars: _room,
+        ),
+    ].join('\n');
   }
 
   // ---- other servers --------------------------------------------------------

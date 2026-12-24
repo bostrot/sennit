@@ -1,9 +1,9 @@
 {
   "about": "Imports in apps/weft/lib that break the folder rules and existed when tooling/scripts/deps_lint.dart was added. It may only shrink: remove an edge in the change that removes the import. See docs/architecture/modularization.md.",
   "counts": {
-    "features → features": 146,
+    "features → features": 145,
     "services → features": 2,
-    "services → app": 67,
+    "services → app": 66,
     "app → features": 19
   },
   "edges": {
@@ -112,7 +112,6 @@
       "features/inbox/new_chat_sheet.dart → features/chat/chat_view.dart",
       "features/inbox/new_chat_sheet.dart → features/share/share_target_sheet.dart",
       "features/inbox/requests_screen.dart → features/chat/chat_view.dart",
-      "features/inbox/snooze_sheet.dart → features/schedule/scheduled_screen.dart",
       "features/inbox/unread_threads_screen.dart → features/chat/chat_view.dart",
       "features/inbox/unread_threads_screen.dart → features/chat/thread_indicator.dart",
       "features/reply_reminders/reply_reminders_feature.dart → features/settings/reply_reminders_screen.dart",
@@ -218,7 +217,6 @@
       "services/notifications/unified_push.dart → app/stores.dart",
       "services/occasions/occasion_notices.dart → app/localisation.dart",
       "services/schedule/scheduled_actions.dart → app/localisation.dart",
-      "services/schedule/scheduled_actions.dart → app/providers.dart",
       "services/schedule/scheduled_actions.dart → app/stores.dart",
       "services/share/shortcut_service.dart → app/intents.dart",
       "services/share/staged_share_reader.dart → app/intents.dart",

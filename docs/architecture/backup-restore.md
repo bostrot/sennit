@@ -256,6 +256,14 @@ this table — but facts true of *one device*:
   `companion.open_cards`, because what the AI companion may do without asking
   was said on one device, for that device, and a message card in a restored
   conversation must not be sent a second time. See [[companion-tools]].
+- `mcp.requests`, what programs connected to the MCP server wait for a yes to,
+  for the same reason; and `schedule.device`, which device the scheduled
+  messages are of.
+
+The scheduled messages themselves (`schedule.outbox`) do travel, so they are not
+lost with a phone. The restore marks them as from elsewhere, and the app leaves
+those to the user instead of sending them: since the backup was made they may
+have gone out, also from this very device.
 
 The AI companion's conversation, memory and settings (`companion.`) are in the
 archive like every other setting. They are not in device sync, and Sennit Web is

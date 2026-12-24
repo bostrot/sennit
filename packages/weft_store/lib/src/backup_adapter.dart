@@ -41,6 +41,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -78,7 +79,27 @@ const Set<String> kSettingsExcludedFromBackup = {
   'companion.tool_sends',
   'companion.tool_support',
   'companion.open_cards',
+  // What programs connected to the MCP server wait for a yes to, as said on
+  // this device.
+  'mcp.requests',
+  // Which device the scheduled messages in `schedule.outbox` are of. They do
+  // travel, and are left to the user where they arrive: see [_asForeign].
+  'schedule.device',
 };
+
+/// Scheduled messages out of an archive, marked as nobody's here: since it was
+/// made they may have gone out, from another device or from this very one.
+/// The app then leaves them to the user instead of sending them.
+String _asForeign(String outbox) {
+  try {
+    if (jsonDecode(outbox) case final Map<String, Object?> json) {
+      return jsonEncode({...json, 'device': ''});
+    }
+  } on FormatException {
+    // Nothing in it to send.
+  }
+  return '{}';
+}
 
 /// Settings that are never written into an archive, by prefix.
 ///
@@ -488,7 +509,7 @@ class StoreBackupSink implements BackupSink {
           INSERT INTO settings (key, value) VALUES (?, ?)
           ON CONFLICT(key) DO NOTHING
           ''',
-          [r.key, r.value],
+          [r.key, r.key == 'schedule.outbox' ? _asForeign(r.value) : r.value],
         );
 
       case final MessageRecord r:

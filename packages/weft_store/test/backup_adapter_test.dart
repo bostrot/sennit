@@ -306,6 +306,39 @@ void main() {
       });
     });
 
+    test(
+      'scheduled messages arrive as nobody\'s, on this device too',
+      () async {
+        seed(source);
+        SettingsStore(source)
+          ..setString(
+            'schedule.outbox',
+            '{"device":"phone-1","pending":[{"id":"m1"}]}',
+          )
+          ..setString('schedule.device', 'phone-1')
+          ..setString('mcp.requests', '{"requests":[]}');
+        final bytes = await archive(source);
+        await restore(bytes, target);
+        final arrived = SettingsStore(target);
+        expect(arrived.getJson('schedule.outbox'), {
+          'device': '',
+          'pending': [
+            {'id': 'm1'},
+          ],
+        });
+        expect(arrived.getString('schedule.device'), isNull);
+        expect(arrived.getString('mcp.requests'), isNull);
+
+        // An old backup brought back where it was made: what it lists may have
+        // gone out since.
+        await restore(bytes, source, mode: ImportMode.replace);
+        expect(
+          SettingsStore(source).getJson('schedule.outbox')!['device'],
+          isEmpty,
+        );
+      },
+    );
+
     test('the link preview cache is deliberately left behind', () async {
       seed(source);
       await restore(await archive(source), target);

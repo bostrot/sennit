@@ -14,7 +14,10 @@ import '../../app/a11y.dart';
 import '../../app/intents.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../app/message_scheduler.dart';
 import '../../app/providers.dart';
+import '../../app/schedule_time_picker.dart';
+import '../../app/session_providers.dart' show kRemoteClient;
 import '../../app/share_providers.dart';
 import '../../services/attachments/send_attachments.dart';
 import '../../app/broadcast_lists.dart';
@@ -22,6 +25,7 @@ import '../../data/chat_repository.dart';
 import '../../data/formatted_text_sender.dart';
 import '../../services/attachments/attachment_picker.dart';
 import '../../services/broadcast/broadcast_sender.dart';
+import '../../services/schedule/scheduled_actions.dart';
 import '../broadcast/broadcast_list_editor.dart';
 import '../broadcast/broadcast_lists_screen.dart';
 import '../chat/attachment_preview_sheet.dart';
@@ -422,6 +426,38 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
     unawaited(run.start().then((_) => _afterRound(run)));
   }
 
+  /// Puts the message on the list of scheduled ones, for the people shown
+  /// here: a list changed since does not change who gets it.
+  Future<void> _sendLater(List<Chat> targets) async {
+    final people = [
+      for (final chat in targets)
+        ?OutgoingPerson.of(chat, network: _networkFor(chat)),
+    ];
+    final text = _caption.text.trim();
+    if (_sending || people.length != targets.length || text.isEmpty) return;
+    final l10n = context.l10n;
+    final messenger = ScaffoldMessenger.of(context);
+    final scheduler = ref.read(messageSchedulerProvider.notifier);
+    final when = await pickScheduleTime(context, from: clock.now());
+    if (when == null || !mounted) return;
+    final id = 'many-${BroadcastListStore.newId()}';
+    scheduler.schedule(
+      ScheduledMessage.toMany(
+        people,
+        id: id,
+        listName: _list?.name ?? '',
+        body: text,
+        dueAt: when,
+      ),
+    );
+    final said = l10n.chatScheduledFor(
+      DateFormat.MMMEd().addClock().format(when),
+    );
+    messenger.showSnackBar(SnackBar(content: Text(said)));
+    announce(context, said);
+    Navigator.of(context).pop();
+  }
+
   /// Writes the record — after every round, retries included, so it always
   /// says where the message got to — and says how it went.
   ///
@@ -681,6 +717,18 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                         ]),
                       )
                     : null,
+                onSendLater:
+                    widget.compose &&
+                        !kRemoteClient &&
+                        _files.isEmpty &&
+                        _caption.text.trim().isNotEmpty
+                    ? () => unawaited(_sendLater(confirmTargets))
+                    : null,
+                laterHint: !widget.compose || kRemoteClient
+                    ? null
+                    : _files.isEmpty
+                    ? context.l10n.outgoingOpenNote
+                    : context.l10n.broadcastNoFilesLater,
                 onChooseAnother: _sending
                     ? null
                     : () => setState(() {
@@ -1184,7 +1232,15 @@ class _ConfirmStep extends StatelessWidget {
     required this.onChooseAnother,
     required this.controller,
     this.extras,
+    this.onSendLater,
+    this.laterHint,
   });
+
+  /// Schedules it instead; null where there is nothing to schedule.
+  final VoidCallback? onSendLater;
+
+  /// What to know about sending later; null where that is not offered.
+  final String? laterHint;
 
   /// What a message to several chats adds under the field: files, the
   /// first-name placeholder, a preview, a warning for a long list.
@@ -1281,6 +1337,28 @@ class _ConfirmStep extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (laterHint case final hint?) ...[
+                  const SizedBox(height: WeftSpace.xs),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('broadcast-send-later'),
+                      onPressed: enabled ? onSendLater : null,
+                      icon: const Icon(Icons.schedule_send_rounded),
+                      label: Text(context.l10n.scheduledMessagesHeader),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: WeftSpace.xs),
+                    child: Text(
+                      hint,
+                      textAlign: TextAlign.center,
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
                 TextButton(
                   onPressed: onChooseAnother,
                   child: Text(
