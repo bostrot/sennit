@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'account_keys.dart';
 import 'database.dart';
 import 'homeserver.dart';
 import 'login_identifier.dart';
@@ -27,11 +28,15 @@ enum WeftSessionState {
   /// Restoring a stored session or performing first sync.
   connecting,
 
-  /// Usable, but this device cannot read history from before it joined and
-  /// other devices see it as untrusted until it is verified.
+  /// Signed in to an account whose keys this device does not hold, and which
+  /// another device or a recovery key can unlock: until then it cannot read
+  /// history from before it joined, and other devices see it as untrusted.
+  ///
+  /// Only after the server said so. While that is not known the session is
+  /// [connecting], and [ready] if it cannot be found out.
   unverified,
 
-  /// Fully set up: synced, cross-signed, backup available.
+  /// Signed in, with nothing to ask the user about.
   ready,
 
   /// The server invalidated our token.
@@ -50,8 +55,18 @@ class WeftMatrixSession {
     this.canScanQr = false,
     Future<sdk.DatabaseApi> Function()? databaseOverride,
     MatrixDatabaseKeyStore? databaseKeys,
+    this.recoveryKeys,
+    this.accountCheckTimeout = const Duration(seconds: 10),
   }) : _databaseOverride = databaseOverride,
        _databaseKeys = databaseKeys;
+
+  /// Keeps the recovery key Sennit makes by itself. Without one a new account
+  /// is not given encryption keys unasked.
+  final RecoveryKeyStore? recoveryKeys;
+
+  /// How long a sign-in waits to hear what keys the account has before it goes
+  /// on without knowing.
+  final Duration accountCheckTimeout;
 
   final String clientName;
   final String deviceDisplayName;
@@ -84,6 +99,10 @@ class WeftMatrixSession {
   }
 
   bool get isInitialized => _client != null;
+
+  /// The account's encryption keys: what there is, and setting them up.
+  /// Available once [initialize] has run.
+  late AccountEncryption accountEncryption;
 
   /// Whether this start picked up a session that had synced in an earlier
   /// one, as opposed to a sign-in whose rooms are all new to this device.
@@ -181,6 +200,8 @@ class WeftMatrixSession {
       },
     );
     _client = client;
+    accountEncryption = AccountEncryption(client, keptKeys: recoveryKeys);
+    client.beforeCrossSigningUpload = accountEncryption.noteMasterKey;
     client.syncPresence = _syncPresence;
 
     client.onLoginStateChanged.stream.listen(_onLoginStateChanged);
@@ -354,7 +375,8 @@ class WeftMatrixSession {
         password: password,
         initialDeviceDisplayName: deviceDisplayName,
       );
-      _emit(_deriveState());
+      _rememberPassword(password);
+      await _finishSignIn();
     } on sdk.MatrixException catch (e) {
       throw await _passwordLoginFailure(e, username: username);
     }
@@ -378,7 +400,8 @@ class WeftMatrixSession {
         password: password,
         initialDeviceDisplayName: deviceDisplayName,
       );
-      _emit(_deriveState());
+      _rememberPassword(password);
+      await _finishSignIn();
     } on sdk.MatrixException catch (e) {
       throw switch (e.errcode) {
         'M_FORBIDDEN' => const PasswordLoginException(
@@ -487,7 +510,9 @@ class WeftMatrixSession {
           initialDeviceDisplayName: deviceDisplayName,
           auth: auth,
         );
-        _emit(_deriveState());
+        _rememberPassword(password);
+        // Made a moment ago, so there is nothing to look for.
+        _emit(WeftSessionState.ready);
         return;
       } on sdk.MatrixException catch (e) {
         final flows = e.authenticationFlows;
@@ -545,7 +570,7 @@ class WeftMatrixSession {
         token: token,
         initialDeviceDisplayName: deviceDisplayName,
       );
-      _emit(_deriveState());
+      await _finishSignIn();
     } catch (_) {
       _emit(WeftSessionState.loggedOut);
       rethrow;
@@ -632,7 +657,7 @@ class WeftMatrixSession {
               .catchError((Object _) {}),
         );
       }
-      _emit(_deriveState());
+      await _finishSignIn();
     } catch (_) {
       _emit(WeftSessionState.loggedOut);
       rethrow;
@@ -649,6 +674,60 @@ class WeftMatrixSession {
     final c = _client;
     return c == null ? null : oauthServerOf(c);
   }
+
+  /// Tells whether the account already has keys only another device or a
+  /// recovery key can unlock, before the app goes on.
+  ///
+  /// The SDK cannot say it at this point: right after a sign-in it knows
+  /// neither this device's keys nor the account's, and "not known yet" used to
+  /// be reported as [WeftSessionState.unverified] — so everybody was asked for
+  /// another device or a key, on a brand-new account too.
+  Future<void> _finishSignIn() async {
+    _emit(WeftSessionState.connecting);
+    var keys = AccountKeys.unknown;
+    try {
+      keys = await accountEncryption.check().timeout(accountCheckTimeout);
+      if (keys.state == AccountKeysState.locked &&
+          await accountEncryption.kept() != null) {
+        // This device still holds the key to them.
+        final settled = await accountEncryption.settle().timeout(
+          accountCheckTimeout,
+        );
+        if (settled != AccountKeysState.locked) keys = AccountKeys(settled);
+      }
+    } on Object catch (error) {
+      debugPrint('weft: sign-in goes on, keys unknown: ${error.runtimeType}');
+    }
+    if (_client?.userID == null) return;
+    _emit(
+      keys.needsAnswer ? WeftSessionState.unverified : WeftSessionState.ready,
+    );
+  }
+
+  /// The password just signed in with, for the one request of setting up
+  /// encryption that some servers guard with it. Kept in memory for a few
+  /// minutes and never written down.
+  String? _password;
+  Timer? _passwordTimer;
+
+  void _rememberPassword(String password) {
+    _password = password;
+    _passwordTimer?.cancel();
+    _passwordTimer = Timer(const Duration(minutes: 5), forgetPassword);
+  }
+
+  /// Drops the password once encryption is set up.
+  void forgetPassword() {
+    _passwordTimer?.cancel();
+    _passwordTimer = null;
+    _password = null;
+  }
+
+  /// Asks for the account's password when the server wants it confirmed; null
+  /// when the user backed out. Set by the screen that needs it.
+  Future<String?> Function()? onPasswordStage;
+
+  final _passwordTried = Expando<bool>();
 
   /// Opens a page a UIA challenge sent this session to and resolves once the
   /// person says they finished there; false when they backed out.
@@ -670,6 +749,25 @@ class WeftMatrixSession {
     if (uia.state != sdk.UiaRequestState.waitForUser) return;
     if (!_uiaInFlight.add(uia)) return;
     try {
+      if (uia.nextStages.contains(sdk.AuthenticationTypes.password)) {
+        // The remembered one first, then whoever is at the screen; a password
+        // the server refused is not sent again.
+        final remembered = _passwordTried[uia] == true ? null : _password;
+        _passwordTried[uia] = true;
+        final password = remembered ?? await onPasswordStage?.call();
+        if (password != null) {
+          await uia.completeStage(
+            sdk.AuthenticationPassword(
+              session: uia.session,
+              password: password,
+              identifier: sdk.AuthenticationUserIdentifier(
+                user: client.userID!,
+              ),
+            ),
+          );
+          return;
+        }
+      }
       final url = oauthStageUrl(uia.nextStages, uia.params);
       final open = onBrowserStage;
       if (url == null || open == null) {
@@ -691,24 +789,19 @@ class WeftMatrixSession {
     }
   }
 
-  /// True when this device still needs to be verified by another one.
-  ///
-  /// Until then it cannot decrypt history from before it joined, which is the
-  /// single most confusing state a new Matrix user hits — so the UI treats it
-  /// as a first-class step rather than a dismissible notice.
+  /// Whether this device is not signed with the account's keys, as far as the
+  /// SDK knows by now. It answers true before its first sync, so nothing may
+  /// be asked of the user on its word alone; see [AccountEncryption.check].
   bool get needsVerification {
-    final encryption = _client?.encryption;
-    if (encryption == null) return false;
-    return !(_client
-                ?.userDeviceKeys[_client?.userID]
-                ?.deviceKeys[_client?.deviceID]
-                ?.verified ??
-            false) &&
-        _client!.userID != null;
+    final client = _client;
+    return client != null &&
+        client.userID != null &&
+        client.encryptionEnabled &&
+        client.isUnknownSession;
   }
 
-  /// Whether cross-signing keys exist on the account at all. When false, this
-  /// is the first device and should *bootstrap* rather than wait to be verified.
+  /// Whether cross-signing keys exist on the account, as far as the SDK knows
+  /// by now.
   bool get crossSigningExists =>
       _client?.encryption?.crossSigning.enabled ?? false;
 
@@ -772,6 +865,7 @@ class WeftMatrixSession {
   }
 
   Future<void> dispose() async {
+    forgetPassword();
     await _stateController.close();
     await _tokenController.close();
     await _client?.dispose();
@@ -788,7 +882,9 @@ class WeftMatrixSession {
         loginState,
         current: _state,
         refreshable: _client?.accessTokenExpiresAt != null,
-        derive: _deriveState,
+        // Who signed in here is worked out by [_finishSignIn]; a session
+        // restored at the start by [initialize].
+        derive: () => WeftSessionState.connecting,
       ),
     );
   }
@@ -798,10 +894,7 @@ class WeftMatrixSession {
     if (client == null || client.userID == null) {
       return WeftSessionState.loggedOut;
     }
-    if (!client.encryptionEnabled) return WeftSessionState.ready;
-    return needsVerification
-        ? WeftSessionState.unverified
-        : WeftSessionState.ready;
+    return WeftSessionState.ready;
   }
 
   void _emit(WeftSessionState next) {
@@ -818,10 +911,8 @@ class WeftMatrixSession {
 /// Both are held at [current]: the soft logout so that the sign-in screen
 /// does not flash up — taking a verification in progress down with it — while
 /// the SDK fetches a new token by itself, and the login so that the state is
-/// not worked out again halfway through setup. By then the SDK has downloaded
-/// this device's keys and trusts its own device, so [derive] answers `ready`
-/// and the verification step was skipped for the notification prompt. OAuth
-/// sessions refresh every few minutes, which is where that showed up.
+/// not worked out again halfway through setup. OAuth sessions refresh every few
+/// minutes, which is where that showed up.
 ///
 /// [refreshable] is whether the token expires, and so whether the SDK can
 /// recover by itself; a soft logout it cannot recover from still signs out.
@@ -879,6 +970,25 @@ class _WeftClient extends sdk.Client {
     super.onSoftLogout,
     super.supportedLoginTypes,
   });
+
+  /// Told the public account key right before it is uploaded.
+  Future<void> Function(String? publicKey)? beforeCrossSigningUpload;
+
+  @override
+  Future<void> uploadCrossSigningKeys({
+    sdk.AuthenticationData? auth,
+    sdk.MatrixCrossSigningKey? masterKey,
+    sdk.MatrixCrossSigningKey? selfSigningKey,
+    sdk.MatrixCrossSigningKey? userSigningKey,
+  }) async {
+    await beforeCrossSigningUpload?.call(masterKey?.publicKey);
+    await super.uploadCrossSigningKeys(
+      auth: auth,
+      masterKey: masterKey,
+      selfSigningKey: selfSigningKey,
+      userSigningKey: userSigningKey,
+    );
+  }
 
   Uri? _metadataFor;
   Map<String, Object?>? _metadata;

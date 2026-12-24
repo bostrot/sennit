@@ -8,6 +8,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/account_keys_setup.dart';
 import '../../app/session_providers.dart';
 import '../auth/verification_screen.dart';
 import 'settings_section.dart';
@@ -161,10 +162,20 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
   Future<void> _signOut(WeftDevice device) async {
     final l10n = context.l10n;
+    final keyUnsaved =
+        device.isCurrent &&
+        await ref
+                .read(keptRecoveryKeyProvider.future)
+                .catchError((Object _) => null) !=
+            null;
+    if (!mounted) return;
     final confirmed = await _confirm(
       title: l10n.devicesSignOutTitle(device.label),
       message: device.isCurrent
-          ? l10n.devicesSignOutCurrentMessage
+          ? keyUnsaved
+                ? '${l10n.devicesSignOutCurrentMessage}\n\n'
+                      '${l10n.devicesSignOutKeyUnsaved}'
+                : l10n.devicesSignOutCurrentMessage
           : l10n.devicesSignOutOtherMessage,
       confirmLabel: l10n.devicesSignOut,
     );

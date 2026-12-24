@@ -5313,7 +5313,7 @@
   "@securityPassphraseHelper": {
     "description": "Helper line under the passphrase field, saying what an empty field means. Keep under ~50 chars."
   },
-  "securityAnnounceShowKey": "Your recovery key. Write it down now — it cannot be shown again.",
+  "securityAnnounceShowKey": "Your recovery key. Write it down or save it in a password manager.",
   "@securityAnnounceShowKey": {
     "description": "Announced to a screen reader when the flow reaches the screen showing the new recovery key. The stage changes under the reader with no other signal."
   },
@@ -5373,7 +5373,7 @@
   "@securityYourKeyTitle": {
     "description": "Heading of the step showing the newly generated recovery key. Keep under ~28 chars."
   },
-  "securityYourKeySubtitle": "Write it down or put it in a password manager now. Sennit cannot show it again, and nobody — not your homeserver, not us — can reissue it.",
+  "securityYourKeySubtitle": "Write it down or put it in a password manager. Nobody can make a new copy of it, neither your homeserver nor we. Once you have confirmed that you saved it, Sennit removes it from this device.",
   "@securityYourKeySubtitle": {
     "description": "Subtitle under 'Your recovery key'. 'Sennit' is the app's name and is never translated. There is genuinely no reissue, which is why the sentence is blunt."
   },
@@ -6347,7 +6347,7 @@
   "@setupNotificationsTitle": {
     "description": "Title of the first setup step, which asks for the notification permission. Phrased as what the reader gets, not as a permission name. Keep under ~34 chars."
   },
-  "setupNotificationsBody": "Sennit shows who wrote and what they said, with reply buttons right on the notification. Android asks once — this is that moment.",
+  "setupNotificationsBody": "Sennit shows who wrote and what they said, with reply buttons right on the notification. Your device asks for permission once, right after this.",
   "@setupNotificationsBody": {
     "description": "Body of the notification-permission step. Says that the OS prompt is about to appear and this is the only time it will ask. 'Sennit' is the app's name."
   },
@@ -6396,32 +6396,10 @@
   "@verifyOtherDeviceBody": {
     "description": "The explanation when verifying somebody else's session from the devices list: comparing emoji makes each trust the other."
   },
-  "verifyExistingBody": "Confirm it is really you from a device you already use. Until you do, Sennit cannot read messages sent before this device signed in.",
-  "@verifyExistingBody": {
-    "description": "The explanation on a new sign-in when the account already has cross-signing: history stays locked until another device vouches for this one. 'Sennit' is the app's name."
-  },
-  "verifyFirstDeviceBody": "This is your first device. Setting up encryption now means you can verify future devices and recover your messages if you lose this one.",
-  "@verifyFirstDeviceBody": {
-    "description": "The explanation on the very first sign-in of an account, when there is nothing to verify against yet."
-  },
-  "verifyWithAnotherDevice": "Verify with another device",
-  "@verifyWithAnotherDevice": {
-    "description": "The main button on a new sign-in: bring in a device that is already trusted. Keep under ~34 chars.",
-    "maxLength": 55
-  },
   "verifyStart": "Start verification",
   "@verifyStart": {
     "description": "The main button when verifying a named session from the devices list. Keep under ~26 chars.",
     "maxLength": 47
-  },
-  "verifySkip": "Continue without verifying",
-  "@verifySkip": {
-    "description": "The way past the verification screen on a new sign-in. Deliberately names the cost rather than saying 'Skip'. Keep under ~34 chars."
-  },
-  "verifyLater": "You can verify later from Settings.",
-  "@verifyLater": {
-    "description": "One line under the skip button, reassuring that nothing is lost by leaving it for now. 'Settings' should match the app's own settings label. Keep under ~40 chars.",
-    "maxLength": 64
   },
   "verifyWaitingAccept": "Waiting for your other device to accept…",
   "@verifyWaitingAccept": {
@@ -6529,15 +6507,6 @@
   "verifyContinueWithoutKey": "Continue without it",
   "@verifyContinueWithoutKey": {
     "description": "Skips the recovery-key step. The two devices still verify each other; what it gives up is signing them into the account's chain of trust. Keep under ~30 chars."
-  },
-  "verifyUseRecoveryKey": "Use your recovery key",
-  "@verifyUseRecoveryKey": {
-    "description": "Secondary button on the new-sign-in verification screen, under 'Verify with another device': verify by typing the recovery key instead. Keep under ~34 chars.",
-    "maxLength": 55
-  },
-  "verifyRecoveryBody": "Enter the recovery key you saved, or the passphrase you set with it. It proves this device is yours without another one, and unlocks your message history.",
-  "@verifyRecoveryBody": {
-    "description": "Explains the recovery-key path on the verification screen, above the field the key or passphrase is typed into."
   },
   "verifyEmojiQuestion": "Do these appear, in this order, on your other device?",
   "@verifyEmojiQuestion": {
@@ -18622,5 +18591,141 @@
         "type": "String"
       }
     }
+  },
+  "keyProblemUnavailable": "This sign-in cannot encrypt messages, so there is nothing to set up.",
+  "@keyProblemUnavailable": {
+    "description": "Error: this session has no end-to-end encryption at all."
+  },
+  "keyProblemAlreadySetUp": "This account already has encryption keys. Sennit only replaces them if you ask for it.",
+  "@keyProblemAlreadySetUp": {
+    "description": "Error: the account already has encryption keys and nobody agreed to replace them."
+  },
+  "keyProblemNotChecked": "Sennit could not find out whether this account already has encryption keys. Nothing was changed. Try again later.",
+  "@keyProblemNotChecked": {
+    "description": "Error: the server did not say whether the account already has encryption keys, so nothing was set up."
+  },
+  "keyProblemRefused": "The server refused the new keys. Try again later.",
+  "@keyProblemRefused": {
+    "description": "Error: the server refused the new encryption keys."
+  },
+  "keyProblemIncomplete": "Encryption is not fully set up yet. Try again in a moment.",
+  "@keyProblemIncomplete": {
+    "description": "Error: setting up encryption stopped before it was complete."
+  },
+  "keyProblemNoKey": "This account has no recovery key.",
+  "@keyProblemNoKey": {
+    "description": "Error: the account has no recovery key."
+  },
+  "keyProblemWrongKey": "That is not the recovery key or passphrase for this account. Check it for a typing mistake; capital letters matter.",
+  "@keyProblemWrongKey": {
+    "description": "Error: the typed recovery key or passphrase is wrong."
+  },
+  "keyProblemNotConfirmed": "The key is right, but this device could not be confirmed with it. Try again.",
+  "@keyProblemNotConfirmed": {
+    "description": "Error: the key was right, but the device could not be confirmed with it."
+  },
+  "unlockTitle": "Unlock your older messages",
+  "@unlockTitle": {
+    "description": "Heading after signing in to an account that is already used on another device: older encrypted messages cannot be read here yet."
+  },
+  "unlockBody": "You already use this account on another device. Your messages from before are encrypted, and this device cannot open them yet. Show that it is really you, and they appear here.",
+  "@unlockBody": {
+    "description": "Under unlockTitle: why the user is asked for another device or a recovery key."
+  },
+  "unlockWithDevice": "Confirm on my other device",
+  "@unlockWithDevice": {
+    "description": "Main button of the unlock screen: confirm this sign-in on another device. Short."
+  },
+  "unlockWithDeviceHint": "Have it at hand and open the app you use there. It will ask you to confirm.",
+  "@unlockWithDeviceHint": {
+    "description": "Under unlockWithDevice: what is needed."
+  },
+  "unlockWithKey": "Use my recovery key",
+  "@unlockWithKey": {
+    "description": "Button of the unlock screen: type the recovery key. Short."
+  },
+  "unlockWithKeyHint": "A long key that starts with “Es”. You saved it when encryption was set up, for example in a password manager or on paper. In Sennit it is in Settings under Encryption, until you have saved it.",
+  "@unlockWithKeyHint": {
+    "description": "Under unlockWithKey: what a recovery key is and where to find it. Keys start with the letters Es."
+  },
+  "unlockLater": "Later",
+  "@unlockLater": {
+    "description": "Button that leaves the unlock screen without unlocking. One word."
+  },
+  "unlockLaterHint": "Until then, older encrypted messages stay closed on this device, and people you write to may see it as unconfirmed. New messages arrive as usual. You find this again in Settings under Encryption.",
+  "@unlockLaterHint": {
+    "description": "Under the Later button: what is missing until the messages are unlocked, and where to do it."
+  },
+  "unlockNeither": "I have neither",
+  "@unlockNeither": {
+    "description": "Link on the unlock screen for someone with neither another device nor the recovery key."
+  },
+  "unlockNeitherTitle": "Start with new keys?",
+  "@unlockNeitherTitle": {
+    "description": "Title of the confirmation before all encryption keys are replaced."
+  },
+  "unlockNeitherBody": "Older encrypted messages can then no longer be read on this device. The old recovery key stops working, and your other devices have to be confirmed again. This cannot be undone.",
+  "@unlockNeitherBody": {
+    "description": "Body of the confirmation before all encryption keys are replaced: what is lost."
+  },
+  "unlockNeitherAction": "Make new keys",
+  "@unlockNeitherAction": {
+    "description": "Confirm button for replacing all encryption keys."
+  },
+  "unlockSetUpTitle": "Set up encryption",
+  "@unlockSetUpTitle": {
+    "description": "Heading when the account has no encryption keys yet."
+  },
+  "unlockSetUpBody": "This account has no encryption keys yet. Sennit makes them for you, so that you can read your messages on another device later.",
+  "@unlockSetUpBody": {
+    "description": "Under unlockSetUpTitle."
+  },
+  "unlockKeysMade": "Encryption is set up. Your recovery key is in Settings under Encryption. Save it when you have a moment.",
+  "@unlockKeysMade": {
+    "description": "Result after new encryption keys were made; where the recovery key is."
+  },
+  "unlockNoDevice": "None of your other devices can be reached right now. Use your recovery key, or do this later.",
+  "@unlockNoDevice": {
+    "description": "Error: no other device could be asked to confirm this one."
+  },
+  "unlockNoDeviceKeys": "That device has no encryption keys, so there is nothing to verify.",
+  "@unlockNoDeviceKeys": {
+    "description": "Error: the chosen device has never set up encryption, so it cannot be verified."
+  },
+  "unlockFailed": "That did not work. Check your connection and try again.",
+  "@unlockFailed": {
+    "description": "Error: a step of confirming this device did not work, usually because of the connection."
+  },
+  "verifyChooseHow": "Choose how to verify.",
+  "@verifyChooseHow": {
+    "description": "Spoken by screen readers when the ways to verify are shown."
+  },
+  "securityKeptTitle": "Save your recovery key",
+  "@securityKeptTitle": {
+    "description": "Heading in Settings > Encryption while the recovery key Sennit made has not been saved by the user."
+  },
+  "securityKeptBody": "Sennit made this key when it set up encryption for you. If you lose this device, it brings your messages back. Keep it in a password manager or on paper.",
+  "@securityKeptBody": {
+    "description": "Under securityKeptTitle."
+  },
+  "securityKeptAction": "Show recovery key",
+  "@securityKeptAction": {
+    "description": "Button that shows the recovery key."
+  },
+  "settingsEncryptionKeyUnsaved": "Your recovery key is not saved yet",
+  "@settingsEncryptionKeyUnsaved": {
+    "description": "Subtitle of the Encryption row in Settings while the recovery key is not saved. Short."
+  },
+  "devicesSignOutKeyUnsaved": "Your recovery key is not saved yet. Save it first, in Settings under Encryption, or nobody can open your encrypted messages again.",
+  "@devicesSignOutKeyUnsaved": {
+    "description": "Added to the question before signing out while the recovery key is not saved."
+  },
+  "inboxNoChatsTitle": "No chats yet",
+  "@inboxNoChatsTitle": {
+    "description": "Heading of the empty chat list when the account has no chats at all."
+  },
+  "inboxNoChatsBody": "Connect WhatsApp, Signal or another messenger, and your chats appear here.",
+  "@inboxNoChatsBody": {
+    "description": "Under inboxNoChatsTitle."
   }
 }

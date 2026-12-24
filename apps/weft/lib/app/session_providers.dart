@@ -16,6 +16,7 @@ import '../services/web/phone_connection.dart';
 import '../services/web/phone_connection_errors.dart';
 import '../services/web/remote_media_image.dart';
 import 'matrix_database_keys.dart';
+import 'recovery_keys.dart';
 import 'stores.dart';
 
 /// Runs the app on in-memory fixtures instead of a homeserver.
@@ -82,6 +83,7 @@ final matrixSessionProvider = Provider<WeftMatrixSession>((ref) {
     deviceDisplayName: 'Sennit',
     canScanQr: ref.read(qrScannerProvider).available,
     databaseKeys: KeychainMatrixDatabaseKeys(),
+    recoveryKeys: KeychainRecoveryKeys(),
   );
   ref.onDispose(session.dispose);
   return session;
@@ -238,7 +240,8 @@ final deviceManagerProvider = Provider<DeviceManager>((ref) {
 /// stack trace.
 final keyBackupProvider = Provider<KeyBackup>((ref) {
   if (kDemoMode) return DemoKeyBackup();
-  return MatrixKeyBackup(ref.watch(matrixSessionProvider).client);
+  final session = ref.watch(matrixSessionProvider);
+  return MatrixKeyBackup(session.client, account: session.accountEncryption);
 });
 
 /// Live session state. Seeded from the bootstrap result so there is no gap

@@ -12,6 +12,7 @@ export 'package:matrix/encryption.dart'
 export 'package:matrix/matrix.dart' show LoginFlow, OidcLoginSession;
 
 export 'src/account_deactivation.dart';
+export 'src/account_keys.dart';
 export 'src/api_session.dart';
 export 'src/blocking.dart';
 export 'src/bridge_discovery.dart';

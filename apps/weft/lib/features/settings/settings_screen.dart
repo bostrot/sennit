@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 
 import 'contacts_access.dart' show showContactsAccessResult;
+import '../../app/account_keys_setup.dart';
 import '../../app/archive_settings.dart';
 import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
@@ -443,7 +444,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             tile(
               icon: Icons.lock_outline_rounded,
               title: l10n.settingsEncryptionTitle,
-              subtitle: l10n.settingsEncryptionSubtitle,
+              subtitle: ref.watch(keptRecoveryKeyProvider).value == null
+                  ? l10n.settingsEncryptionSubtitle
+                  : l10n.settingsEncryptionKeyUnsaved,
               onTap: () => push(const SecurityScreen()),
             ),
             tile(

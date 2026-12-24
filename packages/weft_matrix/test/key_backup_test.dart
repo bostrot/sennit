@@ -259,9 +259,9 @@ void main() {
         runBootstrap(bootstrap, replaceExisting: false),
         throwsA(
           isA<KeyBackupException>().having(
-            (e) => e.message,
-            'message',
-            existingRecoveryMessage,
+            (e) => e.problem,
+            'problem',
+            KeyBackupProblem.alreadySetUp,
           ),
         ),
       );
@@ -289,21 +289,37 @@ void main() {
       ]);
     });
 
-    test('existing cross-signing is re-minted, never kept', () async {
-      // Keeping it would leave public keys whose private halves are in the
-      // storage key we just replaced — an account that claims to be
-      // cross-signed and cannot prove it.
-      final bootstrap = FakeBootstrap(crossSigningExists: true);
-
-      await runBootstrap(bootstrap, replaceExisting: false);
-
-      expect(bootstrap.calls, [
-        'newSsss',
-        'wipeCrossSigning(true)',
-        'setUpCrossSigning',
-        'setUpOnlineKeyBackup',
-      ]);
+    test('existing keys or a backup are not replaced without a yes', () async {
+      for (final bootstrap in [
+        FakeBootstrap(crossSigningExists: true),
+        FakeBootstrap(backupExists: true),
+      ]) {
+        await expectLater(
+          runBootstrap(bootstrap, replaceExisting: false),
+          throwsA(isA<KeyBackupException>()),
+        );
+        expect(
+          bootstrap.calls.where((call) => call.startsWith('wipe')),
+          isEmpty,
+        );
+      }
     });
+
+    test(
+      'the recovery key is handed over before anything is uploaded',
+      () async {
+        final bootstrap = FakeBootstrap();
+        await expectLater(
+          runBootstrap(
+            bootstrap,
+            replaceExisting: false,
+            onRecoveryKey: (_) async => throw StateError('no keychain'),
+          ),
+          throwsStateError,
+        );
+        expect(bootstrap.calls, ['newSsss']);
+      },
+    );
 
     test('a failed machine reports what the server said', () async {
       final bootstrap = FakeBootstrap()..fail('M_FORBIDDEN');

@@ -85,6 +85,9 @@ const Set<String> kSettingsExcludedFromBackup = {
   // Which device the scheduled messages in `schedule.outbox` are of. They do
   // travel, and are left to the user where they arrive: see [_asForeign].
   'schedule.device',
+  // Where this device's own sign-in stands with the account's keys.
+  'onboarding.account_keys_owed',
+  'onboarding.unlock_owed',
 };
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was

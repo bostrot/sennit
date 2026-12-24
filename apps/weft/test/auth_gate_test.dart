@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/account_keys_setup.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/stores.dart';
@@ -25,10 +26,12 @@ void main() {
   late StreamController<WeftSessionState> states;
   late ProviderContainer container;
   late WidgetRef widgetRef;
+  late _Setup setup;
 
   setUp(() {
     stores = WeftStores.inMemory();
     states = StreamController<WeftSessionState>();
+    setup = _Setup();
   });
   tearDown(() async {
     await states.close();
@@ -41,6 +44,7 @@ void main() {
         overrides: [
           storesBootstrapProvider.overrideWith((ref) => stores),
           sessionStateProvider.overrideWith((ref) => states.stream),
+          accountKeysSetupProvider.overrideWithValue(setup),
         ],
         child: Consumer(
           builder: (context, ref, _) {
@@ -75,7 +79,8 @@ void main() {
     expect(find.byType(VerificationScreen), findsOneWidget);
     expect(find.byType(SetupScreen), findsNothing);
 
-    await tester.tap(find.text('Continue without verifying'));
+    await tester.ensureVisible(find.text('Later'));
+    await tester.tap(find.text('Later'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
 
@@ -83,6 +88,43 @@ void main() {
     expect(find.byType(SetupScreen), findsOneWidget);
     expect(find.text('Get told about messages'), findsOneWidget);
     expect(stepsDone(), isFalse, reason: 'setup is still a step');
+  });
+
+  testWidgets('a new account is not asked anything about keys', (tester) async {
+    await pump(tester);
+    await emit(tester, WeftSessionState.loggedOut);
+    expect(stores.settings.getBool(WeftSettings.accountKeysOwed), isTrue);
+    await emit(tester, WeftSessionState.connecting);
+    await emit(tester, WeftSessionState.ready);
+
+    expect(find.byType(VerificationScreen), findsNothing);
+    expect(find.byType(SetupScreen), findsOneWidget);
+    expect(setup.started, isTrue, reason: 'its keys are made quietly');
+  });
+
+  testWidgets('a question left open comes back on the next start', (
+    tester,
+  ) async {
+    stores.settings.setBool(WeftSettings.unlockOwed, value: true);
+    await pump(tester);
+    await emit(tester, WeftSessionState.ready);
+    expect(find.byType(VerificationScreen), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Later'));
+    await tester.tap(find.text('Later'));
+    await tester.pump();
+    expect(stores.settings.getBool(WeftSettings.unlockOwed), isFalse);
+  });
+
+  testWidgets('one that turns up in between does not interrupt', (
+    tester,
+  ) async {
+    await pump(tester);
+    await emit(tester, WeftSessionState.ready);
+    stores.settings.setBool(WeftSettings.unlockOwed, value: true);
+    await emit(tester, WeftSessionState.connecting);
+    await emit(tester, WeftSessionState.ready);
+    expect(find.byType(VerificationScreen), findsNothing);
   });
 
   testWidgets('OAuth sign-in: turning ready does not skip verification', (
@@ -99,7 +141,8 @@ void main() {
     expect(find.byType(SetupScreen), findsNothing);
     expect(stepsDone(), isFalse);
 
-    await tester.tap(find.text('Continue without verifying'));
+    await tester.ensureVisible(find.text('Later'));
+    await tester.tap(find.text('Later'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(SetupScreen), findsOneWidget);
@@ -108,7 +151,8 @@ void main() {
   testWidgets('the skip lasts until the next sign-in', (tester) async {
     await pump(tester);
     await emit(tester, WeftSessionState.unverified);
-    await tester.tap(find.text('Continue without verifying'));
+    await tester.ensureVisible(find.text('Later'));
+    await tester.tap(find.text('Later'));
     await tester.pump();
 
     await emit(tester, WeftSessionState.unverified);
@@ -135,4 +179,14 @@ void main() {
     await tester.pump();
     expect(prompted, isTrue);
   });
+}
+
+class _Setup extends AccountKeysSetup {
+  _Setup()
+    : super(settings: () => null, settle: () async => AccountKeysState.unknown);
+
+  bool started = false;
+
+  @override
+  Future<void> start() async => started = true;
 }

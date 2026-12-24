@@ -122,6 +122,12 @@ class DemoKeyBackup implements KeyBackup {
   }
 
   @override
+  Future<String?> keptKey() async => null;
+
+  @override
+  Future<void> forgetKeptKey() async {}
+
+  @override
   Future<void> restore(String keyOrPassphrase) async {
     _status = KeyBackupStatus(
       state: KeyBackupState.upToDate,

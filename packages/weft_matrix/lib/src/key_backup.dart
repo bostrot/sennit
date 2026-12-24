@@ -2,6 +2,8 @@ import 'package:matrix/encryption.dart' as enc;
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:meta/meta.dart';
 
+import 'account_keys.dart';
+
 /// Where this account's server-side key backup stands.
 ///
 /// Four states rather than the three a status line would suggest, for the same
@@ -143,12 +145,46 @@ class KeyBackupStatus {
 /// these, because the alternative is a screen that renders a Dart exception at
 /// the exact moment somebody is being asked to trust it with their history.
 class KeyBackupException implements Exception {
-  const KeyBackupException(this.message);
+  const KeyBackupException(this.message, [this.problem]);
+
+  /// One of the known reasons, which the app has its own words for.
+  const KeyBackupException.of(KeyBackupProblem this.problem) : message = '';
 
   final String message;
 
+  /// Null when [message] is all there is to say.
+  final KeyBackupProblem? problem;
+
   @override
-  String toString() => message;
+  String toString() => message.isEmpty ? '$problem' : message;
+}
+
+/// Why a key-backup operation was not carried out, for the app to word in the
+/// user's language.
+enum KeyBackupProblem {
+  /// This session cannot encrypt at all.
+  unavailable,
+
+  /// The account already has keys, and nobody agreed to replace them.
+  alreadySetUp,
+
+  /// The server could not be asked whether the account already has keys.
+  notChecked,
+
+  /// The server refused the new keys.
+  refused,
+
+  /// The setup stopped before it was complete.
+  incomplete,
+
+  /// The account has no recovery key to unlock anything with.
+  noRecoveryKey,
+
+  /// That is not this account's recovery key or passphrase.
+  wrongKey,
+
+  /// The key was right, but this device could not be confirmed with it.
+  notConfirmed,
 }
 
 /// Recovery keys are base58 in blocks of four. Any whitespace the user pasted,
@@ -212,12 +248,6 @@ abstract class BootstrapController {
   Future<void> setUpOnlineKeyBackup();
 }
 
-/// What [runBootstrap] says when the account already has recovery set up.
-const String existingRecoveryMessage =
-    'This account already has a recovery key. Setting up a new one replaces '
-    'it, and the old key stops working — so Weft will not do it unless you '
-    'ask for it explicitly.';
-
 /// Runs the bootstrap machine to completion and returns the new recovery key.
 ///
 /// Every path through here is a *fresh* setup, and that is deliberate rather
@@ -228,43 +258,54 @@ const String existingRecoveryMessage =
 /// unreachable. Wiping and re-minting is the only honest answer once a new
 /// storage key exists, and [replaceExisting] is where the user consents to it.
 ///
+/// [onRecoveryKey] gets the recovery key as soon as it exists and before any
+/// of the account's keys are uploaded; if it throws, nothing is.
+///
 /// [steps] caps the walk so a controller that stops advancing fails loudly
 /// instead of spinning; the real sequence is at most seven states long.
 Future<String> runBootstrap(
   BootstrapController bootstrap, {
   required bool replaceExisting,
   String? passphrase,
+  Future<void> Function(String key)? onRecoveryKey,
   int steps = 16,
 }) async {
   for (var step = 0; step < steps; step++) {
     switch (bootstrap.state) {
       case enc.BootstrapState.askWipeSsss:
         if (!replaceExisting) {
-          throw const KeyBackupException(existingRecoveryMessage);
+          throw const KeyBackupException.of(KeyBackupProblem.alreadySetUp);
         }
         bootstrap.wipeSsss(true);
       case enc.BootstrapState.askNewSsss:
         await bootstrap.newSsss(passphrase);
+        if (bootstrap.recoveryKey case final key? when onRecoveryKey != null) {
+          await onRecoveryKey(key);
+        }
       case enc.BootstrapState.askWipeCrossSigning:
+        if (!replaceExisting) {
+          throw const KeyBackupException.of(KeyBackupProblem.alreadySetUp);
+        }
         await bootstrap.wipeCrossSigning(true);
       case enc.BootstrapState.askSetupCrossSigning:
         await bootstrap.setUpCrossSigning();
       case enc.BootstrapState.askWipeOnlineKeyBackup:
+        if (!replaceExisting) {
+          throw const KeyBackupException.of(KeyBackupProblem.alreadySetUp);
+        }
         bootstrap.wipeOnlineKeyBackup(true);
       case enc.BootstrapState.askSetupOnlineKeyBackup:
         await bootstrap.setUpOnlineKeyBackup();
       case enc.BootstrapState.done:
         final key = bootstrap.recoveryKey;
         if (key == null) {
-          throw const KeyBackupException(
-            'Encryption was set up, but Weft did not get the recovery key back '
-            'to show you. Set it up again before you rely on it.',
-          );
+          throw const KeyBackupException.of(KeyBackupProblem.incomplete);
         }
         return key;
       case enc.BootstrapState.error:
         throw KeyBackupException(
-          'Your homeserver refused to set up encryption: ${bootstrap.error}',
+          '${bootstrap.error}',
+          KeyBackupProblem.refused,
         );
       // Every remaining state needs a key this driver does not have. They are
       // reachable only by choosing to keep existing storage, which it never
@@ -274,16 +315,11 @@ Future<String> runBootstrap(
       case enc.BootstrapState.askUnlockSsss:
       case enc.BootstrapState.askBadSsss:
       case enc.BootstrapState.openExistingSsss:
-        throw KeyBackupException(
-          'Encryption setup stopped at an unexpected step '
-          '(${bootstrap.state.name}). Nothing was changed.',
-        );
+        throw const KeyBackupException.of(KeyBackupProblem.incomplete);
     }
   }
 
-  throw const KeyBackupException(
-    'Encryption setup did not finish. Nothing was changed.',
-  );
+  throw const KeyBackupException.of(KeyBackupProblem.incomplete);
 }
 
 /// Cross-signing, key backup and the recovery key behind them.
@@ -296,11 +332,11 @@ abstract class KeyBackup {
   Future<KeyBackupStatus> status();
 
   /// Sets up cross-signing and an online key backup, and returns the recovery
-  /// key the user must save. Shown once and never retrievable again — this is
-  /// the only moment it exists outside the key store.
+  /// key the user must save. It stays available through [keptKey] until
+  /// [forgetKeptKey].
   ///
-  /// Throws [KeyBackupException] with [existingRecoveryMessage] when recovery
-  /// already exists and [replaceExisting] is false.
+  /// Throws [KeyBackupProblem.alreadySetUp] when recovery already exists and
+  /// [replaceExisting] is false.
   Future<String> createRecovery({
     String? passphrase,
     bool replaceExisting = false,
@@ -310,21 +346,36 @@ abstract class KeyBackup {
   /// pulls the backed-up room keys down, and signs this device as verified if
   /// it was not already.
   Future<void> restore(String keyOrPassphrase);
+
+  /// The recovery key Sennit made on this device and the user has not saved
+  /// yet, or null.
+  Future<String?> keptKey();
+
+  /// Removes [keptKey] from this device, once the user has it elsewhere.
+  Future<void> forgetKeptKey();
 }
 
 /// [KeyBackup] over the Famedly SDK.
 class MatrixKeyBackup implements KeyBackup {
-  MatrixKeyBackup(this._client);
+  MatrixKeyBackup(this._client, {AccountEncryption? account})
+    : _account = account ?? AccountEncryption(_client);
 
   final sdk.Client _client;
+  final AccountEncryption _account;
+
+  @override
+  Future<String?> keptKey() async {
+    final kept = await _account.kept();
+    return kept != null && kept.finished ? kept.key : null;
+  }
+
+  @override
+  Future<void> forgetKeptKey() => _account.forgetKept();
 
   enc.Encryption get _encryption {
     final encryption = _client.encryption;
     if (encryption == null) {
-      throw const KeyBackupException(
-        'Encryption is not available on this session, so there is nothing to '
-        'back up.',
-      );
+      throw const KeyBackupException.of(KeyBackupProblem.unavailable);
     }
     return encryption;
   }
@@ -343,9 +394,10 @@ class MatrixKeyBackup implements KeyBackup {
       final info = await encryption.keyManager.getRoomKeysBackupInfo(false);
       version = info.version;
       keyCount = info.count;
-    } on sdk.MatrixException {
-      // M_NOT_FOUND. Only a Matrix-level refusal means "no backup"; a transport
-      // failure is not an answer and is allowed to propagate.
+    } on sdk.MatrixException catch (e) {
+      // Only the server's own "there is none" means no backup. A server that
+      // is busy or refuses the request has not answered the question.
+      if (e.errcode != 'M_NOT_FOUND') rethrow;
       serverVersionExists = false;
     }
 
@@ -371,16 +423,10 @@ class MatrixKeyBackup implements KeyBackup {
   Future<String> createRecovery({
     String? passphrase,
     bool replaceExisting = false,
-  }) {
-    // No onUpdate: every transition this driver makes is either synchronous or
-    // awaited, so the state has already settled by the time the call returns
-    // and a callback would only be a second, racier way to read it.
-    return runBootstrap(
-      SdkBootstrapController(_encryption.bootstrap()),
-      replaceExisting: replaceExisting,
-      passphrase: passphrase,
-    );
-  }
+  }) => _account.createRecovery(
+    passphrase: passphrase,
+    replaceExisting: replaceExisting,
+  );
 
   @override
   Future<void> restore(String keyOrPassphrase) async {
@@ -388,19 +434,14 @@ class MatrixKeyBackup implements KeyBackup {
 
     final keyId = encryption.ssss.defaultKeyId;
     if (keyId == null) {
-      throw const KeyBackupException(
-        'This account has no recovery key set up, so there is nothing to '
-        'restore from.',
-      );
+      throw const KeyBackupException.of(KeyBackupProblem.noRecoveryKey);
     }
 
     final enc.OpenSSSS handle;
     try {
       handle = encryption.ssss.open(keyId);
-    } catch (error) {
-      throw KeyBackupException(
-        'Weft could not read this account\'s recovery settings: $error',
-      );
+    } catch (_) {
+      throw const KeyBackupException.of(KeyBackupProblem.noRecoveryKey);
     }
 
     try {
@@ -414,10 +455,7 @@ class MatrixKeyBackup implements KeyBackup {
     } catch (_) {
       // Unlocking touches no network, so whatever it throws is about the key —
       // and the SDK throws several unrelated types for one that does not work.
-      throw const KeyBackupException(
-        'That is not the recovery key or passphrase for this account. Check '
-        'for a mistyped character — the key is case-sensitive.',
-      );
+      throw const KeyBackupException.of(KeyBackupProblem.wrongKey);
     }
 
     // Caches the cross-signing secrets too, which the signing below needs.
@@ -442,11 +480,8 @@ class MatrixKeyBackup implements KeyBackup {
         (_client.isUnknownSession || masterKey?.directVerified != true)) {
       try {
         await encryption.crossSigning.selfSign(openSsss: handle);
-      } catch (error) {
-        throw KeyBackupException(
-          'That key unlocked your backup, but Weft could not verify this '
-          'device with it: $error',
-        );
+      } catch (_) {
+        throw const KeyBackupException.of(KeyBackupProblem.notConfirmed);
       }
     }
   }

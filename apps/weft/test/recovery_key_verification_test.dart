@@ -94,7 +94,7 @@ void main() {
   testWidgets('going back returns to the other-device path', (tester) async {
     final (backup: _, :calls) = await pump(tester);
 
-    await tester.tap(find.text(en.verifyWithAnotherDevice));
+    await tester.tap(find.text(en.unlockWithDevice));
     expect(calls, ['back']);
   });
 }
