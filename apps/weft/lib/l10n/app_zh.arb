@@ -330,6 +330,7 @@
   "smsSegmentCount": "{count, plural, other{{count} 条短信}}",
   "chatUnverifiedOwnDevice": "你自己的某台设备尚未验证，因此 Sennit 无法保证这里的消息只发送给你。",
   "chatUnverifiedOtherDevices": "{devices, plural, other{{people, plural, other{这里有 {devices} 台设备（属于 {people} 人）尚未验证。}}}}",
+  "chatUnverifiedSign": "此聊天中有未验证的设备",
   "chatVerifyYourDevice": "验证你的设备",
   "voiceNeedsMicrophone": "Sennit 需要麦克风权限才能录制语音消息。",
   "voiceTooShort": "太短了，无法发送。",

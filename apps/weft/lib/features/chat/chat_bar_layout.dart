@@ -54,6 +54,31 @@ double chatBarMinTitleWidth(TextScaler scaler, double fontSize) =>
 /// The largest text scale [AppBar] lets its title take.
 const double chatBarTitleMaxScale = 1.34;
 
+/// How many characters of the name the face gives way for.
+const int chatBarMinTitleCharsBesideFace = 8;
+
+/// Whether the face still fits in a bar [width] wide that also carries the
+/// sign for unverified devices, beside [buttons] buttons more.
+///
+/// The sign is a warning and stays; on the narrowest phone, or in large text,
+/// it would take the last of the name. The name says who this is, so the face
+/// goes first.
+bool chatBarHasFace({
+  required double width,
+  required bool hasLeading,
+  required int buttons,
+  required TextScaler scaler,
+  required double fontSize,
+}) =>
+    width -
+        (hasLeading ? chatBarLeadingWidth : 0) -
+        chatBarAvatarBoxTight -
+        chatBarAvatarGap -
+        chatBarButtonWidth * (buttons + 1) >=
+    chatBarMinTitleWidth(scaler, fontSize) *
+        chatBarMinTitleCharsBesideFace /
+        chatBarMinTitleChars;
+
 /// Decides which verbs fold and whether the bar draws tight, for a bar
 /// [width] wide.
 ///
@@ -66,10 +91,13 @@ ChatBarLayout chatBarLayout({
   required bool hasLeading,
   required double minTitleWidth,
   required bool hasMenuAnyway,
+  bool hasSign = false,
 }) {
   final leading = hasLeading ? chatBarLeadingWidth : 0.0;
-  // The call, and the menu when something else already puts one there.
-  final fixed = chatBarButtonWidth * (hasMenuAnyway ? 2 : 1);
+  // The call, the menu when something else already puts one there, and the
+  // sign for unverified devices.
+  final fixed =
+      chatBarButtonWidth * (1 + (hasMenuAnyway ? 1 : 0) + (hasSign ? 1 : 0));
 
   final roomy =
       width -

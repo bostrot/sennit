@@ -329,6 +329,7 @@
   "smsSegmentCount": "{count, plural, other{{count} मैसेज}}",
   "chatUnverifiedOwnDevice": "आपका एक डिवाइस सत्यापित नहीं है, इसलिए Sennit यह भरोसा नहीं दिला सकता कि यहाँ के मैसेज सिर्फ़ आप तक पहुँच रहे हैं।",
   "chatUnverifiedOtherDevices": "{devices, plural, =1{यहाँ एक डिवाइस सत्यापित नहीं है।} other{{people, plural, =1{यहाँ किसी के {devices} डिवाइस सत्यापित नहीं हैं।} other{यहाँ {people} लोगों के {devices} डिवाइस सत्यापित नहीं हैं।}}}}",
+  "chatUnverifiedSign": "इस चैट में असत्यापित डिवाइस",
   "chatVerifyYourDevice": "अपना डिवाइस सत्यापित करें",
   "voiceNeedsMicrophone": "वॉइस मैसेज रिकॉर्ड करने के लिए Sennit को माइक्रोफ़ोन चाहिए।",
   "voiceTooShort": "यह भेजने के लिए बहुत छोटा था।",

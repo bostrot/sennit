@@ -14,6 +14,7 @@ export 'src/components/message_frame.dart';
 export 'src/components/nav_bar.dart';
 export 'src/components/network_glyph.dart';
 export 'src/components/network_rail.dart';
+export 'src/components/notice_card.dart';
 export 'src/components/suggestion_card.dart';
 export 'src/components/typing_bubble.dart';
 export 'src/components/unread_badge.dart';

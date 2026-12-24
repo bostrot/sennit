@@ -9,6 +9,7 @@ class WeftFloatingSurface extends StatelessWidget {
     super.key,
     this.radius = const BorderRadius.all(Radius.circular(24)),
     this.focusNode,
+    this.color,
     required this.child,
   });
 
@@ -19,6 +20,9 @@ class WeftFloatingSurface extends StatelessWidget {
   /// The node of a field inside; while it has the focus the surface wears the
   /// ring the field itself has no room for.
   final FocusNode? focusNode;
+
+  /// Opaque. Null is the colour every floating control has.
+  final Color? color;
 
   final Widget child;
 
@@ -33,7 +37,7 @@ class WeftFloatingSurface extends StatelessWidget {
   }
 
   Widget _surface(BuildContext context, {required bool focused}) => Material(
-    color: context.colors.surfaceContainerHigh,
+    color: color ?? context.colors.surfaceContainerHigh,
     clipBehavior: Clip.antiAlias,
     shape: RoundedRectangleBorder(
       borderRadius: radius,
