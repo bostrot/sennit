@@ -3236,7 +3236,7 @@
   "unlockWithDevice": "Auf anderem Gerät bestätigen",
   "unlockWithDeviceHint": "Nimm es zur Hand und öffne dort die App, die du nutzt. Sie fragt dich dann nach der Bestätigung.",
   "unlockWithKey": "Wiederherstellungsschlüssel nutzen",
-  "unlockWithKeyHint": "Ein langer Schlüssel, der mit „Es“ beginnt. Du hast ihn beim Einrichten der Verschlüsselung gespeichert, etwa im Passwortmanager oder auf Papier. In Sennit steht er in den Einstellungen unter Verschlüsselung, bis du ihn gesichert hast.",
+  "unlockWithKeyHint": "Ein langer Schlüssel, der mit „Es“ beginnt. Du hast ihn beim Einrichten der Verschlüsselung gespeichert, etwa im Passwortmanager oder auf Papier. Hat Sennit ihn für dich erstellt, steht er auf deinem anderen Gerät in den Einstellungen unter Verschlüsselung.",
   "unlockLater": "Später",
   "unlockLaterHint": "Bis dahin bleiben ältere verschlüsselte Nachrichten auf diesem Gerät geschlossen, und deine Kontakte sehen es vielleicht als nicht bestätigt. Neue Nachrichten kommen wie gewohnt an. Du findest das wieder in den Einstellungen unter Verschlüsselung.",
   "unlockNeither": "Ich habe beides nicht",

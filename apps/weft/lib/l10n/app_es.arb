@@ -3236,7 +3236,7 @@
   "unlockWithDevice": "Confirmar en mi otro dispositivo",
   "unlockWithDeviceHint": "Tenlo a mano y abre la app que usas allí. Te pedirá que confirmes.",
   "unlockWithKey": "Usar mi clave de recuperación",
-  "unlockWithKeyHint": "Una clave larga que empieza por «Es». La guardaste al configurar el cifrado, por ejemplo en un gestor de contraseñas o en papel. En Sennit está en Ajustes, en Cifrado, hasta que la hayas guardado.",
+  "unlockWithKeyHint": "Una clave larga que empieza por «Es». La guardaste al configurar el cifrado, por ejemplo en un gestor de contraseñas o en papel. Si la creó Sennit, está en tu otro dispositivo, en Ajustes, en Cifrado.",
   "unlockLater": "Más tarde",
   "unlockLaterHint": "Hasta entonces, los mensajes cifrados anteriores siguen cerrados en este dispositivo, y tus contactos quizá lo vean sin confirmar. Los mensajes nuevos llegan como siempre. Lo encontrarás de nuevo en Ajustes, en Cifrado.",
   "unlockNeither": "No tengo ninguna de las dos cosas",

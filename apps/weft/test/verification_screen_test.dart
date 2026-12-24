@@ -90,6 +90,23 @@ void main() {
     expect(find.widgetWithText(FilledButton, en.unlockWithKey), findsOneWidget);
   });
 
+  testWidgets('a key that fits leaves nothing to do but go on', (tester) async {
+    final (backup: _, :calls) = await pump(
+      tester,
+      const AccountKeys(AccountKeysState.locked, hasRecoveryKey: true),
+    );
+    await tester.tap(find.text(en.unlockWithKey));
+    await tester.pumpAndSettle();
+    expect(find.text(en.unlockWithDevice), findsNothing);
+    expect(find.text(en.commonBack), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'EsT invented');
+    await tester.tap(find.text(en.commonVerify));
+    await tester.pumpAndSettle();
+    expect(find.text(en.unlockLater), findsNothing);
+    await tester.tap(find.text(en.commonContinue));
+    expect(calls, ['continue']);
+  });
+
   testWidgets('offers both, and no new keys, while nothing is known', (
     tester,
   ) async {

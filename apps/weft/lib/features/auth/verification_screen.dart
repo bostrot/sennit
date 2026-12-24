@@ -62,6 +62,9 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   /// another device.
   bool _usingRecoveryKey = false;
 
+  /// The recovery key fitted; only going on is left.
+  bool _keyAccepted = false;
+
   /// Whether new keys are being made, and whether they were.
   bool _makingKeys = false;
   bool _keysMade = false;
@@ -282,6 +285,8 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
         !_usingRecoveryKey &&
         (!known || keys.hasOtherDevices);
     final busy = _starting || _makingKeys;
+    final finished =
+        _keyAccepted || verification?.state == KeyVerificationState.done;
 
     final (title, body) = switch (widget.deviceId) {
       final device? => (
@@ -298,7 +303,11 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       ),
       _ => (
         l10n.unlockTitle,
-        _usingRecoveryKey ? l10n.unlockWithKeyHint : l10n.unlockBody,
+        finished
+            ? null
+            : _usingRecoveryKey
+            ? l10n.unlockWithKeyHint
+            : l10n.unlockBody,
       ),
     };
 
@@ -344,10 +353,12 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                     _ErrorNote(message),
                     const SizedBox(height: WeftSpace.lg),
                   ],
-                  if (_keysMade)
+                  if (_keysMade || _keyAccepted)
                     _Result(
                       icon: Icons.check_circle_rounded,
-                      message: l10n.unlockKeysMade,
+                      message: _keysMade
+                          ? l10n.unlockKeysMade
+                          : l10n.verifyDone,
                       onDone: widget.onContinue,
                       success: true,
                     )
@@ -370,7 +381,9 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                     if (_usingRecoveryKey)
                       RecoveryKeyVerification(
                         onDone: widget.onContinue,
+                        onAccepted: () => setState(() => _keyAccepted = true),
                         onBack: () => setState(() => _usingRecoveryKey = false),
+                        otherDevice: !known || keys.hasOtherDevices,
                       ),
                     if (verification != null)
                       _VerificationBody(
@@ -410,13 +423,17 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                         ),
                       _Hint(l10n.unlockWithKeyHint),
                     ],
-                    const SizedBox(height: WeftSpace.md),
-                    TextButton(
-                      onPressed: _makingKeys ? null : widget.onContinue,
-                      child: Text(
-                        _aboutThisDevice ? l10n.unlockLater : l10n.commonNotNow,
+                    if (!finished) ...[
+                      const SizedBox(height: WeftSpace.md),
+                      TextButton(
+                        onPressed: _makingKeys ? null : widget.onContinue,
+                        child: Text(
+                          _aboutThisDevice
+                              ? l10n.unlockLater
+                              : l10n.commonNotNow,
+                        ),
                       ),
-                    ),
+                    ],
                     if (_aboutThisDevice && open && !_usingRecoveryKey) ...[
                       _Hint(l10n.unlockLaterHint),
                       if (known) ...[
@@ -770,12 +787,20 @@ class RecoveryKeyVerification extends ConsumerStatefulWidget {
     super.key,
     required this.onDone,
     required this.onBack,
+    this.onAccepted,
+    this.otherDevice = true,
   });
+
+  /// Told as soon as the key fits, while the result is still on screen.
+  final VoidCallback? onAccepted;
+
+  /// Whether going back leads to another device that could confirm this one.
+  final bool otherDevice;
 
   /// Invoked from the result once the device is verified.
   final VoidCallback onDone;
 
-  /// Returns to verifying with another device.
+  /// Returns to the other ways.
   final VoidCallback onBack;
 
   @override
@@ -811,6 +836,7 @@ class _RecoveryKeyVerificationState
       await ref.read(keyBackupProvider).restore(input);
       if (!mounted) return;
       setState(() => _verified = true);
+      widget.onAccepted?.call();
       announce(context, context.l10n.verifyDone);
     } catch (error) {
       if (!mounted) return;
@@ -883,7 +909,11 @@ class _RecoveryKeyVerificationState
         OutlinedButton(
           style: verificationButtonStyle,
           onPressed: _busy ? null : widget.onBack,
-          child: Text(context.l10n.unlockWithDevice),
+          child: Text(
+            widget.otherDevice
+                ? context.l10n.unlockWithDevice
+                : context.l10n.commonBack,
+          ),
         ),
         const SizedBox(height: WeftSpace.lg),
       ],

@@ -18644,7 +18644,7 @@
   "@unlockWithKey": {
     "description": "Button of the unlock screen: type the recovery key. Short."
   },
-  "unlockWithKeyHint": "A long key that starts with “Es”. You saved it when encryption was set up, for example in a password manager or on paper. In Sennit it is in Settings under Encryption, until you have saved it.",
+  "unlockWithKeyHint": "A long key that starts with “Es”. You saved it when encryption was set up, for example in a password manager or on paper. If Sennit made it for you, it is on your other device, in Settings under Encryption.",
   "@unlockWithKeyHint": {
     "description": "Under unlockWithKey: what a recovery key is and where to find it. Keys start with the letters Es."
   },

@@ -3236,7 +3236,7 @@
   "unlockWithDevice": "Confirmer sur mon autre appareil",
   "unlockWithDeviceHint": "Garde-le à portée de main et ouvre l’appli que tu y utilises. Elle te demandera de confirmer.",
   "unlockWithKey": "Utiliser ma clé de récupération",
-  "unlockWithKeyHint": "Une longue clé qui commence par « Es ». Tu l’as enregistrée à la mise en place du chiffrement, par exemple dans un gestionnaire de mots de passe ou sur papier. Dans Sennit, elle est dans Réglages, sous Chiffrement, tant que tu ne l’as pas enregistrée.",
+  "unlockWithKeyHint": "Une longue clé qui commence par « Es ». Tu l’as enregistrée à la mise en place du chiffrement, par exemple dans un gestionnaire de mots de passe ou sur papier. Si Sennit l’a créée pour toi, elle est sur ton autre appareil, dans Réglages, sous Chiffrement.",
   "unlockLater": "Plus tard",
   "unlockLaterHint": "D’ici là, les anciens messages chiffrés restent fermés sur cet appareil, et tes contacts le verront peut-être comme non confirmé. Les nouveaux messages arrivent comme d’habitude. Tu retrouveras cette étape dans Réglages, sous Chiffrement.",
   "unlockNeither": "Je n’ai ni l’un ni l’autre",

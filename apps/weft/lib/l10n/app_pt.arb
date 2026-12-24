@@ -3237,7 +3237,7 @@
   "unlockWithDevice": "Confirmar no outro dispositivo",
   "unlockWithDeviceHint": "Tenha-o por perto e abra o app que você usa nele. Ele vai pedir a confirmação.",
   "unlockWithKey": "Usar minha chave de recuperação",
-  "unlockWithKeyHint": "Uma chave longa que começa com “Es”. Você a salvou ao configurar a criptografia, por exemplo num gerenciador de senhas ou no papel. No Sennit, ela fica em Configurações, em Criptografia, até você salvá-la.",
+  "unlockWithKeyHint": "Uma chave longa que começa com “Es”. Você a salvou ao configurar a criptografia, por exemplo num gerenciador de senhas ou no papel. Se o Sennit a criou para você, ela está no seu outro dispositivo, em Configurações, em Criptografia.",
   "unlockLater": "Mais tarde",
   "unlockLaterHint": "Até lá, as mensagens criptografadas antigas continuam fechadas neste dispositivo, e seus contatos talvez o vejam como não confirmado. Mensagens novas chegam normalmente. Você encontra isto de novo em Configurações, em Criptografia.",
   "unlockNeither": "Não tenho nenhum dos dois",

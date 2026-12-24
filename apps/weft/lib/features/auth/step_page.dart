@@ -116,11 +116,10 @@ class StepPage extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        WeftSpace.xl,
-        0,
-        WeftSpace.xl,
-        WeftSpace.xl,
+      padding: const EdgeInsetsDirectional.only(
+        start: WeftSpace.xl,
+        end: WeftSpace.xl,
+        bottom: WeftSpace.xl,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -3237,7 +3237,7 @@
   "unlockWithDevice": "在另一台设备上确认",
   "unlockWithDeviceHint": "请准备好那台设备并打开你使用的应用，它会请你确认。",
   "unlockWithKey": "使用恢复密钥",
-  "unlockWithKeyHint": "以“Es”开头的一长串密钥。你在设置加密时保存过它，例如在密码管理器中或纸上。在你保存之前，它会显示在 Sennit 设置的“加密”中。",
+  "unlockWithKeyHint": "以“Es”开头的一长串密钥。你在设置加密时保存过它，例如在密码管理器中或纸上。如果是 Sennit 为你创建的，可在另一台设备“设置”的“加密”中找到。",
   "unlockLater": "稍后",
   "unlockLaterHint": "在此之前，较早的加密消息在这台设备上无法打开，你的联系人可能会看到它未经确认。新消息照常送达。你可以在“设置”的“加密”中再次找到此步骤。",
   "unlockNeither": "两者我都没有",

@@ -347,9 +347,9 @@ void main() {
           runBootstrap(bootstrap, replaceExisting: true),
           throwsA(
             isA<KeyBackupException>().having(
-              (e) => e.message,
-              'message',
-              allOf(contains('askUnlockSsss'), contains('Nothing was changed')),
+              (e) => e.problem,
+              'problem',
+              KeyBackupProblem.incomplete,
             ),
           ),
         );
@@ -431,38 +431,30 @@ void main() {
       );
     });
 
-    /// `Future.sync` because `createRecovery` is not `async` and so throws
-    /// *synchronously* where the other two return a failed future. Both are
-    /// caught by the `try`/`await` at every call site, but a matcher that only
-    /// understood one of them would pass for the wrong reason.
-    Future<void> refuses(Object? Function() call, String fragment) =>
-        expectLater(
-          Future.sync(call),
-          throwsA(
-            isA<KeyBackupException>().having(
-              (e) => e.message,
-              'message',
-              contains(fragment),
-            ),
-          ),
-        );
+    Future<void> refuses(Object? Function() call) => expectLater(
+      Future.sync(call),
+      throwsA(
+        isA<KeyBackupException>().having(
+          (e) => e.problem,
+          'problem',
+          KeyBackupProblem.unavailable,
+        ),
+      ),
+    );
 
     test('reading the status says so rather than reporting "no backup"', () {
       // Not KeyBackupStatus.none: an unreadable session and an account that
       // never set up a backup need opposite actions, and the status row cannot
       // tell them apart if this one answers with the other's value.
-      return refuses(backup.status, 'Encryption is not available');
+      return refuses(backup.status);
     });
 
     test('setting recovery up refuses before the machine starts', () {
-      return refuses(backup.createRecovery, 'nothing to back up');
+      return refuses(backup.createRecovery);
     });
 
     test('restoring refuses with the same sentence', () {
-      return refuses(
-        () => backup.restore('Es${'A' * 46}'),
-        'nothing to back up',
-      );
+      return refuses(() => backup.restore('Es${'A' * 46}'));
     });
   });
 }
