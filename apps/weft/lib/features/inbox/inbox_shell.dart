@@ -30,6 +30,7 @@ import '../companion/companion_chat_screen.dart' show CompanionEntry;
 import '../contact/block_flow.dart';
 import '../status/status_bar.dart';
 import 'archive_note.dart';
+import 'empty_chat_list.dart';
 import 'home_tabs.dart';
 import 'inbox_layout.dart';
 import 'inbox_menu_badges.dart';
@@ -736,7 +737,9 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                       if (chats.isEmpty)
                         SliverFillRemaining(
                           hasScrollBody: false,
-                          child: _EmptyInbox(rail: layout.rail),
+                          child: EmptyChatList(
+                            filtered: _EmptyInbox(rail: layout.rail),
+                          ),
                         )
                       else ...[
                         if (pinCount > 0)

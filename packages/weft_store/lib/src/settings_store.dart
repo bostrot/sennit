@@ -127,6 +127,11 @@ class SecretStore {
   /// exported: it opens one file on one device.
   static const String matrixDatabaseKey = 'matrix_database_key';
 
+  /// The recovery key Sennit made for an account, by the account's id, until
+  /// the user has saved it. Never synced and never exported: it opens every
+  /// encrypted message of that account.
+  static const String recoveryKeyPrefix = 'recovery_key.';
+
   /// How [matrixDatabaseKey] is kept on Apple platforms: readable from the
   /// first unlock after a restart on, so a push that arrives while the phone
   /// is locked can still open the database. The keychain's default, readable
@@ -502,6 +507,15 @@ abstract final class WeftSettings {
   /// the sign-in screen, cleared when the walkthrough ends. An install that
   /// was already signed in when the walkthrough shipped never sets it.
   static const String walkthroughPending = 'onboarding.walkthrough_pending';
+
+  /// Whether the account signed in to here may still need its encryption keys
+  /// set up; see `AccountKeysSetup`. Set by the sign-in screen, cleared by a
+  /// clear answer. Kept on this device.
+  static const String accountKeysOwed = 'onboarding.account_keys_owed';
+
+  /// Whether the user still has to be asked for another device or a recovery
+  /// key to unlock the account's messages. Kept on this device.
+  static const String unlockOwed = 'onboarding.unlock_owed';
 
   /// The Matrix ID this install last signed in or signed up as, so a sign-in
   /// that tried an e-mail address can offer the username instead.

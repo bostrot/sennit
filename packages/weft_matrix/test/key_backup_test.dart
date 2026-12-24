@@ -259,9 +259,9 @@ void main() {
         runBootstrap(bootstrap, replaceExisting: false),
         throwsA(
           isA<KeyBackupException>().having(
-            (e) => e.message,
-            'message',
-            existingRecoveryMessage,
+            (e) => e.problem,
+            'problem',
+            KeyBackupProblem.alreadySetUp,
           ),
         ),
       );
@@ -289,21 +289,37 @@ void main() {
       ]);
     });
 
-    test('existing cross-signing is re-minted, never kept', () async {
-      // Keeping it would leave public keys whose private halves are in the
-      // storage key we just replaced — an account that claims to be
-      // cross-signed and cannot prove it.
-      final bootstrap = FakeBootstrap(crossSigningExists: true);
-
-      await runBootstrap(bootstrap, replaceExisting: false);
-
-      expect(bootstrap.calls, [
-        'newSsss',
-        'wipeCrossSigning(true)',
-        'setUpCrossSigning',
-        'setUpOnlineKeyBackup',
-      ]);
+    test('existing keys or a backup are not replaced without a yes', () async {
+      for (final bootstrap in [
+        FakeBootstrap(crossSigningExists: true),
+        FakeBootstrap(backupExists: true),
+      ]) {
+        await expectLater(
+          runBootstrap(bootstrap, replaceExisting: false),
+          throwsA(isA<KeyBackupException>()),
+        );
+        expect(
+          bootstrap.calls.where((call) => call.startsWith('wipe')),
+          isEmpty,
+        );
+      }
     });
+
+    test(
+      'the recovery key is handed over before anything is uploaded',
+      () async {
+        final bootstrap = FakeBootstrap();
+        await expectLater(
+          runBootstrap(
+            bootstrap,
+            replaceExisting: false,
+            onRecoveryKey: (_) async => throw StateError('no keychain'),
+          ),
+          throwsStateError,
+        );
+        expect(bootstrap.calls, ['newSsss']);
+      },
+    );
 
     test('a failed machine reports what the server said', () async {
       final bootstrap = FakeBootstrap()..fail('M_FORBIDDEN');
@@ -331,9 +347,9 @@ void main() {
           runBootstrap(bootstrap, replaceExisting: true),
           throwsA(
             isA<KeyBackupException>().having(
-              (e) => e.message,
-              'message',
-              allOf(contains('askUnlockSsss'), contains('Nothing was changed')),
+              (e) => e.problem,
+              'problem',
+              KeyBackupProblem.incomplete,
             ),
           ),
         );
@@ -415,38 +431,30 @@ void main() {
       );
     });
 
-    /// `Future.sync` because `createRecovery` is not `async` and so throws
-    /// *synchronously* where the other two return a failed future. Both are
-    /// caught by the `try`/`await` at every call site, but a matcher that only
-    /// understood one of them would pass for the wrong reason.
-    Future<void> refuses(Object? Function() call, String fragment) =>
-        expectLater(
-          Future.sync(call),
-          throwsA(
-            isA<KeyBackupException>().having(
-              (e) => e.message,
-              'message',
-              contains(fragment),
-            ),
-          ),
-        );
+    Future<void> refuses(Object? Function() call) => expectLater(
+      Future.sync(call),
+      throwsA(
+        isA<KeyBackupException>().having(
+          (e) => e.problem,
+          'problem',
+          KeyBackupProblem.unavailable,
+        ),
+      ),
+    );
 
     test('reading the status says so rather than reporting "no backup"', () {
       // Not KeyBackupStatus.none: an unreadable session and an account that
       // never set up a backup need opposite actions, and the status row cannot
       // tell them apart if this one answers with the other's value.
-      return refuses(backup.status, 'Encryption is not available');
+      return refuses(backup.status);
     });
 
     test('setting recovery up refuses before the machine starts', () {
-      return refuses(backup.createRecovery, 'nothing to back up');
+      return refuses(backup.createRecovery);
     });
 
     test('restoring refuses with the same sentence', () {
-      return refuses(
-        () => backup.restore('Es${'A' * 46}'),
-        'nothing to back up',
-      );
+      return refuses(() => backup.restore('Es${'A' * 46}'));
     });
   });
 }

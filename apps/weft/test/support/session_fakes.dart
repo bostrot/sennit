@@ -75,6 +75,7 @@ class FakeKeyBackup implements KeyBackup {
     this.key = 'EsAABBCCDDEEFFGG',
     this.restoreFailure,
     this.createFailure,
+    this.kept,
   });
 
   /// What [status] reports, until a successful setup replaces it.
@@ -85,6 +86,15 @@ class FakeKeyBackup implements KeyBackup {
 
   /// Thrown by [restore], the way a mistyped key is.
   Object? restoreFailure;
+
+  /// The key still kept on this device, as after a setup nobody asked for.
+  String? kept;
+
+  @override
+  Future<String?> keptKey() async => kept;
+
+  @override
+  Future<void> forgetKeptKey() async => kept = null;
 
   /// Thrown by [createRecovery].
   Object? createFailure;
@@ -102,6 +112,7 @@ class FakeKeyBackup implements KeyBackup {
   }) async {
     if (createFailure case final error?) throw error;
     creations.add((passphrase: passphrase, replaceExisting: replaceExisting));
+    kept = key;
     status0 = const KeyBackupStatus(
       state: KeyBackupState.upToDate,
       crossSigningEnabled: true,

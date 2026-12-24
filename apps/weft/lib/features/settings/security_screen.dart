@@ -7,6 +7,8 @@ import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/account_keys_setup.dart';
+import '../../app/recovery_keys.dart';
 import '../../app/session_providers.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import 'delete_account_screen.dart' show serverOfUserId;
@@ -17,7 +19,8 @@ import 'settings_section.dart';
 /// Everything on this screen exists to make one fact arrive before it is
 /// needed: Matrix keeps no copy of the keys that decrypt your messages, so a
 /// homeserver cannot hand your history back the way every other messenger
-/// would. The recovery key is the only substitute, it is shown exactly once,
+/// would. The recovery key is the only substitute, it is kept here only until
+/// the user says they have it,
 /// and an account with neither a backup nor a second signed-in device is one
 /// dropped phone away from losing everything. That last case is called out in
 /// as many words rather than left to be inferred from an absent tick.
@@ -43,8 +46,11 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
 
   _Stage _stage = _Stage.status;
 
-  /// The key just created, held only until the user confirms they have it.
+  /// The key on show, held only until the user confirms they have it.
   String? _newKey;
+
+  /// A key made on this device that the user has not saved yet.
+  String? _keptKey;
   String? _stepError;
 
   final TextEditingController _entry = TextEditingController();
@@ -67,7 +73,11 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       _error = null;
     });
     try {
-      final status = await ref.read(keyBackupProvider).status();
+      final backup = ref.read(keyBackupProvider);
+      final kept = await backup.keptKey();
+      if (!mounted) return;
+      setState(() => _keptKey = kept);
+      final status = await backup.status();
       // The device count is what separates "no backup, but your laptop can
       // vouch for a new phone" from "no backup and nothing else". It comes from
       // the same list the devices screen shows rather than a second count of
@@ -102,7 +112,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       return context.l10n.devicesUnreachableHomeserver;
     }
     return switch (error) {
-      KeyBackupException(:final message) => message,
+      KeyBackupException() => keyErrorText(context.l10n, error),
       DeviceActionException(:final message) => message,
       _ => raw,
     };
@@ -156,7 +166,9 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     // Replacing the keys is the one step a server guards with a challenge, and
     // a server that signs in through OAuth answers it on its account page.
     final session = ref.read(matrixSessionProvider);
-    session.onBrowserStage = _completeInBrowser;
+    session
+      ..onBrowserStage = _completeInBrowser
+      ..onPasswordStage = _askPassword;
     try {
       final key = await ref
           .read(keyBackupProvider)
@@ -177,9 +189,34 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     } catch (error) {
       if (mounted) _say(_sentence(error));
     } finally {
-      session.onBrowserStage = null;
+      session
+        ..onBrowserStage = null
+        ..onPasswordStage = null;
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<String?> _askPassword() async => mounted
+      ? showDialog<String>(
+          context: context,
+          builder: (_) => TextPromptDialog(
+            title: context.l10n.devicesConfirmItIsYouTitle,
+            message: context.l10n.devicesConfirmItIsYouMessage,
+            fieldLabel: context.l10n.devicesPasswordField,
+            confirmLabel: context.l10n.commonConfirm,
+            obscure: true,
+          ),
+        )
+      : null;
+
+  /// The question the first start asks, for somebody who put it off.
+  Future<void> _unlock(Widget Function(VoidCallback) screen) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => screen(() => Navigator.of(context).pop()),
+      ),
+    );
+    if (mounted) await _load();
   }
 
   /// Opens the server's page for a step it wants confirmed there, and waits
@@ -243,6 +280,9 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       return;
     }
 
+    await ref.read(keyBackupProvider).forgetKeptKey();
+    ref.invalidate(keptRecoveryKeyProvider);
+    if (!mounted) return;
     setState(() {
       _newKey = null;
       _stepError = null;
@@ -320,6 +360,29 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
     return SettingsList(
       padding: const EdgeInsets.all(WeftSpace.lg),
       children: [
+        if (_keptKey case final key?) ...[
+          SettingsSectionHeader(
+            title: context.l10n.securityKeptTitle,
+            subtitle: context.l10n.securityKeptBody,
+          ),
+          const SizedBox(height: WeftSpace.md),
+          FilledButton.icon(
+            onPressed: _busy
+                ? null
+                : () => _goTo(
+                    _Stage.showKey,
+                    context.l10n.securityAnnounceShowKey,
+                    also: () {
+                      _newKey = key;
+                      _stepError = null;
+                      _entry.clear();
+                    },
+                  ),
+            icon: const Icon(Icons.key_rounded, size: 18),
+            label: Text(context.l10n.securityKeptAction),
+          ),
+          const SizedBox(height: WeftSpace.xl),
+        ],
         SettingsSectionHeader(
           title: context.l10n.securityRecoveryTitle,
           subtitle: context.l10n.securityRecoverySubtitle,
@@ -356,6 +419,14 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
             label: Text(context.l10n.securityEnterKey),
           ),
           const SizedBox(height: WeftSpace.sm),
+          if (ref.watch(unlockScreenProvider) case final screen?) ...[
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _unlock(screen),
+              icon: const Icon(Icons.devices_rounded, size: 18),
+              label: Text(context.l10n.unlockWithDevice),
+            ),
+            const SizedBox(height: WeftSpace.sm),
+          ],
         ],
         if (status.state.exists)
           OutlinedButton.icon(

@@ -6,24 +6,33 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/a11y.dart';
+import '../../app/account_keys_setup.dart';
 import '../../app/localisation.dart';
+import '../../app/recovery_keys.dart';
 import '../../app/session_providers.dart';
+import '../../app/text_prompt_dialog.dart';
 import '../components/qr_card.dart';
 import '../components/qr_scanner.dart';
 
-/// Verifies this device against one the user already trusts.
+/// Confirms a device: this one, so that the account's older messages open on
+/// it, or another one of the user's.
 ///
-/// This is deliberately a full screen rather than a dismissible banner. An
-/// unverified device cannot decrypt anything sent before it joined, and a user
-/// who skips past a notice will conclude that Weft "lost" their history. Saying
-/// so plainly here is cheaper than the support conversation later.
+/// For this device it is a question only somebody with older messages can
+/// answer, so it says what it is for, where the key is found, and what is
+/// missing when it is put off. An account without keys is offered to set them
+/// up instead; asking it for a key it never had was a dead end.
 class VerificationScreen extends ConsumerStatefulWidget {
   const VerificationScreen({
     super.key,
     required this.onContinue,
     this.deviceId,
     this.incoming,
+    this.skipWhenReady = false,
   });
+
+  /// Whether to go on by itself when it turns out that nothing is left to
+  /// unlock, for the question of an earlier start. Never once the user began.
+  final bool skipWhenReady;
 
   /// Invoked when the user proceeds, verified or not.
   final VoidCallback onContinue;
@@ -33,9 +42,8 @@ class VerificationScreen extends ConsumerStatefulWidget {
   /// request is already on the table and the first step is accepting it.
   final KeyVerification? incoming;
 
-  /// Which device to verify against, or null to ask *every* other device —
-  /// which is what a fresh login wants, since whichever one the user is holding
-  /// can answer.
+  /// Which device to verify against, or null for this one, against whichever
+  /// other device answers.
   ///
   /// Set from the devices screen, where the user has already picked the session
   /// they mean. Same flow, same machinery; only the addressee differs.
@@ -53,6 +61,17 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   /// Whether the user chose to type their recovery key rather than bring in
   /// another device.
   bool _usingRecoveryKey = false;
+
+  /// The recovery key fitted; only going on is left.
+  bool _keyAccepted = false;
+
+  /// Whether new keys are being made, and whether they were.
+  bool _makingKeys = false;
+  bool _keysMade = false;
+
+  /// This device and nobody's request: the question about older messages.
+  bool get _aboutThisDevice =>
+      widget.deviceId == null && widget.incoming == null;
 
   @override
   void initState() {
@@ -80,7 +99,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       final next = verification.state;
       if (next == _announcedState) return;
       _announcedState = next;
-      announce(context, verificationStateLabel(next));
+      announce(context, verificationStateLabel(context.l10n, next));
     };
     _verification = verification;
   }
@@ -97,15 +116,16 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       if (verification == null) {
         setState(
           () => _error = widget.deviceId == null
-              ? 'No other device is available to verify with.'
-              : 'That device has not published any encryption keys, so there '
-                    'is nothing to verify against.',
+              ? context.l10n.unlockNoDevice
+              : context.l10n.unlockNoDeviceKeys,
         );
         return;
       }
+      if (!mounted) return;
       setState(() => _attach(verification));
-    } on Exception catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+    } on Object catch (error) {
+      debugPrint('weft: verification not started: ${error.runtimeType}');
+      if (mounted) setState(() => _error = context.l10n.unlockFailed);
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -159,152 +179,337 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
         VerificationChoice.scanQr,
         qrBytes: bytes,
       );
-    } on Exception catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+    } on Object catch (error) {
+      debugPrint('weft: verification code not taken: ${error.runtimeType}');
+      if (mounted) setState(() => _error = context.l10n.unlockFailed);
     }
   }
 
+  /// For somebody with neither another device nor the key: says what is lost
+  /// and replaces the keys only on a clear yes.
+  Future<void> _startOver() async {
+    final l10n = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.unlockNeitherTitle),
+        content: SingleChildScrollView(child: Text(l10n.unlockNeitherBody)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.colors.error,
+              foregroundColor: context.colors.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.unlockNeitherAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed ?? false) await _makeKeys(replaceExisting: true);
+  }
+
+  Future<void> _makeKeys({required bool replaceExisting}) async {
+    if (!mounted) return;
+    setState(() {
+      _makingKeys = true;
+      _error = null;
+    });
+    final session = ref.read(matrixSessionProvider)
+      ..onPasswordStage = _askPassword;
+    try {
+      await ref
+          .read(keyBackupProvider)
+          .createRecovery(replaceExisting: replaceExisting);
+      ref.invalidate(keptRecoveryKeyProvider);
+      if (!mounted) return;
+      setState(() => _keysMade = true);
+      announce(context, context.l10n.unlockKeysMade);
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = keyErrorText(context.l10n, error));
+    } finally {
+      session.onPasswordStage = null;
+      if (mounted) setState(() => _makingKeys = false);
+    }
+  }
+
+  Future<String?> _askPassword() async => mounted
+      ? showDialog<String>(
+          context: context,
+          builder: (_) => TextPromptDialog(
+            title: context.l10n.devicesConfirmItIsYouTitle,
+            message: context.l10n.devicesConfirmItIsYouMessage,
+            fieldLabel: context.l10n.devicesPasswordField,
+            confirmLabel: context.l10n.commonConfirm,
+            obscure: true,
+          ),
+        )
+      : null;
+
   @override
   Widget build(BuildContext context) {
-    final session = ref.read(matrixSessionProvider);
+    final l10n = context.l10n;
     final verification = _verification;
-    // The key verifies *this* device, so it is offered only where this device
-    // is the one in question and the account has keys for it to unlock — and
-    // only until another device has answered, after which there is a flow in
-    // progress that is quicker to finish than to abandon.
-    final canUseRecoveryKey =
+    if (widget.skipWhenReady && _aboutThisDevice) {
+      ref.listen(accountKeysProvider, (_, next) {
+        final started = _verification != null || _usingRecoveryKey || _keysMade;
+        if (next.value?.state == AccountKeysState.ready && !started) {
+          widget.onContinue();
+        }
+      });
+    }
+    // Until the server has said which ways there are, both are offered.
+    final keys = _aboutThisDevice
+        ? ref.watch(accountKeysProvider).value ?? AccountKeys.unknown
+        : AccountKeys.unknown;
+    final nothingYet =
+        keys.state == AccountKeysState.none ||
+        keys.state == AccountKeysState.unfinished;
+    final known = keys.state == AccountKeysState.locked && keys.needsAnswer;
+    // Another way is open only until another device has answered; after that
+    // there is a flow in progress that is quicker to finish than to abandon.
+    final open =
+        verification == null ||
+        verification.state == KeyVerificationState.waitingAccept;
+    final offersKey =
+        _aboutThisDevice &&
         !_usingRecoveryKey &&
-        widget.deviceId == null &&
-        widget.incoming == null &&
-        session.crossSigningExists &&
-        session.needsVerification &&
-        (verification == null ||
-            verification.state == KeyVerificationState.waitingAccept);
+        open &&
+        (!known || keys.hasRecoveryKey);
+    final offersDevice =
+        verification == null &&
+        !_usingRecoveryKey &&
+        (!known || keys.hasOtherDevices);
+    final busy = _starting || _makingKeys;
+    final finished =
+        _keyAccepted || verification?.state == KeyVerificationState.done;
+
+    final (title, body) = switch (widget.deviceId) {
+      final device? => (
+        l10n.verifyNamedDeviceTitle(device),
+        l10n.verifyOtherDeviceBody,
+      ),
+      _ when widget.incoming != null => (
+        l10n.verifyThisDeviceTitle,
+        l10n.verifyOtherDeviceBody,
+      ),
+      _ when nothingYet || _keysMade => (
+        l10n.unlockSetUpTitle,
+        _keysMade ? null : l10n.unlockSetUpBody,
+      ),
+      _ => (
+        l10n.unlockTitle,
+        finished
+            ? null
+            : _usingRecoveryKey
+            ? l10n.unlockWithKeyHint
+            : l10n.unlockBody,
+      ),
+    };
 
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(WeftSpace.xl),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(
-                  Icons.verified_user_outlined,
-                  size: 48,
-                  color: context.colors.primary,
-                ),
-                const SizedBox(height: WeftSpace.lg),
-                Text(
-                  widget.deviceId == null
-                      ? context.l10n.verifyThisDeviceTitle
-                      : context.l10n.verifyNamedDeviceTitle(widget.deviceId!),
-                  textAlign: TextAlign.center,
-                  style: context.text.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: WeftSpace.sm),
-                Text(
-                  _usingRecoveryKey
-                      ? context.l10n.verifyRecoveryBody
-                      : widget.deviceId != null
-                      ? context.l10n.verifyOtherDeviceBody
-                      : session.crossSigningExists
-                      ? context.l10n.verifyExistingBody
-                      : context.l10n.verifyFirstDeviceBody,
-                  textAlign: TextAlign.center,
-                  style: context.text.bodyMedium?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: WeftSpace.xl),
-
-                if (_usingRecoveryKey)
-                  RecoveryKeyVerification(
-                    onDone: widget.onContinue,
-                    onBack: () => setState(() => _usingRecoveryKey = false),
-                  ),
-
-                if (verification != null)
-                  _VerificationBody(
-                    verification: verification,
-                    onDone: widget.onContinue,
-                    onRetry: widget.incoming == null ? _retry : null,
-                    canScan: ref.read(qrScannerProvider).available,
-                    onScan: () => _scan(verification),
-                  ),
-
-                if (_error case final message?) ...[
-                  Container(
-                    padding: const EdgeInsets.all(WeftSpace.md),
-                    decoration: BoxDecoration(
-                      color: context.colors.errorContainer,
-                      borderRadius: WeftRadius.allMd,
-                    ),
-                    child: Text(
-                      message,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.colors.onErrorContainer,
-                      ),
-                    ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(WeftSpace.xl),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(
+                    nothingYet || _keysMade
+                        ? Icons.lock_outline_rounded
+                        : Icons.lock_open_rounded,
+                    size: 48,
+                    color: context.colors.primary,
                   ),
                   const SizedBox(height: WeftSpace.lg),
-                ],
-
-                if (verification == null && !_usingRecoveryKey)
-                  FilledButton.icon(
-                    style: verificationButtonStyle,
-                    onPressed: _starting ? null : _start,
-                    icon: _starting
-                        ? const SizedBox(
-                            height: 16,
-                            width: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                    label: Text(
-                      widget.deviceId == null
-                          ? context.l10n.verifyWithAnotherDevice
-                          : context.l10n.verifyStart,
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: context.text.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-
-                if (canUseRecoveryKey) ...[
-                  const SizedBox(height: WeftSpace.sm),
-                  OutlinedButton.icon(
-                    style: verificationButtonStyle,
-                    onPressed: _starting ? null : _useRecoveryKey,
-                    icon: const Icon(Icons.key_rounded, size: 18),
-                    label: Text(context.l10n.verifyUseRecoveryKey),
-                  ),
+                  if (body != null) ...[
+                    const SizedBox(height: WeftSpace.sm),
+                    Text(
+                      body,
+                      textAlign: TextAlign.center,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: WeftSpace.xl),
+                  if (_error case final message?) ...[
+                    _ErrorNote(message),
+                    const SizedBox(height: WeftSpace.lg),
+                  ],
+                  if (_keysMade || _keyAccepted)
+                    _Result(
+                      icon: Icons.check_circle_rounded,
+                      message: _keysMade
+                          ? l10n.unlockKeysMade
+                          : l10n.verifyDone,
+                      onDone: widget.onContinue,
+                      success: true,
+                    )
+                  else if (nothingYet) ...[
+                    FilledButton(
+                      style: verificationButtonStyle,
+                      onPressed: busy
+                          ? null
+                          : () => _makeKeys(replaceExisting: false),
+                      child: _makingKeys
+                          ? const _ButtonSpinner()
+                          : Text(l10n.unlockSetUpTitle),
+                    ),
+                    const SizedBox(height: WeftSpace.sm),
+                    TextButton(
+                      onPressed: widget.onContinue,
+                      child: Text(l10n.unlockLater),
+                    ),
+                  ] else ...[
+                    if (_usingRecoveryKey)
+                      RecoveryKeyVerification(
+                        onDone: widget.onContinue,
+                        onAccepted: () => setState(() => _keyAccepted = true),
+                        onBack: () => setState(() => _usingRecoveryKey = false),
+                        otherDevice: !known || keys.hasOtherDevices,
+                      ),
+                    if (verification != null)
+                      _VerificationBody(
+                        verification: verification,
+                        onDone: widget.onContinue,
+                        onRetry: widget.incoming == null ? _retry : null,
+                        canScan: ref.read(qrScannerProvider).available,
+                        onScan: () => _scan(verification),
+                      ),
+                    if (offersDevice) ...[
+                      FilledButton(
+                        style: verificationButtonStyle,
+                        onPressed: busy ? null : _start,
+                        child: _starting
+                            ? const _ButtonSpinner()
+                            : Text(
+                                _aboutThisDevice
+                                    ? l10n.unlockWithDevice
+                                    : l10n.verifyStart,
+                              ),
+                      ),
+                      if (_aboutThisDevice) _Hint(l10n.unlockWithDeviceHint),
+                    ],
+                    if (offersKey) ...[
+                      if (offersDevice) ...[
+                        const SizedBox(height: WeftSpace.md),
+                        OutlinedButton(
+                          style: verificationButtonStyle,
+                          onPressed: busy ? null : _useRecoveryKey,
+                          child: Text(l10n.unlockWithKey),
+                        ),
+                      ] else
+                        FilledButton(
+                          style: verificationButtonStyle,
+                          onPressed: busy ? null : _useRecoveryKey,
+                          child: Text(l10n.unlockWithKey),
+                        ),
+                      _Hint(l10n.unlockWithKeyHint),
+                    ],
+                    if (!finished) ...[
+                      const SizedBox(height: WeftSpace.md),
+                      TextButton(
+                        onPressed: _makingKeys ? null : widget.onContinue,
+                        child: Text(
+                          _aboutThisDevice
+                              ? l10n.unlockLater
+                              : l10n.commonNotNow,
+                        ),
+                      ),
+                    ],
+                    if (_aboutThisDevice && open && !_usingRecoveryKey) ...[
+                      _Hint(l10n.unlockLaterHint),
+                      if (known) ...[
+                        const SizedBox(height: WeftSpace.lg),
+                        TextButton(
+                          onPressed: busy ? null : _startOver,
+                          child: _makingKeys
+                              ? const _ButtonSpinner()
+                              : Text(l10n.unlockNeither),
+                        ),
+                      ],
+                    ],
+                  ],
                 ],
-
-                const SizedBox(height: WeftSpace.sm),
-                TextButton(
-                  onPressed: widget.onContinue,
-                  child: Text(
-                    widget.deviceId == null
-                        ? context.l10n.verifySkip
-                        : context.l10n.commonNotNow,
-                  ),
-                ),
-                Text(
-                  context.l10n.verifyLater,
-                  textAlign: TextAlign.center,
-                  style: context.text.labelSmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _ButtonSpinner extends StatelessWidget {
+  const _ButtonSpinner();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: 18,
+    width: 18,
+    child: CircularProgressIndicator(strokeWidth: 2),
+  );
+}
+
+/// The small print under a button.
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: WeftSpace.sm),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: context.text.bodySmall?.copyWith(
+        color: context.colors.onSurfaceVariant,
+        height: 1.4,
+      ),
+    ),
+  );
+}
+
+class _ErrorNote extends StatelessWidget {
+  const _ErrorNote(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      padding: const EdgeInsets.all(WeftSpace.md),
+      decoration: BoxDecoration(
+        color: context.colors.errorContainer,
+        borderRadius: WeftRadius.allMd,
+      ),
+      child: Text(
+        message,
+        style: context.text.bodySmall?.copyWith(
+          color: context.colors.onErrorContainer,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Renders whichever step the verification is currently at.
@@ -509,10 +714,7 @@ class _UnlockPromptState extends State<_UnlockPrompt> {
       // The SDK throws several unrelated types for a key that does not work,
       // and none of their messages is fit to show.
       if (mounted) {
-        setState(
-          () => _error =
-              'That is not the recovery key or passphrase for this account.',
-        );
+        setState(() => _error = context.l10n.keyProblemWrongKey);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -585,12 +787,20 @@ class RecoveryKeyVerification extends ConsumerStatefulWidget {
     super.key,
     required this.onDone,
     required this.onBack,
+    this.onAccepted,
+    this.otherDevice = true,
   });
+
+  /// Told as soon as the key fits, while the result is still on screen.
+  final VoidCallback? onAccepted;
+
+  /// Whether going back leads to another device that could confirm this one.
+  final bool otherDevice;
 
   /// Invoked from the result once the device is verified.
   final VoidCallback onDone;
 
-  /// Returns to verifying with another device.
+  /// Returns to the other ways.
   final VoidCallback onBack;
 
   @override
@@ -626,12 +836,13 @@ class _RecoveryKeyVerificationState
       await ref.read(keyBackupProvider).restore(input);
       if (!mounted) return;
       setState(() => _verified = true);
+      widget.onAccepted?.call();
       announce(context, context.l10n.verifyDone);
     } catch (error) {
       if (!mounted) return;
       setState(
         () => _error = switch (error) {
-          KeyBackupException(:final message) => message,
+          KeyBackupException() => keyErrorText(context.l10n, error),
           _ => context.l10n.devicesUnreachableHomeserver,
         },
       );
@@ -698,7 +909,11 @@ class _RecoveryKeyVerificationState
         OutlinedButton(
           style: verificationButtonStyle,
           onPressed: _busy ? null : widget.onBack,
-          child: Text(context.l10n.verifyWithAnotherDevice),
+          child: Text(
+            widget.otherDevice
+                ? context.l10n.unlockWithDevice
+                : context.l10n.commonBack,
+          ),
         ),
         const SizedBox(height: WeftSpace.lg),
       ],
@@ -981,24 +1196,19 @@ class _Result extends StatelessWidget {
 /// flow has nine states, several of which look almost identical on screen, and
 /// two descriptions of the same step is how a user ends up comparing emoji they
 /// were told to scan.
-String verificationStateLabel(KeyVerificationState state) => switch (state) {
-  KeyVerificationState.askAccept =>
-    'Your other device wants to verify this one.',
-  KeyVerificationState.waitingAccept =>
-    'Waiting for your other device to accept.',
-  KeyVerificationState.askChoice => 'Choose how to verify.',
-  KeyVerificationState.askSSSS =>
-    'Enter your recovery key or passphrase to unlock verification.',
-  KeyVerificationState.askSas || KeyVerificationState.waitingSas =>
-    'Compare the emoji shown here with the ones on your other device.',
-  KeyVerificationState.showQRSuccess =>
-    'That code checked out. Confirm it on your other device.',
-  KeyVerificationState.confirmQRScan =>
-    'Your other device says it scanned this code. Confirm what it shows.',
-  KeyVerificationState.done =>
-    'This device is verified. Your history is unlocking now.',
-  KeyVerificationState.error => 'Verification failed or was cancelled.',
-};
+String verificationStateLabel(AppL10n l10n, KeyVerificationState state) =>
+    switch (state) {
+      KeyVerificationState.askAccept => l10n.verifyAskAccept,
+      KeyVerificationState.waitingAccept => l10n.verifyWaitingAccept,
+      KeyVerificationState.askChoice => l10n.verifyChooseHow,
+      KeyVerificationState.askSSSS => l10n.securityEnterKeyOrPassphrase,
+      KeyVerificationState.askSas ||
+      KeyVerificationState.waitingSas => l10n.verifyEmojiQuestion,
+      KeyVerificationState.showQRSuccess => l10n.verifyQrSuccess,
+      KeyVerificationState.confirmQRScan => l10n.verifyConfirmQrScan,
+      KeyVerificationState.done => l10n.verifyDone,
+      KeyVerificationState.error => l10n.verifyFailed,
+    };
 
 /// The size of every button in this flow.
 ///

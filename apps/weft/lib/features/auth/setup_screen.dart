@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 import '../../app/localisation.dart';
 
@@ -12,6 +11,7 @@ import '../../app/notification_providers.dart';
 import '../../app/stores.dart';
 import '../../services/contacts/device_contacts.dart';
 import '../../services/notifications/push_registration.dart';
+import 'step_page.dart';
 
 /// First-start setup: the three things a messenger is useless without,
 /// asked once, in order, with the reason on the page instead of inside a
@@ -77,6 +77,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
           body: l10n.setupNotificationsBody,
           action: l10n.setupNotificationsAction,
           run: _enableNotifications,
+          // An answer too: without this the same question came again, as a
+          // sheet, right after the last step.
+          onSkip: () => markNotificationPermissionAsked(_settings),
         ),
       if (_isAndroid && !_pushCovers)
         _SetupStep(
@@ -131,12 +134,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     );
   }
 
+  void _back() {
+    if (!_busy && _step > 0) setState(() => _step -= 1);
+  }
+
   Future<void> _advance({required bool granted}) async {
     if (_busy) return;
+    final step = _steps[_step];
     setState(() => _busy = true);
+    if (!granted) step.onSkip?.call();
     if (granted) {
       try {
-        await _steps[_step].run();
+        await step.run();
       } on Object catch (error) {
         debugPrint('weft: setup step failed: $error');
       }
@@ -161,71 +170,29 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
     }
     final step = _steps[_step];
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(WeftSpace.xl),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Spacer(),
-              Icon(step.icon, size: 56, color: context.colors.primary),
-              const SizedBox(height: WeftSpace.xl),
-              Text(
-                step.title,
-                textAlign: TextAlign.center,
-                style: context.text.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: WeftSpace.md),
-              Text(
-                step.body,
-                textAlign: TextAlign.center,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                  height: 1.4,
-                ),
-              ),
-              const Spacer(),
-              // Dots say where in the flow this is.
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < _steps.length; i++)
-                    Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: i == _step
-                            ? context.colors.primary
-                            : context.colors.surfaceContainerHighest,
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: WeftSpace.xl),
-              FilledButton(
-                onPressed: _busy ? null : () => _advance(granted: true),
-                child: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(step.action),
-              ),
-              const SizedBox(height: WeftSpace.sm),
-              TextButton(
-                onPressed: _busy ? null : () => _advance(granted: false),
-                child: Text(context.l10n.commonNotNow),
-              ),
-            ],
-          ),
+    return StepPage(
+      step: _step,
+      steps: _steps.length,
+      onBack: _step > 0 && !_busy ? _back : null,
+      icon: step.icon,
+      title: step.title,
+      body: step.body,
+      actions: [
+        FilledButton(
+          onPressed: _busy ? null : () => _advance(granted: true),
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(step.action),
         ),
-      ),
+        TextButton(
+          onPressed: _busy ? null : () => _advance(granted: false),
+          child: Text(context.l10n.commonNotNow),
+        ),
+      ],
     );
   }
 }
@@ -237,6 +204,7 @@ class _SetupStep {
     required this.body,
     required this.action,
     required this.run,
+    this.onSkip,
   });
 
   final IconData icon;
@@ -244,4 +212,7 @@ class _SetupStep {
   final String body;
   final String action;
   final Future<void> Function() run;
+
+  /// What "Not now" leaves behind.
+  final VoidCallback? onSkip;
 }

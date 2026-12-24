@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:weft_design/weft_design.dart';
 
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
@@ -14,6 +13,7 @@ import '../settings/models_screen.dart';
 import '../settings/pro_screen.dart';
 import '../todo/todo_screen.dart';
 import 'matrix_server_sheet.dart';
+import 'step_page.dart';
 
 /// The walkthrough after a first sign-in: what Sennit can do beyond showing
 /// messages, one feature to a page, each with the way into setting it up.
@@ -128,117 +128,37 @@ class _WalkthroughScreenState extends ConsumerState<WalkthroughScreen> {
     final pro = ref.watch(proControllerProvider);
     final locked = step.feature != null && !pro.unlocks(step.feature!);
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
-              padding: const EdgeInsets.all(WeftSpace.xl),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // The page's words scroll rather than the page: at the
-                  // largest text sizes a body paragraph outgrows a phone, and
-                  // the buttons under it have to stay where they are.
-                  Expanded(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        child: AnimatedSwitcher(
-                          duration: WeftMotion.normal,
-                          switchInCurve: WeftMotion.enter,
-                          child: Column(
-                            key: ValueKey(_step),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                step.icon,
-                                size: 56,
-                                color: context.colors.primary,
-                              ),
-                              const SizedBox(height: WeftSpace.xl),
-                              if (locked) ...[
-                                const ProBadge(),
-                                const SizedBox(height: WeftSpace.sm),
-                              ],
-                              Text(
-                                step.title,
-                                textAlign: TextAlign.center,
-                                style: context.text.headlineSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: WeftSpace.md),
-                              Text(
-                                step.body,
-                                textAlign: TextAlign.center,
-                                style: context.text.bodyMedium?.copyWith(
-                                  color: context.colors.onSurfaceVariant,
-                                  height: 1.4,
-                                ),
-                              ),
-                              // The welcome page is where a first account has
-                              // just been made on a server the user may not
-                              // know the word for.
-                              if (first) ...[
-                                const SizedBox(height: WeftSpace.sm),
-                                const MatrixServerInfoButton(),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: WeftSpace.lg),
-                  // Dots say where in the flow this is; the label says it to
-                  // someone who cannot see them.
-                  Semantics(
-                    label: l10n.tourProgress(_step + 1, steps.length),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (var i = 0; i < steps.length; i++)
-                          Container(
-                            width: 8,
-                            height: 8,
-                            margin: const EdgeInsets.symmetric(horizontal: 4),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: i == _step
-                                  ? context.colors.primary
-                                  : context.colors.surfaceContainerHighest,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: WeftSpace.xl),
-                  FilledButton(
-                    onPressed: switch (step.screen) {
-                      _ when locked => () => pushProScreen(context),
-                      final screen? => () => _open(screen),
-                      null => _next,
-                    },
-                    child: Text(step.action),
-                  ),
-                  const SizedBox(height: WeftSpace.sm),
-                  TextButton(
-                    onPressed: first ? widget.onDone : _next,
-                    child: Text(
-                      first
-                          ? l10n.tourSkip
-                          : last
-                          ? l10n.commonDone
-                          : l10n.tourNext,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+    return StepPage(
+      step: _step,
+      steps: steps.length,
+      onBack: first ? null : () => setState(() => _step -= 1),
+      icon: step.icon,
+      title: step.title,
+      body: step.body,
+      badge: locked ? const ProBadge() : null,
+      // The welcome page is where a first account has just been made on a
+      // server the user may not know the word for.
+      footer: first ? const MatrixServerInfoButton() : null,
+      actions: [
+        FilledButton(
+          onPressed: switch (step.screen) {
+            _ when locked => () => pushProScreen(context),
+            final screen? => () => _open(screen),
+            null => _next,
+          },
+          child: Text(step.action),
+        ),
+        TextButton(
+          onPressed: first ? widget.onDone : _next,
+          child: Text(
+            first
+                ? l10n.tourSkip
+                : last
+                ? l10n.commonDone
+                : l10n.tourNext,
           ),
         ),
-      ),
+      ],
     );
   }
 }

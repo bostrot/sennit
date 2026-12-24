@@ -23,6 +23,7 @@ import '../services/notifications/chat_sound_settings.dart'
 import '../services/notifications/notification_share.dart';
 import '../services/notifications/notification_sounds.dart';
 import '../services/notifications/open_chats.dart';
+import '../services/notifications/notification_permission.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
 import 'archive_settings.dart';
@@ -259,6 +260,12 @@ final pushModeProvider = Provider<PushGatewayMode?>((ref) {
     return effectivePushMode(stored: null, customUrl: null, offerSennit: offer);
   }
 });
+
+/// Whether the system lets Sennit post notifications; null where that cannot
+/// be told.
+final notificationsAllowedProvider = FutureProvider.autoDispose<bool?>(
+  (ref) => notificationsAllowed(),
+);
 
 /// The push gateway in force, or null.
 final pushGatewayProvider = Provider<Uri?>((ref) {

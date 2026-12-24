@@ -27,6 +27,7 @@ import '../settings/appearance_sheet.dart';
 import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/settings_screen.dart';
 import 'archive_note.dart';
+import 'empty_chat_list.dart';
 import 'home_tabs.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shell.dart';
@@ -567,7 +568,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
             ],
           ),
           child: chats.isEmpty
-              ? const _MacEmptyList()
+              ? const EmptyChatList(filtered: _MacEmptyList())
               : _conversationList(
                   chats,
                   selectedChatId,

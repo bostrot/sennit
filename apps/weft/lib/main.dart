@@ -14,6 +14,7 @@ import 'package:weft_notify/weft_notify.dart' show DeviceMute, DeviceQuiet;
 import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
+import 'app/account_keys_setup.dart';
 import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
 import 'app/auto_reply_providers.dart';
@@ -166,6 +167,9 @@ void main(List<String> args) async {
           (context, chatId, {eventId}) => unawaited(
             Navigator.of(context).push(chatRoute(chatId, eventId: eventId)),
           ),
+        ),
+        unlockScreenProvider.overrideWithValue(
+          (onDone) => VerificationScreen(onContinue: onDone),
         ),
         // The AI companion's conversation, in the parts of a normal chat.
         chatTargetViewProvider.overrideWithValue(

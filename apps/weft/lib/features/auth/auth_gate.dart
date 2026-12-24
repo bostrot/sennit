@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -5,6 +7,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 import '../../app/localisation.dart';
 
+import '../../app/account_keys_setup.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../inbox/inbox_shell.dart';
@@ -18,13 +21,16 @@ import 'walkthrough_screen.dart';
 
 /// Chooses the screen for the current session state.
 ///
-/// After sign-in the steps come in one order: verifying this device, then
+/// After sign-in the steps come in one order: unlocking the account's older
+/// messages, for somebody who has any (see [VerificationScreen]), then
 /// first-start setup, then the walkthrough, then the inbox — and only then
 /// does anything else get to ask the user something; see
 /// [signInStepsDoneProvider].
 ///
-/// The verification step is skippable, and that choice is remembered until
-/// the next sign-in — otherwise every sync that re-emits `unverified` would
+/// Only an account the server says has keys this device does not hold gets
+/// that question. A new one never does; its keys are made in the background,
+/// by [AccountKeysSetup]. The step is skippable, and that choice is remembered
+/// until the next sign-in — otherwise every sync that re-emits `unverified` would
 /// yank the user back out of their inbox. Once shown it also stays until the
 /// user verifies or skips, even if the state turns `ready` underneath it:
 /// a step that vanished by itself read as having been skipped for them.
@@ -37,6 +43,41 @@ class AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<AuthGate> {
   _Verification _verification = _Verification.notAsked;
+
+  /// Whether a question left open by an earlier start was looked for. Once,
+  /// at the start: one that turns up later waits for the next.
+  bool _lookedForOwed = false;
+
+  void _settleVerification() {
+    _settings?.setBool(WeftSettings.unlockOwed, value: false);
+    setState(() => _verification = _Verification.settled);
+  }
+
+  /// Owes the account its keys from the moment the sign-in screen is up, so
+  /// that a sign-up cut off anywhere after it is still finished.
+  void _oweAccountKeys() {
+    final settings = _settings;
+    if (settings == null) return;
+    if (settings.getBool(WeftSettings.accountKeysOwed)) return;
+    settings.setBool(WeftSettings.accountKeysOwed, value: true);
+  }
+
+  /// Notes which question is open, and lets the rest be done quietly.
+  void _signedIn(WeftSessionState state) {
+    if (kNoMatrix) return;
+    final settings = _settings;
+    if (_verification == _Verification.notAsked) {
+      if (state == WeftSessionState.unverified) {
+        _verification = _Verification.owed;
+        settings?.setBool(WeftSettings.unlockOwed, value: true);
+      } else if (!_lookedForOwed &&
+          (settings?.getBool(WeftSettings.unlockOwed) ?? false)) {
+        _verification = _Verification.owed;
+      }
+    }
+    _lookedForOwed = true;
+    unawaited(ref.read(accountKeysSetupProvider).start());
+  }
 
   SettingsStore? get _settings {
     try {
@@ -122,11 +163,12 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   Widget _forState(WeftSessionState state) {
     if (state == WeftSessionState.loggedOut) {
       _armWalkthrough();
+      _oweAccountKeys();
       _verification = _Verification.notAsked;
     }
-    if (state == WeftSessionState.unverified &&
-        _verification == _Verification.notAsked) {
-      _verification = _Verification.owed;
+    if (state == WeftSessionState.unverified ||
+        state == WeftSessionState.ready) {
+      _signedIn(state);
     }
     final screen = switch (state) {
       WeftSessionState.loggedOut || WeftSessionState.softLoggedOut =>
@@ -134,7 +176,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       WeftSessionState.connecting => const _Splash(key: ValueKey('splash')),
       _ when _verification == _Verification.owed => VerificationScreen(
         key: const ValueKey('verify'),
-        onContinue: () => setState(() => _verification = _Verification.settled),
+        skipWhenReady: true,
+        onContinue: _settleVerification,
       ),
       _ when !_setupDone => SetupScreen(
         key: const ValueKey('setup'),
