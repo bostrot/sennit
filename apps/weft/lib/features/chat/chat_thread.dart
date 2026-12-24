@@ -848,18 +848,21 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
       );
 
   /// This conversation's search, in place of its bar.
-  PreferredSizeWidget searchBar() => ChatSearchBar(
-    mac: context.isMac,
-    controller: searchQuery,
-    focusNode: searchFocus,
-    matchSenders: searchesSenders,
-    matches: searchMatches,
-    position: searchPosition,
-    searching: searchBusy,
-    onChanged: onSearchChanged,
-    onOlder: () => stepSearch(1),
-    onNewer: () => stepSearch(-1),
-    onClose: closeSearch,
+  PreferredSizeWidget searchBar() => macSizedToolbar(
+    context,
+    ChatSearchBar(
+      mac: context.isMac,
+      controller: searchQuery,
+      focusNode: searchFocus,
+      matchSenders: searchesSenders,
+      matches: searchMatches,
+      position: searchPosition,
+      searching: searchBusy,
+      onChanged: onSearchChanged,
+      onOlder: () => stepSearch(1),
+      onNewer: () => stepSearch(-1),
+      onClose: closeSearch,
+    ),
   );
 
   @override

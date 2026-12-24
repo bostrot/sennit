@@ -211,7 +211,9 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
     return Scaffold(
       backgroundColor: context.colors.surfaceContainerLowest,
       extendBodyBehindAppBar: true,
-      appBar: searchOpen ? searchBar() : _bar(context),
+      appBar: searchOpen
+          ? searchBar()
+          : macSizedToolbar(context, _bar(context)),
       body: escapeCancels(
         child: FocusTraversalGroup(
           policy: OrderedTraversalPolicy(),

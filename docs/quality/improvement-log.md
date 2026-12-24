@@ -59,6 +59,7 @@ and what was noticed but not done.
 
 - 2026-12-22 · User experience · Swiping a photo up or down in the full-screen viewer closes it: the photo follows the finger, the black thins to the chat behind, and the picture flies back to its bubble from where it was let go; a zoomed photo still pans, a pinch still zooms · https://github.com/bostrot/sennit/pull/323
 - 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
+- 2026-12-24 · Accessibility · On a Mac at the largest text size, a chat's second line (its networks, "typing…") and the search field's text are no longer cut by a toolbar of fixed height · https://github.com/bostrot/sennit/pull/346
 
 ## Lessons from reviews
 
@@ -265,6 +266,15 @@ and what was noticed but not done.
   send the lifecycle through `inactive`, `hidden` and back. `intl` writes a
   narrow no-break space (U+202F) before AM and PM, so compare after
   replacing it.
+
+- 2026-12-24 · #332 merged with no review comments; nothing closed
+  unmerged; the open PRs are two unrelated drafts. A backlog line can
+  undersell its bug: "overflows at 2× text" read like a corner nobody
+  reaches, since macOS has no text scale of its own, but the app's own Text
+  size setting goes to 1.6× and it was already cut there. Probe at
+  `kTextScaleMax` before ranking a large-text item. A `Scaffold` bar states
+  its height without a context, so one that depends on the text size has to
+  be wrapped where the scaffold is built (`macSizedToolbar`).
 
 ## Ideas backlog
 
@@ -498,10 +508,11 @@ and what was noticed but not done.
   `showTimePicker`/`showDatePicker`; `muteChatFor` already takes any
   duration. Open question: whether a sixth row crowds the phone sheet at
   large text.
-- **The Mac chat overflows at 2× text.** Found 2026-12-23: an open chat on
-  the Mac surface with a text scaler of 2 overflows a column by 17 px at the
-  bottom (`ChatView(chatId: 'merged:anna')`, any width, 12- or 24-hour
-  clock); 1.5× is fine. Probably a fixed-height bar.
+- ~~**The Mac chat overflows at 2× text.**~~ Done 2026-12-24
+  (`macToolbarHeightFor`; it already did at the 1.6× the app's own setting
+  offers). Left out: the sidebar's rows are still 28 pt around a line that
+  is 30 at 1.6×, which cuts nothing visible yet, and the icons beside large
+  text stay at 13 to 15 pt on the Mac.
 - **A 12/24-hour switch of Sennit's own.** Times follow the device since
   2026-12-23. Somebody who wants "15:30" in Sennit on a 12-hour Mac has no
   way to say so; `applyClockFormat` is the one place a setting would go.

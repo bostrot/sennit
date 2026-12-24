@@ -41,6 +41,31 @@ void main() {
     expect(find.byIcon(Icons.cancel_rounded), findsNothing);
   });
 
+  testWidgets('grows with its text, and only when the text needs it', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'anna');
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(field(controller));
+    expect(
+      tester.getSize(find.byType(MacSearchField)).height,
+      MacMetrics.fieldHeight,
+    );
+
+    // The largest step of the app's own text size setting.
+    await tester.pumpWidget(field(controller, textScale: 1.6));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byType(MacSearchField)).height,
+      greaterThanOrEqualTo(tester.getSize(find.byType(EditableText)).height),
+    );
+    expect(
+      tester.getSize(find.byType(EditableText)).height,
+      greaterThan(MacMetrics.fieldHeight),
+    );
+  });
+
   testWidgets('names the clear button with the label it is given', (
     tester,
   ) async {
