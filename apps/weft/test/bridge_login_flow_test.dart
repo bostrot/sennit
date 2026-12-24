@@ -50,8 +50,15 @@ class _FakeBridge implements BridgeLoginBackend {
     };
   }
 
+  /// What [whoami] answers: the accounts, or an exception to throw.
+  Object accounts = const <BridgeLogin>[];
+
   @override
-  Future<BridgeWhoami> whoami() async => const BridgeWhoami();
+  Future<BridgeWhoami> whoami() async => switch (accounts) {
+    final List<BridgeLogin> logins => BridgeWhoami(logins: logins),
+    final BridgeException error => throw error,
+    final other => throw StateError('bad accounts $other'),
+  };
 
   @override
   Future<List<BridgeLoginFlow>> loginFlows() async {
@@ -72,6 +79,7 @@ class _FakeBridge implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) {
     calls.add('submit $stepId');
@@ -84,6 +92,7 @@ class _FakeBridge implements BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) {
     calls.add('wait $stepId');
     return _take();
@@ -100,6 +109,9 @@ class _FakeBridge implements BridgeLoginBackend {
 
   @override
   bool acceptsUnlistedFlows = true;
+
+  @override
+  bool waitsOverRequest = false;
 
   @override
   void dispose() {}
@@ -1568,14 +1580,185 @@ void main() {
     });
   });
 
+  group('the connection drops while the other phone confirms', () {
+    const cut = BridgeException(
+      'Could not reach the bridge: Software caused connection abort',
+      failure: BridgeFailure.unreachable,
+    );
+    const mine = BridgeLogin(id: 'acct', state: BridgeLoginState.connected);
+    const ways = {
+      'qr': (ChatNetwork.whatsapp, '2@code'),
+      'code': (ChatNetwork.whatsapp, 'ABCD-1234'),
+      'emoji': (ChatNetwork.gmessages, '🦊'),
+      'nothing': (ChatNetwork.instagram, ''),
+    };
+
+    Future<(_FakeBridge, Completer<LoginStep>)> waiting(
+      WidgetTester tester,
+      List<Object> then, {
+      ChatNetwork network = ChatNetwork.whatsapp,
+      String type = 'qr',
+      String data = '2@code',
+    }) async {
+      final open = Completer<LoginStep>();
+      final bridge = _FakeBridge([_display('wait', type, data), open, ...then])
+        ..waitsOverRequest = true;
+      await _pump(
+        tester,
+        bridge,
+        network,
+        flows: const [BridgeLoginFlow(id: 'qr', name: 'QR')],
+      );
+      return (bridge, open);
+    }
+
+    /// Off to the network's app and back.
+    Future<void> away(WidgetTester tester, void Function() meanwhile) async {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      meanwhile();
+      await tester.pump();
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await _settle(tester);
+    }
+
+    for (final MapEntry(key: type, value: (network, data)) in ways.entries) {
+      testWidgets('confirmed meanwhile is a success, not an error ($type)', (
+        tester,
+      ) async {
+        final (bridge, open) = await waiting(
+          tester,
+          const [],
+          network: network,
+          type: type,
+          data: data,
+        );
+        await away(tester, () {
+          bridge.accounts = const [mine];
+          open.completeError(cut);
+        });
+
+        expect(find.text('Could not sign in'), findsNothing);
+        expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+        expect(bridge.calls.where((c) => c.startsWith('start')), hasLength(1));
+      });
+    }
+
+    testWidgets('a request that never notices is not waited for', (
+      tester,
+    ) async {
+      final (bridge, _) = await waiting(tester, const []);
+      await away(tester, () => bridge.accounts = const [mine]);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    });
+
+    testWidgets('not confirmed yet keeps the code on screen', (tester) async {
+      final (bridge, open) = await waiting(tester, const []);
+      await away(tester, () => open.completeError(cut));
+
+      expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
+      expect(bridge.calls.where((c) => c.startsWith('start')), hasLength(1));
+      expect(bridge.calls.last, 'wait wait');
+      expect(bridge.calls, isNot(contains('cancel')));
+    });
+
+    testWidgets('expired meanwhile offers a fresh code', (tester) async {
+      final (bridge, open) = await waiting(tester, [
+        const BridgeException(
+          'Timed out',
+          errorCode: 'FI.MAU.WHATSAPP.LOGIN_TIMEOUT',
+        ),
+        _display('wait', 'qr', '2@fresh'),
+      ]);
+      await away(tester, () => open.completeError(cut));
+      expect(find.textContaining('The code expired'), findsOneWidget);
+
+      await tester.tap(find.text('Try again'));
+      await _settle(tester);
+      expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
+      expect(bridge.calls.where((c) => c == 'start qr'), hasLength(2));
+    });
+
+    testWidgets('dropped by the bridge says so without blaming the server', (
+      tester,
+    ) async {
+      final (bridge, open) = await waiting(tester, const [
+        BridgeException('Login not found', errorCode: 'M_NOT_FOUND'),
+      ]);
+      await away(tester, () => open.completeError(cut));
+      expect(
+        find.text(
+          'The sign-in stopped before it was finished. Try again to start a '
+          'new one.',
+        ),
+        findsOneWidget,
+      );
+
+      // It went through late: trying again must not sign in twice.
+      bridge.accounts = const [mine];
+      await tester.tap(find.text('Try again'));
+      await _settle(tester);
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+      expect(bridge.calls.where((c) => c == 'start qr'), hasLength(1));
+    });
+
+    testWidgets('offline says so over the code, then goes on', (tester) async {
+      final (bridge, open) = await waiting(tester, const []);
+      bridge.accounts = cut;
+      open.completeError(cut);
+      await _settle(tester);
+      expect(find.textContaining('Connection lost.'), findsOneWidget);
+      expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
+
+      bridge.accounts = const <BridgeLogin>[];
+      await tester.pump(const Duration(seconds: 20));
+      await _settle(tester);
+      expect(find.textContaining('Connection lost.'), findsNothing);
+      expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
+    });
+
+    testWidgets('details stay closed, and never name the account', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge(const [])
+        ..flowsError = const BridgeException(
+          'abort, uri=https://example.org/v3?user_id=%40me%3Aexample.org',
+          failure: BridgeFailure.unreachable,
+        );
+      await _pump(tester, bridge, ChatNetwork.whatsapp);
+      expect(
+        find.text(
+          'Sennit can’t get an answer from the WhatsApp service. Check your '
+          'internet connection and try again.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('abort'), findsNothing);
+      await tester.tap(find.text('Details'));
+      await _settle(tester);
+      expect(find.text('abort, uri=https://example.org/v3'), findsOneWidget);
+    });
+  });
+
   group('any network', () {
     testWidgets('a bridge that is down says so, and can be asked again', (
       tester,
     ) async {
       final bridge = _FakeBridge(const [])
         ..flowsError = const BridgeException(
-          'The bridge bot did not answer.',
-          failure: BridgeFailure.timeout,
+          'The bridge is not responding.',
+          failure: BridgeFailure.unavailable,
         );
       await _pump(tester, bridge, ChatNetwork.whatsapp);
 

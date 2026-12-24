@@ -540,6 +540,7 @@ class LoginStep {
     this.displayType,
     this.loginId,
     this.userLoginId,
+    this.txnId,
     this.cookies,
     this.raw = const {},
   });
@@ -567,6 +568,13 @@ class LoginStep {
   /// Set on [LoginStepType.complete]: the remote account the bridge now holds,
   /// which is what logging out later is addressed to.
   final String? userLoginId;
+
+  /// This one showing of the step, on a bridge that numbers them.
+  ///
+  /// Sent back with the step, it makes repeating a request safe: the bridge
+  /// joins the work already going on, or answers with what came of it,
+  /// instead of doing it twice. Null on a bridge before mautrix-go 0.33.
+  final String? txnId;
 
   /// For [LoginStepType.cookies].
   final LoginCookiesParams? cookies;
@@ -610,6 +618,7 @@ class LoginStep {
           ? complete['user_login_id'] as String? ??
                 complete['login_id'] as String?
           : null,
+      txnId: (json['txn_id'] as String?)?.nonEmpty,
       cookies: cookies is Map ? LoginCookiesParams.fromJson(cookies) : null,
       raw: json,
     );
@@ -674,3 +683,16 @@ enum BridgeFailure {
   /// Anything else, with [BridgeException.statusCode] carrying the number.
   other,
 }
+
+/// [text] without the Matrix ids in it, plain or percent-encoded, and without
+/// the query of any address: what is left can be shown and passed on.
+String withoutUserIds(String text) => text
+    .replaceAllMapped(
+      RegExp(r'(https?://[^\s?]+)\?[^\s,)]*'),
+      (match) => match.group(1)!,
+    )
+    .replaceAll(
+      RegExp(r'%40[^\s&%]+%3A[A-Za-z0-9.\-]+', caseSensitive: false),
+      '…',
+    )
+    .replaceAll(RegExp(r'(?<![\w.])@[^\s:@/]+:[A-Za-z0-9.\-]+(:\d+)?'), '…');

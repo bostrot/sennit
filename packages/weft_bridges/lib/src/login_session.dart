@@ -34,13 +34,38 @@ enum BridgeLoginProblem {
 
   /// The bridge asked for a step type this build cannot show.
   unsupportedStep,
+
+  /// The bridge could not be reached for a while. The sign-in may still be
+  /// going on there: [BridgeLoginSession.resume] picks it up again.
+  connectionLost,
+
+  /// The bridge no longer has this sign-in, and no account came of it.
+  ended,
 }
+
+/// One answer to a wait, and which request it came from.
+typedef _WaitAnswer = ({int request, LoginStep? step, BridgeException? error});
 
 /// Drives one login attempt through a bridge's declarative flow.
 ///
 /// The bridge decides what the steps are; this only sequences them and holds
 /// the state the UI renders. That separation is what lets a bridge add a new
 /// field, or a whole new flow, without a Weft release.
+///
+/// A request cut while it waits says nothing about the sign-in. The person has
+/// usually just switched to the network's app to confirm it, and the phone
+/// closed the connection of the app they left. So the session first asks the
+/// bridge whether the account is there now, then goes on waiting with the same
+/// sign-in, and reports a failure only once the bridge says there is one.
+/// What a bridge does with a cut request depends on its age:
+///
+/// * mautrix-go 0.34 and later keep the sign-in going and remember how it
+///   ended, so asking again answers everything;
+/// * 0.33 keeps it going too, but answers "Login not found" once it is over;
+/// * older ones cancel it.
+///
+/// In the last two only the list of accounts tells a success from an end,
+/// which is why the accounts from before the sign-in are looked up first.
 class BridgeLoginSession {
   BridgeLoginSession({
     required BridgeLoginBackend client,
@@ -48,6 +73,7 @@ class BridgeLoginSession {
     this.reloginId,
     this.pollInterval = const Duration(seconds: 2),
     this.maxWait = const Duration(minutes: 10),
+    this.reconnectFor = const Duration(minutes: 2),
   }) : _client = client;
 
   final BridgeLoginBackend _client;
@@ -69,6 +95,14 @@ class BridgeLoginSession {
   /// cannot spin for ever.
   final Duration maxWait;
 
+  /// How long to keep trying to reach the bridge again after the connection
+  /// was lost, before saying so and leaving it to the person.
+  final Duration reconnectFor;
+
+  /// How long to ask for the accounts when the person is waiting for a button
+  /// they pressed.
+  static const _quickCheck = Duration(seconds: 8);
+
   final _controller = StreamController<BridgeLoginSession>.broadcast();
 
   LoginStep? _step;
@@ -82,6 +116,19 @@ class BridgeLoginSession {
   int _refreshes = 0;
   int _stepNumber = 0;
   bool _cancelled = false;
+
+  /// The accounts the bridge had before this sign-in, or null when it did not
+  /// say. An account that was there already proves nothing.
+  Map<String, BridgeLoginState>? _before;
+
+  /// Whether an answer of the bridge was lost, so that the account may be
+  /// connected without this session knowing.
+  bool _interrupted = false;
+  bool _reconnecting = false;
+  DateTime? _lostSince;
+
+  /// Completed to have the wait look at the bridge again; see [recheck].
+  Completer<void>? _nudge;
 
   /// The bridge being told the attempt is abandoned, once [cancel] sent it.
   Future<void>? _cancelSent;
@@ -143,6 +190,16 @@ class BridgeLoginSession {
 
   bool get isComplete => _status == BridgeLoginStatus.complete;
 
+  /// Whether the connection is gone and the session is trying to get it back.
+  bool get reconnecting => _reconnecting;
+
+  /// Whether [resume] can pick this sign-in up where the connection was lost.
+  bool get canResume =>
+      !_cancelled &&
+      _status == BridgeLoginStatus.failed &&
+      _problem == BridgeLoginProblem.connectionLost &&
+      _step?.type == LoginStepType.displayAndWait;
+
   /// Begins the flow and advances to the first step needing attention.
   Future<void> start() async {
     _status = BridgeLoginStatus.running;
@@ -150,6 +207,10 @@ class BridgeLoginSession {
     _emit();
 
     try {
+      if (_client.waitsOverRequest) {
+        _before = await _accounts();
+        if (_cancelled) return;
+      }
       final step = await _client.startLogin(flowId, reloginId: reloginId);
       await _apply(step);
     } on BridgeException catch (e) {
@@ -187,17 +248,12 @@ class BridgeLoginSession {
     _emit();
 
     try {
-      final next = await _client.submitStep(
-        loginId: _loginId ?? '',
-        stepId: step.stepId,
-        stepType: 'user_input',
-        body: {
-          for (final field in step.fields)
-            if ((values[field.id] ?? '').trim().isNotEmpty || !field.optional)
-              field.id: field.clean(values[field.id] ?? ''),
-        },
-      );
-      await _apply(next);
+      final next = await _submit(step, 'user_input', {
+        for (final field in step.fields)
+          if ((values[field.id] ?? '').trim().isNotEmpty || !field.optional)
+            field.id: field.clean(values[field.id] ?? ''),
+      });
+      if (next != null) await _apply(next);
     } on BridgeException catch (e) {
       // A value the bridge rejected with the step still open — the bot chat
       // keeps asking for the same field after "Invalid value" — goes back to
@@ -225,26 +281,107 @@ class BridgeLoginSession {
     _emit();
 
     try {
-      final next = await _client.submitStep(
-        loginId: _loginId ?? '',
-        stepId: step.stepId,
-        stepType: 'cookies',
-        body: cookies,
-      );
-      await _apply(next);
+      final next = await _submit(step, 'cookies', cookies);
+      if (next != null) await _apply(next);
     } on BridgeException catch (e) {
       _fail(e);
     }
   }
 
+  /// Submits [step], repeating it after a lost connection where the bridge
+  /// can tell a repeat from a second try. Null once the session has settled
+  /// without a next step.
+  ///
+  /// Without a transaction id a repeat could send a second code or a second
+  /// sign-in, so then only the list of accounts is asked.
+  Future<LoginStep?> _submit(
+    LoginStep step,
+    String stepType,
+    Map<String, Object?> body,
+  ) async {
+    final deadline = DateTime.now().add(maxWait);
+    while (true) {
+      try {
+        return await _client.submitStep(
+          loginId: _loginId ?? '',
+          stepId: step.stepId,
+          stepType: stepType,
+          txnId: step.txnId,
+          body: body,
+        );
+      } on BridgeException catch (e) {
+        if (_cancelled) return null;
+        if (!_client.waitsOverRequest) rethrow;
+        if (!_isLost(e)) {
+          if (!_interrupted && !_isGone(e)) rethrow;
+          await _settleFailure(e);
+          return null;
+        }
+        if (!await _reconnect(e)) return null;
+        if (step.txnId == null || !DateTime.now().isBefore(deadline)) {
+          _end(e);
+          return null;
+        }
+        await _sleep(pollInterval);
+        if (_cancelled) return null;
+      }
+    }
+  }
+
+  /// Looks at the bridge again now, rather than when the open request ends.
+  ///
+  /// For when the app comes back to the front: the request may have died
+  /// without the socket noticing, and the person has most likely just
+  /// confirmed the sign-in elsewhere.
+  void recheck() {
+    if (!_client.waitsOverRequest) return;
+    _lostSince = null;
+    if (canResume) {
+      unawaited(resume());
+      return;
+    }
+    final nudge = _nudge;
+    if (nudge != null && !nudge.isCompleted) nudge.complete();
+    if (_reconnecting) _stopWaiting();
+  }
+
+  /// Goes on with the sign-in the connection was lost for.
+  Future<void> resume() async {
+    final step = _step;
+    if (!canResume || step == null) return;
+    _status = BridgeLoginStatus.waitingForRemote;
+    _clearError();
+    _lostSince = null;
+    _emit();
+    await _waitUntilAdvanced(step, checkFirst: true);
+  }
+
+  /// Whether the account got connected although the attempt stopped, in which
+  /// case the session is complete.
+  ///
+  /// To be asked before another attempt is started in this one's place. Costs
+  /// nothing unless an answer of the bridge was lost.
+  Future<bool> connectedAfterAll() async {
+    if (isComplete) return true;
+    if (!_interrupted || _cancelled) return false;
+    final account = await _newAccount(_quickCheck);
+    if (_cancelled || account == null) return false;
+    _completeWith(account);
+    return true;
+  }
+
   /// Abandons the attempt. Safe to call at any point.
   void cancel() {
     if (_cancelled) return;
+    // One given up on for a lost answer may still be going on at the bridge.
+    final mayStillRun =
+        _interrupted && _problem != BridgeLoginProblem.bridge && !isComplete;
     _cancelled = true;
     _stopWaiting();
     if (_status != BridgeLoginStatus.complete) {
       final loginId = _loginId;
-      if (loginId != null && _status != BridgeLoginStatus.failed) {
+      if (loginId != null &&
+          (mayStillRun || _status != BridgeLoginStatus.failed)) {
         // Tell the bridge, so the next attempt is not refused as "already in
         // progress". Fire and forget: the user has already left.
         final sent = _cancelSent = _client
@@ -252,6 +389,7 @@ class BridgeLoginSession {
             .catchError((_) {});
         unawaited(sent);
       }
+      _reconnecting = false;
       _status = BridgeLoginStatus.failed;
       _problem ??= BridgeLoginProblem.cancelled;
       _error ??= 'Cancelled';
@@ -284,6 +422,10 @@ class BridgeLoginSession {
     final wake = _wake;
     _wake = null;
     if (wake != null && !wake.isCompleted) wake.complete();
+    if (_cancelled) {
+      final nudge = _nudge;
+      if (nudge != null && !nudge.isCompleted) nudge.complete();
+    }
   }
 
   /// Moves to [step], polling on the user's behalf when the bridge is simply
@@ -325,50 +467,248 @@ class BridgeLoginSession {
   /// A loop rather than recursion: a WhatsApp QR refreshes every twenty
   /// seconds for as long as the screen is open, and each refresh used to be
   /// one more frame on the stack.
-  Future<void> _waitUntilAdvanced(LoginStep waiting) async {
-    final deadline = DateTime.now().add(maxWait);
+  ///
+  /// [checkFirst] looks for the account before asking the bridge to wait.
+  Future<void> _waitUntilAdvanced(
+    LoginStep waiting, {
+    bool checkFirst = false,
+  }) async {
+    var deadline = DateTime.now().add(maxWait);
     var current = waiting;
+    var request = 0;
+    var lostInARow = 0;
+
+    // More than one while a request that may be dead is still open: its answer
+    // counts if it comes, and a bridge that serves one wait at a time would
+    // otherwise give the next code to a request nobody listens to.
+    final open = <int, Future<_WaitAnswer>>{};
+    void ask() {
+      if (open.length > 2) unawaited(open.remove(open.keys.first));
+      final id = request++;
+      open[id] = _wait(current, id);
+    }
+
+    // The app may have slept past the deadline, with the sign-in confirmed in
+    // the meantime. Time enough to find out, whatever the clock says.
+    void allowForSleep() {
+      final least = DateTime.now().add(reconnectFor);
+      if (deadline.isBefore(least)) deadline = least;
+    }
+
+    if (checkFirst && !await _reconnect(null)) return;
 
     while (!_cancelled && DateTime.now().isBefore(deadline)) {
-      final LoginStep next;
-      try {
-        next = await _client.waitForStep(
-          loginId: _loginId ?? '',
-          stepId: current.stepId,
-        );
-      } on BridgeException catch (e) {
+      if (open.isEmpty) ask();
+      final nudge = _nudge = Completer<void>();
+      final answer = await Future.any<_WaitAnswer?>([
+        ...open.values,
+        nudge.future.then((_) => null),
+      ]);
+      if (_cancelled) return;
+
+      if (answer == null) {
+        allowForSleep();
+        if (!await _reconnect(null)) return;
+        ask();
+        continue;
+      }
+      unawaited(open.remove(answer.request));
+
+      final error = answer.error;
+      if (error != null) {
+        if (!_isLost(error)) return _settleFailure(error);
+        // A newer request took this one's place already.
+        if (answer.request < request - 1) continue;
         // A long poll that outlived the client's patience is not a failure —
         // nothing happened yet. Ask again; a bridgev2 bridge answers a repeat
         // of the same wait with the same pending step.
-        if (e.failure == BridgeFailure.timeout) continue;
-        if (!_cancelled) _fail(e);
-        return;
+        if (_client.waitsOverRequest) {
+          if (lostInARow == 0) allowForSleep();
+          if (!await _reconnect(error)) return;
+          // The bridge is there and still cuts every wait: not in a tight loop.
+          if (lostInARow++ > 0) await _sleep(_backoff(lostInARow));
+          if (_cancelled) return;
+        }
+        ask();
+        continue;
       }
-      if (_cancelled) return;
+      lostInARow = 0;
 
+      final next = answer.step!;
       final sameStep =
           next.stepId == current.stepId &&
           next.type == LoginStepType.displayAndWait;
       if (!sameStep) return _apply(next);
 
-      if (next.displayData != current.displayData) {
+      final refreshed = next.displayData != current.displayData;
+      // Kept even when it looks the same: its transaction id is what the next
+      // wait has to name.
+      _step = current = next;
+      if (refreshed) {
         // A refreshed code: the old one may have expired, so it has to reach
         // the screen now.
-        _step = next;
         _refreshes++;
-        current = next;
         _emit();
         continue;
       }
       await _sleep(pollInterval);
     }
 
-    if (!_cancelled) {
+    if (!_cancelled && !await connectedAfterAll() && !_cancelled) {
       _problem = BridgeLoginProblem.timedOut;
       _error = 'The bridge did not respond in time. The code may have expired.';
       _status = BridgeLoginStatus.failed;
       _emit();
     }
+  }
+
+  /// One wait on [step], with a failure as an answer rather than thrown: it
+  /// may come after nobody is listening any more.
+  Future<_WaitAnswer> _wait(LoginStep step, int request) async {
+    try {
+      final next = await _client.waitForStep(
+        loginId: _loginId ?? '',
+        stepId: step.stepId,
+        txnId: step.txnId,
+      );
+      return (request: request, step: next, error: null);
+    } on BridgeException catch (e) {
+      return (request: request, step: null, error: e);
+    }
+  }
+
+  /// Whether [e] means the answer never arrived, rather than that it was no.
+  bool _isLost(BridgeException e) => switch (e.failure) {
+    BridgeFailure.timeout => true,
+    // A proxy in front of the bridge cuts a long wait with a 504, and answers
+    // 502 or 503 while the bridge restarts.
+    BridgeFailure.unreachable ||
+    BridgeFailure.unavailable => _client.waitsOverRequest,
+    _ => false,
+  };
+
+  /// Whether [e] says that the bridge has this sign-in no longer, or moved on
+  /// to a step it does not name.
+  static bool _isGone(BridgeException e) {
+    final code = e.errorCode?.toUpperCase() ?? '';
+    return code == 'M_NOT_FOUND' ||
+        code == 'M_BAD_STATE' ||
+        code.endsWith('LOGIN_LOST') ||
+        code.endsWith('LOGIN_CANCELLED') ||
+        code.endsWith('LOGIN_ALREADY_FINISHED');
+  }
+
+  /// Ends the session over [e], unless the account is there: after a lost
+  /// answer "Login not found" is also what a finished sign-in says.
+  Future<void> _settleFailure(BridgeException e) async {
+    final gone = _client.waitsOverRequest && _isGone(e);
+    if (gone) _interrupted = true;
+    if (await connectedAfterAll() || _cancelled) return;
+    gone ? _end(e) : _fail(e);
+  }
+
+  /// Ends a sign-in that cannot go on, with the bridge itself in order.
+  void _end(BridgeException e) {
+    _error = e.message;
+    _errorCode = e.errorCode;
+    _failure = null;
+    _problem = BridgeLoginProblem.ended;
+    _status = BridgeLoginStatus.failed;
+    _emit();
+  }
+
+  /// Gets hold of the bridge again and asks whether the account is there now.
+  ///
+  /// True when the bridge answers and it is not, so the sign-in goes on;
+  /// false once the session has settled. [cause] is the error that lost the
+  /// connection, or null when nothing is known to be wrong.
+  Future<bool> _reconnect(BridgeException? cause) async {
+    if (cause != null) _interrupted = true;
+    var last = cause;
+    for (var attempt = 1; ; attempt++) {
+      if (_cancelled) return false;
+      try {
+        final account = _connectedIn((await _client.whoami()).logins);
+        if (_cancelled) return false;
+        if (account != null) {
+          _completeWith(account);
+          return false;
+        }
+        break;
+      } on BridgeException catch (e) {
+        if (_cancelled) return false;
+        // It answered, if not with the accounts: the wait will tell more.
+        if (!_isLost(e)) break;
+        _interrupted = true;
+        last = e;
+      }
+      final since = _lostSince ??= DateTime.now();
+      if (DateTime.now().difference(since) >= reconnectFor) {
+        _reconnecting = false;
+        _lostSince = null;
+        _fail(last, BridgeLoginProblem.connectionLost);
+        return false;
+      }
+      if (!_reconnecting) {
+        _reconnecting = true;
+        _emit();
+      }
+      await _sleep(_backoff(attempt));
+    }
+    _lostSince = null;
+    if (_reconnecting) {
+      _reconnecting = false;
+      _emit();
+    }
+    return true;
+  }
+
+  /// [pollInterval], doubled with every attempt up to eight times.
+  Duration _backoff(int attempt) =>
+      pollInterval * (1 << (attempt - 1).clamp(0, 3));
+
+  /// The bridge's accounts by id, or null when it did not say.
+  Future<Map<String, BridgeLoginState>?> _accounts() async {
+    try {
+      final whoami = await _client.whoami();
+      return {for (final login in whoami.logins) login.id: login.state};
+    } on BridgeException {
+      return null;
+    }
+  }
+
+  Future<String?> _newAccount(Duration timeout) async {
+    try {
+      return _connectedIn((await _client.whoami().timeout(timeout)).logins);
+    } on BridgeException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  /// The account this sign-in connected, if [logins] has it: one that was not
+  /// there before, or one that was signed out and no longer is.
+  String? _connectedIn(List<BridgeLogin> logins) {
+    final before = _before;
+    if (before == null) return null;
+    for (final login in logins) {
+      if (!before.containsKey(login.id)) {
+        if (login.state != BridgeLoginState.badCredentials) return login.id;
+      } else if (login.isActive &&
+          before[login.id] == BridgeLoginState.badCredentials) {
+        return login.id;
+      }
+    }
+    return null;
+  }
+
+  void _completeWith(String account) {
+    _userLoginId = account;
+    _reconnecting = false;
+    _clearError();
+    _status = BridgeLoginStatus.complete;
+    _emit();
   }
 
   void _clearError() {
@@ -378,11 +718,14 @@ class BridgeLoginSession {
     _problem = null;
   }
 
-  void _fail(BridgeException e) {
+  void _fail(
+    BridgeException e, [
+    BridgeLoginProblem problem = BridgeLoginProblem.bridge,
+  ]) {
     _error = e.message;
     _errorCode = e.errorCode;
     _failure = e.failure;
-    _problem = BridgeLoginProblem.bridge;
+    _problem = problem;
     _status = BridgeLoginStatus.failed;
     _emit();
   }

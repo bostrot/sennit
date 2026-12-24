@@ -115,6 +115,9 @@ class BridgeCommandClient implements BridgeLoginBackend {
   @override
   bool get acceptsUnlistedFlows => false;
 
+  @override
+  bool get waitsOverRequest => false;
+
   void _listen() {
     _subscription ??= _channel.messages.listen((message) {
       // The bot greets a new chat unprompted, and a greeting read as the
@@ -314,6 +317,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) async {
     if (stepType == 'cookies') {
@@ -338,6 +342,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) => _readStep(timeout: waitTimeout, waiting: true);
 
   @override

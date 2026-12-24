@@ -96,7 +96,8 @@ class BridgeLoginFlowScreen extends StatefulWidget {
   State<BridgeLoginFlowScreen> createState() => _BridgeLoginFlowScreenState();
 }
 
-class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
+class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
+    with WidgetsBindingObserver {
   List<LoginMethod>? _methods;
   BridgeException? _loadError;
 
@@ -139,6 +140,9 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   List<ExternalSignInProvider>? _providers;
   String? _providersForStep;
 
+  /// Whether the app has been out of sight since it was last in front.
+  bool _wasAway = false;
+
   /// A browser sign-in is open; its buttons wait for it.
   bool _externalBusy = false;
 
@@ -152,6 +156,7 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final flows = widget.flows;
     if (flows != null) {
       _offer(flows);
@@ -160,8 +165,25 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     }
   }
 
+  /// Coming back is usually coming back from the network's own app, where the
+  /// sign-in was just confirmed, with the request that waited for it cut by
+  /// the phone. So the bridge is asked at once.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.hidden || AppLifecycleState.paused:
+        _wasAway = true;
+      case AppLifecycleState.resumed when _wasAway:
+        _wasAway = false;
+        _session?.recheck();
+      case _:
+        break;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     unawaited(_updates?.cancel());
     final session = _session;
     if (session != null && !session.isComplete) session.cancel();
@@ -248,6 +270,33 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
     if (previous != null) await previous;
     if (!mounted || !identical(_session, session)) return;
     await session.start();
+  }
+
+  /// Whether the attempt that stopped connected the account after all, which
+  /// the screen then shows. Asked before anything starts another attempt, so
+  /// that "Try again" never signs in a second time.
+  Future<bool> _connectedAfterAll() async {
+    final session = _session;
+    if (session == null) return false;
+    return await session.connectedAfterAll() ||
+        !mounted ||
+        !identical(session, _session);
+  }
+
+  /// "Try again" after a failure: goes on with the same sign-in when only the
+  /// connection was lost, and otherwise starts a new one, with a fresh code.
+  Future<void> _retry() async {
+    final session = _session;
+    if (session != null && session.canResume) return session.resume();
+    if (!await _connectedAfterAll()) _restart();
+  }
+
+  Future<void> _tryAnotherAfterFailure() async {
+    if (!await _connectedAfterAll()) _chooseAnother();
+  }
+
+  Future<void> _useQrAfterFailure(LoginMethod qr) async {
+    if (!await _connectedAfterAll()) _choose(qr);
   }
 
   void _chooseAnother() {
@@ -610,9 +659,12 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
             details: session.error,
           ),
           details: session.error,
-          onRetry: _restart,
-          onTryAnother: _onTryAnother,
-          onUseQr: _onUseQr,
+          onRetry: _retry,
+          onTryAnother: _onTryAnother == null ? null : _tryAnotherAfterFailure,
+          onUseQr: switch (_qrFallback) {
+            final qr? => () => _useQrAfterFailure(qr),
+            null => null,
+          },
           onClose: () => _leave(false),
           onUseAdminRoom: _noReply(session.errorCode)
               ? widget.onUseAdminRoom
@@ -670,6 +722,7 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen> {
           networkName: _networkName,
           flowName: _method?.flow.name ?? '',
           refreshes: session.refreshes,
+          reconnecting: session.reconnecting,
           onPhone: _onPhone,
           onTryAnother: _onTryAnother,
           onUseQr: _onUseQr,
@@ -1210,6 +1263,7 @@ class _WaitStep extends StatefulWidget {
     required this.flowName,
     required this.refreshes,
     required this.onCancel,
+    this.reconnecting = false,
     this.onPhone = false,
     this.onTryAnother,
     this.onUseQr,
@@ -1225,6 +1279,10 @@ class _WaitStep extends StatefulWidget {
   final String flowName;
   final int refreshes;
   final VoidCallback onCancel;
+
+  /// The connection is gone and Sennit is getting it back: said, so that a
+  /// code that does nothing is not a mystery, but nothing to act on.
+  final bool reconnecting;
 
   /// A QR code here is most likely on the very phone that should scan it, so
   /// it is offered to share to another screen.
@@ -1276,6 +1334,13 @@ class _WaitStepState extends State<_WaitStep> {
           ),
         ),
         const SizedBox(height: WeftSpace.lg),
+        if (widget.reconnecting) ...[
+          Semantics(
+            liveRegion: true,
+            child: _Notice(text: l10n.bridgeFlowReconnecting, info: true),
+          ),
+          const SizedBox(height: WeftSpace.md),
+        ],
         if (data != null && type == 'qr' && widget.onPhone) ...[
           _Notice(
             text: l10n.bridgeFlowQrOnThisPhone(widget.networkName),
@@ -2005,7 +2070,11 @@ class _FailedState extends State<_Failed> {
 
   @override
   Widget build(BuildContext context) {
-    final details = widget.details;
+    // The bridge's own words can name the account too.
+    final details = switch (widget.details) {
+      final text? => withoutUserIds(text),
+      null => null,
+    };
     return Semantics(
       liveRegion: true,
       child: ListView(

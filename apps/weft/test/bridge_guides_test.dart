@@ -477,12 +477,18 @@ void main() {
     });
 
     test('a bridge that is down', () {
+      expect(
+        say(failure: BridgeFailure.unavailable),
+        l10n.bridgeErrorOffline('Telegram'),
+      );
+    });
+
+    test('no answer at all is not blamed on the server', () {
       for (final failure in [
         BridgeFailure.unreachable,
-        BridgeFailure.unavailable,
         BridgeFailure.timeout,
       ]) {
-        expect(say(failure: failure), l10n.bridgeErrorOffline('Telegram'));
+        expect(say(failure: failure), l10n.bridgeErrorNoConnection('Telegram'));
       }
     });
 

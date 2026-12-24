@@ -51,6 +51,7 @@ class _Bridge implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) => throw UnimplementedError();
 
@@ -58,6 +59,7 @@ class _Bridge implements BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) => throw UnimplementedError();
 
   @override
@@ -68,6 +70,9 @@ class _Bridge implements BridgeLoginBackend {
 
   @override
   bool get acceptsUnlistedFlows => false;
+
+  @override
+  bool get waitsOverRequest => false;
 }
 
 /// Records the order the deletion did things in.

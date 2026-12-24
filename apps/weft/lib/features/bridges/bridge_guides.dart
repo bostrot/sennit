@@ -584,9 +584,14 @@ String friendlyLoginError(
   if (code == BridgeCommandClient.errorNoReply) {
     return l10n.bridgeErrorNoReply(name);
   }
+  // No answer at all is as likely the phone's connection as the server, so
+  // it is not blamed on either.
   if (failure == BridgeFailure.unreachable ||
-      failure == BridgeFailure.unavailable ||
-      failure == BridgeFailure.timeout ||
+      failure == BridgeFailure.timeout) {
+    return l10n.bridgeErrorNoConnection(name);
+  }
+  if (problem == BridgeLoginProblem.ended) return l10n.bridgeErrorEnded;
+  if (failure == BridgeFailure.unavailable ||
       failure == BridgeFailure.notFound) {
     return l10n.bridgeErrorOffline(name);
   }
