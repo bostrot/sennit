@@ -5,6 +5,7 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/inbox/archive_note.dart';
 import 'package:weft/features/inbox/inbox_layout.dart';
+import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/layouts/layouts.dart';
 import 'package:weft_design/weft_design.dart';
@@ -47,7 +48,7 @@ void main() {
       variant: variant,
     );
     return ProviderScope.containerOf(
-      tester.element(find.byType(ArchiveNote, skipOffstage: false)),
+      tester.element(find.byType(InboxNotes, skipOffstage: false)),
     );
   }
 
@@ -111,7 +112,7 @@ void main() {
         ),
         size: const Size(320, 700),
         child: const Material(
-          child: SingleChildScrollView(child: ArchiveNote()),
+          child: SingleChildScrollView(child: InboxNotes()),
         ),
       );
       expect(tester.takeException(), isNull, reason: locale);

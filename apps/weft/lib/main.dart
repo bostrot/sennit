@@ -28,6 +28,7 @@ import 'app/native_calendar_providers.dart';
 import 'app/intents.dart';
 import 'app/design_strings.dart';
 import 'app/error_view.dart';
+import 'app/first_start.dart';
 import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
 import 'app/menus.dart';
@@ -43,6 +44,7 @@ import 'app/session_providers.dart';
 import 'app/share_providers.dart';
 import 'app/shortcuts.dart';
 import 'app/snapshot_providers.dart';
+import 'app/status_bar.dart';
 import 'app/stores.dart';
 import 'app/update_providers.dart';
 import 'app/sync_providers.dart';
@@ -58,6 +60,7 @@ import 'features/settings/sennit_web_pairing_dialog.dart';
 import 'sennit_features.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/verification_screen.dart';
+import 'features/bridges/connect_messengers.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
 import 'features/chat/chat_view.dart';
@@ -65,9 +68,11 @@ import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
 import 'features/chat/target_chat_view.dart';
+import 'features/inbox/inbox_preview.dart';
 import 'features/lock/app_lock.dart' show appLockEnabled;
 import 'features/lock/lock_screen.dart';
 import 'features/lock/screen_shield.dart';
+import 'features/notifications/call_apps_screen.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/notifications_screen.dart';
@@ -93,6 +98,7 @@ import 'services/notifications/background_sync.dart';
 import 'services/notifications/connection_policy.dart';
 import 'services/notifications/conversation_clearer.dart';
 import 'services/notifications/notification_actions.dart';
+import 'services/notifications/notification_permission.dart';
 import 'services/notifications/push_registration.dart';
 import 'services/notifications/unified_push.dart';
 import 'services/review/review_prompt.dart' show reviewSessionHadError;
@@ -170,6 +176,16 @@ void main(List<String> args) async {
         ),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
+        ),
+        firstStartPartsProvider.overrideWithValue(
+          FirstStartParts(
+            inboxPreview: (design) => InboxPreview(design: design),
+            messengers: (onConnected) =>
+                ConnectMessengers(onConnected: onConnected),
+            callApps: (_) => const CallAppsScreen(),
+            notificationSettings: (_) => const NotificationsScreen(),
+            explainPush: showPushExplanation,
+          ),
         ),
         // The AI companion's conversation, in the parts of a normal chat.
         chatTargetViewProvider.overrideWithValue(
@@ -281,6 +297,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // The AI companion's next message, prepared or delivered. A no-op until
     // the user turns it on.
     unawaited(ref.read(companionServiceProvider).plan());
+    // The day after may come without a restart.
+    if (_notificationsStarted) unawaited(_askUsageStatsOnce());
   }
 
   /// When this device's pusher was last checked against the homeserver;
@@ -757,7 +775,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     }
     // Siri: "Read my messages", dictated replies, "mark as read".
     // iOS delivers these intents only once the user has allowed Siri for
-    // Sennit, which is asked for below, after the notification prompt.
+    // Sennit, which is asked for in the notification settings.
     final siri = NotificationPlatform.isIOS
         ? SiriMessaging(
             repository: ref.read(chatRepositoryProvider),
@@ -802,10 +820,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     await untilSignInStepsDone(ref);
     if (!mounted) return;
     await _ensureNotificationPermission();
-    // Siri's own prompt, once: after sign-in and after the notification
-    // question has been settled, so the two system sheets never stack and
-    // a first launch is never met with a request about cars.
-    if (siri != null) unawaited(siri.requestAuthorizationIfUndecided());
     // Registration and rule reconciliation both need permission to have been
     // settled first: on iOS the APNs token does not exist until the user has
     // said yes, so registering before the prompt reliably yields `noToken`.
@@ -885,16 +899,18 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     await service?.requestPermission();
   }
 
-  /// Asks about anonymous usage statistics, once, once the steps after
-  /// sign-in are done — never during sign-in itself. Not in the demo build.
+  /// Asks about anonymous usage statistics, once, and never on the day of the
+  /// first start. Not in the demo build.
   Future<void> _askUsageStatsOnce() async {
     if (kDemoMode) return;
     await untilSignInStepsDone(ref);
     final context = _navigatorKey.currentContext;
     if (!mounted || context == null || !context.mounted) return;
+    final settings = ref.read(storesProvider).settings;
+    if (!FirstStart(settings).laterDay(ref.read(clockProvider)())) return;
     await askUsageStatsOnce(
       context,
-      ref.read(storesProvider).settings,
+      settings,
       onChanged: ref.read(settingsRevisionProvider.notifier).bump,
     );
   }
@@ -908,6 +924,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     }
     if (ref.read(pushModeProvider) != null) return;
     if (await ref.read(pushTransportProvider.future) == null) return;
+    // Nothing to wake the device for; the notification settings explain it
+    // when they are allowed there.
+    if (await notificationsAllowed() == false) return;
 
     final context = _navigatorKey.currentContext;
     if (context == null || !context.mounted) return;
@@ -1300,24 +1319,26 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         //
         // And the device's 12/24-hour clock, which every time in the app is
         // written with.
-        return DeviceClock(
-          child: AppTextScale(
-            child: WeftAutoplay(
-              enabled: ref.watch(mediaAutoplayProvider),
-              child: WeftDesignStringsScope(
-                strings: weftDesignStringsFrom(context.l10n),
-                // Outermost, so nothing below it shows or takes a key while locked.
-                child: AppLockGate(
-                  child: ScreenShieldGate(
-                    child: WeftMenuBar(
-                      navigatorKey: _navigatorKey,
-                      child: WeftShortcuts(
+        return StatusBarIcons(
+          child: DeviceClock(
+            child: AppTextScale(
+              child: WeftAutoplay(
+                enabled: ref.watch(mediaAutoplayProvider),
+                child: WeftDesignStringsScope(
+                  strings: weftDesignStringsFrom(context.l10n),
+                  // Outermost, so nothing below it shows or takes a key while locked.
+                  child: AppLockGate(
+                    child: ScreenShieldGate(
+                      child: WeftMenuBar(
                         navigatorKey: _navigatorKey,
-                        child: CallOverlay(
+                        child: WeftShortcuts(
                           navigatorKey: _navigatorKey,
-                          child: SennitAiLimitNotice(
+                          child: CallOverlay(
                             navigatorKey: _navigatorKey,
-                            child: child ?? const SizedBox.shrink(),
+                            child: SennitAiLimitNotice(
+                              navigatorKey: _navigatorKey,
+                              child: child ?? const SizedBox.shrink(),
+                            ),
                           ),
                         ),
                       ),

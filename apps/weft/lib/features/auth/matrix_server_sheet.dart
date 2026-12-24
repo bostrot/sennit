@@ -47,11 +47,62 @@ Future<void> _openLink(BuildContext context, Uri uri) async {
   if (!opened) messenger?.showSnackBar(SnackBar(content: Text(failed)));
 }
 
+/// The terms for [kDefaultHomeserver], in the browser.
+Future<void> openCommunityTerms(BuildContext context) =>
+    _openLink(context, MatrixServerLinks.communityTerms);
+
+/// Who runs the server, who can read what on it and what it keeps, in full:
+/// behind every place that says it in one sentence.
+Future<void> showServerPrivacySheet(
+  BuildContext context, {
+  required bool community,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsetsDirectional.fromSTEB(
+        WeftSpace.xl,
+        0,
+        WeftSpace.xl,
+        WeftSpace.xl,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            context.l10n.loginPrivacy,
+            style: context.text.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: WeftSpace.md),
+          if (community) ...[
+            const CommunityServerNote(),
+            const SizedBox(height: WeftSpace.xs),
+          ],
+          BridgePrivacyNote(community: community),
+          const SizedBox(height: WeftSpace.lg),
+          Text(
+            context.l10n.loginFooter,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    ),
+  ),
+);
+
 /// One line under [kDefaultHomeserver] wherever it is offered: it is a free
 /// community server with no guarantees, and the link says the rest.
 ///
-/// Signing up there is the moment someone could mistake it for part of what
-/// they bought, so the line sits on the form rather than only in the sheet.
+/// The sign-in pages stay without it by the owner's choice; there it is one
+/// tap away, in the sheets behind the server's name and "Privacy".
 class CommunityServerNote extends StatelessWidget {
   const CommunityServerNote({super.key});
 

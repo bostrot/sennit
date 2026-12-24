@@ -32,6 +32,7 @@ import '../../services/notifications/unified_push.dart';
 import 'muted_chats_screen.dart';
 import 'notification_sound_picker.dart';
 import 'settings_section.dart';
+import 'siri_tile.dart';
 
 /// What the policy says about one network, as a single choice rather than two
 /// sets.
@@ -299,6 +300,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                   ),
                 ),
               ),
+              if (NotificationPlatform.isIOS) const SiriTile(),
 
               const Divider(height: WeftSpace.xl),
               SettingsSectionHeader(

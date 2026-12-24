@@ -6137,11 +6137,6 @@
   "@authStartupFailed": {
     "description": "Heading shown when the app could not start at all. The underlying error follows below it, untranslated. 'Sennit' is the app's name."
   },
-  "loginServerHeading": "Server",
-  "@loginServerHeading": {
-    "description": "Small heading above the server field on the sign-in screen. One word. Keep under ~14 chars.",
-    "maxLength": 28
-  },
   "loginServerField": "Server address",
   "@loginServerField": {
     "description": "Accessible name of the server field. It stays after the placeholder disappears at the first keystroke, which is the whole reason it exists. Keep under ~24 chars."
@@ -6306,32 +6301,6 @@
   "@whatsNewAllChanges": {
     "description": "Text button in the \"What's new\" sheet that opens the full release on GitHub in the browser. 'GitHub' is a name and is never translated."
   },
-  "brandTagline": "Every conversation, one thread.",
-  "@brandTagline": {
-    "description": "The app's one-line promise under its name on the sign-in screen. Every messenger stitched into a single thread. Keep it short and slogan-like, under ~36 chars."
-  },
-  "loginDelegatedTo": "Delegated to {host}",
-  "@loginDelegatedTo": {
-    "description": "Shown under the server field when `.well-known` pointed the typed domain at a different host, which is worth saying because the two names differ.",
-    "placeholders": {
-      "host": {
-        "type": "String",
-        "description": "The hostname the server actually lives on. Never translated.",
-        "example": "matrix.example.org"
-      }
-    }
-  },
-  "loginConnectedTo": "Connected to {host}",
-  "@loginConnectedTo": {
-    "description": "Shown under the server field when the typed domain is the server itself.",
-    "placeholders": {
-      "host": {
-        "type": "String",
-        "description": "The hostname. Never translated.",
-        "example": "example.org"
-      }
-    }
-  },
   "loginFailed": "Sign-in failed. {message}",
   "@loginFailed": {
     "description": "Screen-reader-only live label for the error banner above the sign-in button. A failed sign-in leaves the user on the same form with the same fields, and this banner appearing is the entire difference.",
@@ -6343,19 +6312,6 @@
       }
     }
   },
-  "setupNotificationsTitle": "Get told about messages",
-  "@setupNotificationsTitle": {
-    "description": "Title of the first setup step, which asks for the notification permission. Phrased as what the reader gets, not as a permission name. Keep under ~34 chars."
-  },
-  "setupNotificationsBody": "Sennit shows who wrote and what they said, with reply buttons right on the notification. Your device asks for permission once, right after this.",
-  "@setupNotificationsBody": {
-    "description": "Body of the notification-permission step. Says that the OS prompt is about to appear and this is the only time it will ask. 'Sennit' is the app's name."
-  },
-  "setupNotificationsAction": "Allow notifications",
-  "@setupNotificationsAction": {
-    "description": "The confirming button of the notification-permission step. Keep under ~28 chars.",
-    "maxLength": 51
-  },
   "setupConnectionTitle": "Stay connected",
   "@setupConnectionTitle": {
     "description": "Title of the setup step that turns on the background connection, Android only. Keep under ~24 chars."
@@ -6363,10 +6319,6 @@
   "setupConnectionBody": "Messages arrive while Sennit is closed: the app keeps its own connection open behind a small silent notification — nothing else to install, survives reboots. Android will also ask to exempt Sennit from battery limits so messages arrive at night too.",
   "@setupConnectionBody": {
     "description": "Body of the stay-connected step. Names both prompts that follow. 'Sennit' is the app's name."
-  },
-  "setupContactsTitle": "Your names for people",
-  "@setupContactsTitle": {
-    "description": "Title of the setup step that offers to use the phone's address book for chat names. Keep under ~30 chars."
   },
   "setupContactsBody": "When a phone number matches, chats are named the way your contacts app names them — not whatever name someone set for themselves on WhatsApp. Matching happens on this phone only.",
   "@setupContactsBody": {
@@ -10851,36 +10803,13 @@
   "@loginCreateAccount": {
     "description": "Primary button on the sign-in screen while the create-account form is showing. Keep under ~24 chars."
   },
-  "loginCreateSwitch": "New here? Create an account",
-  "@loginCreateSwitch": {
-    "description": "Text button under the Sign in button, switching the form to account creation. One line; keep under ~40 chars."
-  },
-  "loginSignInSwitch": "Already have an account? Sign in",
-  "@loginSignInSwitch": {
-    "description": "Text button under the Create account button, switching the form back to sign-in. One line; keep under ~40 chars."
-  },
-  "loginConfirmPasswordField": "Repeat password",
-  "@loginConfirmPasswordField": {
-    "description": "Label and hint of the second password field on the create-account form, where the password is typed again to catch a typo."
-  },
   "loginInviteCodeField": "Invite code",
   "@loginInviteCodeField": {
     "description": "Label and hint of the field for a registration token, shown on the create-account form when the server only registers people its admin invited."
   },
-  "loginInviteCodeHelp": "This server gives out accounts by invitation. Ask whoever runs it for a code.",
+  "loginInviteCodeHelp": "This server gives out accounts by invitation.",
   "@loginInviteCodeHelp": {
     "description": "Helper text under the invite code field on the create-account form."
-  },
-  "loginCreateHandle": "You will be {handle}",
-  "@loginCreateHandle": {
-    "description": "Shown under the username field on the create-account form while typing: the full Matrix address the account will have.",
-    "placeholders": {
-      "handle": {
-        "type": "String",
-        "description": "The Matrix user id being created. Never translated.",
-        "example": "@anna:example.org"
-      }
-    }
   },
   "loginCreateClosed": "{server} is not accepting new accounts from the app right now.",
   "@loginCreateClosed": {
@@ -10893,7 +10822,7 @@
       }
     }
   },
-  "loginCreateUnsupported": "{server} needs a sign-up step Sennit cannot do yet. Create the account on the server''s website, then sign in here.",
+  "loginCreateUnsupported": "{server} creates accounts only on its website.",
   "@loginCreateUnsupported": {
     "description": "Shown on the create-account form, or as its error, when the server wants a captcha, an emailed link or similar that the app cannot complete.",
     "placeholders": {
@@ -10915,23 +10844,15 @@
       }
     }
   },
-  "loginErrorFieldsMissing": "Choose a username and a password.",
-  "@loginErrorFieldsMissing": {
-    "description": "Error banner on the create-account form when either field is empty."
-  },
-  "loginErrorPasswordMismatch": "The two passwords do not match.",
-  "@loginErrorPasswordMismatch": {
-    "description": "Error banner on the create-account form when the repeated password differs."
-  },
-  "loginErrorUsernameTaken": "That username is taken. Try another.",
+  "loginErrorUsernameTaken": "That username is taken.",
   "@loginErrorUsernameTaken": {
     "description": "Error banner on the create-account form when the server says the username exists."
   },
-  "loginErrorUsernameInvalid": "Usernames can only use lowercase letters, digits, dots, dashes and underscores.",
+  "loginErrorUsernameInvalid": "Only small letters, digits and . _ - are allowed.",
   "@loginErrorUsernameInvalid": {
     "description": "Error banner on the create-account form when the server rejects the username's characters."
   },
-  "loginErrorPasswordWeak": "The server wants a stronger password. Try a longer one.",
+  "loginErrorPasswordWeak": "Choose a longer password.",
   "@loginErrorPasswordWeak": {
     "description": "Error banner on the create-account form when the server's password policy rejects the password."
   },
@@ -10939,33 +10860,17 @@
   "@loginErrorInviteMissing": {
     "description": "Error banner on the create-account form when the server needs an invite code and the field is empty."
   },
-  "loginErrorInviteRejected": "That invite code was not accepted. Check it, or ask for a new one.",
+  "loginErrorInviteRejected": "This invite code does not work.",
   "@loginErrorInviteRejected": {
     "description": "Error banner on the create-account form when the server refuses the invite code."
   },
-  "loginErrorSignInFieldsMissing": "Enter your username and password.",
-  "@loginErrorSignInFieldsMissing": {
-    "description": "Error banner on the sign-in form when the username or the password is empty."
-  },
-  "loginErrorNoSuchUser": "There is no account {userId}. Check the username, or create an account.",
+  "loginErrorNoSuchUser": "There is no account with this name.",
   "@loginErrorNoSuchUser": {
-    "description": "Error banner on the sign-in form when the server has no account with that name. {userId} is the full Matrix ID that was tried, e.g. @joanne:matrix.aachen.dev.",
-    "placeholders": {
-      "userId": {
-        "type": "String",
-        "example": "@joanne:matrix.aachen.dev"
-      }
-    }
+    "description": "Under the username field."
   },
-  "loginErrorWrongPassword": "Wrong password for {userId}.",
+  "loginErrorWrongPassword": "Wrong password.",
   "@loginErrorWrongPassword": {
-    "description": "Error banner on the sign-in form when the account exists but the password is wrong. {userId} is the full Matrix ID, e.g. @joanne:matrix.aachen.dev.",
-    "placeholders": {
-      "userId": {
-        "type": "String",
-        "example": "@joanne:matrix.aachen.dev"
-      }
-    }
+    "description": "Under the password field."
   },
   "loginErrorWrongCredentials": "Wrong username or password.",
   "@loginErrorWrongCredentials": {
@@ -10975,15 +10880,9 @@
   "@loginErrorEmailWrong": {
     "description": "Error banner on the sign-in form when an e-mail address was entered and the server refused it or the password."
   },
-  "loginErrorUseUsername": "{server} doesn’t sign in with an e-mail address. Use your username instead, the name you picked when you created the account.",
+  "loginErrorUseUsername": "Use your username, not your e-mail address.",
   "@loginErrorUseUsername": {
-    "description": "Error banner on the sign-in form when an e-mail address was entered but the server only signs in with a username. {server} is the server name, e.g. matrix.aachen.dev.",
-    "placeholders": {
-      "server": {
-        "type": "String",
-        "example": "matrix.aachen.dev"
-      }
-    }
+    "description": "Error banner on the sign-in form when an e-mail address was entered but the server only signs in with a username. {server} is the server name, e.g. matrix.aachen.dev."
   },
   "loginErrorUseKnownUsername": "Sign in with your username ({username}), not your e-mail address.",
   "@loginErrorUseKnownUsername": {
@@ -11013,23 +10912,13 @@
   "@loginErrorRateLimited": {
     "description": "Error banner on the sign-in form when the server refuses because of too many attempts."
   },
-  "loginErrorUnreachable": "Could not reach that server. Check the address and your connection.",
+  "loginErrorUnreachable": "Server not reachable",
   "@loginErrorUnreachable": {
-    "description": "Error banner on the sign-in form when the server cannot be reached."
+    "description": "In place of the server's name in one small line, followed by the word Change. No full stop."
   },
-  "loginErrorServerAddress": "That does not look like a server address.",
+  "loginErrorServerAddress": "Not a server address",
   "@loginErrorServerAddress": {
-    "description": "Error banner on the sign-in form when the server field does not contain something that looks like a server address."
-  },
-  "loginErrorUnknown": "Something went wrong. {details}",
-  "@loginErrorUnknown": {
-    "description": "Error banner on the sign-in form for an error without a friendlier text. {details} is the technical error, shown as is.",
-    "placeholders": {
-      "details": {
-        "type": "String",
-        "example": "M_UNKNOWN"
-      }
-    }
+    "description": "In place of the server's name in one small line, followed by the word Change. No full stop."
   },
   "loginForgotPassword": "Forgot password?",
   "@loginForgotPassword": {
@@ -12542,7 +12431,7 @@
       }
     }
   },
-  "loginBrowserHint": "{server} signs you in on its own page. Sennit opens it in your browser and brings you back here.",
+  "loginBrowserHint": "You sign in on {server}’s own page.",
   "@loginBrowserHint": {
     "description": "Under the server field, when the server only signs people in on its own web page (OAuth or single sign-on), not with a password typed into the app.",
     "placeholders": {
@@ -12553,7 +12442,7 @@
       }
     }
   },
-  "loginCreateInBrowser": "{server} creates accounts on its own sign-up page. Sennit opens it in your browser and signs you in afterwards.",
+  "loginCreateInBrowser": "You create the account on {server}’s own page.",
   "@loginCreateInBrowser": {
     "description": "On the create-account form, when the server makes new accounts on its own sign-up page in the browser.",
     "placeholders": {
@@ -18750,5 +18639,199 @@
   "notificationsNotAllowedBody": "This device does not let Sennit show notifications yet.",
   "@notificationsNotAllowedBody": {
     "description": "Notifications screen, under notificationsBlockedTitle, while the system does not let the app notify. A button to allow it follows."
+  },
+  "loginShowPassword": "Show password",
+  "@loginShowPassword": {
+    "description": "Tooltip of the eye in the password field."
+  },
+  "loginHidePassword": "Hide password",
+  "@loginHidePassword": {
+    "description": "Tooltip of the eye in the password field while the password is readable."
+  },
+  "loginChange": "Change",
+  "@loginChange": {
+    "description": "Short button beside the server's name; opens the field for another address. Keep under ~10 characters."
+  },
+  "loginPrivacy": "Privacy",
+  "@loginPrivacy": {
+    "description": "Link under the server card, and the title of the sheet it opens: who can read what on the server and what it keeps."
+  },
+  "loginWhatIsServer": "What is a server?",
+  "@loginWhatIsServer": {
+    "description": "Link under the server card; opens the explanation of Matrix servers."
+  },
+  "firstDesignTitle": "Choose your look",
+  "@firstDesignTitle": {
+    "description": "First start: title over the designs."
+  },
+  "firstDesignLead": "Tap one to try it. You can change it any time in Settings.",
+  "@firstDesignLead": {
+    "description": "First start, under the title over the designs."
+  },
+  "firstMessengersTitle": "Connect your messengers",
+  "@firstMessengersTitle": {
+    "description": "First start: title over the list of messengers."
+  },
+  "firstMessengersLead": "Their chats then arrive here, and you can answer from Sennit.",
+  "@firstMessengersLead": {
+    "description": "First start, under the title over the list of messengers."
+  },
+  "firstMessengersAll": "Show all",
+  "@firstMessengersAll": {
+    "description": "Under the short list of messengers; opens the list of all."
+  },
+  "firstMessengersConnected": "Connected",
+  "@firstMessengersConnected": {
+    "description": "In a messenger's row in place of its Connect button."
+  },
+  "firstMessengersConnectTo": "Connect {network}",
+  "@firstMessengersConnectTo": {
+    "description": "What a screen reader says for a messenger's Connect button.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstMessengersPrivacyCommunity": "These chats are decrypted on the server that connects them, so whoever runs it could technically read them. On the community server that’s us. We use them only to deliver your messages.",
+  "@firstMessengersPrivacyCommunity": {
+    "description": "Under the list of messengers on the community server. The full wording is bridgePrivacyCommunity, behind Learn more."
+  },
+  "firstMessengersPrivacyOwn": "These chats are decrypted on the server that connects them, so whoever runs it could technically read them.",
+  "@firstMessengersPrivacyOwn": {
+    "description": "Under the list of messengers on any other server. The full wording is bridgePrivacyOwn, behind Learn more."
+  },
+  "firstNotifyTitle": "Get told about new messages?",
+  "@firstNotifyTitle": {
+    "description": "First start: title of the last page."
+  },
+  "firstNotifyLead": "You see who wrote and what, and can answer right from the notification.",
+  "@firstNotifyLead": {
+    "description": "First start, under the title of the last page."
+  },
+  "firstNotifyAction": "Turn on notifications",
+  "@firstNotifyAction": {
+    "description": "Main button of the notifications page; the system asks for permission next."
+  },
+  "firstNotifyHowTitle": "How it works",
+  "@firstNotifyHowTitle": {
+    "description": "Heading on the notifications page."
+  },
+  "firstNotifyHowApple": "Your server wakes this device through Sennit’s push gateway and Apple. Sennit then fetches the message itself.",
+  "@firstNotifyHowApple": {
+    "description": "Notifications page on an iPhone. The full wording is pushIntroBody, behind the link below."
+  },
+  "firstNotifyHowGoogle": "Your server wakes this device through Sennit’s push gateway and Google. Sennit then fetches the message itself.",
+  "@firstNotifyHowGoogle": {
+    "description": "Notifications page on Android. The full wording is pushIntroBody, behind the link below."
+  },
+  "firstNotifySent": "This device’s push token, the room and event IDs, your unread count and the time.",
+  "@firstNotifySent": {
+    "description": "Notifications page, under What is sent. The full wording is pushIntroSent."
+  },
+  "firstNotifyNeverTitle": "Never sent",
+  "@firstNotifyNeverTitle": {
+    "description": "Heading on the notifications page."
+  },
+  "firstNotifyNever": "The message text or who wrote it.",
+  "@firstNotifyNever": {
+    "description": "Notifications page, under Never sent."
+  },
+  "firstNotifyDetails": "Details and other ways",
+  "@firstNotifyDetails": {
+    "description": "Link on the notifications page to the full explanation, where another way can be chosen."
+  },
+  "designNoteTitle": "Sennit has new looks",
+  "@designNoteTitle": {
+    "description": "One-time row in the chat list for users who never chose a design."
+  },
+  "designNoteBody": "Yours stays as it is until you pick another.",
+  "@designNoteBody": {
+    "description": "Under designNoteTitle."
+  },
+  "designNoteAction": "Have a look",
+  "@designNoteAction": {
+    "description": "Button of the one-time row about the designs; opens the picker."
+  },
+  "contactsNoteTitle": "Show names from your contacts?",
+  "@contactsNoteTitle": {
+    "description": "Row in the chat list once a messenger with phone numbers is connected."
+  },
+  "siriTitle": "Messages with Siri",
+  "@siriTitle": {
+    "description": "Settings, Notifications, iPhone only: lets Siri read and send messages."
+  },
+  "siriBody": "Siri can read new messages aloud and send what you dictate, in the car too. Your iPhone asks once.",
+  "@siriBody": {
+    "description": "Under siriTitle while Siri has not been allowed."
+  },
+  "siriAllowed": "On. To turn it off, open the iPhone’s Settings, then Siri.",
+  "@siriAllowed": {
+    "description": "Under siriTitle once Siri is allowed."
+  },
+  "siriDenied": "Off. You can allow it in the iPhone’s Settings, under Siri.",
+  "@siriDenied": {
+    "description": "Under siriTitle once Siri was refused; only the system can allow it now."
+  },
+  "previewChatMeet": "See you at three!",
+  "@previewChatMeet": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatSheets": "Who has the sheet music?",
+  "@previewChatSheets": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatFits": "Thanks, that works for me",
+  "@previewChatFits": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatPhotos": "The photos from Saturday are up",
+  "@previewChatPhotos": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatNextBook": "Next one: The Winter Garden",
+  "@previewChatNextBook": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatDinner": "Dinner on Friday?",
+  "@previewChatDinner": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatCall": "I’ll call you tonight",
+  "@previewChatCall": {
+    "description": "Invented message in the small picture of the chat list shown while choosing a design. Natural and short."
+  },
+  "previewChatChoir": "Choir",
+  "@previewChatChoir": {
+    "description": "Invented group name in the small picture of the chat list shown while choosing a design."
+  },
+  "previewChatBooks": "Book club",
+  "@previewChatBooks": {
+    "description": "Invented group name in the small picture of the chat list shown while choosing a design."
+  },
+  "setupNotificationsAction": "Allow notifications",
+  "@setupNotificationsAction": {
+    "description": "Notifications screen: button that asks the system to let Sennit notify."
+  },
+  "firstWelcomeTitle": "All your chats in one place",
+  "@firstWelcomeTitle": {
+    "description": "The one line on the welcome page, in large letters over the two buttons. Short: two lines at most."
+  },
+  "loginWelcomeBack": "Welcome back",
+  "@loginWelcomeBack": {
+    "description": "Title of the page for signing in to an account that exists. Two or three words."
+  },
+  "loginErrorUsernameMissing": "Enter your username.",
+  "@loginErrorUsernameMissing": {
+    "description": "Under the username field when it was left empty."
+  },
+  "loginErrorPasswordMissing": "Enter your password.",
+  "@loginErrorPasswordMissing": {
+    "description": "Under the password field when it was left empty."
+  },
+  "loginErrorTryAgain": "That did not work. Try again.",
+  "@loginErrorTryAgain": {
+    "description": "Over the button when signing in or creating an account failed for a reason with no text of its own."
   }
 }

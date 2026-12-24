@@ -130,6 +130,9 @@ extension InboxShortcutLook on InboxShortcut {
   }
 }
 
+/// Opens the choice of designs and colours.
+void openAppearance(BuildContext context) => showAppearanceSheet(context);
+
 /// The pinned shortcuts this device can open, in the user's order.
 List<InboxShortcut> availableInboxShortcuts(WidgetRef ref) => [
   for (final s in ref.watch(inboxShortcutsProvider))

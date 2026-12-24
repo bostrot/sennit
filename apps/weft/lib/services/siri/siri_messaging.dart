@@ -56,31 +56,6 @@ class SiriMessaging {
     }
   }
 
-  /// Siri's permission for Sennit: `authorized`, `denied`, `restricted` or
-  /// `notDetermined`. Null where there is no Siri channel.
-  Future<String?> authorizationStatus() => _ask('authorizationStatus');
-
-  /// Asks for Siri, once. The system prompt only appears while the answer is
-  /// still `notDetermined`; Sennit calls this after sign-in, never on first
-  /// launch, so the prompt arrives when the user knows what it is for. Until
-  /// the user allows it, iOS routes no messaging intent to the app, in the
-  /// car or anywhere else.
-  Future<String?> requestAuthorizationIfUndecided() async {
-    if (await authorizationStatus() != 'notDetermined') return null;
-    return _ask('requestAuthorization');
-  }
-
-  Future<String?> _ask(String method) async {
-    try {
-      return await _channel.invokeMethod<String>(method);
-    } on MissingPluginException {
-      return null;
-    } on PlatformException catch (error) {
-      debugPrint('weft: Siri $method failed: $error');
-      return null;
-    }
-  }
-
   @visibleForTesting
   Future<Object?> handle(MethodCall call) async {
     final args = call.arguments is Map
@@ -121,6 +96,36 @@ class SiriMessaging {
 }
 
 const String kSiriChannelName = 'com.bostrot.weft/siri';
+
+/// Siri's permission for Sennit: `authorized`, `denied`, `restricted` or
+/// `notDetermined`. Null where there is no Siri channel.
+///
+/// Until the user allows it, iOS routes no messaging intent to the app, in the
+/// car or anywhere else.
+Future<String?> siriAuthorization({
+  MethodChannel channel = const MethodChannel(kSiriChannelName),
+}) => _askSiri(channel, 'authorizationStatus');
+
+/// Asks for Siri, once: the system's question only appears while the answer is
+/// still `notDetermined`. Asked for in the notification settings, by the user's
+/// own tap, never at the start.
+Future<String?> requestSiriAuthorization({
+  MethodChannel channel = const MethodChannel(kSiriChannelName),
+}) async {
+  if (await siriAuthorization(channel: channel) != 'notDetermined') return null;
+  return _askSiri(channel, 'requestAuthorization');
+}
+
+Future<String?> _askSiri(MethodChannel channel, String method) async {
+  try {
+    return await channel.invokeMethod<String>(method);
+  } on MissingPluginException {
+    return null;
+  } on PlatformException catch (error) {
+    debugPrint('weft: Siri $method failed: $error');
+    return null;
+  }
+}
 
 /// How many conversations Siri offers for one spoken name before it asks
 /// the user to say more.
