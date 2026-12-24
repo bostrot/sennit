@@ -1,7 +1,7 @@
 name: weft
 description: "Weft — every conversation, one thread."
 publish_to: none
-version: 1.0.46+1800
+version: 1.0.47+1807
 resolution: workspace
 
 environment:
