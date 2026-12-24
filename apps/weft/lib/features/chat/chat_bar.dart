@@ -42,6 +42,8 @@ class ChatBarShell extends StatelessWidget implements PreferredSizeWidget {
     required this.subtitle,
     required this.openHint,
     this.onOpen,
+    this.sign,
+    this.face = true,
     this.call,
     required this.actions,
   });
@@ -64,6 +66,13 @@ class ChatBarShell extends StatelessWidget implements PreferredSizeWidget {
 
   /// Opens who this conversation is with; null where that leads nowhere.
   final VoidCallback? onOpen;
+
+  /// What there is to know about the conversation at a glance, after its name:
+  /// a button of its own, not part of the title.
+  final Widget? sign;
+
+  /// Whether the face is drawn, where the bar has one: see [chatBarHasFace].
+  final bool face;
 
   /// The one verb with a button of its own whatever the form. Null where
   /// there is nobody to call, and on a Mac, where it is one of [actions].
@@ -102,14 +111,16 @@ class ChatBarShell extends StatelessWidget implements PreferredSizeWidget {
                 Expanded(
                   child: _title(
                     context,
-                    avatarBox: chatBarAvatarBoxTight,
+                    avatarBox: face ? chatBarAvatarBoxTight : 0,
                     shape: const StadiumBorder(),
-                    padding: const EdgeInsetsDirectional.only(
-                      start: WeftSpace.xs,
+                    padding: EdgeInsetsDirectional.only(
+                      start: face ? WeftSpace.xs : WeftSpace.lg,
                     ),
                   ),
                 ),
-                if (actions.isEmpty) const SizedBox(width: WeftSpace.lg),
+                ?sign,
+                if (actions.isEmpty && sign == null)
+                  const SizedBox(width: WeftSpace.lg),
                 ...actions,
               ],
             ),
@@ -123,9 +134,13 @@ class ChatBarShell extends StatelessWidget implements PreferredSizeWidget {
     titleSpacing: tight && hasLeading ? 0 : null,
     title: _title(
       context,
-      avatarBox: tight ? chatBarAvatarBoxTight : chatBarAvatarBox,
+      avatarBox: !face
+          ? 0
+          : tight
+          ? chatBarAvatarBoxTight
+          : chatBarAvatarBox,
     ),
-    actions: [?call, ...actions],
+    actions: [?sign, ?call, ...actions],
   );
 
   Widget _discs(BuildContext context) => AppBar(
@@ -141,6 +156,7 @@ class ChatBarShell extends StatelessWidget implements PreferredSizeWidget {
           const SizedBox(width: WeftSpace.md),
         ],
         Expanded(child: _title(context, avatarBox: 0)),
+        ?sign,
         ...actions,
         if (call case final call?) _Disc(child: call),
       ],
@@ -275,7 +291,13 @@ class ChatBarShell extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
       ),
-      actions: [MacToolbarGroup(children: actions)],
+      actions: [
+        if (sign case final sign?) ...[
+          sign,
+          const SizedBox(width: WeftSpace.sm),
+        ],
+        MacToolbarGroup(children: actions),
+      ],
     ),
   );
 }

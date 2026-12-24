@@ -138,15 +138,16 @@ class GroupNextEventBar extends ConsumerWidget {
         ? DateFormat.MMMEd(locale).format(next.start)
         : DateFormat.MMMEd(locale).addClock().format(next.start);
     final text = context.l10n.groupCalendarNext(next.title, when);
-    return Material(
-      color: context.colors.surfaceContainerHigh,
+    return WeftNoticeCard(
+      padding: EdgeInsets.zero,
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => CalendarScreen(initialDay: next.start),
           ),
         ),
-        child: Padding(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: kWeftMinTapTarget),
           padding: const EdgeInsets.symmetric(
             horizontal: WeftSpace.lg,
             vertical: WeftSpace.sm,

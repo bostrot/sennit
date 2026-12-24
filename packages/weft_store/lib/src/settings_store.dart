@@ -475,6 +475,12 @@ abstract final class WeftSettings {
   /// messages. Kept on this device; see `ArchiveSeen`.
   static const String archiveSeen = 'rooms.archive_seen';
 
+  /// One row per chat whose notice about unverified devices was put away,
+  /// keyed by this prefix and the chat id; the value is a JSON list, under
+  /// `ids`, of the devices it was about. Per device: a warning read on one is
+  /// still news on the next.
+  static const String unverifiedSeenPrefix = 'rooms.unverified_seen.';
+
   /// The rooms that left the inbox when this device first read their archive
   /// tag. Kept on this device; see `ArchiveMoved`.
   static const String archiveMoved = 'rooms.archive_moved';

@@ -125,8 +125,14 @@ void main() {
       String device, {
       bool verified = true,
       bool blocked = false,
-    }) =>
-        (userId: user, deviceId: device, verified: verified, blocked: blocked);
+      String? identity,
+    }) => (
+      userId: user,
+      deviceId: device,
+      identity: identity,
+      verified: verified,
+      blocked: blocked,
+    );
 
     test('an unencrypted room never warns, whatever its devices look like', () {
       final trust = roomTrustFrom(
@@ -181,6 +187,42 @@ void main() {
 
       expect(trust.includesOwnDevice, isTrue);
       expect(trust.unverifiedUsers, 1);
+    });
+
+    test('tells unverified devices apart, without naming anybody', () {
+      Set<String> ids(List<RoomDeviceTrust> devices) => roomTrustFrom(
+        encrypted: true,
+        ownUserId: '@me:example.org',
+        devices: devices,
+      ).unverifiedIds;
+
+      final a = participant('@them:example.org', 'A', verified: false);
+      final b = participant('@them:example.org', 'B', verified: false);
+      expect(ids([a, b]), hasLength(2));
+      expect(ids([a, b]), containsAll(ids([a])));
+      // One phone for another is the same count and not the same devices.
+      expect(ids([a]), isNot(ids([b])));
+      expect(ids([participant('@them:example.org', 'C')]), isEmpty);
+      expect(ids([a]).single, isNot(contains('them')));
+    });
+
+    test('a device under a replaced identity counts as another one', () {
+      RoomTrust under(String identity) => roomTrustFrom(
+        encrypted: true,
+        ownUserId: '@me:example.org',
+        devices: [
+          participant(
+            '@them:example.org',
+            'A',
+            verified: false,
+            identity: identity,
+          ),
+        ],
+      );
+
+      expect(under('one'), under('one'));
+      expect(under('one'), isNot(under('two')));
+      expect(under('one').unverifiedIds, isNot(under('two').unverifiedIds));
     });
   });
 }

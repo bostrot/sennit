@@ -43,7 +43,7 @@ an interface so a screen is not exercisable only against a live Synapse.
 | Choose a method | `packages/weft_matrix/lib/src/verification.dart` | `verificationChoices`, `verificationQrBytes`, `chooseVerification` |
 | List | `apps/weft/lib/features/settings/devices_screen.dart` | The rows, rename, sign-out-others, the re-auth prompt |
 | Recover | `apps/weft/lib/features/settings/security_screen.dart` | The four-stage recovery-key flow and the restore path |
-| Warn | `apps/weft/lib/features/chat/unverified_devices_banner.dart` | The strip above the composer |
+| Warn | `apps/weft/lib/features/chat/unverified_devices_banner.dart` | The notice under the chat's bar, and the sign in it |
 | Verify | `apps/weft/lib/features/auth/verification_screen.dart` | The one flow, now with two entrances and the QR arms |
 | Render a code | `apps/weft/lib/features/components/qr_card.dart` | The white card, extracted from the bridge login screen |
 | Read a code | `apps/weft/lib/features/components/qr_scanner.dart` | A seam with nothing behind it, deliberately |
@@ -286,12 +286,21 @@ The same pattern is **still live** in `mcp_screen.dart` (`label`) and
 
 ## The warning goes in the conversation
 
-`UnverifiedDevicesBanner` is a strip above the composer, not a settings row and
+`UnverifiedDevicesBanner` is a card under the chat's bar, not a settings row and
 not a dialog. The moment worth interrupting is the one before a message is
-typed, not a screen someone visits once a year; and it must be neither
-dismissible-and-forgotten nor able to stop anyone sending. It renders nothing at
-all when there is nothing to say, so the chat view places it unconditionally and
-never reasons about whether a room is encrypted.
+typed, not a screen someone visits once a year; and it must be neither forgotten
+nor able to stop anyone sending.
+
+- **Other people's devices:** the card can be put away. `UnverifiedDevicesSign`,
+  a shield in the chat's bar, stays for as long as a device is unverified and
+  shows the card again. What was put away is kept per chat and per device as the
+  opaque ids in `RoomTrust.unverifiedIds`, so a device that is not among them —
+  or one whose owner's identity was replaced — brings the card back.
+- **A device of one's own:** the card is red, has the Verify button and cannot
+  be put away.
+
+Only the notice follows what was put away. Encryption, trust and who gets the
+keys do not.
 
 `chatTrustProvider` is a family over the chat id rather than a field on `Chat`,
 because trust is the one fact about a conversation that comes from the key store

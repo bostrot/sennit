@@ -51,21 +51,15 @@ class ChatBody extends StatelessWidget {
     // Under high contrast nothing shows through at all.
     final solid = MediaQuery.highContrastOf(context);
     final clear = page.withValues(alpha: solid ? 1 : 0);
-    Widget veil(bool shown, List<Color> colors, List<double> stops) =>
-        IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: shown
-                  ? LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: colors,
-                      stops: stops,
-                    )
-                  : null,
-            ),
-          ),
-        );
+    Widget fade(List<Color> colors) => DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+        ),
+      ),
+    );
     return MediaQuery.removePadding(
       context: context,
       // The bar has it.
@@ -94,15 +88,30 @@ class ChatBody extends StatelessWidget {
           ),
           LayoutId(
             id: _Part.topVeil,
-            child: veil(
-              barFloats,
-              [page, page.withValues(alpha: solid ? 1 : 0.8), clear],
-              const [0, 0.55, 1],
+            // The page as far down as anything stands over the messages, so
+            // that none is read between two pills, and only then the fade.
+            child: IgnorePointer(
+              child: LayoutBuilder(
+                builder: (context, constraints) => constraints.maxHeight == 0
+                    ? const SizedBox.shrink()
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: ColoredBox(color: page)),
+                          SizedBox(
+                            height: _ChatBodyLayout._veilEnd,
+                            child: fade([page, clear]),
+                          ),
+                        ],
+                      ),
+              ),
             ),
           ),
           LayoutId(
             id: _Part.bottomVeil,
-            child: veil(composerFloats, [clear, page], const [0, 1]),
+            child: composerFloats
+                ? IgnorePointer(child: fade([clear, page]))
+                : const SizedBox.shrink(),
           ),
           LayoutId(
             id: _Part.above,
@@ -160,6 +169,13 @@ class _ChatBodyLayout extends MultiChildLayoutDelegate {
   /// past the list's own end padding, or the newest one would never be clear.
   static const double _fade = WeftSpace.md;
 
+  /// What the bar, a notice and the chips all leave free under themselves,
+  /// where the fade can begin.
+  static const double _gap = WeftSpace.xs;
+
+  /// The height of the fade at the top.
+  static const double _veilEnd = _gap + _fade;
+
   @override
   void performLayout(Size size) {
     final wide = BoxConstraints(
@@ -169,8 +185,9 @@ class _ChatBodyLayout extends MultiChildLayoutDelegate {
     );
     final below = layoutChild(_Part.below, wide).height;
     final above = layoutChild(_Part.above, wide).height;
+    final covered = bar + above;
     final foot = size.height - below;
-    final start = barFloats ? 0.0 : bar + above;
+    final start = barFloats ? 0.0 : covered;
     final end = composerFloats ? size.height : foot;
     layoutChild(
       _Part.thread,
@@ -178,7 +195,7 @@ class _ChatBodyLayout extends MultiChildLayoutDelegate {
         width: size.width,
         height: math.max(0, end - start),
         insets: EdgeInsets.only(
-          top: barFloats ? bar + above : 0,
+          top: barFloats ? covered : 0,
           bottom: composerFloats ? below : 0,
         ),
       ),
@@ -187,7 +204,13 @@ class _ChatBodyLayout extends MultiChildLayoutDelegate {
       _Part.topVeil,
       BoxConstraints.tightFor(
         width: size.width,
-        height: barFloats ? bar + _fade : 0,
+        // Under a bar with a ground of its own, only where a notice stands
+        // between it and the messages.
+        height: barFloats
+            ? covered + _fade
+            : above > 0
+            ? _veilEnd
+            : 0,
       ),
     );
     layoutChild(
@@ -198,7 +221,7 @@ class _ChatBodyLayout extends MultiChildLayoutDelegate {
       ),
     );
     positionChild(_Part.thread, Offset(0, start));
-    positionChild(_Part.topVeil, Offset.zero);
+    positionChild(_Part.topVeil, Offset(0, barFloats ? 0 : covered - _gap));
     positionChild(_Part.above, Offset(0, bar));
     positionChild(_Part.below, Offset(0, foot));
     positionChild(

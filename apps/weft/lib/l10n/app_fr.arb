@@ -329,6 +329,7 @@
   "smsSegmentCount": "{count, plural, other{{count} messages}}",
   "chatUnverifiedOwnDevice": "L’un de tes propres appareils n’est pas vérifié : Sennit ne peut donc pas garantir que les messages ici ne parviennent qu’à toi.",
   "chatUnverifiedOtherDevices": "{devices, plural, =1{Un appareil ici n’a pas été vérifié.} other{{people, plural, =1{{devices} appareils appartenant à une personne ici n’ont pas été vérifiés.} other{{devices} appareils appartenant à {people} personnes ici n’ont pas été vérifiés.}}}}",
+  "chatUnverifiedSign": "Appareils non vérifiés dans cette discussion",
   "chatVerifyYourDevice": "Vérifier ton appareil",
   "voiceNeedsMicrophone": "Sennit a besoin du microphone pour enregistrer un message vocal.",
   "voiceTooShort": "C’était trop court pour être envoyé.",

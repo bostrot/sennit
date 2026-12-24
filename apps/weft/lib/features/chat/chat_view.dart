@@ -61,6 +61,7 @@ import '../../app/share_providers.dart';
 import '../../app/shortcuts.dart';
 import '../../app/stores.dart';
 import '../../app/transcription_service.dart';
+import '../../app/unverified_devices.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
@@ -114,6 +115,7 @@ import 'chat_body.dart';
 import 'chat_composer.dart';
 import 'chat_lens.dart';
 import 'chat_thread.dart';
+import 'chat_timeline.dart';
 import 'message_bubble.dart';
 import '../contact/block_flow.dart';
 import '../inbox/inbox_shell.dart' show formatLastSeen;
@@ -2521,6 +2523,37 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     if (mounted) ref.invalidate(chatTrustProvider(_chatId));
   }
 
+  /// Whether the notice about unverified devices was asked for with its sign,
+  /// after it had been put away.
+  bool _trustAsked = false;
+
+  /// Whether that notice is up. A device of one's own cannot be put away:
+  /// there is something to do about it.
+  bool _showsTrust(RoomTrust trust) =>
+      trust.hasWarning &&
+      (trust.includesOwnDevice ||
+          _trustAsked ||
+          trust.isNewsTo(ref.watch(unverifiedSeenProvider(_chatId))));
+
+  void _putTrustAway(RoomTrust trust) {
+    ref.read(unverifiedSeenProvider(_chatId).notifier).putAway(trust);
+    setState(() => _trustAsked = false);
+  }
+
+  /// The sign in the bar for as long as a device is unverified. Null where
+  /// none is.
+  Widget? _trustSign(RoomTrust trust, {required bool open}) => trust.hasWarning
+      ? UnverifiedDevicesSign(
+          trust: trust,
+          open: open,
+          onPressed: trust.includesOwnDevice
+              ? () => unawaited(_verifyOwnDevice())
+              : open
+              ? () => _putTrustAway(trust)
+              : () => setState(() => _trustAsked = true),
+        )
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final unavailable = _unavailable;
@@ -2643,6 +2676,19 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       countArrivals(visible);
     });
 
+    // Absent while the key store is being read, which is the honest default: a
+    // warning that flashes in and out on every open would be trained away
+    // within a day. The value, not the provider's state: the trust is re-asked
+    // on a timer, and "asking again" is not a reason to rebuild the
+    // conversation under the notice.
+    final trust = ref.watch(
+      chatTrustProvider(
+        _chatId,
+      ).select((trust) => trust.value ?? RoomTrust.none),
+    );
+    final showsTrust = _showsTrust(trust);
+    final sign = _trustSign(trust, open: showsTrust);
+
     return Scaffold(
       backgroundColor: context.colors.surfaceContainerLowest,
       // [ChatBody] decides what of it lies under the bar.
@@ -2655,6 +2701,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       appBar: rootId != null
           ? _ThreadAppBar(
               chat: chat,
+              sign: sign,
               title: switch (_threadTitleFor(rootId, grouping)) {
                 final title? => context.l10n.withSpoilerWord(title),
                 null => null,
@@ -2675,6 +2722,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                   lastSeen: presence.lastSeen,
                   preview: widget.preview,
                   onSearch: openSearch,
+                  sign: sign,
                 ),
               ),
             ),
@@ -2686,20 +2734,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           policy: OrderedTraversalPolicy(),
           child: ChatBody(
             above: [
-              UnverifiedDevicesBanner(
-                // Absent while the key store is being read, which is the honest
-                // default: a warning that flashes in and out on every open would
-                // be trained away within a day.
-                // The value, not the provider's state: the trust is re-asked
-                // on a timer, and "asking again" is not a reason to rebuild
-                // the conversation under the banner.
-                trust: ref.watch(
-                  chatTrustProvider(
-                    _chatId,
-                  ).select((trust) => trust.value ?? RoomTrust.none),
+              if (showsTrust)
+                UnverifiedDevicesBanner(
+                  trust: trust,
+                  onVerify: _verifyOwnDevice,
+                  onDismiss: () => _putTrustAway(trust),
                 ),
-                onVerify: _verifyOwnDevice,
-              ),
               SmsContactsBanner(
                 visible: chat.networks.contains(ChatNetwork.sms),
               ),
@@ -2707,20 +2747,26 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
               if (byTopic &&
                   (_lens.offersPhotos ||
                       (topics.offered && _lens.count >= kChatTopicsFrom)))
-                ChatLensRow(
-                  photos: _lens.offersPhotos,
-                  topics: topics,
-                  onFind: topics.offered && _lens.count >= kChatTopicsFrom
-                      ? () => unawaited(
-                          ref
-                              .read(chatTopicsProvider(_chatId).notifier)
-                              .find(shown),
-                        )
-                      : null,
-                  onStop: ref.read(chatTopicsProvider(_chatId).notifier).giveUp,
-                  lens: _lens.lens,
-                  news: _lens.news,
-                  onChoose: _look,
+                // In line with the messages and the notice above.
+                ChatReadingColumn(
+                  enabled: context.isMac,
+                  child: ChatLensRow(
+                    photos: _lens.offersPhotos,
+                    topics: topics,
+                    onFind: topics.offered && _lens.count >= kChatTopicsFrom
+                        ? () => unawaited(
+                            ref
+                                .read(chatTopicsProvider(_chatId).notifier)
+                                .find(shown),
+                          )
+                        : null,
+                    onStop: ref
+                        .read(chatTopicsProvider(_chatId).notifier)
+                        .giveUp,
+                    lens: _lens.lens,
+                    news: _lens.news,
+                    onChoose: _look,
+                  ),
                 ),
             ],
             thread: FocusTraversalOrder(
@@ -4706,9 +4752,12 @@ const String _localSenderId = 'local:self';
 /// to offer from there. What a thread needs is its name, where it lives, and a
 /// way back out.
 class _ThreadAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _ThreadAppBar({required this.chat, this.title});
+  const _ThreadAppBar({required this.chat, this.title, this.sign});
 
   final Chat chat;
+
+  /// As [_ChatAppBar.sign].
+  final Widget? sign;
 
   /// The bridge's name for the topic, or the root's own words. Null while the
   /// root is still paginating in, where the generic word is the honest answer —
@@ -4753,10 +4802,15 @@ class _ThreadAppBar extends StatelessWidget implements PreferredSizeWidget {
       return ChatBarPills(
         leading: const BackButton(),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: heading,
+          padding: EdgeInsetsDirectional.only(
+            start: WeftSpace.lg,
+            end: sign == null ? WeftSpace.lg : 0,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: heading),
+              ?sign,
+            ],
           ),
         ),
       );
@@ -4766,6 +4820,7 @@ class _ThreadAppBar extends StatelessWidget implements PreferredSizeWidget {
     return WeftAppBar(
       backgroundColor: context.colors.surfaceContainerLowest,
       title: heading,
+      actions: [?sign],
     );
   }
 }
@@ -4819,7 +4874,11 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.lastSeen,
     this.preview = false,
     this.onSearch,
+    this.sign,
   });
+
+  /// The sign that a device in here is unverified; null while none is.
+  final Widget? sign;
 
   /// A preview's bar names the conversation and offers nothing: a peek that
   /// can start a call is not a peek.
@@ -4900,14 +4959,25 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                   hasLeading: hasLeading,
                   // Mute lives in the menu, so there always is one.
                   hasMenuAnyway: true,
+                  hasSign: sign != null,
                   minTitleWidth: chatBarMinTitleWidth(
                     MediaQuery.textScalerOf(context),
                     context.text.titleMedium?.fontSize ?? 16,
                   ),
                 );
+          final call = preview ? null : _call(context, ref);
           return _phoneBar(
             context,
-            call: preview ? null : _call(context, ref),
+            call: call,
+            face:
+                sign == null ||
+                chatBarHasFace(
+                  width: constraints.maxWidth - ChatBarShell.overhead(context),
+                  hasLeading: hasLeading,
+                  buttons: (call == null ? 0 : 1) + (preview ? 0 : 1),
+                  scaler: MediaQuery.textScalerOf(context),
+                  fontSize: context.text.titleMedium?.fontSize ?? 16,
+                ),
             layout: layout,
             canBlock: canBlock,
             hasLeading: hasLeading,
@@ -4937,6 +5007,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget _phoneBar(
     BuildContext context, {
     required Widget? call,
+    required bool face,
     required ChatBarLayout layout,
     required bool canBlock,
     required bool hasLeading,
@@ -4954,6 +5025,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       subtitle: _subtitle(context),
       openHint: context.l10n.chatContactDetails,
       onOpen: preview ? null : () => _openProfile(context),
+      sign: sign,
+      face: face,
       call: call,
       actions: _actions(context, folded: layout.folded, canBlock: canBlock),
     );
@@ -5199,6 +5272,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     subtitle: _subtitle(context),
     openHint: context.l10n.chatContactDetails,
     onOpen: preview ? null : () => _openProfile(context),
+    sign: sign,
     actions: _actions(context),
   );
 }

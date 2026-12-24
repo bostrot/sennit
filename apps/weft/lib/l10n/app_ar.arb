@@ -329,6 +329,7 @@
   "smsSegmentCount": "{count, plural, other{{count} رسائل}}",
   "chatUnverifiedOwnDevice": "أحد أجهزتك غير متحقق منه، لذا لا يستطيع Sennit أن يضمن أن الرسائل هنا تصل إليك وحدك.",
   "chatUnverifiedOtherDevices": "{devices, plural, =1{جهاز واحد هنا غير متحقق منه.} other{{people, plural, =1{{devices} أجهزة لأحد الأشخاص هنا غير متحقق منها.} other{{devices} أجهزة لـ {people} أشخاص هنا غير متحقق منها.}}}}",
+  "chatUnverifiedSign": "أجهزة غير متحقق منها في هذه المحادثة",
   "chatVerifyYourDevice": "تحقق من جهازك",
   "voiceNeedsMicrophone": "يحتاج Sennit إلى الميكروفون لتسجيل رسالة صوتية.",
   "voiceTooShort": "كان التسجيل أقصر من أن يُرسل.",

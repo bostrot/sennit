@@ -79,62 +79,59 @@ class SmsContactsBanner extends ConsumerWidget {
       container: true,
       explicitChildNodes: true,
       label: message,
-      child: Material(
-        color: context.colors.surfaceContainerHigh,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            WeftSpace.lg,
-            WeftSpace.sm,
-            WeftSpace.sm,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(
-                      Icons.person_pin_rounded,
-                      size: 18,
-                      color: context.colors.onSurfaceVariant,
-                    ),
+      child: WeftNoticeCard(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          WeftSpace.lg,
+          WeftSpace.md,
+          WeftSpace.sm,
+          0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.person_pin_rounded,
+                    size: 18,
+                    color: context.colors.onSurfaceVariant,
                   ),
-                  const SizedBox(width: WeftSpace.md),
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        message,
-                        style: context.text.bodySmall?.copyWith(
-                          color: context.colors.onSurfaceVariant,
-                        ),
+                ),
+                const SizedBox(width: WeftSpace.md),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Text(
+                      message,
+                      style: context.text.bodySmall?.copyWith(
+                        color: context.colors.onSurfaceVariant,
                       ),
                     ),
                   ),
-                ],
-              ),
-              OverflowBar(
-                alignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () {
-                      settings.setBool(
-                        kContactsSmsPromptDismissedKey,
-                        value: true,
-                      );
-                      ref.read(settingsRevisionProvider.notifier).bump();
-                    },
-                    child: Text(context.l10n.commonNotNow),
-                  ),
-                  TextButton(
-                    onPressed: () =>
-                        unawaited(requestDeviceContacts(context, ref)),
-                    child: Text(context.l10n.setupContactsAction),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () {
+                    settings.setBool(
+                      kContactsSmsPromptDismissedKey,
+                      value: true,
+                    );
+                    ref.read(settingsRevisionProvider.notifier).bump();
+                  },
+                  child: Text(context.l10n.commonNotNow),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      unawaited(requestDeviceContacts(context, ref)),
+                  child: Text(context.l10n.setupContactsAction),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

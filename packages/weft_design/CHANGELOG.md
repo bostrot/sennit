@@ -1,5 +1,7 @@
 ## Unreleased
 
+* `WeftNoticeCard`: a notice under a conversation's bar, as a rounded card in
+  line with the bar's pills. `WeftFloatingSurface` takes a `color`.
 * `MacToolbar` and `MacSearchField` grow when large text needs more than their
   52 and 24 points; at sizes that fit, nothing changes. `macToolbarHeightFor`
   is the height for content laid out around the toolbar, and `macSizedToolbar`

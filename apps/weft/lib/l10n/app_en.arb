@@ -1793,6 +1793,10 @@
       }
     }
   },
+  "chatUnverifiedSign": "Unverified devices in this chat",
+  "@chatUnverifiedSign": {
+    "description": "Tooltip and screen-reader label of the small shield button in a chat's title bar, there for as long as somebody else's device in the chat is not verified. Pressing it shows or hides the notice that counts them."
+  },
   "chatVerifyYourDevice": "Verify your device",
   "@chatVerifyYourDevice": {
     "description": "Screen-reader-only label for the 'Verify' button in the unverified-devices banner. Not visible: 'Verify' alone is a verb with no object once it is read out of the strip it sits in."
