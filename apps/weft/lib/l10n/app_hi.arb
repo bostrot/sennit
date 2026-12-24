@@ -3256,5 +3256,6 @@
   "settingsEncryptionKeyUnsaved": "आपकी रिकवरी की अभी सहेजी नहीं गई",
   "devicesSignOutKeyUnsaved": "आपकी रिकवरी की अभी सहेजी नहीं गई है। पहले इसे सेटिंग्स के एन्क्रिप्शन में सहेजें, वरना आपके एन्क्रिप्टेड मैसेज कोई भी दोबारा नहीं खोल पाएगा।",
   "inboxNoChatsTitle": "अभी कोई चैट नहीं",
-  "inboxNoChatsBody": "WhatsApp, Signal या कोई और मैसेंजर जोड़ें, आपकी चैट यहाँ दिखेंगी।"
+  "inboxNoChatsBody": "WhatsApp, Signal या कोई और मैसेंजर जोड़ें, आपकी चैट यहाँ दिखेंगी।",
+  "notificationsNotAllowedBody": "यह डिवाइस अभी Sennit को सूचनाएँ दिखाने नहीं देता।"
 }

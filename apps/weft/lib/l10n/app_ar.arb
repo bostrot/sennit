@@ -3256,5 +3256,6 @@
   "settingsEncryptionKeyUnsaved": "لم يُحفظ مفتاح الاسترداد بعد",
   "devicesSignOutKeyUnsaved": "لم يُحفظ مفتاح الاسترداد بعد. احفظه أولًا من الإعدادات ضمن التشفير، وإلا فلن يتمكن أحد من فتح رسائلك المشفرة مجددًا.",
   "inboxNoChatsTitle": "لا توجد محادثات بعد",
-  "inboxNoChatsBody": "اربط WhatsApp أو Signal أو تطبيق مراسلة آخر لتظهر محادثاتك هنا."
+  "inboxNoChatsBody": "اربط WhatsApp أو Signal أو تطبيق مراسلة آخر لتظهر محادثاتك هنا.",
+  "notificationsNotAllowedBody": "لا يسمح هذا الجهاز لـ Sennit بعرض الإشعارات بعد."
 }

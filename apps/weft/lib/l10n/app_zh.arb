@@ -3257,5 +3257,6 @@
   "settingsEncryptionKeyUnsaved": "你的恢复密钥尚未保存",
   "devicesSignOutKeyUnsaved": "你的恢复密钥尚未保存。请先在“设置”的“加密”中保存它，否则将没有人能再打开你的加密消息。",
   "inboxNoChatsTitle": "还没有聊天",
-  "inboxNoChatsBody": "连接 WhatsApp、Signal 或其他聊天应用，你的聊天就会显示在这里。"
+  "inboxNoChatsBody": "连接 WhatsApp、Signal 或其他聊天应用，你的聊天就会显示在这里。",
+  "notificationsNotAllowedBody": "此设备尚未允许 Sennit 显示通知。"
 }

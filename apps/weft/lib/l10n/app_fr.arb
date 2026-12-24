@@ -3256,5 +3256,6 @@
   "settingsEncryptionKeyUnsaved": "Ta clé de récupération n’est pas encore enregistrée",
   "devicesSignOutKeyUnsaved": "Ta clé de récupération n’est pas encore enregistrée. Enregistre-la d’abord dans Réglages, sous Chiffrement, sinon plus personne ne pourra ouvrir tes messages chiffrés.",
   "inboxNoChatsTitle": "Pas encore de discussions",
-  "inboxNoChatsBody": "Connecte WhatsApp, Signal ou une autre messagerie, et tes discussions apparaîtront ici."
+  "inboxNoChatsBody": "Connecte WhatsApp, Signal ou une autre messagerie, et tes discussions apparaîtront ici.",
+  "notificationsNotAllowedBody": "Cet appareil n’autorise pas encore Sennit à afficher des notifications."
 }

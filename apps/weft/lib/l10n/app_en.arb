@@ -18727,5 +18727,9 @@
   "inboxNoChatsBody": "Connect WhatsApp, Signal or another messenger, and your chats appear here.",
   "@inboxNoChatsBody": {
     "description": "Under inboxNoChatsTitle."
+  },
+  "notificationsNotAllowedBody": "This device does not let Sennit show notifications yet.",
+  "@notificationsNotAllowedBody": {
+    "description": "Notifications screen, under notificationsBlockedTitle, while the system does not let the app notify. A button to allow it follows."
   }
 }

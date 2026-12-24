@@ -3256,5 +3256,6 @@
   "settingsEncryptionKeyUnsaved": "Dein Wiederherstellungsschlüssel ist noch nicht gesichert",
   "devicesSignOutKeyUnsaved": "Dein Wiederherstellungsschlüssel ist noch nicht gesichert. Sichere ihn zuerst, in den Einstellungen unter Verschlüsselung, sonst kann niemand deine verschlüsselten Nachrichten je wieder öffnen.",
   "inboxNoChatsTitle": "Noch keine Chats",
-  "inboxNoChatsBody": "Verbinde WhatsApp, Signal oder einen anderen Messenger, dann erscheinen deine Chats hier."
+  "inboxNoChatsBody": "Verbinde WhatsApp, Signal oder einen anderen Messenger, dann erscheinen deine Chats hier.",
+  "notificationsNotAllowedBody": "Dieses Gerät lässt Sennit noch keine Benachrichtigungen zeigen."
 }

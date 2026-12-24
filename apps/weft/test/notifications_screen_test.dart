@@ -47,8 +47,11 @@ void main() {
     ),
     RecordingNotificationSink? sink,
     FeatureRegistry? features,
+    bool? Function()? allowed,
   }) => ProviderScope(
     overrides: [
+      if (allowed != null)
+        notificationsAllowedProvider.overrideWith((ref) async => allowed()),
       if (features != null) featureRegistryProvider.overrideWithValue(features),
       storesProvider.overrideWithValue(stores),
       chatRepositoryProvider.overrideWithValue(repository),
@@ -864,6 +867,29 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('"Not now" at the start is not the last word', (tester) async {
+    final stores = WeftStores.inMemory();
+    addTearDown(stores.dispose);
+    final sink = RecordingNotificationSink();
+    var allowed = false;
+    await tester.pumpWidget(
+      appWith(
+        stores,
+        _FakeChatRepository(),
+        home: const NotificationsScreen(),
+        sink: sink,
+        allowed: () => allowed,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications are off'), findsOneWidget);
+
+    allowed = true;
+    await tester.tap(find.text('Allow notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('Notifications are off'), findsNothing);
   });
 }
 

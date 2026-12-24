@@ -3257,5 +3257,6 @@
   "settingsEncryptionKeyUnsaved": "Sua chave de recuperação ainda não foi salva",
   "devicesSignOutKeyUnsaved": "Sua chave de recuperação ainda não foi salva. Salve-a primeiro em Configurações, em Criptografia, ou ninguém poderá abrir suas mensagens criptografadas de novo.",
   "inboxNoChatsTitle": "Ainda não há conversas",
-  "inboxNoChatsBody": "Conecte o WhatsApp, o Signal ou outro mensageiro e suas conversas aparecem aqui."
+  "inboxNoChatsBody": "Conecte o WhatsApp, o Signal ou outro mensageiro e suas conversas aparecem aqui.",
+  "notificationsNotAllowedBody": "Este dispositivo ainda não permite que o Sennit mostre notificações."
 }

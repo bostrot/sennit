@@ -3256,5 +3256,6 @@
   "settingsEncryptionKeyUnsaved": "Tu clave de recuperación aún no está guardada",
   "devicesSignOutKeyUnsaved": "Tu clave de recuperación aún no está guardada. Guárdala antes en Ajustes, en Cifrado, o nadie podrá volver a abrir tus mensajes cifrados.",
   "inboxNoChatsTitle": "Aún no hay chats",
-  "inboxNoChatsBody": "Conecta WhatsApp, Signal u otro mensajero y tus chats aparecerán aquí."
+  "inboxNoChatsBody": "Conecta WhatsApp, Signal u otro mensajero y tus chats aparecerán aquí.",
+  "notificationsNotAllowedBody": "Este dispositivo todavía no permite que Sennit muestre notificaciones."
 }

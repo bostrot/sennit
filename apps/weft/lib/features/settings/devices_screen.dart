@@ -171,12 +171,13 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     if (!mounted) return;
     final confirmed = await _confirm(
       title: l10n.devicesSignOutTitle(device.label),
-      message: device.isCurrent
-          ? keyUnsaved
-                ? '${l10n.devicesSignOutCurrentMessage}\n\n'
-                      '${l10n.devicesSignOutKeyUnsaved}'
-                : l10n.devicesSignOutCurrentMessage
-          : l10n.devicesSignOutOtherMessage,
+      message: [
+        if (device.isCurrent)
+          l10n.devicesSignOutCurrentMessage
+        else
+          l10n.devicesSignOutOtherMessage,
+        if (keyUnsaved) l10n.devicesSignOutKeyUnsaved,
+      ].join('\n\n'),
       confirmLabel: l10n.devicesSignOut,
     );
     if (!confirmed || !mounted) return;
