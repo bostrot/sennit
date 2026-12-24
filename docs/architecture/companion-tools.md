@@ -25,6 +25,7 @@ decides what, because the model reads text that strangers wrote.
 | Whether a call asks | `companionToolAsks`, the only place it is decided |
 | What the model is offered, and running a call | `CompanionToolKit` |
 | The requests to the model | `askCompanionWithTools` |
+| Sending, scheduling and lists, for the AI and for programs | `OutgoingTools`, see [Writing to people](#writing-to-people) |
 | Every message to somebody | `CompanionOutbox`, shown as a card |
 | "Using …", questions and Stop | `CompanionToolDesk` |
 | Which chats exist for it | `companionChats`, `VisibleChatsDataSource` |
@@ -47,8 +48,8 @@ the server may be off.
 - A new tool starts off. A tool whose definition changed (a hash of all of it)
   loses its permission and asks again, in Yolo as well.
 - `readOnlyHint` is shown and never relied on.
-- At most 8 calls and 3 unasked messages per answer, 10 unasked messages per
-  hour. Past those it asks.
+- At most 8 calls per answer. Without asking, 3 people per answer and 10 per
+  hour get a message; past those it asks, in Yolo as well.
 - A message the companion starts itself never gets a tool.
 - What came through a tool is not remembered about the user in that answer. A
   note from a later one is marked, see below.
@@ -92,6 +93,58 @@ each answer passes the mark on, in practice it ends when the user deletes the
 conversation. Nothing else the app adds to a request (the name, the
 personality, the language, the helplines) comes from chats. What the user types
 or pastes is their own decision and does not count.
+
+## Writing to people
+
+`send_message`, `schedule_message`, `change_scheduled_message`,
+`cancel_scheduled_message`, `list_scheduled_messages` and
+`list_broadcast_lists` are declared once, in `WeftToolRegistry`, and done once,
+in `OutgoingTools`. The companion and every program connected to Sennit's MCP
+server get the same tools, checks and answers. The two that only look need a
+key that may both read and send.
+
+- **The mode holds for both.** It is one setting, on the companion's page and
+  on the MCP page. A program is told `waiting_for_user`, and later
+  `refused_by_user` through `list_scheduled_messages`. No argument stands for
+  the yes: that is a tap on the card, in the companion's chat or, for a program,
+  above the scheduled messages (`OutgoingRequests`). Revoking a key declines
+  what it still wanted.
+- **Every key asks**, also one made before `send_message` did.
+- **Scheduling is sending.** It is asked about when it is scheduled; at its
+  time it just goes out. Another text, time or person asks like a new message.
+- **Limits count people**, not calls: a list of four always asks. A program has
+  no answers, so five minutes stand for one. Both share the ten per hour.
+- **The app works out the time.** `resolveMoment` gets the day and the time as
+  the user said them. A time that is past, that the clocks skip, or that could
+  be two moments is refused with the question to ask. Where the clocks go back
+  over a time, it is the first one.
+- **Nobody is guessed.** No match or several is an answer that says so.
+- **A list is fixed when it is confirmed.** The people on the card get it,
+  whatever happens to the list until then; the card says so. That way nobody
+  gets a message the user did not see them on.
+- The same call twice is one message: a card that waits, a message that went
+  out in the last two minutes, or one that is scheduled already is reported
+  instead of made again.
+- In a small context window the tools it can do without are left out, and the
+  model is told which (`CompanionToolKit.withholdOne`).
+
+## Scheduled messages
+
+There is one list, `MessageScheduler`, whoever put something on it. It sends
+only while the app runs; what came due before goes out when it is next opened.
+The cards, the list and the tools all say so.
+
+Nothing goes out twice:
+
+- The list belongs to one device. It does not sync, Sennit Web does not get it,
+  and out of a backup it comes marked as nobody's: those messages wait for the
+  user, since they may have gone out meanwhile.
+- Before a copy leaves, that is stored. One found like that after a crash is not
+  sent again; the user sees that it may have arrived and decides.
+- One that failed is not tried again by itself either. The user gets a
+  notification, and "Send again" reaches only those who did not get it.
+- Being offline is not a failure: the message is then in the chat's own send
+  queue, which carries on with one transaction id.
 
 ## Cards and backups
 

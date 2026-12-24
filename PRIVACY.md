@@ -205,10 +205,11 @@ Apart from the push gateway described above, Sennit talks only to servers
     chats, chat requests, chats you left out here or left out of the to-do
     assistant, or networks you keep from remote AI; end-to-end encrypted
     chats only after a switch of their own.
-  - *Use Sennit: write to people* lets it write messages in your name. By
-    default every message waits for you to tap Send. You can let it send
+  - *Use Sennit: write to people* lets it write messages in your name, now
+    or scheduled for later, to one chat or to a broadcast list. By default
+    every message waits for you to tap Send or Schedule. You can let it send
     without asking, to chats you pick or to everyone; each such message is
-    shown in its chat, and after a few it asks again.
+    shown in its chat, and after a few people it asks again.
   - *MCP servers* you add receive what the companion passes to their tools,
     which can include what it read, and their answers go to your AI. By
     default you are asked before each call and shown everything it would
@@ -217,6 +218,9 @@ Apart from the push gateway described above, Sennit talks only to servers
     delete the conversation; only the mode that never asks does not. A
     server's address and access token stay in this device's secure
     storage.
+  - Programs you connect to Sennit's own MCP server with a key follow the
+    same setting. What they ask for waits in Sennit for you, and the program
+    is told whether you agreed. These requests stay on this device.
   - None of these choices is synced or put into a backup, and messages the
     companion starts on its own never use a tool. The tools do not work with
     the model on this device.

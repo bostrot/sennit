@@ -69,6 +69,7 @@
     "companionAskChat": "Same word as settingsSectionChats, singular."
   },
   "es": {
+    "scheduledChats": "'chat' and 'chats' are the Spanish words too.",
     "appLockAfterMinutes": "'min' is the usual Spanish abbreviation for minutes.",
     "composerPickerStickers": "Same word as messageKindSticker: Spanish messengers say 'Stickers'.",
     "messageKindAudio": "'Audio' is Spanish.",

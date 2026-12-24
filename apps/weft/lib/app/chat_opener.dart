@@ -23,3 +23,9 @@ final chatOpenerProvider = Provider<ChatOpener>((ref) {
   return (context, chatId, {eventId}) =>
       intents.onLink?.call(OpenChatLink(chatId, eventId: eventId));
 });
+
+/// Opens the list of scheduled messages, from a card or the inbox.
+final scheduledOpenerProvider = Provider<VoidCallback>((ref) {
+  final intents = ref.watch(weftIntentsProvider);
+  return () => intents.onLink?.call(const OpenScheduledLink());
+});

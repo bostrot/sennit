@@ -8,7 +8,11 @@ import 'companion.dart';
 import 'companion_notices.dart';
 import 'companion_prompt.dart';
 import 'companion_tools.dart'
-    show CompanionCardStatus, CompanionSendCard, kCompanionOpenCardsKey;
+    show
+        CompanionCardShelf,
+        CompanionCardStatus,
+        CompanionSendCard,
+        kCompanionOpenCardsKey;
 import 'crisis.dart';
 
 /// Asks the model for the companion's next message: an answer when [task]
@@ -73,7 +77,7 @@ class CompanionSnapshot {
 /// writing, a setting, the switch — takes the prepared message and its
 /// notification back. Nothing is written or queued while the companion is
 /// off.
-class CompanionService {
+class CompanionService implements CompanionCardShelf {
   CompanionService({
     required SettingsStore? store,
     required bool Function() enabled,
@@ -539,8 +543,17 @@ class CompanionService {
 
   // ---- messages to other people --------------------------------------------
 
+  @override
+  List<({String id, String text, DateTime at, CompanionSendCard card})>
+  get cards => [
+    for (final m in _all)
+      if (m.card case final card?)
+        (id: m.id, text: m.text, at: m.at, card: card),
+  ];
+
   /// Shows a message to somebody else in the conversation, and returns the
   /// line's id.
+  @override
   String addCard(CompanionSendCard card, String text) {
     final id = _newId();
     _all = [
@@ -558,14 +571,6 @@ class CompanionService {
     _saveConversation();
     _changed();
     return id;
-  }
-
-  /// The card with [id], or null when the conversation no longer has it.
-  CompanionMessage? cardOf(String id) {
-    for (final m in _all) {
-      if (m.id == id && m.card != null) return m;
-    }
-    return null;
   }
 
   /// The cards of this device that wait for a tap.
@@ -594,6 +599,7 @@ class CompanionService {
   );
 
   /// Stores [card], and [text] when it was edited, on the line with [id].
+  @override
   void updateCard(String id, CompanionSendCard card, {String? text}) {
     _noteOpen(id, card);
     _all = [

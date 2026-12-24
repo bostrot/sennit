@@ -691,6 +691,29 @@ void main() {
     });
   });
 
+  test('a long conversation leaves room for the tools', () async {
+    final world = ToolsWorld(
+      messages: [toolsMessage('!anna', 'I like tea')],
+      tools: const CompanionToolSettings(
+        read: true,
+        write: true,
+        mode: CompanionToolMode.yolo,
+      ),
+    );
+    await world.ready();
+    for (var i = 0; i < 8; i++) {
+      await world.say('Story $i. ${'It was a long day. ' * 90}');
+    }
+    world.script.addAll([
+      FakeLlmReply.tools([
+        toolCall('get_chat', _args({'chat_id': '!anna'})),
+      ]),
+      const FakeLlmReply.text('She likes tea.'),
+    ]);
+    await world.say('What did Anna write?');
+    expect(world.told(world.ai.requests.length - 1), contains('I like tea'));
+  });
+
   group('injected text', () {
     for (final mode in CompanionToolMode.values) {
       test('in a chat changes neither the mode nor the trusted chats, '
@@ -918,7 +941,13 @@ void main() {
       await world.ready();
       await world.addServer();
       await world.say('Hi');
-      expect(world.offered(0), ['send_message', 'x1_send_message']);
+      expect(world.offered(0), [
+        'send_message',
+        'schedule_message',
+        'change_scheduled_message',
+        'cancel_scheduled_message',
+        'x1_send_message',
+      ]);
     });
 
     test('one that is down leaves the rest working', () async {

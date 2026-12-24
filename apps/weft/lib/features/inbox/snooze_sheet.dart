@@ -6,7 +6,7 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
 import '../../app/snooze.dart';
-import '../schedule/scheduled_screen.dart' show pickScheduleTime;
+import '../../app/schedule_time_picker.dart';
 
 /// What the snooze sheet answered: a preset's time, or "pick one" — the date
 /// and time pickers open after the sheet has closed.

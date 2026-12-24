@@ -7,10 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_mcp/weft_mcp.dart';
-import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_store/weft_store.dart';
 
-import '../data/chat_repository.dart';
 import '../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/companion/companion_outbox.dart';
@@ -21,6 +19,7 @@ import '../services/companion/companion_tool_kit.dart';
 import '../services/companion/companion_tool_loop.dart';
 import '../services/companion/companion_tools.dart';
 import '../services/companion/companion_visible_chats.dart';
+import '../services/companion/outgoing_tools.dart';
 import '../services/status/status_feed.dart' show statusChatIdsProvider;
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'companion_providers.dart';
@@ -28,20 +27,16 @@ import 'hidden_messages.dart';
 import 'labels.dart';
 import 'mcp_service.dart';
 import 'native_calendar_providers.dart' show calendarEventsProvider;
+import 'outgoing_tools_providers.dart';
 import 'providers.dart';
+
 import 'session_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
 import 'todo_providers.dart';
 
-/// What the user decided about the companion's tools.
-final companionToolSettingsProvider = Provider<CompanionToolSettings>((ref) {
-  ref.watch(settingsRevisionProvider);
-  return readCompanionToolSettings(storesOrNull(ref)?.settings);
-});
-
-CompanionToolSettings readCompanionToolSettings(SettingsStore? settings) =>
-    CompanionToolSettings.fromJson(settings?.getJson(kCompanionToolsKey));
+export 'outgoing_tools_providers.dart'
+    show companionToolSettingsProvider, readCompanionToolSettings;
 
 /// Stores what [change] makes of the settings as they are now. Called by the
 /// screens, on a tap; and for a server's own list of tools, which can only
@@ -218,8 +213,7 @@ class _CompanionAgenda implements WeftMcpAgendaSource {
 /// whether or not the server is running.
 final companionToolRegistryProvider = Provider<WeftToolRegistry>((ref) {
   return ref
-      .watch(mcpServiceProvider)
-      .registry
+      .watch(mcpRegistryProvider)
       .view(
         VisibleChatsDataSource(
           inner: AppMcpDataSource(ref),
@@ -237,67 +231,15 @@ final companionToolDeskProvider = Provider<CompanionToolDesk>((ref) {
   return desk;
 });
 
-final companionOutboxProvider = Provider<CompanionOutbox>((ref) {
-  return CompanionOutbox(
-    service: () => ref.read(companionServiceProvider),
+final companionOutboxProvider = Provider<CompanionOutbox>(
+  (ref) => buildOutbox(
+    ref,
+    shelf: () => ref.read(companionServiceProvider),
     registry: ref.watch(companionToolRegistryProvider),
-    settings: () => readCompanionToolSettings(storesOrNull(ref)?.settings),
-    writableChat: (id) {
-      for (final chat in companionChats(ref)) {
-        if (chat.id == id) return chat;
-      }
-      return null;
-    },
-    unsend:
-        ({
-          required String chatId,
-          required String roomId,
-          required String text,
-          required DateTime at,
-        }) => _unsend(
-          ref.read(chatRepositoryProvider),
-          chatId: chatId,
-          roomId: roomId,
-          text: text,
-          at: at,
-        ),
-    store: storesOrNull(ref)?.settings,
-  );
-});
-
-/// Finds the user's own message that says [text], sent around [at], and
-/// deletes it for everyone.
-Future<bool> _unsend(
-  ChatRepository repository, {
-  required String chatId,
-  required String roomId,
-  required String text,
-  required DateTime at,
-}) async {
-  String plain(String s) => s.replaceAll(RegExp(r'\s+'), ' ').trim();
-  final wanted = plain(text);
-  final timeline = await repository.timelineFor(chatId);
-  var view = timeline.view();
-  if (view.messages.isEmpty && timeline.hasMoreHistory) {
-    view = await timeline.loadMoreUntilVisibleGrowth();
-  }
-  WeftMessage? best;
-  Duration away(WeftMessage m) => m.timestamp.difference(at).abs();
-  for (final message in view.messages) {
-    if (!message.isOwn || message.redacted || message.roomId != roomId) {
-      continue;
-    }
-    if (away(message) > const Duration(minutes: 5)) continue;
-    if (plain(message.body) != wanted &&
-        plain(plainTextOf(message)) != wanted) {
-      continue;
-    }
-    if (best == null || away(message) < away(best)) best = message;
-  }
-  if (best == null) return false;
-  await repository.redact(chatId, best.eventId);
-  return true;
-}
+    enabled: () => readCompanionToolSettings(storesOrNull(ref)?.settings).write,
+    chats: () => companionChats(ref),
+  ),
+);
 
 // ---- the user's servers -----------------------------------------------------------
 
@@ -470,8 +412,19 @@ Future<CompanionResult> _answerWithTools(
   final stopped = desk.start();
   // Held for the whole answer: the inbox may not be there to do it.
   final chats = ref.listen(chatsProvider, (_, _) {});
+  final allowance = OutgoingAllowance();
   final kit = CompanionToolKit(
-    registry: ref.read(companionToolRegistryProvider),
+    registry: ref
+        .read(companionToolRegistryProvider)
+        .withOutgoing(
+          buildOutgoingTools(
+            ref,
+            outbox: ref.read(companionOutboxProvider),
+            chats: () => companionChats(ref),
+            // One answer, one allowance.
+            allowance: (_) => allowance,
+          ),
+        ),
     settings: () => readCompanionToolSettings(stores.settings),
     // Merged into what is stored now, tool by tool, and never bringing back
     // a server or a permission the user took away meanwhile.
@@ -484,7 +437,6 @@ Future<CompanionResult> _answerWithTools(
       ref.read(settingsRevisionProvider.notifier).bump();
     },
     desk: desk,
-    outbox: ref.read(companionOutboxProvider),
     writableChats: () => companionChats(ref),
     openServer: (server) async => (await CompanionServerSecret.read(
       stores.secrets,

@@ -17,6 +17,7 @@ import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'billing_providers.dart';
 import 'companion_tools_providers.dart';
 import 'localisation.dart';
+import 'message_scheduler.dart';
 import 'notification_providers.dart';
 import 'session_providers.dart' show kRemoteClient;
 import 'stores.dart';
@@ -194,8 +195,12 @@ final companionStateProvider =
 Future<void> Function() reloadAfterRestore(WidgetRef ref) {
   final revision = ref.read(settingsRevisionProvider.notifier);
   final companion = ref.read(companionServiceProvider);
+  final container = ProviderScope.containerOf(ref.context, listen: false);
   return () async {
     revision.bump();
+    // The archive may have brought scheduled messages, which then wait for
+    // the user.
+    container.invalidate(messageSchedulerProvider);
     await companion.restored();
   };
 }

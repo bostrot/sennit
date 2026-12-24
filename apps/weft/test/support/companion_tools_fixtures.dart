@@ -1,9 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:weft/app/broadcast_lists.dart';
 import 'package:weft/app/companion_providers.dart';
 import 'package:weft/app/companion_tools_providers.dart';
+import 'package:weft/app/mcp_service.dart';
+import 'package:weft/app/message_scheduler.dart';
+import 'package:weft/app/outgoing_notices.dart';
+import 'package:weft/app/outgoing_requests.dart';
+import 'package:weft/app/outgoing_tools_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/demo_repository.dart';
@@ -11,6 +19,8 @@ import 'package:weft/services/companion/companion.dart';
 import 'package:weft/services/companion/companion_service.dart';
 import 'package:weft/services/companion/companion_tool_desk.dart';
 import 'package:weft/services/companion/companion_tools.dart';
+import 'package:weft/services/schedule/scheduled_actions.dart';
+import 'package:weft/services/schedule/when.dart';
 import 'package:weft_ai/testing.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -21,6 +31,7 @@ import 'package:weft_store/weft_store.dart';
 
 import 'companion_fixtures.dart' show SilentNotices;
 import 'recording_repository.dart';
+import 'silent_outgoing_notices.dart';
 
 /// Invented people for the companion's tools to read and write to.
 class ToolsRepository extends RecordingChatRepository {
@@ -33,6 +44,12 @@ class ToolsRepository extends RecordingChatRepository {
 
   /// Makes sending fail.
   bool sendFails = false;
+
+  /// Makes sending to these chats fail.
+  Set<String> refuses = {};
+
+  /// Holds back every send until it completes.
+  Completer<void>? hold;
 
   /// What went out: to which chat, on which network, saying what.
   final List<({String chat, String? network, String body})> sent = [];
@@ -68,7 +85,8 @@ class ToolsRepository extends RecordingChatRepository {
 
   @override
   Future<void> send(String chatId, String body, {ChatNetwork? via}) async {
-    if (sendFails) throw StateError('offline');
+    await hold?.future;
+    if (sendFails || refuses.contains(chatId)) throw StateError('refused');
     sent.add((chat: chatId, network: via?.id, body: body));
   }
 
@@ -198,6 +216,9 @@ class ToolsWorld {
         chatRepositoryProvider.overrideWithValue(repository),
         companionAiClientProvider.overrideWithValue(ai),
         companionNoticesProvider.overrideWithValue(SilentNotices()),
+        outgoingNoticesProvider.overrideWithValue(notices),
+        broadcastPauseProvider.overrideWithValue((_) async {}),
+        wallClockProvider.overrideWithValue(WallClock.named('Europe/Berlin')!),
         companionServerHttpProvider.overrideWithValue(
           this.server as http.Client,
         ),
@@ -210,6 +231,7 @@ class ToolsWorld {
   }
 
   final ToolsRepository repository;
+  final SilentOutgoingNotices notices = SilentOutgoingNotices();
   final FakeMcpServer server;
   final WeftStores stores;
   final Set<String> encrypted;
@@ -280,4 +302,44 @@ class ToolsWorld {
     for (final tool in ai.requests[i].body['tools'] as List? ?? const [])
       ((tool as Map)['function'] as Map)['name'] as String,
   ];
+
+  /// A broadcast list of the chats with these ids.
+  void saveList(String id, String name, List<String> chatIds) => container
+      .read(broadcastListStoreProvider)
+      .save(
+        BroadcastList(
+          id: id,
+          name: name,
+          members: [
+            for (final chat in repository.chats)
+              if (chatIds.contains(chat.id)) BroadcastMember.ofChat(chat),
+          ],
+          updatedAt: toolsNow,
+        ),
+      );
+
+  MessageScheduler get scheduler =>
+      container.read(messageSchedulerProvider.notifier);
+  List<ScheduledMessage> get scheduled =>
+      container.read(messageSchedulerProvider);
+
+  /// What programs asked for.
+  List<OutgoingRequest> get requests =>
+      container.read(outgoingRequestsProvider);
+
+  /// A key as the MCP page makes it. The tools are called the way the server
+  /// calls them, without a port being opened.
+  McpApiKey programKey({
+    String label = 'Desk',
+    Set<McpScope> scopes = const {McpScope.read, McpScope.send},
+  }) => container
+      .read(mcpServiceProvider)
+      .createKey(label: label, scopes: scopes)
+      .record;
+
+  Future<ToolCallOutcome> callAs(
+    McpApiKey key,
+    String tool, [
+    Map<String, Object?> args = const {},
+  ]) => container.read(mcpServiceProvider).registry.call(tool, args, key: key);
 }

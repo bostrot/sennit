@@ -73,6 +73,7 @@ import 'features/settings/notifications_screen.dart';
 import 'features/settings/sennit_ai_limit_notice.dart';
 import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
+import 'features/schedule/scheduled_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
 import 'features/todo/todo_screen.dart' show TodoScreen;
@@ -964,6 +965,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       case OpenCompanionLink():
         navigator.push(
           MaterialPageRoute<void>(builder: (_) => const CompanionChatScreen()),
+        );
+      case OpenScheduledLink():
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const ScheduledScreen()),
         );
       case OpenTodoLink(:final todoId):
         final todo = ref

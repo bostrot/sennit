@@ -14,7 +14,8 @@ import '../../app/inbox_shortcuts.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
 import '../../services/contacts/device_contacts.dart';
-import '../../services/schedule/scheduled_actions.dart';
+import '../../app/message_scheduler.dart';
+import '../../app/outgoing_waiting_entry.dart';
 import '../../services/todo/todo_groups.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
@@ -719,7 +720,13 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                             archiveNote: const ArchiveNote(),
                             requests: const RequestsEntry(),
                             threads: const UnreadThreadsEntry(),
-                            companion: const CompanionEntry(),
+                            companion: const Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                OutgoingWaitingEntry(),
+                                CompanionEntry(),
+                              ],
+                            ),
                             chats: chats,
                             open: open,
                             peek: (chat) =>

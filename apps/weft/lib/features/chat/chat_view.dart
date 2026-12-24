@@ -91,6 +91,7 @@ import '../../services/attachments/clipboard_images.dart';
 import '../../services/links/link_preview_service.dart';
 import '../../services/notifications/open_chats.dart';
 import '../../services/review/review_prompt.dart' show ReviewPrompter;
+import '../../app/message_scheduler.dart';
 import '../../services/schedule/scheduled_actions.dart';
 import '../../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../settings/contacts_access.dart' show SmsContactsBanner;
@@ -3586,6 +3587,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             body: text,
             dueAtMs: when.millisecondsSinceEpoch,
             networkId: chat.sendNetwork?.id,
+            roomId: switch (chat.sendNetwork) {
+              final network? => chat.sourceFor(network)?.roomId,
+              null => null,
+            },
           ),
         );
     composer.clear();
@@ -5528,7 +5533,9 @@ class _ScheduledSendsBar extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     context.l10n.chatScheduledPreview(
-                      DateFormat.MMMEd().addClock().format(message.dueAt),
+                      message.stuck
+                          ? context.l10n.broadcastStateFailed
+                          : DateFormat.MMMEd().addClock().format(message.dueAt),
                       message.body,
                     ),
                     maxLines: 1,

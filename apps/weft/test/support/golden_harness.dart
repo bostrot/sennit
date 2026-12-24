@@ -18,6 +18,7 @@ import 'package:weft_matrix/weft_matrix.dart'
     show DetectedBridge, DeviceManager, KeyBackup;
 import 'package:weft_richtext/weft_richtext.dart' show LinkPreviewFetch;
 
+import 'package:weft/app/outgoing_notices.dart';
 import 'package:weft/app/billing_providers.dart' show sennitAiEnabledProvider;
 import 'package:weft/app/companion_providers.dart'
     show companionAiClientProvider;
@@ -47,6 +48,7 @@ import 'package:weft/services/links/link_preview_service.dart';
 import 'package:weft/services/models/model_installer.dart';
 import 'package:weft/features/settings/models_screen.dart'
     show modelInstallerProvider;
+import 'silent_outgoing_notices.dart';
 
 bool _fontsLoaded = false;
 
@@ -398,6 +400,8 @@ Future<void> pumpWeft(
         // the real one be read.
         if (linkPreviewFetch != null)
           linkPreviewFetchProvider.overrideWithValue(linkPreviewFetch),
+        // A test has no notifications.
+        outgoingNoticesProvider.overrideWithValue(SilentOutgoingNotices()),
         if (companionAi != null)
           companionAiClientProvider.overrideWithValue(companionAi),
         if (companionServer != null)

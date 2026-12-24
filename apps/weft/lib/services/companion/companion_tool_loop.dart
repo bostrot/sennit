@@ -3,10 +3,12 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:http/http.dart' as http;
 import 'package:weft_ai/weft_ai.dart';
 
 import '../ai/ai_binding.dart';
+import '../schedule/when.dart';
 import 'companion.dart';
 import 'companion_prompt.dart';
 import 'companion_tool_kit.dart';
@@ -18,22 +20,45 @@ String? companionCardsBlock(List<CompanionMessage> conversation) {
   final recent = conversation.length > 12
       ? conversation.sublist(conversation.length - 12)
       : conversation;
+  // Of several about one scheduled message, how it is now.
+  final latest = {
+    for (final message in recent) ?message.card?.scheduledId: message.id,
+  };
   final lines = [
     for (final message in recent)
-      if (message.card case final card?)
-        'To ${card.title} (${card.network}), '
+      if (message.card case final card?
+          when card.scheduledId == null ||
+              latest[card.scheduledId] == message.id)
+        '${_cardWhat(card)} ${card.title}'
+            '${card.isBroadcast ? ' (a broadcast list)' : ' (${card.network})'}, '
             '${switch (card.status) {
-              CompanionCardStatus.pending => 'waiting for the user to send it',
+              CompanionCardStatus.pending => 'waiting for the user to say yes',
               CompanionCardStatus.sending => 'being sent',
               CompanionCardStatus.sent => 'sent',
-              CompanionCardStatus.cancelled => 'cancelled by the user',
-              CompanionCardStatus.failed => 'could not be sent',
+              CompanionCardStatus.scheduled => 'on the list of scheduled messages, id ${card.scheduledId}',
+              CompanionCardStatus.unscheduled => 'taken off the list of scheduled messages',
+              CompanionCardStatus.cancelled => 'refused by the user',
+              CompanionCardStatus.failed => 'did not work',
               CompanionCardStatus.deleted => 'sent, then deleted',
-            }}: ${message.text}',
+            }}: ${_short(message.text)}',
   ];
   return lines.isEmpty
       ? null
       : companionUntrusted('the messages shown so far', lines.join('\n'));
+}
+
+/// Enough of a message to know which one it was.
+String _short(String text) =>
+    text.length > 200 ? '${text.characters.take(200)}…' : text;
+
+String _cardWhat(CompanionSendCard card) {
+  final at = card.dueAt == null ? '' : ' for ${spokenMoment(card.dueAt!)}';
+  return switch (card.action) {
+    CompanionCardAction.send => 'To',
+    CompanionCardAction.schedule => 'Scheduled$at, to',
+    CompanionCardAction.change => 'Change of a scheduled message, now$at, to',
+    CompanionCardAction.cancel => 'Cancelling the scheduled message$at, to',
+  };
 }
 
 /// Asks the model for the companion's answer, letting it use [kit] on the
@@ -90,22 +115,30 @@ Future<CompanionResult> askCompanionWithTools({
         )) {
       kit.noteSennitData();
     }
-    final messages = <Map<String, Object?>>[
-      {
-        'role': 'system',
-        'content': [system, kit.rules(clock.now()), ?cards].join('\n\n'),
-      },
-      ...companionTurns(
-        conversation,
-        maxMessages: room.maxMessages.clamp(6, 40),
-        maxChars: room.transcriptChars,
-      ),
-    ];
-    // What the window has left for the tools' answers.
-    var space =
+    Map<String, Object?> instructions() => {
+      'role': 'system',
+      'content': [system, kit.rules(clock.now()), ?cards].join('\n\n'),
+    };
+    // What the window has left for the conversation and the tools' answers.
+    int left() =>
         (limits.contextTokens - room.maxTokens) * kLlmCharsPerToken -
         kit.definitions.toString().length -
-        messages.fold<int>(0, (sum, m) => sum + '${m['content']}'.length);
+        '${instructions()['content']}'.length;
+    while (left() < kCompanionToolRoom + kCompanionTurnsRoom &&
+        kit.withholdOne()) {}
+    var space = left();
+    // The older part of a long conversation makes way for the answers, or no
+    // tool could be used in it.
+    final turns = companionTurns(
+      conversation,
+      maxMessages: room.maxMessages.clamp(6, 40),
+      maxChars: math.min(
+        room.transcriptChars,
+        math.max(kCompanionTurnsRoom, space - kCompanionToolRoom),
+      ),
+    );
+    space -= turns.fold<int>(0, (sum, m) => sum + '${m['content']}'.length);
+    final messages = <Map<String, Object?>>[instructions(), ...turns];
     var calls = 0;
     // One round per call at most, one to answer, one for a model that asks
     // for tools once more when told not to.

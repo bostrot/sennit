@@ -320,12 +320,20 @@
   "archiveNoteTitle": "{count, plural, =1{1 chat moved to the archive} other{{count} chats moved to the archive}}",
   "@archiveNoteTitle": {
     "description": "Title of a note at the top of the inbox, shown once after an update: this many chats left the inbox because they had been archived earlier. One line if possible.",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "archiveNoteBody": "A chat comes back when somebody writes, unless “{setting}” is on in Settings.",
   "@archiveNoteBody": {
     "description": "One short sentence under 'N chats moved to the archive': an archived chat returns to the inbox when someone writes in it, and which switch in Settings stops that. {setting} is that switch's title (settingsKeepArchivedTitle), in this language's quotation marks.",
-    "placeholders": { "setting": { "type": "String" } }
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      }
+    }
   },
   "archiveNoteShow": "Show",
   "@archiveNoteShow": {
@@ -4905,7 +4913,7 @@
   "@mcpScopeRead": {
     "description": "What the 'read' scope grants an MCP key. Keep under ~30 chars."
   },
-  "mcpScopeSend": "Send messages as you",
+  "mcpScopeSend": "Send and schedule messages as you",
   "@mcpScopeSend": {
     "description": "What the 'send' scope grants an MCP key. 'As you' is the part that matters: messages go out under the reader's own account. Keep under ~30 chars."
   },
@@ -17899,7 +17907,7 @@
   "@companionToolsWriteTitle": {
     "description": "Switch: the AI companion may send messages to people."
   },
-  "companionToolsWriteBody": "Writes messages in your name. Below you choose when it asks first.",
+  "companionToolsWriteBody": "Writes messages in your name, now or for later, also to broadcast lists. Below you choose when it asks first.",
   "@companionToolsWriteBody": {
     "description": "Under the switch that lets the AI companion send messages."
   },
@@ -18319,7 +18327,7 @@
   "@companionCardSameName": {
     "description": "Warning on that card when two chats have the same name."
   },
-  "companionCardLimit": "Several messages already went out without asking, so this one waits for you.",
+  "companionCardLimit": "That’s more people than Sennit writes to without asking, so this one waits for you.",
   "@companionCardLimit": {
     "description": "On that card when a limit on sending without asking was reached."
   },
@@ -18370,5 +18378,249 @@
   "companionCardEditTitle": "Edit message",
   "@companionCardEditTitle": {
     "description": "Title of the dialog that changes the words of that message before it is sent."
+  },
+  "companionToolSchedule": "Schedule message",
+  "@companionToolSchedule": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…'."
+  },
+  "companionToolChangeScheduled": "Change scheduled message",
+  "@companionToolChangeScheduled": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…'."
+  },
+  "companionToolCancelScheduled": "Cancel scheduled message",
+  "@companionToolCancelScheduled": {
+    "description": "What the user sees one of Sennit's own tools called, in 'Using {tool}…'."
+  },
+  "outgoingCardToList": "Message to the list “{list}”",
+  "@outgoingCardToList": {
+    "description": "Title of a card for a message to a broadcast list; {list} is its name.",
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingCardPeople": "{count, plural, =1{1 person gets it:} other{{count} people, each gets their own message:}}",
+  "@outgoingCardPeople": {
+    "description": "On that card, above the names of everybody who gets the message.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "outgoingCardLeftOut": "{count, plural, =1{1 person on this list can’t be reached and gets nothing.} other{{count} people on this list can’t be reached and get nothing.}}",
+  "@outgoingCardLeftOut": {
+    "description": "On that card: people on the list who cannot be written to and are left out.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "outgoingCardFixedPeople": "Exactly these people get it, even if you change the list before then.",
+  "@outgoingCardFixedPeople": {
+    "description": "On a card for a scheduled message to a broadcast list: who gets it is fixed now."
+  },
+  "outgoingOpenNote": "Sennit has to be open at that time. If it’s closed or the device is off, the message goes out the next time you open Sennit.",
+  "@outgoingOpenNote": {
+    "description": "Said wherever a message is scheduled: what happens when the app is closed or the phone is off at that time."
+  },
+  "outgoingCardTime": "{time} ({zone})",
+  "@outgoingCardTime": {
+    "description": "A date with time, and the time zone in brackets, e.g. 'Fri, Dec 25, 2026 9:00 AM (CET, UTC+01:00)'.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "zone": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingCardLate": "This time has passed. Pick a new one.",
+  "@outgoingCardLate": {
+    "description": "On a card nobody answered in time: the message's time has passed."
+  },
+  "outgoingCardClient": "Asked for by “{client}” over the MCP server",
+  "@outgoingCardClient": {
+    "description": "On a card for a message a program connected over MCP wants to send; {client} is the name the user gave its API key.",
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingCardChange": "Change scheduled message to {chat}",
+  "@outgoingCardChange": {
+    "description": "Title of a card that changes a scheduled message; {chat} is the person or list it goes to.",
+    "placeholders": {
+      "chat": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingCardCancel": "Cancel scheduled message to {chat}?",
+  "@outgoingCardCancel": {
+    "description": "Title of a card that takes back a scheduled message; {chat} is the person or list it goes to.",
+    "placeholders": {
+      "chat": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingCardBefore": "Before: {before}",
+  "@outgoingCardBefore": {
+    "description": "On a card that changes a scheduled message, before what it was: recipient, time and text.",
+    "placeholders": {
+      "before": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingCardSchedule": "Schedule",
+  "@outgoingCardSchedule": {
+    "description": "Button on a card: agrees to scheduling the message."
+  },
+  "outgoingCardUnschedule": "Don’t send",
+  "@outgoingCardUnschedule": {
+    "description": "Button on a card: agrees to cancelling the scheduled message."
+  },
+  "outgoingCardKeep": "Keep it",
+  "@outgoingCardKeep": {
+    "description": "Button on the same card: the scheduled message stays."
+  },
+  "outgoingStateNotScheduledYet": "Not scheduled yet",
+  "@outgoingStateNotScheduledYet": {
+    "description": "Status of a card that waits for the user."
+  },
+  "outgoingStateNotChangedYet": "Not changed yet",
+  "@outgoingStateNotChangedYet": {
+    "description": "Status of a card that would change a scheduled message and waits for the user."
+  },
+  "outgoingStateStillScheduled": "Still scheduled",
+  "@outgoingStateStillScheduled": {
+    "description": "Status of a card about cancelling a scheduled message, while that is not done or was refused."
+  },
+  "outgoingStateScheduled": "Scheduled",
+  "@outgoingStateScheduled": {
+    "description": "Status of a card whose message is on the list of scheduled ones."
+  },
+  "outgoingStateScheduledAuto": "Scheduled without asking at {time}",
+  "@outgoingStateScheduledAuto": {
+    "description": "The same, done without asking the user.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingStateNoLonger": "No longer on the scheduled list",
+  "@outgoingStateNoLonger": {
+    "description": "Status of a card whose scheduled message is no longer on the list: it went out or was deleted there."
+  },
+  "outgoingStateUnscheduled": "Cancelled, won’t be sent",
+  "@outgoingStateUnscheduled": {
+    "description": "Status of a card whose scheduled message was cancelled."
+  },
+  "outgoingStateRefused": "Declined, nothing changed",
+  "@outgoingStateRefused": {
+    "description": "Status of a card the user said no to: nothing was scheduled or changed."
+  },
+  "outgoingStateFailed": "That didn’t work. Look at your scheduled messages.",
+  "@outgoingStateFailed": {
+    "description": "Status of a card where scheduling, changing or cancelling did not work, e.g. because the message had already gone out."
+  },
+  "outgoingListFailed": "Not sent to everyone. See “Sent recently” under Broadcast lists.",
+  "@outgoingListFailed": {
+    "description": "Status of a card for a message to a broadcast list that did not reach everybody."
+  },
+  "outgoingWaitingHeader": "Waiting for your OK",
+  "@outgoingWaitingHeader": {
+    "description": "Header over messages connected programs want to send, and the title of the row in the inbox that leads there."
+  },
+  "outgoingWaitingCount": "{count, plural, =1{1 request from a connected program} other{{count} requests from connected programs}}",
+  "@outgoingWaitingCount": {
+    "description": "Below that title in the inbox: how many wait.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "outgoingAskNoticeTitle": "“{client}” needs your OK",
+  "@outgoingAskNoticeTitle": {
+    "description": "Title of a notification: a program connected over MCP wants to write to somebody; {client} is the name of its API key.",
+    "placeholders": {
+      "client": {
+        "type": "String"
+      }
+    }
+  },
+  "outgoingAskNoticeBody": "It wants to write to someone for you. Open Sennit to check.",
+  "@outgoingAskNoticeBody": {
+    "description": "Text of that notification. Says neither to whom nor what."
+  },
+  "scheduledNotSentNoticeTitle": "Scheduled message not sent",
+  "@scheduledNotSentNoticeTitle": {
+    "description": "Title of a notification: a scheduled message did not go out, or not to everybody."
+  },
+  "scheduledNotSentNoticeBody": "Open Sennit to see it and send it again.",
+  "@scheduledNotSentNoticeBody": {
+    "description": "Text of that notification."
+  },
+  "notificationChannelOutgoing": "Messages waiting for you",
+  "@notificationChannelOutgoing": {
+    "description": "Android notification channel name for messages that wait for the user's yes or were not sent."
+  },
+  "notificationChannelOutgoingDescription": "Programs that need your OK, and scheduled messages that were not sent",
+  "@notificationChannelOutgoingDescription": {
+    "description": "Android notification channel description for the same."
+  },
+  "scheduledStuck": "Not sent. Send it again or delete it.",
+  "@scheduledStuck": {
+    "description": "In the list of scheduled messages: one that could not be sent."
+  },
+  "scheduledUnsure": "May already have been sent. Check the chat first.",
+  "@scheduledUnsure": {
+    "description": "The same when nobody knows whether it went out, e.g. the app was closed while it was being sent."
+  },
+  "scheduledPartly": "{sent} of {total} sent",
+  "@scheduledPartly": {
+    "description": "In the list of scheduled messages: how many people on a broadcast list already got it.",
+    "placeholders": {
+      "sent": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "scheduledSendAgain": "Send again",
+  "@scheduledSendAgain": {
+    "description": "Menu entry: sends a scheduled message that did not go out, now."
+  },
+  "scheduledChats": "{count, plural, =1{1 chat} other{{count} chats}}",
+  "@scheduledChats": {
+    "description": "Title of a scheduled message to chats ticked one by one, without a list.",
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "broadcastNoFilesLater": "Photos and files can only be sent now, not later.",
+  "@broadcastNoFilesLater": {
+    "description": "On 'Message several chats' while files are attached: only text can be sent later."
+  },
+  "mcpAskSubtitle": "{mode}. Holds for every program that wants to send, schedule or change a message, and for the AI companion. The question comes in Sennit; a program can’t answer it.",
+  "@mcpAskSubtitle": {
+    "description": "On the MCP server page, below the title 'When it asks first' and the chosen mode: what it means for connected programs.",
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
   }
 }

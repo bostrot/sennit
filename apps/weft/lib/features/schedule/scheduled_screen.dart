@@ -2,11 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/message_scheduler.dart';
+import '../../app/outgoing_card.dart';
+import '../../app/outgoing_requests.dart';
+import '../../app/outgoing_tools_providers.dart';
+import '../../app/schedule_time_picker.dart';
 import '../../services/schedule/scheduled_actions.dart';
 
-/// Everything waiting on a time: messages queued to send and reminders.
+/// Everything waiting on a time: messages queued to send and reminders. Above
+/// them, what programs connected to the MCP server want to send or schedule,
+/// which waits for the user.
 ///
 /// One list for both because the user's question is the same — "what did I
 /// set up for later?" — and the answer used to be scattered over every chat
@@ -22,10 +30,12 @@ class ScheduledScreen extends ConsumerWidget {
     final reminders = [...ref.watch(reminderListProvider)]
       ..sort((a, b) => a.dueAtMs.compareTo(b.dueAtMs));
 
+    final waiting = ref.watch(waitingRequestsProvider);
+
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.scheduledTitle)),
       body: WeftReadingPane(
-        child: messages.isEmpty && reminders.isEmpty
+        child: messages.isEmpty && reminders.isEmpty && waiting.isEmpty
             ? Center(
                 child: Padding(
                   padding: const EdgeInsets.all(WeftSpace.xl),
@@ -41,8 +51,35 @@ class ScheduledScreen extends ConsumerWidget {
             : ListView(
                 padding: const EdgeInsets.only(bottom: WeftSpace.xxl),
                 children: [
+                  if (waiting.isNotEmpty) ...[
+                    _Header(l10n.outgoingWaitingHeader),
+                    for (final request in waiting)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WeftSpace.lg,
+                        ),
+                        child: OutgoingCardView(
+                          id: request.id,
+                          text: request.text,
+                          at: request.at,
+                          card: request.card,
+                          outbox: ref.watch(programOutboxProvider),
+                        ),
+                      ),
+                  ],
                   if (messages.isNotEmpty) ...[
                     _Header(l10n.scheduledMessagesHeader),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: WeftSpace.lg,
+                      ),
+                      child: Text(
+                        l10n.outgoingOpenNote,
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                     for (final message in messages)
                       _ScheduledMessageTile(message: message),
                   ],
@@ -84,7 +121,7 @@ class _Header extends StatelessWidget {
   );
 }
 
-enum _Action { editText, changeTime, delete }
+enum _Action { sendAgain, people, editText, changeTime, delete }
 
 class _ScheduledMessageTile extends ConsumerWidget {
   const _ScheduledMessageTile({required this.message});
@@ -97,23 +134,55 @@ class _ScheduledMessageTile extends ConsumerWidget {
 
     Future<void> act(_Action action) async {
       switch (action) {
+        case _Action.sendAgain:
+          await scheduler.sendAgain(message.id);
+        case _Action.people:
+          await showDialog<void>(
+            context: context,
+            builder: (_) => _PeopleDialog(message: message),
+          );
         case _Action.editText:
           final body = await _editText(context, message.body);
-          if (body != null) scheduler.replace(message.copyWith(body: body));
+          if (body != null) scheduler.edit(message.id, body: body);
         case _Action.changeTime:
           final when = await pickScheduleTime(context, from: message.dueAt);
-          if (when != null) scheduler.replace(message.copyWith(dueAt: when));
+          if (when != null) scheduler.edit(message.id, dueAt: when);
         case _Action.delete:
           scheduler.cancel(message.id);
       }
     }
 
+    final l10n = context.l10n;
+    final people = message.people.length;
     return _EntryTile(
-      icon: Icons.schedule_send_rounded,
-      chatTitle: message.chatTitle,
+      icon: message.isBroadcast
+          ? Icons.campaign_outlined
+          : Icons.schedule_send_rounded,
+      chatTitle: !message.isBroadcast
+          ? message.chatTitle
+          : message.chatTitle.isEmpty
+          ? l10n.scheduledChats(people)
+          : [
+              message.chatTitle,
+              l10n.broadcastListMemberCount(people),
+            ].join(' · '),
       dueAt: message.dueAt,
       body: message.body,
-      actions: const [_Action.editText, _Action.changeTime, _Action.delete],
+      problem: !message.stuck
+          ? null
+          : message.unsure
+          ? l10n.scheduledUnsure
+          : l10n.scheduledStuck,
+      progress: message.isBroadcast && message.done.isNotEmpty
+          ? l10n.scheduledPartly(message.done.length, people)
+          : null,
+      actions: [
+        if (message.stuck) _Action.sendAgain,
+        if (message.isBroadcast) _Action.people,
+        _Action.editText,
+        _Action.changeTime,
+        _Action.delete,
+      ],
       onAction: act,
     );
   }
@@ -135,7 +204,7 @@ class _ReminderTile extends ConsumerWidget {
           if (when != null) await reminders.reschedule(reminder, when);
         case _Action.delete:
           await reminders.cancel(reminder);
-        case _Action.editText:
+        case _Action.editText || _Action.people || _Action.sendAgain:
           break;
       }
     }
@@ -161,12 +230,20 @@ class _EntryTile extends StatelessWidget {
     required this.body,
     required this.actions,
     required this.onAction,
+    this.problem,
+    this.progress,
   });
 
   final IconData icon;
   final String chatTitle;
   final DateTime dueAt;
   final String body;
+
+  /// Why it is still here although its time has come.
+  final String? problem;
+
+  /// How many got it already.
+  final String? progress;
   final List<_Action> actions;
   final Future<void> Function(_Action) onAction;
 
@@ -174,6 +251,8 @@ class _EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     String label(_Action action) => switch (action) {
+      _Action.sendAgain => l10n.scheduledSendAgain,
+      _Action.people => l10n.broadcastListPeople,
       _Action.editText => l10n.scheduledEditText,
       _Action.changeTime => l10n.scheduledChangeTime,
       _Action.delete => l10n.commonDelete,
@@ -191,6 +270,15 @@ class _EntryTile extends StatelessWidget {
               color: context.colors.primary,
             ),
           ),
+          if (progress case final progress?)
+            Text(progress, style: context.text.bodySmall),
+          if (problem case final problem?)
+            Text(
+              problem,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.error,
+              ),
+            ),
           if (body.isNotEmpty)
             Text(body, maxLines: 2, overflow: TextOverflow.ellipsis),
         ],
@@ -204,6 +292,53 @@ class _EntryTile extends StatelessWidget {
             PopupMenuItem(value: action, child: Text(label(action))),
         ],
       ),
+    );
+  }
+}
+
+/// Who gets a message to several people, and who got it already.
+class _PeopleDialog extends StatelessWidget {
+  const _PeopleDialog({required this.message});
+
+  final ScheduledMessage message;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    String? state(OutgoingPerson person) => message.done.contains(person.key)
+        ? l10n.broadcastStateSent
+        : message.failed.contains(person.key)
+        ? l10n.broadcastStateFailed
+        : null;
+    return AlertDialog(
+      title: Text(l10n.broadcastListPeople),
+      content: SizedBox(
+        width: 360,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final person in message.people)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: NetworkGlyph(
+                  network: ChatNetwork.fromId(person.network),
+                  size: 28,
+                ),
+                title: Text(person.name),
+                subtitle: switch (state(person)) {
+                  final state? => Text(state),
+                  null => null,
+                },
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonDone),
+        ),
+      ],
     );
   }
 }
@@ -259,40 +394,4 @@ class _EditTextDialogState extends State<_EditTextDialog> {
       ),
     ],
   );
-}
-
-/// Date then time, starting at [from]; null when either step is dismissed or
-/// the moment picked has already passed.
-Future<DateTime?> pickScheduleTime(
-  BuildContext context, {
-  required DateTime from,
-}) async {
-  final now = DateTime.now();
-  final start = from.isAfter(now) ? from : now;
-  final date = await showDatePicker(
-    context: context,
-    initialDate: start,
-    firstDate: DateTime(now.year, now.month, now.day),
-    lastDate: now.add(const Duration(days: 365)),
-  );
-  if (date == null || !context.mounted) return null;
-  final time = await showTimePicker(
-    context: context,
-    initialTime: TimeOfDay.fromDateTime(start),
-  );
-  if (time == null || !context.mounted) return null;
-  final when = DateTime(
-    date.year,
-    date.month,
-    date.day,
-    time.hour,
-    time.minute,
-  );
-  if (!when.isAfter(DateTime.now())) {
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(context.l10n.chatTimeAlreadyPast)));
-    return null;
-  }
-  return when;
 }

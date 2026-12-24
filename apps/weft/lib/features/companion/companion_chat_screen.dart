@@ -10,6 +10,7 @@ import '../../app/companion_providers.dart';
 import '../../app/companion_tool_texts.dart';
 import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/outgoing_card.dart';
 import '../../services/companion/companion.dart';
 import '../../services/companion/companion_prompt.dart' show CompanionFailure;
 import '../../services/companion/companion_service.dart';
@@ -101,7 +102,7 @@ class CompanionEntry extends ConsumerWidget {
         : last.kind == CompanionMessageKind.crisisResources
         ? l10n.companionCrisisTitle
         : last.card != null
-        ? l10n.companionCardTo(last.card!.title)
+        ? outgoingCardTitle(l10n, last.card!)
         : last.text.replaceAll(RegExp(r'\s+'), ' ');
     return Padding(
       padding: const EdgeInsets.symmetric(
@@ -256,9 +257,14 @@ class _CompanionChatScreenState extends ConsumerState<CompanionChatScreen> {
         rowBuilder: (context, id) => switch (byId[id]) {
           CompanionMessage(kind: CompanionMessageKind.crisisResources) =>
             const CrisisResourcesCard(),
-          final message? when message.card != null => CompanionSendCardView(
-            message: message,
-          ),
+          CompanionMessage(:final id, :final text, :final at, :final card?) =>
+            OutgoingCardView(
+              id: id,
+              text: text,
+              at: at,
+              card: card,
+              outbox: ref.watch(companionOutboxProvider),
+            ),
           _ => null,
         },
         belowNewest: Column(
