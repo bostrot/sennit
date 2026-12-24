@@ -110,14 +110,9 @@ class CompanionOutbox {
 
   /// Does what [card] says without asking, and shows it. Everybody it goes
   /// to is counted before, so one that hangs cannot be repeated past the
-  /// limit; with [counted] false it is outside the limits. Returns the card as
-  /// it is afterwards.
-  Future<CompanionSendCard> doNow(
-    CompanionSendCard card,
-    String text, {
-    bool counted = true,
-  }) async {
-    if (counted && card.action != CompanionCardAction.cancel) {
+  /// limit. Returns the card as it is afterwards.
+  Future<CompanionSendCard> doNow(CompanionSendCard card, String text) async {
+    if (card.action != CompanionCardAction.cancel) {
       final now = clock.now().millisecondsSinceEpoch;
       _store?.setJson(kCompanionToolSendsKey, {
         'at': [

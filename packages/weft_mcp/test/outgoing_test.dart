@@ -155,17 +155,6 @@ void main() {
     expect(entry.detail, 'not done');
   });
 
-  test('a key from before keeps not asking; a new one asks', () {
-    final made = ApiKeyManager().generate(
-      label: 'Desk',
-      scopes: {McpScope.send},
-    );
-    expect(made.record.asks, isTrue);
-    final json = made.record.toJson();
-    expect(McpApiKey.fromJson(json).asks, isTrue);
-    expect(McpApiKey.fromJson({...json}..remove('asks')).asks, isFalse);
-  });
-
   test('over HTTP a program is told that it waits for the user', () async {
     final made = registry.keyManager.generate(
       label: 'Desk',

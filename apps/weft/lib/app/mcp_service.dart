@@ -241,11 +241,6 @@ class McpService {
     _ref.read(outgoingRequestsProvider.notifier).refuseAll(keyId);
   }
 
-  /// From now on every key asks the way [CompanionToolMode] says: the user
-  /// picked one.
-  void askForAllKeys() =>
-      _saveKeys([for (final key in loadKeys()) key.copyWith(asks: true)]);
-
   Future<int> start() async {
     if (!_ref.read(proControllerProvider).unlocks(ProFeature.mcpServer)) {
       throw const ProFeatureLocked(ProFeature.mcpServer);

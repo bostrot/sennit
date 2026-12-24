@@ -503,22 +503,18 @@ void main() {
   group('programs', () {
     const hello = {'recipient': 'Anna', 'body': 'Hello'};
 
-    test(
-      'ask by default, a key from before as well',
-      () async {
-        final world = ToolsWorld();
-        await world.ready();
-        final old = McpApiKey.fromJson(
-          world.programKey().toJson()..remove('asks'),
-        );
-        expect(old.asks, isFalse);
-        final outcome = await world.callAs(old, 'send_message', hello);
-        expect(outcome.asJson, contains('waiting_for_user'));
-        expect(world.repository.sent, isEmpty);
-        expect(world.notices.asked, ['Desk']);
-      },
-      skip: kExistingMcpKeysAsk ? false : 'existing keys keep sending',
-    );
+    test('ask by default, whatever was set for the AI or not', () async {
+      final world = ToolsWorld();
+      await world.ready();
+      final outcome = await world.callAs(
+        world.programKey(),
+        'send_message',
+        hello,
+      );
+      expect(outcome.asJson, contains('waiting_for_user'));
+      expect(world.repository.sent, isEmpty);
+      expect(world.notices.asked, ['Desk']);
+    });
 
     test('a revoked key takes its open wishes with it', () async {
       final world = ToolsWorld();

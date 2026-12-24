@@ -64,7 +64,6 @@ class OutgoingTools implements WeftMcpOutgoing {
     required OutgoingAllowance Function(McpApiKey caller) allowance,
     Duration? window,
     WallClock wallClock = WallClock.device,
-    bool Function(McpApiKey caller)? sendsUnasked,
     bool programs = false,
   }) : _outbox = outbox,
        _settings = settings,
@@ -74,7 +73,6 @@ class OutgoingTools implements WeftMcpOutgoing {
        _allowance = allowance,
        _window = window,
        _wallClock = wallClock,
-       _sendsUnasked = sendsUnasked,
        _programs = programs;
 
   final CompanionOutbox _outbox;
@@ -87,9 +85,6 @@ class OutgoingTools implements WeftMcpOutgoing {
   final OutgoingAllowance Function(McpApiKey caller) _allowance;
   final Duration? _window;
   final WallClock _wallClock;
-
-  /// Keys that may use `send_message` for one chat as they always have.
-  final bool Function(McpApiKey caller)? _sendsUnasked;
 
   /// Whether the callers are other programs, named by their keys on the card.
   final bool _programs;
@@ -120,7 +115,6 @@ class OutgoingTools implements WeftMcpOutgoing {
       caller,
       _card(caller, to, action: CompanionCardAction.send),
       body!,
-      unasked: to.list == null && (_sendsUnasked?.call(caller) ?? false),
     );
   }
 
@@ -363,9 +357,8 @@ class OutgoingTools implements WeftMcpOutgoing {
   Future<McpOutgoingResult> _ask(
     McpApiKey caller,
     CompanionSendCard card,
-    String body, {
-    bool unasked = false,
-  }) async {
+    String body,
+  ) async {
     final allowance = _allowance(caller);
     if (_window case final window?) allowance.renew(window);
     if (_repeated(card, body) case final repeated?) return repeated;
@@ -385,9 +378,9 @@ class OutgoingTools implements WeftMcpOutgoing {
       limitReached: limit,
     );
 
-    if (unasked || !asks(limit: overLimit)) {
-      if (!unasked) allowance.sent += count;
-      final done = await _outbox.doNow(card, body, counted: !unasked);
+    if (!asks(limit: overLimit)) {
+      allowance.sent += count;
+      final done = await _outbox.doNow(card, body);
       return _done(done);
     }
     final waiting = _outbox.cards

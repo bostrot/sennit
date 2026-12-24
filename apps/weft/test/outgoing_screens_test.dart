@@ -192,15 +192,6 @@ void main() {
     tester,
   ) async {
     await pump(tester, const McpScreen());
-    final service = container.read(mcpServiceProvider)
-      ..createKey(label: 'Desk', scopes: {McpScope.send});
-    // As it was stored before there was a mode for it.
-    stores.settings.setJson('mcp.api_keys', {
-      'keys': [
-        for (final key in service.loadKeys()) key.toJson()..remove('asks'),
-      ],
-    });
-    expect(service.loadKeys().single.asks, isFalse);
     expect(find.textContaining('Ask every time. Holds for'), findsOneWidget);
 
     await tap(tester, find.byKey(const ValueKey('mcp-ask-mode')));
@@ -209,6 +200,5 @@ void main() {
       readCompanionToolSettings(stores.settings).mode,
       CompanionToolMode.askActions,
     );
-    expect(service.loadKeys().single.asks, isTrue);
   });
 }

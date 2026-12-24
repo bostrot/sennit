@@ -245,12 +245,7 @@ class _McpScreenState extends ConsumerState<McpScreen> {
                 ),
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => unawaited(
-                showCompanionModeSheet(
-                  context,
-                  onPicked: service.askForAllKeys,
-                ),
-              ),
+              onTap: () => unawaited(showCompanionModeSheet(context)),
             ),
             const Divider(height: WeftSpace.xl),
 

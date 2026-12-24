@@ -18,13 +18,6 @@ import 'outgoing_requests.dart';
 import 'providers.dart';
 import 'stores.dart';
 
-/// Whether keys made before `send_message` asked in Sennit ask as well.
-///
-/// With false they send to one chat without asking, as they were given out
-/// to, until the user picks a mode on the MCP page; everything else asks in
-/// either case, and so does every new key.
-const bool kExistingMcpKeysAsk = true;
-
 /// What the user decided about the tools, and how much they ask.
 final companionToolSettingsProvider = Provider<CompanionToolSettings>((ref) {
   ref.watch(settingsRevisionProvider);
@@ -124,7 +117,6 @@ OutgoingTools buildOutgoingTools(
   required OutgoingAllowance Function(McpApiKey caller) allowance,
   Duration? window,
   bool programs = false,
-  bool Function(McpApiKey caller)? sendsUnasked,
 }) => OutgoingTools(
   outbox: outbox,
   settings: () => readCompanionToolSettings(storesOrNull(ref)?.settings),
@@ -135,7 +127,6 @@ OutgoingTools buildOutgoingTools(
   window: window,
   wallClock: ref.read(wallClockProvider),
   programs: programs,
-  sendsUnasked: sendsUnasked,
 );
 
 /// The chats a program with a key may write to: all of them, as it always
@@ -169,7 +160,6 @@ final programToolsProvider = Provider<OutgoingTools>((ref) {
         allowances.putIfAbsent(caller.id, OutgoingAllowance.new),
     window: kOutgoingWindow,
     programs: true,
-    sendsUnasked: (caller) => !kExistingMcpKeysAsk && !caller.asks,
   );
 });
 

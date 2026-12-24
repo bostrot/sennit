@@ -109,9 +109,7 @@ key that may both read and send.
   the yes: that is a tap on the card, in the companion's chat or, for a program,
   above the scheduled messages (`OutgoingRequests`). Revoking a key declines
   what it still wanted.
-- **Keys from before `send_message` asked** carry no `asks` mark.
-  `kExistingMcpKeysAsk` says whether they ask as well, or keep sending to one
-  chat without asking until the user picks a mode on the MCP page.
+- **Every key asks**, also one made before `send_message` did.
 - **Scheduling is sending.** It is asked about when it is scheduled; at its
   time it just goes out. Another text, time or person asks like a new message.
 - **Limits count people**, not calls: a list of four always asks. A program has

@@ -62,39 +62,32 @@ class CompanionModePicker extends ConsumerWidget {
 }
 
 /// The same choice in a sheet, from the companion's chat and the MCP page.
-Future<void> showCompanionModeSheet(
-  BuildContext context, {
-  VoidCallback? onPicked,
-}) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (context) => SafeArea(
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
-            child: Text(
-              context.l10n.companionModeTitle,
-              style: context.text.titleMedium,
-            ),
+Future<void> showCompanionModeSheet(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: WeftSpace.lg),
+                child: Text(
+                  context.l10n.companionModeTitle,
+                  style: context.text.titleMedium,
+                ),
+              ),
+              const SizedBox(height: WeftSpace.sm),
+              CompanionModePicker(onPicked: () => Navigator.of(context).pop()),
+              const SizedBox(height: WeftSpace.md),
+            ],
           ),
-          const SizedBox(height: WeftSpace.sm),
-          CompanionModePicker(
-            onPicked: () {
-              onPicked?.call();
-              Navigator.of(context).pop();
-            },
-          ),
-          const SizedBox(height: WeftSpace.md),
-        ],
+        ),
       ),
-    ),
-  ),
-);
+    );
 
 Future<bool> _confirmYolo(BuildContext context) async =>
     await showDialog<bool>(

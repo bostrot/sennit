@@ -41,7 +41,6 @@ class McpApiKey {
     required this.createdAt,
     this.lastUsedAt,
     this.revoked = false,
-    this.asks = false,
   });
 
   /// Who a part of the app itself calls the tools as.
@@ -55,8 +54,7 @@ class McpApiKey {
       hash = '',
       createdAt = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       lastUsedAt = null,
-      revoked = false,
-      asks = true;
+      revoked = false;
 
   /// Public identifier, safe to log and to show in settings.
   final String id;
@@ -74,24 +72,18 @@ class McpApiKey {
   final DateTime? lastUsedAt;
   final bool revoked;
 
-  /// Made, or confirmed by the user, since `send_message` asks in Sennit. A
-  /// key from before was given out to send without asking.
-  final bool asks;
-
   bool allows(McpScope scope) => !revoked && scopes.contains(scope);
 
-  McpApiKey copyWith({DateTime? lastUsedAt, bool? revoked, bool? asks}) =>
-      McpApiKey(
-        id: id,
-        label: label,
-        salt: salt,
-        hash: hash,
-        scopes: scopes,
-        createdAt: createdAt,
-        lastUsedAt: lastUsedAt ?? this.lastUsedAt,
-        revoked: revoked ?? this.revoked,
-        asks: asks ?? this.asks,
-      );
+  McpApiKey copyWith({DateTime? lastUsedAt, bool? revoked}) => McpApiKey(
+    id: id,
+    label: label,
+    salt: salt,
+    hash: hash,
+    scopes: scopes,
+    createdAt: createdAt,
+    lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+    revoked: revoked ?? this.revoked,
+  );
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -102,7 +94,6 @@ class McpApiKey {
     'created_at': createdAt.toIso8601String(),
     'last_used_at': lastUsedAt?.toIso8601String(),
     'revoked': revoked,
-    'asks': asks,
   };
 
   static McpApiKey fromJson(Map<String, Object?> json) => McpApiKey(
@@ -119,7 +110,6 @@ class McpApiKey {
         ? null
         : DateTime.parse(json['last_used_at'] as String),
     revoked: json['revoked'] as bool? ?? false,
-    asks: json['asks'] == true,
   );
 }
 
@@ -177,7 +167,6 @@ class ApiKeyManager {
         hash: hashSecret(salt: salt, secret: secret),
         scopes: scopes,
         createdAt: now ?? DateTime.now(),
-        asks: true,
       ),
       secret: secret,
     );
