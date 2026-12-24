@@ -7412,6 +7412,25 @@
       }
     }
   },
+  "bridgeErrorNoConnection": "Sennit can’t get an answer from the {network} service. Check your internet connection and try again.",
+  "@bridgeErrorNoConnection": {
+    "description": "Friendly error while connecting a messenger: no answer came back, which may be the phone's own connection as much as the server, so neither is blamed. {network} is the messenger.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's display name, never translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "bridgeErrorEnded": "The sign-in stopped before it was finished. Try again to start a new one.",
+  "@bridgeErrorEnded": {
+    "description": "Friendly error while connecting a messenger: the connection was lost, and by the time it was back the server had dropped the unfinished sign-in. 'Try again' below it starts a new one."
+  },
+  "bridgeFlowReconnecting": "Connection lost. Sennit keeps trying — no need to start over.",
+  "@bridgeFlowReconnecting": {
+    "description": "Notice above a QR or pairing code while the connection is gone and Sennit is getting it back by itself. The sign-in goes on; nothing to do. Keep under ~90 chars."
+  },
   "bridgeErrorOffline": "The {network} service on your server isn’t responding. It may be restarting — try again in a minute.",
   "@bridgeErrorOffline": {
     "description": "Friendly error: the server-side service for this messenger is not responding. {network} is the messenger.",

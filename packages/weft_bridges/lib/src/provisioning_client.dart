@@ -144,10 +144,11 @@ class BridgeProvisioningClient
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) async {
     final json = await _post(
-      _v3('/login/step/$loginId/$stepId/$stepType'),
+      _v3('/login/step/$loginId/$stepId/$stepType', {'txn_id': ?txnId}),
       body ?? const {},
     );
     return LoginStep.fromJson(json);
@@ -158,9 +159,10 @@ class BridgeProvisioningClient
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) async {
     final json = await _post(
-      _v3('/login/step/$loginId/$stepId/display_and_wait'),
+      _v3('/login/step/$loginId/$stepId/display_and_wait', {'txn_id': ?txnId}),
       const {},
       timeout: waitTimeout,
     );
@@ -219,6 +221,9 @@ class BridgeProvisioningClient
   @override
   bool get supportsCookies => true;
 
+  @override
+  bool get waitsOverRequest => true;
+
   Future<Map<String, Object?>> _get(Uri uri) async {
     final http.Response response;
     try {
@@ -229,10 +234,7 @@ class BridgeProvisioningClient
         failure: BridgeFailure.timeout,
       );
     } on Exception catch (e) {
-      throw BridgeException(
-        'Could not reach the bridge: $e',
-        failure: BridgeFailure.unreachable,
-      );
+      throw _unreachable(e);
     }
     return _decode(response);
   }
@@ -257,12 +259,23 @@ class BridgeProvisioningClient
         failure: BridgeFailure.timeout,
       );
     } on Exception catch (e) {
-      throw BridgeException(
-        'Could not reach the bridge: $e',
-        failure: BridgeFailure.unreachable,
-      );
+      throw _unreachable(e);
     }
     return _decode(response);
+  }
+
+  /// What stopped a request, without its address: that holds the person's
+  /// Matrix id and server, and this text ends up under "Details".
+  BridgeException _unreachable(Exception e) {
+    final reason = switch (e) {
+      final http.ClientException e => e.message,
+      _ => '$e',
+    };
+    return BridgeException(
+      'Could not reach the bridge: '
+      '${withoutUserIds(reason).replaceAll(baseUrl.host, '…')}',
+      failure: BridgeFailure.unreachable,
+    );
   }
 
   static Map<String, Object?> _decode(http.Response response) {
@@ -317,6 +330,8 @@ class BridgeProvisioningClient
     401 || 403 => BridgeFailure.rejected,
     404 => BridgeFailure.notFound,
     502 || 503 || 504 => BridgeFailure.unavailable,
+    // A proxy's own codes for a server behind it that is down or too slow.
+    >= 520 && <= 524 => BridgeFailure.unavailable,
     _ => BridgeFailure.other,
   };
 

@@ -671,6 +671,7 @@ class _Scripted implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) => _take();
 
@@ -678,6 +679,7 @@ class _Scripted implements BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) => _take();
 
   @override
@@ -691,6 +693,9 @@ class _Scripted implements BridgeLoginBackend {
 
   @override
   bool get acceptsUnlistedFlows => true;
+
+  @override
+  bool get waitsOverRequest => false;
 
   @override
   void dispose() {}

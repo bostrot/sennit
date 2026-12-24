@@ -37,6 +37,7 @@ class _StatusBridge implements BridgeLoginBackend {
   Future<LoginStep> waitForStep({
     required String loginId,
     required String stepId,
+    String? txnId,
   }) => Completer<LoginStep>().future;
 
   @override
@@ -44,6 +45,7 @@ class _StatusBridge implements BridgeLoginBackend {
     required String loginId,
     required String stepId,
     required String stepType,
+    String? txnId,
     Map<String, Object?>? body,
   }) => throw UnimplementedError();
 
@@ -58,6 +60,9 @@ class _StatusBridge implements BridgeLoginBackend {
 
   @override
   bool get acceptsUnlistedFlows => true;
+
+  @override
+  bool get waitsOverRequest => false;
 
   @override
   void dispose() {}
