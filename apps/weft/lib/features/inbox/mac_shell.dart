@@ -552,7 +552,8 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         // separator is the previous decade's window.
         child: MacScrollEdge(
           barHeight:
-              MacMetrics.toolbarHeight + (selecting ? _selectionBarHeight : 0),
+              macToolbarHeightFor(context) +
+              (selecting ? _selectionBarHeight : 0),
           bar: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

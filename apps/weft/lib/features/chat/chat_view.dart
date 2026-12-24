@@ -2662,17 +2662,20 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             )
           : searchOpen
           ? searchBar()
-          : _LiveChatAppBar(
-              presence: _presence,
-              mac: context.isMac,
-              builder: (presence) => _ChatAppBar(
-                chat: chat,
+          : macSizedToolbar(
+              context,
+              _LiveChatAppBar(
+                presence: _presence,
                 mac: context.isMac,
-                typing: presence.typing,
-                online: presence.online,
-                lastSeen: presence.lastSeen,
-                preview: widget.preview,
-                onSearch: openSearch,
+                builder: (presence) => _ChatAppBar(
+                  chat: chat,
+                  mac: context.isMac,
+                  typing: presence.typing,
+                  online: presence.online,
+                  lastSeen: presence.lastSeen,
+                  preview: widget.preview,
+                  onSearch: openSearch,
+                ),
               ),
             ),
       body: escapeCancels(

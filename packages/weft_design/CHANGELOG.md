@@ -1,5 +1,9 @@
 ## Unreleased
 
+* `MacToolbar` and `MacSearchField` grow when large text needs more than their
+  52 and 24 points; at sizes that fit, nothing changes. `macToolbarHeightFor`
+  is the height for content laid out around the toolbar, and `macSizedToolbar`
+  gives a `Scaffold` a bar of that height.
 * `WeftDesignTokens.chatByTopic`: whether a chat has chips over its messages
   and marks the open question. Off by default.
 * `WeftMessageFrame.outline`: a line around one message. None by default.
