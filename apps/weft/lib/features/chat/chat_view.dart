@@ -502,6 +502,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       if (next.value case final refusal?) unawaited(_onBridgeRefusal(refusal));
     });
     composer.addListener(_onComposerChanged);
+    awayFromLatest.addListener(_readArrivals);
+    _lifecycle = AppLifecycleListener(onResume: _readArrivalsAfterFrame);
     _open();
     _drafts = ref.read(draftsProvider.notifier);
     _restoreDraft();
@@ -707,8 +709,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     if (_viewFingerprint(next) == _viewFingerprint(_view)) return;
     setState(() => _view = next);
     _indexNewMessages(next.messages);
-    // A reply that lands in the thread the user is reading is read.
-    _readThread();
+    _readArrivals();
   }
 
   /// Where everyone else has read up to, as one number; what the user's own
@@ -766,7 +767,18 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inView = TickerMode.valuesOf(context).enabled;
+    if (inView == _inView) return;
+    _inView = inView;
+    if (inView) _readArrivalsAfterFrame();
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
+    awayFromLatest.removeListener(_readArrivals);
     // Released before the node is disposed, and only if this widget still holds
     // the handle: pushing a conversation over another builds the new one first,
     // so an unconditional release here would clear the registration the
@@ -843,6 +855,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       });
       if (_startAtNewest && threadScroll.hasClients) threadScroll.jumpTo(0);
       _startAtNewest = false;
+      _readTo = _newestFromOthers;
+      _keepUnread = false;
       // The one thing a preview must not do. Everything else about this
       // screen is the same in both modes, which is the point of the flag.
       // A thread is read once its root is in, below — reading the room here
@@ -1029,7 +1043,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// homeserver must not stop the messages from being drawn. The clear is
   /// sequenced *after* the read so the republished snapshot is built from a
   /// chat list that already has the count at zero.
-  void _readConversation(String chatId) {
+  void _readConversation(String chatId, {bool arrival = false}) {
     final clearer = ref.read(conversationClearerProvider);
     unawaited(
       ref
@@ -1037,13 +1051,63 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           // The room's own timeline: the threads under it are read by opening
           // them, and a reply waiting in one stays waiting — in the inbox's
           // list of unread threads and on the topic's indicator.
-          .markMainTimelineReadOf(chatId)
+          .markMainTimelineReadOf(chatId, keepFlagged: arrival)
           .catchError(
             (Object error) =>
                 debugPrint('weft: could not mark $chatId read: $error'),
           )
           .whenComplete(() => clearer.clear(chatId)),
     );
+  }
+
+  /// Hears the app come back to the foreground, for [_readArrivals].
+  late final AppLifecycleListener _lifecycle;
+
+  /// Whether this screen is the one showing: not under another page, in a tab
+  /// behind another one, or below the app lock.
+  bool _inView = false;
+
+  /// The newest message from someone else that has been marked read.
+  String? _readTo;
+
+  /// The user marked this conversation unread while in it, so nothing short of
+  /// opening it again reads it.
+  bool _keepUnread = false;
+
+  String? get _newestFromOthers =>
+      _view.messages.where((m) => !m.isOwn).firstOrNull?.eventId;
+
+  /// Marks read what landed since the conversation was opened, once the user
+  /// has it in front of them.
+  ///
+  /// Opening used to be the only thing that read a conversation, so whoever
+  /// was answering in real time never saw a tick, and the badge was back the
+  /// moment the user left.
+  ///
+  /// In front of them means all three: the app in the foreground, this screen
+  /// showing, and the list near its newest message. Whichever comes last calls
+  /// this again. A receipt tells the other side something, so a message nobody
+  /// has looked at must not send one.
+  void _readArrivals() {
+    if (!mounted || widget.preview || _timeline == null || !_inView) return;
+    if (awayFromLatest.value || !_openChats.isOpen(_chatId)) return;
+    if (widget.threadRootId != null &&
+        ref.read(chatRepositoryProvider).readsThreads) {
+      _readThread();
+      return;
+    }
+    final newest = _newestFromOthers;
+    if (newest == null || newest == _readTo || _keepUnread) return;
+    _readTo = newest;
+    _readConversation(_chatId, arrival: true);
+  }
+
+  /// [_readArrivals] once the next frame is drawn: coming back to the app may
+  /// bring up the lock, and only the build says so.
+  void _readArrivalsAfterFrame() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _readArrivals())
+      ..ensureVisualUpdate();
   }
 
   /// The newest event of the open thread already receipted, so a rebuild
@@ -1213,6 +1277,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       _view = next;
       _loadingFor = null;
     });
+    // A chat opened before anything of it was loaded: its first page was there
+    // when it was marked read, and is not an arrival.
+    _readTo ??= _newestFromOthers;
     _indexNewMessages(next.messages);
     // Still short of a screen above — a page of reactions and state events
     // reveals little — so ask again, but only after a page that showed
@@ -1848,6 +1915,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   Future<void> _markUnreadFrom(WeftMessage message) async {
     final l10n = context.l10n;
     final plan = unreadFromPlan(_view.messages, message);
+    _keepUnread = true;
     try {
       await ref
           .read(chatRepositoryProvider)
@@ -1859,6 +1927,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             count: plan.count,
           );
     } on Object catch (error) {
+      _keepUnread = false;
       debugPrint('weft: mark unread from a message failed: $error');
       if (mounted) showMessage(l10n.chatActionFailed);
       return;

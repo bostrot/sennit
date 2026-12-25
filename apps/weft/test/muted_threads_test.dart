@@ -514,7 +514,10 @@ class _Repository extends StubChatRepository implements ThreadReader {
   }) async {}
 
   @override
-  Future<void> markMainTimelineRead(String chatId) async {}
+  Future<void> markMainTimelineRead(
+    String chatId, {
+    bool keepFlagged = false,
+  }) async {}
 
   @override
   Future<void> dispose() async {

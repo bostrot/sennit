@@ -268,6 +268,35 @@ void main() {
     expect(repository.unreadThreads().single.unreadCount, 2);
   });
 
+  test('an arrival in an open chat reads it, unless it was marked unread by '
+      'hand', () async {
+    final room = group(forumId);
+    await start();
+    await arrive(message(room, r'$a', 'hello', at(9)));
+    readRoom(room, r'$a', at(9, 30));
+    await arrive(message(room, r'$b', 'anyone?', at(10)));
+    room.notificationCount = 1;
+    repository.debugRebuild();
+    final chatId = repository.chatForRoom(forumId)!.id;
+    expect(repository.chatForRoom(forumId)!.unreadCount, 1);
+
+    void flag({required bool unread}) =>
+        room.roomAccountData['m.marked_unread'] = sdk.BasicEvent(
+          type: 'm.marked_unread',
+          content: {'unread': unread},
+        );
+    flag(unread: true);
+    await repository.markMainTimelineRead(chatId, keepFlagged: true);
+    // The flag is gone and the badge is not: no receipt was written under it.
+    flag(unread: false);
+    repository.debugRebuild();
+    expect(repository.chatForRoom(forumId)!.unreadCount, 1);
+
+    await repository.markMainTimelineRead(chatId, keepFlagged: true);
+    repository.debugRebuild();
+    expect(repository.chatForRoom(forumId)!.unreadCount, 0);
+  });
+
   test('marking the whole chat read clears its threads too', () async {
     await forumWithReply();
     final chatId = repository.chatForRoom(forumId)!.id;

@@ -168,6 +168,31 @@ void main() {
       expect(find.text('inbox'), findsOneWidget);
     });
 
+    testWidgets('what is under the lock knows it is not in view', (
+      tester,
+    ) async {
+      // An open chat goes by this before it tells anyone a message was read.
+      stores.settings.setBool(AppLockSettings.enabled, value: true);
+      late bool inView;
+      await tester.pumpWidget(
+        app(
+          Builder(
+            builder: (context) {
+              inView = TickerMode.valuesOf(context).enabled;
+              return const Text('inbox');
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(inView, isFalse);
+
+      await tester.enterText(find.byType(TextField), '2468');
+      await tester.tap(find.text(en.appLockUnlock));
+      await tester.pumpAndSettle();
+      expect(inView, isTrue);
+    });
+
     testWidgets('stays locked when the PIN is missing', (tester) async {
       pins.value = null;
       stores.settings.setBool(AppLockSettings.enabled, value: true);

@@ -60,6 +60,7 @@ and what was noticed but not done.
 - 2026-12-22 · User experience · Swiping a photo up or down in the full-screen viewer closes it: the photo follows the finger, the black thins to the chat behind, and the picture flies back to its bubble from where it was let go; a zoomed photo still pans, a pinch still zooms · https://github.com/bostrot/sennit/pull/323
 - 2026-12-23 · Localization · Times in the inbox, chats, calendar, search and everywhere else follow the device's 12/24-hour setting ("3:30 PM" instead of always "15:30"), and change with it when you come back to the app · https://github.com/bostrot/sennit/pull/332
 - 2026-12-24 · Accessibility · On a Mac at the largest text size, a chat's second line (its networks, "typing…") and the search field's text are no longer cut by a toolbar of fixed height · https://github.com/bostrot/sennit/pull/346
+- 2026-12-25 · Bug fix · A message that lands in the chat you are reading is marked read, so the other side sees its ticks and the badge does not come back when you leave; it waits while the app is in the background, locked, behind another page, or you are scrolled up · https://github.com/bostrot/sennit/pull/352
 
 ## Lessons from reviews
 
@@ -276,6 +277,16 @@ and what was noticed but not done.
   its height without a context, so one that depends on the text size has to
   be wrapped where the scaffold is built (`macSizedToolbar`).
 
+- 2026-12-25 · #346 merged with no review comments; nothing closed
+  unmerged; the open PRs are two unrelated drafts. Reading the code for a
+  backlog item (the unread divider) turned up a worse bug beside it: ask what
+  a feature would rest on before building it. `TickerMode.valuesOf(context)`
+  is the one signal for "is this screen showing": off in a tab behind another,
+  under a full page, and since today under the app lock. zsh does not split
+  `$FILES` into words, so `flutter test $FILES` fails to load one long name;
+  use braces. Two runs of the same tests need the SDK on `PATH` each time,
+  since no shell call keeps the last one's environment.
+
 ## Ideas backlog
 
 - ~~**Count what arrived while scrolled up.**~~ Done 2026-11-27 (own
@@ -323,8 +334,28 @@ and what was noticed but not done.
   the menu entry — a "Mute for… 1 hour / 8 hours / until I turn it back on"
   choice writing `muteChat(until:)` for the timed ones.
 - **An unread divider.** Opening a chat with unread messages lands at the
-  bottom with no mark of where the new ones begin. Needs the read marker at
-  open time, before `_open` marks the chat read. Probably more than one run.
+  bottom with no mark of where the new ones begin. Looked into 2026-12-25;
+  one run, now that messages read live are marked read (before that the line
+  would have sat above messages already seen). What it needs:
+  - The read point per room, taken before anything marks the chat read. The
+    inbox row (`open` in `inbox_shell.dart`) and the ⌘ keys in
+    `shortcuts.dart` call `markRead` before `ChatView` exists, so `_open` is
+    too late; `ChatView` already reads the chat itself, so those calls may be
+    redundant.
+  - `ownReadUpTo` plus the main-thread receipt and this session's `_readUpTo`
+    in `matrix_chat_repository.dart`, whichever is latest. For a room marked
+    unread by hand, `Room.fullyRead` instead: `markUnreadFrom` moves only that.
+    Not the unread count, which is mentions only in some rooms and includes
+    thread replies.
+  - The line goes above the first message from someone else after that point,
+    only once an older message is loaded, and never above one that arrived
+    after opening. Albums, joins and deleted runs fold rows, so place it as
+    `needsDayDivider` is placed.
+  - Open question: whether opening should also scroll to it, or offer a jump.
+- **A chat under the app lock still counts as open for notifications.**
+  `OpenChats.isOpen` asks only whether the app is in the foreground, so a
+  message for the open chat that lands while the PIN screen is up is not
+  announced. Found 2026-12-25 by reading; not reproduced.
 - ~~**Copy a link to a message.**~~ Done 2026-12-11 (see below). Was: There is no `matrix.to` permalink anywhere in
   the app. Only meaningful for unbridged Matrix rooms, so the action would
   have to hide itself on a bridged leg.
