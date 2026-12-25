@@ -179,9 +179,9 @@ String calendarPromptBlock(String? calendar) {
 
 /// Pulls at most two usable suggestions out of whatever the model said.
 ///
-/// The happy path is the JSON array the prompt demands; the fallbacks cover
-/// a model that wraps it in a code fence or ignores the format and writes a
-/// bulleted list — small local models do both.
+/// The happy path is the JSON object the prompt demands; the fallbacks cover
+/// a model that wraps it in a code fence, leaves its brackets unbalanced, or
+/// ignores the format and writes the replies as two or three plain lines.
 List<String> parseSmartReplies(String content) {
   var text = content.trim();
   // Thinking models narrate before they answer. The tagged form is easy;
@@ -225,15 +225,23 @@ List<String> parseSmartReplies(String content) {
     }
   }
 
-  // One plain line and nothing else: the model wrote the user's next turn
-  // as asked, and only forgot the JSON around it. Not the old scraping —
-  // reasoning comes as several lines, and one line still has to read as a
-  // reply.
-  if (candidates.isEmpty &&
-      !text.contains('\n') &&
-      !text.contains('{') &&
-      !text.contains('[')) {
-    candidates = [_unquote(text)];
+  // The right key and a list that never closes properly — `["Ja", "Nein"]]`
+  // with the brace forgotten, or the same object written twice: the strings
+  // at its start are still the replies.
+  if (candidates.isEmpty) candidates = _repliesInBrokenJson(text);
+
+  // Plain lines and nothing else: the model wrote the user's next turn, or
+  // one reply per line, and only forgot the JSON around it. Not the old
+  // scraping — reasoning comes as more lines or as long ones, and here every
+  // line has to read as a reply, or none of them is one.
+  if (candidates.isEmpty && !text.contains('{') && !text.contains('[')) {
+    final lines = [
+      for (final line in text.split('\n'))
+        if (line.trim().isNotEmpty) _unquote(_unlisted(line)),
+    ];
+    if (lines.length <= _maxPlainLines && lines.every(_looksLikeReply)) {
+      candidates = lines;
+    }
   }
 
   return [
@@ -241,6 +249,35 @@ List<String> parseSmartReplies(String content) {
       if (_looksLikeReply(reply.trim())) reply.trim(),
   ].take(2).toList(growable: false);
 }
+
+/// The most lines an answer without JSON may have and still be read as
+/// replies: the two asked for, and the third a model sometimes adds.
+const int _maxPlainLines = 3;
+
+/// The strings that open the "replies" list of an object that is not valid
+/// JSON, or none.
+List<String> _repliesInBrokenJson(String text) {
+  final list = RegExp(r'"replies"\s*:\s*\[').firstMatch(text);
+  if (list == null) return const [];
+  final item = RegExp(r'\s*("(?:[^"\\]|\\.)*")\s*([,\]])');
+  final replies = <String>[];
+  var at = list.end;
+  while (true) {
+    final match = item.matchAsPrefix(text, at);
+    if (match == null) return replies;
+    try {
+      replies.add(jsonDecode(match[1]!) as String);
+    } on FormatException {
+      return replies;
+    }
+    if (match[2] == ']') return replies;
+    at = match.end;
+  }
+}
+
+/// [line] without the bullet or number a list puts in front of it.
+String _unlisted(String line) =>
+    line.trim().replaceFirst(RegExp(r'^(?:[-*•]|[1-3][.)])\s+'), '');
 
 /// [text] without one pair of quotation marks around all of it.
 String _unquote(String text) {
