@@ -60,15 +60,15 @@ struct PushSignIn: Equatable {
 
   /// The notification about it, by [bot]'s words.
   func notice(_ bot: WeftNotificationShare.Bot) -> Notice {
-    var title = bot.title
+    var body = bot.body
     if let account, bot.accounts.contains(where: { $0 != loginId }) {
-      title = bot.titleAccount.replacingOccurrences(
+      body = bot.bodyAccount.replacingOccurrences(
         of: WeftNotificationShare.Bot.accountMark, with: account)
     }
     // Strictly encoded: a plus sign in a query is a space to whoever reads it.
     let login = loginId.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? loginId
     return Notice(
-      id: Self.stableId("\(bot.network)|\(loginId)"), title: title, body: bot.body,
+      id: Self.stableId("\(bot.network)|\(loginId)"), title: bot.title, body: body,
       link: "weft://bridges/signin?network=\(bot.network)&login=\(login)")
   }
 

@@ -99,7 +99,7 @@ class LocalSignInNotices implements SignInNotices {
       title: notice.title,
       body: notice.body,
       scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
-      notificationDetails: _details(silent: notice.silent),
+      notificationDetails: _details(notice),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       payload: notice.link,
     );
@@ -109,7 +109,7 @@ class LocalSignInNotices implements SignInNotices {
     id: notice.id,
     title: notice.title,
     body: notice.body,
-    notificationDetails: _details(silent: notice.silent),
+    notificationDetails: _details(notice),
     payload: notice.link,
   );
 
@@ -119,8 +119,9 @@ class LocalSignInNotices implements SignInNotices {
     await _plugin.cancel(id: id);
   }
 
-  NotificationDetails _details({required bool silent}) {
+  NotificationDetails _details(SignInNotice notice) {
     final words = _words();
+    final silent = notice.silent;
     final apple = DarwinNotificationDetails(
       threadIdentifier: kSignInChannelId,
       presentSound: !silent,
@@ -133,6 +134,8 @@ class LocalSignInNotices implements SignInNotices {
         channelDescription: words.channelDescription,
         category: AndroidNotificationCategory.status,
         silent: silent,
+        // Opens to the whole text; one line of it shows otherwise.
+        styleInformation: BigTextStyleInformation(notice.body),
         // Said once, however often it is posted again.
         onlyAlertOnce: true,
       ),

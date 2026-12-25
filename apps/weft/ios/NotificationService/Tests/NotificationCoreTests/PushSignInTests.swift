@@ -68,7 +68,7 @@ final class PushSignInTests: XCTestCase {
         ? [
           Self.bot: Share.Bot(
             network: "whatsapp", title: "WhatsApp is signed out",
-            titleAccount: "WhatsApp is signed out (\u{fffc})", body: "Sign in again.",
+            body: "Sign in again.", bodyAccount: "\u{fffc} · Sign in again.",
             accounts: accounts, off: networkOff)
         ] : nil)
   }
@@ -108,10 +108,10 @@ final class PushSignInTests: XCTestCase {
   func testOneOfSeveralAccountsIsNamed() async throws {
     let resolved = try await resolve(
       report("BAD_CREDENTIALS"), in: directory(accounts: ["1", "2"]))
-    XCTAssertEqual(resolved.signIn?.title, "WhatsApp is signed out (+49 30 000001)")
+    XCTAssertEqual(resolved.signIn?.body, "+49 30 000001 · Sign in again.")
     let unnamed = try await resolve(
       report("BAD_CREDENTIALS", name: " "), in: directory(accounts: ["1", "2"]))
-    XCTAssertEqual(unnamed.signIn?.title, "WhatsApp is signed out")
+    XCTAssertEqual(unnamed.signIn?.body, "Sign in again.")
   }
 
   func testAnythingElseABridgeReportsIsNotShown() async throws {

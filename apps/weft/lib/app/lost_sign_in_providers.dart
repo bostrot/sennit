@@ -65,8 +65,8 @@ Map<String, ShareBot> shareBots(
       id: ShareBot(
         network: network,
         title: words.lost(network.label, null).title,
-        titleAccount: words.lost(network.label, ShareBot.accountMark).title,
         body: words.lost(network.label, null).body,
+        bodyAccount: words.lost(network.label, ShareBot.accountMark).body,
         accounts: losses?.accountsOf(network) ?? const [],
         off: !policy.isNetworkEnabled(network),
       ),

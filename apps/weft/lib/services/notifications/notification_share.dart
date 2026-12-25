@@ -15,21 +15,21 @@ class ShareBot {
   const ShareBot({
     required this.network,
     required this.title,
-    required this.titleAccount,
     required this.body,
+    required this.bodyAccount,
     this.accounts = const [],
     this.off = false,
   });
 
-  /// What stands for the account in [titleAccount].
+  /// What stands for the account in [bodyAccount].
   static const String accountMark = '\uFFFC';
 
   final ChatNetwork network;
   final String title;
-
-  /// [title] for one of several accounts, with [accountMark] in it.
-  final String titleAccount;
   final String body;
+
+  /// [body] for one of several accounts, with [accountMark] in it.
+  final String bodyAccount;
   final List<String> accounts;
 
   /// The user switched the network's notifications off.
@@ -38,8 +38,8 @@ class ShareBot {
   Map<String, Object?> toJson() => {
     'network': network.id,
     'title': title,
-    'titleAccount': titleAccount,
     'body': body,
+    'bodyAccount': bodyAccount,
     'accounts': accounts,
     if (off) 'off': true,
   };

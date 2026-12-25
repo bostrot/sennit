@@ -99,9 +99,9 @@ void main() {
       expect(bots['@whatsappbot:hs'], {
         'network': 'whatsapp',
         'title': 'WhatsApp is signed out',
-        // U+FFFC is what `WeftNotificationShare.Bot` looks for.
-        'titleAccount': 'WhatsApp is signed out (\uFFFC)',
         'body': 'Sign in again to keep getting messages.',
+        // U+FFFC is what `WeftNotificationShare.Bot` looks for.
+        'bodyAccount': '\uFFFC · Sign in again to keep getting messages.',
         'accounts': <String>[],
       });
       expect((bots['@signalbot:hs'] as Map)['off'], isTrue);

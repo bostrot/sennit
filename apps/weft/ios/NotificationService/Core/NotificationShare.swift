@@ -124,15 +124,15 @@ enum WeftNotificationShare {
   /// The bot of a connected network, whose reports about a sign-in the
   /// extension words itself; see `PushSignIn`.
   struct Bot: Codable, Equatable {
-    /// What stands for the account in [titleAccount].
+    /// What stands for the account in [bodyAccount].
     static let accountMark = "\u{fffc}"
 
     var network: String
     /// "WhatsApp is signed out".
     var title: String
-    /// The same for one of several accounts, with [accountMark] in it.
-    var titleAccount: String
     var body: String
+    /// The same for one of several accounts, with [accountMark] in it.
+    var bodyAccount: String
     /// The accounts connected there, as far as the app knows.
     var accounts: [String]
     /// The user switched the network's notifications off.

@@ -1,6 +1,10 @@
+import 'dart:ui' show Locale;
+
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/intents.dart';
+import 'package:weft/app/l10n_labels.dart';
+import 'package:weft/l10n/gen/app_l10n.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/services/bridges/lost_sign_ins.dart';
 import 'package:weft/services/bridges/sign_in_notices.dart';
@@ -263,6 +267,15 @@ void main() {
       report(BridgeSignIn.lost, network: ChatNetwork.signal, name: 'x'),
     );
     expect(notices.shown.last.title, 'Signal out');
+  });
+
+  test('the account comes first, where a notification does not cut it', () {
+    String body(String locale) => signInWordsFrom(
+      lookupAppL10n(Locale(locale)),
+    ).lost('WhatsApp', '+49 30 000001').body;
+    expect(body('en'), startsWith('+49 30 000001 · '));
+    // Isolated: the number would read backwards.
+    expect(body('ar'), startsWith('\u2068+49 30 000001\u2069 · '));
   });
 
   test('several losses are each said and end each on their own', () async {

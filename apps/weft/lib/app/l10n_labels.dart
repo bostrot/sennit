@@ -327,10 +327,13 @@ extension WeftOccasionLabels on AppL10n {
 /// What is said about sign-ins, in [l10n]'s language.
 SignInWords signInWordsFrom(AppL10n l10n) => SignInWords(
   lost: (network, account) => (
-    title: account == null
-        ? l10n.signInLostTitle(network)
-        : l10n.signInLostTitleAccount(network, account),
-    body: l10n.signInLostBody,
+    title: l10n.signInLostTitle(network),
+    body: account == null
+        ? l10n.signInLostBody
+        // Isolated, or a phone number reads backwards in Arabic.
+        : l10n.signInLostBodyAccount(
+            l10n.localeName == 'ar' ? '\u2068$account\u2069' : account,
+          ),
   ),
   sessionTitle: l10n.sessionEndedTitle,
   sessionBody: l10n.sessionEndedNotice,

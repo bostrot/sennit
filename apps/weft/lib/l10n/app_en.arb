@@ -18844,23 +18844,19 @@
       }
     }
   },
-  "signInLostTitleAccount": "{network} is signed out ({account})",
-  "@signInLostTitleAccount": {
-    "description": "signInLostTitle when several accounts of the network are connected: {account} is the phone number or handle of the one that is signed out.",
+  "signInLostBody": "Sign in again to keep getting messages.",
+  "@signInLostBody": {
+    "description": "Under signInLostTitle, in the notification and the notice."
+  },
+  "signInLostBodyAccount": "{account} · Sign in again to keep getting messages.",
+  "@signInLostBodyAccount": {
+    "description": "signInLostBody when several accounts of the network are connected: {account} is the phone number or handle of the one that is signed out. First, because a notification cuts the end off.",
     "placeholders": {
-      "network": {
-        "type": "String",
-        "example": "WhatsApp"
-      },
       "account": {
         "type": "String",
         "example": "+49 000 0000"
       }
     }
-  },
-  "signInLostBody": "Sign in again to keep getting messages.",
-  "@signInLostBody": {
-    "description": "Under signInLostTitle, in the notification and the notice."
   },
   "signInLostAction": "Sign in again",
   "@signInLostAction": {

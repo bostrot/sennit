@@ -109,7 +109,10 @@ void main() {
       tester,
       child: Material(child: InboxNotes(onSignIn: asked.add)),
     );
-    expect(find.text('WhatsApp is signed out (+49 30 000001)'), findsOneWidget);
+    expect(
+      find.textContaining('+49 30 000001 · Sign in again'),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(SignInNote.signInKey));
     expect(asked.single.key, 'whatsapp|1');
   });
