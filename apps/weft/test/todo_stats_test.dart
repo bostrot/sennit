@@ -168,7 +168,12 @@ void main() {
       ], now: now);
       final days = stats.buckets(TodoStatsPeriod.day, count: 3);
       expect(days, [
-        TodoStatsBucket(start: DateTime(2026, 12, 14), count: 1, points: 1),
+        TodoStatsBucket(
+          start: DateTime(2026, 12, 14),
+          count: 1,
+          points: 1,
+          easyPoints: 1,
+        ),
         TodoStatsBucket(start: DateTime(2026, 12, 15), count: 0, points: 0),
         TodoStatsBucket(start: DateTime(2026, 12, 16), count: 1, points: 3),
       ]);

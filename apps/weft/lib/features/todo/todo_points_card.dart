@@ -15,7 +15,7 @@ class TodoPointsCard extends ConsumerWidget {
 
   /// Narrower than this, at the normal text size, the streak goes under the
   /// text instead of beside it.
-  static const double _besideFrom = 300;
+  static const double _besideFrom = 324;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,6 +91,8 @@ class TodoPointsCard extends ConsumerWidget {
                     const SizedBox(width: WeftSpace.sm),
                     _Streak(days: stats.currentStreak),
                   ],
+                  // There is a page behind it.
+                  Icon(Icons.chevron_right_rounded, color: colors.onHero),
                 ],
               ),
             ),

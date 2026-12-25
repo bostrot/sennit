@@ -11,124 +11,6 @@ import '../../app/providers.dart';
 import '../../services/now/now_context.dart';
 import 'now_help.dart';
 
-/// The card in front, on the edges of the ones behind it. A new one takes its
-/// place as the old one leaves to the side.
-class NowDeck extends StatelessWidget {
-  const NowDeck({super.key, required this.behind, required this.child});
-
-  /// How many more there are. Two at most are drawn.
-  final int behind;
-
-  /// The card in front, keyed by what it is about.
-  final Widget child;
-
-  static const double _peek = 9;
-
-  @override
-  Widget build(BuildContext context) {
-    final leaves = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(
-        WeftSpace.lg,
-        WeftSpace.lg + 2 * _peek,
-        WeftSpace.lg,
-        0,
-      ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          for (var i = behind.clamp(0, 2); i > 0; i--)
-            Positioned.fill(
-              child: Transform.translate(
-                offset: Offset(0, -_peek * i),
-                child: Transform.scale(
-                  scale: 1 - 0.05 * i,
-                  alignment: Alignment.topCenter,
-                  child: Opacity(
-                    opacity: 1 - 0.25 * i,
-                    child: const NowSurface(child: SizedBox.expand()),
-                  ),
-                ),
-              ),
-            ),
-          AnimatedSwitcher(
-            duration: context.motion.slow,
-            switchInCurve: context.motion.standard,
-            switchOutCurve: context.motion.standard.flipped,
-            transitionBuilder: (card, animation) => card.key == child.key
-                ? FadeTransition(opacity: animation, child: card)
-                : SlideTransition(
-                    position: Tween(
-                      begin: Offset(1.2 * leaves, 0),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: RotationTransition(
-                      turns: Tween(
-                        begin: 0.025 * leaves,
-                        end: 0.0,
-                      ).animate(animation),
-                      child: card,
-                    ),
-                  ),
-            // The new card has the place and its own height from the start, and
-            // is under the one leaving, which can no longer be touched.
-            layoutBuilder: (current, leaving) => Stack(
-              clipBehavior: Clip.none,
-              children: [
-                if (current != null)
-                  SizedBox(width: double.infinity, child: current),
-                for (final card in leaving)
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: IgnorePointer(child: ExcludeSemantics(child: card)),
-                  ),
-              ],
-            ),
-            child: child,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// What a card of the start tab is drawn on.
-class NowSurface extends StatelessWidget {
-  const NowSurface({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final highContrast = MediaQuery.highContrastOf(context);
-    final fill = context.colors.surfaceContainerLowest;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: WeftRadius.allXl,
-        boxShadow: highContrast
-            ? null
-            : WeftShadow.medium(context.colors.shadow),
-      ),
-      child: Material(
-        color: fill,
-        shape: RoundedRectangleBorder(
-          borderRadius: WeftRadius.allXl,
-          side: BorderSide(
-            color: highContrast
-                ? context.colors.onSurface
-                : context.colors.outlineVariant,
-            width: highContrast ? 1.5 : 1,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: WeftGround(color: fill, child: child),
-      ),
-    );
-  }
-}
-
 /// A small quiet button beside a name.
 class NowPill extends StatelessWidget {
   const NowPill({
@@ -211,7 +93,7 @@ class NowQuestionCard extends ConsumerWidget {
     final open = NowPill(label: context.l10n.todoOpenChat, onPressed: onOpen);
     // In large text the name needs the whole width.
     final roomy = MediaQuery.textScalerOf(context).scale(10) <= 13;
-    return NowSurface(
+    return WeftDeckCard(
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 236),
         child: Padding(
@@ -396,7 +278,7 @@ class NowCalmCard extends StatelessWidget {
     final quiet = context.text.bodyMedium?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
-    return NowSurface(
+    return WeftDeckCard(
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 236),
         child: Padding(

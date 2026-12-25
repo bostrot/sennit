@@ -12,6 +12,7 @@ import 'package:weft/features/inbox/layouts/layouts.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
+import 'package:weft/features/todo/todo_stats_screen.dart';
 import 'package:weft_design/weft_design.dart';
 
 import 'support/fake_native_calendar.dart';
@@ -31,6 +32,7 @@ void main() {
     'chat': () => const ChatView(chatId: 'merged:anna'),
     'calendar': () => CalendarScreen(today: DateTime(2026, 8, 15)),
     'to-dos': () => const TodoScreen(),
+    'points': () => const TodoStatsScreen(),
     'settings': () => const SettingsScreen(),
     'notifications': () => const NotificationsScreen(),
   };

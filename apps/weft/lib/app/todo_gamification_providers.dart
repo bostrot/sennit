@@ -32,6 +32,10 @@ abstract final class TodoGamificationSettings {
   /// version that left scores behind, and removed while sharing is on.
   static const String takenBack = 'todo_score.taken_back';
 
+  /// Kept on this device: what the statistics showed when they were last
+  /// open, see `TodoSeen`.
+  static const String seen = 'todo_score.seen';
+
   /// The weekly goal, in points.
   static const String weeklyGoal = 'todo.weekly_goal';
 }

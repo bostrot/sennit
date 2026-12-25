@@ -164,7 +164,7 @@ class _RoundState extends ConsumerState<_Round> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Header(round: round),
-        NowDeck(
+        WeftDeck(
           behind: coming ? 0 : round.left - 1,
           child: coming
               ? const SizedBox(key: ValueKey('coming'), height: 236)

@@ -298,6 +298,22 @@ enum WeftFilterForm {
   tabs,
 }
 
+/// How the page with the to-do points and the leaderboard is drawn.
+enum WeftBoardForm {
+  /// Tinted cards, the first three on steps, the chart in the colours of the
+  /// to-do cards.
+  steps,
+
+  /// Plain sheets with room around them, faces in rings, one accent.
+  rings,
+
+  /// Large blocks in loud colours, the numbers in big type.
+  blocks,
+
+  /// A deck of cards that say one thing at a time, and rows under it.
+  deck,
+}
+
 /// What the chosen design sets beyond colours and type.
 ///
 /// Says how things look, never which design is on: a widget asks for the
@@ -318,6 +334,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
     this.bar = const WeftBarStyle(),
     this.composer = const WeftComposerStyle(),
     this.filters = WeftFilterForm.chips,
+    this.board = WeftBoardForm.steps,
     this.chatByTopic = false,
   });
 
@@ -333,6 +350,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
   final WeftBarStyle bar;
   final WeftComposerStyle composer;
   final WeftFilterForm filters;
+  final WeftBoardForm board;
 
   /// Whether a chat has chips over its messages to look at only some of them,
   /// and marks the question the user has not answered.
@@ -352,6 +370,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
     WeftBarStyle? bar,
     WeftComposerStyle? composer,
     WeftFilterForm? filters,
+    WeftBoardForm? board,
     bool? chatByTopic,
   }) => WeftDesignTokens(
     avatarShape: avatarShape ?? this.avatarShape,
@@ -366,6 +385,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
     bar: bar ?? this.bar,
     composer: composer ?? this.composer,
     filters: filters ?? this.filters,
+    board: board ?? this.board,
     chatByTopic: chatByTopic ?? this.chatByTopic,
   );
 
