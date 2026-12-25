@@ -4,6 +4,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/services/todo/reminders/apple_reminders.dart';
 import 'package:weft/services/todo/reminders/reminder_sync.dart';
+import 'package:weft/services/todo/sync/todo_plan.dart';
 import 'package:weft/services/todo/todo_item.dart';
 import 'package:weft/services/todo/todo_store.dart';
 
@@ -51,10 +52,9 @@ void main() {
 
       TodoItem todo(String id) =>
           TodoStore.read(settings).singleWhere((t) => t.id == id);
-      Future<AppleReminder> reminder(String title) async =>
-          (await api.reminders(
-            sync.list!.id,
-          ))!.singleWhere((r) => r.title == title);
+      Future<ListEntry> reminder(String title) async => (await api.reminders(
+        sync.list!.id,
+      ))!.singleWhere((r) => r.title == title);
 
       TodoStore.put(
         settings,
@@ -81,8 +81,8 @@ void main() {
 
       // Ticked and moved in Reminders.
       await api.write(list, [
-        UpdateReminder(id: plants.id, done: true, doneAt: DateTime(2027, 1, 3)),
-        UpdateReminder(
+        UpdateEntry(id: plants.id, done: true, doneAt: DateTime(2027, 1, 3)),
+        UpdateEntry(
           id: (await reminder('Buy bulbs')).id,
           due: DateTime(2027, 3, 28),
           setDue: true,
@@ -112,7 +112,7 @@ void main() {
       ]);
 
       // Deleted in Reminders, then in Sennit.
-      await api.write(list, [DeleteReminder(plants.id)]);
+      await api.write(list, [DeleteEntry(plants.id)]);
       await sync.run();
       await sync.run();
       expect(TodoStore.read(settings).single.id, 'bulbs');

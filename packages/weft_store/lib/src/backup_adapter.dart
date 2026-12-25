@@ -73,6 +73,9 @@ const Set<String> kSettingsExcludedFromBackup = {
   'reminders.list',
   'reminders.links',
   'reminders.cleared_seen',
+  // The same for the Home Assistant list.
+  'ha_todo.base',
+  'ha_todo.clearing',
   // What the AI companion may do without asking, to whom, and with which
   // servers: said on this device, for this device. A restore starts with
   // every tool off. (The servers' addresses and tokens are in the keychain.)

@@ -742,13 +742,13 @@
   "@todoAiProblemUnreadable": {
     "description": "Quiet line on the to-do list when the AI answered but its answer could not be read (empty or cut off)."
   },
-  "todoHaTitle": "Also add to Home Assistant",
+  "todoHaTitle": "Sync with Home Assistant",
   "@todoHaTitle": {
-    "description": "Switch title: also add to-dos to a Home Assistant to-do list. 'Home Assistant' is a product name and stays as it is."
+    "description": "Switch title in the to-do settings: keep the to-do list and one list in Home Assistant the same, both ways. 'Home Assistant' is a product name and stays as it is."
   },
-  "todoHaSubtitle": "New to-dos are added to a Home Assistant to-do list too, and ticking one off here ticks it off there.",
+  "todoHaSubtitle": "Keeps your to-dos and one list in Home Assistant the same, both ways. Only title and date go there, never the chat or the message. Others in your home may see that list.",
   "@todoHaSubtitle": {
-    "description": "Subtitle under the Home Assistant switch."
+    "description": "Subtitle under the Home Assistant switch: what it does, what is sent, and that other people in the home may see it."
   },
   "todoHaNeedsSetup": "Connect Home Assistant in Settings → Integrations first.",
   "@todoHaNeedsSetup": {
@@ -782,14 +782,87 @@
   "@todoHaNoLists": {
     "description": "Shown when Home Assistant has no to-do lists to choose from. 'Local To-do' is the name of a Home Assistant integration and stays in English."
   },
-  "todoHaLoadFailed": "Could not load the lists from Home Assistant: {error}",
+  "todoHaLoadFailed": "Could not load the lists from Home Assistant.",
   "@todoHaLoadFailed": {
-    "description": "Shown when the list of Home Assistant to-do lists could not be loaded, with the error.",
+    "description": "Shown when the to-do lists to choose from could not be loaded from Home Assistant. A 'Try again' button is under it."
+  },
+  "todoHaListHint": "Open entries in this list become to-dos in Sennit. Entries in your other lists are never read or changed. Times and notes stay in Home Assistant.",
+  "@todoHaListHint": {
+    "description": "Under the drop-down with the Home Assistant list. Says which entries become to-dos and what is not synced."
+  },
+  "todoHaNoDates": "This list has no due dates, so dates stay in Sennit.",
+  "@todoHaNoDates": {
+    "description": "Shown when the chosen Home Assistant list has no due dates."
+  },
+  "todoHaLimited": "This list does not allow every change. What it does not allow stays in Sennit.",
+  "@todoHaLimited": {
+    "description": "Shown when the chosen Home Assistant list cannot add, change or delete entries."
+  },
+  "todoHaPoints": "To-dos ticked off there earn points here too, once each.",
+  "@todoHaPoints": {
+    "description": "Shown under the Home Assistant list while points are on: a to-do ticked off in Home Assistant earns points like one ticked off in Sennit."
+  },
+  "todoHaOneWay": "New to-dos are only added to your Home Assistant list so far. Turn this on to sync both ways.",
+  "@todoHaOneWay": {
+    "description": "Shown under the switch to people who had set up the older feature that only adds new to-dos to Home Assistant."
+  },
+  "todoHaOneWayStop": "Stop adding",
+  "@todoHaOneWayStop": {
+    "description": "Button under todoHaOneWay: stop adding new to-dos to Home Assistant."
+  },
+  "todoHaUnreachable": "Home Assistant cannot be reached right now. Your to-dos are safe in Sennit, and it tries again by itself.",
+  "@todoHaUnreachable": {
+    "description": "Home Assistant does not answer. A 'Try again' button is under it."
+  },
+  "todoHaRefused": "Home Assistant no longer accepts the token. Enter a new one in Settings → Integrations.",
+  "@todoHaRefused": {
+    "description": "Home Assistant does not accept the access token any more. A 'Try again' button is under it."
+  },
+  "todoHaNotReady": "This list is not available in Home Assistant right now. Nothing is changed until it is back.",
+  "@todoHaNotReady": {
+    "description": "Home Assistant answers, but the chosen list is unavailable there. A 'Try again' button is under it."
+  },
+  "todoHaListGone": "This list is no longer in Home Assistant. Your to-dos are still in Sennit. Choose another list to go on.",
+  "@todoHaListGone": {
+    "description": "The chosen list does not exist in Home Assistant any more."
+  },
+  "todoHaFailed": "Home Assistant did not accept some changes. Your to-dos are safe in Sennit.",
+  "@todoHaFailed": {
+    "description": "Home Assistant refused some of the changes. A 'Try again' button is under it."
+  },
+  "todoHaManyGone": "{count, plural, =1{1 to-do is gone from the Home Assistant list. It is still in Sennit.} other{{count} to-dos are gone from the Home Assistant list at once. They are still in Sennit.}}",
+  "@todoHaManyGone": {
+    "description": "Many to-dos disappeared from the Home Assistant list at once. Two buttons are under it: 'Delete here too' and 'Add again'.",
     "placeholders": {
-      "error": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "todoHaRemoveHere": "Delete here too",
+  "@todoHaRemoveHere": {
+    "description": "Button under todoHaManyGone: delete these to-dos in Sennit as well."
+  },
+  "todoHaOtherServer": "This looks like a different Home Assistant. Nothing is changed until you decide.",
+  "@todoHaOtherServer": {
+    "description": "The address of Home Assistant was changed and none of the known entries are in the list there. A button is under it."
+  },
+  "todoHaUseThisServer": "Sync with this one",
+  "@todoHaUseThisServer": {
+    "description": "Button under todoHaOtherServer: sync with the list on the new server."
+  },
+  "todoHaOffTitle": "Keep them in Home Assistant?",
+  "@todoHaOffTitle": {
+    "description": "Title of the question when the Home Assistant sync is turned off or the list is changed. The buttons are Keep and Remove."
+  },
+  "todoHaOffBody": "Your to-dos stay in Sennit either way. Removing takes only what Sennit added out of the list “{list}”. The sync stops on your other devices too.",
+  "@todoHaOffBody": {
+    "description": "Body of the question when the Home Assistant sync is turned off or the list is changed.",
+    "placeholders": {
+      "list": {
         "type": "String",
-        "description": "The technical error, in English.",
-        "example": "Home Assistant answered 401."
+        "example": "Household"
       }
     }
   },

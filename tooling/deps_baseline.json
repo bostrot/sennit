@@ -1,10 +1,10 @@
 {
   "about": "Imports in apps/weft/lib that break the folder rules and existed when tooling/scripts/deps_lint.dart was added. It may only shrink: remove an edge in the change that removes the import. See docs/architecture/modularization.md.",
   "counts": {
-    "features → features": 145,
+    "features → features": 144,
     "services → features": 2,
     "services → app": 66,
-    "app → features": 19
+    "app → features": 18
   },
   "edges": {
     "features → features": [
@@ -151,7 +151,6 @@
       "features/stickers/sticker_picker.dart → features/chat/emoji_picker_sheet.dart",
       "features/stickers/stickers_screen.dart → features/settings/settings_section.dart",
       "features/todo/todo_screen.dart → features/settings/excluded_chats_list.dart",
-      "features/todo/todo_screen.dart → features/settings/integrations_screen.dart",
       "features/todo/todo_screen.dart → features/settings/settings_section.dart"
     ],
     "services → features": [
@@ -244,8 +243,7 @@
       "app/shortcuts.dart → features/search/search_screen.dart",
       "app/shortcuts.dart → features/settings/settings_screen.dart",
       "app/shortcuts.dart → features/settings/shortcuts_sheet.dart",
-      "app/stores.dart → features/whats_new/whats_new.dart",
-      "app/todo_providers.dart → features/settings/integrations_screen.dart"
+      "app/stores.dart → features/whats_new/whats_new.dart"
     ]
   }
 }

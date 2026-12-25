@@ -10,6 +10,7 @@ tags:
 related:
   - '[[calendar]]'
   - '[[multi-device]]'
+  - '[[home-assistant-todos]]'
 ---
 
 # Apple Reminders
@@ -22,8 +23,9 @@ else.
 | --- | --- | --- |
 | EventKit | `ios/Runner/RemindersChannel.swift`, in both `Runner` targets | Access, lists, one list's reminders, writes. The rule "only the chosen list" is kept here |
 | Seam | `services/todo/reminders/apple_reminders.dart` | `AppleReminders`: the channel, `UnsupportedAppleReminders`, and `FakeAppleReminders` in tests |
-| Comparing | `services/todo/reminders/reminder_plan.dart` | `planReminders`, a pure function: to-dos, reminders and what was last the same in, changes out |
-| When | `services/todo/reminders/reminder_sync.dart` | Rounds, waiting before believing something is gone, switching on and off |
+| Comparing | `services/todo/sync/todo_plan.dart` | `planList`, a pure function: to-dos, entries and what was last the same in, changes out. Shared with [[home-assistant-todos]] |
+| Rounds | `services/todo/sync/todo_list_sync.dart` | `TodoListSync`: one round at a time, trying again, waiting before believing something is gone. Shared as well |
+| When | `services/todo/reminders/reminder_sync.dart` | `ReminderSync`: what is Apple's own, and switching on and off |
 | Settings | `features/todo/todo_reminders_settings.dart` | The switch, the list, what is wrong |
 
 `device_calendar_plus`, which the calendar uses, has no reminders and no

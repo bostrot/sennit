@@ -9,11 +9,10 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/home_assistant_providers.dart';
 import 'package:weft/app/labels.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
-import 'package:weft/features/settings/integrations_screen.dart'
-    show homeAssistantProvider;
 import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft/services/todo/todo_assistant.dart';
 import 'package:weft/services/todo/todo_item.dart';

@@ -141,6 +141,8 @@ dependencies:
   # The browser build's WebSocket and local storage, for Sennit Web. Already
   # in the lock through Flutter itself.
   web: ^1.1.1
+  # Home Assistant's websocket API, on every platform.
+  web_socket_channel: ^3.0.3
   # Titles and closes a media window from inside it. Already in the build
   # through unifiedpush_linux, and per view on all three desktops, so each
   # window's engine moves its own window. MIT.
@@ -207,6 +209,8 @@ dependencies:
   # moment on a nearly empty phone.
   battery_plus: ^7.1.2
 dev_dependencies:
+  # The fake Home Assistant in the tests answers over one.
+  stream_channel: ^2.1.4
   # For zipping fake Sennit Web releases in tests. Already in the lock through
   # the matrix SDK.
   archive: ^4.0.9

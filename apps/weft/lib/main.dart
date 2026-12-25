@@ -3,7 +3,7 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -19,6 +19,7 @@ import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
 import 'app/auto_reply_providers.dart';
 import 'app/companion_providers.dart';
+import 'app/home_assistant_todo_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
 import 'app/call_providers.dart' show pushedCallEventsProvider;
@@ -87,6 +88,7 @@ import 'features/schedule/scheduled_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
 import 'features/todo/todo_screen.dart' show TodoScreen;
+import 'services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'services/web/tab_title.dart';
 import 'services/agenda/calendar_mirror_background.dart';
 import 'services/analytics/usage_stats.dart';
@@ -273,6 +275,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _inboxSurfaces?.close();
     _snapshotChats?.close();
     _embeddingBackfill?.close();
+    _homeAssistantTodos?.close();
     super.dispose();
   }
 
@@ -291,6 +294,11 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // The process may not get another chance once it is in the background.
     if (state == AppLifecycleState.paused) {
       unawaited(DebugLog.current?.flush());
+      // Its connection would only be cut off. A desktop keeps it.
+      if (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android) {
+        unawaited(ref.read(homeAssistantTodoSyncProvider)?.paused());
+      }
     }
     if (state != AppLifecycleState.resumed) return;
     _refreshInboxSurfaces();
@@ -309,6 +317,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(_syncCalendarMirror());
     // To-dos ticked in Apple Reminders while away.
     ref.read(reminderSyncProvider)?.resumed();
+    // And in the Home Assistant list.
+    ref.read(homeAssistantTodoSyncProvider)?.resumed();
     // A pusher the homeserver dropped while away, registered again.
     _recheckPusherIfDue();
     // The AI companion's next message, prepared or delivered. A no-op until
@@ -373,6 +383,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// for as long as a session is ready. Held for the same reason as
   /// [_embeddingBackfill].
   ProviderSubscription<DeviceSyncRunner?>? _deviceSync;
+  ProviderSubscription<HomeAssistantTodoSync?>? _homeAssistantTodos;
 
   /// Clears a conversation the user read somewhere else.
   ///
@@ -1280,6 +1291,13 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           }
           // The to-do list in Apple Reminders, when the user connected it.
           ref.read(reminderSyncProvider)?.start();
+          // And in a Home Assistant list. Held, because another address or
+          // token makes a new one, which has to start as well.
+          _homeAssistantTodos ??= ref.listenManual(
+            homeAssistantTodoSyncProvider,
+            (_, sync) => sync?.start(),
+            fireImmediately: true,
+          );
           // Held, not read once: a listener is what makes the backfill rebuild
           // — and so start — the moment a model or an endpoint is switched on,
           // rather than the next time something happens to ask for it.
@@ -1315,6 +1333,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           _embeddingBackfill = null;
           _deviceSync?.close();
           _deviceSync = null;
+          _homeAssistantTodos?.close();
+          unawaited(ref.read(homeAssistantTodoSyncProvider)?.paused());
+          _homeAssistantTodos = null;
         case _:
           break;
       }

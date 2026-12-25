@@ -47,6 +47,7 @@ import '../../app/chat_topic_providers.dart';
 import '../../app/hidden_messages.dart';
 import '../../app/image_reader_providers.dart';
 import '../../app/l10n_labels.dart';
+import '../../app/home_assistant_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
 import '../../app/person_memory_providers.dart';

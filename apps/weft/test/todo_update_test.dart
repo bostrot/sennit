@@ -13,9 +13,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:weft/app/home_assistant_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
-import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/services/ai/auto_reply_service.dart'
     show AutoReplyEndpoint;
 import 'package:weft/services/todo/todo_agent.dart';
