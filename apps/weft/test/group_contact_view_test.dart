@@ -58,9 +58,14 @@ void main() {
     addTearDown(() => tester.runAsync(repository.dispose));
   }
 
-  /// The database answers outside the test's own clock.
-  Future<void> breathe(WidgetTester tester) async {
-    for (var i = 0; i < 12; i++) {
+  /// The database answers outside the test's own clock, and later on a busy
+  /// machine: [until] is waited for up to ten seconds.
+  Future<void> breathe(WidgetTester tester, {Finder? until}) async {
+    for (
+      var i = 0;
+      i < 12 || (i < 1000 && until != null && until.evaluate().isEmpty);
+      i++
+    ) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
@@ -76,7 +81,17 @@ void main() {
       repository: repository,
       settle: false,
     );
-    await breathe(tester);
+    await breathe(
+      tester,
+      until: find.textContaining('Mara S.', findRichText: true),
+    );
+  }
+
+  Finder contactPage() {
+    final id = repository.chatForRoom(maraMatrixRoom)!.id;
+    return find.byWidgetPredicate(
+      (w) => w is ContactProfileScreen && w.chatId == id,
+    );
   }
 
   void expectContactPage() => expect(
@@ -93,7 +108,7 @@ void main() {
     expect(find.text('Members (3)'), findsOneWidget);
     expect(find.text('marasample'), findsNothing);
     await tester.tap(find.text('Mara S.'));
-    await breathe(tester);
+    await breathe(tester, until: contactPage());
     expectContactPage();
   });
 
@@ -113,7 +128,7 @@ void main() {
 
     expect(find.text('marasample'), findsNothing);
     await tester.tap(find.text('Mara S.').first);
-    await breathe(tester);
+    await breathe(tester, until: contactPage());
     expectContactPage();
   });
 
@@ -136,7 +151,7 @@ void main() {
         matching: find.textContaining('Mara S.', findRichText: false),
       ),
     );
-    await breathe(tester);
+    await breathe(tester, until: contactPage());
     expectContactPage();
   });
 
@@ -149,7 +164,7 @@ void main() {
     );
     await breathe(tester);
     await tester.tap(find.widgetWithText(ListTile, 'Mara S.'));
-    await breathe(tester);
+    await breathe(tester, until: contactPage());
     expectContactPage();
   });
 
