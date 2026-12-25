@@ -77,6 +77,7 @@
 		5F80000000000000000000BA /* PushImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AA /* PushImage.swift */; };
 		5F80000000000000000000BD /* PushMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AD /* PushMute.swift */; };
 		5F80000000000000000000BE /* PushQuiet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AE /* PushQuiet.swift */; };
+		5F80000000000000000000BF /* PushSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AF /* PushSignIn.swift */; };
 		5F80000000000000000000B5 /* PushResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A5 /* PushResolver.swift */; };
 		5F80000000000000000000B6 /* NotificationShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A3 /* NotificationShare.swift */; };
 		5F80000000000000000000B7 /* NotificationShareChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000A7 /* NotificationShareChannel.swift */; };
@@ -299,6 +300,7 @@
 		5F80000000000000000000AA /* PushImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushImage.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AD /* PushMute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushMute.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AE /* PushQuiet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushQuiet.swift; sourceTree = "<group>"; };
+		5F80000000000000000000AF /* PushSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSignIn.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A5 /* PushResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushResolver.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A6 /* NotificationService.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		5F80000000000000000000A7 /* NotificationShareChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShareChannel.swift; sourceTree = "<group>"; };
@@ -410,6 +412,7 @@
 				5F80000000000000000000AA /* PushImage.swift */,
 				5F80000000000000000000AD /* PushMute.swift */,
 				5F80000000000000000000AE /* PushQuiet.swift */,
+				5F80000000000000000000AF /* PushSignIn.swift */,
 				5F80000000000000000000A5 /* PushResolver.swift */,
 			);
 			path = Core;
@@ -1144,6 +1147,7 @@
 				5F80000000000000000000BA /* PushImage.swift in Sources */,
 				5F80000000000000000000BD /* PushMute.swift in Sources */,
 				5F80000000000000000000BE /* PushQuiet.swift in Sources */,
+				5F80000000000000000000BF /* PushSignIn.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

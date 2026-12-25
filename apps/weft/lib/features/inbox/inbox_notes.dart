@@ -8,21 +8,30 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/first_start.dart';
 import '../../app/localisation.dart';
+import '../../app/lost_sign_in_providers.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../services/bridges/lost_sign_ins.dart';
 import '../../services/contacts/device_contacts.dart';
 import 'archive_note.dart';
 import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
+import 'sign_in_note.dart';
 
-/// What the chat list has to say once, one at a time: chats that moved to the
-/// archive, the names out of the phone's address book, the other designs.
+/// What the chat list has to say, one at a time: a messenger that is signed out,
+/// and once each, chats that moved to the archive, the names out of the phone's address book, the other designs.
 class InboxNotes extends ConsumerWidget {
-  const InboxNotes({super.key});
+  const InboxNotes({super.key, required this.onSignIn});
+
+  /// Opens the sign-in of a messenger that is signed out.
+  final void Function(LostSignIn loss) onSignIn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(signInNoteProvider) != null) {
+      return SignInNote(onSignIn: onSignIn);
+    }
     if (ref.watch(archiveNoteCountProvider) > 0) return const ArchiveNote();
     if (ref.watch(contactsNoteProvider)) return const ContactsNote();
     if (ref.watch(designNoteProvider)) return const DesignNote();

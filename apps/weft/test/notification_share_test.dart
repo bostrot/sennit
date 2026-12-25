@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/lost_sign_in_providers.dart';
 import 'package:weft/services/notifications/notification_share.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
@@ -76,6 +77,35 @@ void main() {
         );
     Object? muteOf(Map<String, Object?> directory, String roomId) =>
         ((directory['rooms']! as Map)[roomId] as Map)['mute'];
+
+    test('lists the bridge bots with the words for a lost sign-in', () {
+      expect(directoryUnder(NotificationPolicy()).containsKey('bots'), isFalse);
+      final directory = notificationShareDirectory(
+        chats: const [],
+        showPreviews: true,
+        words: WeftNotifyStrings.english,
+        bots: shareBots(
+          const {
+            '@whatsappbot:hs': ChatNetwork.whatsapp,
+            '@signalbot:hs': ChatNetwork.signal,
+          },
+          losses: null,
+          policy: NotificationPolicy(
+            disabledNetworks: const {ChatNetwork.signal},
+          ),
+        ),
+      );
+      final bots = directory['bots']! as Map;
+      expect(bots['@whatsappbot:hs'], {
+        'network': 'whatsapp',
+        'title': 'WhatsApp is signed out',
+        'body': 'Sign in again to keep getting messages.',
+        // U+FFFC is what `WeftNotificationShare.Bot` looks for.
+        'bodyAccount': '\uFFFC · Sign in again to keep getting messages.',
+        'accounts': <String>[],
+      });
+      expect((bots['@signalbot:hs'] as Map)['off'], isTrue);
+    });
 
     test('says nothing of mutes while there are none', () {
       final directory = directoryUnder(NotificationPolicy());

@@ -28,6 +28,7 @@ import 'package:weft_search/weft_search.dart';
 import '../services/ai/auto_reply_service.dart';
 import '../services/ai/auto_reply_writer.dart';
 import '../services/ai/quick_messages.dart';
+import '../services/bridges/sign_in_notices.dart' show SignInWords;
 import '../services/occasions/occasions.dart' show Holiday;
 import 'intents.dart' show SharedFileProblem;
 import 'localisation.dart';
@@ -322,3 +323,20 @@ extension WeftOccasionLabels on AppL10n {
     Holiday.newYear => occasionHolidayNewYear,
   };
 }
+
+/// What is said about sign-ins, in [l10n]'s language.
+SignInWords signInWordsFrom(AppL10n l10n) => SignInWords(
+  lost: (network, account) => (
+    title: l10n.signInLostTitle(network),
+    body: account == null
+        ? l10n.signInLostBody
+        // Isolated, or a phone number reads backwards in Arabic.
+        : l10n.signInLostBodyAccount(
+            l10n.localeName == 'ar' ? '\u2068$account\u2069' : account,
+          ),
+  ),
+  sessionTitle: l10n.sessionEndedTitle,
+  sessionBody: l10n.sessionEndedNotice,
+  channel: l10n.notificationChannelSignIn,
+  channelDescription: l10n.notificationChannelSignInDescription,
+);

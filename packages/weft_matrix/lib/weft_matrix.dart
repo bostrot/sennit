@@ -16,6 +16,7 @@ export 'src/account_keys.dart';
 export 'src/api_session.dart';
 export 'src/blocking.dart';
 export 'src/bridge_discovery.dart';
+export 'src/bridge_state.dart';
 export 'src/call_signalling.dart';
 export 'src/database.dart';
 export 'src/devices.dart';

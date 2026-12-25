@@ -103,10 +103,15 @@ class BridgeLogin {
     this.remoteProfileName,
     this.remoteUsername,
     this.errorMessage,
+    this.signedOutByUser = false,
   });
 
   final String id;
   final BridgeLoginState state;
+
+  /// [BridgeLoginState.badCredentials] because the user signed the account out
+  /// of the bridge, not because the network did.
+  final bool signedOutByUser;
 
   /// Display name of the remote account — the phone number or handle.
   final String? name;
@@ -158,6 +163,7 @@ class BridgeLogin {
           ? (profile['username'] as String?)?.nonEmpty
           : null,
       errorMessage: error?.nonEmpty,
+      signedOutByUser: rawState?.toUpperCase() == 'LOGGED_OUT',
     );
   }
 }

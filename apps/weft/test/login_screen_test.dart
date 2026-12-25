@@ -13,6 +13,8 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/features/auth/browser_login.dart';
 import 'package:weft/features/auth/login_screen.dart';
 import 'package:weft/features/auth/matrix_server_sheet.dart';
+import 'package:weft/services/account/account_deletion.dart'
+    show forgetAccountProvider;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
@@ -32,6 +34,8 @@ void main() {
     _FakeBrowser? browser,
     WeftStores? stores,
     LoginPage start = LoginPage.signIn,
+    EndedSession? ended,
+    Future<void> Function()? forget,
   }) async {
     final session = _FakeSession(offer: offer, methods: methods);
     await tester.pumpWidget(
@@ -40,12 +44,13 @@ void main() {
           matrixSessionProvider.overrideWithValue(session),
           if (browser != null) browserLoginProvider.overrideWithValue(browser),
           if (stores != null) storesProvider.overrideWithValue(stores),
+          if (forget != null) forgetAccountProvider.overrideWithValue(forget),
         ],
         child: MaterialApp(
           localizationsDelegates: weftLocalizationsDelegates,
           supportedLocales: weftSupportedLocales,
           theme: WeftTheme.build(),
-          home: LoginScreen(start: start),
+          home: LoginScreen(start: start, ended: ended),
         ),
       ),
     );
@@ -79,6 +84,73 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
   }
+
+  group('after the server ended the session', () {
+    const ended = EndedSession(
+      userId: '@mia:elsewhere.org',
+      homeserver: 'elsewhere.org',
+    );
+
+    testWidgets('says so, and only the password is left to type', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester, ended: ended);
+      expect(
+        find.textContaining('Sign in again as @mia:elsewhere.org'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Your chats are still on this device'),
+        findsOneWidget,
+      );
+      expect(session.resolved, 'elsewhere.org');
+
+      await tester.enterText(find.byType(TextField).last, 'pw');
+      await tapText(tester, 'Sign in');
+      expect(session.logins.single, (username: 'mia', password: 'pw'));
+    });
+
+    testWidgets('a different account is refused with the reason', (
+      tester,
+    ) async {
+      final session = await pumpResolved(tester, ended: ended);
+      session.loginFailure = const OtherAccountException(ended);
+      await tester.enterText(find.byType(TextField).last, 'pw');
+      await tapText(tester, 'Sign in');
+      expect(
+        find.textContaining('@mia:elsewhere.org'),
+        findsNWidgets(2),
+        reason: 'the explanation and the refusal',
+      );
+    });
+
+    testWidgets('another account only after being told what goes', (
+      tester,
+    ) async {
+      var forgotten = 0;
+      await pumpResolved(tester, ended: ended, forget: () async => forgotten++);
+      await tapText(tester, 'Use another account');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tapText(tester, 'Cancel');
+      expect(forgotten, 0);
+
+      await tapText(tester, 'Use another account');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextButton).last,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(forgotten, 1);
+    });
+
+    testWidgets('an ordinary sign-in says none of it', (tester) async {
+      await pumpResolved(tester);
+      expect(find.text('Use another account'), findsNothing);
+      expect(find.textContaining('ended your session'), findsNothing);
+    });
+  });
 
   group('What is a Matrix server?', () {
     Future<void> openSheet(WidgetTester tester) =>

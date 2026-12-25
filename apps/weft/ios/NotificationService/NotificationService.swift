@@ -26,6 +26,9 @@ import UserNotifications
 /// refuses that is it shown, as "Incoming call" with the caller, so the phone
 /// still makes a sound.
 ///
+/// A bridge's report about its own state is not a message either: a lost
+/// sign-in is shown in the app's words (`PushSignIn`), anything else not at all.
+///
 /// What the user turned off on this phone alone is the exception: a muted chat
 /// (`PushMute`), an archived one that stays archived, quiet hours and the main switch (`PushDelivery`). The
 /// homeserver does not know of these and pushes, and this extension delivers an
@@ -100,6 +103,10 @@ class NotificationService: UNNotificationServiceExtension {
         self.deliver(unresolved)
         return
       }
+      if let notice = resolved.signIn {
+        self.deliver(await Self.signIn(notice, delivery: resolved.delivery, over: content))
+        return
+      }
       if resolved.delivery == .nothing {
         self.deliver(UNNotificationContent())
         return
@@ -138,6 +145,40 @@ class NotificationService: UNNotificationServiceExtension {
     copy.sound = nil
     copy.interruptionLevel = .passive
     return copy
+  }
+
+  /// "WhatsApp is signed out": not a message, so without the reply actions
+  /// and the sender of one. During quiet hours it is queued for their end and
+  /// nothing is shown now.
+  static func signIn(
+    _ notice: PushSignIn.Notice, delivery: PushDelivery, over original: UNMutableNotificationContent
+  ) async -> UNNotificationContent {
+    let center = UNUserNotificationCenter.current()
+    // The app, still running in the background, may have been first.
+    let shown = await center.deliveredNotifications()
+    if shown.contains(where: {
+      $0.request.content.userInfo["payload"] as? String == notice.link
+    }) {
+      return UNNotificationContent()
+    }
+    let content = original.mutableCopy() as? UNMutableNotificationContent ?? original
+    content.title = notice.title
+    content.subtitle = ""
+    content.body = notice.body
+    content.categoryIdentifier = ""
+    content.threadIdentifier = "weft.sign_in"
+    content.userInfo.merge(notice.userInfo) { _, new in new }
+    if let delay = notice.delay {
+      content.sound = .default
+      // Under the app's own id, so that it can take it back.
+      try? await center.add(
+        UNNotificationRequest(
+          identifier: String(notice.id), content: content,
+          trigger: UNTimeIntervalNotificationTrigger(
+            timeInterval: max(delay, 1), repeats: false)))
+      return UNNotificationContent()
+    }
+    return delivery == .silent ? silent(content) : content
   }
 
   /// Hands [call] to the app to ring through CallKit, and what to deliver

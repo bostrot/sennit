@@ -11,6 +11,8 @@ import '../../app/first_start.dart';
 import '../../app/localisation.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../services/account/account_deletion.dart'
+    show forgetAccountProvider;
 import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
 import 'first_start_page.dart';
@@ -31,11 +33,15 @@ enum LoginPage { welcome, create, signIn }
 /// someone their password is wrong when the real problem was the server
 /// address is how people end up believing their account is broken.
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key, this.start = LoginPage.welcome});
+  const LoginScreen({super.key, this.start = LoginPage.welcome, this.ended});
 
   /// Where it opens; somebody whose session has run out signs in straight
   /// away.
   final LoginPage start;
+
+  /// The account the server ended the session of, whose chats and keys are
+  /// still on this device. It is the one to sign in to again.
+  final EndedSession? ended;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -84,6 +90,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.ended case final ended?) {
+      if (ended.homeserver.isNotEmpty) _homeserver.text = ended.homeserver;
+      _username.text = switch (LoginIdentifier.parse(ended.userId)) {
+        MatrixIdLogin(:final localpart) => localpart,
+        _ => ended.userId,
+      };
+    }
     if (_page != LoginPage.welcome) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_resolveServer());
@@ -355,6 +368,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
+  /// Gives the kept account up, for somebody who wants a different one here.
+  /// The only place its data goes, and only after they were told what goes.
+  Future<void> _useAnotherAccount(EndedSession ended) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final l10n = context.l10n;
+        return AlertDialog(
+          title: Text(l10n.sessionOtherAccountTitle),
+          content: Text(l10n.sessionOtherAccountBody(ended.userId)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: context.colors.error,
+              ),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l10n.sessionOtherAccountAction),
+            ),
+          ],
+        );
+      },
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(forgetAccountProvider)();
+      // The gate shows the welcome page now.
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _forgotPassword() async {
     final l10n = context.l10n;
     await showDialog<void>(
@@ -546,6 +595,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final l10n = context.l10n;
     final text = e.toString();
     if (e is FormatException) return l10n.loginErrorServerAddress;
+    if (e is OtherAccountException) {
+      return l10n.loginErrorOtherAccount(e.kept.userId);
+    }
     if (text.contains('M_FORBIDDEN')) return l10n.loginErrorWrongCredentials;
     if (text.contains('M_USER_DEACTIVATED')) return l10n.loginErrorDeactivated;
     if (text.contains('M_LIMIT_EXCEEDED')) return l10n.loginErrorRateLimited;
@@ -727,8 +779,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return LoginFormPage(
       title: l10n.loginWelcomeBack,
       onBack: _back,
-      footer: [_serverLine(context)],
+      footer: [
+        if (widget.ended case final ended?)
+          Center(
+            child: TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => unawaited(_useAnotherAccount(ended)),
+              child: Text(l10n.sessionOtherAccount),
+            ),
+          ),
+        _serverLine(context),
+      ],
       children: [
+        if (widget.ended case final ended?) ...[
+          _Said(l10n.sessionEndedBody(ended.userId)),
+          const SizedBox(height: WeftSpace.lg),
+        ],
         if (_unsupported)
           _Said(l10n.loginNoSupportedMethod(_serverName))
         else if (!_supportsPassword)

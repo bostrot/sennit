@@ -215,6 +215,14 @@ final accountDeletionProvider = Provider<AccountDeletion>((ref) {
   );
 });
 
+/// Takes the account off this device without touching it on its server, for
+/// somebody who asked for that: after the server ended its session, to sign in
+/// to another one.
+final forgetAccountProvider = Provider<Future<void> Function()>(
+  (ref) =>
+      () => wipeLocalData(ref),
+);
+
 /// The signed-in account's Matrix ID, or null when there is none.
 final ownUserIdProvider = Provider<String?>((ref) {
   if (kDemoMode) return '@you:example.org';

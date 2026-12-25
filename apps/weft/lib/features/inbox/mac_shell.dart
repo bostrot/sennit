@@ -702,17 +702,20 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
         // thing it has to survive is being ignored, and a badge in the corner
         // of a toolbar is exactly what someone scanning their conversations
         // does not see. It draws nothing at all when nothing is waiting.
-        const SliverPadding(
-          padding: EdgeInsets.only(top: WeftSpace.xs),
+        SliverPadding(
+          padding: const EdgeInsets.only(top: WeftSpace.xs),
           sliver: SliverToBoxAdapter(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                InboxNotes(),
-                RequestsEntry(),
-                UnreadThreadsEntry(),
-                OutgoingWaitingEntry(),
-                CompanionEntry(),
+                InboxNotes(
+                  onSignIn: (loss) =>
+                      unawaited(reconnectLost(context, ref, loss)),
+                ),
+                const RequestsEntry(),
+                const UnreadThreadsEntry(),
+                const OutgoingWaitingEntry(),
+                const CompanionEntry(),
               ],
             ),
           ),

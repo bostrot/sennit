@@ -31,6 +31,7 @@ import 'app/error_view.dart';
 import 'app/first_start.dart';
 import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
+import 'app/lost_sign_in_providers.dart';
 import 'app/menus.dart';
 import 'app/notification_providers.dart';
 import 'app/on_device_llm_providers.dart';
@@ -60,7 +61,9 @@ import 'features/settings/sennit_web_pairing_dialog.dart';
 import 'sennit_features.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/auth/verification_screen.dart';
+import 'features/bridges/bridges_screen.dart';
 import 'features/bridges/connect_messengers.dart';
+import 'features/bridges/network_connection.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
 import 'features/chat/chat_view.dart';
@@ -177,6 +180,12 @@ void main(List<String> args) async {
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
         ),
+        askBridgeProvider.overrideWith(
+          (ref) =>
+              (network) => ref
+                  .read(signedOutNetworksProvider.notifier)
+                  .check(network, force: true),
+        ),
         firstStartPartsProvider.overrideWithValue(
           FirstStartParts(
             inboxPreview: (design) => InboxPreview(design: design),
@@ -273,12 +282,19 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           state == AppLifecycleState.resumed ||
           state == AppLifecycleState.inactive,
     );
+    // The notice above the chats is out of sight now, and may never have been
+    // in it.
+    if (state == AppLifecycleState.hidden) {
+      unawaited(ref.read(lostSignInsProvider)?.tell());
+    }
     // The process may not get another chance once it is in the background.
     if (state == AppLifecycleState.paused) {
       unawaited(DebugLog.current?.flush());
     }
     if (state != AppLifecycleState.resumed) return;
     _refreshInboxSurfaces();
+    // Signed back in elsewhere while away: the notice and the notification go.
+    unawaited(_recheckLostSignIns());
     // The resume that matters most: the Share Extension runs while Weft is
     // backgrounded, so the share is already staged by the time the user comes
     // back to it — often by tapping Weft immediately afterwards.
@@ -404,6 +420,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     );
     ref.read(watchReplyHandlerProvider).start();
     _startNotificationShare();
+    _startBridgeStates();
     // Every feature's own start, the AI companion's next message among them.
     final features = ref.read(featureRegistryProvider);
     unawaited(features.onSignedIn(featureContext(ref.read)));
@@ -448,6 +465,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _pendingCompose = null;
         _handleLink(compose);
       }
+      if (_pendingSignIn case final signIn?) {
+        _pendingSignIn = null;
+        _handleLink(signIn);
+      }
     }, fireImmediately: true);
     _snapshotChats ??= ref.listenManual(attentionChatsProvider, (_, chats) {
       if (chats == null) return;
@@ -472,6 +493,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// showing it as sending, and the next session is a different account — so
   /// there is no later moment at which sending it would be right.
   void _stopInboxSurfaces() {
+    unawaited(_bridgeStates?.cancel());
+    _bridgeStates = null;
     _pusherCheckedAt = null;
     _inboxSurfaces?.close();
     _inboxSurfaces = null;
@@ -531,6 +554,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final labels = ref.read(labelSchedulesBookProvider);
     final now = clock.now();
     final sounds = ref.read(notificationSoundLibraryProvider).value;
+    final bridgeBots = bridgeBotsOf(ref.read(matrixSessionProvider).client);
     unawaited(
       share.refresh(
         chats: list,
@@ -553,6 +577,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         ownNames: () => MatrixNotificationSession.forClient(
           ref.read(matrixSessionProvider).client,
         ).ownDisplayNames,
+        bots: shareBots(
+          bridgeBots.bots,
+          losses: ref.read(lostSignInsProvider),
+          policy: policy,
+        ),
+        botRooms: bridgeBots.rooms,
       ),
     );
   }
@@ -979,6 +1009,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         navigator.popUntil((route) => route.isFirst);
       case ComposeMessageLink():
         _compose(navigator, link);
+      case OpenSignInLink():
+        unawaited(_openSignIn(navigator, link));
       case OpenInboxLink():
         navigator.popUntil((route) => route.isFirst);
       case OpenUpdatesLink():
@@ -1032,6 +1064,65 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// A voice assistant's "send a message to … on Sennit", held until the
   /// inbox exists — see [_compose].
   ComposeMessageLink? _pendingCompose;
+
+  /// A tap on "WhatsApp is signed out" that started the app; it waits for the
+  /// chats like [_pendingCompose].
+  OpenSignInLink? _pendingSignIn;
+
+  /// Opens the sign-in for the account a notification was about, or the
+  /// Bridges screen when it is connected again by now.
+  Future<void> _openSignIn(
+    NavigatorState navigator,
+    OpenSignInLink link,
+  ) async {
+    if (ref.read(chatsProvider).value == null) {
+      _pendingSignIn = link;
+      return;
+    }
+    final answered = await ref
+        .read(signedOutNetworksProvider.notifier)
+        .check(link.network, force: true);
+    if (!mounted || !navigator.mounted) return;
+    final loss = ref
+        .read(lostSignInsProvider)
+        ?.find(link.network, link.loginId);
+    if (loss == null && answered) {
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const BridgesScreen()),
+        ),
+      );
+      return;
+    }
+    await reconnectNetwork(
+      navigator.context,
+      ref,
+      link.network,
+      loginId: link.loginId,
+      botUserId: loss?.botUserId,
+    );
+  }
+
+  StreamSubscription<BridgeStateReport>? _bridgeStates;
+
+  /// Follows what the bridges write about their accounts.
+  void _startBridgeStates() {
+    final lost = ref.read(lostSignInsProvider);
+    if (lost == null || _bridgeStates != null) return;
+    _bridgeStates = matrixBridgeStates(
+      ref.read(matrixSessionProvider).client,
+    ).listen((report) => unawaited(lost.report(report)));
+    unawaited(lost.sessionReady());
+    unawaited(lost.resume());
+  }
+
+  Future<void> _recheckLostSignIns() async {
+    final losses = ref.read(lostSignInsProvider)?.all ?? const [];
+    final connections = ref.read(signedOutNetworksProvider.notifier);
+    for (final network in {for (final loss in losses) loss.network}) {
+      await connections.check(network, force: true);
+    }
+  }
 
   /// Opens the conversation an assistant named, with its words in the
   /// composer and nothing sent.
@@ -1212,6 +1303,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // costs a re-auth nothing.
         case WeftSessionState.loggedOut || WeftSessionState.softLoggedOut:
           _stopInboxSurfaces();
+          final lost = ref.read(lostSignInsProvider);
+          unawaited(
+            next.value == WeftSessionState.softLoggedOut
+                ? lost?.sessionEnded()
+                : lost?.forget(),
+          );
           _embeddingBackfill?.close();
           _embeddingBackfill = null;
           _deviceSync?.close();

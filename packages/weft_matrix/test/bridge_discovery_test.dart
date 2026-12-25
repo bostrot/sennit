@@ -90,6 +90,28 @@ void main() {
     return found.isEmpty ? null : found.single;
   }
 
+  test('the bots whose reports count are found by chat and by stamp', () {
+    roomWith(
+      ['@anna:example.org'],
+      bridge: const {'bridgebot': '@signalbot:example.org'},
+    );
+    roomWith(['@helperbot:example.org']);
+    final chat = roomWith(['@whatsappbot:example.org']);
+    client.accountData['m.direct'] = sdk.BasicEvent(
+      type: 'm.direct',
+      content: {
+        '@whatsappbot:example.org': [chat.id],
+      },
+    );
+
+    final found = bridgeBotsOf(client);
+    expect(found.bots, {
+      '@signalbot:example.org': ChatNetwork.signal,
+      '@whatsappbot:example.org': ChatNetwork.whatsapp,
+    });
+    expect(found.rooms, {chat.id});
+  });
+
   test('a bridge is found by its bot alone', () {
     // The whole of an unused bridge: one management chat, no stamp, no ghosts.
     roomWith(['@discordbot:example.org']);

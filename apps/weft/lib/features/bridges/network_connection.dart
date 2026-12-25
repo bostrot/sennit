@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/lost_sign_in_providers.dart';
 import '../../app/providers.dart' show connectedNetworksProvider;
 import '../../app/session_providers.dart';
+import '../../services/bridges/lost_sign_ins.dart';
 import 'bridge_login_flow.dart';
 import 'bridges_screen.dart';
 
@@ -42,6 +44,8 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
     ref
         .read(connectedNetworksProvider.notifier)
         .mark(network, connected: whoami.hasActiveLogin);
+    // Account by account, for the notice above the chats and the notification.
+    unawaited(ref.read(lostSignInsProvider)?.answered(network, whoami.logins));
     final lost = whoami.hasActiveLogin
         ? null
         : whoami.logins
@@ -61,23 +65,26 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
   /// chat types a command into it, which is fine once something sent has
   /// bounced, and not every time a conversation opens. Failures are quiet — a
   /// bridge that cannot be asked has told nothing about the account.
-  Future<void> check(
+  ///
+  /// Answers whether the bridge did.
+  Future<bool> check(
     ChatNetwork network, {
     bool askBot = false,
     bool force = false,
   }) async {
-    if (network == ChatNetwork.unknown) return;
+    if (network == ChatNetwork.unknown) return false;
     final last = _checkedAt[network];
     if (!force && last != null && DateTime.now().difference(last) < _fresh) {
-      return;
+      return true;
     }
     final backend = await backendFor(network, askBot: askBot);
-    if (backend == null) return;
+    if (backend == null) return false;
     _checkedAt[network] = DateTime.now();
     final failing = ref.read(failingBridgesProvider.notifier);
     try {
       record(network, await backend.whoami());
       failing.mark(network, failing: false);
+      return true;
     } on BridgeException catch (e) {
       // The bridge answered, with an error: that is a bridge in trouble. Any
       // other failure is more likely this phone being offline.
@@ -88,6 +95,7 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
     } finally {
       backend.dispose();
     }
+    return false;
   }
 
   /// Asks every bridge on the homeserver, through its API only, so the
@@ -116,6 +124,7 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
   Future<BridgeLoginBackend?> backendFor(
     ChatNetwork network, {
     bool askBot = true,
+    String? knownBot,
   }) async {
     try {
       final endpoints = await ref.read(bridgeEndpointsProvider.future);
@@ -125,10 +134,11 @@ class SignedOutNetworks extends Notifier<Map<ChatNetwork, BridgeLogin>> {
           ?.value;
       final botUserId = askBot
           ? ref
-                .read(detectedBridgesProvider)
-                .where((b) => b.network == network && b.bridge == null)
-                .firstOrNull
-                ?.botUserId
+                    .read(detectedBridgesProvider)
+                    .where((b) => b.network == network && b.bridge == null)
+                    .firstOrNull
+                    ?.botUserId ??
+                knownBot
           : null;
       if (url == null && botUserId == null) return null;
       return ref.read(bridgeBackendFactoryProvider)(
@@ -167,14 +177,18 @@ final networksNeedingAttentionProvider = Provider<Set<ChatNetwork>>(
 /// Signs [network] back in, from wherever the person noticed it was out.
 ///
 /// The same flow the Bridges screen opens, signing in again to the login the
-/// bridge lost so the chats and their history stay where they are.
+/// bridge lost so the chats and their history stay where they are: [loginId],
+/// or the one the network's banner is about. [botUserId] is the bridge's bot
+/// when the caller knows it.
 Future<void> reconnectNetwork(
   BuildContext context,
   WidgetRef ref,
-  ChatNetwork network,
-) async {
+  ChatNetwork network, {
+  String? loginId,
+  String? botUserId,
+}) async {
   final connections = ref.read(signedOutNetworksProvider.notifier);
-  final backend = await connections.backendFor(network);
+  final backend = await connections.backendFor(network, knownBot: botUserId);
   if (backend == null || !context.mounted) {
     backend?.dispose();
     return;
@@ -184,13 +198,26 @@ Future<void> reconnectNetwork(
       builder: (_) => BridgeLoginFlowScreen(
         client: backend,
         network: network,
-        reloginId: ref.read(signedOutNetworksProvider)[network]?.id,
+        reloginId: loginId ?? ref.read(signedOutNetworksProvider)[network]?.id,
       ),
     ),
   );
   backend.dispose();
   await connections.check(network, askBot: true, force: true);
 }
+
+/// Signs the account [loss] is about back in.
+Future<void> reconnectLost(
+  BuildContext context,
+  WidgetRef ref,
+  LostSignIn loss,
+) => reconnectNetwork(
+  context,
+  ref,
+  loss.network,
+  loginId: loss.loginId,
+  botUserId: loss.botUserId,
+);
 
 /// A bridge refusing something sent in one of its rooms.
 typedef BridgeRefusal = ({String roomId, String? reason});

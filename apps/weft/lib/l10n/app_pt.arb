@@ -3292,5 +3292,19 @@
   "loginWelcomeBack": "Boas-vindas de volta",
   "loginErrorUsernameMissing": "Digite seu nome de usuário.",
   "loginErrorPasswordMissing": "Digite sua senha.",
-  "loginErrorTryAgain": "Não deu certo. Tente de novo."
+  "loginErrorTryAgain": "Não deu certo. Tente de novo.",
+  "signInLostTitle": "{network} foi desconectado",
+  "signInLostBody": "Entre de novo para continuar recebendo mensagens.",
+  "signInLostBodyAccount": "{account} · Entre de novo para continuar recebendo mensagens.",
+  "signInLostAction": "Entrar de novo",
+  "notificationChannelSignIn": "Conexões",
+  "notificationChannelSignInDescription": "Quando um mensageiro conectado é desconectado",
+  "sessionEndedTitle": "Você foi desconectado do Sennit",
+  "sessionEndedNotice": "Entre de novo para continuar recebendo mensagens. Suas conversas continuam neste dispositivo.",
+  "sessionEndedBody": "O servidor encerrou sua sessão. Entre de novo como {account}. Suas conversas continuam neste dispositivo.",
+  "sessionOtherAccount": "Usar outra conta",
+  "sessionOtherAccountTitle": "Usar outra conta?",
+  "sessionOtherAccountBody": "Isso remove {account} deste dispositivo, com as conversas, as chaves e as suas configurações. Sem a chave de recuperação ou outro dispositivo conectado, você não poderá mais ler as mensagens criptografadas antigas.",
+  "sessionOtherAccountAction": "Remover e continuar",
+  "loginErrorOtherAccount": "É outra conta. Entre como {account} ou escolha “Usar outra conta”."
 }

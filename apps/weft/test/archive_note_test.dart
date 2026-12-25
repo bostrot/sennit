@@ -8,6 +8,7 @@ import 'package:weft/features/inbox/inbox_layout.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/layouts/layouts.dart';
+import 'package:weft/services/bridges/lost_sign_ins.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -112,7 +113,7 @@ void main() {
         ),
         size: const Size(320, 700),
         child: const Material(
-          child: SingleChildScrollView(child: InboxNotes()),
+          child: SingleChildScrollView(child: InboxNotes(onSignIn: _ignore)),
         ),
       );
       expect(tester.takeException(), isNull, reason: locale);
@@ -123,3 +124,5 @@ void main() {
     }
   });
 }
+
+void _ignore(LostSignIn _) {}

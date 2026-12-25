@@ -718,7 +718,10 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                               arrange: layout.filters,
                             ),
                             networks: const InboxNetworkChips(),
-                            archiveNote: const InboxNotes(),
+                            archiveNote: InboxNotes(
+                              onSignIn: (loss) =>
+                                  unawaited(reconnectLost(context, ref, loss)),
+                            ),
                             requests: const RequestsEntry(),
                             threads: const UnreadThreadsEntry(),
                             companion: const Column(
