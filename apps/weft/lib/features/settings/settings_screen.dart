@@ -27,6 +27,7 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
+import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/device_contacts.dart';
@@ -615,6 +616,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 !kDemoMode && defaultTargetPlatform == TargetPlatform.android,
             showSennitWeb: !kDemoMode && !kIsWeb,
             showSennitAi: ref.watch(sennitAiEnabledProvider),
+            showRaiseToListen:
+                ref.watch(raiseToListenSupportedProvider).value ?? false,
             push: (context, screen) => push(screen),
             locked: (feature) => !pro.unlocks(feature),
             openPro: pushProScreen,

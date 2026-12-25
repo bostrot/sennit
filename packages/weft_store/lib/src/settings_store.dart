@@ -461,6 +461,11 @@ abstract final class WeftSettings {
   /// setting holds them still whatever this says.
   static const String mediaAutoplay = 'media.autoplay';
 
+  /// Whether a playing voice message moves to the earpiece when the phone is
+  /// held to the ear. On by default. Per device, like the switches above: it
+  /// is about this phone's sensor.
+  static const String raiseToListen = 'media.raise_to_listen';
+
   /// How many megabytes of downloaded attachments this device keeps before
   /// the oldest go; 0 is no limit.
   static const String mediaLimitMb = 'media.limit_mb';

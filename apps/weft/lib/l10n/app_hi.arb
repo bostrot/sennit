@@ -26,6 +26,8 @@
   "settingsSmsSubtitle": "इस फ़ोन के SMS, इनबॉक्स में",
   "settingsStorageTitle": "स्टोरेज और मीडिया",
   "settingsStorageSubtitle": "अपने-आप डाउनलोड और इस्तेमाल हुई जगह",
+  "raiseToListenTitle": "कान से लगाकर सुनें",
+  "raiseToListenSubtitle": "फ़ोन कान से लगाने पर वॉइस मैसेज धीमी आवाज़ में चलते हैं",
   "storageAutoDownloadTitle": "मीडिया अपने-आप डाउनलोड करें",
   "storageAutoDownloadSubtitle": "बंद: फ़ोटो और वीडियो टैप करने पर लोड होते हैं",
   "storagePrefetchTitle": "मीडिया पहले से लोड करें",

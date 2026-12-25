@@ -26,6 +26,8 @@
   "settingsSmsSubtitle": "Die SMS dieses Telefons, im Posteingang",
   "settingsStorageTitle": "Speicher und Medien",
   "settingsStorageSubtitle": "Automatischer Download und belegter Platz",
+  "raiseToListenTitle": "Zum Anhören ans Ohr halten",
+  "raiseToListenSubtitle": "Sprachnachrichten laufen leise, wenn du das Telefon ans Ohr hältst",
   "storageAutoDownloadTitle": "Medien automatisch laden",
   "storageAutoDownloadSubtitle": "Aus: Fotos und Videos laden erst beim Antippen",
   "storagePrefetchTitle": "Medien vorladen",

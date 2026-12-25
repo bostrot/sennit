@@ -26,6 +26,8 @@
   "settingsSmsSubtitle": "رسائل هذا الهاتف النصية، في صندوق الوارد",
   "settingsStorageTitle": "التخزين والوسائط",
   "settingsStorageSubtitle": "التنزيل التلقائي والمساحة المستخدمة",
+  "raiseToListenTitle": "الاستماع عند الأذن",
+  "raiseToListenSubtitle": "تُشغَّل الرسائل الصوتية بصوت خافت عند تقريب الهاتف من أذنك",
   "storageAutoDownloadTitle": "تنزيل الوسائط تلقائيًا",
   "storageAutoDownloadSubtitle": "عند الإيقاف: تُحمَّل الصور والفيديوهات عند لمسها",
   "storagePrefetchTitle": "التحميل المسبق للوسائط",
