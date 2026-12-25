@@ -18,7 +18,9 @@ import '../services/transcription/local_whisper.dart';
 import '../services/transcription/on_device_speech.dart';
 import 'ai_features.dart';
 import 'ai_sources.dart';
+import '../data/people_directory.dart';
 import 'billing_providers.dart';
+import 'providers.dart' show chatRepositoryProvider;
 import 'l10n_labels.dart';
 import 'localisation.dart';
 import 'stores.dart';
@@ -101,6 +103,14 @@ final searchEngineProvider = Provider<SearchEngine>((ref) {
   return SearchEngine(
     backend: ref.watch(storesProvider).search,
     embeddings: ref.watch(embeddingProviderProvider),
+    people: (userId) {
+      try {
+        return ref.read(chatRepositoryProvider).peopleLookup(userId);
+      } on Object {
+        // No repository yet: the names the index has will do.
+        return null;
+      }
+    },
   );
 });
 

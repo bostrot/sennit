@@ -616,4 +616,26 @@ void main() {
       expect(rebuilt.contactIdOf('a'), rebuilt.contactIdOf('b'));
     });
   });
+
+  test('an account name does not beat a name for being longer', () {
+    NetworkHandle account(String userId, ChatNetwork network, String name) =>
+        NetworkHandle(
+          id: userId,
+          network: network,
+          remoteId: userId,
+          matrixUserId: userId,
+          displayName: name,
+        );
+    final graph = IdentityGraph(
+      handles: [
+        account('@marasample:hs', ChatNetwork.matrix, 'marasample'),
+        account('@signal_1:hs', ChatNetwork.signal, 'Mara'),
+        account('@whatsapp_1:hs', ChatNetwork.whatsapp, 'Mara S.'),
+      ],
+    )..merge('@marasample:hs', '@signal_1:hs');
+    expect(graph.contacts().firstWhere((c) => c.isMerged).displayName, 'Mara');
+
+    graph.merge('@signal_1:hs', '@whatsapp_1:hs');
+    expect(graph.contacts().single.displayName, 'Mara S.');
+  });
 }

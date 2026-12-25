@@ -45,6 +45,11 @@ String ghostRemoteId(String matrixUserId, ChatNetwork network) {
 
 final RegExp _phoneDigits = RegExp(r'^\d{6,15}$');
 
+/// What the user calls [user]: the merged contact they belong to, by the rule
+/// of [PeopleLookup], and otherwise their [ghostDisplayName].
+String memberName(sdk.User user, ChatNetwork network, PeopleLookup people) =>
+    people(user.id)?.name ?? ghostDisplayName(user, network);
+
 /// What to call [user] in a list of names: the member event's name without
 /// the bridge's network tag.
 ///

@@ -512,7 +512,8 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// [rememberCopiedFormatting].
   Future<void> copyMessage(WeftMessage message) async {
     final copied = context.l10n.chatCopiedToClipboard;
-    final document = messageDocument(message);
+    // As sent: pasted into the composer it may go to somebody.
+    final document = sentDocument(message);
     final text = document.plainText;
     await Clipboard.setData(ClipboardData(text: text));
     rememberCopiedFormatting(text, composerMarkdown(document));

@@ -1,5 +1,6 @@
 import 'package:weft_domain/weft_domain.dart';
 
+import 'mentions.dart' show renameMentions;
 import 'parse.dart';
 import 'span.dart';
 
@@ -253,18 +254,24 @@ Map<String, Object?> withSpoilerFallback(Map<String, Object?> content) {
 
 /// [message] for a one-line preview: its body, unless a spoiler is in it.
 /// Then the body is the formatted text with each spoiler as [spoilerFallback]
-/// — another client's plain body may spell the secret out.
+/// — another client's plain body may spell the secret out. A merged contact it
+/// mentions is called what the user calls them.
 WeftMessage spoilerSafePreview(WeftMessage message) {
   final formatted = message.formattedBody;
-  if (formatted == null || !formatted.contains('data-mx-spoiler')) {
+  final names = message.mentionNames;
+  if (names.isEmpty &&
+      (formatted == null || !formatted.contains('data-mx-spoiler'))) {
     return message;
   }
   final document = parseMessageDocument(
     body: message.body,
     formattedBody: formatted,
   );
-  if (!hasSpoiler(document)) return message;
+  if (!hasSpoiler(document) && names.isEmpty) return message;
   return message.copyWith(
-    body: hideSpoilers(document, spoilerFallback).plainText,
+    body: hideSpoilers(
+      renameMentions(document, names),
+      spoilerFallback,
+    ).plainText,
   );
 }

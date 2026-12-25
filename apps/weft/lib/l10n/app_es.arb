@@ -2462,6 +2462,7 @@
   "groupMemberYou": "{name} (tú)",
   "groupMemberAdmin": "Admin",
   "groupMemberInvited": "Invitado",
+  "groupMemberAccounts": "{count, plural, =1{1 cuenta} other{{count} cuentas}}",
   "groupMemberProfile": "Ver perfil",
   "groupMemberMessage": "Escribir a {name}",
   "groupMemberMessageFailed": "No se pudo iniciar un chat con {name}.",

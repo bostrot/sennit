@@ -75,6 +75,25 @@ void main() {
           ),
           ownNames: () => {'Mia', '@me:hs'},
         );
+    test('merged contacts are listed by account', () {
+      const mara = KnownPerson(
+        contactId: 'c',
+        name: 'Mara',
+        avatarUrl: 'https://hs/mara',
+      );
+      Map<String, Object?> listing(Map<String, KnownPerson> people) =>
+          notificationShareDirectory(
+            chats: [_climbing],
+            showPreviews: true,
+            words: WeftNotifyStrings.english,
+            people: people,
+          );
+      expect(listing({'@mara:hs': mara})['people'], {
+        '@mara:hs': {'name': 'Mara', 'avatar': 'https://hs/mara'},
+      });
+      expect(listing(const {}), isNot(contains('people')));
+    });
+
     Object? muteOf(Map<String, Object?> directory, String roomId) =>
         ((directory['rooms']! as Map)[roomId] as Map)['mute'];
 

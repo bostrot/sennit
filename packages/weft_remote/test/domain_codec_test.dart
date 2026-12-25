@@ -228,4 +228,24 @@ void main() {
       plain,
     );
   });
+
+  test('a member with several accounts and renamed mentions survive', () {
+    const member = ChatMember(
+      userId: '@signal_1:x',
+      roomId: '!g:x',
+      network: ChatNetwork.signal,
+      displayName: 'Mara',
+      memberCount: 2,
+      otherUserIds: ['@signal_2:x', '@mara:x'],
+    );
+    expect(
+      DomainCodec.chatMemberFrom(_wire(DomainCodec.chatMember(member))),
+      member,
+    );
+    final named = message.copyWith(mentionNames: {'@mara:x': 'Mara'});
+    expect(
+      DomainCodec.messageFrom(_wire(DomainCodec.message(named))).mentionNames,
+      {'@mara:x': 'Mara'},
+    );
+  });
 }

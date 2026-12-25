@@ -11,6 +11,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../data/matrix_chat_repository.dart';
+import '../data/people_directory.dart';
 import '../services/billing/entitlements.dart';
 import '../services/notifications/notification_actions.dart'
     show NotificationDismisser;
@@ -344,6 +345,7 @@ final notificationServiceProvider = FutureProvider<WeftNotificationService?>((
     isOwnSender: repository is MatrixChatRepository
         ? repository.isOwnSender
         : null,
+    people: repository.peopleLookup,
   );
 
   final pipeline = MatrixNotificationPipeline(

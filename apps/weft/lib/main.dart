@@ -66,6 +66,7 @@ import 'features/bridges/connect_messengers.dart';
 import 'features/bridges/network_connection.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
+import 'data/people_directory.dart';
 import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
@@ -583,6 +584,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           policy: policy,
         ),
         botRooms: bridgeBots.rooms,
+        people: ref.read(chatRepositoryProvider).peopleOrNone,
       ),
     );
   }

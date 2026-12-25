@@ -22,6 +22,7 @@ import 'auto_reply_transport.dart';
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
+import 'chat_nicknames.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'group_photo_editor.dart';
@@ -30,6 +31,7 @@ import 'formatted_text_sender.dart';
 import 'link_preview_sender.dart';
 import 'own_reactions.dart';
 import 'peer_presence.dart';
+import 'people_directory.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
@@ -85,7 +87,8 @@ class MatrixChatRepository
         LinkPreviewSender,
         FormattedTextSender,
         GroupPhotoEditor,
-        DeviceContactFinder {
+        DeviceContactFinder,
+        PeopleDirectory {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -99,8 +102,10 @@ class MatrixChatRepository
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
     BridgeCommandPrefixLookup? commandPrefixFor,
+    ChatNicknames nicknames = const ChatNicknames(),
     this.archiveNoteDelay = const Duration(seconds: 5),
   }) : _store = store,
+       _nicknames = nicknames,
        _settings = settings,
        _searchStore = searchStore,
        _retention = retention,
@@ -586,6 +591,8 @@ class MatrixChatRepository
       network: source.network,
       ownUserId: _client.userID,
       resolveSender: _identityOf,
+      people: personFor,
+      peopleRevision: () => _peopleRevision,
       // What a retention sweep has already deleted here. Read at open rather
       // than per event: the homeserver still holds these, so a backfill would
       // otherwise walk them straight back into a conversation the user was
@@ -604,6 +611,90 @@ class MatrixChatRepository
   /// one of their reactions from the tally.
   String _identityOf(String senderId) =>
       _graph.contactIdForUser(senderId) ?? senderId;
+
+  /// The merged contacts by contact id, as of the last rebuild.
+  Map<String, KnownPerson> _people = const {};
+  int _peopleRevision = 0;
+
+  /// The nicknames and pictures the user gave their chats.
+  ChatNicknames _nicknames;
+
+  void setNicknames(ChatNicknames nicknames) {
+    if (nicknames == _nicknames) return;
+    _nicknames = nicknames;
+    _scheduleRebuild();
+  }
+
+  /// Null for the user themselves: their accounts are "You", or what the
+  /// group calls them.
+  @override
+  KnownPerson? personFor(String userId) {
+    if (_people.isEmpty || userId == _client.userID) return null;
+    return _people[_graph.contactIdForUser(userId)];
+  }
+
+  @override
+  int get peopleRevision => _peopleRevision;
+
+  @override
+  Map<String, KnownPerson> get people => {
+    for (final handle in _graph.handles)
+      handle.matrixUserId: ?personFor(handle.matrixUserId),
+  };
+
+  /// Works out what each merged contact is called, before any message is
+  /// mapped: the name and picture their own chat gets in [_applyMerges], under
+  /// the user's nickname for it.
+  void _refreshPeople(List<UnifiedContact> merged) {
+    final own = _client.userID;
+    final ownContact = own == null ? null : _graph.contactIdForUser(own);
+    final next = <String, KnownPerson>{};
+    for (final contact in merged) {
+      if (contact.id == ownContact) continue;
+      final nickname = _nicknames.ofRooms([
+        _mergedChatId(contact),
+        ...contact.roomIds,
+      ]);
+      next[contact.id] = KnownPerson(
+        contactId: contact.id,
+        name: nickname.name ?? _nameOf(contact),
+        avatarUrl:
+            nickname.photo ?? contact.avatarUrl ?? _roomPictureOf(contact),
+      );
+    }
+    if (mapEquals(next, _people)) return;
+    _people = next;
+    _peopleRevision++;
+  }
+
+  static String _mergedChatId(UnifiedContact contact) => 'merged:${contact.id}';
+
+  /// The address book's name for a merged contact, or the best of the names
+  /// their accounts have.
+  String _nameOf(UnifiedContact contact) =>
+      _contactNameForPhones([
+        for (final handle in contact.handles) handle.phoneE164,
+      ]) ??
+      contact.displayName;
+
+  /// A bridge may put the contact's picture on the chat instead of on them.
+  String? _roomPictureOf(UnifiedContact contact) {
+    for (final id in contact.roomIds) {
+      final room = _client.getRoomById(id);
+      if (room == null) continue;
+      if (_avatarFor(room) case final picture?) return picture;
+    }
+    return null;
+  }
+
+  /// [message], filed before now, with its sender called what the user calls
+  /// them.
+  WeftMessage _called(WeftMessage message) {
+    final name = personFor(message.senderId)?.name;
+    return name == null || name == message.senderName
+        ? message
+        : message.copyWith(senderName: name);
+  }
 
   /// Whether [senderId] is the user: their account, or a bridge handle merged
   /// into it — the same reading the reaction bar uses for "yours".
@@ -1209,7 +1300,9 @@ class MatrixChatRepository
   List<String> typingIn(String chatId) {
     final chat = _chatById[chatId];
     if (chat == null) return const [];
-    final names = <String>[];
+    // By person: a merged contact types with one account and is relayed under
+    // another.
+    final names = <String, String>{};
     for (final source in chat.sources) {
       final room = _client.getRoomById(source.roomId);
       if (room == null) continue;
@@ -1220,10 +1313,14 @@ class MatrixChatRepository
             _botCache[room.id] == user.id) {
           continue;
         }
-        names.add(ghostDisplayName(user, source.network));
+        names[_identityOf(user.id)] = memberName(
+          user,
+          source.network,
+          personFor,
+        );
       }
     }
-    return names;
+    return names.values.toList();
   }
 
   /// Each room's member list as last fetched, so reopening a group's info
@@ -1244,11 +1341,96 @@ class MatrixChatRepository
       if (room == null) continue;
       final cached = refresh ? null : _members[room.id];
       members.addAll(
-        cached ?? await _fetchMembers(room, source.network, refresh: refresh),
+        _asPeople(
+          cached ?? await _fetchMembers(room, source.network, refresh: refresh),
+        ),
       );
     }
     return members..sort(ChatMember.compare);
   }
+
+  /// One room's [members] with the merged contacts among them as the user
+  /// knows them, each once.
+  ///
+  /// Folded only by a recorded merge. How many members the network counts
+  /// stays on the row: in a bridged group a contact's own Matrix account is
+  /// the same member as their stand-in, while two accounts of one kind are two
+  /// members, as they are on the network itself.
+  List<ChatMember> _asPeople(List<ChatMember> members) {
+    if (_people.isEmpty) return members;
+    final out = <ChatMember>[];
+    final byContact = <String, List<ChatMember>>{};
+    for (final member in members) {
+      final person = member.isSelf ? null : personFor(member.userId);
+      if (person == null) {
+        out.add(member);
+      } else {
+        byContact.putIfAbsent(person.contactId, () => []).add(member);
+      }
+    }
+    for (final MapEntry(key: contactId, value: accounts) in byContact.entries) {
+      final person = _people[contactId]!;
+      final standIns = accounts.where(
+        (m) =>
+            m.network != ChatNetwork.matrix &&
+            networkFromUserId(m.userId) == m.network,
+      );
+      final first = standIns.firstOrNull ?? accounts.first;
+      out.add(
+        ChatMember(
+          userId: first.userId,
+          roomId: first.roomId,
+          network: first.network,
+          displayName: person.name,
+          avatarUrl:
+              person.avatarUrl ??
+              accounts.map((m) => m.avatarUrl).nonNulls.firstOrNull,
+          isAdmin: accounts.any((m) => m.isAdmin),
+          invited: accounts.every((m) => m.invited),
+          memberCount: standIns.isEmpty ? accounts.length : standIns.length,
+          otherUserIds: [
+            for (final account in accounts)
+              if (account.userId != first.userId) account.userId,
+          ],
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// The Matrix accounts in a bridged [room] that are there next to their
+  /// owner's stand-in, by that stand-in: one member of the group, twice in the
+  /// room. Read from the member events at hand, so it can miss one in a group
+  /// whose members have not been loaded.
+  Map<String, String> _doublesIn(sdk.Room room) {
+    final network = _networkOf(room);
+    if (network == ChatNetwork.matrix || _people.isEmpty) return const {};
+    final states = room.states[sdk.EventTypes.RoomMember];
+    if (states == null) return const {};
+    final key = (_peopleRevision, states.length);
+    if (_doubles[room.id] case (final at, final known) when at == key) {
+      return known;
+    }
+    final standIns = <String, String>{};
+    final accounts = <(String, String)>[];
+    for (final MapEntry(key: userId, value: event) in states.entries) {
+      if (event.content['membership'] != 'join') continue;
+      final contactId = personFor(userId)?.contactId;
+      if (contactId == null) continue;
+      if (networkFromUserId(userId) == network) {
+        standIns[contactId] = userId;
+      } else {
+        accounts.add((userId, contactId));
+      }
+    }
+    final found = {
+      for (final (userId, contactId) in accounts) userId: ?standIns[contactId],
+    };
+    _doubles[room.id] = (key, found);
+    return found;
+  }
+
+  final Map<String, ((int, int), Map<String, String>)> _doubles = {};
 
   Future<List<ChatMember>> _fetchMembers(
     sdk.Room room,
@@ -1392,6 +1574,8 @@ class MatrixChatRepository
       if (room == null) continue;
       final bot = _bridgeBotOf(room);
       if (bot != null) bots.add(bot);
+      // Read with either account, the person has read it, once.
+      final doubles = _doublesIn(room);
 
       // One entry per reader, not one per room. Bridge ghosts' receipts are
       // the real ones: mautrix forwards the remote network's read state as the
@@ -1415,7 +1599,7 @@ class MatrixChatRepository
           if (entry.key == bot) continue;
           markers.add((
             roomId: source.roomId,
-            userId: entry.key,
+            userId: doubles[entry.key] ?? entry.key,
             eventId: entry.value.eventId,
             at: DateTime.fromMillisecondsSinceEpoch(entry.value.ts),
           ));
@@ -1646,7 +1830,11 @@ class MatrixChatRepository
     // finds the target by event id alone and mautrix-whatsapp sends it as a
     // WhatsApp quote. [bridgeQuoteKey] hands the bridge the quoted text, which
     // it would otherwise try to fetch from the DM, where the story is not.
-    final quote = replyPreviewText(story);
+    // What the user calls people is not the other side's to know.
+    final quote = replyPreviewText(story.copyWith(mentionNames: const {}));
+    final author = _client
+        .getRoomById(story.roomId)
+        ?.unsafeGetUserFromMemoryOrFallback(story.senderId);
     final room = _roomFor(source);
     final pieces = _piecesFor(source.network, body);
     await _trackSend(
@@ -1664,7 +1852,8 @@ class MatrixChatRepository
         kStoryReplyKey: {
           'room_id': story.roomId,
           'sender_id': story.senderId,
-          'sender_name': story.senderName,
+          if (author != null)
+            'sender_name': ghostDisplayName(author, story.network),
           'kind': story.kind.name,
           'body': quote,
         },
@@ -2417,6 +2606,8 @@ class MatrixChatRepository
     _timelines.clear();
     _sources.clear();
     _timelineEpoch++;
+    // Who an account belongs to moved, whatever the people are called.
+    _peopleRevision++;
   }
 
   @override
@@ -4256,6 +4447,7 @@ class MatrixChatRepository
       event,
       network: _networkOf(room),
       ownUserId: _client.userID,
+      people: personFor,
     );
     if (reply == null) {
       _threads.noteEvent(room.id, event.eventId, at);
@@ -4280,6 +4472,7 @@ class MatrixChatRepository
           event,
           network: _networkOf(room),
           ownUserId: _client.userID,
+          people: personFor,
         );
         if (root != null && _threads.noteRoot(root)) _scheduleRebuild();
       } on Object catch (error) {
@@ -4364,10 +4557,11 @@ class MatrixChatRepository
     final out = <ThreadSummary>[];
     for (final MapEntry(key: rootId, value: replies) in threads.entries) {
       final summary = summariseThread(
-        root:
-            _threads.rootOf(room.id, rootId) ??
-            _rootStandIn(room, rootId, replies.first),
-        replies: replies,
+        root: _called(
+          _threads.rootOf(room.id, rootId) ??
+              _rootStandIn(room, rootId, replies.first),
+        ),
+        replies: [for (final reply in replies) _called(reply)],
         readUpTo: _threadReadPoint(room, rootId),
       );
       if (summary.hasUnread) out.add(summary);
@@ -4470,6 +4664,11 @@ class MatrixChatRepository
     _refreshIdentityGraph();
     _applyAutoMerges();
     _mergedContactIds = null;
+    final merged = [
+      for (final contact in _graph.contacts())
+        if (contact.isMerged) contact,
+    ];
+    _refreshPeople(merged);
 
     final service = <String>{};
     final byRoom = <String, Chat>{};
@@ -4498,7 +4697,7 @@ class MatrixChatRepository
     final chats = <Chat>[];
     final byId = <String, Chat>{};
     final byRoomId = <String, Chat>{};
-    for (final built in _applyMerges(byRoom)) {
+    for (final built in _applyMerges(byRoom, merged)) {
       final before = previous[built.id];
       final chat = before != null && before.sameContentAs(built)
           ? before
@@ -4841,11 +5040,13 @@ class MatrixChatRepository
   void _forgetStalePeers(sdk.SyncUpdate update) {
     final stale = roomsWithStalePeers(update);
     if (stale == null) {
+      _doubles.clear();
       _peerCache.clear();
       _botCache.clear();
       return;
     }
     for (final id in stale) {
+      _doubles.remove(id);
       _peerCache.remove(id);
       _botCache.remove(id);
     }
@@ -4925,6 +5126,7 @@ class MatrixChatRepository
   /// URL helps when the source mxc is simply absent.
   @override
   String? avatarUrlFor(String userId, {String? roomId}) {
+    if (personFor(userId)?.avatarUrl case final picture?) return picture;
     final room = roomId == null ? null : _client.getRoomById(roomId);
     if (room != null) {
       final fromMember = _thumbnail(
@@ -5015,7 +5217,9 @@ class MatrixChatRepository
     // Whose it is belongs in the key: merging the user's own bridge handle
     // into their contact turns a message from it into their answer.
     final own = isOwnSender(message.senderId);
-    final key = '${message.eventId}|${edit?.eventId}|${message.redacted}|$own';
+    final named = _namesIn(message);
+    final key =
+        '${message.eventId}|${edit?.eventId}|${message.redacted}|$own|$named';
     final cached = _previewCache[room.id];
     if (cached != null && cached.$1 == key) return cached.$2;
     final mapped = mapPreview(
@@ -5024,10 +5228,19 @@ class MatrixChatRepository
       ownUserId: _client.userID,
       edit: edit,
       isOwnSender: (_) => own,
+      people: personFor,
     );
     final safe = mapped == null ? null : spoilerSafePreview(mapped);
     _previewCache[room.id] = (key, safe);
     return safe;
+  }
+
+  /// What the preview of [message] owes to [personFor], for its cache key.
+  String _namesIn(sdk.Event message) {
+    final text = message.content['formatted_body'] ?? message.content['body'];
+    final mentions = text is String && text.contains('matrix');
+    return '${personFor(message.senderId)?.name}'
+        '${mentions ? '|$_peopleRevision' : ''}';
   }
 
   /// The reaction preview, cached the same way and for the same reason.
@@ -5045,7 +5258,9 @@ class MatrixChatRepository
     }
     if (mark.target == null) _loadReactionTarget(room, mark);
     final target = mark.target;
-    final key = '${reaction.eventId}|${target?.eventId}|${target?.redacted}';
+    final key =
+        '${reaction.eventId}|${target?.eventId}|${target?.redacted}|'
+        '${_namesIn(reaction)}|${target == null ? '' : _namesIn(target)}';
     final cached = _reactionPreviewCache[room.id];
     if (cached != null && cached.$1 == key) return cached.$2;
     final mapped = mapReactionPreview(
@@ -5053,6 +5268,7 @@ class MatrixChatRepository
       target: target,
       network: network,
       ownUserId: _client.userID,
+      people: personFor,
     );
     _reactionPreviewCache[room.id] = (key, mapped);
     return mapped;
@@ -5428,7 +5644,11 @@ class MatrixChatRepository
   int? _peerCountOf(sdk.Room room) {
     final joined = room.summary.mJoinedMemberCount;
     if (joined == null) return null;
-    final peers = joined - 1 - (_bridgeBotOf(room) == null ? 0 : 1);
+    final peers =
+        joined -
+        1 -
+        (_bridgeBotOf(room) == null ? 0 : 1) -
+        _doublesIn(room).length;
     return peers > 0 ? peers : null;
   }
 
@@ -5577,13 +5797,14 @@ class MatrixChatRepository
   }
 
   /// Folds each merged contact's DM rooms into a single [Chat].
-  List<Chat> _applyMerges(Map<String, Chat> byRoom) {
+  List<Chat> _applyMerges(
+    Map<String, Chat> byRoom,
+    List<UnifiedContact> merged,
+  ) {
     final out = <Chat>[];
     final consumed = <String>{};
 
-    for (final contact in _graph.contacts()) {
-      if (!contact.isMerged) continue;
-
+    for (final contact in merged) {
       // Not the status broadcast, even when a stored handle still names it:
       // one written while the room passed for a DM outlives the mistake.
       final legs = contact.roomIds
@@ -5620,16 +5841,11 @@ class MatrixChatRepository
         }
       }
 
-      final mergedId = 'merged:${contact.id}';
+      final mergedId = _mergedChatId(contact);
       out.add(
         Chat(
           id: mergedId,
-          title:
-              _contactNameForPhones([
-                for (final handle in _graph.handlesInContact(contact.id))
-                  handle.phoneE164,
-              ]) ??
-              contact.displayName,
+          title: _nameOf(contact),
           contactId: contact.id,
           sources: [for (final leg in legs) leg.sources.single],
           avatarUrl: contact.avatarUrl ?? legs.first.avatarUrl,

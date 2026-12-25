@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_merge/weft_merge.dart' show IdentityGraph;
 import 'package:weft_notify/weft_notify.dart'
     show isUnanswered, kReplyReminderMaxGroupPeers;
 import 'package:weft_sms/weft_sms.dart';
@@ -85,6 +86,11 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),
+    nicknames: ref.read(chatNicknamesProvider),
+  );
+  ref.listen(
+    chatNicknamesProvider,
+    (_, nicknames) => repository.setNicknames(nicknames),
   );
   ref.onDispose(repository.dispose);
   return repository;
@@ -176,6 +182,18 @@ final chatsProvider = StreamProvider<List<Chat>>((ref) {
   final nicknames = ref.watch(chatNicknamesProvider);
   return nicknames.isEmpty ? chats : chats.map(nicknames.applyTo);
 });
+
+/// The conversation of the merged contact [userId] is an account of, or null
+/// when it belongs to none.
+Chat? mergedContactChat(IdentityGraph graph, List<Chat>? chats, String userId) {
+  final contactId = graph.contactIdForUser(userId);
+  if (contactId == null || chats == null) return null;
+  final chat = chats
+      .where((c) => !c.isGroup && c.contactId == contactId)
+      .firstOrNull;
+  if (chat == null || graph.handlesInContact(contactId).length < 2) return null;
+  return chat;
+}
 
 /// One conversation, compared by what it says rather than by which one it is.
 ///

@@ -2463,6 +2463,7 @@
   "groupMemberYou": "{name} (você)",
   "groupMemberAdmin": "Admin",
   "groupMemberInvited": "Convidado",
+  "groupMemberAccounts": "{count, plural, =1{1 conta} other{{count} contas}}",
   "groupMemberProfile": "Ver perfil",
   "groupMemberMessage": "Enviar mensagem para {name}",
   "groupMemberMessageFailed": "Não foi possível iniciar uma conversa com {name}.",
