@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/features/chat/chat_view.dart';
@@ -6,6 +7,7 @@ import 'package:weft/features/chat/reaction_bar.dart';
 import 'package:weft/features/chat/rich_text_view.dart';
 import 'package:weft/features/contact/contact_profile.dart';
 import 'package:weft/features/contact/group_members.dart';
+import 'package:weft/features/contact/shared_media.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'support/bridged_group.dart';
@@ -73,6 +75,23 @@ void main() {
     }
   }
 
+  /// A contact page reads its shared media from the database. A test that
+  /// ends during that read leaves the database's lock timer behind and fails.
+  Future<void> mediaRead(WidgetTester tester) async {
+    final page = find.byType(ContactProfileScreen).last;
+    final media = sharedContentProvider(screenAt(page).chatId);
+    final container = ProviderScope.containerOf(tester.element(page));
+    final open = container.listen(media, (_, _) {});
+    for (var i = 0; i < 1000 && open.read().isLoading; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(open.read().isLoading, isFalse);
+    open.close();
+  }
+
   Future<void> show(WidgetTester tester, Widget screen) async {
     await pumpWeft(
       tester,
@@ -94,10 +113,13 @@ void main() {
     );
   }
 
-  void expectContactPage() => expect(
-    screenAt(find.byType(ContactProfileScreen).last).chatId,
-    repository.chatForRoom(maraMatrixRoom)!.id,
-  );
+  Future<void> expectContactPage(WidgetTester tester) async {
+    expect(
+      screenAt(find.byType(ContactProfileScreen).last).chatId,
+      repository.chatForRoom(maraMatrixRoom)!.id,
+    );
+    await mediaRead(tester);
+  }
 
   testWidgets('the member list shows the contact and opens them', (
     tester,
@@ -109,7 +131,7 @@ void main() {
     expect(find.text('marasample'), findsNothing);
     await tester.tap(find.text('Mara S.'));
     await breathe(tester, until: contactPage());
-    expectContactPage();
+    await expectContactPage(tester);
   });
 
   testWidgets('two of their accounts are one row that says so', (tester) async {
@@ -120,6 +142,7 @@ void main() {
     expect(find.text('Members (4)'), findsOneWidget);
     expect(find.byType(GroupMemberTile), findsNWidgets(3));
     expect(find.textContaining('2 accounts'), findsOneWidget);
+    await mediaRead(tester);
   });
 
   testWidgets('a sender opens the contact', (tester) async {
@@ -129,7 +152,7 @@ void main() {
     expect(find.text('marasample'), findsNothing);
     await tester.tap(find.text('Mara S.').first);
     await breathe(tester, until: contactPage());
-    expectContactPage();
+    await expectContactPage(tester);
   });
 
   testWidgets('somebody who is no merged contact opens nothing', (
@@ -152,7 +175,7 @@ void main() {
       ),
     );
     await breathe(tester, until: contactPage());
-    expectContactPage();
+    await expectContactPage(tester);
   });
 
   testWidgets('a reaction opens the contact', (tester) async {
@@ -165,7 +188,7 @@ void main() {
     await breathe(tester);
     await tester.tap(find.widgetWithText(ListTile, 'Mara S.'));
     await breathe(tester, until: contactPage());
-    expectContactPage();
+    await expectContactPage(tester);
   });
 
   testWidgets('text that leaves the app keeps the name the sender wrote', (
