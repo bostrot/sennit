@@ -9,6 +9,8 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/chat_mute.dart';
+import '../../app/companion_providers.dart' show companionServiceProvider;
+import '../../app/companion_row.dart';
 import '../../app/draft_providers.dart';
 import '../../app/inbox_shortcuts.dart';
 import '../../app/labels.dart';
@@ -26,9 +28,11 @@ import '../../app/todo_providers.dart' show todoListProvider;
 import '../bridges/network_connection.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
-import '../companion/companion_chat_screen.dart' show CompanionEntry;
+import '../companion/companion_chat_screen.dart'
+    show CompanionEntry, CompanionRow;
 import '../contact/block_flow.dart';
 import '../status/status_bar.dart';
+import 'chat_rows_sliver.dart';
 import 'inbox_notes.dart';
 import 'empty_chat_list.dart';
 import 'home_tabs.dart';
@@ -478,6 +482,7 @@ class InboxShell extends ConsumerWidget {
                       networks: ref.watch(availableNetworksProvider),
                       selected: ref.watch(networkFilterProvider),
                       unreadByNetwork: ref.watch(unreadByNetworkProvider),
+                      unreadElsewhere: ref.watch(companionUnreadProvider),
                       imageHeaders: ref.watch(mediaHeadersProvider),
                       onToggle: (n) =>
                           ref.read(networkFilterProvider.notifier).toggle(n),
@@ -666,6 +671,7 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
     }
 
     final pinCount = selecting ? 0 : reorderablePinCount(chats);
+    final slot = ref.watch(companionSlotProvider);
 
     final pane = SafeArea(
       left: rtl,
@@ -728,7 +734,10 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 OutgoingWaitingEntry(),
-                                CompanionEntry(),
+                                _StaggeredIn(
+                                  index: 0,
+                                  child: CompanionEntry(time: formatInboxTime),
+                                ),
                               ],
                             ),
                             chats: chats,
@@ -767,21 +776,17 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                                       MediaQuery.paddingOf(context).bottom
                                 : WeftSpace.fabClearance,
                           ),
-                          sliver: SliverList.builder(
-                            itemCount: chats.length - pinCount,
-                            // Rows are keyed by conversation and found by it, so
-                            // one that moves — a message arrives and its chat
-                            // jumps to the top — takes its element with it.
-                            // Without this the list matches rows by position, and
-                            // every row the jump displaced is handed another
-                            // conversation's widget and rebuilt from scratch.
-                            findChildIndexCallback: (key) {
-                              final i = _rows.indexOf(key, chats);
-                              return i == null || i < pinCount
-                                  ? null
-                                  : i - pinCount;
-                            },
-                            itemBuilder: (_, i) => rowAt(i + pinCount),
+                          sliver: ChatRowsSliver(
+                            count: chats.length,
+                            first: pinCount,
+                            indexOf: (key) => _rows.indexOf(key, chats),
+                            rowBuilder: rowAt,
+                            slot: slot,
+                            extra: _StaggeredIn(
+                              key: const ValueKey('companion-row'),
+                              index: slot ?? 0,
+                              child: const CompanionRow(time: formatInboxTime),
+                            ),
                           ),
                         ),
                       ],

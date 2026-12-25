@@ -8,11 +8,13 @@ String inboxGreeting(AppL10n l10n, DateTime now) => switch (now.hour) {
 };
 
 /// The messages the rail counts.
-int _unreadMessages(WidgetRef ref) => ref.watch(
-  unreadByNetworkProvider.select(
-    (counts) => counts.values.fold(0, (sum, count) => sum + count),
-  ),
-);
+int _unreadMessages(WidgetRef ref) =>
+    ref.watch(companionUnreadProvider) +
+    ref.watch(
+      unreadByNetworkProvider.select(
+        (counts) => counts.values.fold(0, (sum, count) => sum + count),
+      ),
+    );
 
 /// The to-dos that are late or due soon.
 int _dueTodos(WidgetRef ref) {
@@ -247,6 +249,9 @@ class _InboxHeader extends ConsumerWidget {
                       for (final chat in unread) {
                         unawaited(repository.markRead(chat.id));
                       }
+                      if (ref.read(companionShownProvider)) {
+                        ref.read(companionServiceProvider).markRead();
+                      }
                     case 'archived':
                       ref.read(showArchivedProvider.notifier).toggle();
                     default:
@@ -354,7 +359,10 @@ List<String> _largeLines(AppL10n l10n, WidgetRef ref, {String? own}) {
     ?own,
     fresh,
     if (own == null && unread > 0)
-      l10n.inboxHeaderInChats(ref.watch(unreadChatCountProvider)),
+      l10n.inboxHeaderInChats(
+        ref.watch(unreadChatCountProvider) +
+            (ref.watch(companionUnreadProvider) > 0 ? 1 : 0),
+      ),
   ];
 }
 

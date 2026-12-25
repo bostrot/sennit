@@ -40,6 +40,8 @@ import '../features/inbox/new_chat_sheet.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_sheet.dart';
+import 'companion_providers.dart' show companionServiceProvider;
+import 'companion_row.dart';
 import 'localisation.dart';
 import 'providers.dart';
 
@@ -1229,6 +1231,9 @@ class _WeftShortcutsState extends ConsumerState<WeftShortcuts> {
     final repository = ref.read(chatRepositoryProvider);
     for (final chat in ref.read(visibleChatsProvider)) {
       if (chat.unreadCount > 0) unawaited(repository.markRead(chat.id));
+    }
+    if (ref.read(companionShownProvider)) {
+      ref.read(companionServiceProvider).markRead();
     }
   }
 

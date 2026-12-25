@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/ai_features.dart';
+import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
+import '../../app/companion_row.dart';
 import '../../app/companion_tool_texts.dart';
 import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
@@ -35,6 +37,7 @@ class CompanionScreen extends ConsumerWidget {
     final name = settings.nameOr(l10n.companionDefaultName);
     final service = ref.read(companionServiceProvider);
     final tools = on && ref.watch(companionToolsActiveProvider);
+    final listed = !ref.watch(companionHiddenProvider);
     final introStyle = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
     );
@@ -185,6 +188,31 @@ class CompanionScreen extends ConsumerWidget {
                 subtitle: Text(name),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => openCompanionChat(context),
+              ),
+              SwitchListTile(
+                key: const ValueKey('companion-listed'),
+                secondary: const Icon(Icons.view_list_outlined),
+                title: Text(l10n.companionShowInList),
+                subtitle: Text(l10n.companionShowInListBody),
+                value: listed,
+                onChanged: (value) => setCompanionHidden(
+                  ProviderScope.containerOf(context, listen: false),
+                  hidden: !value,
+                ),
+              ),
+              SwitchListTile(
+                key: const ValueKey('companion-on-top'),
+                secondary: const Icon(Icons.push_pin_outlined),
+                title: Text(l10n.companionKeepOnTop),
+                subtitle: Text(l10n.companionKeepOnTopBody),
+                value: ref.watch(companionKeptOnTopProvider),
+                // Nothing to keep there while it is not in the list.
+                onChanged: listed
+                    ? (value) => setCompanionKeptOnTop(
+                        ProviderScope.containerOf(context, listen: false),
+                        kept: value,
+                      )
+                    : null,
               ),
               if (abilities.freeRequests &&
                   settings.frequency != CompanionFrequency.never)

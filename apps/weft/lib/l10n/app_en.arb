@@ -16772,10 +16772,6 @@
   "@companionAiLabel": {
     "description": "Under the AI companion's name in its chat bar: says it is an AI, not a person."
   },
-  "companionUnread": "New message",
-  "@companionUnread": {
-    "description": "Screen reader: the AI companion wrote something not read yet."
-  },
   "companionCrisisTitle": "You don’t have to go through this alone",
   "@companionCrisisTitle": {
     "description": "Heading of the card with crisis helplines, shown when the user writes about suicide or self-harm. Gentle, not alarming."
@@ -16913,6 +16909,49 @@
         "example": "Robin"
       }
     }
+  },
+  "companionMenuNotOnTop": "Don’t keep on top",
+  "@companionMenuNotOnTop": {
+    "description": "Menu entry on the AI chat's row in the chat list: stop keeping it above all other chats, so it is sorted by its last message.",
+    "maxLength": 40
+  },
+  "companionKeepOnTop": "Keep on top",
+  "@companionKeepOnTop": {
+    "description": "Menu entry on the AI chat's row, and the title of a switch in its settings: keep it above all other chats.",
+    "maxLength": 40
+  },
+  "companionKeepOnTopBody": "Above all other chats. Off: sorted by its last message.",
+  "@companionKeepOnTopBody": {
+    "description": "Under the switch 'Keep on top' in the AI companion's settings."
+  },
+  "companionMenuHide": "Hide from chat list",
+  "@companionMenuHide": {
+    "description": "Menu entry on the AI chat's row in the chat list: take it out of the list. Nothing is deleted.",
+    "maxLength": 44
+  },
+  "companionMenuAiSettings": "AI settings",
+  "@companionMenuAiSettings": {
+    "description": "Menu entry on the AI chat's row in the chat list: opens the AI companion's page in the settings.",
+    "maxLength": 40
+  },
+  "companionHiddenMessage": "Hidden from the chat list. Bring it back in the AI settings under “{page}”.",
+  "@companionHiddenMessage": {
+    "description": "Short message after hiding the AI chat, with an Undo button. {page} is the settings page's title, 'AI companion'.",
+    "placeholders": {
+      "page": {
+        "type": "String",
+        "example": "AI companion"
+      }
+    }
+  },
+  "companionShowInList": "Show in chat list",
+  "@companionShowInList": {
+    "description": "Title of a switch in the AI companion's settings: whether its chat is in the chat list.",
+    "maxLength": 44
+  },
+  "companionShowInListBody": "When off, the chat stays here and in search. Nothing is deleted.",
+  "@companionShowInListBody": {
+    "description": "Under the switch 'Show in chat list' in the AI companion's settings."
   },
   "companionNameTitle": "Name",
   "@companionNameTitle": {

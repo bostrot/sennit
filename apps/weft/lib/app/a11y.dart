@@ -102,13 +102,15 @@ class NamedButton extends StatelessWidget {
 ///
 /// Both, rather than one or the other: a sighted user needs the bar, and a
 /// reader needs the words to outlive it. [action] is the bar's button, for a
-/// message that says where to go to fix what it reports.
+/// message that says where to go to fix what it reports. A bar with a button
+/// stays until it is closed, unless [persist] is false.
 void showWeftMessage(
   BuildContext context,
   String message, {
   SnackBarAction? action,
   Duration? duration,
   bool showCloseIcon = false,
+  bool? persist,
 }) {
   ScaffoldMessenger.maybeOf(context)?.showSnackBar(
     SnackBar(
@@ -116,6 +118,7 @@ void showWeftMessage(
       action: action,
       duration: duration ?? const Duration(milliseconds: 4000),
       showCloseIcon: showCloseIcon,
+      persist: persist,
     ),
   );
   // Assertive on purpose: everything routed through here is the report of

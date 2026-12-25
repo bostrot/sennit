@@ -41,7 +41,8 @@ class CompanionSnapshot {
     this.notes = const [],
     this.thinking = false,
     this.failure,
-    this.unread = false,
+    this.unreadCount = 0,
+    this.draft = '',
   });
 
   final CompanionSettings settings;
@@ -58,8 +59,12 @@ class CompanionSnapshot {
   /// Why the last answer did not come, until the next one does.
   final CompanionFailure? failure;
 
-  /// The companion wrote since the user last looked.
-  final bool unread;
+  /// How much the companion wrote since the user last looked.
+  final int unreadCount;
+  bool get unread => unreadCount > 0;
+
+  /// What the user typed and did not send.
+  final String draft;
 }
 
 /// The AI companion: its conversation, its memory, and its messages written
@@ -165,9 +170,12 @@ class CompanionService implements CompanionCardShelf {
       notes: _notes,
       thinking: _asking > 0 || _held != null,
       failure: _failure,
-      unread: shown.any(
-        (m) => m.fromCompanion && (readAt == null || m.at.isAfter(readAt)),
-      ),
+      unreadCount: shown
+          .where(
+            (m) => m.fromCompanion && (readAt == null || m.at.isAfter(readAt)),
+          )
+          .length,
+      draft: draft,
     );
   }
 
@@ -445,11 +453,13 @@ class CompanionService implements CompanionCardShelf {
   String get draft => _store?.getString(kCompanionDraftKey) ?? '';
 
   void saveDraft(String text) {
+    if (text.trim() == draft.trim()) return;
     if (text.trim().isEmpty) {
       _store?.remove(kCompanionDraftKey);
     } else {
       _store?.setString(kCompanionDraftKey, text);
     }
+    _changed();
   }
 
   /// Whether [message] can be deleted by itself. The introduction, which says

@@ -20,6 +20,9 @@ void main() {
     expect(SyncPolicy.syncsSetting('inbox.last_label'), isFalse);
     expect(SyncPolicy.syncsSetting('inbox.hidden_from_all'), isTrue);
     expect(SyncPolicy.syncsSetting('inbox.keep_archived'), isTrue);
+    expect(SyncPolicy.syncsSetting('inbox.ai_chat_hidden'), isTrue);
+    expect(SyncPolicy.syncsSetting('inbox.ai_chat_not_on_top'), isTrue);
+    expect(SyncPolicy.syncsSetting('companion.conversation'), isFalse);
     expect(SyncPolicy.syncsSetting('rooms.archive_seen'), isFalse);
   });
 

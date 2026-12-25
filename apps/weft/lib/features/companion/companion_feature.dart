@@ -34,6 +34,14 @@ class CompanionFeature extends SennitFeature {
             subtitle: l10n.companionSettingsIntro,
           ),
           (
+            title: l10n.companionShowInList,
+            subtitle: l10n.companionShowInListBody,
+          ),
+          (
+            title: l10n.companionKeepOnTop,
+            subtitle: l10n.companionKeepOnTopBody,
+          ),
+          (
             title: l10n.companionPersonalityTitle,
             subtitle: l10n.companionPersonalitySubtitle,
           ),
