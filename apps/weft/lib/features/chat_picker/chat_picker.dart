@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 
 /// Opens [ChatPicker] as a page of its own and returns the chats ticked when
@@ -38,8 +39,8 @@ String chatPickerIdOf(Chat chat) => chat.id;
 ///
 /// What was ticked when the picker opened comes first, then the rest in
 /// [order] — most recent activity first unless the caller says otherwise. The
-/// search matches the name, the number however it was typed, and the network
-/// (see [chatMatchesQuery]).
+/// search matches the name and the network (see [chatMatchesQuery]) and the
+/// number however it was typed (see [phoneMatchesProvider]).
 class ChatPicker extends ConsumerStatefulWidget {
   const ChatPicker({
     super.key,
@@ -111,9 +112,10 @@ class _ChatPickerState extends ConsumerState<ChatPicker> {
       for (final chat in offered)
         if (!widget.initial.contains(widget.keyOf(chat))) chat,
     ];
+    final phones = ref.watch(phoneMatchesProvider(_query));
     final shown = [
       for (final chat in ordered)
-        if (chatMatchesQuery(chat, _query)) chat,
+        if (chatMatchesQuery(chat, _query) || phones.containsKey(chat.id)) chat,
     ];
     final headers = ref.watch(mediaHeadersProvider);
 
@@ -178,7 +180,10 @@ class _ChatPickerState extends ConsumerState<ChatPicker> {
                       itemCount: shown.length,
                       itemBuilder: (context, i) {
                         final chat = shown[i];
-                        final hint = chatNetworkHint(l10n, chat);
+                        final hint = [
+                          ?phoneMatchNote(l10n, phones[chat.id], chat.title),
+                          ?chatNetworkHint(l10n, chat),
+                        ].join(' · ');
                         return CheckboxListTile(
                           value: _picked.contains(widget.keyOf(chat)),
                           onChanged: (on) => _toggle(chat, on: on ?? false),
@@ -197,7 +202,7 @@ class _ChatPickerState extends ConsumerState<ChatPicker> {
                           // Two chats with the same number are usually the same
                           // person on two networks; this is what tells them
                           // apart.
-                          subtitle: hint == null
+                          subtitle: hint.isEmpty
                               ? null
                               : Text(
                                   hint,
@@ -235,8 +240,7 @@ String? chatNetworkHint(AppL10n l10n, Chat chat) {
 /// Every word of the query has to turn up in the chat's name, a handle behind
 /// it, or the name of a network it comes in on — in any case and with or
 /// without accents, so "jose" finds "José" and "whatsapp anna" finds Anna on
-/// WhatsApp. A query that is a phone number is compared by its digits alone,
-/// so "+44 7984" finds "+447984917261" and the other way round.
+/// WhatsApp. Phone numbers are [phoneMatchesProvider]'s.
 bool chatMatchesQuery(Chat chat, String query) {
   final wanted = foldForSearch(query);
   if (wanted.isEmpty) return true;
@@ -245,14 +249,6 @@ bool chatMatchesQuery(Chat chat, String query) {
     for (final source in chat.sources) ?source.handleId,
     for (final network in chat.inboxNetworks) network.label,
   ];
-
-  if (_phoneLike.hasMatch(query)) {
-    final digits = query.replaceAll(_nonDigit, '');
-    if (digits.length >= 3 &&
-        haystack.any((s) => s.replaceAll(_nonDigit, '').contains(digits))) {
-      return true;
-    }
-  }
 
   final folded = haystack.map(foldForSearch).join('\n');
   return wanted.split(' ').every(folded.contains);
@@ -269,10 +265,6 @@ String foldForSearch(String value) {
   return out.toString().replaceAll(_whitespace, ' ');
 }
 
-/// Digits and the characters people write numbers with, and at least one
-/// digit.
-final RegExp _phoneLike = RegExp(r'^[\s\d+()\-./]*\d[\s\d+()\-./]*$');
-final RegExp _nonDigit = RegExp(r'\D');
 final RegExp _whitespace = RegExp(r'\s+');
 
 /// Lower-case Latin letters with a mark, and what they read as without it.

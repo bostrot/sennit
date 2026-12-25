@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show KnownPhone;
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/note_to_self_providers.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/stores.dart';
 import '../../services/contacts/device_contacts.dart';
@@ -50,7 +52,10 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
     final repository = ref.watch(chatRepositoryProvider);
     final query = _search.text.trim().toLowerCase();
 
-    // People the user already talks to: their DM conversations, by name.
+    final phones = ref.watch(phoneMatchesProvider(query));
+
+    // People the user already talks to: their DM conversations, by name or
+    // number.
     final chats =
         (ref.watch(chatsProvider).value ?? const <Chat>[])
             .where(
@@ -60,7 +65,9 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
                   !c.archived &&
                   !repository.serviceChatIds.contains(c.id) &&
                   !c.title.toLowerCase().contains('status broadcast') &&
-                  (query.isEmpty || c.title.toLowerCase().contains(query)),
+                  (query.isEmpty ||
+                      c.title.toLowerCase().contains(query) ||
+                      phones.containsKey(c.id)),
             )
             .toList()
           ..sort(
@@ -80,16 +87,21 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
     } on Object {
       contactsJson = null;
     }
-    final fromBook = <(String name, String phone)>[];
+    final fromBook = <(String name, String phone, KnownPhone? found)>[];
     if (contactsJson != null) {
       final seen = <String>{};
+      final numbers = searchNumbers(ref, contactsJson.keys, query);
       for (final entry in contactsJson.entries) {
         final name = entry.value;
         if (name is! String || name.trim().isEmpty) continue;
         final lower = name.toLowerCase();
+        final found = numbers[entry.key];
+        if (query.isNotEmpty && !lower.contains(query) && found == null) {
+          continue;
+        }
+        // After the query: any of somebody's numbers may be the one typed.
         if (knownTitles.contains(lower) || !seen.add(lower)) continue;
-        if (query.isNotEmpty && !lower.contains(query)) continue;
-        fromBook.add((name, entry.key));
+        fromBook.add((name, entry.key, found));
       }
       fromBook.sort((a, b) => a.$1.toLowerCase().compareTo(b.$1.toLowerCase()));
     }
@@ -163,15 +175,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
                   size: 40,
                 ),
                 title: Text(chat.title),
+                subtitle: _note(
+                  phoneMatchNote(l10n, phones[chat.id], chat.title),
+                ),
                 onTap: () =>
                     Navigator.of(context).pushReplacement(chatRoute(chat.id)),
               ),
             if (fromBook.isNotEmpty)
               _header(context, l10n.newChatFromAddressBook),
-            for (final (name, phone) in fromBook)
+            for (final (name, phone, found) in fromBook)
               ListTile(
                 leading: WeftAvatar(label: name, size: 40),
                 title: Text(name),
+                // The section says where the number comes from.
+                subtitle: _note(found == null ? null : isolatedNumber(found)),
                 onTap: () => unawaited(_startWithNumber(name, phone)),
               ),
             const Divider(),
@@ -219,6 +236,11 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
       showWeftMessage(context, l10n.noteToSelfFailed);
     }
   }
+
+  /// The number a row was found by.
+  Widget? _note(String? text) => text == null
+      ? null
+      : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis);
 
   Widget _header(BuildContext context, String title) => Padding(
     padding: const EdgeInsetsDirectional.fromSTEB(

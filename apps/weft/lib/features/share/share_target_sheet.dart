@@ -8,6 +8,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show KnownPhone;
 import 'package:weft_share/weft_share.dart';
 
 import '../../app/a11y.dart';
@@ -15,6 +16,7 @@ import '../../app/intents.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/message_scheduler.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/schedule_time_picker.dart';
 import '../../app/session_providers.dart' show kRemoteClient;
@@ -572,8 +574,10 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
     });
   }
 
-  bool _matches(Chat chat) =>
-      _query.isEmpty || chat.title.toLowerCase().contains(_query);
+  bool _matches(Chat chat, Map<String, KnownPhone> phones) =>
+      _query.isEmpty ||
+      chat.title.toLowerCase().contains(_query) ||
+      phones.containsKey(chat.id);
 
   @override
   Widget build(BuildContext context) {
@@ -626,6 +630,7 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
           chat,
     ];
 
+    final phones = ref.watch(phoneMatchesProvider(_query));
     final chosen = _chosenTargets(targets, byId);
     final preselected = chosen.isEmpty ? _preselected(targets + blocked) : null;
     final confirming = chosen.isNotEmpty ? _composing : preselected != null;
@@ -802,15 +807,16 @@ class _ShareTargetSheetState extends ConsumerState<_ShareTargetSheet> {
                 controller: controller,
                 targets: [
                   for (final chat in targets)
-                    if (_matches(chat)) chat,
+                    if (_matches(chat, phones)) chat,
                 ],
                 blocked: [
                   for (final chat in blocked)
-                    if (_matches(chat)) chat,
+                    if (_matches(chat, phones)) chat,
                 ],
                 chosen: _chosen,
                 enabled: hasContent && !_sending,
                 query: _query,
+                phones: phones,
                 onTap: (chat) => _chosen.isEmpty && !widget.compose
                     ? _chooseOnly(chat)
                     : _toggle(chat.id),
@@ -950,6 +956,7 @@ class _TargetList extends ConsumerWidget {
     required this.chosen,
     required this.enabled,
     required this.query,
+    required this.phones,
     required this.onTap,
     required this.onToggle,
   });
@@ -965,6 +972,9 @@ class _TargetList extends ConsumerWidget {
   final Set<String> chosen;
   final bool enabled;
   final String query;
+
+  /// The chats [query] is a phone number of, with that number.
+  final Map<String, KnownPhone> phones;
   final ValueChanged<Chat> onTap;
   final ValueChanged<Chat> onToggle;
 
@@ -999,6 +1009,11 @@ class _TargetList extends ConsumerWidget {
             enabled: enabled,
             selected: chosen.contains(chat.id),
             selecting: chosen.isNotEmpty,
+            phoneNote: phoneMatchNote(
+              context.l10n,
+              phones[chat.id],
+              chat.title,
+            ),
             onTap: () => onTap(chat),
             onToggle: () => onToggle(chat),
           );
@@ -1050,6 +1065,7 @@ class _TargetTile extends ConsumerWidget {
     required this.onTap,
     required this.onToggle,
     this.reason,
+    this.phoneNote,
   });
 
   final Chat chat;
@@ -1062,12 +1078,15 @@ class _TargetTile extends ConsumerWidget {
   /// Why this row cannot be chosen, when it cannot.
   final String? reason;
 
+  /// The number this row was found by, in place of its last activity.
+  final String? phoneNote;
+
   final VoidCallback onTap;
   final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final subtitle = reason ?? _lastActivity(chat);
+    final subtitle = reason ?? phoneNote ?? _lastActivity(chat);
     // One node for the row. A tile with an `onTap` *and* a `Checkbox` presents
     // a reader with two adjacent targets doing different things — open, and
     // add to the selection — neither of which said which chat it belonged to.
