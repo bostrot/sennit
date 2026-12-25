@@ -14,7 +14,7 @@ related:
 
 The to-do list and one to-do list in Home Assistant can be kept the same,
 both ways. Off unless switched on in the to-do settings. It uses the address
-and token from Settings → Integrations, and is not in Sennit Web.
+and token from Settings › Tools & connections › Integrations, and is not in Sennit Web.
 
 | Piece | Where | What it does |
 | --- | --- | --- |

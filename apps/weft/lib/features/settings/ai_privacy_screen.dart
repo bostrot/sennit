@@ -11,6 +11,7 @@ import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import 'ai_advanced_screen.dart' show aiSourceLabel;
 import 'person_memory_settings_screen.dart';
+import 'settings_section.dart' show SettingsList;
 
 /// What the AI sends where, in one place: which source each feature uses
 /// now, what each source does with what it is sent, and the rule for
@@ -58,7 +59,7 @@ class AiPrivacyScreen extends ConsumerWidget {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.aiPrivacyTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             _Heading(l10n.aiPrivacyInUse),

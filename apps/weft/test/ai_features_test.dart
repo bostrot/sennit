@@ -28,6 +28,7 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 const _server = 'http://llm.local/v1';
 
@@ -270,6 +271,7 @@ void main() {
       tester,
     ) async {
       final stores = _withServer();
+      showAdvanced(stores);
       await pumpWeft(
         tester,
         const AiFeaturesScreen(),

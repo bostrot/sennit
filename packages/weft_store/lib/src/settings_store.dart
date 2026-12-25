@@ -374,6 +374,18 @@ class KeptSecrets {
 abstract final class WeftSettings {
   static const String themeMode = 'appearance.theme_mode';
 
+  /// The user's answer to "Show advanced settings". Synced like the rest of
+  /// the look. Unset until it is touched: [advancedStart] answers until then.
+  static const String showAdvanced = 'appearance.show_advanced';
+
+  /// What the switch started as on this device, worked out once: on for
+  /// somebody who already used an advanced setting. Not synced, so that a
+  /// device working it out never speaks over a choice made on another.
+  static const String advancedStart = 'onboarding.advanced_start';
+
+  /// Set while the note about the new settings is still to be shown.
+  static const String advancedNote = 'onboarding.advanced_note';
+
   /// When false (the default), the network rail is single-select: tapping a
   /// network shows only it, tapping again returns to All.
   static const String railMultiSelect = 'rail.multi_select';

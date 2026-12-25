@@ -384,7 +384,7 @@ as a message — chat and per-chat mutes, network switches, quiet hours, read
 markers — with three differences. It is never a mention (its body is the
 user's own words). `reactionMode` decides where it may notify: everywhere (the
 default), only in direct chats, or off — one choice in Settings → Notifications
-over the two stored switches, synced like the rest of `notify.policy`. And it is
+→ Advanced over the two stored switches, synced like the rest of `notify.policy`. And it is
 `staleReaction` when it is older than `kReactionFreshFor` (30 minutes) on
 arrival, which is what keeps a bridge backfill after login or a reconnect —
 each reaction stamped with when it was originally made — out of the shade.

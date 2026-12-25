@@ -7,12 +7,12 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/lock/screen_shield.dart';
 import 'package:weft/features/settings/settings_screen.dart';
-import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'package:weft_sync/weft_sync.dart';
 
 import 'support/golden_harness.dart';
+import 'support/settings_pages.dart';
 
 class _FakeShield implements ScreenShieldPlatform {
   final applied = <bool>[];
@@ -120,11 +120,7 @@ void main() {
       size: const Size(500, 2400),
       stores: stores,
     );
-    await tester.enterText(
-      find.byType(SettingsSearchField),
-      en.settingsScreenShieldTitle,
-    );
-    await tester.pumpAndSettle();
+    await openFoundSetting(tester, en.settingsScreenShieldTitle);
 
     final toggle = find.widgetWithText(
       SwitchListTile,

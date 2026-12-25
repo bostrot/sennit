@@ -11,9 +11,12 @@ import 'settings_section.dart';
 
 /// What the row that opens [MainScreenSettingsScreen] says under its title.
 String mainScreenSettingsSubtitle(BuildContext context, WidgetRef ref) =>
-    homeBarOf(ref) == null
-    ? context.l10n.mainScreenSettingsSubtitle
-    : context.l10n.mainScreenSettingsSubtitleBar;
+    designHasHomeBar(ref)
+    ? context.l10n.mainScreenSettingsSubtitleBar
+    : context.l10n.mainScreenSettingsSubtitle;
+
+/// Whether the design in use has a bar below the chats to arrange.
+bool designHasHomeBar(WidgetRef ref) => homeBarOf(ref) != null;
 
 /// The page around [MainScreenSettings].
 class MainScreenSettingsScreen extends StatelessWidget {
@@ -41,7 +44,18 @@ class MainScreenSettings extends ConsumerStatefulWidget {
 }
 
 class _MainScreenSettingsState extends ConsumerState<MainScreenSettings> {
-  _Bar _shown = _Bar.bottom;
+  _Bar? _chosen;
+
+  /// What was chosen here, before that the bar search leads to.
+  _Bar _shownIn(BuildContext context) {
+    final l10n = context.l10n;
+    final wanted = SettingsTarget.maybeOf(context)?.titles.first;
+    return _chosen ??
+        (wanted == l10n.mainScreenTitleHeading ||
+                wanted == l10n.mainScreenShortcutsHeading
+            ? _Bar.top
+            : _Bar.bottom);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,6 +77,7 @@ class _MainScreenSettingsState extends ConsumerState<MainScreenSettings> {
       );
     }
     final l10n = context.l10n;
+    final shown = _shownIn(context);
     // Stays in view while the lists scroll, where there is height for both.
     final stays =
         MediaQuery.sizeOf(context).height >= 700 &&
@@ -96,14 +111,14 @@ class _MainScreenSettingsState extends ConsumerState<MainScreenSettings> {
                         label: Text(l10n.mainScreenTopHeading),
                       ),
                     ],
-                    selected: {_shown},
+                    selected: {shown},
                     onSelectionChanged: (chosen) =>
-                        setState(() => _shown = chosen.single),
+                        setState(() => _chosen = chosen.single),
                   ),
                 ),
               ),
               const SliverToBoxAdapter(child: SizedBox(height: WeftSpace.sm)),
-              if (_shown == _Bar.bottom)
+              if (shown == _Bar.bottom)
                 ..._places(context, bar)
               else ...[
                 ..._header(

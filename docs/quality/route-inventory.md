@@ -60,9 +60,9 @@ session provider rather than by tapping, which is why they are listed apart.
 | Splash | `features/auth/auth_gate.dart:101` | screen | Launch, while stores or the session bootstrap | both | no — a frame of loading, asserted by `auth_gate_test.dart` |
 | Startup error | `features/auth/auth_gate.dart:130` | screen | Launch with a store that fails to open | both | no — needs an injected failure, not a tap |
 | Sign in | `features/auth/login_screen.dart:19` | screen | Launch signed out; its welcome leads to *Create account* and to *I already have an account* | both | no — pre-session; covered by the Patrol `login_test` and `login_screen_test.dart` |
-| Unlock older messages | `features/auth/verification_screen.dart:28` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
+| Unlock older messages | `features/auth/verification_screen.dart:28` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Account ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
 | First start | `features/auth/first_start_screen.dart:31` | screen | After the first sign-in on an install, and after creating an account | both | no — one-shot onboarding, covered by `first_start_test.dart` |
-| Discover | `features/tips/discover_page.dart:20` | screen | Settings ▸ About ▸ *Discover* | both | no — covered by `tips_screens_test.dart` |
+| Discover | `features/tips/discover_page.dart:20` | screen | Settings ▸ Help & about ▸ *Discover* | both | no — covered by `tips_screens_test.dart` |
 
 ## The inbox itself
 
@@ -83,7 +83,7 @@ session provider rather than by tapping, which is why they are listed apart.
 | New group | `features/inbox/new_chat_sheet.dart:359` | dialog | New conversation ▸ *New group* | both | yes |
 | Pick a network | `features/inbox/new_chat_sheet.dart:136` | panel | New conversation ▸ a person who is on more than one network | both | yes |
 | Message requests | `features/inbox/requests_screen.dart:99` | screen | Tap the *Message requests* row above the conversations (present only when one is waiting) | both | yes |
-| Appearance | `features/settings/appearance_sheet.dart:20` | panel | Header palette button (touch) · sidebar toolbar palette button (macOS) · Settings ▸ Appearance | both | yes |
+| Appearance | `features/settings/appearance_sheet.dart:20` | panel | Header palette button (touch) · sidebar toolbar palette button (macOS) · Settings ▸ Look | both | yes |
 
 ## The conversation
 
@@ -97,7 +97,7 @@ pushed route.
 | Chat | `features/chat/chat_view.dart:66` | screen (touch) / pane (macOS) | Tap a conversation row | both | yes |
 | Thread | `features/chat/chat_view.dart:66` (`threadRootId`) | screen | Chat ▸ tap a thread indicator under a message | both | yes |
 | Contact details | `features/contact/contact_profile.dart:18` | screen | Chat ▸ tap the title | both | yes |
-| Merged chats | `features/merge/merge_screen.dart:17` | screen | Chat ▸ merge button · Contact details ▸ *Merged chats* · ⋮ ▸ *Merged chats* · sidebar ▸ *Merged chats* · Settings ▸ Merged chats | both | yes |
+| Merged chats | `features/merge/merge_screen.dart:17` | screen | Chat ▸ merge button · Contact details ▸ *Merged chats* · ⋮ ▸ *Merged chats* · sidebar ▸ *Merged chats* · Settings ▸ Chats ▸ Merged chats | both | yes |
 | Pick a handle to merge | `features/merge/merge_screen.dart:86` | panel | Merged chats ▸ a suggestion ▸ *Merge* | both | yes |
 | Message actions | `features/chat/message_actions_sheet.dart:83` | panel | Long-press a message (touch) | mobile | yes |
 | Message menu (desktop) | `features/chat/message_actions_sheet.dart:302` | menu | Right-click a message · the ⋯ button on a hovered bubble | macOS | yes |
@@ -136,15 +136,17 @@ them through the call-service fake rather than through the UI.
 
 ## Settings
 
-One screen with five sections (`features/settings/settings_screen.dart:38`),
+A start page with eight entries (`features/settings/settings_screen.dart`),
 reached from ⋮ ▸ *Settings* on touch and from the sidebar's bottom group on
-macOS. Every row below is a push from it unless said otherwise.
+macOS, and a page behind each (`settings_pages.dart`, or a screen of its own).
+*Show advanced settings* at its end opens the folded part of every page and
+lists the ninth entry, *Tools & connections*; search finds both either way.
 
 | Surface | Defined in | Kind | Reached by | Platforms | Walk |
 |---|---|---|---|---|---|
 | Settings | `features/settings/settings_screen.dart:38` | screen | ⋮ ▸ *Settings* · sidebar ▸ *Settings* | both | yes |
-| Merged chats | `features/merge/merge_screen.dart:17` | screen | Settings ▸ *Merged chats* | both | yes |
-| Bridges | `features/bridges/bridges_screen.dart:54` | screen | Settings ▸ *Bridges* · ⋮ ▸ *Bridges* · sidebar ▸ *Bridges* | both | yes |
+| Merged chats | `features/merge/merge_screen.dart:17` | screen | Settings ▸ Chats ▸ *Merged chats* | both | yes |
+| Bridges | `features/bridges/bridges_screen.dart:54` | screen | Settings ▸ *Messengers* · ⋮ ▸ *Bridges* · sidebar ▸ *Bridges* | both | yes |
 | Add a bridge by domain | `features/bridges/bridges_screen.dart:191` | dialog | Bridges ▸ *Add* | both | yes |
 | Bridge sign-in | `features/bridges/bridge_login_flow.dart:30` | screen | Bridges ▸ a detected bridge ▸ *Sign in* | both | yes |
 | The way in the messenger's app | `features/bridges/sign_in_way_screen.dart:12` | screen | Bridge sign-in ▸ a code ▸ *No notification? Show the way* | both | no — covered by `bridge_login_flow_test.dart` |
@@ -152,31 +154,31 @@ macOS. Every row below is a push from it unless said otherwise.
 | Quiet the messenger's own app | `features/notifications/quiet_app_screen.dart:21` | screen | Messenger connected ▸ *Set it up* · First steps ▸ *No double alerts* | phones | no — covered by `after_connecting_test.dart` |
 | First steps | `features/inbox/first_steps.dart:43` | screen | Inbox ▸ First steps ▸ *Show the steps*, after the first messenger | both | no — covered by `after_connecting_test.dart` |
 | Bridge bot login | `features/bridges/bot_login_screen.dart:23` | screen | Bridges ▸ a bridge whose flow is a bot conversation | both | yes |
-| SMS | `features/settings/sms_screen.dart:30` | screen | Settings ▸ *SMS* | Android only (`settings_screen.dart:111`) | yes on Android |
+| SMS | `features/settings/sms_screen.dart:30` | screen | Settings ▸ Messengers ▸ *SMS* | Android, and an iPhone that offers it (`settings_pages.dart`) | yes on Android |
 | Give up the SMS role | `features/settings/sms_screen.dart:248` | dialog | SMS ▸ *Stop being the SMS app* | Android only | yes on Android |
 | Notifications | `features/settings/notifications_screen.dart:60` | screen | Settings ▸ *Notifications* | both | yes |
 | Open system settings | `features/settings/notifications_screen.dart:905` | dialog | Notifications ▸ a channel whose OS permission is off | mobile | no — needs a denied OS permission |
 | Turn on notifications | `features/settings/notifications_screen.dart:935` | dialog | Notifications ▸ the master switch, unasked | mobile | yes |
-| Keyboard shortcuts | `features/settings/shortcuts_sheet.dart:18` | panel | Settings ▸ *Keyboard shortcuts* · ⌘/ | desktop only (`settings_screen.dart:41`) | yes on macOS |
-| Endpoints | `features/settings/endpoints_screen.dart:24` | screen | Settings ▸ *Search and transcription* | both | yes |
-| Models | `features/settings/models_screen.dart:26` | screen | Settings ▸ *Models* · Endpoints ▸ *Models* | both | yes |
-| Auto-reply | `features/settings/auto_reply_screen.dart:24` | screen | Settings ▸ *Auto-reply* | both | yes |
+| Keyboard shortcuts | `features/settings/shortcuts_sheet.dart:18` | panel | Settings ▸ Help & about ▸ *Keyboard shortcuts* · ⌘/ | desktop and tablets (`settings_screen.dart`) | yes on macOS |
+| Endpoints | `features/settings/endpoints_screen.dart:24` | screen | Settings ▸ AI ▸ *Your own server* | both | yes |
+| Models | `features/settings/models_screen.dart:26` | screen | Settings ▸ AI ▸ *Manage models* · Endpoints ▸ *Models* | both | yes |
+| Auto-reply | `features/settings/auto_reply_screen.dart:24` | screen | Settings ▸ AI ▸ Advanced ▸ *Auto-reply* | both | yes |
 | Auto-reply rule editor | `features/settings/auto_reply_screen.dart:235` | screen | Auto-reply ▸ *New rule*, or the pencil beside a rule | both | yes |
 | Delete rule | `features/settings/auto_reply_screen.dart:437` | dialog | Auto-reply ▸ a rule ▸ the bin | both | no — a confirmation over the editor, covered by `auto_reply_screen_test.dart` |
-| Link previews | `features/settings/link_previews_screen.dart:19` | screen | Settings ▸ *Link previews* | both | yes |
-| Devices | `features/settings/devices_screen.dart:23` | screen | Settings ▸ *Devices* | both | yes |
+| Link previews | `features/settings/link_previews_screen.dart:19` | screen | Settings ▸ Privacy & security ▸ *Link previews* | both | yes |
+| Devices | `features/settings/devices_screen.dart:23` | screen | Settings ▸ Account ▸ *Devices* | both | yes |
 | Rename this device | `features/settings/devices_screen.dart:129` | dialog | Devices ▸ a device ▸ *Rename* | both | yes |
 | Confirm sign-out | `features/settings/devices_screen.dart:189` | dialog | Devices ▸ a device ▸ *Sign out* | both | yes |
 | Re-authenticate | `features/settings/devices_screen.dart:115` | dialog | Confirm sign-out, when the homeserver asks | both | no — needs a homeserver that demands it |
 | Verify a device | `features/auth/verification_screen.dart:28` | screen | Devices ▸ a device ▸ *Verify* | both | yes |
-| Encryption | `features/settings/security_screen.dart:21` | screen | Settings ▸ *Encryption* | both | yes |
+| Encryption | `features/settings/security_screen.dart:21` | screen | Settings ▸ Privacy & security ▸ *Recovery key* | both | yes |
 | Set a passphrase | `features/settings/security_screen.dart:137` | dialog | Encryption ▸ *Set up backup* | both | yes |
 | Replace the backup | `features/settings/security_screen.dart:178` | dialog | Encryption ▸ *Set up backup* with one already there | both | yes |
-| Delete account | `features/settings/delete_account_screen.dart:38` | screen | Settings ▸ *Delete account* | both | no — every step past the form ends an account; covered by `delete_account_test.dart` and the `delete_account_*` goldens |
+| Delete account | `features/settings/delete_account_screen.dart:38` | screen | Settings ▸ Account ▸ *Delete account* | both | no — every step past the form ends an account; covered by `delete_account_test.dart` and the `delete_account_*` goldens |
 | Bridges did not sign out | `features/settings/delete_account_screen.dart:132` | dialog | Delete account ▸ *Delete account*, when a bridge does not answer | both | no — covered by `delete_account_test.dart` |
 | Confirm it's you | `features/settings/delete_account_screen.dart:159` | dialog | Delete account ▸ *Delete account*, when the homeserver asks for a password | both | no — covered by `delete_account_test.dart` |
 | Finish in your browser | `features/settings/delete_account_screen.dart:176` | dialog | Delete account ▸ *Delete account*, when the homeserver asks for single sign-on | both | no — covered by `delete_account_test.dart` |
-| Backup & restore | `features/settings/backup_screen.dart:77` | screen | Settings ▸ *Backup* | both | yes |
+| Backup & restore | `features/settings/backup_screen.dart:77` | screen | Settings ▸ Privacy & security ▸ *Backup* | both | yes |
 | Choose a passphrase | `features/settings/backup_screen.dart:471` | dialog | Backup ▸ *Create backup* | both | yes |
 | Creating backup / Restoring | `features/settings/backup_screen.dart:421` | dialog | Backup ▸ *Create backup* ▸ *Create*; Backup ▸ a restore ▸ *Restore* | both | yes |
 | This backup | `features/settings/backup_screen.dart:624` | dialog | Backup ▸ *Choose a file* ▸ a `.sennit` file | both | yes, with a faked picker |
@@ -184,9 +186,9 @@ macOS. Every row below is a push from it unless said otherwise.
 | How should this be restored? | `features/settings/backup_screen.dart:677` | dialog | Restore passphrase ▸ *Continue* | both | yes, with a faked picker |
 | Delete what is on this device? | `features/settings/backup_screen.dart:756` | dialog | How should this be restored? ▸ *Replace what is here* ▸ *Restore* | both | yes, with a faked picker |
 | Restore finished | `features/settings/backup_screen.dart:788` | dialog | Any finished restore | both | yes, with a faked picker |
-| Companion surfaces | `features/settings/surfaces_screen.dart:33` | screen | Settings ▸ *Widgets and watch* | both | yes |
-| Integrations | `features/settings/integrations_screen.dart:48` | screen | Settings ▸ *Home Assistant and Paperless* | both | yes |
-| MCP | `features/settings/mcp_screen.dart:14` | screen | Settings ▸ *MCP server* | both | yes |
+| Companion surfaces | `features/settings/surfaces_screen.dart:33` | screen | Settings ▸ Look ▸ *Widgets & watch* | both | yes |
+| Integrations | `features/settings/integrations_screen.dart:48` | screen | Settings ▸ Tools & connections ▸ *Integrations* | both | yes |
+| MCP | `features/settings/mcp_screen.dart:14` | screen | Settings ▸ Tools & connections ▸ *MCP server* | both | yes |
 | Revoke this key | `features/settings/mcp_screen.dart:73` | dialog | MCP ▸ a key ▸ *Revoke* | both | yes |
 | Audit log | `features/settings/mcp_screen.dart:143` | dialog | MCP ▸ *Audit log* | both | yes |
 

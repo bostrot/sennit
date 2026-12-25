@@ -34,6 +34,15 @@ void main() {
     expect(SyncPolicy.syncsSetting('ai.todo_excluded.!room:x'), isTrue);
   });
 
+  test(
+    'the switch for advanced settings travels, its start value does not',
+    () {
+      expect(SyncPolicy.syncsSetting('appearance.show_advanced'), isTrue);
+      expect(SyncPolicy.syncsSetting('onboarding.advanced_start'), isFalse);
+      expect(SyncPolicy.syncsSetting('onboarding.advanced_note'), isFalse);
+    },
+  );
+
   test('labels, reactions and accepted requests travel', () {
     expect(SyncPolicy.syncsSetting('labels.by_chat'), isTrue);
     expect(SyncPolicy.syncsSetting('reactions.recent'), isTrue);

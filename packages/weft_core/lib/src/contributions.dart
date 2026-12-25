@@ -12,7 +12,7 @@ enum SettingsSection {
   /// Settings › AI › AI features.
   aiFeatures,
 
-  /// Settings › About, with the rows about Sennit itself.
+  /// Settings › Help & about, with the rows about Sennit itself.
   about,
 }
 

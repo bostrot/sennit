@@ -242,10 +242,6 @@
     "description": "Title of a settings row that opens the appearance sheet. Keep under ~20 chars.",
     "maxLength": 40
   },
-  "settingsAppearanceSubtitle": "Theme, colour and density",
-  "@settingsAppearanceSubtitle": {
-    "description": "One-line subtitle under 'Appearance'. 'Density' = how tightly rows are packed. Keep under ~50 chars."
-  },
   "settingsNotificationsTitle": "Notifications",
   "@settingsNotificationsTitle": {
     "description": "Title of a settings row that opens the notifications screen. Keep under ~20 chars.",
@@ -942,17 +938,31 @@
   "@todoAiWarning": {
     "description": "Screen-reader hint on the AI switch: the privacy consequence of switching it on."
   },
-  "todoAiNeedsEndpoint": "Set up an AI endpoint in Settings → AI first.",
+  "todoAiNeedsEndpoint": "Set up an AI endpoint in {path} first.",
   "@todoAiNeedsEndpoint": {
-    "description": "Subtitle under the disabled AI switch when no AI endpoint is configured yet."
+    "description": "Subtitle under the disabled AI switch when no AI endpoint is configured yet.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "todoAiProblemUnreachable": "The assistant couldn’t reach the AI, so this list may be missing something. It tries again with the next message.",
   "@todoAiProblemUnreachable": {
     "description": "Quiet line on the to-do list when the assistant could not reach the AI (network error or timeout)."
   },
-  "todoAiProblemRefused": "The AI turned the assistant down, so this list may be missing something. Check Settings → AI.",
+  "todoAiProblemRefused": "The AI turned the assistant down, so this list may be missing something. Check {path}.",
   "@todoAiProblemRefused": {
-    "description": "Quiet line on the to-do list when the AI answered the assistant with an error (refused key, used-up allowance)."
+    "description": "Quiet line on the to-do list when the AI answered the assistant with an error (refused key, used-up allowance).",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "todoAiProblemUnreadable": "The AI’s last answer couldn’t be read, so this list may be missing something. It tries again with the next message.",
   "@todoAiProblemUnreadable": {
@@ -966,9 +976,16 @@
   "@todoHaSubtitle": {
     "description": "Subtitle under the Home Assistant switch: what it does, what is sent, and that other people in the home may see it."
   },
-  "todoHaNeedsSetup": "Connect Home Assistant in Settings → Integrations first.",
+  "todoHaNeedsSetup": "Connect Home Assistant in {path} first.",
   "@todoHaNeedsSetup": {
-    "description": "Subtitle under the disabled Home Assistant switch when Home Assistant is not connected yet."
+    "description": "Subtitle under the disabled Home Assistant switch when Home Assistant is not connected yet.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "todoHaListField": "Home Assistant list",
   "@todoHaListField": {
@@ -1030,9 +1047,15 @@
   "@todoHaUnreachable": {
     "description": "Home Assistant does not answer. A 'Try again' button is under it."
   },
-  "todoHaRefused": "Home Assistant no longer accepts the token. Enter a new one in Settings → Integrations.",
+  "todoHaRefused": "Home Assistant no longer accepts the token. Enter a new one in {path}.",
   "@todoHaRefused": {
-    "description": "Home Assistant does not accept the access token any more. A 'Try again' button is under it."
+    "description": "Home Assistant does not accept the access token any more. A 'Try again' button is under it.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "example": "Settings › Tools & connections › Integrations"
+      }
+    }
   },
   "todoHaNotReady": "This list is not available in Home Assistant right now. Nothing is changed until it is back.",
   "@todoHaNotReady": {
@@ -5809,11 +5832,6 @@
     "description": "The dismissing button of a prompt the app will offer again later. Deliberately not 'No' — nothing is being refused for good. Keep under ~16 chars.",
     "maxLength": 32
   },
-  "securityTitle": "Encryption",
-  "@securityTitle": {
-    "description": "App bar title of the encryption screen, where the key backup and recovery key live. Keep under ~20 chars.",
-    "maxLength": 40
-  },
   "securityPassphraseTitle": "Add a passphrase?",
   "@securityPassphraseTitle": {
     "description": "Title of the optional-passphrase prompt shown while setting up a recovery key. Keep under ~26 chars."
@@ -6155,7 +6173,7 @@
     "description": "Section heading above the live preview of a widget row on the widgets screen. Keep under ~40 chars.",
     "maxLength": 64
   },
-  "surfacesLeavesStoreSubtitle": "Your own top conversation, drawn the way a widget row draws it, with the switches above applied. This is the whole of what a surface is given.",
+  "surfacesLeavesStoreSubtitle": "Your own top conversation, drawn the way a widget row draws it, with the switches on this page applied. This is the whole of what a surface is given.",
   "@surfacesLeavesStoreSubtitle": {
     "description": "Subtitle under 'What leaves the encrypted store'. The preview is built from the reader's own data through the same function the writer uses."
   },
@@ -6579,9 +6597,16 @@
   "@notificationsSmartRepliesSubtitle": {
     "description": "Subtitle under the reply-suggestions toggle when an LLM endpoint is configured. The last sentence is the cost, and it is the reason the toggle exists."
   },
-  "notificationsSmartRepliesDisabled": "Needs AI first. Choose where it runs under Settings → AI.",
+  "notificationsSmartRepliesDisabled": "Needs AI first. Choose where it runs under {path}.",
   "@notificationsSmartRepliesDisabled": {
-    "description": "Subtitle under the reply-suggestions toggle when it cannot be switched on yet, naming where to go. 'Settings → AI' is a path through this app: settingsTitle, then settingsAiTitle."
+    "description": "Subtitle under the reply-suggestions toggle when it cannot be switched on yet, naming where to go.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "notificationsBlockedTitle": "Notifications are off",
   "@notificationsBlockedTitle": {
@@ -9169,9 +9194,16 @@
       }
     }
   },
-  "statusHideSubtitle": "Bring everyone back under Settings → Statuses.",
+  "statusHideSubtitle": "Bring everyone back under {path}.",
   "@statusHideSubtitle": {
-    "description": "Subtitle under 'Hide … statuses', naming where to undo it. 'Settings' and 'Statuses' are the app's own screen and row labels. Keep under ~50 chars."
+    "description": "Subtitle under 'Hide … statuses', naming where to undo it. 'Settings' and 'Statuses' are the app's own screen and row labels. Keep under ~50 chars.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "statusViewerCaption": "{sender} · {time}",
   "@statusViewerCaption": {
@@ -12964,9 +12996,16 @@
       }
     }
   },
-  "deviceSyncStatusNoKey": "Unlock key backup on this device first, under Encryption.",
+  "deviceSyncStatusNoKey": "Unlock key backup on this device first, under {path}.",
   "@deviceSyncStatusNoKey": {
-    "description": "Device sync status: this device cannot read the key backup, which is what the sync key is made from. Points to the encryption screen."
+    "description": "Device sync status: this device cannot read the key backup, which is what the sync key is made from. Points to the encryption screen.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "deviceSyncStatusOtherKey": "Another device shared with a different key backup.",
   "@deviceSyncStatusOtherKey": {
@@ -13004,9 +13043,16 @@
   "@deviceSyncOfferAction": {
     "description": "Button that turns on device sync on this device. About 25 chars."
   },
-  "deviceSyncOfferDone": "Your settings are on their way. The switch is in Settings, under Sync between devices.",
+  "deviceSyncOfferDone": "Your settings are on their way. The switch is in {path}.",
   "@deviceSyncOfferDone": {
-    "description": "Short message after the button was tapped; names the settings page, see settingsDeviceSyncTitle."
+    "description": "Short message after the button was tapped; names the settings page, see settingsDeviceSyncTitle.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › Account"
+      }
+    }
   },
   "settingsSennitWebTitle": "Sennit Web",
   "@settingsSennitWebTitle": {
@@ -13088,9 +13134,16 @@
   "@sennitWebConnectTitle": {
     "description": "Title of Sennit Web's screen shown until the browser reaches its phone."
   },
-  "sennitWebConnectNotPaired": "Turn on Sennit Web on your phone (Settings → Sennit Web), then select Connect and pick the number shown here on your phone. Or scan the QR code from that screen.",
+  "sennitWebConnectNotPaired": "Turn on Sennit Web on your phone ({path}), then select Connect and pick the number shown here on your phone. Or scan the QR code from that screen.",
   "@sennitWebConnectNotPaired": {
-    "description": "Sennit Web connect screen: this browser is not paired yet; how to pair it."
+    "description": "Sennit Web connect screen: this browser is not paired yet; how to pair it.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "sennitWebConnectUnreachable": "Your phone did not answer. Check that Sennit Web is on there and that the phone is awake and reachable.",
   "@sennitWebConnectUnreachable": {
@@ -13144,9 +13197,16 @@
       }
     }
   },
-  "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in Settings → Sennit Web on your phone instead.",
+  "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in {path} on your phone instead.",
   "@sennitWebPairUnavailable": {
-    "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code."
+    "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "sennitWebPairFailed": "Connecting did not work. Try again.",
   "@sennitWebPairFailed": {
@@ -13269,6 +13329,10 @@
         "example": "24 Nov 2026"
       }
     }
+  },
+  "sennitWebTwoPlacesStatus": "A browser was open in two places at once",
+  "@sennitWebTwoPlacesStatus": {
+    "description": "Under Sennit Web in the settings, in the colour of a warning: a paired browser was connected from two computers at the same moment. Its page says which one. About 50 chars."
   },
   "sennitWebTwoPlacesUnpair": "Unpair browser",
   "@sennitWebTwoPlacesUnpair": {
@@ -13747,9 +13811,16 @@
   "@usageStatsConsentBody": {
     "description": "Body of the usage-statistics dialog: what is sent. 'Plausible Analytics' is a product name and stays."
   },
-  "usageStatsConsentNever": "Never sent: personal data, message content, contacts or Matrix IDs. You can change this any time in Settings → Privacy & security.",
+  "usageStatsConsentNever": "Never sent: personal data, message content, contacts or Matrix IDs. You can change this any time in {path}.",
   "@usageStatsConsentNever": {
-    "description": "Second paragraph of the usage-statistics dialog: what is never sent, and where to change the answer. 'Matrix' stays."
+    "description": "Second paragraph of the usage-statistics dialog: what is never sent, and where to change the answer. 'Matrix' stays.",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "usageStatsConsentPolicy": "Privacy policy",
   "@usageStatsConsentPolicy": {
@@ -15129,9 +15200,16 @@
       }
     }
   },
-  "calendarSharedLinksLost": "This device can no longer read your calendar links. Add them again under Settings › Integrations.",
+  "calendarSharedLinksLost": "This device can no longer read your calendar links. Add them again under {path}.",
   "@calendarSharedLinksLost": {
-    "description": "Notice on top of the calendar screen when the phone's secure storage lost the ICS links the user had added. The path names the Settings screen (settingsTitle) and the Integrations screen (integrationsTitle)."
+    "description": "Notice on top of the calendar screen when the phone's secure storage lost the ICS links the user had added. The path names the Settings screen (settingsTitle) and the Integrations screen (integrationsTitle).",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › AI"
+      }
+    }
   },
   "calendarSharedReadOnly": "From your shared calendars. Sennit only reads them, so change it where the calendar is kept.",
   "@calendarSharedReadOnly": {
@@ -20082,9 +20160,16 @@
     "description": "Quiet button on every feature tip: turns tips off for good. Keep under ~16 chars.",
     "maxLength": 36
   },
-  "tipNoMoreDone": "No more tips. You can turn them back on in Settings, under Discover.",
+  "tipNoMoreDone": "No more tips. You can turn them back on in {path}.",
   "@tipNoMoreDone": {
-    "description": "Message after 'No more tips'. Names the page in Settings that has the switch (discoverTitle)."
+    "description": "Message after 'No more tips'. Names the page in Settings that has the switch (discoverTitle).",
+    "placeholders": {
+      "path": {
+        "type": "String",
+        "description": "Where it is in the settings, built from the page titles.",
+        "example": "Settings › Account"
+      }
+    }
   },
   "tipTurnedOn": "It’s on. You can change it in Settings.",
   "@tipTurnedOn": {
@@ -20951,5 +21036,261 @@
   "@connectStoppedThanks": {
     "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
     "maxLength": 48
+  },
+  "settingsLookTitle": "Look",
+  "@settingsLookTitle": {
+    "description": "Settings entry and page title: how the app looks. Very short."
+  },
+  "settingsToolsTitle": "Tools & connections",
+  "@settingsToolsTitle": {
+    "description": "Settings entry and page title: Sennit Web, integrations and the MCP server."
+  },
+  "settingsHelpTitle": "Help & about",
+  "@settingsHelpTitle": {
+    "description": "Settings entry and page title: feature tour, updates, report a problem, version."
+  },
+  "settingsAccountSummary": "Profile, devices, Sennit Pro",
+  "@settingsAccountSummary": {
+    "description": "Under the Account entry on the settings start page: what is inside."
+  },
+  "settingsLookSummary": "Design, colours, text size",
+  "@settingsLookSummary": {
+    "description": "Under the Look entry on the settings start page: what is inside."
+  },
+  "settingsChatsSummary": "Sending, media, labels",
+  "@settingsChatsSummary": {
+    "description": "Under the Chats entry on the settings start page: what is inside."
+  },
+  "settingsPrivacySummary": "Lock, backup, recovery key",
+  "@settingsPrivacySummary": {
+    "description": "Under the Privacy & security entry on the settings start page: what is inside."
+  },
+  "settingsToolsSummary": "Sennit Web, integrations, MCP server",
+  "@settingsToolsSummary": {
+    "description": "Under the Tools & connections entry on the settings start page: what is inside."
+  },
+  "settingsHelpSummary": "Tips, updates, report a problem",
+  "@settingsHelpSummary": {
+    "description": "Under the Help & about entry on the settings start page: what is inside."
+  },
+  "settingsMessengersConnected": "{count, plural, =1{1 connected} other{{count} connected}}",
+  "@settingsMessengersConnected": {
+    "description": "Under the Messengers entry on the settings start page: how many messengers are connected.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Connected messengers.",
+        "example": "4"
+      }
+    }
+  },
+  "settingsMessengersSignedOut": "Signed out: {network}",
+  "@settingsMessengersSignedOut": {
+    "description": "Under the Messengers entry on the settings start page when a messenger lost its sign-in. {network} is one or more messenger names.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "Messenger names, joined.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "settingsMessengerStateConnected": "Connected",
+  "@settingsMessengerStateConnected": {
+    "description": "State of one messenger in the settings."
+  },
+  "settingsMessengerStateSignedOut": "Signed out. Tap to sign in again.",
+  "@settingsMessengerStateSignedOut": {
+    "description": "State of one messenger in the settings; the row opens the messengers screen."
+  },
+  "settingsMessengersManageTitle": "Connect or change messengers",
+  "@settingsMessengersManageTitle": {
+    "description": "Row that opens the screen where messengers are connected, reconnected and disconnected."
+  },
+  "settingsNotificationsOnQuiet": "On · quiet from {time}",
+  "@settingsNotificationsOnQuiet": {
+    "description": "Under the Notifications entry on the settings start page: notifications are on, and quiet hours start at {time}.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "description": "Start of quiet hours.",
+        "example": "22:00"
+      }
+    }
+  },
+  "settingsAiSummary": "{source} · {count, plural, =1{1 feature on} other{{count} features on}}",
+  "@settingsAiSummary": {
+    "description": "Under the AI entry on the settings start page: where the AI runs and how many AI features are on.",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "description": "Where the AI runs.",
+        "example": "Sennit AI"
+      },
+      "count": {
+        "type": "int",
+        "description": "AI features that are on.",
+        "example": "9"
+      }
+    }
+  },
+  "settingsAdvancedTitle": "Advanced",
+  "@settingsAdvancedTitle": {
+    "description": "The folded part at the end of a settings page with what few people need; also the badge on such an entry."
+  },
+  "settingsAdvancedChanged": "{count, plural, =1{1 changed} other{{count} changed}}",
+  "@settingsAdvancedChanged": {
+    "description": "On the folded Advanced part of a settings page: how many settings inside differ from their default.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "Changed settings.",
+        "example": "2"
+      }
+    }
+  },
+  "settingsChangedBadge": "Changed",
+  "@settingsChangedBadge": {
+    "description": "Badge on a search result in the settings: this setting differs from its default."
+  },
+  "settingsShowAdvancedTitle": "Show advanced settings",
+  "@settingsShowAdvancedTitle": {
+    "description": "Switch at the bottom of the settings start page: opens the folded parts on all pages."
+  },
+  "settingsShowAdvancedOff": "Everything stays findable in search",
+  "@settingsShowAdvancedOff": {
+    "description": "Under the switch Show advanced settings while it is off."
+  },
+  "settingsShowAdvancedOn": "Opened on every page",
+  "@settingsShowAdvancedOn": {
+    "description": "Under the switch Show advanced settings while it is on."
+  },
+  "settingsTidyTitle": "The settings are simpler now",
+  "@settingsTidyTitle": {
+    "description": "Title of a note shown once to people who used the app before the settings were rearranged."
+  },
+  "settingsTidyBody": "Nothing you set has changed. What few people need is folded under “Advanced” on each page. The switch at the bottom opens it everywhere.",
+  "@settingsTidyBody": {
+    "description": "Text of the note shown once after the settings were rearranged. The quoted words are the title of the switch and of the folded parts."
+  },
+  "settingsRecoveryKeyTitle": "Recovery key",
+  "@settingsRecoveryKeyTitle": {
+    "description": "Settings row and page title: the key that opens the encrypted messages on a new device."
+  },
+  "settingsRecoveryKeySubtitle": "Opens your messages on a new device",
+  "@settingsRecoveryKeySubtitle": {
+    "description": "Under Recovery key in the settings."
+  },
+  "settingsReportTitle": "Report a problem",
+  "@settingsReportTitle": {
+    "description": "Settings row and page title: send a log of recent errors."
+  },
+  "settingsReportSubtitle": "Send a log of recent errors",
+  "@settingsReportSubtitle": {
+    "description": "Under Report a problem in the settings."
+  },
+  "settingsAdvancedMessengersSummary": "Keep a messenger out of “All”",
+  "@settingsAdvancedMessengersSummary": {
+    "description": "On the folded Advanced part of the Messengers settings page: what is inside."
+  },
+  "settingsAdvancedNotificationsSummary": "Mentions, reactions, delivery, test",
+  "@settingsAdvancedNotificationsSummary": {
+    "description": "On the folded Advanced part of the Notifications settings page: what is inside."
+  },
+  "settingsAdvancedLookSummary": "Spacing, message text, chat list",
+  "@settingsAdvancedLookSummary": {
+    "description": "On the folded Advanced part of the Look settings page: what is inside."
+  },
+  "settingsAdvancedChatsSummary": "Return key, stickers",
+  "@settingsAdvancedChatsSummary": {
+    "description": "On the folded Advanced part of the Chats settings page: what is inside."
+  },
+  "settingsAdvancedStorageSummary": "Loading before you open a chat",
+  "@settingsAdvancedStorageSummary": {
+    "description": "On the folded Advanced part of the storage settings page: what is inside."
+  },
+  "settingsAdvancedPreviewsSummary": "Encrypted chats, messengers, stored previews",
+  "@settingsAdvancedPreviewsSummary": {
+    "description": "On the folded Advanced part of the link preview settings page: what is inside."
+  },
+  "settingsAdvancedRecoverySummary": "Replace the recovery key",
+  "@settingsAdvancedRecoverySummary": {
+    "description": "On the folded Advanced part of the recovery key page: what is inside."
+  },
+  "settingsAdvancedSyncSummary": "API keys and person notes",
+  "@settingsAdvancedSyncSummary": {
+    "description": "On the folded Advanced part of the device sync page: what is inside."
+  },
+  "settingsAdvancedWidgetsSummary": "What widgets and the watch show",
+  "@settingsAdvancedWidgetsSummary": {
+    "description": "On the folded Advanced part of the widgets and watch page: what is inside."
+  },
+  "settingsAdvancedCalendarSummary": "Copy Sennit’s entries to this phone",
+  "@settingsAdvancedCalendarSummary": {
+    "description": "On the folded Advanced part of the device calendar page: what is inside."
+  },
+  "settingsAdvancedAiSummary": "Tasks run elsewhere, voice, auto-reply",
+  "@settingsAdvancedAiSummary": {
+    "description": "On the folded Advanced part of the AI settings page: what is inside."
+  },
+  "settingsAdvancedPromptsSummary": "What each feature asks the AI",
+  "@settingsAdvancedPromptsSummary": {
+    "description": "On the folded Advanced part of the AI features page: what is inside."
+  },
+  "settingsAdvancedCompanionSummary": "Tools, instructions",
+  "@settingsAdvancedCompanionSummary": {
+    "description": "On the folded Advanced part of the AI companion page: what is inside."
+  },
+  "aiSplitTitle": "Where each task runs",
+  "@aiSplitTitle": {
+    "description": "AI settings row and page title: replies, search and voice messages can each run somewhere else."
+  },
+  "appearanceThemeHeading": "Theme",
+  "@appearanceThemeHeading": {
+    "description": "Heading over the choice between light and dark."
+  },
+  "appearanceAccentHeading": "Accent colour",
+  "@appearanceAccentHeading": {
+    "description": "Heading over the colour swatches."
+  },
+  "appearanceDensityHeading": "Spacing",
+  "@appearanceDensityHeading": {
+    "description": "Heading over the slider for how much space rows take."
+  },
+  "appearanceThemeAuto": "Auto",
+  "@appearanceThemeAuto": {
+    "description": "Theme choice: follow the device. Very short, on a segment."
+  },
+  "appearanceThemeLight": "Light",
+  "@appearanceThemeLight": {
+    "description": "Theme choice. Very short, on a segment."
+  },
+  "appearanceThemeDark": "Dark",
+  "@appearanceThemeDark": {
+    "description": "Theme choice. Very short, on a segment."
+  },
+  "appearanceDensityCompact": "Compact",
+  "@appearanceDensityCompact": {
+    "description": "Value of the spacing slider: rows close together."
+  },
+  "appearanceDensityDefault": "Default",
+  "@appearanceDensityDefault": {
+    "description": "Value of the spacing slider: as designed."
+  },
+  "appearanceDensityComfortable": "Comfortable",
+  "@appearanceDensityComfortable": {
+    "description": "Value of the spacing slider: rows further apart."
+  },
+  "appearanceMoreTitle": "All look settings",
+  "@appearanceMoreTitle": {
+    "description": "Row at the end of the quick look sheet that opens the whole Look page of the settings."
+  },
+  "settingsCheckNotificationsTitle": "Check notifications",
+  "@settingsCheckNotificationsTitle": {
+    "description": "Row under Help that opens the notification test."
+  },
+  "settingsCheckNotificationsSubtitle": "Send yourself a test message",
+  "@settingsCheckNotificationsSubtitle": {
+    "description": "Under Check notifications in the settings."
   }
 }

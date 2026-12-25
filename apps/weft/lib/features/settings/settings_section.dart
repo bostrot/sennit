@@ -8,10 +8,15 @@
 /// have drifted from the first within a release.
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/advanced_settings.dart';
 import '../../app/localisation.dart';
 
 export '../../app/text_prompt_dialog.dart';
@@ -189,6 +194,153 @@ class SettingsGroupTitle extends StatelessWidget {
 /// [SettingsList] it ends the group before it.
 abstract interface class SettingsOwnGroups implements Widget {}
 
+/// Sets one group off from the next where neither has a title.
+class SettingsGroupBreak extends StatelessWidget {
+  const SettingsGroupBreak({super.key});
+
+  @override
+  Widget build(BuildContext context) => switch (context.design.section.form) {
+    WeftSectionForm.open => const Divider(height: WeftSpace.lg),
+    WeftSectionForm.card => const SizedBox(height: WeftSpace.xs),
+  };
+}
+
+/// The row a settings page was opened for, from search: the page's
+/// [SettingsList] scrolls to it and marks it, and [SettingsAdvanced] parts
+/// are open when it sits in one.
+class SettingsTarget extends InheritedWidget {
+  const SettingsTarget({
+    super.key,
+    required this.titles,
+    this.advanced = false,
+    required super.child,
+  });
+
+  /// What the row is called. The first that is on the page counts: a row that
+  /// only shows while its feature is on is followed by the one that turns the
+  /// feature on.
+  final List<String> titles;
+
+  final bool advanced;
+
+  static SettingsTarget? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SettingsTarget>();
+
+  @override
+  bool updateShouldNotify(SettingsTarget old) =>
+      titles != old.titles || advanced != old.advanced;
+}
+
+/// The end of a settings page: what few people need, folded away.
+///
+/// Open from the start with "Show advanced settings" on, or when search leads
+/// into it. Closed, it says how many settings inside differ from their
+/// default, so nothing the user changed is out of sight. What is running or
+/// failing does not belong in here: a page shows it above the fold.
+class SettingsAdvanced extends ConsumerStatefulWidget
+    implements SettingsOwnGroups {
+  const SettingsAdvanced({
+    super.key,
+    required this.area,
+    required this.summary,
+    this.inset = false,
+    required this.children,
+  });
+
+  final AdvancedArea area;
+
+  /// What is inside, in a few words, while nothing there is changed.
+  final String summary;
+
+  /// Whether the list around it has a padding at its sides, as in
+  /// [SettingsList].
+  final bool inset;
+
+  final List<Widget> children;
+
+  @override
+  ConsumerState<SettingsAdvanced> createState() => _SettingsAdvancedState();
+}
+
+class _SettingsAdvancedState extends ConsumerState<SettingsAdvanced> {
+  /// Null until the user folds or unfolds it by hand.
+  bool? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final changed = watchChangedAdvancedSettings(
+      ref,
+    ).where((setting) => setting.area == widget.area).length;
+    final open =
+        _open ?? (ref.watch(showAdvancedProvider) || _Unfold.of(context));
+    final header = MergeSemantics(
+      child: Semantics(
+        header: true,
+        expanded: open,
+        child: ListTile(
+          key: ValueKey('settings-advanced-${widget.area.name}'),
+          contentPadding: widget.inset ? EdgeInsets.zero : null,
+          leading: const Icon(Icons.tune_rounded),
+          title: Text(l10n.settingsAdvancedTitle),
+          subtitle: changed > 0
+              ? Text(
+                  l10n.settingsAdvancedChanged(changed),
+                  style: TextStyle(
+                    color: context.colors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                )
+              : Text(widget.summary),
+          trailing: Icon(
+            open ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+          ),
+          onTap: () => setState(() => _open = !open),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...SettingsList.groups(context, [
+          const SettingsGroupBreak(),
+          header,
+        ], inset: widget.inset),
+        if (open)
+          ...SettingsList.groups(context, [
+            // Rows before the first title get a card of their own.
+            if (widget.children.isNotEmpty &&
+                !SettingsList._starts(widget.children.first) &&
+                context.design.section.form == WeftSectionForm.card)
+              const _GroupStart(),
+            ...widget.children,
+          ], inset: widget.inset),
+      ],
+    );
+  }
+}
+
+/// Opens the folded parts of a list that was opened for a row in one.
+class _Unfold extends InheritedWidget {
+  const _Unfold({required this.open, required super.child});
+
+  final bool open;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_Unfold>()?.open ?? false;
+
+  @override
+  bool updateShouldNotify(_Unfold old) => open != old.open;
+}
+
+/// Starts a group without showing anything.
+class _GroupStart extends StatelessWidget {
+  const _GroupStart();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
 /// A settings screen's list, its groups set off the way the design does it
 /// ([WeftSectionStyle]).
 ///
@@ -209,6 +361,8 @@ class SettingsList extends StatelessWidget {
   static bool _starts(Widget child) =>
       child is SettingsSectionHeader ||
       child is SettingsGroupTitle ||
+      child is SettingsGroupBreak ||
+      child is _GroupStart ||
       child is SettingsOwnGroups;
 
   /// Only there to keep two groups apart, which their cards do already.
@@ -216,16 +370,19 @@ class SettingsList extends StatelessWidget {
       child is Divider || child is SizedBox && child.child == null;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: padding,
-    children: groups(
+  Widget build(BuildContext context) {
+    final grouped = groups(
       context,
       children,
       // A screen either insets the whole list, and its rows have no padding
       // of their own, or the other way round. The card needs the opposite.
       inset: padding.resolve(Directionality.of(context)).left > 0,
-    ),
-  );
+    );
+    final target = SettingsTarget.maybeOf(context);
+    return target == null
+        ? ListView(padding: padding, children: grouped)
+        : _TargetedList(padding: padding, target: target, children: grouped);
+  }
 
   /// [children] with their groups set off. [inset] says that they stand in a
   /// list with a padding at its sides.
@@ -290,6 +447,180 @@ class SettingsList extends StatelessWidget {
       out.add(SizedBox(height: inset ? WeftSpace.xl : WeftSpace.sm));
     }
     return out;
+  }
+}
+
+/// A settings list opened for one of its rows: scrolls there and marks it for
+/// a moment. Every row is built, because one that is not cannot be scrolled
+/// to.
+class _TargetedList extends StatefulWidget {
+  const _TargetedList({
+    required this.padding,
+    required this.target,
+    required this.children,
+  });
+
+  final EdgeInsetsGeometry padding;
+  final SettingsTarget target;
+  final List<Widget> children;
+
+  @override
+  State<_TargetedList> createState() => _TargetedListState();
+}
+
+class _TargetedListState extends State<_TargetedList>
+    with SingleTickerProviderStateMixin {
+  final _content = GlobalKey();
+  late final AnimationController _fade;
+  Rect? _marked;
+  Timer? _later;
+
+  /// Whether the folded parts are open: from the start when the row is known
+  /// to be in one, else once it was not found in the open.
+  late bool _unfold = widget.target.advanced;
+
+  @override
+  void initState() {
+    super.initState();
+    _fade = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    );
+    _afterFrame(() {
+      if (_find()) return;
+      setState(() => _unfold = true);
+      _afterFrame(() {
+        if (_find()) return;
+        // Some rows are there only once the page has asked the system or the
+        // server something.
+        _later = Timer(const Duration(milliseconds: 600), () {
+          if (!_find(orNear: true) && !widget.target.advanced) {
+            setState(() => _unfold = false);
+          }
+        });
+      });
+    });
+  }
+
+  void _afterFrame(VoidCallback then) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) then();
+      });
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  /// Goes to the row; with [orNear], to the one it depends on when it is not
+  /// there.
+  bool _find({bool orNear = false}) {
+    final content = _content.currentContext;
+    if (!mounted || content == null) return false;
+    final titles = widget.target.titles;
+    for (final title in orNear ? titles : titles.take(1)) {
+      final text = _textIn(content as Element, title);
+      if (text == null) continue;
+      final row = _rowOf(text);
+      final box = row.findRenderObject();
+      final area = content.findRenderObject();
+      if (box is! RenderBox || area is! RenderBox || !box.hasSize) continue;
+      unawaited(Scrollable.ensureVisible(row, alignment: 0.3));
+      setState(
+        () =>
+            _marked = box.localToGlobal(Offset.zero, ancestor: area) & box.size,
+      );
+      unawaited(_fade.forward(from: 0));
+      // The keyboard and a screen reader go on from the row as well.
+      final focus = Focus.maybeOf(text);
+      if (focus != null && focus is! FocusScopeNode) focus.requestFocus();
+      if (SemanticsBinding.instance.semanticsEnabled) {
+        text.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+      }
+      return true;
+    }
+    return false;
+  }
+
+  static Element? _textIn(Element root, String title) {
+    Element? found;
+    void visit(Element element) {
+      if (found != null) return;
+      final widget = element.widget;
+      if (widget is Offstage && widget.offstage) return;
+      if (widget is Text &&
+          (widget.data ?? widget.textSpan?.toPlainText()) == title) {
+        found = element;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    root.visitChildren(visit);
+    return found;
+  }
+
+  /// The whole row a title stands in, or the title when it stands alone.
+  static Element _rowOf(Element text) {
+    Element? row;
+    text.visitAncestorElements((element) {
+      final widget = element.widget;
+      if (widget is ListTile ||
+          widget is SettingsSectionHeader ||
+          widget is SettingsGroupTitle) {
+        row = element;
+        return false;
+      }
+      return element.widget is! _TargetedList;
+    });
+    return row ?? text;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final marked = _marked;
+    return SingleChildScrollView(
+      padding: widget.padding,
+      child: Stack(
+        key: _content,
+        children: [
+          _Unfold(
+            open: _unfold,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: widget.children,
+            ),
+          ),
+          if (marked != null)
+            Positioned.fromRect(
+              rect: marked.inflate(2),
+              child: IgnorePointer(
+                child: FadeTransition(
+                  opacity: _fade.drive(
+                    Tween<double>(
+                      begin: 1,
+                      end: 0,
+                    ).chain(CurveTween(curve: const Interval(0.7, 1))),
+                  ),
+                  child: DecoratedBox(
+                    key: const ValueKey('settings-target-mark'),
+                    decoration: BoxDecoration(
+                      color: context.colors.primary.withValues(alpha: 0.12),
+                      borderRadius: WeftRadius.allMd,
+                      border: Border.all(
+                        color: context.colors.primary,
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 

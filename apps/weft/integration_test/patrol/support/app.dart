@@ -643,6 +643,9 @@ Future<void> setMentionsOnly(
 }) async {
   await openInboxMenu($, 'Notifications');
   final row = find.widgetWithText(SwitchListTile, 'Only notify for mentions');
+  final fold = find.byKey(const ValueKey('settings-advanced-notifications'));
+  await $.scrollUntilVisible(finder: fold, maxScrolls: 40);
+  if (row.evaluate().isEmpty) await $.tap(fold);
   await pumpUntil(
     $,
     () => showing(row),

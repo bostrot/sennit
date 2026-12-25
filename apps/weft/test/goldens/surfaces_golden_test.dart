@@ -8,6 +8,7 @@ import 'package:weft/features/settings/surfaces_screen.dart';
 import 'package:weft/services/snapshot/snapshot_writer.dart';
 
 import '../support/golden_harness.dart';
+import '../support/settings_pages.dart';
 
 /// Goldens for the companion-surfaces gate built in Phase 10.
 ///
@@ -49,6 +50,8 @@ void main() {
   /// leaves 2.0× somewhere to fail.
   const offWindow = Size(620, 420);
   const onWindow = Size(620, 1320);
+  // At 2.0× the folded switches are the lower half of the page.
+  const largeTextWindow = Size(620, 2700);
 
   late DemoChatRepository demo;
 
@@ -91,6 +94,7 @@ void main() {
       final stores = WeftStores.inMemory();
       addTearDown(stores.dispose);
       settings.writeTo(stores.settings);
+      showAdvanced(stores);
 
       // Keyed for the reason the accessibility goldens are: without it the
       // second `pumpWidget` reuses the first run's element, so the light image
@@ -144,7 +148,7 @@ void main() {
           tester,
           'on',
           settings: enabled,
-          size: onWindow,
+          size: variant.textScale > 1.4 ? largeTextWindow : onWindow,
           variant: variant,
         );
       });

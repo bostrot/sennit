@@ -143,7 +143,7 @@ class AiAdvancedScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: WeftAppBar(title: Text(l10n.aiAdvancedTitle)),
+      appBar: WeftAppBar(title: Text(l10n.aiSplitTitle)),
       body: WeftReadingPane(
         child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),

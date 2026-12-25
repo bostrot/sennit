@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/attention_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/praise.dart';
@@ -215,7 +216,10 @@ void main() {
       expect(card, findsNothing);
       expect(log().enabled, isFalse);
       final l10n = lookupAppL10n(const Locale('en'));
-      expect(find.text(l10n.tipNoMoreDone), findsOneWidget);
+      expect(
+        find.text(l10n.tipNoMoreDone(SettingsPaths.discover(l10n))),
+        findsOneWidget,
+      );
       await leave(tester);
     });
 
@@ -414,7 +418,7 @@ void main() {
           tester,
           ProviderScope(
             overrides: [praiseStoreProvider.overrideWithValue(store)],
-            child: const SettingsScreen(),
+            child: SettingsPage.help.screen,
           ),
           size: const Size(500, 5000),
           stores: scene.stores,

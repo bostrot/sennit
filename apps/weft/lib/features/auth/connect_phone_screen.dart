@@ -7,6 +7,7 @@ import 'package:weft_remote/weft_remote.dart'
     show PairingException, PairingFailure;
 
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../services/web/phone_connection.dart' as phone;
 import '../../services/web/phone_connection_errors.dart';
 
@@ -203,7 +204,9 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
     final l10n = context.l10n;
     final notPaired = widget.problem == PhoneConnectionProblem.notPaired;
     final body = switch (widget.problem) {
-      PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired,
+      PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired(
+        SettingsPaths.sennitWeb(l10n),
+      ),
       PhoneConnectionProblem.unreachable => l10n.sennitWebConnectUnreachable,
       PhoneConnectionProblem.crowded => l10n.sennitWebConnectCrowded,
       PhoneConnectionProblem.versionMismatch => l10n.sennitWebConnectVersion,
@@ -221,7 +224,9 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
             PairingFailure.declined => l10n.sennitWebPairDeclined,
             PairingFailure.timeout => l10n.sennitWebPairTimeout,
             PairingFailure.busy => l10n.sennitWebPairBusy,
-            PairingFailure.unavailable => l10n.sennitWebPairUnavailable,
+            PairingFailure.unavailable => l10n.sennitWebPairUnavailable(
+              SettingsPaths.sennitWeb(l10n),
+            ),
             PairingFailure.protocol ||
             PairingFailure.commitment ||
             PairingFailure.crypto => l10n.sennitWebPairFailed,

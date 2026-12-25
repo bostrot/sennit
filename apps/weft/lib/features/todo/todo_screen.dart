@@ -12,6 +12,7 @@ import '../../app/chat_opener.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart'
     show ChatContent, chatsProvider, clockProvider, mediaHeadersProvider;
+import '../../app/settings_paths.dart';
 import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
 import '../../services/todo/todo_assistant.dart' show TodoProblem;
@@ -216,7 +217,9 @@ class _AssistantProblem extends ConsumerWidget {
           Expanded(
             child: Text(switch (problem) {
               TodoProblem.unreachable => l10n.todoAiProblemUnreachable,
-              TodoProblem.refused => l10n.todoAiProblemRefused,
+              TodoProblem.refused => l10n.todoAiProblemRefused(
+                SettingsPaths.ai(l10n),
+              ),
               TodoProblem.unreadable => l10n.todoAiProblemUnreadable,
             }, style: context.text.bodySmall?.copyWith(color: color)),
           ),
@@ -654,7 +657,9 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                 warning: l10n.todoAiWarning,
               ),
               subtitle: Text(
-                hasEndpoint ? l10n.todoAiSubtitle : l10n.todoAiNeedsEndpoint,
+                hasEndpoint
+                    ? l10n.todoAiSubtitle
+                    : l10n.todoAiNeedsEndpoint(SettingsPaths.ai(l10n)),
               ),
               value: prefs.aiEnabled && hasEndpoint,
               onChanged: hasEndpoint

@@ -170,7 +170,8 @@ class AppMcpDataSource implements WeftMcpDataSource {
   );
 }
 
-const String _mcpKeysSetting = 'mcp.api_keys';
+/// Where the key ring is kept, as hashes.
+const String kMcpKeysSetting = 'mcp.api_keys';
 
 /// The tools over the live app, without asking: for the app itself, once the
 /// user said yes. What a caller gets is a view of it.
@@ -205,7 +206,7 @@ class McpService {
   SettingsStore get _settings => _ref.read(storesProvider).settings;
 
   List<McpApiKey> loadKeys() {
-    final json = _settings.getJson(_mcpKeysSetting);
+    final json = _settings.getJson(kMcpKeysSetting);
     final list = json?['keys'];
     if (list is! List) return const [];
     return [
@@ -215,7 +216,7 @@ class McpService {
   }
 
   void _saveKeys(List<McpApiKey> keys) {
-    _settings.setJson(_mcpKeysSetting, {
+    _settings.setJson(kMcpKeysSetting, {
       'keys': [for (final k in keys) k.toJson()],
     });
   }

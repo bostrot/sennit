@@ -14,6 +14,7 @@ import '../../app/device_unlock_providers.dart';
 import '../../app/first_start.dart';
 import '../../app/first_steps.dart';
 import '../../app/localisation.dart';
+import '../../app/settings_paths.dart';
 import '../../app/lost_sign_in_providers.dart';
 import '../../app/occasion_providers.dart';
 import '../../app/providers.dart';
@@ -249,7 +250,10 @@ class SettingsOfferNote extends ConsumerWidget {
       onAction: () {
         answer(WeftSettings.syncEnabled);
         ref.read(usageStatsProvider).deviceSyncOn();
-        showWeftMessage(context, l10n.deviceSyncOfferDone);
+        showWeftMessage(
+          context,
+          l10n.deviceSyncOfferDone(SettingsPaths.deviceSync(l10n)),
+        );
       },
       onClose: () => answer(WeftSettings.syncOfferClosed),
     );

@@ -8,6 +8,7 @@ import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../lock/app_lock.dart';
 import '../lock/lock_screen.dart';
+import 'settings_section.dart' show SettingsList;
 
 /// Turns the app lock on and off, and sets how it unlocks and when it returns.
 ///
@@ -91,7 +92,7 @@ class _AppLockSettingsScreenState extends ConsumerState<AppLockSettingsScreen> {
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.settingsAppLockTitle)),
       body: WeftReadingPane(
-        child: ListView(
+        child: SettingsList(
           padding: const EdgeInsets.all(WeftSpace.lg),
           children: [
             SwitchListTile(

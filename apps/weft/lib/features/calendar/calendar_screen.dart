@@ -11,6 +11,7 @@ import '../../app/localisation.dart';
 import '../../app/calendar_labels.dart';
 import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/native_calendar_providers.dart';
+import '../../app/settings_paths.dart';
 import '../../app/stores.dart';
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_deletion.dart';
@@ -267,7 +268,9 @@ class SharedCalendarNotice extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
               child: Text(
                 lost
-                    ? l10n.calendarSharedLinksLost
+                    ? l10n.calendarSharedLinksLost(
+                        SettingsPaths.integrations(l10n),
+                      )
                     : l10n.calendarSharedFailed(failed),
                 style: context.text.bodyMedium,
               ),

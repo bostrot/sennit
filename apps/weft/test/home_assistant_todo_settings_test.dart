@@ -5,11 +5,15 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/home_assistant_providers.dart'
+    show integrationsOpenerProvider;
 import 'package:weft/app/home_assistant_todo_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart' show clockProvider;
+import 'package:weft/app/settings_paths.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
+import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'package:weft_design/weft_design.dart';
@@ -49,6 +53,11 @@ void main() {
               connected ? ha.forDevice() : null,
             ),
             clockProvider.overrideWithValue(() => DateTime.now().add(ahead)),
+            // As in main.dart.
+            integrationsOpenerProvider.overrideWith(
+              (ref) =>
+                  (context) => openIntegrations(context, ref),
+            ),
             homeAssistantTodoSyncProvider,
             homeAssistantTodoStatusProvider,
           ],
@@ -84,12 +93,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('without Home Assistant it says where to connect one', (
+  testWidgets('without Home Assistant it leads to where to connect one', (
     tester,
   ) async {
     await pump(tester, connected: false);
-    expect(tester.widget<SwitchListTile>(theSwitch).onChanged, isNull);
-    expect(find.text(en.todoHaNeedsSetup), findsOneWidget);
+    expect(theSwitch, findsNothing);
+    expect(
+      find.text(en.todoHaNeedsSetup(SettingsPaths.integrations(en))),
+      findsOneWidget,
+    );
+    await tester.tap(line('connect'));
+    await tester.pumpAndSettle();
+    expect(find.byType(IntegrationsScreen), findsOneWidget);
   });
 
   testWidgets('off by default; on asks for the list and starts with it', (
