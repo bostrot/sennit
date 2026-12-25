@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:weft/services/todo/reminders/apple_reminders.dart';
+import 'package:weft/services/todo/sync/todo_plan.dart';
 
 /// One iCloud account's reminders, as every device signed in to it sees them.
 class FakeICloud {
@@ -11,7 +12,7 @@ class FakeICloud {
   final Map<String, String> lists;
 
   /// List id → its reminders.
-  final Map<String, List<AppleReminder>> stored = {};
+  final Map<String, List<ListEntry>> stored = {};
   final StreamController<void> changes = StreamController.broadcast();
   DateTime Function() now = DateTime.now;
   int _next = 1;
@@ -19,12 +20,12 @@ class FakeICloud {
   /// Every list anybody read or wrote.
   final Set<String> touched = {};
 
-  List<AppleReminder> of(String title) => stored[idOf(title)] ?? const [];
+  List<ListEntry> of(String title) => stored[idOf(title)] ?? const [];
 
   String? idOf(String title) =>
       lists.entries.where((e) => e.value == title).firstOrNull?.key;
 
-  AppleReminder add(
+  ListEntry add(
     String list,
     String title, {
     DateTime? due,
@@ -34,7 +35,7 @@ class FakeICloud {
     bool done = false,
   }) {
     final id = 'rem-${_next++}';
-    final reminder = AppleReminder(
+    final reminder = ListEntry(
       id: id,
       externalId: 'ext-$id',
       title: title,
@@ -66,7 +67,7 @@ class FakeICloud {
       if (at < 0) continue;
       final old = list[at];
       final nowDone = done ?? old.done;
-      list[at] = AppleReminder(
+      list[at] = ListEntry(
         id: old.id,
         externalId: old.externalId,
         title: title ?? old.title,
@@ -110,7 +111,7 @@ class FakeAppleReminders implements AppleReminders {
 
   /// Refuses every write, as a list on a server that is not reachable.
   bool refuse = false;
-  final List<ReminderWrite> writes = [];
+  final List<EntryWrite> writes = [];
 
   @override
   final bool supported;
@@ -152,7 +153,7 @@ class FakeAppleReminders implements AppleReminders {
   }
 
   @override
-  Future<List<AppleReminder>?> reminders(String listId) async {
+  Future<List<ListEntry>?> reminders(String listId) async {
     _needAccess();
     if (!cloud.lists.containsKey(listId)) return null;
     cloud.touched.add(listId);
@@ -160,7 +161,7 @@ class FakeAppleReminders implements AppleReminders {
   }
 
   @override
-  Future<void> write(String listId, List<ReminderWrite> writes) async {
+  Future<void> write(String listId, List<EntryWrite> writes) async {
     _needAccess();
     if (refuse) throw StateError('refused');
     cloud.touched.add(listId);
@@ -168,9 +169,9 @@ class FakeAppleReminders implements AppleReminders {
     final inList = {for (final r in cloud.stored[listId] ?? const []) r.id};
     for (final write in writes) {
       switch (write) {
-        case CreateReminder():
+        case CreateEntry():
           cloud.add(listId, write.title, due: write.due, todoId: write.todoId);
-        case UpdateReminder():
+        case UpdateEntry():
           if (!inList.contains(write.id)) continue;
           cloud.edit(
             write.id,
@@ -181,7 +182,7 @@ class FakeAppleReminders implements AppleReminders {
             doneAt: write.doneAt,
             todoId: write.linkTo,
           );
-        case DeleteReminder():
+        case DeleteEntry():
           if (inList.contains(write.id)) cloud.remove(write.id);
       }
     }

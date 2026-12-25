@@ -14,7 +14,7 @@ import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/todo/reminders/apple_reminders.dart';
-import 'package:weft/services/todo/reminders/reminder_plan.dart';
+import 'package:weft/services/todo/sync/todo_plan.dart';
 import 'package:weft/services/todo/reminders/reminder_sync.dart';
 import 'package:weft/services/todo/todo_item.dart';
 import 'package:weft/services/todo/todo_store.dart';
@@ -443,11 +443,7 @@ void main() {
       final reminder = cloud.add(cloud.idOf('Sennit')!, 'Pick up the cake');
       final plans = [
         for (final _ in [phone, mac])
-          planReminders(
-            todos: const [],
-            reminders: [reminder],
-            links: const {},
-          ),
+          planList(todos: const [], entries: [reminder], links: const {}),
       ];
       expect(
         plans[0].putTodos.single.toJson(),
@@ -599,7 +595,7 @@ void main() {
   });
 
   test('two copies made by hand are two to-dos', () {
-    AppleReminder copy(String id, String title) => AppleReminder(
+    ListEntry copy(String id, String title) => ListEntry(
       id: id,
       externalId: id,
       title: title,
@@ -607,22 +603,22 @@ void main() {
       modifiedAt: clock(),
       todoId: 'a',
     );
-    final plan = planReminders(
+    final plan = planList(
       todos: [TodoItem(id: 'a', title: 'Water', createdAt: clock())],
-      reminders: [copy('y', 'Feed the cat'), copy('x', 'Water')],
-      links: const {'a': ReminderLink(title: 'Water')},
+      entries: [copy('y', 'Feed the cat'), copy('x', 'Water')],
+      links: const {'a': EntryLink(title: 'Water')},
     );
     expect(plan.putTodos.single.title, 'Feed the cat');
     expect(plan.putTodos.single.id, importedTodoId('y'));
-    final write = plan.writes.single as UpdateReminder;
+    final write = plan.writes.single as UpdateEntry;
     expect((write.id, write.linkTo), ('y', importedTodoId('y')));
   });
 
   test('a row from a newer build is left alone on both sides', () {
-    final plan = planReminders(
+    final plan = planList(
       todos: const [],
-      reminders: [
-        AppleReminder(
+      entries: [
+        ListEntry(
           id: 'x',
           externalId: 'x',
           title: 'Water',
@@ -631,7 +627,7 @@ void main() {
           todoId: 'a',
         ),
       ],
-      links: const {'a': ReminderLink(title: 'Water')},
+      links: const {'a': EntryLink(title: 'Water')},
       unreadable: const {'a'},
     );
     expect(plan.writes, isEmpty);
@@ -704,8 +700,8 @@ void main() {
     expect(reminder.due, DateTime(2026, 12, 24));
     expect(reminder.doneAt, DateTime.fromMillisecondsSinceEpoch(1000));
     await api.write('l', [
-      const UpdateReminder(id: 'i', setDue: true, done: false),
-      const DeleteReminder('j'),
+      const UpdateEntry(id: 'i', setDue: true, done: false),
+      const DeleteEntry('j'),
     ]);
     expect(calls.last.arguments, {
       'list': 'l',

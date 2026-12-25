@@ -6,10 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/chat_opener.dart';
+import 'package:weft/app/home_assistant_providers.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
-import 'package:weft/features/settings/integrations_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
 import 'package:weft/services/ai/auto_reply_service.dart'
     show AutoReplyEndpoint;

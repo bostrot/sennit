@@ -14,15 +14,14 @@ import '../../app/providers.dart'
     show ChatContent, chatsProvider, clockProvider, mediaHeadersProvider;
 import '../../app/todo_gamification_providers.dart';
 import '../../app/todo_providers.dart';
-import '../../services/integrations/home_assistant.dart';
 import '../../services/todo/todo_assistant.dart' show TodoProblem;
 import '../../services/todo/todo_groups.dart';
 import '../../services/todo/todo_item.dart';
 import '../../services/todo/todo_stats.dart' show kTodoMaxWeeklyGoal;
-import '../settings/integrations_screen.dart' show homeAssistantProvider;
 import '../settings/excluded_chats_list.dart';
 import '../settings/settings_section.dart';
 import 'todo_card.dart';
+import 'todo_home_assistant_settings.dart';
 import 'todo_points_card.dart';
 import 'todo_reminders_settings.dart';
 import 'todo_stats_screen.dart';
@@ -584,8 +583,8 @@ const List<int> kTodoWeeklyGoals = [
   kTodoMaxWeeklyGoal,
 ];
 
-/// The switches: the assistant, the Home Assistant mirror, Apple Reminders
-/// and the points.
+/// The switches: the assistant, the Home Assistant list, Apple Reminders and
+/// the points.
 ///
 /// Each says what it sends where before it can be switched on, like every
 /// other gate in settings. Neither can be switched on without what it needs —
@@ -602,8 +601,6 @@ class TodoSettingsSheet extends ConsumerStatefulWidget {
 }
 
 class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
-  Future<List<HomeAssistantTodoList>>? _lists;
-
   final _sharing = GlobalKey();
 
   @override
@@ -616,26 +613,12 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
     });
   }
 
-  /// Asks again on the next build. Not here: every settings write rebuilds
-  /// [homeAssistantProvider] and closes the client it had, so a request
-  /// started on the client in hand would be cut off by the write that
-  /// prompted it. The build reads the fresh one.
-  void _reloadLists() {
-    setState(() {
-      _lists = null;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final prefs = ref.watch(todoPreferencesProvider);
     final hasEndpoint = ref.watch(autoReplyEndpointProvider) != null;
-    final ha = ref.watch(homeAssistantProvider);
     final game = ref.watch(todoGamificationProvider);
-    if (ha != null && prefs.homeAssistantSync && _lists == null) {
-      _lists = ha.todoLists();
-    }
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -678,86 +661,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                 includeAgainTooltip: l10n.todoIncludeAgain,
               ),
             ],
-            const Divider(height: WeftSpace.xl),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.todoHaTitle),
-              subtitle: Text(
-                ha == null ? l10n.todoHaNeedsSetup : l10n.todoHaSubtitle,
-              ),
-              value: prefs.homeAssistantSync && ha != null,
-              onChanged: ha == null
-                  ? null
-                  : (v) {
-                      writeTodoPreference(
-                        ref,
-                        TodoSettings.homeAssistantSync,
-                        v,
-                      );
-                      if (v) _reloadLists();
-                    },
-            ),
-            if (ha != null && prefs.homeAssistantSync)
-              FutureBuilder<List<HomeAssistantTodoList>>(
-                future: _lists,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
-                    return const Padding(
-                      padding: EdgeInsets.all(WeftSpace.md),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l10n.todoHaLoadFailed('${snapshot.error}'),
-                            style: TextStyle(color: context.colors.error),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: _reloadLists,
-                          child: Text(l10n.commonRetry),
-                        ),
-                      ],
-                    );
-                  }
-                  final lists = snapshot.data ?? const [];
-                  if (lists.isEmpty) {
-                    return Text(
-                      l10n.todoHaNoLists,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    );
-                  }
-                  final current = prefs.homeAssistantEntity;
-                  return DropdownButtonFormField<String>(
-                    initialValue: lists.any((l) => l.entityId == current)
-                        ? current
-                        : null,
-                    decoration: InputDecoration(
-                      labelText: l10n.todoHaListField,
-                    ),
-                    items: [
-                      for (final list in lists)
-                        DropdownMenuItem(
-                          value: list.entityId,
-                          child: Text(list.name),
-                        ),
-                    ],
-                    onChanged: (entity) {
-                      if (entity == null) return;
-                      writeTodoPreference(
-                        ref,
-                        TodoSettings.homeAssistantEntity,
-                        entity,
-                      );
-                    },
-                  );
-                },
-              ),
+            const TodoHomeAssistantSettings(),
             const TodoRemindersSettings(),
             const Divider(height: WeftSpace.xl),
             SwitchListTile(

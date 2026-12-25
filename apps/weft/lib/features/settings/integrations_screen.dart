@@ -8,33 +8,15 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/a11y.dart';
 import '../../app/billing_providers.dart';
 import '../../app/calendar_providers.dart';
+import '../../app/home_assistant_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../services/agenda/ics_calendar.dart';
 import '../../services/billing/entitlements.dart';
-import '../../services/integrations/home_assistant.dart';
 import '../../services/integrations/paperless.dart';
 import 'settings_section.dart';
 
-/// The Home Assistant client as settings describe it, or null when unset.
-final homeAssistantProvider = Provider<HomeAssistantClient?>((ref) {
-  ref.watch(settingsRevisionProvider);
-  if (!proUnlocked(ref, ProFeature.integrations)) return null;
-  final stores = storesOrNull(ref);
-  if (stores == null) return null;
-
-  final url = stores.settings.getString(WeftSettings.homeAssistantUrl);
-  final token = stores.homeAssistantToken;
-  final uri = url == null ? null : Uri.tryParse(url);
-  if (uri == null || uri.host.isEmpty || token == null || token.isEmpty) {
-    return null;
-  }
-  final client = HomeAssistantClient(baseUrl: uri, token: token);
-  ref.onDispose(client.dispose);
-  return client;
-});
-
-/// Same shape for paperless-ngx.
+/// The paperless-ngx client as settings describe it, or null when unset.
 final paperlessProvider = Provider<PaperlessClient?>((ref) {
   ref.watch(settingsRevisionProvider);
   if (!proUnlocked(ref, ProFeature.integrations)) return null;

@@ -8,10 +8,9 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore;
 
-import '../features/settings/integrations_screen.dart'
-    show homeAssistantProvider;
 import '../services/integrations/home_assistant.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
+import '../services/todo/home_assistant/home_assistant_todo_sync.dart';
 import '../services/todo/todo_agent.dart';
 import '../services/todo/todo_assistant.dart';
 import '../services/todo/todo_difficulty.dart';
@@ -19,6 +18,7 @@ import '../services/todo/todo_item.dart';
 import '../services/todo/todo_store.dart';
 import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
+import 'home_assistant_providers.dart';
 import 'person_memory_providers.dart' show aiMemoryForPromptProvider;
 import 'providers.dart';
 import 'session_providers.dart';
@@ -38,8 +38,10 @@ abstract final class TodoSettings {
   /// on whenever an AI is set up — see [AiFeatureSwitch.todo].
   static const String aiEnabled = 'todo.ai_enabled';
 
-  /// Whether entries are also added to a Home Assistant to-do list.
-  static const String homeAssistantSync = 'todo.ha_sync';
+  /// Whether entries are also added to a Home Assistant to-do list, one way
+  /// only. From before [HomeAssistantTodoSync], and still followed where it
+  /// was on until the user turns it off or the sync on.
+  static const String homeAssistantSync = HomeAssistantTodoSync.oneWaySwitch;
 
   /// The `todo.*` entity they are added to.
   static const String homeAssistantEntity = 'todo.ha_entity';
@@ -56,12 +58,17 @@ class TodoPreferences {
     this.aiEnabled = false,
     this.homeAssistantSync = false,
     this.homeAssistantEntity,
+    this.homeAssistantList = false,
     this.excludedChats = const {},
   });
 
   final bool aiEnabled;
   final bool homeAssistantSync;
   final String? homeAssistantEntity;
+
+  /// Whether the list is kept the same with one in Home Assistant, which
+  /// leaves nothing for [mirrorEntity] to do.
+  final bool homeAssistantList;
 
   /// Chats whose messages never reach the model for the list. Their open
   /// entries stay; the assistant just neither adds nor ticks off any more.
@@ -72,7 +79,9 @@ class TodoPreferences {
   /// The entity to mirror into, or null when mirroring is off or unaimed.
   String? get mirrorEntity {
     final entity = homeAssistantEntity?.trim() ?? '';
-    return homeAssistantSync && entity.isNotEmpty ? entity : null;
+    return homeAssistantSync && !homeAssistantList && entity.isNotEmpty
+        ? entity
+        : null;
   }
 }
 
@@ -88,9 +97,15 @@ final todoPreferencesProvider = Provider<TodoPreferences>((ref) {
     homeAssistantEntity: stores.settings.getString(
       TodoSettings.homeAssistantEntity,
     ),
+    homeAssistantList:
+        stores.settings.getString(HomeAssistantTodoKeys.list) != null,
     excludedChats: readTodoExcludedChats(stores.settings),
   );
 });
+
+/// The to-dos added on this device since it started. The other devices leave
+/// putting these on a shared list to this one.
+final todosMadeHereProvider = Provider<Set<String>>((ref) => {});
 
 /// The excluded chats as stored; empty when none.
 Set<String> readTodoExcludedChats(SettingsStore settings) =>
@@ -234,6 +249,7 @@ class TodoList extends Notifier<List<TodoItem>> {
       difficulty: todoDifficultyFrom(difficulty),
       sources: mergeTodoSources(const [], sources),
     );
+    ref.read(todosMadeHereProvider).add(item.id);
     _write(changed: [item]);
     _mirror((ha, entity) => ha.addTodoItem(entity, item.title, due: item.due));
     if (item.difficulty == null) _rate(item);
@@ -302,9 +318,9 @@ class TodoList extends Notifier<List<TodoItem>> {
 
   void remove(String id) => _write(removed: [id]);
 
-  /// What changed in Apple Reminders, applied. An entry new from there is not
+  /// What changed in Apple Reminders or Home Assistant, applied. An entry new from there is not
   /// rated by the AI: only its title is known, and it was typed elsewhere.
-  void applyFromReminders({
+  void applyFromList({
     List<TodoItem> changed = const [],
     List<String> removed = const [],
   }) {
@@ -447,7 +463,7 @@ class TodoList extends Notifier<List<TodoItem>> {
     unawaited(
       call(ha, entity).catchError(
         (Object error) =>
-            debugPrint('weft: to-do mirror into $entity failed: $error'),
+            debugPrint('weft: to-do mirror failed: ${error.runtimeType}'),
       ),
     );
   }

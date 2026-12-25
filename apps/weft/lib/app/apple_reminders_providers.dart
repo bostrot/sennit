@@ -27,7 +27,7 @@ final reminderSyncProvider = Provider<ReminderSync?>((ref) {
     now: ref.watch(clockProvider),
     applyTodos: ({changed = const [], removed = const []}) => ref
         .read(todoListProvider.notifier)
-        .applyFromReminders(changed: changed, removed: removed),
+        .applyFromList(changed: changed, removed: removed),
     onChanged: () {
       ref.read(_reminderRevisionProvider.notifier).bump();
       // For device sync: switching off may have left a word for the user's
