@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:weft_domain/weft_domain.dart';
 
 import '../bidi.dart';
@@ -48,7 +49,20 @@ class ChatTile extends StatefulWidget {
     this.mutedLabel,
     this.snoozeLabel,
     this.snoozeReturned = false,
+    this.semanticsName,
+    this.onLongPressHint,
+    this.customSemanticsActions,
   });
+
+  /// Who the conversation is with, for a screen reader, where the title alone
+  /// does not say it. Null for the title.
+  final String? semanticsName;
+
+  /// What holding the row does. Null for [WeftDesignStrings.selectHint].
+  final String? onLongPressHint;
+
+  /// See [WeftFocusable.customSemanticsActions].
+  final Map<CustomSemanticsAction, VoidCallback>? customSemanticsActions;
 
   /// What the snooze glyph beside the title says — "Snoozed until 18:00" or
   /// "Back from snooze" — or null for no glyph. Its tooltip and part of the
@@ -166,7 +180,8 @@ class _ChatTileState extends State<ChatTile> {
       checked: widget.checked,
       onTap: widget.onTap,
       onLongPress: widget.onLongPress,
-      onLongPressHint: words.selectHint,
+      onLongPressHint: widget.onLongPressHint ?? words.selectHint,
+      customSemanticsActions: widget.customSemanticsActions,
       label: _semanticsLabel(words),
       borderRadius: radius,
       // Flush with the row's own box rather than 2dp outside it: the inbox
@@ -273,7 +288,7 @@ class _ChatTileState extends State<ChatTile> {
     final chat = widget.chat;
     final last = chat.lastActivity;
     return semanticsSentence([
-      chat.title,
+      widget.semanticsName ?? chat.title,
       if (chat.isMerged)
         words.mergedAcross(
           chat.networks.length,

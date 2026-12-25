@@ -1,16 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/a11y.dart';
 import '../../app/chat_target.dart';
+import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
+import '../../app/companion_row.dart';
 import '../../app/companion_tool_texts.dart';
 import '../../app/companion_tools_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/outgoing_card.dart';
+import '../../app/providers.dart';
 import '../../services/companion/companion.dart';
 import '../../services/companion/companion_prompt.dart' show CompanionFailure;
 import '../../services/companion/companion_service.dart';
@@ -19,162 +26,7 @@ import '../settings/companion_screen.dart';
 import 'companion_messages.dart';
 import 'companion_tool_cards.dart';
 
-/// The companion's picture: a spark on the accent, with an "AI" tag on its
-/// corner wherever it shows, so it is never taken for a person.
-class CompanionAvatar extends StatelessWidget {
-  const CompanionAvatar({super.key, required this.name, this.size = 48});
-
-  final String name;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final badge = context.l10n.companionAiBadge;
-    return Semantics(
-      label: context.l10n.companionAvatarSemantics(name),
-      image: true,
-      excludeSemantics: true,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [colors.primary, colors.tertiary],
-                ),
-              ),
-              child: Icon(
-                Icons.auto_awesome_rounded,
-                size: size * 0.5,
-                color: colors.onPrimary,
-              ),
-            ),
-            PositionedDirectional(
-              end: -2,
-              bottom: -2,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: WeftRadius.pill,
-                  border: Border.all(color: colors.surface, width: 1.5),
-                ),
-                child: Text(
-                  badge,
-                  style: TextStyle(
-                    fontSize: size < 40 ? 8 : 10,
-                    fontWeight: FontWeight.w700,
-                    color: colors.onSecondaryContainer,
-                    height: 1.2,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The companion's row in the inbox, above the conversations while it is on.
-class CompanionEntry extends ConsumerWidget {
-  const CompanionEntry({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(companionOnProvider)) return const SizedBox.shrink();
-    final state = ref.watch(companionStateProvider);
-    final l10n = context.l10n;
-    final name = state.settings.nameOr(l10n.companionDefaultName);
-    final last = state.conversation.isEmpty ? null : state.conversation.last;
-    final preview = last == null
-        ? l10n.companionAiLabel
-        : last.kind == CompanionMessageKind.crisisResources
-        ? l10n.companionCrisisTitle
-        : last.card != null
-        ? outgoingCardTitle(l10n, last.card!)
-        : last.text.replaceAll(RegExp(r'\s+'), ' ');
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WeftSpace.lg,
-        vertical: WeftSpace.xs,
-      ),
-      child: WeftFocusable(
-        key: const ValueKey('companion-entry'),
-        label: semanticsSentence([
-          l10n.companionAvatarSemantics(name),
-          if (state.unread) l10n.companionUnread,
-          preview,
-        ]),
-        onTap: () => openCompanionChat(context),
-        borderRadius: WeftRadius.allMd,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: WeftSpace.md,
-            vertical: WeftSpace.sm,
-          ),
-          decoration: BoxDecoration(
-            color: context.colors.surfaceContainerHigh,
-            borderRadius: WeftRadius.allMd,
-          ),
-          child: Row(
-            children: [
-              CompanionAvatar(name: name, size: 40),
-              const SizedBox(width: WeftSpace.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      preview,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.text.bodySmall?.copyWith(
-                        color: state.unread
-                            ? context.colors.onSurface
-                            : context.colors.onSurfaceVariant,
-                        fontWeight: state.unread ? FontWeight.w600 : null,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (state.unread)
-                Container(
-                  width: 10,
-                  height: 10,
-                  margin: const EdgeInsetsDirectional.only(start: WeftSpace.sm),
-                  decoration: BoxDecoration(
-                    color: context.colors.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+part 'companion_row.dart';
 
 /// Opens the companion's chat.
 void openCompanionChat(BuildContext context) => Navigator.of(

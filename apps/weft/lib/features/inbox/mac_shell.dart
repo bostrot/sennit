@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/companion_row.dart';
 import '../../app/snooze.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
@@ -19,13 +20,15 @@ import '../bridges/bridges_screen.dart';
 import '../bridges/network_connection.dart';
 import '../chat/chat_preview.dart';
 import '../chat/chat_view.dart';
-import '../companion/companion_chat_screen.dart' show CompanionEntry;
+import '../companion/companion_chat_screen.dart'
+    show CompanionEntry, CompanionRow;
 import '../merge/merge_screen.dart';
 import '../todo/todo_screen.dart';
 import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
 import '../settings/labels_screen.dart' show openLabelSchedule;
 import '../settings/settings_screen.dart';
+import 'chat_rows_sliver.dart';
 import 'inbox_notes.dart';
 import 'empty_chat_list.dart';
 import 'home_tabs.dart';
@@ -332,7 +335,10 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           icon: Icons.all_inbox_rounded,
           label: context.l10n.macSidebarAllConversations,
           selected: nothingNarrowed,
-          badge: unread.values.fold<int>(0, (a, b) => a + b),
+          badge: unread.values.fold<int>(
+            ref.watch(companionUnreadProvider),
+            (a, b) => a + b,
+          ),
           onTap: clearAll,
         ),
         for (final (value, label, icon) in [
@@ -715,7 +721,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
                 const RequestsEntry(),
                 const UnreadThreadsEntry(),
                 const OutgoingWaitingEntry(),
-                const CompanionEntry(),
+                const CompanionEntry(time: formatInboxTime),
               ],
             ),
           ),
@@ -731,16 +737,16 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
           ),
         SliverPadding(
           padding: const EdgeInsets.only(bottom: WeftSpace.xs),
-          sliver: SliverList.builder(
-            itemCount: chats.length - pinCount,
-            // Keyed and found by conversation, so a row that moves keeps its
-            // element and the rows it displaced are not rebuilt; see
-            // `ChatRowMemo.indexOf`.
-            findChildIndexCallback: (key) {
-              final i = _rows.indexOf(key, chats);
-              return i == null || i < pinCount ? null : i - pinCount;
-            },
-            itemBuilder: (_, i) => rowAt(i + pinCount),
+          sliver: ChatRowsSliver(
+            count: chats.length,
+            first: pinCount,
+            indexOf: (key) => _rows.indexOf(key, chats),
+            rowBuilder: rowAt,
+            slot: ref.watch(companionSlotProvider),
+            extra: const CompanionRow(
+              key: ValueKey('companion-row'),
+              time: formatInboxTime,
+            ),
           ),
         ),
       ],

@@ -447,6 +447,13 @@ abstract final class WeftSettings {
   /// open (a calendar on a laptop) is simply left out there.
   static const String inboxShortcuts = 'inbox.shortcuts';
 
+  /// Whether the AI's chat is left out of the chat list, and whether it stands
+  /// among the other chats by its last message instead of on top of them. Both
+  /// unset is shown and on top. Synced: a list arranged on one device is
+  /// arranged on all of them. Nothing of the conversation is in here.
+  static const String inboxAiChatHidden = 'inbox.ai_chat_hidden';
+  static const String inboxAiChatNotOnTop = 'inbox.ai_chat_not_on_top';
+
   /// What the inbox's header says: `default` (unset), `custom` or `hidden`.
   static const String inboxTitleMode = 'inbox.title_mode';
 

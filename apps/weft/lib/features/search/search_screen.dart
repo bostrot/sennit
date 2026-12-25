@@ -11,6 +11,9 @@ import '../../app/l10n_labels.dart';
 
 import '../../app/localisation.dart';
 
+import '../../app/companion_avatar.dart';
+import '../../app/companion_providers.dart';
+import '../../app/companion_row.dart';
 import '../../app/providers.dart';
 import '../../app/search_providers.dart';
 import '../chat/chat_view.dart';
@@ -112,6 +115,27 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         })
         .take(8)
         .toList(growable: false);
+  }
+
+  /// The AI's chat, by its name or what it is: here also while it is hidden
+  /// from the chat list. Null when the query is not about it.
+  String? _companionMatch() {
+    final query = _controller.text.trim().toLowerCase();
+    if (query.isEmpty ||
+        _networkFilter.isNotEmpty ||
+        !ref.watch(companionOnProvider)) {
+      return null;
+    }
+    final l10n = context.l10n;
+    final name = ref.watch(
+      companionStateProvider.select(
+        (s) => s.settings.nameOr(l10n.companionDefaultName),
+      ),
+    );
+    return name.toLowerCase().contains(query) ||
+            l10n.companionTitle.toLowerCase().contains(query)
+        ? name
+        : null;
   }
 
   @override
@@ -274,7 +298,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             else if (backfill != null)
               _BackfillNotice(backfill: backfill),
             if (_searchedOnce)
-              _ResultSummary(count: _results.length + _chatMatches().length),
+              _ResultSummary(
+                count:
+                    _results.length +
+                    _chatMatches().length +
+                    (_companionMatch() == null ? 0 : 1),
+              ),
             Expanded(child: _body()),
           ],
         ),
@@ -284,8 +313,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   Widget _body() {
     final chatMatches = _chatMatches();
+    final companion = _companionMatch();
+    final chatCount = chatMatches.length + (companion == null ? 0 : 1);
 
-    if (_results.isEmpty && chatMatches.isEmpty) {
+    if (_results.isEmpty && chatCount == 0) {
       // Nothing centred for a search that came back empty: the summary line
       // above already says "Nothing matched", and saying it twice is one
       // sentence for a sighted user and two announcements for a reader.
@@ -305,14 +336,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     // them scroll past message hits to reach it reads as "search can't find
     // people".
     final chatRows = <Widget>[
-      if (chatMatches.isNotEmpty) ...[
+      if (chatCount > 0) ...[
         _SectionLabel(
           text: context.l10n.searchSectionChats,
-          semantics: context.l10n.searchSectionChatsSemantics(
-            chatMatches.length,
-          ),
+          semantics: context.l10n.searchSectionChatsSemantics(chatCount),
         ),
         for (final chat in chatMatches) _ChatResultTile(chat: chat),
+        if (companion != null) _CompanionResultTile(name: companion),
         if (_results.isNotEmpty)
           _SectionLabel(text: context.l10n.searchSectionMessages),
       ],
@@ -432,6 +462,32 @@ class _SectionLabel extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The AI's chat, found by its name.
+class _CompanionResultTile extends ConsumerWidget {
+  const _CompanionResultTile({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final open = ref.watch(companionOpenerProvider);
+    return Semantics(
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      onTap: open,
+      label: context.l10n.companionAvatarSemantics(name),
+      child: ListTile(
+        key: const ValueKey('search-companion'),
+        minTileHeight: 40 + 2 * WeftSpace.sm,
+        leading: CompanionAvatar(name: name, size: 40),
+        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        onTap: open,
       ),
     );
   }

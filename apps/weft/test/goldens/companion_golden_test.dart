@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/companion/companion_chat_screen.dart';
+import 'package:weft/features/inbox/inbox_shell.dart' show formatInboxTime;
 import 'package:weft/features/settings/companion_screen.dart';
 import 'package:weft/services/companion/companion.dart';
 import 'package:weft_design/weft_design.dart';
@@ -138,7 +139,7 @@ void main() {
       const Scaffold(
         body: Padding(
           padding: EdgeInsets.only(top: 16),
-          child: Column(children: [CompanionEntry()]),
+          child: Column(children: [CompanionEntry(time: formatInboxTime)]),
         ),
       ),
       size: const Size(420, 110),
