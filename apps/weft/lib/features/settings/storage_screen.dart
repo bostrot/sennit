@@ -12,6 +12,7 @@ import '../../app/stores.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import '../../services/attachments/chat_prefetch.dart';
 import '../../services/attachments/local_media_storage.dart';
+import 'keep_photos_tile.dart';
 import 'settings_section.dart';
 
 /// Whether pictures download by themselves, whether recent chats load before
@@ -68,6 +69,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
               },
               contentPadding: EdgeInsets.zero,
             ),
+            const KeepPhotosTile(),
 
             const Divider(height: WeftSpace.xl),
             SettingsSectionHeader(

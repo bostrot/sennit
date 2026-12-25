@@ -124,6 +124,31 @@
     "description": "Subtitle under the auto-download switch, saying what turning it off does. Keep under ~60 chars.",
     "maxLength": 90
   },
+  "keepPhotosTitle": "Save photos you take",
+  "@keepPhotosTitle": {
+    "description": "Switch on the storage screen: photos taken with the camera button in a chat are also saved to the phone's photo library (gallery). Keep under ~36 chars.",
+    "maxLength": 48
+  },
+  "keepPhotosSubtitle": "Photos taken in Sennit also go to your photo library",
+  "@keepPhotosSubtitle": {
+    "description": "Subtitle under that switch. Keep under ~60 chars.",
+    "maxLength": 90
+  },
+  "keepPhotosNotAllowed": "Sennit is not allowed to add photos to your photo library, so saving them is off. You can allow it in the system settings.",
+  "@keepPhotosNotAllowed": {
+    "description": "Message when the system does not let Sennit add photos to the photo library: the switch is off now and can be turned on again after allowing it in the phone's settings.",
+    "maxLength": 200
+  },
+  "keepPhotosNoSpace": "The photo was not added to your photo library: the device is out of storage. Sending is not affected.",
+  "@keepPhotosNoSpace": {
+    "description": "Message after taking a photo in a chat when the copy for the photo library did not fit on the device. The photo is still sent.",
+    "maxLength": 160
+  },
+  "keepPhotosFailed": "The photo could not be added to your photo library. Sending is not affected.",
+  "@keepPhotosFailed": {
+    "description": "Message after taking a photo in a chat when the copy for the photo library failed for another reason. The photo is still sent.",
+    "maxLength": 160
+  },
   "storagePrefetchTitle": "Prefetch media",
   "@storagePrefetchTitle": {
     "description": "Heading on the storage screen for the setting that loads recent chats, their latest messages and picture previews in the background before the user opens them. Keep under ~36 chars.",

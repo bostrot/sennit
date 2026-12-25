@@ -2,6 +2,7 @@ package com.bostrot.weft
 
 import android.content.ContentValues
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
@@ -69,16 +70,38 @@ object SaveFileChannel {
 
     @RequiresApi(Build.VERSION_CODES.Q)
     private fun saveToDownloads(context: Context, source: File, name: String, mimeType: String?): String {
+        val stored = insert(
+            context,
+            source,
+            name,
+            mimeTypeFor(name, mimeType),
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            Environment.DIRECTORY_DOWNLOADS,
+        )
+        return "${Environment.DIRECTORY_DOWNLOADS}/$stored"
+    }
+
+    /// Copies [source] into [collection] under [folder], and answers the name
+    /// it ended up with.
+    @RequiresApi(Build.VERSION_CODES.Q)
+    internal fun insert(
+        context: Context,
+        source: File,
+        name: String,
+        mimeType: String,
+        collection: Uri,
+        folder: String,
+    ): String {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimeTypeFor(name, mimeType))
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
             // Hidden from other apps until every byte is written.
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IOException("MediaStore refused the new download")
+        val uri = resolver.insert(collection, values)
+            ?: throw IOException("MediaStore refused the new file")
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("no output stream")
             out.use { sink -> source.inputStream().use { it.copyTo(sink) } }
@@ -89,27 +112,27 @@ object SaveFileChannel {
                 null,
             )
         } catch (e: Exception) {
-            // No half file left behind in Downloads.
+            // No half file left behind.
             resolver.delete(uri, null, null)
             throw e
         }
         // A second `notes.txt` is stored as `notes (1).txt`; say the real one.
         val stored = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        return "${Environment.DIRECTORY_DOWNLOADS}/${stored ?: name}"
+        return stored ?: name
     }
 
     /// The type the name's own extension stands for, ahead of the sniffed one:
     /// MediaStore appends the extension of the type it is given when the two
     /// disagree, and `server.log` sniffed as text would become `server.log.txt`.
-    private fun mimeTypeFor(name: String, sniffed: String?): String {
+    internal fun mimeTypeFor(name: String, sniffed: String?): String {
         val extension = name.substringAfterLast('.', "").lowercase()
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
             ?: sniffed
             ?: "application/octet-stream"
     }
 
-    private fun codeFor(error: Throwable): String {
+    internal fun codeFor(error: Throwable): String {
         var cause: Throwable? = error
         while (cause != null) {
             if (cause is ErrnoException && cause.errno == OsConstants.ENOSPC) return "no_space"
