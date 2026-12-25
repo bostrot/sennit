@@ -41,11 +41,12 @@ final class PushSignInTests: XCTestCase {
 
   func report(
     _ state: String, login: String = "1", name: String? = "+49 30 000001", action: String? = nil,
-    sender: String = bot
+    error: String? = nil, sender: String = bot
   ) -> [String: Any] {
     var content: [String: Any] = ["state_event": state, "remote_id": login]
     content["remote_name"] = name
     content["user_action"] = action
+    content["error"] = error
     return [
       "type": "m.room.message", "sender": sender,
       "content": [
@@ -56,7 +57,7 @@ final class PushSignInTests: XCTestCase {
 
   func directory(
     accounts: [String] = ["1"], off: Bool? = nil, networkOff: Bool? = nil,
-    quiet: Share.Quiet? = nil, bots: Bool = true
+    quiet: Share.Quiet? = nil, bots: Bool = true, away: Bool = true
   ) -> Share.Directory {
     Share.Directory(
       showPreviews: true,
@@ -69,7 +70,10 @@ final class PushSignInTests: XCTestCase {
           Self.bot: Share.Bot(
             network: "whatsapp", title: "WhatsApp is signed out",
             body: "Sign in again.", bodyAccount: "\u{fffc} · Sign in again.",
-            accounts: accounts, off: networkOff)
+            accounts: accounts, off: networkOff,
+            awayTitle: away ? "Open WhatsApp once" : nil,
+            awayBody: away ? "Not opened for long." : nil,
+            awayBodyAccount: away ? "\u{fffc} · Not opened for long." : nil)
         ] : nil)
   }
 
@@ -124,6 +128,59 @@ final class PushSignInTests: XCTestCase {
 
   func testWhatOnlyThePhoneCanDoKeepsItsText() async throws {
     let resolved = try await resolve(report("TRANSIENT_DISCONNECT", action: "OPEN_NATIVE"))
+    XCTAssertEqual(resolved.delivery, .alert)
+    XCTAssertEqual(resolved.presentation.body, "raw bridge text")
+  }
+
+  /// WhatsApp's warning before it signs out, as its bridge writes it.
+  func away(login: String = "1") -> [String: Any] {
+    report("TRANSIENT_DISCONNECT", login: login, action: "OPEN_NATIVE", error: "wa-phone-offline")
+  }
+
+  func testTheWarningBeforeALossIsSaidQuietly() async throws {
+    let resolved = try await resolve(away())
+    XCTAssertEqual(resolved.delivery, .silent)
+    XCTAssertEqual(resolved.signIn?.title, "Open WhatsApp once")
+    XCTAssertEqual(resolved.signIn?.body, "Not opened for long.")
+    XCTAssertEqual(resolved.signIn?.link, "weft://bridges/phone?network=whatsapp&login=1")
+    XCTAssertEqual(resolved.signIn?.quiet, true)
+    let named = try await resolve(away(), in: directory(accounts: ["1", "2"]))
+    XCTAssertEqual(named.signIn?.body, "+49 30 000001 · Not opened for long.")
+  }
+
+  func testTheWarningIsSaidOnceAndNotWhenSolved() async throws {
+    let again = try await resolve(away(), before: [report("TRANSIENT_DISCONNECT"), away()])
+    XCTAssertNil(again.signIn)
+    let solved = try await resolve(away(), after: [report("CONNECTED")])
+    XCTAssertNil(solved.signIn)
+    let off = try await resolve(away(), in: directory(networkOff: true))
+    XCTAssertNil(off.signIn)
+    XCTAssertEqual(off.delivery, .nothing)
+    let next = try await resolve(away(), before: [report("CONNECTED"), away()])
+    XCTAssertNotNil(next.signIn)
+  }
+
+  func testTheLossAfterTheWarningIsNews() async throws {
+    let lost = try await resolve(report("BAD_CREDENTIALS"), before: [away()])
+    XCTAssertEqual(lost.signIn?.title, "WhatsApp is signed out")
+    XCTAssertEqual(lost.delivery, .alert)
+    // Both arrived together: only the loss counts.
+    let old = try await resolve(away(), after: [report("BAD_CREDENTIALS")])
+    XCTAssertNil(old.signIn)
+  }
+
+  func testQuietHoursHoldTheWarningToo() async throws {
+    let night = Share.Quiet(start: 22 * 60, end: 7 * 60, mentions: false, silent: false)
+    let held = try await resolve(
+      away(), in: directory(quiet: night), at: "2026-12-01T23:30:00Z")
+    XCTAssertEqual(held.delivery, .nothing)
+    XCTAssertEqual(held.signIn?.delay, 7.5 * 3600)
+    XCTAssertEqual(held.signIn?.quiet, true)
+  }
+
+  func testAnOlderAppsDirectoryShowsTheBridgesWarning() async throws {
+    let resolved = try await resolve(away(), in: directory(away: false))
+    XCTAssertNil(resolved.signIn)
     XCTAssertEqual(resolved.delivery, .alert)
     XCTAssertEqual(resolved.presentation.body, "raw bridge text")
   }
@@ -212,7 +269,8 @@ final class PushSignInTests: XCTestCase {
   /// posts under the same id: `lost_sign_ins_test.dart` has the same values.
   func testTheLinkAndTheIdAreTheAppsOwn() throws {
     let bot = try XCTUnwrap(directory().bots?[Self.bot])
-    let notice = PushSignIn(loginId: "+49 ü&x", account: nil, signIn: .lost).notice(bot)
+    let notice = try XCTUnwrap(
+      PushSignIn(loginId: "+49 ü&x", account: nil, signIn: .lost).notice(bot))
     XCTAssertEqual(
       notice.link, "weft://bridges/signin?network=whatsapp&login=%2B49%20%C3%BC%26x")
     XCTAssertEqual(PushSignIn.stableId("whatsapp|1"), 1776145328)

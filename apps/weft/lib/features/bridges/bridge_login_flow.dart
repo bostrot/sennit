@@ -15,6 +15,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 import '../../app/a11y.dart';
+import '../../app/l10n_labels.dart' show isolatedAccount;
 import '../../app/localisation.dart';
 import '../components/qr_card.dart';
 import 'bridge_browser_sign_in.dart';
@@ -50,6 +51,7 @@ class BridgeLoginFlowScreen extends StatefulWidget {
     this.flows,
     this.bridgeLabel,
     this.reloginId,
+    this.reloginPhone,
     this.onUseAdminRoom,
     this.browserSignIn,
     this.externalSignIn,
@@ -69,6 +71,10 @@ class BridgeLoginFlowScreen extends StatefulWidget {
 
   /// An account to sign in again rather than adding a new one.
   final String? reloginId;
+
+  /// The phone number of that account, when it is known: it is then sent
+  /// without asking, and the first thing on screen is the code.
+  final String? reloginPhone;
 
   /// Opens the bot's chat, for the few things only it can do.
   final VoidCallback? onUseAdminRoom;
@@ -132,6 +138,14 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
   /// pre-filled with a phone number.
   String? _inputsForStep;
 
+  /// The number to answer the next question for a phone number with, instead
+  /// of asking: the account's own when signing in again, and the one typed a
+  /// moment ago when its code ran out. Used once.
+  String? _phoneToSend;
+
+  /// The number that was sent that way, shown with a way to change it.
+  String? _phoneSent;
+
   /// The refresh count last announced, so each fresh QR is said once.
   int _announcedRefreshes = 0;
 
@@ -157,6 +171,7 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.reloginId != null) _phoneToSend = widget.reloginPhone;
     final flows = widget.flows;
     if (flows != null) {
       _offer(flows);
@@ -244,9 +259,12 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
       reloginId: widget.reloginId,
     );
     _announcedRefreshes = 0;
+    _phoneSent = null;
+    if (method.flow.id != _method?.flow.id) _lastPhone = null;
     _updates = session.updates.listen((_) {
       if (!mounted) return;
       setState(_syncInputsToStep);
+      _sendKnownPhone();
       if (session.refreshes > _announcedRefreshes) {
         _announcedRefreshes = session.refreshes;
         announce(context, context.l10n.bridgeFlowRefreshed);
@@ -288,8 +306,46 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
   Future<void> _retry() async {
     final session = _session;
     if (session != null && session.canResume) return session.resume();
-    if (!await _connectedAfterAll()) _restart();
+    // The number was right; only its code ran out.
+    final phone = _expired ? _lastPhone : null;
+    if (await _connectedAfterAll()) return;
+    _phoneToSend = phone;
+    _restart();
   }
+
+  /// Whether the attempt on screen failed for nothing but time.
+  bool get _expired =>
+      isExpiredCode(errorCode: _session?.errorCode, problem: _session?.problem);
+
+  /// The phone number the attempt on screen was started with.
+  String? _lastPhone;
+
+  /// Answers a step that asks for nothing but a phone number with the one
+  /// already known, if the bridge would take it. Otherwise it is asked for,
+  /// with the number filled in.
+  void _sendKnownPhone() {
+    final session = _session;
+    final step = session?.currentStep;
+    final phone = _phoneToSend;
+    if (phone == null ||
+        step == null ||
+        session!.status != BridgeLoginStatus.waitingForUser) {
+      return;
+    }
+    _phoneToSend = null;
+    final field = step.fields.length == 1 ? step.fields.single : null;
+    if (step.type != LoginStepType.userInput || field?.type != 'phone_number') {
+      return;
+    }
+    _controllerFor(field!).text = phone;
+    if (!field.validate(phone)) return;
+    _submit(step);
+    setState(() => _phoneSent = phone);
+  }
+
+  /// Back to the question for the number, filled in with the one that was
+  /// sent.
+  void _changePhone() => _restart();
 
   Future<void> _tryAnotherAfterFailure() async {
     if (!await _connectedAfterAll()) _chooseAnother();
@@ -477,6 +533,11 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
       for (final field in step.fields)
         if (_rememberable(field)) field.id: _inputs[field.id]?.text ?? '',
     };
+    for (final field in step.fields) {
+      if (field.type == 'phone_number') {
+        _lastPhone = _inputs[field.id]?.text.trim();
+      }
+    }
     unawaited(
       _session!.submitInput({
         for (final field in step.fields)
@@ -538,6 +599,8 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
       return null;
     }
     if (session.stepNumber < 2) return null;
+    // The number was never asked for: the code is the first step here.
+    if (session.stepNumber == 2 && _phoneSent != null) return null;
     return session.stepNumber == 2
         ? context.l10n.commonBack
         : context.l10n.bridgeFlowStartOver;
@@ -660,6 +723,7 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
           ),
           details: session.error,
           onRetry: _retry,
+          retryLabel: _expired ? context.l10n.bridgeFlowNewCode : null,
           onTryAnother: _onTryAnother == null ? null : _tryAnotherAfterFailure,
           onUseQr: switch (_qrFallback) {
             final qr? => () => _useQrAfterFailure(qr),
@@ -715,6 +779,11 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
           backLabel: _stepBack,
           onBack: _back,
           onLink: _openLink,
+          // Not under the question for the number itself.
+          sentPhone: s.fields.any((f) => f.type == 'phone_number')
+              ? null
+              : _phoneSent,
+          onChangePhone: _changePhone,
         ),
         (BridgeLoginStatus.waitingForRemote, final s?) => _WaitStep(
           step: s,
@@ -731,6 +800,8 @@ class _BridgeLoginFlowScreenState extends State<BridgeLoginFlowScreen>
           onBack: _back,
           onLink: _openLink,
           onCopyAndOpen: _copyAndOpen,
+          sentPhone: _phoneSent,
+          onChangePhone: _changePhone,
         ),
         _ => _Working(label: context.l10n.bridgeFlowConnecting),
       };
@@ -956,6 +1027,8 @@ class _InputStep extends StatelessWidget {
     this.backLabel,
     this.onBack,
     this.onLink,
+    this.sentPhone,
+    this.onChangePhone,
   });
 
   final LoginStep step;
@@ -979,6 +1052,10 @@ class _InputStep extends StatelessWidget {
 
   /// Opens a link in the bridge's instructions.
   final ValueChanged<Uri>? onLink;
+
+  /// The number sent without asking, and the way back to typing it.
+  final String? sentPhone;
+  final VoidCallback? onChangePhone;
 
   /// The heading, from what is being asked for.
   String _heading(BuildContext context) {
@@ -1075,6 +1152,10 @@ class _InputStep extends StatelessWidget {
           onPressed: onSubmit,
           child: Text(context.l10n.commonContinue),
         ),
+        if (sentPhone != null) ...[
+          const SizedBox(height: WeftSpace.sm),
+          _SentPhone(number: sentPhone!, onChange: onChangePhone!),
+        ],
         if (onUseQr != null) ...[
           const SizedBox(height: WeftSpace.sm),
           _UseQrButton(onPressed: onUseQr!),
@@ -1271,6 +1352,8 @@ class _WaitStep extends StatefulWidget {
     this.onBack,
     this.onLink,
     this.onCopyAndOpen,
+    this.sentPhone,
+    this.onChangePhone,
   });
 
   final LoginStep step;
@@ -1299,6 +1382,10 @@ class _WaitStep extends StatefulWidget {
 
   /// Copies a pairing code and opens the network's app, where it can.
   final ValueChanged<String>? onCopyAndOpen;
+
+  /// The number sent without asking, and the way back to typing it.
+  final String? sentPhone;
+  final VoidCallback? onChangePhone;
 
   @override
   State<_WaitStep> createState() => _WaitStepState();
@@ -1373,6 +1460,11 @@ class _WaitStepState extends State<_WaitStep> {
               style: const TextStyle(fontSize: 64),
               semanticsLabel: data,
             ),
+          ),
+        if (widget.sentPhone != null)
+          _SentPhone(
+            number: widget.sentPhone!,
+            onChange: widget.onChangePhone!,
           ),
         const SizedBox(height: WeftSpace.lg),
         if (steps != null)
@@ -1466,6 +1558,32 @@ class _WaitStepState extends State<_WaitStep> {
       ],
     );
   }
+}
+
+/// Which number the code is for, when it was not typed just now.
+class _SentPhone extends StatelessWidget {
+  const _SentPhone({required this.number, required this.onChange});
+
+  final String number;
+  final VoidCallback onChange;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Text(
+        context.l10n.bridgeFlowForNumber(isolatedAccount(context.l10n, number)),
+        style: context.text.bodySmall?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+      TextButton(
+        onPressed: onChange,
+        child: Text(context.l10n.bridgeFlowChangeNumber),
+      ),
+    ],
+  );
 }
 
 /// A pairing code to read off this screen and type into the phone.
@@ -2045,6 +2163,7 @@ class _Failed extends StatefulWidget {
     required this.onClose,
     this.details,
     this.onRetry,
+    this.retryLabel,
     this.onTryAnother,
     this.onUseQr,
     this.onUseAdminRoom,
@@ -2056,6 +2175,9 @@ class _Failed extends StatefulWidget {
   /// The bridge's own words, kept for whoever has to work out what happened.
   final String? details;
   final VoidCallback? onRetry;
+
+  /// What [onRetry] gets the person, when that is more than another try.
+  final String? retryLabel;
   final VoidCallback? onTryAnother;
   final VoidCallback? onUseQr;
   final VoidCallback? onUseAdminRoom;
@@ -2124,7 +2246,7 @@ class _FailedState extends State<_Failed> {
           if (widget.onRetry != null)
             FilledButton(
               onPressed: widget.onRetry,
-              child: Text(context.l10n.settingsTryAgain),
+              child: Text(widget.retryLabel ?? context.l10n.settingsTryAgain),
             ),
           if (widget.onUseQr != null) _UseQrButton(onPressed: widget.onUseQr!),
           if (widget.onTryAnother != null)

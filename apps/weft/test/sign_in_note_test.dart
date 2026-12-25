@@ -79,6 +79,105 @@ void main() {
     expect(container.read(lostSignInsProvider)!.all.single.told, isTrue);
   });
 
+  group('before that, that WhatsApp wants opening', () {
+    setUp(() {
+      stores.settings.setJson(WeftSettings.lostSignIns, {
+        'lost': [
+          const LostSignIn(
+            network: ChatNetwork.whatsapp,
+            loginId: '1',
+            accountName: '+49 30 000001',
+            phoneAway: true,
+          ).toJson(),
+        ],
+        'accounts': {
+          'whatsapp': ['1'],
+        },
+      });
+    });
+
+    testWidgets('every design says it, light and dark', (tester) async {
+      for (final design in WeftDesign.values) {
+        for (final mode in [WeftThemeMode.light, WeftThemeMode.dark]) {
+          await pump(tester, design: design, mode: mode);
+          expect(find.text('Open WhatsApp once'), findsOneWidget);
+          expect(find.textContaining('more than 12 days'), findsOneWidget);
+          expect(find.text('Open WhatsApp'), findsOneWidget);
+          expect(find.text('Sign in again'), findsNothing);
+        }
+      }
+    });
+
+    testWidgets('the button opens the app, and no sign-in', (tester) async {
+      final opened = <ChatNetwork>[];
+      await pump(
+        tester,
+        child: Material(
+          child: InboxNotes(
+            onSignIn: (_) => fail('nothing to sign in to'),
+            openerOf: (network) =>
+                () => opened.add(network),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(SignInNote.signInKey));
+      expect(opened, [ChatNetwork.whatsapp]);
+    });
+
+    testWidgets('where the app cannot be opened there is no button', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        child: Material(child: InboxNotes(onSignIn: (_) {})),
+      );
+      expect(find.text('Open WhatsApp once'), findsOneWidget);
+      expect(find.byKey(SignInNote.signInKey), findsNothing);
+    });
+
+    testWidgets('goes by itself, or put away', (tester) async {
+      var container = await pump(tester);
+      await tester.tap(find.byKey(SignInNote.closeKey));
+      await tester.pumpAndSettle();
+      expect(find.text('Open WhatsApp once'), findsNothing);
+      stores.settings.remove(WeftSettings.dismissedSignIns);
+      container = await pump(tester);
+      expect(find.text('Open WhatsApp once'), findsOneWidget);
+      await container.read(lostSignInsProvider)!.answered(
+        ChatNetwork.whatsapp,
+        [const BridgeLogin(id: '1', state: BridgeLoginState.connected)],
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Open WhatsApp once'), findsNothing);
+    });
+
+    testWidgets('fits large text, a narrow phone and right to left', (
+      tester,
+    ) async {
+      for (final locale in ['en', 'de', 'zh', 'hi', 'es', 'ar', 'fr', 'pt']) {
+        await pump(
+          tester,
+          variant: WeftGoldenVariant(
+            name: locale,
+            locale: Locale(locale),
+            textScale: 2,
+          ),
+          size: const Size(320, 900),
+          child: Material(
+            child: SingleChildScrollView(
+              child: InboxNotes(onSignIn: (_) {}, openerOf: (_) => () {}),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull, reason: locale);
+        expect(
+          tester.getSize(find.byKey(SignInNote.signInKey)).height,
+          greaterThanOrEqualTo(48),
+        );
+      }
+    });
+  });
+
   testWidgets('goes when the account is connected again', (tester) async {
     final container = await pump(tester);
     await container.read(lostSignInsProvider)!.answered(ChatNetwork.whatsapp, [

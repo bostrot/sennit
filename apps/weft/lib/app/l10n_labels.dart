@@ -324,16 +324,24 @@ extension WeftOccasionLabels on AppL10n {
   };
 }
 
+/// [account] inside a sentence: isolated in Arabic, where a phone number would
+/// otherwise read backwards.
+String isolatedAccount(AppL10n l10n, String account) =>
+    l10n.localeName == 'ar' ? '\u2068$account\u2069' : account;
+
 /// What is said about sign-ins, in [l10n]'s language.
 SignInWords signInWordsFrom(AppL10n l10n) => SignInWords(
   lost: (network, account) => (
     title: l10n.signInLostTitle(network),
     body: account == null
         ? l10n.signInLostBody
-        // Isolated, or a phone number reads backwards in Arabic.
-        : l10n.signInLostBodyAccount(
-            l10n.localeName == 'ar' ? '\u2068$account\u2069' : account,
-          ),
+        : l10n.signInLostBodyAccount(isolatedAccount(l10n, account)),
+  ),
+  phoneAway: (network, account) => (
+    title: l10n.phoneAwayTitle(network),
+    body: account == null
+        ? l10n.phoneAwayBody(network)
+        : l10n.phoneAwayBodyAccount(isolatedAccount(l10n, account), network),
   ),
   sessionTitle: l10n.sessionEndedTitle,
   sessionBody: l10n.sessionEndedNotice,

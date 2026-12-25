@@ -121,6 +121,9 @@ void main() {
         'body': 'Sign in again to keep getting messages.',
         // U+FFFC is what `WeftNotificationShare.Bot` looks for.
         'bodyAccount': '\uFFFC · Sign in again to keep getting messages.',
+        'awayTitle': 'Open WhatsApp once',
+        'awayBody': _awayBody,
+        'awayBodyAccount': '\uFFFC · $_awayBody',
         'accounts': <String>[],
       });
       expect((bots['@signalbot:hs'] as Map)['off'], isTrue);
@@ -358,3 +361,7 @@ void main() {
     });
   });
 }
+
+const _awayBody =
+    'Your phone hasn’t been online in WhatsApp for more than 12 days. If the '
+    'app stays closed, WhatsApp soon signs Sennit out.';

@@ -1112,6 +1112,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
       ref,
       link.network,
       loginId: link.loginId,
+      accountName: loss?.accountName,
       botUserId: loss?.botUserId,
     );
   }

@@ -17,6 +17,9 @@ class ShareBot {
     required this.title,
     required this.body,
     required this.bodyAccount,
+    required this.phoneAwayTitle,
+    required this.phoneAwayBody,
+    required this.phoneAwayBodyAccount,
     this.accounts = const [],
     this.off = false,
   });
@@ -30,6 +33,12 @@ class ShareBot {
 
   /// [body] for one of several accounts, with [accountMark] in it.
   final String bodyAccount;
+
+  /// The same three for the warning before it: the app on the phone has not
+  /// been opened for long.
+  final String phoneAwayTitle;
+  final String phoneAwayBody;
+  final String phoneAwayBodyAccount;
   final List<String> accounts;
 
   /// The user switched the network's notifications off.
@@ -40,6 +49,9 @@ class ShareBot {
     'title': title,
     'body': body,
     'bodyAccount': bodyAccount,
+    'awayTitle': phoneAwayTitle,
+    'awayBody': phoneAwayBody,
+    'awayBodyAccount': phoneAwayBodyAccount,
     'accounts': accounts,
     if (off) 'off': true,
   };

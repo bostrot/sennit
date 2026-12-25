@@ -727,6 +727,8 @@ class _InboxPaneState extends ConsumerState<_InboxPane> {
                             archiveNote: InboxNotes(
                               onSignIn: (loss) =>
                                   unawaited(reconnectLost(context, ref, loss)),
+                              openerOf: (network) =>
+                                  networkAppOpener(context, network),
                             ),
                             requests: const RequestsEntry(),
                             threads: const UnreadThreadsEntry(),

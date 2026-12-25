@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -108,6 +109,120 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets('an empty answer is not kept: Refresh asks again', (
+    tester,
+  ) async {
+    final stores = WeftStores.inMemory();
+    addTearDown(stores.dispose);
+    // The first requests fail, as they did right after creating an account.
+    var published = const <String, Uri>{};
+    final asked = <Duration>[];
+    final container = ProviderContainer(
+      overrides: [
+        storesProvider.overrideWithValue(stores),
+        detectedBridgesProvider.overrideWithValue(const []),
+        invitedNetworksProvider.overrideWith((ref) async => const {}),
+        bridgeBotProbeProvider.overrideWithValue((_) async => const []),
+        bridgeWellKnownProvider.overrideWithValue((maxAge) async {
+          asked.add(maxAge);
+          return published;
+        }),
+        bridgeBackendFactoryProvider.overrideWithValue(
+          (network, {botUserId, provisioningUrl}) => _StatusBridge(),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          localizationsDelegates: weftLocalizationsDelegates,
+          theme: WeftTheme.build(),
+          home: const BridgesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('doesn’t offer any other'), findsOneWidget);
+
+    published = {'whatsapp': Uri.parse('https://hs.example/wa')};
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(asked.last, Duration.zero, reason: 'past the kept copy');
+
+    // And the rest of the app hears of it without a restart.
+    expect(await container.read(bridgeEndpointsProvider.future), published);
+
+    // A Refresh that fails takes nothing away again.
+    published = const {};
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+    expect(find.text('WhatsApp'), findsOneWidget);
+  });
+
+  test('only an answer with messengers in it is kept', () async {
+    var published = const <String, Uri>{};
+    var asked = 0;
+    final container = ProviderContainer(
+      overrides: [
+        bridgeWellKnownProvider.overrideWithValue((_) async {
+          asked++;
+          return published;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    expect(await container.read(bridgeEndpointsProvider.future), isEmpty);
+    await Future<void>.delayed(Duration.zero);
+    published = {'whatsapp': Uri.parse('https://hs.example/wa')};
+    expect(await container.read(bridgeEndpointsProvider.future), published);
+    await Future<void>.delayed(Duration.zero);
+    await container.read(bridgeEndpointsProvider.future);
+    expect(asked, 2);
+  });
+
+  testWidgets('a phone away for long is no outage', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    await _pump(
+      tester,
+      detected: const [
+        DetectedBridge(
+          network: ChatNetwork.whatsapp,
+          botUserId: '@whatsappbot:hs.example',
+        ),
+      ],
+      bridges: {
+        ChatNetwork.whatsapp: _StatusBridge(
+          logins: const [
+            BridgeLogin(
+              id: '1',
+              state: BridgeLoginState.transientDisconnect,
+              name: '+49 30 000001',
+              phoneAway: true,
+            ),
+          ],
+        ),
+      },
+    );
+    expect(
+      find.text(
+        '+49 30 000001: connected, but open WhatsApp on your phone soon',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('retrying on its own'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Open WhatsApp')).dy,
+      greaterThan(
+        tester.getBottomLeft(find.textContaining('on your phone')).dy,
+      ),
+      reason: 'beside it, the button leaves the sentence no room',
+    );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('a bridge the cached well-known misses is looked up afresh', (
     tester,
   ) async {

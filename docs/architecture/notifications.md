@@ -709,11 +709,17 @@ It hears of a loss two ways:
 | `LOGGED_OUT`: the user signed it out | Nothing; an earlier loss ends |
 | `CONNECTED` | Notification and notice go |
 | Anything else: an outage, a restart, an error it retries | Nothing, not even the bridge's own text |
-| An outage with `user_action: OPEN_NATIVE` ("open WhatsApp on your phone") | The bridge's own message, as before: nothing else says it |
+| `error: wa-phone-offline`: WhatsApp has not seen the phone for more than 12 days | One silent notification and the notice "Open WhatsApp once", until the bridge says `CONNECTED` or the user puts it away |
+| Another outage with `user_action: OPEN_NATIVE` | The bridge's own message, as before: nothing else says it |
 
 - A loss waits two seconds and asks the bridge before it is told, for the
   reconnect that may be right behind it. A repeat, as after a bridge restart, is
   the same loss.
+- The phone warning comes as a `TRANSIENT_DISCONNECT` although the account still
+  works, so it is told by its error code. The bridge gives no date, and neither
+  does the app. It shares the list and the rules here with a loss, opens
+  WhatsApp instead of a sign-in, and putting it away does not hide a loss that
+  follows. Its link is `weft://bridges/phone?…`.
 - The main switch, a network switched off and quiet hours hold. Quiet hours
   queue the notification for their end, or show it silently if the user
   chose that.

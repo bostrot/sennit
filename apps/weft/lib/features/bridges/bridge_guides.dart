@@ -513,6 +513,32 @@ String? fieldHint(AppL10n l10n, ChatNetwork network, LoginInputField field) =>
       _ => null,
     };
 
+/// [text] as a phone number a bridge takes, or null when it is none: a
+/// handle, a name, a number without its country code.
+String? phoneNumberIn(String? text) {
+  final number = text?.replaceAll(RegExp(r'[\s()\-]'), '');
+  if (number == null) return null;
+  return RegExp(r'^\+[1-9]\d{6,14}$').hasMatch(number) ? number : null;
+}
+
+/// The phone number [login] was signed in with, when the bridge still knows
+/// it: what signing in again asks for.
+String? phoneNumberOf(BridgeLogin? login) =>
+    phoneNumberIn(login?.phone) ?? phoneNumberIn(login?.name);
+
+/// Whether an attempt failed only because its code ran out, so that a new code
+/// is all it takes.
+bool isExpiredCode({String? errorCode, BridgeLoginProblem? problem}) {
+  final code = errorCode?.toUpperCase() ?? '';
+  return problem == BridgeLoginProblem.timedOut ||
+      code.endsWith('LOGIN_TIMEOUT') ||
+      code.endsWith('LOGIN_TIMED_OUT') ||
+      code.endsWith('PAIR_TIMEOUT') ||
+      code.endsWith('PAIR_QR_TIMEOUT') ||
+      code.endsWith('PHONE_CODE_EXPIRED') ||
+      code.endsWith('DEVICE_LINK_CODE_INVALID');
+}
+
 /// A friendly sentence for why an attempt failed.
 ///
 /// Keyed by the bridge's error code first — those are stable and specific —
@@ -537,13 +563,7 @@ String friendlyLoginError(
   if (said.contains('Invalid identifier or password')) {
     return l10n.bridgeErrorPassword;
   }
-  if (problem == BridgeLoginProblem.timedOut ||
-      code.endsWith('LOGIN_TIMEOUT') ||
-      code.endsWith('LOGIN_TIMED_OUT') ||
-      code.endsWith('PAIR_TIMEOUT') ||
-      code.endsWith('PAIR_QR_TIMEOUT') ||
-      code.endsWith('PHONE_CODE_EXPIRED') ||
-      code.endsWith('DEVICE_LINK_CODE_INVALID')) {
+  if (isExpiredCode(errorCode: errorCode, problem: problem)) {
     return l10n.bridgeErrorExpired;
   }
   if (code.contains('RATE_LIMIT') || code.contains('FLOOD')) {

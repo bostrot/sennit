@@ -12,6 +12,7 @@ import '../../app/localisation.dart';
 import '../../app/usage_stats_providers.dart';
 import 'bridge_login_flow.dart';
 import 'bridges_screen.dart';
+import 'network_connection.dart';
 
 /// A messenger the server can connect, and its API where it publishes one.
 typedef MessengerOffer = ({DetectedBridge bridge, Uri? url});
@@ -31,9 +32,8 @@ final messengerOffersProvider =
       ).wait;
       var urls = _byNetwork(published);
       // A bot nobody published was most likely just added, after the copy here
-      // was cached.
-      if (urls.isNotEmpty &&
-          bots.any((bot) => !urls.containsKey(bot.network))) {
+      // was cached. No copy at all is as likely a request that failed.
+      if (urls.isEmpty || bots.any((bot) => !urls.containsKey(bot.network))) {
         final fresh = _byNetwork(
           await ref.read(freshBridgeEndpointsProvider.future),
         );
@@ -108,8 +108,13 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
     final backend = _backend(offer);
     if (backend == null) return;
     try {
-      final logins = (await backend.whoami()).logins;
+      final whoami = await backend.whoami();
+      final logins = whoami.logins;
       if (!mounted) return;
+      // The chat list then knows what is on its way.
+      ref
+          .read(signedOutNetworksProvider.notifier)
+          .record(offer.bridge.network, whoami);
       setState(() => _logins[offer.bridge.network] = logins);
       if (logins.isNotEmpty) widget.onConnected();
     } on BridgeException {
@@ -144,6 +149,8 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
     if (!mounted) return;
     // Whatever was connected over there shows here too.
     final offers = ref.read(messengerOffersProvider).value ?? const [];
+    // The full list may have found what was missing here.
+    if (offers.isEmpty) ref.invalidate(messengerOffersProvider);
     await Future.wait(offers.map(_check));
   }
 
@@ -184,11 +191,19 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
           else if (list.isEmpty)
             Padding(
               padding: const EdgeInsets.all(WeftSpace.lg),
-              child: Text(
-                l10n.bridgesNoneOffered,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
+              child: Column(
+                children: [
+                  Text(
+                    l10n.bridgesNoneOffered,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => ref.invalidate(messengerOffersProvider),
+                    child: Text(l10n.commonRefresh),
+                  ),
+                ],
               ),
             ),
           for (final offer in list.take(ConnectMessengers.shown))

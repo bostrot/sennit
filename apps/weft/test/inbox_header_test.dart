@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/search/search_screen.dart';
@@ -13,6 +15,9 @@ import 'support/todo_fixtures.dart';
 
 /// The card over the chat list.
 void main() {
+  // Real widths: the placeholder font makes every greeting too long.
+  setUpAll(loadGoldenFonts);
+
   final en = lookupAppL10n(const Locale('en'));
   final header = find.byKey(const ValueKey('inbox-header'));
 
@@ -43,6 +48,48 @@ void main() {
     expect([at(5), at(11)], everyElement('Good morning'));
     expect([at(12), at(17)], everyElement('Good afternoon'));
     expect([at(18), at(0), at(4)], everyElement('Good evening'));
+  });
+
+  testWidgets('the icons stay where they are all day', (tester) async {
+    for (final variant in [
+      weftGoldenBaseline,
+      const WeftGoldenVariant(name: 'de', locale: Locale('de')),
+      const WeftGoldenVariant(name: 'fr', locale: Locale('fr')),
+      const WeftGoldenVariant(name: 'large', textScale: 1.5),
+    ]) {
+      for (final width in [360.0, 390.0, 411.0, 430.0]) {
+        final places = <int, List<Offset>>{};
+        for (final hour in [8, 15, 21]) {
+          await tester.pumpWidget(const SizedBox());
+          await pumpWeft(
+            tester,
+            ProviderScope(
+              overrides: [
+                clockProvider.overrideWithValue(
+                  () => DateTime(2026, 8, 15, hour),
+                ),
+              ],
+              child: const InboxShell(),
+            ),
+            size: Size(width, 700),
+            stores: WeftStores.inMemory(),
+            variant: variant,
+          );
+          expect(tester.takeException(), isNull);
+          places[hour] = [
+            for (final icon in tester.widgetList(find.byType(IconButton)))
+              if (find
+                  .descendant(of: header, matching: find.byWidget(icon))
+                  .evaluate()
+                  .isNotEmpty)
+                tester.getTopLeft(find.byWidget(icon)),
+          ];
+        }
+        final where = '${variant.name} at $width';
+        expect(places[15], places[8], reason: where);
+        expect(places[21], places[8], reason: where);
+      }
+    }
   });
 
   testWidgets('counts what is unread and the to-dos late or due soon', (

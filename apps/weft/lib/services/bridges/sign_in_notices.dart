@@ -15,6 +15,7 @@ const String kSignInChannelId = 'weft.sign_in';
 class SignInWords {
   const SignInWords({
     required this.lost,
+    required this.phoneAway,
     required this.sessionTitle,
     required this.sessionBody,
     required this.channel,
@@ -24,6 +25,11 @@ class SignInWords {
   /// That a network is signed out; with an account, which one of several.
   final ({String title, String body}) Function(String network, String? account)
   lost;
+
+  /// That a network signs out soon, because its app on the phone has not been
+  /// opened for long.
+  final ({String title, String body}) Function(String network, String? account)
+  phoneAway;
 
   /// That Sennit itself was signed out.
   final String sessionTitle;

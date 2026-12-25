@@ -1,14 +1,20 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 
+import '../../app/a11y.dart';
+import '../../app/localisation.dart';
 import '../../app/lost_sign_in_providers.dart';
 import '../../app/providers.dart' show connectedNetworksProvider;
 import '../../app/session_providers.dart';
 import '../../services/bridges/lost_sign_ins.dart';
+import 'bridge_guides.dart';
 import 'bridge_login_flow.dart';
 import 'bridges_screen.dart';
 
@@ -174,17 +180,43 @@ final networksNeedingAttentionProvider = Provider<Set<ChatNetwork>>(
   },
 );
 
+/// Opens [network]'s own app, or null on a device that has none to open: a
+/// computer, or a network without a link that does.
+VoidCallback? networkAppOpener(BuildContext context, ChatNetwork network) {
+  if (kIsWeb) return null;
+  final platform = defaultTargetPlatform;
+  if (platform != TargetPlatform.android && platform != TargetPlatform.iOS) {
+    return null;
+  }
+  final app = phoneAppUri(network, ios: platform == TargetPlatform.iOS);
+  if (app == null) return null;
+  return () async {
+    var opened = false;
+    try {
+      opened = await launchUrl(app, mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      // Not installed here: the account's phone is another one.
+    }
+    if (!opened && context.mounted) {
+      showWeftMessage(context, context.l10n.phoneAwayNotHere(network.label));
+    }
+  };
+}
+
 /// Signs [network] back in, from wherever the person noticed it was out.
 ///
 /// The same flow the Bridges screen opens, signing in again to the login the
 /// bridge lost so the chats and their history stay where they are: [loginId],
-/// or the one the network's banner is about. [botUserId] is the bridge's bot
+/// or the one the network's banner is about. [accountName] is that account as
+/// the bridge names it; when it is a phone number, or the bridge last named
+/// one, the number is not asked for again. [botUserId] is the bridge's bot
 /// when the caller knows it.
 Future<void> reconnectNetwork(
   BuildContext context,
   WidgetRef ref,
   ChatNetwork network, {
   String? loginId,
+  String? accountName,
   String? botUserId,
 }) async {
   final connections = ref.read(signedOutNetworksProvider.notifier);
@@ -193,12 +225,17 @@ Future<void> reconnectNetwork(
     backend?.dispose();
     return;
   }
+  final known = ref.read(signedOutNetworksProvider)[network];
+  final relogin = loginId ?? known?.id;
   await Navigator.of(context).push(
     MaterialPageRoute<bool>(
       builder: (_) => BridgeLoginFlowScreen(
         client: backend,
         network: network,
-        reloginId: loginId ?? ref.read(signedOutNetworksProvider)[network]?.id,
+        reloginId: relogin,
+        reloginPhone:
+            phoneNumberIn(accountName) ??
+            (known?.id == relogin ? phoneNumberOf(known) : null),
       ),
     ),
   );
@@ -216,6 +253,7 @@ Future<void> reconnectLost(
   ref,
   loss.network,
   loginId: loss.loginId,
+  accountName: loss.accountName,
   botUserId: loss.botUserId,
 );
 

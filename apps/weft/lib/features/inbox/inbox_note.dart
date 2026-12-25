@@ -3,16 +3,16 @@ import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
 
-/// A row above the chats that says one thing once, with one button and a way
-/// to put it away.
+/// A row above the chats that says one thing once, with at most one button and
+/// a way to put it away.
 class InboxNote extends StatelessWidget {
   const InboxNote({
     super.key,
     required this.icon,
     required this.title,
     required this.body,
-    required this.action,
-    required this.onAction,
+    this.action,
+    this.onAction,
     required this.onClose,
     this.actionKey,
     this.closeKey,
@@ -21,7 +21,9 @@ class InboxNote extends StatelessWidget {
   final IconData icon;
   final String title;
   final String body;
-  final String action;
+
+  /// Null when there is nothing to do about it here.
+  final String? action;
 
   /// Null while it is at work.
   final VoidCallback? onAction;
@@ -68,17 +70,20 @@ class InboxNote extends StatelessWidget {
                   ),
                 ),
                 // Its label in line with the text above it.
-                TextButton(
-                  key: actionKey,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsetsDirectional.only(
-                      end: WeftSpace.md,
+                if (action case final action?)
+                  TextButton(
+                    key: actionKey,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsetsDirectional.only(
+                        end: WeftSpace.md,
+                      ),
+                      alignment: AlignmentDirectional.centerStart,
                     ),
-                    alignment: AlignmentDirectional.centerStart,
-                  ),
-                  onPressed: onAction,
-                  child: Text(action),
-                ),
+                    onPressed: onAction,
+                    child: Text(action),
+                  )
+                else
+                  const SizedBox(height: WeftSpace.sm),
               ],
             ),
           ),

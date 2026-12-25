@@ -5665,9 +5665,9 @@
     "description": "Section heading on the widgets screen, above the two content toggles. Keep under ~26 chars.",
     "maxLength": 47
   },
-  "surfacesRowShowsSubtitle": "Both are off to begin with. With both off, a surface is told how many unread messages you have and nothing else — no names, no words, no faces.",
+  "surfacesRowShowsSubtitle": "Both are on to begin with. With both off, a surface is told how many unread messages you have and nothing else — no names, no words, no faces.",
   "@surfacesRowShowsSubtitle": {
-    "description": "Subtitle under 'What a row shows', saying what the safe default gives away: only a number."
+    "description": "Subtitle under 'What a row shows': both toggles below start switched on, and what is given away with both off is only a number."
   },
   "surfacesPreviewsTitle": "Message previews",
   "@surfacesPreviewsTitle": {
@@ -6135,9 +6135,9 @@
   "@notificationsSmartRepliesSubtitle": {
     "description": "Subtitle under the reply-suggestions toggle when an LLM endpoint is configured. The last sentence is the cost, and it is the reason the toggle exists."
   },
-  "notificationsSmartRepliesDisabled": "Needs an LLM endpoint under Settings → Endpoints → AI assistant first — an Ollama on your own server works, and keeps message text on your network.",
+  "notificationsSmartRepliesDisabled": "Needs AI first. Choose where it runs under Settings → AI.",
   "@notificationsSmartRepliesDisabled": {
-    "description": "Subtitle under the reply-suggestions toggle when it cannot be switched on yet, naming where to go. 'Settings → Endpoints → AI assistant' is a path through this app and its parts should match those screens' own titles. 'Ollama' is a product name."
+    "description": "Subtitle under the reply-suggestions toggle when it cannot be switched on yet, naming where to go. 'Settings → AI' is a path through this app: settingsTitle, then settingsAiTitle."
   },
   "notificationsBlockedTitle": "Notifications are off",
   "@notificationsBlockedTitle": {
@@ -7298,7 +7298,7 @@
       }
     }
   },
-  "bridgeErrorExpired": "The code expired before it was used. Try again — you’ll get a fresh one.",
+  "bridgeErrorExpired": "The code expired before it was used. Get a new one and use it right away.",
   "@bridgeErrorExpired": {
     "description": "Friendly sign-in error: the QR code or login code expired before it was used."
   },
@@ -12121,7 +12121,7 @@
   "@personMemoryLearnTimedOut": {
     "description": "Toast when the AI model did not answer Learn from chat in time. About 60 chars."
   },
-  "personMemoryLearnCutOff": "Your AI model was still thinking when it hit its answer length limit, even with more room. Raise Max answer length under Endpoints, or use a model that thinks less.",
+  "personMemoryLearnCutOff": "Your AI model was still thinking when it hit its answer length limit, even with more room. Raise Max answer length under Settings → AI, or use a model that thinks less.",
   "@personMemoryLearnCutOff": {
     "description": "Toast when a reasoning AI model spent its whole answer budget thinking and gave no answer to Learn from chat, even after a retry with more room. About 170 chars."
   },
@@ -12501,7 +12501,7 @@
   "@endpointsLimitsNotDetected": {
     "description": "Shown beside the Detect button when the server did not report the model's limits. About 60 chars."
   },
-  "autoReplyOutcomeCutOff": "Your model hit its answer length limit. Raise it under Endpoints.",
+  "autoReplyOutcomeCutOff": "Your model hit its answer length limit. Raise it under Settings → AI.",
   "@autoReplyOutcomeCutOff": {
     "description": "Why an AI answer failed: the model reached the answer length limit before writing anything usable, even after a retry with more room. Keep under ~70 chars."
   },
@@ -19256,6 +19256,120 @@
         "example": "+49 000 0000"
       }
     }
+  },
+  "phoneAwayTitle": "Open {network} once",
+  "@phoneAwayTitle": {
+    "description": "Title of the notice above the chats, and of a notification, when a messenger's bridge reports that its app on the user's phone has not been online for more than 12 days: opening it once keeps the connection. Keep under ~40 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "phoneAwayBody": "Your phone hasn’t been online in {network} for more than 12 days. If the app stays closed, {network} soon signs Sennit out.",
+  "@phoneAwayBody": {
+    "description": "Under phoneAwayTitle: what the bridge reports, and what happens otherwise. No date, because none is known.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "phoneAwayBodyAccount": "{account} · Your phone hasn’t been online in {network} for more than 12 days. If the app stays closed, {network} soon signs Sennit out.",
+  "@phoneAwayBodyAccount": {
+    "description": "phoneAwayBody when several accounts of the network are connected: {account} is the phone number or handle of the one it is about. First, because a notification cuts the end off.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "description": "A phone number or handle.",
+        "example": "+49 30 000001"
+      },
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "phoneAwayAction": "Open {network}",
+  "@phoneAwayAction": {
+    "description": "Button of the phoneAwayTitle notice and on the messenger's row in the list: opens the messenger's own app on this phone. Keep under ~24 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "phoneAwayNotHere": "{network} didn’t open on this device. Open it on the phone you use it on.",
+  "@phoneAwayNotHere": {
+    "description": "Short message after phoneAwayAction when the messenger's app is not on this device.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "bridgesStatusPhoneAway": "{account}: connected, but open {network} on your phone soon",
+  "@bridgesStatusPhoneAway": {
+    "description": "Status line of a connected messenger in the list of messengers, while phoneAwayTitle holds. Keep under ~90 chars.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "description": "A phone number or handle.",
+        "example": "+49 30 000001"
+      },
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "bridgeFlowNewCode": "Get a new code",
+  "@bridgeFlowNewCode": {
+    "description": "Main button after a sign-in code ran out before it was used: starts again and shows a new code at once. Keep under ~26 chars."
+  },
+  "bridgeFlowForNumber": "For {number}",
+  "@bridgeFlowForNumber": {
+    "description": "Under a sign-in code that was requested without asking for the number again: which phone number it is for. A 'Change' button (bridgeFlowChangeNumber) follows. Very short.",
+    "placeholders": {
+      "number": {
+        "type": "String",
+        "description": "A phone number.",
+        "example": "+49 30 000001"
+      }
+    }
+  },
+  "bridgeFlowChangeNumber": "Change",
+  "@bridgeFlowChangeNumber": {
+    "description": "Button after bridgeFlowForNumber: use another phone number. One word."
+  },
+  "inboxChatsComingTitle": "Your {network} chats are on their way",
+  "@inboxChatsComingTitle": {
+    "description": "In the empty chat list right after a messenger was connected, before its first chat has arrived. Keep under ~50 chars.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "A messenger's name. Not translated.",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "inboxChatsComingTitleAll": "Your chats are on their way",
+  "@inboxChatsComingTitleAll": {
+    "description": "inboxChatsComingTitle when several messengers are connected."
+  },
+  "inboxChatsComingBody": "They appear here as they arrive. A big account can take a few minutes.",
+  "@inboxChatsComingBody": {
+    "description": "Under inboxChatsComingTitle."
   },
   "signInLostAction": "Sign in again",
   "@signInLostAction": {

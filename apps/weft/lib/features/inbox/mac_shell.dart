@@ -717,6 +717,7 @@ class _MacInboxShellState extends ConsumerState<MacInboxShell> {
                 InboxNotes(
                   onSignIn: (loss) =>
                       unawaited(reconnectLost(context, ref, loss)),
+                  openerOf: (network) => networkAppOpener(context, network),
                 ),
                 const RequestsEntry(),
                 const UnreadThreadsEntry(),

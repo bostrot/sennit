@@ -50,6 +50,10 @@ void main() {
         title: account == null ? '$network out' : '$network out ($account)',
         body: 'Sign in again',
       ),
+      phoneAway: (network, account) => (
+        title: account == null ? 'Open $network' : 'Open $network ($account)',
+        body: 'Not opened for long',
+      ),
       sessionTitle: 'Sennit out',
       sessionBody: 'Still here',
       channel: 'c',
@@ -82,7 +86,13 @@ void main() {
     BridgeLoginState state, {
     String id = '1',
     bool byUser = false,
-  }) => BridgeLogin(id: id, state: state, signedOutByUser: byUser);
+    bool away = false,
+  }) => BridgeLogin(
+    id: id,
+    state: state,
+    signedOutByUser: byUser,
+    phoneAway: away,
+  );
 
   const wa = ChatNetwork.whatsapp;
 
@@ -100,6 +110,123 @@ void main() {
     await service().resume();
     expect(notices.shown, hasLength(1));
     expect(s.open.single.loginId, '1');
+  });
+
+  group('the warning before it', () {
+    final awayLogin = login(BridgeLoginState.transientDisconnect, away: true);
+
+    test('is said once, without a sound, and leads to the chats', () async {
+      final s = service();
+      await s.report(report(BridgeSignIn.phoneAway));
+      final notice = notices.shown.single;
+      expect(notice.title, 'Open WhatsApp');
+      expect(notice.silent, isTrue);
+      expect(notice.at, isNull);
+      expect(WeftLink.parse(notice.link), isA<OpenInboxLink>());
+      expect(s.open.single.phoneAway, isTrue);
+
+      // The bridge says it again after a restart, and when asked.
+      await s.report(report(BridgeSignIn.phoneAway));
+      await s.answered(wa, [awayLogin]);
+      await service().resume();
+      expect(notices.shown, hasLength(1));
+      expect(service().open.single.phoneAway, isTrue);
+    });
+
+    test('is heard from the bridge\'s answer too', () async {
+      final s = service();
+      await s.answered(wa, [awayLogin]);
+      expect(notices.shown.single.title, 'Open WhatsApp');
+      // One of two accounts is named.
+      await s.answered(wa, [
+        login(BridgeLoginState.connected),
+        const BridgeLogin(
+          id: '2',
+          state: BridgeLoginState.connected,
+          name: '+49 30 000002',
+          phoneAway: true,
+        ),
+      ]);
+      expect(notices.shown.last.title, 'Open WhatsApp (+49 30 000002)');
+      expect(s.open.single.loginId, '2');
+    });
+
+    test('goes once the bridge says all is well, however it says so', () async {
+      final s = service();
+      await s.report(report(BridgeSignIn.phoneAway));
+      final id = notices.shown.single.id;
+      // A hiccup in between says nothing about the phone.
+      await s.report(report(BridgeSignIn.other));
+      await s.answered(wa, [login(BridgeLoginState.transientDisconnect)]);
+      expect(s.open, hasLength(1));
+      await s.report(report(BridgeSignIn.connected));
+      expect(s.open, isEmpty);
+      expect(notices.showing, isNot(contains(id)));
+
+      await s.report(report(BridgeSignIn.phoneAway));
+      expect(notices.shown, hasLength(2), reason: 'days later, it is news');
+      await s.answered(wa, [login(BridgeLoginState.connected)]);
+      expect(s.open, isEmpty);
+    });
+
+    test('gives way to the loss, which is said aloud', () async {
+      final s = service();
+      await s.report(report(BridgeSignIn.phoneAway));
+      await s.dismiss(s.open.single);
+      expect(s.open, isEmpty);
+      await s.report(report(BridgeSignIn.lost));
+      expect(s.all, hasLength(1));
+      expect(s.open.single.phoneAway, isFalse);
+      expect(notices.shown.last.title, 'WhatsApp out');
+      expect(notices.shown.last.silent, isFalse);
+    });
+
+    test('put away, it stays away on every device until next time', () async {
+      final s = service();
+      await s.report(report(BridgeSignIn.phoneAway));
+      await s.dismiss(s.open.single);
+      await s.report(report(BridgeSignIn.phoneAway));
+      await s.answered(wa, [awayLogin]);
+      expect(s.open, isEmpty);
+
+      final marks = stores.settings.getJson(WeftSettings.dismissedSignIns)!;
+      final other = WeftStores.inMemory();
+      addTearDown(other.dispose);
+      other.settings.setJson(WeftSettings.dismissedSignIns, marks);
+      final there = notices.shown.length;
+      stores = other;
+      final second = service();
+      await second.answered(wa, [awayLogin]);
+      expect(second.open, isEmpty);
+      expect(notices.shown, hasLength(there));
+
+      // Opened, and away again weeks later.
+      await second.answered(wa, [login(BridgeLoginState.connected)]);
+      await second.answered(wa, [awayLogin]);
+      expect(second.open, hasLength(1));
+    });
+
+    test('waits for quiet hours, and is silent after them too', () async {
+      policy = NotificationPolicy(
+        quietHours: const QuietHours(startMinute: 22 * 60, endMinute: 7 * 60),
+      );
+      await withClock(Clock.fixed(DateTime.utc(2026, 12, 1, 23)), () async {
+        await service().report(report(BridgeSignIn.phoneAway));
+      });
+      expect(notices.shown.single.at, DateTime.utc(2026, 12, 2, 7));
+      expect(notices.shown.single.silent, isTrue);
+    });
+
+    test('is not notified in the app, or for a network switched off', () async {
+      inFront = true;
+      await service().report(report(BridgeSignIn.phoneAway));
+      expect(notices.shown, isEmpty);
+      expect(service().open, hasLength(1));
+      inFront = false;
+      policy = NotificationPolicy(disabledNetworks: const {wa});
+      await service().tell();
+      expect(notices.shown, isEmpty);
+    });
   });
 
   test('the same or an older message again changes nothing', () async {

@@ -147,7 +147,7 @@ class NotificationService: UNNotificationServiceExtension {
     return copy
   }
 
-  /// "WhatsApp is signed out": not a message, so without the reply actions
+  /// "WhatsApp is signed out", or the warning before it: not a message, so without the reply actions
   /// and the sender of one. During quiet hours it is queued for their end and
   /// nothing is shown now.
   static func signIn(
@@ -169,7 +169,8 @@ class NotificationService: UNNotificationServiceExtension {
     content.threadIdentifier = "weft.sign_in"
     content.userInfo.merge(notice.userInfo) { _, new in new }
     if let delay = notice.delay {
-      content.sound = .default
+      content.sound = notice.quiet ? nil : .default
+      if notice.quiet { content.interruptionLevel = .passive }
       // Under the app's own id, so that it can take it back.
       try? await center.add(
         UNNotificationRequest(
