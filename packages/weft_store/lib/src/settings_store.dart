@@ -455,6 +455,10 @@ abstract final class WeftSettings {
   /// desktop on fibre want different answers.
   static const String mediaAutoDownload = 'media.auto_download';
 
+  /// Whether photos taken with Sennit's camera button also go to the phone's
+  /// photo library. Off by default. Per device, as the permission is.
+  static const String mediaKeepCameraPhotos = 'media.keep_camera_photos';
+
   /// Whether GIFs, animated stickers and animated avatars move by
   /// themselves. On by default; off, each holds its first frame until
   /// tapped. Per device, like the switch above. The system's reduce-motion

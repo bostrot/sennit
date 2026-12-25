@@ -40,6 +40,9 @@
 	     the strings are what the permission prompt shows the user. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Sennit needs your photo library so you can send photos and videos in a conversation.</string>
+	<!-- Add-only: keeping photos taken in Sennit, once that is switched on. -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Sennit adds photos you take in Sennit to your photo library if you turn that on. This does not let it see your other photos.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sennit needs the camera so you can take a photo to send, or scan the code another device shows when you verify it.</string>
 	<!-- Calling. Without this key the app is *terminated* the first time WebRTC

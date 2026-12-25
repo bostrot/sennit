@@ -32,6 +32,7 @@ import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/billing_providers.dart';
+import '../../app/camera_photos.dart';
 import '../../app/chat_mute.dart'
     show
         isChatMuted,
@@ -4085,6 +4086,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     }
 
     final pickerFailed = context.l10n.chatPickerFailed;
+    final keeper = ref.read(cameraPhotoKeeperProvider);
     final List<AttachmentSource> picked;
     try {
       picked = await picker.pick(source);
@@ -4095,9 +4097,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       showMessage(pickerFailed);
       return;
     }
+    keeper.onPicked(source, picked);
     if (picked.isEmpty || !mounted) return;
 
     final confirmed = await _confirmAttachments(chat, picked);
+    if (mounted) unawaited(tellIfPhotoNotKept(context));
     if (confirmed == null || confirmed.sources.isEmpty || !mounted) return;
 
     await _sendAttachments(confirmed);

@@ -79,6 +79,7 @@ class MainActivity : FlutterFragmentActivity() {
         AppIcon.register(this, flutterEngine)
         ContactSaveChannel.register(this, flutterEngine)
         SaveFileChannel.register(this, flutterEngine)
+        PhotoLibraryChannel.register(this, flutterEngine)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
         channel?.setMethodCallHandler { call, result ->
             when (call.method) {

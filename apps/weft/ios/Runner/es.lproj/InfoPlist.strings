@@ -10,6 +10,7 @@
    cannot get past. `l10n_test.dart` checks both directions. */
 
 "NSPhotoLibraryUsageDescription" = "Sennit necesita tu fototeca para que puedas enviar fotos y vídeos en una conversación.";
+"NSPhotoLibraryAddUsageDescription" = "Sennit añade a tu fototeca las fotos que haces en Sennit si lo activas. Con esto no ve tus otras fotos.";
 "NSCameraUsageDescription" = "Sennit necesita la cámara para que puedas hacer una foto y enviarla, o escanear el código que muestra otro dispositivo al verificarlo.";
 "NSLocationWhenInUseUsageDescription" = "Sennit comparte tu ubicación solo cuando tocas «compartir ubicación» en un chat.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Sennit comparte tu ubicación solo cuando tocas «compartir ubicación» en un chat. Nunca la sigue en segundo plano.";
