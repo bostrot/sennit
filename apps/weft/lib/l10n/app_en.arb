@@ -19236,5 +19236,81 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "searchMeaningAskTitle": "Search by meaning, too?",
+  "@searchMeaningAskTitle": {
+    "description": "Title of the question whether Sennit AI may also be used to find messages by meaning, in a sheet, on the search page and in the AI settings. Keep under ~36 chars."
+  },
+  "searchMeaningAskBody": "Sennit AI then finds messages by what they mean, not only by their words. For this, the text of your messages, old and new, and what you search for are sent to Sennit AI on servers in the EU. Nothing is stored there. Chats you left out of AI are never sent.",
+  "@searchMeaningAskBody": {
+    "description": "In the sheet under searchMeaningAskTitle: what search by meaning does and what is sent for it. Must stay exact: old and new messages and the search terms are sent, and not stored there. 'Sennit AI' is a product name."
+  },
+  "searchMeaningAskEncrypted": "Most chats are end-to-end encrypted, usually also those from WhatsApp, Signal and other messengers. Their text leaves the encryption for this. Without them, search by meaning finds little.",
+  "@searchMeaningAskEncrypted": {
+    "description": "In the same sheet: which chats count as encrypted, because one of the answers leaves them out. WhatsApp and Signal are product names."
+  },
+  "searchMeaningAll": "All chats",
+  "@searchMeaningAll": {
+    "description": "Answer to searchMeaningAskTitle, on a button, and under the state in the settings: every chat, encrypted ones included."
+  },
+  "searchMeaningUnencrypted": "Only unencrypted chats",
+  "@searchMeaningUnencrypted": {
+    "description": "Answer to searchMeaningAskTitle, on a button, and under the state in the settings: only chats that are not end-to-end encrypted. Keep under ~36 chars."
+  },
+  "searchMeaningAskAction": "Choose",
+  "@searchMeaningAskAction": {
+    "description": "Button beside searchMeaningAskTitle on the search page: opens the question. Keep under ~12 chars."
+  },
+  "searchMeaningTitle": "Search by meaning",
+  "@searchMeaningTitle": {
+    "description": "Title of the row in the AI settings with the state of search by meaning. Keep under ~30 chars."
+  },
+  "searchMeaningReady": "Ready",
+  "@searchMeaningReady": {
+    "description": "State of search by meaning: every message that may be used is prepared."
+  },
+  "searchMeaningPreparing": "Preparing, {percent}%",
+  "@searchMeaningPreparing": {
+    "description": "State of search by meaning while the messages are being prepared.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "searchMeaningWaiting": "Preparing, {percent}%. Continues on Wi-Fi with enough battery.",
+  "@searchMeaningWaiting": {
+    "description": "State of search by meaning while preparing waits: on mobile data, or the battery is low.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "searchMeaningBudget": "Preparing, {percent}%. Continues next month, so this month’s AI is left for your replies.",
+  "@searchMeaningBudget": {
+    "description": "State of search by meaning while preparing waits for the next month, so that this month's Sennit AI allowance is left for replies.",
+    "placeholders": {
+      "percent": {
+        "type": "int",
+        "example": "40"
+      }
+    }
+  },
+  "searchMeaningUnavailable": "Not available. {reason}",
+  "@searchMeaningUnavailable": {
+    "description": "State of search by meaning when it does not work. {reason} is a whole translated sentence.",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "Sennit AI can’t be reached right now. Try again later."
+      }
+    }
+  },
+  "searchMeaningWordsOnly": "Search by meaning isn’t available right now. These results are by words only.",
+  "@searchMeaningWordsOnly": {
+    "description": "On the search page when the server for search by meaning did not answer: the results shown match by words only."
   }
 }

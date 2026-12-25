@@ -121,7 +121,7 @@ extension WeftFailureLabels on AppL10n {
     EmbeddingFailure.notFound => embeddingErrorNotFound,
     EmbeddingFailure.rateLimited => embeddingErrorRateLimited,
     EmbeddingFailure.server => embeddingErrorServer(error.statusCode ?? 0),
-    EmbeddingFailure.other => embeddingErrorOther(
+    EmbeddingFailure.budget || EmbeddingFailure.other => embeddingErrorOther(
       error.statusCode ?? 0,
       error.message,
     ),

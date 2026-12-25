@@ -10,6 +10,8 @@ import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/llm_settings.dart';
 import '../../app/localisation.dart';
+import '../../app/search_by_meaning.dart';
+import '../../app/sennit_ai_search.dart';
 import '../../app/stores.dart';
 import '../../services/ai/on_device/on_device_models.dart';
 import 'ai_advanced_screen.dart';
@@ -43,17 +45,19 @@ class AiSettingsScreen extends ConsumerWidget {
     final main = aiMainSourceOf(settings, sennitAiEnabled: sennitAiEnabled);
     final abilities = ref.watch(aiAbilitiesProvider);
 
+    // Sennit AI just picked, or subscribed to from here: the one question it
+    // comes with, asked once where it was turned on.
+    ref.listen(searchByMeaningAsksProvider, (before, asks) {
+      if (asks && before == false) unawaited(askSearchByMeaning(context, ref));
+    });
+
     void push(Widget screen) => Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => screen));
 
     void choose(AiSource source) {
       if (source != main || !aiMainSourceChosen(settings)) {
-        changeAiSources(
-          stores,
-          (s) => setAiMainSource(s, source),
-          sennitAiEnabled: sennitAiEnabled,
-        );
+        changeAiSources(stores, (s) => setAiMainSource(s, source));
         ref.read(settingsRevisionProvider.notifier).bump();
       }
       // Picked but not usable yet: straight to where it is set up. Sennit AI
@@ -162,6 +166,7 @@ class AiSettingsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: WeftSpace.md),
             const Divider(height: 1),
+            const SearchByMeaningTile(),
             tile(
               key: const ValueKey('ai-advanced'),
               icon: Icons.tune_rounded,

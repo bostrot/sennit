@@ -3355,5 +3355,18 @@
   "sessionOtherAccountTitle": "¿Usar otra cuenta?",
   "sessionOtherAccountBody": "Esto elimina {account} de este dispositivo, con sus chats, sus claves y tus ajustes. Sin tu clave de recuperación u otro dispositivo con la sesión iniciada, ya no podrás leer sus mensajes cifrados antiguos.",
   "sessionOtherAccountAction": "Eliminar y continuar",
-  "loginErrorOtherAccount": "Es una cuenta distinta. Inicia sesión como {account} o elige «Usar otra cuenta»."
+  "loginErrorOtherAccount": "Es una cuenta distinta. Inicia sesión como {account} o elige «Usar otra cuenta».",
+  "searchMeaningAskTitle": "¿Buscar también por significado?",
+  "searchMeaningAskBody": "Sennit AI encuentra entonces los mensajes por lo que significan, no solo por sus palabras. Para ello, el texto de tus mensajes, antiguos y nuevos, y lo que buscas se envían a Sennit AI, en servidores de la UE. Allí no se guarda nada. Los chats que dejaste fuera de la IA nunca se envían.",
+  "searchMeaningAskEncrypted": "La mayoría de los chats están cifrados de extremo a extremo, normalmente también los de WhatsApp, Signal y otros. Para esto, su texto sale del cifrado. Sin ellos, la búsqueda por significado encuentra poco.",
+  "searchMeaningAll": "Todos los chats",
+  "searchMeaningUnencrypted": "Solo chats sin cifrar",
+  "searchMeaningAskAction": "Elegir",
+  "searchMeaningTitle": "Búsqueda por significado",
+  "searchMeaningReady": "Lista",
+  "searchMeaningPreparing": "Preparando, {percent} %",
+  "searchMeaningWaiting": "Preparando, {percent} %. Continúa con wifi y batería suficiente.",
+  "searchMeaningBudget": "Preparando, {percent} %. Continúa el próximo mes, para que la IA de este mes alcance para tus respuestas.",
+  "searchMeaningUnavailable": "No disponible. {reason}",
+  "searchMeaningWordsOnly": "La búsqueda por significado no está disponible ahora. Estos resultados son solo por palabras."
 }

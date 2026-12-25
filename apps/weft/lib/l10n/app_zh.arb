@@ -3356,5 +3356,18 @@
   "sessionOtherAccountTitle": "使用其他账号？",
   "sessionOtherAccountBody": "这会从此设备移除 {account}，包括其聊天、密钥和你的设置。如果没有恢复密钥或其他已登录的设备，你将无法再阅读较早的加密消息。",
   "sessionOtherAccountAction": "移除并继续",
-  "loginErrorOtherAccount": "这是另一个账号。请以 {account} 登录，或选择“使用其他账号”。"
+  "loginErrorOtherAccount": "这是另一个账号。请以 {account} 登录，或选择“使用其他账号”。",
+  "searchMeaningAskTitle": "也要按含义搜索吗？",
+  "searchMeaningAskBody": "开启后，Sennit AI 会按含义查找消息，而不只是按字词。为此，你的新旧消息文本和搜索内容会发送到 Sennit AI 位于欧盟的服务器。那里不会存储任何内容。你已排除在 AI 之外的聊天绝不会发送。",
+  "searchMeaningAskEncrypted": "大多数聊天都是端到端加密的，来自 WhatsApp、Signal 等应用的聊天通常也是。为此，它们的文本会离开加密保护。如果不包含这些聊天，按含义搜索能找到的内容会很少。",
+  "searchMeaningAll": "所有聊天",
+  "searchMeaningUnencrypted": "仅未加密的聊天",
+  "searchMeaningAskAction": "选择",
+  "searchMeaningTitle": "按含义搜索",
+  "searchMeaningReady": "已就绪",
+  "searchMeaningPreparing": "正在准备，{percent}%",
+  "searchMeaningWaiting": "正在准备，{percent}%。连接 Wi-Fi 且电量充足时继续。",
+  "searchMeaningBudget": "正在准备，{percent}%。下个月继续，以便把本月的 AI 用量留给回复。",
+  "searchMeaningUnavailable": "不可用。{reason}",
+  "searchMeaningWordsOnly": "按含义搜索目前不可用。以下结果仅按字词匹配。"
 }

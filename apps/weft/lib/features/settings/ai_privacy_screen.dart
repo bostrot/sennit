@@ -8,6 +8,7 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/ai_sources.dart';
 import '../../app/billing_providers.dart';
 import '../../app/localisation.dart';
+import '../../app/search_by_meaning.dart';
 import '../../app/stores.dart';
 import 'ai_advanced_screen.dart' show aiSourceLabel;
 import 'person_memory_settings_screen.dart';
@@ -128,6 +129,7 @@ class AiPrivacyScreen extends ConsumerWidget {
             _Heading(l10n.aiPrivacyEncryptedTitle),
             Text(l10n.aiPrivacyEncrypted, style: context.text.bodyMedium),
             const SizedBox(height: WeftSpace.sm),
+            const SearchByMeaningTile(),
             ListTile(
               key: const ValueKey('ai-privacy-memory'),
               contentPadding: EdgeInsets.zero,

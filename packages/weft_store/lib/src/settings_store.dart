@@ -802,6 +802,15 @@ abstract final class WeftSettings {
   static const String aiSourceSearch = 'ai.source.search';
   static const String aiSourceVoice = 'ai.source.voice';
 
+  /// What the user answered to "Search by meaning, too?" for Sennit AI:
+  /// `all`, `unencrypted` or `declined`. Absent until they answer, and until
+  /// then no message is sent for search. Per device, like [aiSource].
+  static const String aiSearchConsent = 'ai.source.search_consent';
+
+  /// How much text this device sent to Sennit AI for search this month:
+  /// `{"month": "2026-12", "chars": 1234}`. Per device.
+  static const String aiSearchSent = 'ai.source.search_sent';
+
   /// Every auto-reply rule, as one JSON blob under a `rules` key.
   ///
   /// One key rather than a row per rule, for the reasons [notifyPolicy] gives:

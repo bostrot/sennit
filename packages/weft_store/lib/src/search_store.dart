@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:sqlite3/common.dart';
@@ -90,14 +91,48 @@ class SearchStore implements SearchBackend {
   /// words in them stay queued — an edit re-arms them — but no drain will ever
   /// take them, and counting them kept "still being embedded" on screen for a
   /// queue that had long been drained.
-  int get pendingEmbeddingCount =>
+  int get pendingEmbeddingCount => pendingEmbeddingsIn(null);
+
+  /// [pendingEmbeddingCount], counting only messages in [rooms] unless null.
+  int pendingEmbeddingsIn(Set<String>? rooms) =>
       _raw.select('''
             SELECT COUNT(*) AS c
             FROM embedding_queue q
             JOIN search_message m ON m.rowid = q.message_rowid
-            WHERE $_embeddable
-            ''').first['c']
+            WHERE $_embeddable ${_inRooms(rooms)}
+            ''', _roomArgs(rooms)).first['c']
           as int;
+
+  /// Messages with a vector [model] made.
+  int embeddedCount(String model) =>
+      _raw.select(
+            'SELECT COUNT(*) AS c FROM search_embedding WHERE model = ?',
+            [model],
+          ).first['c']
+          as int;
+
+  /// The rooms with messages waiting for an embedding, and the chat each is
+  /// filed under: what a caller that may not send every chat decides on.
+  List<({String roomId, String chatId, String network})>
+  get embeddingQueueRooms => [
+    for (final row in _raw.select('''
+      SELECT DISTINCT m.room_id, m.chat_id, m.network
+      FROM embedding_queue q
+      JOIN search_message m ON m.rowid = q.message_rowid
+    '''))
+      (
+        roomId: row['room_id'] as String,
+        chatId: row['chat_id'] as String,
+        network: row['network'] as String,
+      ),
+  ];
+
+  static String _inRooms(Set<String>? rooms) =>
+      rooms == null ? '' : 'AND m.room_id IN (SELECT value FROM json_each(?))';
+
+  static List<Object?> _roomArgs(Set<String>? rooms) => [
+    if (rooms != null) jsonEncode([...rooms]),
+  ];
 
   /// Which queued rows a backfill can do anything with. A blank body has
   /// nothing to embed, and an OpenAI-shaped endpoint rejects the whole batch
@@ -114,18 +149,23 @@ class SearchStore implements SearchBackend {
   ///
   /// Rows that have failed repeatedly sort last so one poison message cannot
   /// stall the whole backfill behind it.
-  List<({int rowId, String body})> nextEmbeddingBatch({int limit = 32}) {
+  ///
+  /// Only messages in [rooms], unless null.
+  List<({int rowId, String body})> nextEmbeddingBatch({
+    int limit = 32,
+    Set<String>? rooms,
+  }) {
     return _raw
         .select(
           '''
           SELECT q.message_rowid AS rowid, m.body AS body
           FROM embedding_queue q
           JOIN search_message m ON m.rowid = q.message_rowid
-          WHERE $_embeddable
+          WHERE $_embeddable ${_inRooms(rooms)}
           ORDER BY q.attempts ASC, q.enqueued_at ASC
           LIMIT ?
           ''',
-          [limit],
+          [..._roomArgs(rooms), limit],
         )
         .map((row) => (rowId: row['rowid'] as int, body: row['body'] as String))
         .toList(growable: false);
@@ -185,8 +225,42 @@ class SearchStore implements SearchBackend {
     _queued.add(null);
   }
 
+  /// Queues again every message whose vector is not one [model] made at
+  /// [dimensions], and drops those vectors. Returns how many there were.
+  ///
+  /// Asked whenever a backfill starts, so whatever way the model changed — a
+  /// setting, a subscription, an update — the index is rebuilt rather than
+  /// mixed, and a model that comes back finds its own vectors kept.
+  int requeueForeignEmbeddings({
+    required String model,
+    required int dimensions,
+  }) {
+    const foreign = 'model != ? OR dimensions != ?';
+    final args = [model, dimensions];
+    final count =
+        _raw
+                .select(
+                  'SELECT COUNT(*) AS c FROM search_embedding WHERE $foreign',
+                  args,
+                )
+                .first['c']
+            as int;
+    if (count == 0) return 0;
+    _db.transaction(() {
+      _raw.execute(
+        '''
+        INSERT OR IGNORE INTO embedding_queue (message_rowid, enqueued_at)
+        SELECT message_rowid, ? FROM search_embedding WHERE $foreign
+        ''',
+        [DateTime.now().millisecondsSinceEpoch, ...args],
+      );
+      _raw.execute('DELETE FROM search_embedding WHERE $foreign', args);
+    });
+    return count;
+  }
+
   @override
-  Stream<StoredVector> streamVectors() async* {
+  Stream<StoredVector> streamVectors({String? model}) async* {
     // Paged by primary key so a large index never lands in memory at once.
     const pageSize = 512;
     var after = -1;
@@ -195,11 +269,11 @@ class SearchStore implements SearchBackend {
       final rows = _raw.select(
         '''
         SELECT message_rowid, vector FROM search_embedding
-        WHERE message_rowid > ?
+        WHERE message_rowid > ? ${model == null ? '' : 'AND model = ?'}
         ORDER BY message_rowid
         LIMIT ?
         ''',
-        [after, pageSize],
+        [after, ?model, pageSize],
       );
       if (rows.isEmpty) return;
 
@@ -210,6 +284,8 @@ class SearchStore implements SearchBackend {
           vector: decodeVector(row['vector'] as Uint8List),
         );
       }
+      // A long history is scanned over several frames, not in one.
+      await Future<void>.delayed(Duration.zero);
     }
   }
 

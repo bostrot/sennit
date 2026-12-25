@@ -18,6 +18,14 @@ abstract class VectorIndex {
     int limit = 50,
     Set<int>? restrictTo,
   });
+
+  /// [search] for several queries, one list of hits each, reading the stored
+  /// vectors once.
+  Future<List<List<RankedHit>>> searchAll(
+    List<Int8List> queries, {
+    int limit = 50,
+    Set<int>? restrictTo,
+  });
 }
 
 /// Exhaustive scan over every stored vector.
@@ -50,28 +58,41 @@ class FlatVectorIndex implements VectorIndex {
     Int8List query, {
     int limit = 50,
     Set<int>? restrictTo,
+  }) async =>
+      (await searchAll([query], limit: limit, restrictTo: restrictTo)).single;
+
+  @override
+  Future<List<List<RankedHit>>> searchAll(
+    List<Int8List> queries, {
+    int limit = 50,
+    Set<int>? restrictTo,
   }) async {
     // A filter that matched nothing means no results, and streaming the whole
     // table to discover that would be pure waste.
-    if (restrictTo != null && restrictTo.isEmpty) return const [];
+    if (queries.isEmpty || restrictTo != null && restrictTo.isEmpty) {
+      return [for (final _ in queries) const []];
+    }
 
-    final top = TopK<int>(limit);
+    final tops = [for (final _ in queries) TopK<int>(limit)];
 
     await for (final stored in _loadVectors()) {
       if (restrictTo != null && !restrictTo.contains(stored.messageRowId)) {
         continue;
       }
-      if (stored.vector.length != query.length) {
+      for (var i = 0; i < queries.length; i++) {
         // A vector from a previous embedding model. Skip rather than throw:
         // one stale row should not break search until a reindex finishes.
-        continue;
+        if (stored.vector.length != queries[i].length) continue;
+        tops[i].add(
+          stored.messageRowId,
+          quantizedSimilarity(stored.vector, queries[i]),
+        );
       }
-      top.add(stored.messageRowId, quantizedSimilarity(stored.vector, query));
     }
 
-    return top
-        .results()
-        .map((e) => RankedHit(id: e.item, score: e.score))
-        .toList(growable: false);
+    return [
+      for (final top in tops)
+        [for (final e in top.results()) RankedHit(id: e.item, score: e.score)],
+    ];
   }
 }

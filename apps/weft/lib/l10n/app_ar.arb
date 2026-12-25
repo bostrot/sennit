@@ -3355,5 +3355,18 @@
   "sessionOtherAccountTitle": "هل تريد استخدام حساب آخر؟",
   "sessionOtherAccountBody": "سيؤدي هذا إلى إزالة {account} من هذا الجهاز مع محادثاته ومفاتيحه وإعداداتك. من دون مفتاح الاسترداد أو جهاز آخر مسجّل الدخول، لن تتمكن من قراءة الرسائل المشفّرة القديمة.",
   "sessionOtherAccountAction": "إزالة ومتابعة",
-  "loginErrorOtherAccount": "هذا حساب مختلف. سجّل الدخول باسم {account} أو اختر «استخدام حساب آخر»."
+  "loginErrorOtherAccount": "هذا حساب مختلف. سجّل الدخول باسم {account} أو اختر «استخدام حساب آخر».",
+  "searchMeaningAskTitle": "هل تريد البحث بالمعنى أيضًا؟",
+  "searchMeaningAskBody": "عندها يجد Sennit AI الرسائل حسب معناها، لا حسب كلماتها فقط. لهذا يُرسل نص رسائلك، القديمة والجديدة، وما تبحث عنه إلى Sennit AI على خوادم في الاتحاد الأوروبي. لا يُخزَّن أي شيء هناك. المحادثات التي استبعدتها من الذكاء الاصطناعي لا تُرسل أبدًا.",
+  "searchMeaningAskEncrypted": "معظم المحادثات مشفّرة تمامًا بين الطرفين، وغالبًا أيضًا محادثات WhatsApp وSignal وغيرهما. لهذا يخرج نصها من التشفير. ومن دونها لا يجد البحث بالمعنى إلا القليل.",
+  "searchMeaningAll": "كل المحادثات",
+  "searchMeaningUnencrypted": "المحادثات غير المشفّرة فقط",
+  "searchMeaningAskAction": "اختيار",
+  "searchMeaningTitle": "البحث بالمعنى",
+  "searchMeaningReady": "جاهز",
+  "searchMeaningPreparing": "جارٍ التحضير، {percent}%",
+  "searchMeaningWaiting": "جارٍ التحضير، {percent}%. يُستأنف على Wi-Fi مع بطارية كافية.",
+  "searchMeaningBudget": "جارٍ التحضير، {percent}%. يُستأنف الشهر القادم ليبقى رصيد هذا الشهر لردودك.",
+  "searchMeaningUnavailable": "غير متاح. {reason}",
+  "searchMeaningWordsOnly": "البحث بالمعنى غير متاح الآن. هذه النتائج بالكلمات فقط."
 }

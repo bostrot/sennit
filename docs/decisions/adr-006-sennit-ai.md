@@ -96,8 +96,9 @@ labelled as written by AI.
 bostrot/sennit-ai-gateway (private): Caddy as the only entrance, LiteLLM in
 front of the inference provider's OpenAI-compatible API, a verifier service and Postgres,
 on the DMZ host public-01 behind a Cloudflare tunnel. The app asks for three
-names — `sennit-chat`, `sennit-vision` and `sennit-embed` — so the model
-can change without an app update. Until 2026-12-08 chat and vision run on
+names — `sennit-chat`, `sennit-vision` and `sennit-embed` — so the chat and
+vision models can change without an app update (`sennit-embed` cannot, see
+"Search by meaning"). Until 2026-12-08 chat and vision run on
 the provider's free experiment (Qwen3.6-35B-A3B); from then on, or as soon as the
 experiment token fails, the gateway answers from the paid token
 (GLM-5.3-Flash; embeddings bge-m3) with no change in the app. A global
@@ -139,6 +140,37 @@ the bottom (a close icon, never a dialog), at most once a day
 the yearly plan first. The AI settings show what is left of the month
 (`GET /account/usage` with the free key answers `free: {limit, used,
 remaining, resets_at}`).
+
+### Search by meaning
+
+Search by meaning needs a vector of every message, so it is the one feature
+that sends more than the user asked about just now. Until 2026-12 the app did
+not use `sennit-embed` at all, and people on Sennit AI had search by words
+only. Since then:
+
+- **Asked once.** Subscribers are asked "Search by meaning, too?" with "All
+  chats", "Only unencrypted chats" and "Not now", stored per device in
+  `ai.source.search_consent`. Without an answer nothing is sent, and people
+  who already had Sennit AI are asked too, never switched on.
+- **Subscribers only.** Free keys may not call `sennit-embed`, and people on
+  free requests are not asked. They are when they subscribe.
+- **An own search model wins.** One on the device or on the user's server is
+  kept; Sennit AI is used only when it is the main choice and there is none.
+- **What is left out:** chats left out of the to-do assistant or the
+  companion, networks kept from remote access, and the bridges' own rooms.
+  A room that cannot be asked whether it is encrypted counts as encrypted.
+- **Limits.** 128 messages a request, a request every 10 seconds, more than
+  64 messages only on Wi-Fi with battery to spare, at most 20 million
+  characters a month and device (€0.20 at most), and nothing once 80 % of
+  the month's allowance is used. 20,000 messages are 250,000 to 500,000
+  tokens, under one cent.
+- **The name is the model.** Vectors of two models cannot be compared, and
+  the gateway answers with the alias, so the app cannot see a swap.
+  `sennit-embed` therefore stays bge-m3 with 1024 dimensions; another model
+  gets another name, and the app then makes its vectors anew.
+
+"Learn from encrypted chats" is a separate setting; neither answer changes
+the other.
 
 ### Keys, receipts and the account
 

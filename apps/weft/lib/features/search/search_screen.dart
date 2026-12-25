@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
@@ -15,7 +16,9 @@ import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
 import '../../app/companion_row.dart';
 import '../../app/providers.dart';
+import '../../app/search_by_meaning.dart';
 import '../../app/search_providers.dart';
+import '../../app/sennit_ai_search.dart';
 import '../chat/chat_view.dart';
 import '../chat/saved_messages_screen.dart';
 import '../settings/endpoints_screen.dart';
@@ -54,6 +57,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   }
 
   Timer? _debounce;
+
+  /// Bumped by every search, so an answer that comes late — by meaning takes
+  /// a server's time — never replaces a newer one.
+  int _asked = 0;
   List<SearchResult> _results = const [];
   Set<ChatNetwork> _networkFilter = const {};
   bool _searching = false;
@@ -75,25 +82,43 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _debounce = Timer(const Duration(milliseconds: 250), _run);
   }
 
+  /// By words first, which is on this device and shows at once; by meaning
+  /// as well when the typing pauses. A server that is slow or away then costs
+  /// nobody the results by words.
   Future<void> _run() async {
+    _debounce?.cancel();
+    final asked = ++_asked;
     final text = _controller.text;
     if (text.trim().isEmpty && _networkFilter.isEmpty) {
       setState(() {
         _results = const [];
+        _searching = false;
         _searchedOnce = false;
       });
       return;
     }
 
     setState(() => _searching = true);
-    final results = await ref
-        .read(searchEngineProvider)
-        .search(SearchQuery(text: text, networks: _networkFilter));
-    if (!mounted) return;
+    final engine = ref.read(searchEngineProvider);
+    final query = SearchQuery(text: text, networks: _networkFilter);
+    final byMeaning = engine.semanticAvailable && text.trim().isNotEmpty;
+    final words = await engine.search(query.copyWith(mode: SearchMode.keyword));
+    if (!mounted || asked != _asked) return;
     setState(() {
-      _results = results;
-      _searching = false;
-      _searchedOnce = true;
+      _results = words;
+      _searching = byMeaning;
+      // Nothing by words is not yet nothing.
+      _searchedOnce = !byMeaning || words.isNotEmpty;
+    });
+    if (!byMeaning) return;
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      final results = await engine.search(query);
+      if (!mounted || asked != _asked) return;
+      setState(() {
+        _results = results;
+        _searching = false;
+        _searchedOnce = true;
+      });
     });
   }
 
@@ -282,7 +307,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ],
               ),
             ),
-            if (!semanticAvailable)
+            if (ref.watch(searchByMeaningAsksProvider))
+              _Notice(
+                icon: Icons.psychology_outlined,
+                text: context.l10n.searchMeaningAskTitle,
+                action: TextButton(
+                  key: const ValueKey('search-meaning-ask'),
+                  onPressed: () => unawaited(askSearchByMeaning(context, ref)),
+                  child: Text(context.l10n.searchMeaningAskAction),
+                ),
+              )
+            else if (!semanticAvailable && !ref.watch(aiOnSennitAiProvider))
               _Notice(
                 icon: Icons.psychology_outlined,
                 text: context.l10n.searchKeywordOnlyNotice,
@@ -295,8 +330,16 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   child: Text(context.l10n.searchKeywordOnlySetUp),
                 ),
               )
-            else if (backfill != null)
+            else if (backfill != null) ...[
               _BackfillNotice(backfill: backfill),
+              _FailureNotice(
+                error: ref.watch(semanticSearchErrorProvider),
+                hosted:
+                    ref.watch(embeddingProviderProvider)?.modelId ==
+                    SennitAi.embedModel,
+                onRetry: _run,
+              ),
+            ],
             if (_searchedOnce)
               _ResultSummary(
                 count:
@@ -660,6 +703,18 @@ class _BackfillNotice extends StatelessWidget {
             ),
           );
         }
+        final percent = (backfill.indexed * 100).floor();
+        if (backfill.hold case final hold?) {
+          return _Notice(
+            icon: Icons.schedule_rounded,
+            text: switch (hold) {
+              EmbeddingHold.conditions => context.l10n.searchMeaningWaiting(
+                percent,
+              ),
+              EmbeddingHold.budget => context.l10n.searchMeaningBudget(percent),
+            },
+          );
+        }
         return _Notice(
           icon: Icons.sync_rounded,
           text: context.l10n.searchIndexingProgress(pending),
@@ -671,6 +726,50 @@ class _BackfillNotice extends StatelessWidget {
       },
     );
   }
+}
+
+/// The last query got no answer by meaning, so the results are by words only.
+class _FailureNotice extends StatelessWidget {
+  const _FailureNotice({
+    required this.error,
+    required this.hosted,
+    required this.onRetry,
+  });
+
+  final ValueNotifier<Exception?> error;
+
+  /// Whether the server is Sennit AI rather than one the user set up.
+  final bool hosted;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: error,
+    builder: (context, error, _) {
+      if (error == null) return const SizedBox.shrink();
+      final l10n = context.l10n;
+      final reason = hosted
+          ? sennitAiSearchFailure(l10n, error)
+          : error is EmbeddingException
+          ? l10n.embeddingFailure(error) ?? error.message
+          : null;
+      return Padding(
+        padding: const EdgeInsets.only(top: WeftSpace.xs),
+        child: _Notice(
+          icon: Icons.cloud_off_rounded,
+          text: [
+            l10n.searchMeaningWordsOnly,
+            ?reason,
+            // l10n-ignore: translated lines, one under the other.
+          ].join('\n'),
+          action: TextButton(
+            onPressed: () => unawaited(onRetry()),
+            child: Text(l10n.searchIndexingRetry),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _Notice extends StatelessWidget {

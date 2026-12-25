@@ -3355,5 +3355,18 @@
   "sessionOtherAccountTitle": "कोई दूसरा खाता इस्तेमाल करें?",
   "sessionOtherAccountBody": "इससे {account} इस डिवाइस से हट जाएगा, साथ में उसकी चैट, कुंजियां और आपकी सेटिंग भी। रिकवरी कुंजी या किसी दूसरे साइन-इन डिवाइस के बिना आप पुराने एन्क्रिप्टेड मैसेज नहीं पढ़ पाएंगे।",
   "sessionOtherAccountAction": "हटाएं और आगे बढ़ें",
-  "loginErrorOtherAccount": "यह कोई दूसरा खाता है। {account} के रूप में साइन इन करें या “कोई दूसरा खाता इस्तेमाल करें” चुनें।"
+  "loginErrorOtherAccount": "यह कोई दूसरा खाता है। {account} के रूप में साइन इन करें या “कोई दूसरा खाता इस्तेमाल करें” चुनें।",
+  "searchMeaningAskTitle": "अर्थ से भी खोजें?",
+  "searchMeaningAskBody": "इसके बाद Sennit AI मैसेज को सिर्फ़ शब्दों से नहीं, अर्थ से भी ढूँढता है। इसके लिए आपके पुराने और नए मैसेज का टेक्स्ट और आपकी खोज EU के सर्वरों पर Sennit AI को भेजी जाती है। वहाँ कुछ भी सेव नहीं होता। जिन चैट को आपने AI से बाहर रखा है, वे कभी नहीं भेजी जातीं।",
+  "searchMeaningAskEncrypted": "ज़्यादातर चैट एंड-टू-एंड एन्क्रिप्टेड होती हैं, आम तौर पर WhatsApp, Signal और दूसरे मैसेंजर वाली भी। इसके लिए उनका टेक्स्ट एन्क्रिप्शन से बाहर जाता है। उनके बिना अर्थ से खोज को कम ही मिलता है।",
+  "searchMeaningAll": "सभी चैट",
+  "searchMeaningUnencrypted": "सिर्फ़ बिना एन्क्रिप्शन वाली चैट",
+  "searchMeaningAskAction": "चुनें",
+  "searchMeaningTitle": "अर्थ से खोज",
+  "searchMeaningReady": "तैयार",
+  "searchMeaningPreparing": "तैयारी हो रही है, {percent}%",
+  "searchMeaningWaiting": "तैयारी हो रही है, {percent}%। Wi-Fi और पर्याप्त बैटरी होने पर जारी रहेगी।",
+  "searchMeaningBudget": "तैयारी हो रही है, {percent}%। अगले महीने जारी रहेगी, ताकि इस महीने का AI आपके जवाबों के लिए बचे।",
+  "searchMeaningUnavailable": "उपलब्ध नहीं। {reason}",
+  "searchMeaningWordsOnly": "अर्थ से खोज अभी उपलब्ध नहीं है। ये नतीजे सिर्फ़ शब्दों से हैं।"
 }

@@ -3356,5 +3356,18 @@
   "sessionOtherAccountTitle": "Usar outra conta?",
   "sessionOtherAccountBody": "Isso remove {account} deste dispositivo, com as conversas, as chaves e as suas configurações. Sem a chave de recuperação ou outro dispositivo conectado, você não poderá mais ler as mensagens criptografadas antigas.",
   "sessionOtherAccountAction": "Remover e continuar",
-  "loginErrorOtherAccount": "É outra conta. Entre como {account} ou escolha “Usar outra conta”."
+  "loginErrorOtherAccount": "É outra conta. Entre como {account} ou escolha “Usar outra conta”.",
+  "searchMeaningAskTitle": "Buscar também por significado?",
+  "searchMeaningAskBody": "O Sennit AI passa a encontrar mensagens pelo que significam, não só pelas palavras. Para isso, o texto das suas mensagens, antigas e novas, e o que você busca são enviados ao Sennit AI, em servidores na UE. Nada é guardado lá. Os chats que você deixou fora da IA nunca são enviados.",
+  "searchMeaningAskEncrypted": "A maioria dos chats é criptografada de ponta a ponta, em geral também os do WhatsApp, do Signal e de outros. Para isso, o texto deles sai da criptografia. Sem eles, a busca por significado encontra pouco.",
+  "searchMeaningAll": "Todos os chats",
+  "searchMeaningUnencrypted": "Só chats sem criptografia",
+  "searchMeaningAskAction": "Escolher",
+  "searchMeaningTitle": "Busca por significado",
+  "searchMeaningReady": "Pronta",
+  "searchMeaningPreparing": "Preparando, {percent}%",
+  "searchMeaningWaiting": "Preparando, {percent}%. Continua no Wi-Fi com bateria suficiente.",
+  "searchMeaningBudget": "Preparando, {percent}%. Continua no próximo mês, para sobrar IA deste mês para suas respostas.",
+  "searchMeaningUnavailable": "Indisponível. {reason}",
+  "searchMeaningWordsOnly": "A busca por significado não está disponível agora. Estes resultados são só por palavras."
 }
