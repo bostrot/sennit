@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/data/note_to_self.dart';
 import 'package:weft/data/formatted_text_sender.dart';
 import 'package:weft/data/remote_chat_repository.dart';
 import 'package:weft/data/send_queue_source.dart';
@@ -65,6 +66,22 @@ void main() {
   });
 
   Future<void> settle() => Future<void>.delayed(Duration.zero);
+
+  test('the note to self is opened on the phone', () async {
+    final notes = _NoteRepository();
+    final link = linkedPair();
+    final noteHost = RemoteChatHost(notes, link.a);
+    final tab = RemoteChatRepository(link.b);
+    addTearDown(() async {
+      await tab.dispose();
+      noteHost.dispose();
+    });
+    await tab.connect();
+
+    expect(await tab.openNoteToSelf(name: 'Note to self'), '!note:example.org');
+    expect(notes.named, 'Note to self');
+    expect(await tab.ownNames(), ['Robin Sample']);
+  });
 
   test('the browser inbox is the phone inbox', () async {
     final onPhone = await phone.watchChats().first;
@@ -296,4 +313,17 @@ void main() {
       expect(again.sendFailures, {'txn-1': SendFailure.offline});
     });
   });
+}
+
+class _NoteRepository extends DemoChatRepository implements NoteToSelfOpener {
+  String? named;
+
+  @override
+  Future<String> openNoteToSelf({required String name}) async {
+    named = name;
+    return '!note:example.org';
+  }
+
+  @override
+  Future<List<String>> ownNames() async => ['Robin Sample'];
 }

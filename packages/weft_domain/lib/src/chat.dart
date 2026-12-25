@@ -90,6 +90,7 @@ class Chat {
     DateTime? activityAt,
     this.unreadCount = 0,
     this.isGroup = false,
+    this.isNoteToSelf = false,
     this.pinned = false,
     this.pinOrder,
     this.archived = false,
@@ -178,6 +179,12 @@ class Chat {
 
   final int unreadCount;
   final bool isGroup;
+
+  /// Whether this is the user's own chat with nobody else in it.
+  ///
+  /// Not a group and not a person either: there is no one to call, to wait
+  /// for, or to read what was sent. [contactId] is null.
+  final bool isNoteToSelf;
   final bool pinned;
 
   /// Where this pin stands among the others: the `order` of the room's
@@ -335,6 +342,7 @@ class Chat {
       activityAt: _activityAt,
       unreadCount: unreadCount ?? this.unreadCount,
       isGroup: isGroup,
+      isNoteToSelf: isNoteToSelf,
       pinned: pinned ?? this.pinned,
       pinOrder: identical(pinOrder, _sentinel)
           ? this.pinOrder
@@ -379,6 +387,7 @@ class Chat {
         other.avatarUrl != avatarUrl ||
         other.contactId != contactId ||
         other.isGroup != isGroup ||
+        other.isNoteToSelf != isNoteToSelf ||
         other.pinned != pinned ||
         other.pinOrder != pinOrder ||
         other.archived != archived ||

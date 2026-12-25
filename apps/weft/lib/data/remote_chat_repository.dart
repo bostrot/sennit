@@ -12,6 +12,7 @@ import '../services/remote/remote_protocol.dart';
 import 'chat_repository.dart';
 import 'counted_unread.dart';
 import 'formatted_text_sender.dart';
+import 'note_to_self.dart';
 import 'person_blocker.dart';
 import 'send_queue_source.dart';
 
@@ -27,7 +28,8 @@ class RemoteChatRepository
         SendQueueSource,
         PersonBlocker,
         CountedUnread,
-        FormattedTextSender {
+        FormattedTextSender,
+        NoteToSelfOpener {
   RemoteChatRepository(RemoteLink link) {
     _peer = RpcPeer(link, onEvent: _onEvent);
   }
@@ -675,6 +677,16 @@ class RemoteChatRepository
             'invite': inviteMatrixIds,
           })
           as String?;
+
+  @override
+  Future<String> openNoteToSelf({required String name}) async =>
+      await _call(RemoteMethods.openNoteToSelf, {'name': name}) as String;
+
+  @override
+  Future<List<String>> ownNames() async => [
+    for (final name in await _call(RemoteMethods.ownNames, const {}) as List)
+      name as String,
+  ];
 
   @override
   Future<bool> startBridgeChat(ChatNetwork network, String identifier) async =>

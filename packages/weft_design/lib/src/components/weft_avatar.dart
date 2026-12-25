@@ -119,6 +119,9 @@ class WeftAvatar extends StatelessWidget {
 
   bool get _isMerged => networks.length > 1;
 
+  /// The user's chat with only themselves: a note in the theme's colours.
+  bool get _isNote => imageUrl == kNoteToSelfPicture;
+
   /// The person, and everything the picture says about them that the row
   /// around it may not.
   ///
@@ -172,7 +175,9 @@ class WeftAvatar extends StatelessWidget {
       height: inner,
       decoration: shaped(
         fill == null
-            ? _initialsGradient(context)
+            ? _isNote
+                  ? _noteGradient(context)
+                  : _initialsGradient(context)
             : LinearGradient(colors: [fill!, fill!]),
         corners,
       ),
@@ -190,18 +195,25 @@ class WeftAvatar extends StatelessWidget {
           // semantics label, and a sighted user gets the name from the row the
           // avatar sits in. A scale-aware measurement is the right answer for
           // text; for a glyph, no scaling is.
-          MediaQuery.withNoTextScaling(
-            child: Text(
-              _initials,
-              style: TextStyle(
-                fontSize: inner * 0.36,
-                fontWeight: FontWeight.w600,
-                color: ink ?? Colors.white,
-                height: 1,
+          if (_isNote)
+            Icon(
+              Icons.sticky_note_2_rounded,
+              size: inner * 0.5,
+              color: ink ?? context.colors.onPrimary,
+            )
+          else
+            MediaQuery.withNoTextScaling(
+              child: Text(
+                _initials,
+                style: TextStyle(
+                  fontSize: inner * 0.36,
+                  fontWeight: FontWeight.w600,
+                  color: ink ?? Colors.white,
+                  height: 1,
+                ),
               ),
             ),
-          ),
-          if (imageUrl != null)
+          if (imageUrl != null && !_isNote)
             _clip(
               round,
               corners,
@@ -304,6 +316,12 @@ class WeftAvatar extends StatelessWidget {
   static List<double> _evenStops(int count) => [
     for (var i = 0; i < count; i++) i / (count - 1),
   ];
+
+  LinearGradient _noteGradient(BuildContext context) => LinearGradient(
+    begin: AlignmentDirectional.topStart,
+    end: AlignmentDirectional.bottomEnd,
+    colors: [context.colors.primary, context.colors.tertiary],
+  );
 
   LinearGradient _initialsGradient(BuildContext context) {
     // Stable per-label hue so the same person keeps the same colour forever.

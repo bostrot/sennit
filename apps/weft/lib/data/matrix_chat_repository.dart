@@ -27,6 +27,7 @@ import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'mention_content.dart';
+import 'note_to_self.dart';
 import 'formatted_text_sender.dart';
 import 'link_preview_sender.dart';
 import 'own_reactions.dart';
@@ -88,7 +89,8 @@ class MatrixChatRepository
         FormattedTextSender,
         GroupPhotoEditor,
         DeviceContactFinder,
-        PeopleDirectory {
+        PeopleDirectory,
+        NoteToSelfOpener {
   MatrixChatRepository(
     this._session, {
     IdentityStore? store,
@@ -104,6 +106,7 @@ class MatrixChatRepository
     BridgeCommandPrefixLookup? commandPrefixFor,
     ChatNicknames nicknames = const ChatNicknames(),
     this.archiveNoteDelay = const Duration(seconds: 5),
+    NoteToSelfRooms? notesToSelf,
   }) : _store = store,
        _nicknames = nicknames,
        _settings = settings,
@@ -116,7 +119,8 @@ class MatrixChatRepository
        _sms = sms,
        _onUploads = onUploads,
        _commandPrefixFor = commandPrefixFor,
-       _activity = RoomActivityLog(settings: settings) {
+       _activity = RoomActivityLog(settings: settings),
+       _notes = notesToSelf ?? NoteToSelfRooms(_session.client) {
     // Rehydrate: stored handles and decisions rebuild the same partition the
     // user last saw, which is what makes an unmerge survive a restart.
     final storedHandles = _store?.loadHandles() ?? const <NetworkHandle>[];
@@ -191,6 +195,7 @@ class MatrixChatRepository
   final Duration archiveNoteDelay;
 
   final WeftMatrixSession _session;
+  final NoteToSelfRooms _notes;
   final IdentityStore? _store;
   final SettingsStore? _settings;
   final SearchStore? _searchStore;
@@ -1221,6 +1226,26 @@ class MatrixChatRepository
   }
 
   @override
+  Future<String> openNoteToSelf({required String name}) async {
+    final roomId = await _notes.open(name: name);
+    _rebuild();
+    return chatForRoom(roomId)?.id ?? roomId;
+  }
+
+  @override
+  Future<List<String>> ownNames() async {
+    final own = _client.userID;
+    if (own == null) return const [];
+    String? name;
+    try {
+      name = (await _client.getProfileFromUserId(own)).displayName;
+    } on Object catch (error) {
+      debugPrint('weft: own name unknown: ${error.runtimeType}');
+    }
+    return [?name, own.split(':').first.replaceFirst('@', '')];
+  }
+
+  @override
   Chat? chatForRoomLink(String roomIdOrAlias) {
     final id = roomIdOrAlias.trim();
     if (id.startsWith('!')) return chatForRoom(id);
@@ -1498,6 +1523,8 @@ class MatrixChatRepository
     // and thinking better of it would have told them everything.
     final chat = _chatById[chatId];
     if (chat?.isPendingRequest ?? false) return;
+    // Nobody is there to see it.
+    if (chat?.isNoteToSelf ?? false) return;
 
     final source = _sendSource(chatId);
     if (source.network == ChatNetwork.sms) return;
@@ -4671,12 +4698,14 @@ class MatrixChatRepository
     _refreshPeople(merged);
 
     final service = <String>{};
+    final notes = <String>[];
     final byRoom = <String, Chat>{};
     final ignored = _ignoredUsers();
     for (final room in _client.rooms) {
       if (room.isSpace) continue;
       if (ignored.isNotEmpty && _isWithBlocked(room, ignored)) continue;
-      byRoom[room.id] = _chatFromRoom(room);
+      final chat = byRoom[room.id] = _chatFromRoom(room);
+      if (chat.isNoteToSelf) notes.add(room.id);
       if (_isServiceChat(room)) service.add(room.id);
     }
     _serviceChatIds = service;
@@ -4713,6 +4742,7 @@ class MatrixChatRepository
     _chatByRoomId = byRoomId;
     if (!_chatsController.isClosed) _chatsController.add(_chats);
     _refreshBlocked(ignored);
+    if (notes.length > 1) unawaited(_notes.tidy(notes));
   }
 
   /// Runs one rebuild now, for a benchmark or a test that cannot wait out the
@@ -5026,6 +5056,8 @@ class MatrixChatRepository
   final Map<String, String?> _peerCache = {};
 
   String? _peerOf(sdk.Room room) {
+    // Somebody who was once in it may still be named by its summary.
+    if (_notes.isNote(room)) return null;
     if (_peerCache.containsKey(room.id)) return _peerCache[room.id];
     return _peerCache[room.id] = _computePeerOf(room);
   }
@@ -5535,7 +5567,8 @@ class MatrixChatRepository
                 : null,
           );
     final unread = _unreadCountFor(room, lastEvent);
-    final isGroup = _peerOf(room) == null;
+    final isNote = _notes.isNote(room);
+    final isGroup = !isNote && _peerOf(room) == null;
     final pin = _pinOf(room);
 
     return Chat(
@@ -5562,7 +5595,7 @@ class MatrixChatRepository
           muted: _isMuted(room),
         ),
       ],
-      avatarUrl: _avatarFor(room),
+      avatarUrl: isNote ? kNoteToSelfPicture : _avatarFor(room),
       lastMessage: _uploadPreviewFor(room, network) ?? preview,
       lastReaction: reaction == null
           ? null
@@ -5579,6 +5612,7 @@ class MatrixChatRepository
       // is usually missing from m.direct, and calling it a group is what put
       // group styling on half the inbox.
       isGroup: isGroup,
+      isNoteToSelf: isNote,
       pinned: pin.$1,
       pinOrder: pin.$1 ? pin.$2 : null,
       archived: _isArchived(room),
@@ -5668,6 +5702,8 @@ class MatrixChatRepository
     final answered = _answeredRequests[room.id];
     if (answered != null) return answered;
     if (room.membership == sdk.Membership.leave) return null;
+    // Nobody is asking for anything in it.
+    if (_notes.isNote(room)) return null;
     // Accepted on an earlier run, or on another device. An invitation that
     // was accepted is a joined room and needs no record; a bridged stranger's
     // conversation was joined all along, so nothing about the room changes

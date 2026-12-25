@@ -45,6 +45,30 @@ void main() {
     );
   }
 
+  testWidgets('a note to self has no ticks', (tester) async {
+    Future<void> show({required bool self}) => tester.pumpWidget(
+      MaterialApp(
+        theme: WeftTheme.build(),
+        home: Scaffold(
+          body: ChatTile(
+            chat: Chat(
+              id: chat.id,
+              title: chat.title,
+              sources: chat.sources,
+              lastMessage: chat.lastMessage,
+              isNoteToSelf: self,
+            ),
+            onTap: () {},
+          ),
+        ),
+      ),
+    );
+    await show(self: false);
+    expect(find.byIcon(Icons.done_all_rounded), findsOneWidget);
+    await show(self: true);
+    expect(find.byIcon(Icons.done_all_rounded), findsNothing);
+  });
+
   testWidgets('the draft takes the preview line, labelled', (tester) async {
     await pump(tester, draft: 'see you\nat six');
     expect(find.text('Draft: see you at six'), findsOneWidget);

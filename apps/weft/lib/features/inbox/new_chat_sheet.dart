@@ -7,6 +7,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/note_to_self_providers.dart';
 import '../../app/providers.dart';
 import '../../app/stores.dart';
 import '../../services/contacts/device_contacts.dart';
@@ -35,6 +36,7 @@ class NewChatScreen extends ConsumerStatefulWidget {
 
 class _NewChatScreenState extends ConsumerState<NewChatScreen> {
   final _search = TextEditingController();
+  bool _openingNote = false;
 
   @override
   void dispose() {
@@ -54,6 +56,7 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
             .where(
               (c) =>
                   !c.isGroup &&
+                  !c.isNoteToSelf &&
                   !c.archived &&
                   !repository.serviceChatIds.contains(c.id) &&
                   !c.title.toLowerCase().contains('status broadcast') &&
@@ -118,6 +121,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
                 ),
               ),
             ),
+            if (_offersNoteToSelf(query))
+              ListTile(
+                key: const ValueKey('new-chat-note-to-self'),
+                leading: const Icon(Icons.sticky_note_2_rounded),
+                title: Text(l10n.noteToSelfTitle),
+                subtitle: Text(l10n.noteToSelfSubtitle),
+                trailing: _openingNote
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : null,
+                onTap: _openingNote ? null : () => unawaited(_openNote()),
+              ),
             ListTile(
               leading: const Icon(Icons.group_add_rounded),
               title: Text(l10n.newChatNewGroup),
@@ -169,6 +186,38 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
         ),
       ),
     );
+  }
+
+  /// Always there, and while searching found by what it is called, by the
+  /// nickname the user gave it, or by the user's own name.
+  bool _offersNoteToSelf(String query) {
+    if (ref.watch(noteToSelfOpenerProvider) == null) return false;
+    final names = ref.watch(ownNamesProvider).value ?? const <String>[];
+    if (query.isEmpty) return true;
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    return [
+      context.l10n.noteToSelfTitle,
+      ...names,
+      for (final chat in chats)
+        if (chat.isNoteToSelf) chat.title,
+    ].any((name) => name.toLowerCase().contains(query));
+  }
+
+  Future<void> _openNote() async {
+    final l10n = context.l10n;
+    setState(() => _openingNote = true);
+    try {
+      final chatId = await ref
+          .read(noteToSelfOpenerProvider)!
+          .openNoteToSelf(name: l10n.noteToSelfTitle);
+      if (!mounted) return;
+      unawaited(Navigator.of(context).pushReplacement(chatRoute(chatId)));
+    } on Object catch (error) {
+      debugPrint('weft: note to self not opened: ${error.runtimeType}');
+      if (!mounted) return;
+      setState(() => _openingNote = false);
+      showWeftMessage(context, l10n.noteToSelfFailed);
+    }
   }
 
   Widget _header(BuildContext context, String title) => Padding(

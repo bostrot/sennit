@@ -121,6 +121,19 @@ void main() {
     expect(back.canMentionEveryone, isTrue);
   });
 
+  test('a note to self stays one', () {
+    const chat = Chat(
+      id: '!n:x',
+      title: 'Note to self',
+      sources: [ChatSource(roomId: '!n:x', network: ChatNetwork.matrix)],
+      isNoteToSelf: true,
+    );
+    final back = DomainCodec.chatFrom(_wire(DomainCodec.chat(chat)));
+    expect(back.isNoteToSelf, isTrue);
+    expect(back.copyWith(title: 'Mine').isNoteToSelf, isTrue);
+    expect(back.sameContentAs(chat), isTrue);
+  });
+
   test('a 64-bit avatar hash crosses intact', () {
     const handle = NetworkHandle(
       id: '@a:x',

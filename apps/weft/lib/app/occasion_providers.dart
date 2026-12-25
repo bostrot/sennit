@@ -166,7 +166,7 @@ List<OccasionTarget> occasionTargets(
   final manual = ref.read(chatBirthdaysProvider);
   return [
     for (final chat in chats)
-      if (!chat.isPendingRequest)
+      if (!chat.isPendingRequest && !chat.isNoteToSelf)
         OccasionTarget(
           chatId: chat.id,
           birthday: chat.isGroup

@@ -426,3 +426,27 @@ the shape a session has when the crypto libraries fail to load on a device.
   why the banner's Verify button is limited to this account's own devices.
 - **The disposed-controller pattern is still live** in `mcp_screen.dart` and
   `bridges_screen.dart`.
+
+## One note to self for all devices
+
+The note to self is an ordinary private, encrypted Matrix room with only the
+user in it. `apps/weft/lib/data/note_to_self.dart` keeps it to one:
+
+- The account data event `com.bostrot.weft.note_to_self` (`{"room_id": "!…"}`)
+  names it. A device that has the room opens it without asking the server.
+  One that has not asks first, and any failure to ask is an error message,
+  never a second room.
+- The same key in the room's creation content marks a room made as one, so a
+  room whose device stopped before it wrote the account data is taken up
+  instead of being made again.
+- Two devices may make one at the same time. Account data has no
+  compare-and-swap, so each looks again before it writes and once more a
+  second after; the last write is the one both keep, and the loser leaves the
+  room it just made. A spare one that is still found later is left when it is
+  empty and at least two minutes old. One with a message in it is kept.
+- A new one is made only when the named room was left, is gone, or has
+  somebody else in it, because then it is no longer a chat with only oneself.
+
+Networks with a note to self of their own keep it as a chat of that network.
+Saved messages are something else: bookmarks of messages in any chat, kept in
+the settings.

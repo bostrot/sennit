@@ -3048,6 +3048,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   waiting: message.eventId == question,
                                   conversation: () => _view.messages,
                                   delivery: delivery,
+                                  noReceiver: chat.isNoteToSelf,
                                   sendFailure: delivery == DeliveryState.failed
                                       ? sendFailures[message.eventId]
                                       : null,
@@ -4031,9 +4032,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             ),
       paperless: ref.read(paperlessProvider) != null,
       emojiAndStickers: emojiAndStickers,
-      quickMessage: !ref.read(
-        aiFeatureSwitchedOffProvider(AiFeatureSwitch.quickMessages),
-      ),
+      quickMessage:
+          !chat.isNoteToSelf &&
+          !ref.read(
+            aiFeatureSwitchedOffProvider(AiFeatureSwitch.quickMessages),
+          ),
       quickMessageLocked: !ref
           .read(proControllerProvider)
           .unlocks(ProFeature.aiReplies),
@@ -4627,6 +4630,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   Widget? _aiButton(Chat chat) {
     final state = ref.watch(aiComposerStateProvider);
     if (state == AiComposerState.hidden ||
+        // There is nobody to answer.
+        chat.isNoteToSelf ||
         composerContext?.mode == ComposerMode.edit) {
       return null;
     }
@@ -4648,6 +4653,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// wanted to what they said. See [replyChipsTarget].
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
+    if (chat.isNoteToSelf) return;
     final id = replyChipsTarget(
       _view.messages,
       // A photo is something to answer too: what is in it is read below.
@@ -5222,7 +5228,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               builder: (context, ref, _) =>
                   _call(context, ref) ?? const SizedBox.shrink(),
             ),
-          if (!folded.contains(ChatBarVerb.merge))
+          if (!folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
             _action(
               tooltip: _mergeLabel(context),
               icon: Icons.merge_rounded,
@@ -5311,7 +5317,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       items: [
         if (folded.contains(ChatBarVerb.search) && onSearch != null)
           item('search', Icons.search_rounded, button.l10n.chatSearch),
-        if (folded.contains(ChatBarVerb.merge))
+        if (folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
           item('merge', Icons.merge_rounded, _mergeLabel(button)),
         // The inbox and the profile could mute a chat; the chat itself, where
         // the noise is, could not.
@@ -5355,6 +5361,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// The network, and for a group how many people are in it — the user
   /// included, the bridge's bot not — once the server has said.
   String _networkLine(BuildContext context) {
+    if (chat.isNoteToSelf) return context.l10n.noteToSelfOnlyYou;
     final network = chat.networks.firstOrNull?.label ?? '';
     final peers = chat.participantCount;
     if (!chat.isGroup || peers == null) return network;

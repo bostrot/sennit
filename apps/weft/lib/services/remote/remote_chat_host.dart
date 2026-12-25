@@ -10,6 +10,7 @@ import 'package:weft_richtext/weft_richtext.dart' show FormattedText;
 import '../../data/chat_repository.dart';
 import '../../data/counted_unread.dart';
 import '../../data/formatted_text_sender.dart';
+import '../../data/note_to_self.dart';
 import '../../data/person_blocker.dart';
 import '../../data/send_queue_source.dart';
 import 'remote_protocol.dart';
@@ -502,6 +503,11 @@ class RemoteChatHost {
           for (final u in p['invite']! as List) u as String,
         ]),
       ),
+      if (_repo case final NoteToSelfOpener notes) ...{
+        RemoteMethods.openNoteToSelf: (p) =>
+            _guard(() => notes.openNoteToSelf(name: s(p, 'name'))),
+        RemoteMethods.ownNames: (p) => _guard(notes.ownNames),
+      },
       RemoteMethods.startBridgeChat: (p) => _guard(
         () => _repo.startBridgeChat(
           ChatNetwork.fromId(s(p, 'network')),

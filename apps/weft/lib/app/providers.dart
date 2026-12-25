@@ -28,6 +28,7 @@ import 'bridge_command_prefix.dart';
 import 'draft_providers.dart';
 import 'labels.dart';
 import 'nickname_providers.dart';
+import 'note_to_self_providers.dart' show nameNoteToSelf;
 import 'reply_reminder_providers.dart' show replyReminderSettingsProvider;
 import 'session_providers.dart';
 import 'snooze.dart';
@@ -180,7 +181,7 @@ final chatsProvider = StreamProvider<List<Chat>>((ref) {
   final chats = ref.watch(chatRepositoryProvider).watchChats();
   // The user's own names for people, over whatever the networks call them.
   final nicknames = ref.watch(chatNicknamesProvider);
-  return nicknames.isEmpty ? chats : chats.map(nicknames.applyTo);
+  return chats.map((chats) => nicknames.applyTo(nameNoteToSelf(chats)));
 });
 
 /// The conversation of the merged contact [userId] is an account of, or null
@@ -897,7 +898,7 @@ final visibleChatsProvider = Provider<List<Chat>>((ref) {
                 InboxQuickFilter.unread =>
                   c.unreadCount > 0 && !quiet.contains(c.id),
                 InboxQuickFilter.groups => c.isGroup,
-                InboxQuickFilter.people => !c.isGroup,
+                InboxQuickFilter.people => !c.isGroup && !c.isNoteToSelf,
                 InboxQuickFilter.needsReply => needsReply(
                   c,
                   reactionsCount: reactionsCount,
