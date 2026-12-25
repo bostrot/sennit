@@ -3291,5 +3291,19 @@
   "loginWelcomeBack": "أهلًا بعودتك",
   "loginErrorUsernameMissing": "أدخل اسم المستخدم.",
   "loginErrorPasswordMissing": "أدخل كلمة المرور.",
-  "loginErrorTryAgain": "لم ينجح ذلك. حاول مرة أخرى."
+  "loginErrorTryAgain": "لم ينجح ذلك. حاول مرة أخرى.",
+  "signInLostTitle": "تم تسجيل الخروج من {network}",
+  "signInLostTitleAccount": "تم تسجيل الخروج من {network} ({account})",
+  "signInLostBody": "سجّل الدخول من جديد لمواصلة استلام الرسائل.",
+  "signInLostAction": "تسجيل الدخول من جديد",
+  "notificationChannelSignIn": "تسجيل الدخول",
+  "notificationChannelSignInDescription": "عند تسجيل الخروج من تطبيق مراسلة متصل",
+  "sessionEndedTitle": "تم تسجيل خروجك من Sennit",
+  "sessionEndedNotice": "سجّل الدخول من جديد لمواصلة استلام الرسائل. محادثاتك ما زالت على هذا الجهاز.",
+  "sessionEndedBody": "أنهى الخادم جلستك. سجّل الدخول من جديد باسم {account}. محادثاتك ما زالت على هذا الجهاز.",
+  "sessionOtherAccount": "استخدام حساب آخر",
+  "sessionOtherAccountTitle": "هل تريد استخدام حساب آخر؟",
+  "sessionOtherAccountBody": "سيؤدي هذا إلى إزالة {account} من هذا الجهاز مع محادثاته ومفاتيحه وإعداداتك. من دون مفتاح الاسترداد أو جهاز آخر مسجّل الدخول، لن تتمكن من قراءة الرسائل المشفّرة القديمة.",
+  "sessionOtherAccountAction": "إزالة ومتابعة",
+  "loginErrorOtherAccount": "هذا حساب مختلف. سجّل الدخول باسم {account} أو اختر «استخدام حساب آخر»."
 }

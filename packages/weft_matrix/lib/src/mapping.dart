@@ -2,6 +2,7 @@ import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
+import 'bridge_state.dart' show isBridgeStateReport;
 import 'ghost_names.dart';
 import 'network_mute.dart';
 import 'polls.dart';
@@ -476,10 +477,12 @@ WeftMessage? mapEvent(
     isAutoReply: content[kAutoReplyKey] == true,
     // The bridge narrating its own connection state. `m.notice` alone is not
     // enough — some bridges relay a person's words as a notice — so the sender
-    // has to be the bridge bot account itself, never one of its ghosts.
+    // has to be the bridge bot account itself, never one of its ghosts. What
+    // it reports as a state it sends as text when something is wrong.
     isBridgeNotice:
-        msgtype == sdk.MessageTypes.Notice &&
-        bridgeBotNetworkOf(event.senderId) != null,
+        (msgtype == sdk.MessageTypes.Notice &&
+            bridgeBotNetworkOf(event.senderId) != null) ||
+        isBridgeStateReport(content, senderId: event.senderId),
     isNetworkNotice:
         !event.redacted &&
         isNetworkSystemNotice(
@@ -969,6 +972,7 @@ RoomActivityKind? roomActivityOf(sdk.Event event) {
           bridgeBotNetworkOf(event.senderId) != null) {
         return null;
       }
+      if (isBridgeStateReport(content, senderId: event.senderId)) return null;
       if (relType != sdk.RelationshipTypes.edit &&
           isNetworkSystemNotice(content, senderId: event.senderId)) {
         return null;

@@ -3291,5 +3291,19 @@
   "loginWelcomeBack": "फिर से स्वागत है",
   "loginErrorUsernameMissing": "अपना यूज़रनेम डालें।",
   "loginErrorPasswordMissing": "अपना पासवर्ड डालें।",
-  "loginErrorTryAgain": "यह नहीं हो पाया। फिर से कोशिश करें।"
+  "loginErrorTryAgain": "यह नहीं हो पाया। फिर से कोशिश करें।",
+  "signInLostTitle": "{network} साइन आउट हो गया है",
+  "signInLostTitleAccount": "{network} साइन आउट हो गया है ({account})",
+  "signInLostBody": "मैसेज पाते रहने के लिए दोबारा साइन इन करें।",
+  "signInLostAction": "दोबारा साइन इन करें",
+  "notificationChannelSignIn": "साइन-इन",
+  "notificationChannelSignInDescription": "जब कोई जुड़ा हुआ मैसेंजर साइन आउट हो जाए",
+  "sessionEndedTitle": "आप Sennit से साइन आउट हो गए हैं",
+  "sessionEndedNotice": "मैसेज पाते रहने के लिए दोबारा साइन इन करें। आपकी चैट अब भी इस डिवाइस पर हैं।",
+  "sessionEndedBody": "सर्वर ने आपका सेशन खत्म कर दिया। {account} के रूप में दोबारा साइन इन करें। आपकी चैट अब भी इस डिवाइस पर हैं।",
+  "sessionOtherAccount": "कोई दूसरा खाता इस्तेमाल करें",
+  "sessionOtherAccountTitle": "कोई दूसरा खाता इस्तेमाल करें?",
+  "sessionOtherAccountBody": "इससे {account} इस डिवाइस से हट जाएगा, साथ में उसकी चैट, कुंजियां और आपकी सेटिंग भी। रिकवरी कुंजी या किसी दूसरे साइन-इन डिवाइस के बिना आप पुराने एन्क्रिप्टेड मैसेज नहीं पढ़ पाएंगे।",
+  "sessionOtherAccountAction": "हटाएं और आगे बढ़ें",
+  "loginErrorOtherAccount": "यह कोई दूसरा खाता है। {account} के रूप में साइन इन करें या “कोई दूसरा खाता इस्तेमाल करें” चुनें।"
 }

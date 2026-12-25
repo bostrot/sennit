@@ -18833,5 +18833,95 @@
   "loginErrorTryAgain": "That did not work. Try again.",
   "@loginErrorTryAgain": {
     "description": "Over the button when signing in or creating an account failed for a reason with no text of its own."
+  },
+  "signInLostTitle": "{network} is signed out",
+  "@signInLostTitle": {
+    "description": "Title of a notification and of a notice above the chat list: the network ended the sign-in of a connected messenger. Short; shares a phone's width with a close button.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "signInLostTitleAccount": "{network} is signed out ({account})",
+  "@signInLostTitleAccount": {
+    "description": "signInLostTitle when several accounts of the network are connected: {account} is the phone number or handle of the one that is signed out.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      },
+      "account": {
+        "type": "String",
+        "example": "+49 000 0000"
+      }
+    }
+  },
+  "signInLostBody": "Sign in again to keep getting messages.",
+  "@signInLostBody": {
+    "description": "Under signInLostTitle, in the notification and the notice."
+  },
+  "signInLostAction": "Sign in again",
+  "@signInLostAction": {
+    "description": "Button on the notice above the chat list: opens the sign-in of that messenger."
+  },
+  "notificationChannelSignIn": "Sign-ins",
+  "@notificationChannelSignIn": {
+    "description": "Name of the Android notification channel for signInLostTitle, shown in the system's notification settings. Keep under ~30 chars."
+  },
+  "notificationChannelSignInDescription": "When a connected messenger is signed out",
+  "@notificationChannelSignInDescription": {
+    "description": "Description of the sign-ins notification channel in Android's notification settings."
+  },
+  "sessionEndedTitle": "You were signed out of Sennit",
+  "@sessionEndedTitle": {
+    "description": "Notification title: the server ended the session of the user's own Sennit account."
+  },
+  "sessionEndedNotice": "Sign in again to keep getting messages. Your chats are still on this device.",
+  "@sessionEndedNotice": {
+    "description": "Under sessionEndedTitle, in the notification."
+  },
+  "sessionEndedBody": "The server ended your session. Sign in again as {account}. Your chats are still on this device.",
+  "@sessionEndedBody": {
+    "description": "Above the sign-in form after the server ended the session. {account} is the user's Matrix ID.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "@ada:example.org"
+      }
+    }
+  },
+  "sessionOtherAccount": "Use another account",
+  "@sessionOtherAccount": {
+    "description": "Link under the sign-in form after the server ended the session: sign in to a different account instead."
+  },
+  "sessionOtherAccountTitle": "Use another account?",
+  "@sessionOtherAccountTitle": {
+    "description": "Title of the question after sessionOtherAccount."
+  },
+  "sessionOtherAccountBody": "This removes {account} from this device, with its chats, its keys and your settings. Without your recovery key or another signed-in device, you can no longer read its older encrypted messages.",
+  "@sessionOtherAccountBody": {
+    "description": "Body of sessionOtherAccountTitle: everything of the kept account is deleted from this device. {account} is its Matrix ID.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "@ada:example.org"
+      }
+    }
+  },
+  "sessionOtherAccountAction": "Remove and continue",
+  "@sessionOtherAccountAction": {
+    "description": "Button confirming sessionOtherAccountBody. Deletes data, so it says so."
+  },
+  "loginErrorOtherAccount": "That is a different account. Sign in as {account}, or choose “Use another account”.",
+  "@loginErrorOtherAccount": {
+    "description": "Sign-in error after the server ended the session: the user signed in to a different account than the one kept on this device. {account} is the kept one's Matrix ID.",
+    "placeholders": {
+      "account": {
+        "type": "String",
+        "example": "@ada:example.org"
+      }
+    }
   }
 }

@@ -3291,5 +3291,19 @@
   "loginWelcomeBack": "Willkommen zurück",
   "loginErrorUsernameMissing": "Gib deinen Benutzernamen ein.",
   "loginErrorPasswordMissing": "Gib dein Passwort ein.",
-  "loginErrorTryAgain": "Das hat nicht geklappt. Versuch es noch einmal."
+  "loginErrorTryAgain": "Das hat nicht geklappt. Versuch es noch einmal.",
+  "signInLostTitle": "{network} ist abgemeldet",
+  "signInLostTitleAccount": "{network} ist abgemeldet ({account})",
+  "signInLostBody": "Melde dich neu an, um weiter Nachrichten zu bekommen.",
+  "signInLostAction": "Neu anmelden",
+  "notificationChannelSignIn": "Anmeldungen",
+  "notificationChannelSignInDescription": "Wenn ein verbundener Messenger abgemeldet wurde",
+  "sessionEndedTitle": "Du wurdest bei Sennit abgemeldet",
+  "sessionEndedNotice": "Melde dich neu an, um weiter Nachrichten zu bekommen. Deine Chats sind noch auf diesem Gerät.",
+  "sessionEndedBody": "Der Server hat deine Sitzung beendet. Melde dich wieder als {account} an. Deine Chats sind noch auf diesem Gerät.",
+  "sessionOtherAccount": "Anderes Konto verwenden",
+  "sessionOtherAccountTitle": "Anderes Konto verwenden?",
+  "sessionOtherAccountBody": "Damit wird {account} von diesem Gerät entfernt, mit Chats, Schlüsseln und deinen Einstellungen. Ohne deinen Wiederherstellungsschlüssel oder ein anderes angemeldetes Gerät kannst du ältere verschlüsselte Nachrichten nicht mehr lesen.",
+  "sessionOtherAccountAction": "Entfernen und weiter",
+  "loginErrorOtherAccount": "Das ist ein anderes Konto. Melde dich als {account} an oder wähle „Anderes Konto verwenden“."
 }

@@ -3291,5 +3291,19 @@
   "loginWelcomeBack": "Hola de nuevo",
   "loginErrorUsernameMissing": "Escribe tu nombre de usuario.",
   "loginErrorPasswordMissing": "Escribe tu contraseña.",
-  "loginErrorTryAgain": "No ha funcionado. Inténtalo de nuevo."
+  "loginErrorTryAgain": "No ha funcionado. Inténtalo de nuevo.",
+  "signInLostTitle": "Se cerró la sesión de {network}",
+  "signInLostTitleAccount": "Se cerró la sesión de {network} ({account})",
+  "signInLostBody": "Vuelve a iniciar sesión para seguir recibiendo mensajes.",
+  "signInLostAction": "Volver a iniciar sesión",
+  "notificationChannelSignIn": "Inicios de sesión",
+  "notificationChannelSignInDescription": "Cuando se cierra la sesión de una app de mensajería conectada",
+  "sessionEndedTitle": "Se cerró tu sesión de Sennit",
+  "sessionEndedNotice": "Vuelve a iniciar sesión para seguir recibiendo mensajes. Tus chats siguen en este dispositivo.",
+  "sessionEndedBody": "El servidor cerró tu sesión. Vuelve a iniciar sesión como {account}. Tus chats siguen en este dispositivo.",
+  "sessionOtherAccount": "Usar otra cuenta",
+  "sessionOtherAccountTitle": "¿Usar otra cuenta?",
+  "sessionOtherAccountBody": "Esto elimina {account} de este dispositivo, con sus chats, sus claves y tus ajustes. Sin tu clave de recuperación u otro dispositivo con la sesión iniciada, ya no podrás leer sus mensajes cifrados antiguos.",
+  "sessionOtherAccountAction": "Eliminar y continuar",
+  "loginErrorOtherAccount": "Es una cuenta distinta. Inicia sesión como {account} o elige «Usar otra cuenta»."
 }

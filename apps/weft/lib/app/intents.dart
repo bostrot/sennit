@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_richtext/weft_richtext.dart'
     show FormattedText, mentionTargetFromUrl;
 
@@ -33,6 +34,9 @@ sealed class WeftLink {
   ///                              notification
   ///   `/companion`             → the AI companion's chat, from its
   ///                              notification
+  ///   `/bridges/signin?network={id}&login={id}`
+  ///                            → signing one account back in, from the
+  ///                              notification that it is signed out
   ///   `/todo/{id}`             → the message a to-do came from, from the
   ///                              link in its Apple reminder
   ///
@@ -99,6 +103,13 @@ sealed class WeftLink {
         return const OpenCompanionLink();
       case 'scheduled':
         return const OpenScheduledLink();
+      case 'bridges':
+        final network = ChatNetwork.fromId(
+          uri.queryParameters['network'] ?? '',
+        );
+        final login = uri.queryParameters['login'] ?? '';
+        if (network == ChatNetwork.unknown || login.isEmpty) return null;
+        return OpenSignInLink(network, login);
       case 'todo':
         return OpenTodoLink(segments.length < 2 ? '' : segments[1]);
       default:
@@ -142,6 +153,16 @@ class OpenChatLink extends WeftLink {
   /// A message to open the conversation at — `?event=` on the link, which a
   /// reaction notification sets to the message that was reacted to.
   final String? eventId;
+}
+
+/// Signing one connected account back in.
+class OpenSignInLink extends WeftLink {
+  const OpenSignInLink(this.network, this.loginId);
+
+  final ChatNetwork network;
+
+  /// The account on the network's bridge.
+  final String loginId;
 }
 
 class OpenUserLink extends WeftLink {

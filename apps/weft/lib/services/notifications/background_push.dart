@@ -35,6 +35,8 @@ import '../ai/voice_transcripts.dart' show StoredVoiceTranscripts;
 import '../ai/on_device/on_device_llm.dart' show OnDeviceLlm;
 import '../ai/on_device/on_device_models.dart' show onDeviceLlmSupported;
 import '../billing/entitlements.dart';
+import '../bridges/lost_sign_ins.dart';
+import '../bridges/sign_in_notices.dart';
 import '../call/call_ring_notification.dart';
 import '../call/headless_call_ringer.dart';
 import '../call/pushed_call.dart';
@@ -113,12 +115,16 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
 /// The ringer also follows the client's `onCallEvents`, but the boot's first
 /// sync can land before that subscription does, and the push names the event
 /// either way. Ringing twice for one call is one ring.
+///
+/// Last, a bridge saying an account is signed out, which has a notification of
+/// its own in place of the message's.
 Future<void> _handleBootedPush(
   WeftNotificationService service,
   Map<String, Object?> data,
-) {
+) async {
   final client = _bootedSession?.client;
-  return handlePushAndRing(
+  final signIns = _bootedSignIns;
+  await handlePushAndRing(
     data,
     handle: service.handlePush,
     load: client == null
@@ -127,7 +133,15 @@ Future<void> _handleBootedPush(
               client.getRoomById(roomId)?.getEventById(eventId),
     ring: (events) => _bootedCallRinger?.onEvents(events),
   );
+  if (client == null || signIns == null) return;
+  if (await pushedBridgeState(client, data) case final report?) {
+    await signIns.report(report);
+  }
 }
+
+LostSignIns? _bootedSignIns;
+StreamSubscription<Object?>? _bootedBridgeStates;
+StreamSubscription<Object?>? _bootedSessionStates;
 
 /// Rings for calls while this stack holds the only client; Android only, the
 /// one platform where this stack runs with Sennit closed.
@@ -344,6 +358,11 @@ Future<void> _releaseBootedClient() async {
   await _bootedCallEvents?.cancel();
   _bootedCallEvents = null;
   _bootedCallRinger = null;
+  await _bootedBridgeStates?.cancel();
+  _bootedBridgeStates = null;
+  await _bootedSessionStates?.cancel();
+  _bootedSessionStates = null;
+  _bootedSignIns = null;
   _bootedActionServer?.close();
   _bootedActionServer = null;
   if (_bootedPushPort case final port?) {
@@ -398,7 +417,10 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     );
     _bootedSession = session;
     final state = await session.initialize();
-    if (state == WeftSessionState.loggedOut) return null;
+    if (state == WeftSessionState.loggedOut ||
+        state == WeftSessionState.softLoggedOut) {
+      return null;
+    }
 
     // No search store on purpose: a process that exists to post one
     // notification has no business running the embedding queue.
@@ -529,6 +551,23 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
     if (defaultTargetPlatform == TargetPlatform.android) {
       _startCallRinger(session, stores.settings, repository);
     }
+    SignInWords signInWords() => signInWordsFrom(weftPlatformL10n());
+    // Messengers that lost their sign-in, and Sennit's own session.
+    final lost = _bootedSignIns = LostSignIns(
+      settings: stores.settings,
+      notices: LocalSignInNotices(words: signInWords),
+      words: signInWords,
+      policy: () => NotificationPolicy.fromJson(
+        stores.settings.getJson(WeftSettings.notifyPolicy),
+      ).onClock(clock.now().timeZoneOffset),
+    );
+    _bootedBridgeStates = matrixBridgeStates(
+      session.client,
+    ).listen((report) => unawaited(lost.report(report)));
+    _bootedSessionStates = session.states
+        .where((state) => state == WeftSessionState.softLoggedOut)
+        .listen((_) => unawaited(lost.sessionEnded()));
+    unawaited(lost.resume());
     await service.start();
     return service;
   } on Object catch (error) {

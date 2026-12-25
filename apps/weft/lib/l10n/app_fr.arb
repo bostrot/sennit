@@ -3291,5 +3291,19 @@
   "loginWelcomeBack": "Bon retour",
   "loginErrorUsernameMissing": "Saisis ton nom d’utilisateur.",
   "loginErrorPasswordMissing": "Saisis ton mot de passe.",
-  "loginErrorTryAgain": "Ça n’a pas marché. Réessaie."
+  "loginErrorTryAgain": "Ça n’a pas marché. Réessaie.",
+  "signInLostTitle": "{network} est déconnecté",
+  "signInLostTitleAccount": "{network} est déconnecté ({account})",
+  "signInLostBody": "Reconnecte-toi pour continuer à recevoir des messages.",
+  "signInLostAction": "Se reconnecter",
+  "notificationChannelSignIn": "Connexions",
+  "notificationChannelSignInDescription": "Quand une messagerie connectée est déconnectée",
+  "sessionEndedTitle": "Tu as été déconnecté de Sennit",
+  "sessionEndedNotice": "Reconnecte-toi pour continuer à recevoir des messages. Tes discussions sont toujours sur cet appareil.",
+  "sessionEndedBody": "Le serveur a mis fin à ta session. Reconnecte-toi en tant que {account}. Tes discussions sont toujours sur cet appareil.",
+  "sessionOtherAccount": "Utiliser un autre compte",
+  "sessionOtherAccountTitle": "Utiliser un autre compte ?",
+  "sessionOtherAccountBody": "Cela supprime {account} de cet appareil, avec ses discussions, ses clés et tes réglages. Sans ta clé de récupération ou un autre appareil connecté, tu ne pourras plus lire ses anciens messages chiffrés.",
+  "sessionOtherAccountAction": "Supprimer et continuer",
+  "loginErrorOtherAccount": "C’est un autre compte. Connecte-toi en tant que {account} ou choisis « Utiliser un autre compte »."
 }

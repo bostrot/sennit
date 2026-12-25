@@ -494,6 +494,14 @@ abstract final class WeftSettings {
   /// device.
   static const String archiveNoteClosed = 'inbox.archive_note_closed';
 
+  /// The connected accounts whose sign-in the network ended, what each bridge
+  /// last said, and which the user was told about. This device's own.
+  static const String lostSignIns = 'bridges.lost_sign_ins';
+
+  /// Which of those notices were put away, by a number that names no account.
+  /// Synced, so one put away here does not wait on the next device.
+  static const String dismissedSignIns = 'inbox.dismissed_sign_ins';
+
   /// Messages that failed to send and why, by event id. Kept on this device:
   /// the failed echoes it describes exist only here.
   static const String sendQueue = 'send.queue';

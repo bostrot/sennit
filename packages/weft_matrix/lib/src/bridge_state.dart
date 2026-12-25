@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft_domain/weft_domain.dart';
+
+import 'mapping.dart';
+import 'push_delivery.dart';
+
+/// Where a bridge puts the state it writes about in its own chat.
+const String bridgeStateKey = 'fi.mau.bridge_state';
+
+/// What a bridge says about one account's sign-in.
+enum BridgeSignIn {
+  /// The network ended it: signed out on the phone, or run out. Only signing
+  /// in again helps.
+  lost,
+
+  connected,
+
+  /// The user signed the account out of the bridge.
+  signedOut,
+
+  /// Anything else — a short outage, a restart, an error it retries.
+  other,
+}
+
+/// One report of a bridge about one account, from the bridge bot's chat.
+@immutable
+class BridgeStateReport {
+  const BridgeStateReport({
+    required this.network,
+    required this.loginId,
+    required this.signIn,
+    required this.at,
+    this.accountName,
+    this.botUserId,
+    this.eventId,
+  });
+
+  final ChatNetwork network;
+
+  /// The account on the bridge, as its API names it too.
+  final String loginId;
+
+  /// The account as its owner knows it: a phone number or a handle.
+  final String? accountName;
+
+  final BridgeSignIn signIn;
+
+  /// When the message arrived at the homeserver.
+  final DateTime at;
+
+  final String? botUserId;
+  final String? eventId;
+
+  /// Reads the report out of a bridge bot's message, or null when [content],
+  /// sent by [senderId], is none.
+  static BridgeStateReport? of(
+    Map<String, Object?> content, {
+    required String senderId,
+    required DateTime at,
+    String? eventId,
+  }) {
+    final network = bridgeBotNetworkOf(senderId);
+    final state = content[bridgeStateKey];
+    if (network == null || state is! Map) return null;
+    final loginId = state['remote_id'];
+    if (loginId is! String || loginId.isEmpty) return null;
+    final name = state['remote_name'];
+    return BridgeStateReport(
+      network: network,
+      loginId: loginId,
+      accountName: name is String && name.trim().isNotEmpty
+          ? name.trim()
+          : null,
+      signIn: switch (state['state_event']) {
+        'BAD_CREDENTIALS' => BridgeSignIn.lost,
+        'CONNECTED' || 'BACKFILLING' => BridgeSignIn.connected,
+        'LOGGED_OUT' => BridgeSignIn.signedOut,
+        _ => BridgeSignIn.other,
+      },
+      at: at,
+      botUserId: senderId,
+      eventId: eventId,
+    );
+  }
+}
+
+/// Whether [content] is a bridge bot reporting a state, which the app says in
+/// its own words or not at all.
+///
+/// Not when the bridge asks for something only the phone can do — "open
+/// WhatsApp, it has not been online for a while" — while the sign-in still
+/// holds: nothing else in the app says that.
+bool isBridgeStateReport(
+  Map<String, Object?> content, {
+  required String senderId,
+}) {
+  final state = content[bridgeStateKey];
+  if (state is! Map || bridgeBotNetworkOf(senderId) == null) return false;
+  return state['state_event'] == 'BAD_CREDENTIALS' ||
+      state['user_action'] != 'OPEN_NATIVE';
+}
+
+/// The reports as they arrive on sync, once the sync that brought them is
+/// applied, so a loss and the reconnect after it come together.
+///
+/// Not those of a first sync: it brings old messages, and whether they still
+/// hold is for the bridge itself to say.
+Stream<BridgeStateReport> matrixBridgeStates(sdk.Client client) =>
+    releaseWhenSettled(
+      client.onTimelineEvent.stream
+          .where((_) => client.prevBatch != null)
+          .map(_reportIn)
+          .where((report) => report != null)
+          .cast<BridgeStateReport>(),
+      client.onSync.stream,
+    );
+
+/// The report a push names, or null when it names anything else.
+Future<BridgeStateReport?> pushedBridgeState(
+  sdk.Client client,
+  Map<Object?, Object?> data,
+) async {
+  final payload = MatrixPushPayload.fromJson(data);
+  final roomId = payload?.roomId;
+  final eventId = payload?.eventId;
+  if (roomId == null || eventId == null) return null;
+  final room = client.getRoomById(roomId);
+  // Every push comes through here: only a room with a bridge bot is worth
+  // reading.
+  if (room == null ||
+      (bridgeBotIn(room) == null &&
+          bridgeBotNetworkOf(room.directChatMatrixID ?? '') == null)) {
+    return null;
+  }
+  try {
+    final event = await room.getEventById(eventId);
+    return event == null ? null : _reportIn(event);
+  } on Object {
+    return null;
+  }
+}
+
+BridgeStateReport? _reportIn(sdk.Event event) =>
+    event.type != sdk.EventTypes.Message
+    ? null
+    : BridgeStateReport.of(
+        event.content,
+        senderId: event.senderId,
+        at: event.originServerTs,
+        eventId: event.eventId,
+      );

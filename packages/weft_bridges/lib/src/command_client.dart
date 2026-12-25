@@ -631,6 +631,7 @@ class BridgeCommandClient implements BridgeLoginBackend {
               ? null
               : match.group(2)!.trim(),
           state: BridgeLoginState.fromWire(match.group(3)),
+          signedOutByUser: match.group(3)?.toUpperCase() == 'LOGGED_OUT',
         ),
     ];
   }

@@ -140,9 +140,10 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     }
     final screen = switch (state) {
       WeftSessionState.loggedOut => const LoginScreen(key: ValueKey('login')),
-      WeftSessionState.softLoggedOut => const LoginScreen(
-        key: ValueKey('login-again'),
+      WeftSessionState.softLoggedOut => LoginScreen(
+        key: const ValueKey('login-again'),
         start: LoginPage.signIn,
+        ended: ref.read(matrixSessionProvider).endedSession,
       ),
       WeftSessionState.connecting => const _Splash(key: ValueKey('splash')),
       _ when _verification == _Verification.owed => VerificationScreen(
