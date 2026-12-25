@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart' show looksLikePhoneNumber;
 import 'package:weft_search/weft_search.dart';
 import '../../app/l10n_labels.dart';
 
@@ -14,6 +15,7 @@ import '../../app/localisation.dart';
 import '../../app/companion_avatar.dart';
 import '../../app/companion_providers.dart';
 import '../../app/companion_row.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../app/search_providers.dart';
 import '../chat/chat_view.dart';
@@ -88,7 +90,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     setState(() => _searching = true);
     final results = await ref
         .read(searchEngineProvider)
-        .search(SearchQuery(text: text, networks: _networkFilter));
+        .search(
+          SearchQuery(
+            text: text,
+            networks: _networkFilter,
+            // Searching by meaning may hand the text to a server, and a phone
+            // number has no meaning to find anything by.
+            mode: looksLikePhoneNumber(text)
+                ? SearchMode.keyword
+                : SearchMode.hybrid,
+          ),
+        );
     if (!mounted) return;
     setState(() {
       _results = results;
@@ -100,21 +112,38 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   /// Chats whose *name* matches the query — a person, a group, a merged
   /// contact. Message search cannot answer this: a chat with no indexed
   /// history exists only in the inbox, and a name is not a message.
+  ///
+  /// After them the chats whose number was typed, with [_phoneNote] saying
+  /// so. Each kind has its own limit, so neither pushes the other out.
   List<Chat> _chatMatches() {
     final query = _controller.text.trim().toLowerCase();
     if (query.isEmpty) return const [];
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    return chats
-        .where((chat) {
-          if (chat.archived) return false;
-          if (_networkFilter.isNotEmpty &&
-              !chat.sources.any((s) => _networkFilter.contains(s.network))) {
-            return false;
-          }
-          return chat.title.toLowerCase().contains(query);
-        })
-        .take(8)
-        .toList(growable: false);
+    final phones = ref.watch(phoneMatchesProvider(query));
+    final byName = <Chat>[];
+    final byPhone = <Chat>[];
+    for (final chat in chats) {
+      if (chat.archived) continue;
+      if (_networkFilter.isNotEmpty &&
+          !chat.sources.any((s) => _networkFilter.contains(s.network))) {
+        continue;
+      }
+      if (chat.title.toLowerCase().contains(query)) {
+        if (byName.length < _maxChatMatches) byName.add(chat);
+      } else if (phones.containsKey(chat.id)) {
+        if (byPhone.length < _maxChatMatches) byPhone.add(chat);
+      }
+    }
+    return [...byName, ...byPhone];
+  }
+
+  static const int _maxChatMatches = 8;
+
+  /// The number [chat] was found by, unless its title says it already.
+  String? _phoneNote(Chat chat) {
+    final query = _controller.text.trim().toLowerCase();
+    final phone = ref.watch(phoneMatchesProvider(query))[chat.id];
+    return phoneMatchNote(context.l10n, phone, chat.title);
   }
 
   /// The AI's chat, by its name or what it is: here also while it is hidden
@@ -341,7 +370,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           text: context.l10n.searchSectionChats,
           semantics: context.l10n.searchSectionChatsSemantics(chatCount),
         ),
-        for (final chat in chatMatches) _ChatResultTile(chat: chat),
+        for (final chat in chatMatches)
+          _ChatResultTile(chat: chat, note: _phoneNote(chat)),
         if (companion != null) _CompanionResultTile(name: companion),
         if (_results.isNotEmpty)
           _SectionLabel(text: context.l10n.searchSectionMessages),
@@ -493,11 +523,15 @@ class _CompanionResultTile extends ConsumerWidget {
   }
 }
 
-/// A conversation found by its name. Opens the chat, no particular message.
+/// A conversation found by its name or its number. Opens the chat, no
+/// particular message.
 class _ChatResultTile extends ConsumerWidget {
-  const _ChatResultTile({required this.chat});
+  const _ChatResultTile({required this.chat, this.note});
 
   final Chat chat;
+
+  /// Why it was found, when the title does not show it.
+  final String? note;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -513,6 +547,7 @@ class _ChatResultTile extends ConsumerWidget {
       onTap: open,
       label: semanticsSentence([
         chat.title,
+        note,
         chat.isGroup ? context.l10n.searchResultGroup : null,
         chat.networks.map((n) => n.label).join(context.l10n.listSeparator),
       ]),
@@ -530,6 +565,14 @@ class _ChatResultTile extends ConsumerWidget {
           networks: chat.networks,
         ),
         title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: switch (note) {
+          null => null,
+          final note => Text(
+            note,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        },
         onTap: open,
       ),
     );

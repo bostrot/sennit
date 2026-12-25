@@ -7,6 +7,7 @@ import 'package:weft_merge/weft_merge.dart';
 import '../../app/a11y.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../app/phone_search.dart';
 import '../../app/providers.dart';
 import '../../data/chat_repository.dart';
 
@@ -109,6 +110,11 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
         title: title,
         handles: handles,
         chatTitles: chatTitles,
+        phones: PhoneIndex({
+          for (final handle in handles)
+            if (handlePhone(handle) case final number?)
+              handle.id: [KnownPhone.international(number)],
+        }, regions: ref.read(phoneIndexProvider).regions),
       ),
     );
   }
@@ -510,6 +516,7 @@ class _HandlePickerSheet extends StatefulWidget {
     required this.title,
     required this.handles,
     required this.chatTitles,
+    required this.phones,
   });
 
   final String title;
@@ -517,6 +524,9 @@ class _HandlePickerSheet extends StatefulWidget {
 
   /// The inbox's name for each chat, by room id.
   final Map<String, String> chatTitles;
+
+  /// The number behind each handle that has one, by handle id.
+  final PhoneIndex phones;
 
   @override
   State<_HandlePickerSheet> createState() => _HandlePickerSheetState();
@@ -534,6 +544,7 @@ class _HandlePickerSheetState extends State<_HandlePickerSheet> {
   @override
   Widget build(BuildContext context) {
     final query = _query.text.trim().toLowerCase();
+    final phones = widget.phones.search(query);
     final visible = query.isEmpty
         ? widget.handles
         : [
@@ -543,6 +554,7 @@ class _HandlePickerSheetState extends State<_HandlePickerSheet> {
                     handle,
                   ).toLowerCase().contains(query) ||
                   handle.remoteId.toLowerCase().contains(query) ||
+                  phones.containsKey(handle.id) ||
                   (widget.chatTitles[handle.roomId]?.toLowerCase().contains(
                         query,
                       ) ??
