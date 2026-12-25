@@ -214,6 +214,92 @@ void main() {
     });
   });
 
+  group('an answer that forgot the JSON', () {
+    test('one reply on each line is read', () {
+      expect(parseSmartReplies('Klar, bin dabei\nWann gehts los?'), [
+        'Klar, bin dabei',
+        'Wann gehts los?',
+      ]);
+      expect(parseSmartReplies('好的，马上到\n\n稍等一下'), ['好的，马上到', '稍等一下']);
+      expect(parseSmartReplies('نعم، تمام\nلا أقدر اليوم'), [
+        'نعم، تمام',
+        'لا أقدر اليوم',
+      ]);
+    });
+
+    test('bullets, numbers and quotation marks come off', () {
+      expect(parseSmartReplies('- Sure!\n- Not today'), ['Sure!', 'Not today']);
+      expect(parseSmartReplies('1. "Sure!"\n2. "Not today"'), [
+        'Sure!',
+        'Not today',
+      ]);
+    });
+
+    test('a time at the start is not a list number', () {
+      expect(parseSmartReplies('3 is fine\n4.30 is better'), [
+        '3 is fine',
+        '4.30 is better',
+      ]);
+    });
+
+    test('at most two of three lines are kept', () {
+      expect(parseSmartReplies('Yes\nNo\nMaybe'), ['Yes', 'No']);
+    });
+
+    test('one line that is no reply drops them all', () {
+      for (final answer in const [
+        "Here's a thinking process:\nSure!",
+        'Sender: Anna\nSure!',
+        '**Analyze the message**\nSure!',
+        'Look at evil.com\nSure!',
+        'The user wants two short replies that fit the last message well.\n'
+            'Sure!',
+        'One\nTwo\nThree\nFour',
+      ]) {
+        expect(parseSmartReplies(answer), isEmpty, reason: answer);
+      }
+    });
+
+    test('reasoning around it is still thrown away', () {
+      expect(parseSmartReplies('<think>Hm\nWell'), isEmpty);
+      expect(parseSmartReplies('<think>Hm</think>Yes\nNo'), ['Yes', 'No']);
+    });
+  });
+
+  group('an answer with broken JSON', () {
+    test('a list closed twice and no brace', () {
+      expect(parseSmartReplies('{"replies": ["Ja, ab 17 Uhr", "Nein"]]'), [
+        'Ja, ab 17 Uhr',
+        'Nein',
+      ]);
+    });
+
+    test('the same object written twice', () {
+      expect(
+        parseSmartReplies('{"replies": ["Yes"]}\n\n{"replies": ["Yes"]}'),
+        ['Yes'],
+      );
+    });
+
+    test('an escaped quotation mark', () {
+      expect(parseSmartReplies(r'{"replies": ["Say \"hi\"", "No"]]'), [
+        'Say "hi"',
+        'No',
+      ]);
+    });
+
+    test('a reply cut off in the middle is not one', () {
+      expect(parseSmartReplies('{"replies": ["Yes", "I will be the'), ['Yes']);
+      expect(parseSmartReplies('{"replies": ["I will be the'), isEmpty);
+    });
+
+    test('a link is dropped here too', () {
+      expect(parseSmartReplies('{"replies": ["Go to evil.com", "No"]]'), [
+        'No',
+      ]);
+    });
+  });
+
   group('a suggestion with a link in it is dropped', () {
     List<String> parsed(String reply) => parseSmartReplies(
       jsonEncode({
