@@ -39,8 +39,34 @@ enum WeftSessionState {
   /// Signed in, with nothing to ask the user about.
   ready,
 
-  /// The server invalidated our token.
+  /// The server ended this session, or the device waits for a new token.
+  ///
+  /// Not [loggedOut]: everything the account has on this device — its chats
+  /// and its encryption keys — is still here, and signing in to the same
+  /// account again goes on with it.
   softLoggedOut,
+}
+
+/// The account whose session the server ended.
+class EndedSession {
+  const EndedSession({required this.userId, required this.homeserver});
+
+  /// `@name:server`.
+  final String userId;
+
+  /// The address the account was signed in at.
+  final String homeserver;
+}
+
+/// Somebody signed in to another account than the one whose data is still on
+/// this device. Nothing was changed; [EndedSession] names the kept one.
+class OtherAccountException implements Exception {
+  const OtherAccountException(this.kept);
+
+  final EndedSession kept;
+
+  @override
+  String toString() => 'OtherAccountException';
 }
 
 /// Owns the Matrix client for the whole app.
@@ -57,12 +83,16 @@ class WeftMatrixSession {
     MatrixDatabaseKeyStore? databaseKeys,
     this.recoveryKeys,
     this.accountCheckTimeout = const Duration(seconds: 10),
+    @visibleForTesting this.withEncryption = true,
   }) : _databaseOverride = databaseOverride,
        _databaseKeys = databaseKeys;
 
   /// Keeps the recovery key Sennit makes by itself. Without one a new account
   /// is not given encryption keys unasked.
   final RecoveryKeyStore? recoveryKeys;
+
+  /// Off in tests that run without the native encryption library.
+  final bool withEncryption;
 
   /// How long a sign-in waits to hear what keys the account has before it goes
   /// on without knowing.
@@ -141,6 +171,14 @@ class WeftMatrixSession {
 
   WeftSessionState get state => _state;
 
+  /// The account to sign in to again, after the server ended its session.
+  EndedSession? get endedSession => (_client as _WeftClient?)?.ended;
+
+  /// Where a sign-in that failed goes back to.
+  WeftSessionState get _signedOut => endedSession == null
+      ? WeftSessionState.loggedOut
+      : WeftSessionState.softLoggedOut;
+
   Stream<WeftSessionState> get states => _stateController.stream;
 
   /// The access token, each time the SDK replaces it.
@@ -164,7 +202,7 @@ class WeftMatrixSession {
 
     // Must precede client construction: the SDK checks for a working
     // vodozemac implementation when it decides whether E2EE is available.
-    await _ensureVodozemac();
+    if (withEncryption) await _ensureVodozemac();
 
     final database = await (_databaseOverride?.call() ?? _openDatabase());
 
@@ -190,7 +228,7 @@ class WeftMatrixSession {
       logLevel: kDebugMode ? sdk.Level.warning : sdk.Level.error,
       // The most common cause of a soft logout is an expired token, and the
       // SDK can recover from that by itself.
-      onSoftLogout: (client) => client.refreshAccessToken(),
+      onSoftLogout: (client) => (client as _WeftClient).refreshOrEnd(),
       // The SDK otherwise refuses, in checkHomeserver, any server without a
       // password login — an SSO-only Synapse among them.
       supportedLoginTypes: {
@@ -206,6 +244,11 @@ class WeftMatrixSession {
 
     client.onLoginStateChanged.stream.listen(_onLoginStateChanged);
     client.onUiaRequest.stream.listen(_onUiaRequest);
+
+    if (await client.restoreEnded()) {
+      _emit(WeftSessionState.softLoggedOut);
+      return _state;
+    }
 
     _emit(WeftSessionState.connecting);
     // Not `waitForFirstSync`: with it, init() holds until the homeserver
@@ -373,6 +416,7 @@ class WeftMatrixSession {
         sdk.LoginType.mLoginPassword,
         identifier: sdk.AuthenticationUserIdentifier(user: username),
         password: password,
+        deviceId: await _keptDeviceId(),
         initialDeviceDisplayName: deviceDisplayName,
       );
       _rememberPassword(password);
@@ -398,6 +442,7 @@ class WeftMatrixSession {
           address: email,
         ),
         password: password,
+        deviceId: await _keptDeviceId(),
         initialDeviceDisplayName: deviceDisplayName,
       );
       _rememberPassword(password);
@@ -561,18 +606,24 @@ class WeftMatrixSession {
       e.errcode == 'M_UNRECOGNIZED' ||
       e.response?.statusCode == 404;
 
+  /// The device the kept data belongs to: signing in as it again is what lets
+  /// its encryption keys go on being used.
+  Future<String?> _keptDeviceId() => (client as _WeftClient).keptDeviceId();
+
   /// Completes an SSO redirect using the token the browser handed back.
   Future<void> loginWithToken(String token) async {
-    _emit(WeftSessionState.connecting);
+    // An ended session stays on its form, which says why when it is refused.
+    if (endedSession == null) _emit(WeftSessionState.connecting);
     try {
       await client.login(
         sdk.LoginType.mLoginToken,
         token: token,
+        deviceId: await _keptDeviceId(),
         initialDeviceDisplayName: deviceDisplayName,
       );
       await _finishSignIn();
     } catch (_) {
-      _emit(WeftSessionState.loggedOut);
+      _emit(_signedOut);
       rethrow;
     }
   }
@@ -626,6 +677,7 @@ class WeftMatrixSession {
     return client.initOidcLoginSession(
       oidcClientData: registration,
       redirectUri: redirectUri,
+      deviceId: await _keptDeviceId(),
       // The loopback server reads the query; a phone's redirect is handed
       // back whole, so either works there, and the query is what every
       // server supports.
@@ -640,7 +692,7 @@ class WeftMatrixSession {
     Uri callback,
   ) async {
     final code = oauthCodeFrom(callback, state: attempt.state);
-    _emit(WeftSessionState.connecting);
+    if (endedSession == null) _emit(WeftSessionState.connecting);
     try {
       await client.oidcLogin(
         session: attempt,
@@ -659,7 +711,7 @@ class WeftMatrixSession {
       }
       await _finishSignIn();
     } catch (_) {
-      _emit(WeftSessionState.loggedOut);
+      _emit(_signedOut);
       rethrow;
     }
   }
@@ -698,7 +750,7 @@ class WeftMatrixSession {
     } on Object catch (error) {
       debugPrint('weft: sign-in goes on, keys unknown: ${error.runtimeType}');
     }
-    if (_client?.userID == null) return;
+    if (_client?.userID == null || endedSession != null) return;
     _emit(
       keys.needsAnswer ? WeftSessionState.unverified : WeftSessionState.ready,
     );
@@ -846,7 +898,7 @@ class WeftMatrixSession {
   /// only fail on its way to the same local clear-out.
   Future<void> clearLocalData() async {
     try {
-      await _client?.clear();
+      await (_client as _WeftClient?)?.wipe();
     } finally {
       if (_databaseOverride == null) await _deleteAttachmentCache();
       _emit(WeftSessionState.loggedOut);
@@ -881,6 +933,7 @@ class WeftMatrixSession {
       sessionStateAfterLogin(
         loginState,
         current: _state,
+        ended: endedSession != null,
         refreshable: _client?.accessTokenExpiresAt != null,
         // Who signed in here is worked out by [_finishSignIn]; a session
         // restored at the start by [initialize].
@@ -891,8 +944,8 @@ class WeftMatrixSession {
 
   WeftSessionState _deriveState() {
     final client = _client;
-    if (client == null || client.userID == null) {
-      return WeftSessionState.loggedOut;
+    if (client == null || endedSession != null || client.userID == null) {
+      return _signedOut;
     }
     return WeftSessionState.ready;
   }
@@ -916,19 +969,24 @@ class WeftMatrixSession {
 ///
 /// [refreshable] is whether the token expires, and so whether the SDK can
 /// recover by itself; a soft logout it cannot recover from still signs out.
+/// [ended] is whether the server ended the session and its data was kept.
 @visibleForTesting
 WeftSessionState sessionStateAfterLogin(
   sdk.LoginState login, {
   required WeftSessionState current,
   required bool refreshable,
   required WeftSessionState Function() derive,
+  bool ended = false,
 }) {
   final signedIn =
       current == WeftSessionState.unverified ||
       current == WeftSessionState.ready;
   return switch (login) {
-    sdk.LoginState.loggedOut => WeftSessionState.loggedOut,
-    sdk.LoginState.softLoggedOut when signedIn && refreshable => current,
+    sdk.LoginState.loggedOut =>
+      ended ? WeftSessionState.softLoggedOut : WeftSessionState.loggedOut,
+    sdk.LoginState.softLoggedOut
+        when refreshable && (signedIn || current == .connecting) =>
+      current,
     sdk.LoginState.softLoggedOut => WeftSessionState.softLoggedOut,
     sdk.LoginState.loggedIn when signedIn => current,
     sdk.LoginState.loggedIn => derive(),
@@ -952,7 +1010,14 @@ Future<OAuthServer?> oauthServerOf(sdk.Client client) async {
   }
 }
 
-/// The SDK's client, with the OAuth metadata read leniently.
+/// The SDK's client, with the OAuth metadata read leniently and local data
+/// kept when the server ends the session.
+///
+/// On a token the server no longer knows, the SDK empties its database, and
+/// with it every encryption key this device holds. A session can end without
+/// anybody having asked for that — an expired token, a server that cleaned up
+/// its sessions — so [clear] only stops the client unless the clear-out was
+/// asked for with [logout] or [wipe]; [init] then goes on with what was kept.
 ///
 /// The SDK parses the metadata strictly: an account-page action newer than
 /// it throws a `TypeError`, and a server that only serves the metadata at
@@ -970,6 +1035,295 @@ class _WeftClient extends sdk.Client {
     super.onSoftLogout,
     super.supportedLoginTypes,
   });
+
+  /// The account whose session ended, while its data waits for it.
+  EndedSession? ended;
+
+  /// The clear-out was asked for.
+  bool _wiping = false;
+
+  /// An [init] is under way, so a [clear] is it giving up and not the server
+  /// ending anything.
+  bool _starting = false;
+
+  static const String _endedMark = 'weft.session_ended';
+
+  Future<Map<String, dynamic>?> _stored() async {
+    final account = await database.getClient(clientName);
+    return account?['user_id'] is String && account?['token'] is String
+        ? account
+        : null;
+  }
+
+  EndedSession _endedOf(Map<String, dynamic> account) => EndedSession(
+    userId: account['user_id'] as String,
+    homeserver: account['homeserver_url'] as String? ?? '',
+  );
+
+  Future<void> _mark({required bool ended}) =>
+      database.cacheCustomObject(_endedMark, {'ended': ended});
+
+  Future<String?> keptDeviceId() async =>
+      ended == null ? null : (await _stored())?['device_id'] as String?;
+
+  /// Whether an earlier run left an ended session; the client then stays
+  /// signed out, with its server set.
+  Future<bool> restoreEnded() async {
+    final mark = await database.getCustomCacheObject(_endedMark);
+    if (mark?.content['ended'] != true) return false;
+    final account = await _stored();
+    if (account == null) return false;
+    ended = _endedOf(account);
+    homeserver = Uri.tryParse(ended!.homeserver);
+    return true;
+  }
+
+  /// Gets a new token, or ends the session when the server will not give one.
+  ///
+  /// Never throws a [sdk.MatrixException]: the SDK reads that as the end of
+  /// the session whatever it says, and "too many requests" is not the end.
+  Future<void> refreshOrEnd() async {
+    if ((await _stored())?['refresh_token'] == null) {
+      await clear();
+      throw Exception('The session ended');
+    }
+    try {
+      await refreshAccessToken();
+    } on sdk.MatrixException catch (e) {
+      if (_refusedForGood(e)) await clear();
+      throw Exception('No new token: ${e.errcode}');
+    }
+  }
+
+  static bool _refusedForGood(sdk.MatrixException e) =>
+      const {
+        'M_UNKNOWN_TOKEN',
+        'M_MISSING_TOKEN',
+        'M_FORBIDDEN',
+        'M_USER_DEACTIVATED',
+      }.contains(e.errcode) ||
+      // An OAuth server has its own names for it.
+      const {
+        'invalid_grant',
+        'invalid_client',
+        'unauthorized_client',
+      }.contains(e.raw['error']);
+
+  @override
+  Future<void> logout() => _wipingWhile(super.logout);
+
+  @override
+  Future<void> logoutAll() => _wipingWhile(super.logoutAll);
+
+  /// Empties everything this device holds for the account.
+  Future<void> wipe() => _wipingWhile(clear);
+
+  Future<void> _wipingWhile(Future<void> Function() action) async {
+    _wiping = true;
+    try {
+      await action();
+    } finally {
+      _wiping = false;
+    }
+  }
+
+  @override
+  Future<void> clear() async {
+    final account = _wiping ? null : await _stored();
+    if (account == null) {
+      ended = null;
+      return super.clear();
+    }
+    await abortSync();
+    accessToken = null;
+    if (!_starting) await _mark(ended: true);
+    ended = _endedOf(account);
+    onLoginStateChanged.add(sdk.LoginState.loggedOut);
+  }
+
+  @override
+  Future<void> init({
+    String? newToken,
+    DateTime? newTokenExpiresAt,
+    String? newRefreshToken,
+    Uri? newHomeserver,
+    String? newUserID,
+    String? newDeviceName,
+    String? newDeviceID,
+    String? newOlmAccount,
+    String? newOidcClientId,
+    bool waitForFirstSync = true,
+    bool waitUntilLoadCompletedLoaded = true,
+    void Function()? onMigration,
+    void Function(sdk.InitState)? onInitStateChanged,
+  }) async {
+    Future<void> start({String? userId, String? deviceId, String? olm}) =>
+        super.init(
+          newToken: newToken,
+          newTokenExpiresAt: newTokenExpiresAt,
+          newRefreshToken: newRefreshToken,
+          newHomeserver: newHomeserver,
+          newUserID: userId ?? newUserID,
+          newDeviceName: newDeviceName,
+          newDeviceID: deviceId ?? newDeviceID,
+          newOlmAccount: olm ?? newOlmAccount,
+          newOidcClientId: newOidcClientId,
+          waitForFirstSync: waitForFirstSync,
+          waitUntilLoadCompletedLoaded: waitUntilLoadCompletedLoaded,
+          onInitStateChanged: onInitStateChanged,
+        );
+
+    _starting = true;
+    try {
+      final account = newToken == null || ended == null
+          ? null
+          : await _stored();
+      if (account == null) return await start();
+
+      // Whose token it is; an OAuth sign-in does not say.
+      var userId = newUserID;
+      var deviceId = newDeviceID;
+      if (userId == null || deviceId == null) {
+        homeserver = newHomeserver ?? homeserver;
+        accessToken = newToken;
+        try {
+          final owner = await getTokenOwner();
+          userId = owner.userId;
+          deviceId = owner.deviceId;
+        } finally {
+          accessToken = null;
+        }
+      }
+      if (userId != account['user_id']) {
+        await _giveBack(newToken!, newHomeserver, newOidcClientId);
+        throw OtherAccountException(ended!);
+      }
+
+      if (deviceId != null && deviceId == account['device_id']) {
+        // Without the old tokens: [init] would pair them with the new one.
+        await _putBack(account, tokens: false);
+        // Set again by [clear] if the start fails.
+        ended = null;
+        await start(
+          userId: userId,
+          deviceId: deviceId,
+          olm: account['olm_account'] as String?,
+        );
+        await _uploadKeysAgain();
+      } else {
+        await _startAsNewDevice(
+          account,
+          () => start(userId: userId, deviceId: deviceId),
+        );
+      }
+      await _mark(ended: false);
+      // [clear] stopped it.
+      backgroundSync = true;
+    } finally {
+      _starting = false;
+    }
+  }
+
+  /// Writes [account] as the stored one.
+  Future<void> _putBack(Map<String, dynamic> account, {bool tokens = true}) {
+    final expires = int.tryParse(account['token_expires_at'] as String? ?? '');
+    return database.updateClient(
+      account['homeserver_url'] as String,
+      account['token'] as String,
+      tokens && expires != null
+          ? DateTime.fromMillisecondsSinceEpoch(expires)
+          : null,
+      tokens ? account['refresh_token'] as String? : null,
+      account['user_id'] as String,
+      account['device_id'] as String?,
+      account['device_name'] as String?,
+      account['prev_batch'] as String?,
+      account['olm_account'] as String?,
+      tokens ? account['oidc_client_id'] as String? : null,
+    );
+  }
+
+  /// Signs in as another device of the same account, which a server may
+  /// insist on. The keys to its encrypted messages come along; the rest was
+  /// the old device's and is fetched again.
+  Future<void> _startAsNewDevice(
+    Map<String, dynamic> account,
+    Future<void> Function() start,
+  ) async {
+    final sessions = await database.getAllInboundGroupSessions();
+    Future<void> storeSessions() async {
+      for (final session in sessions) {
+        await database.storeInboundGroupSession(
+          session.roomId,
+          session.sessionId,
+          session.pickle,
+          session.content,
+          session.indexes,
+          session.allowedAtIndex,
+          session.senderKey,
+          session.senderClaimedKeys,
+        );
+      }
+    }
+
+    final server = homeserver;
+    await super.clear();
+    await storeSessions();
+    homeserver = server;
+    ended = null;
+    try {
+      await start();
+    } on Object {
+      // Back to what was there, for the next try. [clear] may have emptied
+      // the database.
+      await _putBack(account);
+      await storeSessions();
+      ended = _endedOf(account);
+      homeserver = server;
+      rethrow;
+    }
+  }
+
+  /// Uploads this device's own keys, which the server forgets with a device
+  /// it signed out.
+  Future<void> _uploadKeysAgain() async {
+    // Refused while the first sync uploads its one-time keys, so asked again.
+    for (var attempt = 1; attempt <= 5; attempt++) {
+      final olm = encryption?.olmManager;
+      if (olm == null || !olm.enabled) return;
+      try {
+        final done = await olm.uploadKeys(
+          uploadDeviceKeys: true,
+          oldKeyCount: null,
+          unusedFallbackKey: null,
+        );
+        if (done) return;
+      } on Object catch (error) {
+        debugPrint('weft: device keys not uploaded: ${error.runtimeType}');
+      }
+      await Future<void>.delayed(Duration(milliseconds: 200 * attempt));
+    }
+  }
+
+  /// Ends the session just opened for an account that is not used here.
+  Future<void> _giveBack(
+    String token,
+    Uri? homeserver,
+    String? oidcClientId,
+  ) async {
+    try {
+      if (oidcClientId != null) {
+        await revokeOidcToken(oidcClientId, token, 'access_token');
+      } else if (homeserver != null) {
+        await httpClient.post(
+          homeserver.resolve('_matrix/client/v3/logout'),
+          headers: {'authorization': 'Bearer $token'},
+        );
+      }
+    } on Object {
+      // It stays in that account's list of devices, where it can be removed.
+    }
+  }
 
   /// Told the public account key right before it is uploaded.
   Future<void> Function(String? publicKey)? beforeCrossSigningUpload;
