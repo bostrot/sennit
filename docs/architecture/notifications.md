@@ -685,6 +685,57 @@ those either.
   would otherwise append to one thread out of order and race to post two
   summaries that each believe they are the latest.
 
+## A messenger that is signed out
+
+`LostSignIns` (`apps/weft/lib/services/bridges/lost_sign_ins.dart`) holds every
+connected account whose sign-in the network ended, and tells the user once:
+with a notification, or, while Sennit is open, with the notice above the chats
+(`features/inbox/sign_in_note.dart`). Both open the sign-in for that account
+(`weft://bridges/signin?network=…&login=…`), and both go when the account is
+connected again.
+
+It hears of a loss two ways:
+
+- **The bridge writes it** into its own chat, as a message with
+  `fi.mau.bridge_state`. `BridgeStateReport` in `weft_matrix` reads it, from
+  sync and from a push. `bridge_status_notices` in the bridge's config decides
+  whether it writes at all; `errors`, the default, covers a loss.
+- **The app asks the bridge** (`whoami`), after the first sync, when a chat or
+  the Bridges screen opens, and on coming back while something is lost.
+
+| The bridge says | What the user gets |
+|---|---|
+| `BAD_CREDENTIALS` | One notification, and the notice until solved or put away |
+| `LOGGED_OUT`: the user signed it out | Nothing; an earlier loss ends |
+| `CONNECTED` | Notification and notice go |
+| Anything else: an outage, a restart, an error it retries | Nothing, not even the bridge's own text |
+| An outage with `user_action: OPEN_NATIVE` ("open WhatsApp on your phone") | The bridge's own message, as before: nothing else says it |
+
+- A loss waits two seconds and asks the bridge before it is told, for the
+  reconnect that may be right behind it. A repeat, as after a bridge restart, is
+  the same loss.
+- The main switch, a network switched off and quiet hours hold. Quiet hours
+  queue the notification for their end, or show it silently if the user
+  chose that.
+- Putting the notice away is synced (`inbox.dismissed_sign_ins`, hashed) and
+  counts for that loss only. What is lost is each device's own
+  (`bridges.lost_sign_ins`).
+- **iOS while closed**: the service extension words it itself
+  (`Core/PushSignIn.swift`). It keeps no list: it reads the bot's chat around
+  the message to tell a repeat, or an account that is back already.
+- A bridge's `CONNECTED` is a notice and sends no push. So with Sennit closed, a
+  notification goes when Sennit next runs.
+
+### Sennit's own session
+
+When the server ends it (`softLoggedOut`), the chats and room keys stay on the
+device: `WeftMatrixSession` keeps the database, the sign-in screen says what
+happened and for which account, and signing in as the same account goes on
+where it was. Another account is refused until the user chooses "Use another
+account" and confirms what is removed. No push arrives without a session, so a
+closed app learns of it at its next sync: at once with Android's built-in
+connection, otherwise when it is opened.
+
 ## Tests
 
 **171 tests in `weft_notify`** (`rules_test` 88, `content_test` 59,

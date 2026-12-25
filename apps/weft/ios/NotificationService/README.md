@@ -56,6 +56,15 @@ the same message:
    `Tests/.../quiet_cases.json` is run against this and against the app's own
    rule (`test/quiet_cases_test.dart`).
 
+8. A bridge's report about an account is not shown as a message
+   (`Core/PushSignIn.swift`). The directory lists the bridge bots with the app's
+   words. A lost sign-in is shown as "WhatsApp is signed out", once: the bot's
+   chat around the message tells a repeat and an account that is back already. A
+   tap opens the sign-in, through the keys `flutter_local_notifications` knows
+   its notifications by. Quiet hours queue it for their end. Any other report
+   delivers an empty notification, except one that asks the user to open the
+   network's app on the phone.
+
 Pictures are cached in the App Group (`Library/Caches/notification-avatars`,
 a day, at most 200).
 
@@ -69,7 +78,7 @@ a day, at most 200).
 - **Refresh a token.** A refresh token is single-use; spending it here would
   sign the app out. An expired token shows the generic text until the app runs.
 - **Drop a notification**, except where a setting on this phone says so (6 and
-  7). Anything that fails — no session shared yet, no network, no key, a
+  7) or a bridge reports on itself (8). Anything that fails — no session shared yet, no network, no key, a
   20-second deadline — shows what is known, down to "New message" in the room's
   thread.
 
@@ -90,7 +99,7 @@ clears all of it, keychain item included.
 `Package.swift` makes `Core/` a Swift package so its tests run with
 `swift test` on a Mac, no simulator or signing needed. `MegolmTests` decrypts
 keys and messages vodozemac made (`make_megolm_vectors.py`). `CallPushTests`
-pins when a push rings.
+pins when a push rings. `PushSignInTests` pins when a lost sign-in is said.
 `ResolverIntegrationTests` runs against a throwaway Synapse when
 `SENNIT_NSE_HOMESERVER` is set (`http://localhost:8008` from `tooling/docker`).
 
