@@ -44,4 +44,13 @@
     <string name="update_channel_description">Sennit 的新版本</string>
     <string name="update_available_title">Sennit %1$s 现已推出</string>
     <string name="update_available_body">点按查看新功能并更新。</string>
+    <string name="sms_channel_name">SMS</string>
+    <string name="sms_channel_group">消息</string>
+    <string name="sms_channel_description">通过短信到达的消息。</string>
+    <string name="sms_reply">回复</string>
+    <string name="sms_mark_read">标记已读</string>
+    <string name="sms_hidden_preview">新消息</string>
+    <string name="sms_you">你</string>
+    <string name="sms_not_sent">消息未发送。</string>
+    <string name="sms_mms_not_loaded">图片或群组消息（彩信）。Sennit 暂时无法加载。</string>
 </resources>

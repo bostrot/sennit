@@ -189,6 +189,10 @@ dependencies {
     implementation("androidx.work:work-runtime:2.11.0")
     // The other half of `isCoreLibraryDesugaringEnabled` above.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Plain JVM tests (`src/test`): what a receiver decides with no Flutter
+    // engine there. `org.json` for real, since the SDK's jar only has stubs.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     // The other half of `execution = "ANDROIDX_TEST_ORCHESTRATOR"`. It is an
     // APK installed alongside the test APK rather than a library linked into
     // it, which is why it is `androidTestUtil` and not

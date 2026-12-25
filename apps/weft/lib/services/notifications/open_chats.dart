@@ -15,14 +15,20 @@ import 'package:flutter/widgets.dart';
 /// in a desktop window behind another one, is not being read, and that is
 /// exactly when the notification is wanted.
 class OpenChats {
-  OpenChats({bool Function()? isForeground})
+  OpenChats({bool Function()? isForeground, this.onChanged})
     : _isForeground = isForeground ?? _appIsResumed;
 
   final bool Function() _isForeground;
+
+  /// Called with the chats open now, whenever that changes.
+  final void Function(Set<String> chatIds)? onChanged;
   final Map<String, int> _open = {};
 
   /// A screen showing [chatId] came up.
-  void enter(String chatId) => _open[chatId] = (_open[chatId] ?? 0) + 1;
+  void enter(String chatId) {
+    _open[chatId] = (_open[chatId] ?? 0) + 1;
+    if (_open[chatId] == 1) onChanged?.call(_open.keys.toSet());
+  }
 
   /// A screen showing [chatId] went away. Leaving a chat that was never
   /// entered does nothing.
@@ -31,6 +37,7 @@ class OpenChats {
     if (count == null) return;
     if (count <= 1) {
       _open.remove(chatId);
+      onChanged?.call(_open.keys.toSet());
     } else {
       _open[chatId] = count - 1;
     }

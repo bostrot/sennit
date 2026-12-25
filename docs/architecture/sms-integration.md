@@ -46,6 +46,7 @@ decides nothing.
 | Plan | `packages/weft_sms/lib/src/mms.dart` | `planMmsPart` — what MMS will carry, and the sentence for what it will not |
 | Read/write | `android/…/sms/SmsProvider.kt` | `content://sms`, `content://mms`, `content://mms-sms/conversations` |
 | Receive | `android/…/sms/SmsReceiver.kt`, `MmsReceiver.kt` | `SMS_DELIVER`, `WAP_PUSH_DELIVER` |
+| Announce | `android/…/sms/SmsNotifications.kt`, `SmsNotificationRules.kt` | The notification, its reply and mark-read, and the mutes the app wrote down for it |
 | Send | `android/…/sms/SmsSender.kt`, `SmsStatusReceiver` | `sendMultipartTextMessage`, the two PendingIntents |
 | Reach Dart | `android/…/sms/SmsBridge.kt` | `com.bostrot.weft/sms`, and the queue for events that precede the engine |
 | Decode | `apps/weft/lib/services/sms/sms_platform.dart` | `SmsGateway`, `SmsPlatform`, `smsMessageFromPlatform` |
@@ -58,6 +59,7 @@ flowchart TD
   subgraph In[A text arrives]
     B[SMS_DELIVER broadcast] --> R[SmsReceiver<br/>join multipart PDUs]
     R --> W[(system provider<br/>content://sms)]
+    W --> N[SmsNotifications<br/>no Flutter needed]
     R --> Q[SmsBridge<br/>queue if no engine]
   end
   subgraph Out[A text is sent]
@@ -181,6 +183,44 @@ android`, **stated rather than read from the provider**. Watching
 `MethodChannel` and read `storesProvider` for a menu that may never open — and
 `storesProvider` throws before bootstrap, which is exactly the state the inbox
 golden pumps in.
+
+## A text is announced without Flutter
+
+Android starts a process for `SMS_DELIVER` and gives it seconds. A Flutter
+engine, the encrypted database and a Matrix sync are not things to wait for in
+that time, and on a phone that was only just restarted they may not be there at
+all. So everything a text needs happens in the receiver, off the main thread
+and with the broadcast held open (`SmsWork`):
+
+1. store the row in `content://sms`;
+2. draw the notification from the store;
+3. hand the row to Dart, or queue it if there is no engine.
+
+**The notification is drawn from the store, not from the broadcast.**
+`SmsNotifications.showThread` reads the thread's unread, unseen rows and posts
+them under one tag per thread. A broadcast delivered twice finds its row
+already there (`writeInbox` compares sender, sent time and text), and a process
+that died in between draws what is missing with the next text.
+
+**A row the provider refuses is kept.** `SmsUnstored` holds the text in the
+app's own preferences, the person sees it, and the next text or the next start
+of the app writes it to the store.
+
+**Dart decides, Kotlin applies.** Mutes, quiet hours, labels, sounds, hidden
+previews and archived chats live in `NotificationPolicy`.
+`smsNotificationRules` writes them down as one JSON document whenever they
+change, and `SmsNotificationRules` reads it back with the app closed, the same
+split the iOS notification service uses. Both read `quiet_cases.json` in their
+tests, so the two cannot drift apart. With no document at all the text is
+announced: an app that was never opened still has to say so.
+
+A thread on screen is not announced; every other one is, also with the app in
+front. Replying sends through `SmsSender` and marks the thread read. Marking
+read reaches the store and, if Dart is running, the inbox. Swiping only marks
+the rows seen, so they stay unread and do not come back with the next text.
+
+Before the first unlock after a restart Android holds texts itself and shows
+its own "new messages" notice; `SMS_DELIVER` arrives after the unlock.
 
 ## A phone number is merge evidence, and a wrong one merges strangers
 
@@ -425,6 +465,9 @@ On the Dart side, `incoming` and `statusUpdates` are two streams on purpose: one
 appends a bubble and the other changes one already drawn, and merging them
 duplicates every message the user sends.
 
+A message that failed after the app was closed has no bubble to turn red, so
+`SmsStatusReceiver` posts "Message not sent" for its thread.
+
 ### Refusals and silent no-ops
 
 Three gaps are `StateError`s the composer already renders as a sentence, because
@@ -450,6 +493,10 @@ the queue exists to save.
 Losing the queue loses nothing permanent: every message is written to the
 provider first, so a process that dies before Dart attaches is a message
 re-read rather than one lost.
+
+A queued message is therefore in the store as well. Unread counts come with the
+event, counted in the store, and `start()` drains before it reads the threads:
+adding one per event would count every text that started the process twice.
 
 `refreshStatus()` exists to avoid subscribing twice. `start()` is the only path
 that attaches to the three streams, so the SMS screen's "Check again" takes it
@@ -497,9 +544,10 @@ part by part. Android exposes the transport
 `com.google.android.mms.pdu` is hidden API, which is why every third-party SMS
 app on the store vendors a copy of AOSP's.
 
-Weft does not vendor it yet. `MmsReceiver` acknowledges the push and emits
-`onMmsPush` → `SmsMmsPush`; `SmsChatRepository` logs it and re-reads the
-provider. It deliberately does **not** write a placeholder row, because a
+Weft does not vendor it yet. `MmsReceiver` posts a notification that a picture
+message arrived and could not be loaded, with the sender `MmsNotice` reads from
+the push, and emits `onMmsPush` → `SmsMmsPush`; `SmsChatRepository` re-reads
+the provider. It deliberately does **not** write a placeholder row, because a
 placeholder in `content://mms` is a message the rest of the phone — and the
 user's next SMS app — reads as real and can never fill in. MMS already in the
 provider, put there by whichever app held the role before, are read and shown

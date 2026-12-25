@@ -198,6 +198,8 @@ class SmsChatRepository {
 
   StreamSubscription<SmsMessage>? _incomingSub;
   StreamSubscription<SmsMessage>? _statusSub;
+  StreamSubscription<SmsMessage>? _sentSub;
+  StreamSubscription<SmsUnreadCount>? _unreadSub;
   StreamSubscription<SmsMmsPush>? _pushSub;
 
   /// Fires whenever the inbox's SMS rows changed. The composing repository
@@ -270,10 +272,17 @@ class SmsChatRepository {
     // would miss exactly the messages the queue exists to save.
     _incomingSub = _gateway.incoming.listen(_onIncoming);
     _statusSub = _gateway.statusUpdates.listen(_onStatusUpdate);
+    _sentSub = _gateway.sentElsewhere.listen(
+      (message) => _ingest(message, incoming: false),
+    );
+    _unreadSub = _gateway.unreadCounts.listen(_onUnreadCount);
     _pushSub = _gateway.mmsPushes.listen(_onMmsPush);
 
-    await refresh();
+    // Replayed first, then read: every replayed text is in the store too, and
+    // the store's count of what is unread is the right one. The other way
+    // round each of them was counted twice.
     await _gateway.drainPending();
+    await refresh();
   }
 
   /// Shows the system's default-app dialog, then re-reads the role.
@@ -423,12 +432,21 @@ class SmsChatRepository {
     if (thread == null) return;
 
     await _gateway.markThreadRead(thread.id);
-    if (thread.unreadCount == 0) return;
+    _setUnread(roomId, 0);
+  }
+
+  void _onUnreadCount(SmsUnreadCount unread) =>
+      _setUnread(smsRoomId(unread.threadId), unread.count);
+
+  void _setUnread(String roomId, int count) {
+    final thread = _threads[roomId];
+    if (thread == null || thread.unreadCount == count) return;
     _threads[roomId] = SmsThread(
       id: thread.id,
       addresses: thread.addresses,
       title: thread.title,
       snippet: thread.snippet,
+      unreadCount: count,
       lastMessageAt: thread.lastMessageAt,
       archived: thread.archived,
       e164: thread.e164,
@@ -439,6 +457,8 @@ class SmsChatRepository {
   Future<void> dispose() async {
     await _incomingSub?.cancel();
     await _statusSub?.cancel();
+    await _sentSub?.cancel();
+    await _unreadSub?.cancel();
     await _pushSub?.cancel();
     _sources.clear();
     await _updates.close();

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_sms/weft_sms.dart';
 
 import 'localisation.dart';
 import 'notification_providers.dart';
@@ -117,12 +118,20 @@ Future<void> unmuteChatEverywhere(
 /// for 1 hour" already gives: a Matrix push rule cannot expire, so a timed mute
 /// is Sennit's own and stays on this device, while an open-ended one is the
 /// homeserver's push rule and silences the chat in every app on the account.
+/// A chat that is only texts has no room to put a rule on: its mute stays here.
 Future<void> muteChatFor(
   WidgetRef ref,
   String chatId, {
   required Duration? duration,
 }) async {
   if (duration == null) {
+    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
+    final chat = chats.where((c) => c.id == chatId).firstOrNull;
+    final rooms = chat?.roomIds ?? [chatId];
+    if (rooms.every(isSmsRoomId)) {
+      ref.read(notificationPolicyProvider.notifier).muteChat(chatId);
+      return;
+    }
     await ref.read(chatRepositoryProvider).setMuted(chatId, muted: true);
     return;
   }
