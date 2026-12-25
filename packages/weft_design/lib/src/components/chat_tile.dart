@@ -751,8 +751,15 @@ class _ChatTileState extends State<ChatTile> {
   /// Whether the row carries the ticks: the user's own message. Not their own
   /// reaction, whose delivery nobody tracks and whose ticks would read as the
   /// message's.
-  static bool _showsDelivery(WeftMessage? last) =>
-      last != null && last.isOwn && last.reactionKey == null;
+  /// In the note to self nobody receives or reads anything, so only a message
+  /// that has not left yet has something to say.
+  bool _showsDelivery(WeftMessage? last) =>
+      last != null &&
+      last.isOwn &&
+      last.reactionKey == null &&
+      (!widget.chat.isNoteToSelf ||
+          last.deliveryState == DeliveryState.sending ||
+          last.deliveryState == DeliveryState.failed);
 
   /// One tick sent, two ticks arrived, two blue ticks read.
   static IconData _deliveryIcon(DeliveryState? state) => switch (state) {

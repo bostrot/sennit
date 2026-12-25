@@ -403,7 +403,20 @@ class MessageBubble extends ConsumerWidget {
     this.onOpenThread,
     this.conversation,
     this.onDevice = false,
+    this.noReceiver = false,
   });
+
+  /// Whether nobody else receives the message, as in the note to self: it is
+  /// then marked only while it is sending or when it failed.
+  final bool noReceiver;
+
+  bool get _showsDelivery =>
+      !onDevice &&
+      (!noReceiver ||
+          const {
+            DeliveryState.sending,
+            DeliveryState.failed,
+          }.contains(delivery ?? message.deliveryState));
 
   /// Whether the message exists on this device only, as the AI companion's
   /// do. Nothing about it is looked up anywhere — no link card, which would
@@ -617,7 +630,9 @@ class MessageBubble extends ConsumerWidget {
     l10n.chatSentAt(clockFormat().format(message.timestamp)),
     // The effective state, so a reader is told "Read" exactly when the ticks
     // are blue. Two answers to the same question is worse than either.
-    if (!onDevice && message.isOwn && sendFailure?.retriesAutomatically != true)
+    if (_showsDelivery &&
+        message.isOwn &&
+        sendFailure?.retriesAutomatically != true)
       l10n.deliveryState(delivery ?? message.deliveryState),
     if (message.isOwn && sendFailure != null)
       l10n.sendFailureReason(sendFailure!),
@@ -626,7 +641,8 @@ class MessageBubble extends ConsumerWidget {
     // is telling us, and the difference is the whole reason the tick is looked
     // at. A screen reader gets it in the same clause the sighted reader gets
     // from the tooltip.
-    if (message.isOwn && !deliveryIsComplete) l10n.deliveryUnknownReason,
+    if (message.isOwn && !noReceiver && !deliveryIsComplete)
+      l10n.deliveryUnknownReason,
   ]);
 
   @override
@@ -729,7 +745,7 @@ class MessageBubble extends ConsumerWidget {
                       color: metaMuted,
                     ),
                   ),
-                  if (own && !onDevice) ...[
+                  if (own && _showsDelivery) ...[
                     const SizedBox(width: WeftSpace.xxs),
                     Tooltip(
                       // The reason rides on the tooltip, not

@@ -57,6 +57,10 @@ abstract final class RemoteMethods {
   static const String createDirectChat = 'createDirectChat';
   static const String createGroupChat = 'createGroupChat';
   static const String startBridgeChat = 'startBridgeChat';
+
+  /// `NoteToSelfOpener`, forwarded.
+  static const String openNoteToSelf = 'openNoteToSelf';
+  static const String ownNames = 'ownNames';
   static const String answerChatRequest = 'answerChatRequest';
 
   /// `PersonBlocker`, forwarded: who a block would cover, the block itself,

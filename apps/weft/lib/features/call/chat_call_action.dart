@@ -33,6 +33,7 @@ typedef ChatCallAction = ({
 /// that quietly disappeared for bridged chats would read as Sennit having lost
 /// the feature.
 ChatCallAction? chatCallAction(BuildContext context, WidgetRef ref, Chat chat) {
+  if (chat.isNoteToSelf) return null;
   final availability = ref.watch(callAvailabilityProvider(chat.id));
   final target = availability.target;
   // Sennit Web places no calls of its own; only the hand-off to the network's

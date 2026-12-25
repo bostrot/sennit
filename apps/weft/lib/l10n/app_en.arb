@@ -1323,6 +1323,25 @@
     "description": "Placeholder in the field that filters the people list on the new-chat screen. Keep under ~20 chars.",
     "maxLength": 40
   },
+  "noteToSelfTitle": "Note to self",
+  "@noteToSelfTitle": {
+    "description": "Name of the user's private chat with only themselves: a row on the new-chat screen, and the chat's name in the chat list, its header and when forwarding or sharing. Not the saved messages list (savedMessagesTitle). Keep under ~20 chars.",
+    "maxLength": 32
+  },
+  "noteToSelfSubtitle": "Links, photos and reminders, just for you",
+  "@noteToSelfSubtitle": {
+    "description": "Second line of the noteToSelfTitle row on the new-chat screen: what the chat is for. Keep under ~45 chars.",
+    "maxLength": 60
+  },
+  "noteToSelfOnlyYou": "Only you",
+  "@noteToSelfOnlyYou": {
+    "description": "Line under the name in the header and profile of the note to self, where other chats show the network: nobody else is in it. Keep under ~16 chars.",
+    "maxLength": 24
+  },
+  "noteToSelfFailed": "Your note to self could not be opened. Check the connection and try again.",
+  "@noteToSelfFailed": {
+    "description": "Message when the note to self could not be opened or created, usually for want of a connection."
+  },
   "newChatNewGroup": "New group",
   "@newChatNewGroup": {
     "description": "Row on the new-chat screen, and the title of the dialog it opens: create a group conversation. Keep under ~16 chars.",

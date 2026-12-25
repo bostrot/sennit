@@ -127,21 +127,22 @@ class ContactProfileScreen extends ConsumerWidget {
             // reached.
             if (chat.isGroup)
               GroupMembersSection(chat: chat)
-            else ...[
+            else if (!chat.isNoteToSelf) ...[
               _SectionHeader(l10n.contactOnTheseNetworks),
               for (final handle in handles) _HandleTile(handle: handle),
               if (phoneContactSaveSupported)
                 _SaveToPhoneTile(chat: chat, handles: handles),
             ],
-            ListTile(
-              leading: const Icon(Icons.merge_rounded),
-              title: Text(l10n.contactManageMerges),
-              subtitle: Text(l10n.contactManageMergesSubtitle),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const MergeScreen()),
+            if (!chat.isNoteToSelf)
+              ListTile(
+                leading: const Icon(Icons.merge_rounded),
+                title: Text(l10n.contactManageMerges),
+                subtitle: Text(l10n.contactManageMergesSubtitle),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const MergeScreen()),
+                ),
               ),
-            ),
             const SizedBox(height: WeftSpace.sm),
             const Divider(height: 1),
             _Group(
@@ -202,7 +203,7 @@ class ContactProfileScreen extends ConsumerWidget {
                 ChatSoundTile(chat: chat),
                 // Only while reminders are on: a switch for a feature that is
                 // off would be a switch that does nothing.
-                if (reminders.enabled)
+                if (reminders.enabled && !chat.isNoteToSelf)
                   SwitchListTile(
                     secondary: const Icon(Icons.notifications_paused_outlined),
                     title: Text(l10n.replyRemindersTitle),
@@ -215,7 +216,7 @@ class ContactProfileScreen extends ConsumerWidget {
               ],
             ),
             if (occasionTiles(context, ref, chat) case final tiles
-                when tiles.isNotEmpty)
+                when tiles.isNotEmpty && !chat.isNoteToSelf)
               _Group(
                 key: const ValueKey('contact-group-occasions'),
                 icon: Icons.cake_outlined,
@@ -223,26 +224,29 @@ class ContactProfileScreen extends ConsumerWidget {
                 subtitle: l10n.contactGroupOccasionsSubtitle,
                 children: tiles,
               ),
-            _Group(
-              key: const ValueKey('contact-group-memory'),
-              icon: Icons.auto_awesome_outlined,
-              title: l10n.personMemorySettingsTitle,
-              subtitle: l10n.contactGroupMemorySubtitle,
-              children: [
-                // Only while the assistant keeps the list: a switch for a
-                // feature that is off would be a switch that does nothing.
-                if (todoAssistantOn)
-                  SwitchListTile(
-                    secondary: const Icon(Icons.checklist_rounded),
-                    title: Text(l10n.contactTodoTitle),
-                    subtitle: Text(l10n.contactTodoSubtitle),
-                    value: !todo.isExcluded(chat.id),
-                    onChanged: (on) =>
-                        writeTodoChatExcluded(ref, chat.id, excluded: !on),
-                  ),
-                ChatMemorySections(chat: chat, header: _SectionHeader.new),
-              ],
-            ),
+            // The to-do switch is all of it that a note to self has.
+            if (!chat.isNoteToSelf || todoAssistantOn)
+              _Group(
+                key: const ValueKey('contact-group-memory'),
+                icon: Icons.auto_awesome_outlined,
+                title: l10n.personMemorySettingsTitle,
+                subtitle: l10n.contactGroupMemorySubtitle,
+                children: [
+                  // Only while the assistant keeps the list: a switch for a
+                  // feature that is off would be a switch that does nothing.
+                  if (todoAssistantOn)
+                    SwitchListTile(
+                      secondary: const Icon(Icons.checklist_rounded),
+                      title: Text(l10n.contactTodoTitle),
+                      subtitle: Text(l10n.contactTodoSubtitle),
+                      value: !todo.isExcluded(chat.id),
+                      onChanged: (on) =>
+                          writeTodoChatExcluded(ref, chat.id, excluded: !on),
+                    ),
+                  if (!chat.isNoteToSelf)
+                    ChatMemorySections(chat: chat, header: _SectionHeader.new),
+                ],
+              ),
             // Ids and room addresses: what a bridge or a homeserver admin asks
             // for, and noise to anyone else, so closed until asked for.
             _Group(
@@ -373,7 +377,9 @@ class _ProfileHeader extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: WeftSpace.xs),
             child: Text(
-              chat.isMerged
+              chat.isNoteToSelf
+                  ? context.l10n.noteToSelfOnlyYou
+                  : chat.isMerged
                   ? context.l10n.chatMergedNetworks(
                       chat.networks
                           .map((n) => n.label)
@@ -830,7 +836,8 @@ class _ProfileAvatar extends StatelessWidget {
       size: 96,
     );
     final imageUrl = chat.avatarUrl;
-    if (imageUrl == null) return avatar;
+    // The note is a sign, not a picture to look at.
+    if (imageUrl == null || imageUrl == kNoteToSelfPicture) return avatar;
 
     void open() =>
         openAvatarViewer(context, name: chat.title, imageUrl: imageUrl);

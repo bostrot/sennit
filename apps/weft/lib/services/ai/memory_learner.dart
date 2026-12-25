@@ -222,7 +222,8 @@ class MemoryLearner {
   void handleMessage(WeftMessage message) {
     if (_disposed) return;
     final chat = _chatForRoom(message.roomId);
-    if (chat == null || chat.isPendingRequest) return;
+    // What the user writes to themselves is not about somebody else.
+    if (chat == null || chat.isPendingRequest || chat.isNoteToSelf) return;
     if (_isServiceChat(chat.id) || _isBroadcast(chat)) return;
     if (message.redacted ||
         message.isBridgeNotice ||

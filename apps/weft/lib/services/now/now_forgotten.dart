@@ -94,6 +94,7 @@ List<NowOwed> nowForgotten(
   final people = [
     for (final chat in chats)
       if (!chat.isGroup &&
+          !chat.isNoteToSelf &&
           !chat.archived &&
           !chat.muted &&
           !chat.isPendingRequest &&
