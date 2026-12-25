@@ -16430,9 +16430,9 @@
       }
     }
   },
-  "todoStatsTitle": "To-do statistics",
+  "todoStatsTitle": "Points and leaderboard",
   "@todoStatsTitle": {
-    "description": "Title of the to-do statistics screen, and tooltip of its button."
+    "description": "Title of the page with the to-do points, the leaderboard and the statistics, and the tooltip of the button that opens it."
   },
   "todoStatsEmpty": "Tick off a to-do and your points, streak and level show up here.",
   "@todoStatsEmpty": {
@@ -16446,22 +16446,6 @@
         "type": "int",
         "description": "The level, from 1.",
         "example": "4"
-      }
-    }
-  },
-  "todoStatsLevelProgress": "{points} of {next} points to the next level",
-  "@todoStatsLevelProgress": {
-    "description": "Progress towards the next level.",
-    "placeholders": {
-      "points": {
-        "type": "int",
-        "description": "Points so far.",
-        "example": "52"
-      },
-      "next": {
-        "type": "int",
-        "description": "Points at which the next level starts.",
-        "example": "90"
       }
     }
   },
@@ -16502,22 +16486,6 @@
   "todoStatsWeeklyGoal": "Weekly goal",
   "@todoStatsWeeklyGoal": {
     "description": "Heading of the weekly points goal, and label of its setting."
-  },
-  "todoStatsWeeklyGoalProgress": "{points} of {goal} points this week",
-  "@todoStatsWeeklyGoalProgress": {
-    "description": "Progress towards the weekly goal.",
-    "placeholders": {
-      "points": {
-        "type": "int",
-        "description": "Points since Monday.",
-        "example": "12"
-      },
-      "goal": {
-        "type": "int",
-        "description": "The weekly goal in points.",
-        "example": "20"
-      }
-    }
   },
   "todoStatsWeeklyGoalReached": "Goal reached this week — well done!",
   "@todoStatsWeeklyGoalReached": {
@@ -16590,10 +16558,6 @@
   "@todoStatsPeriodMonth": {
     "description": "Chart grouping: by month. Keep under ~10 chars."
   },
-  "todoStatsOnTimeTitle": "On time or late",
-  "@todoStatsOnTimeTitle": {
-    "description": "Heading of the part comparing to-dos done by their due date with those done after."
-  },
   "todoStatsOnTimeCount": "On time: {count}",
   "@todoStatsOnTimeCount": {
     "description": "How many to-dos were done by their due date.",
@@ -16663,24 +16627,13 @@
   "@todoLeaderboardYou": {
     "description": "The user's own row on the leaderboard."
   },
-  "todoLeaderboardWeek": "{count} this week",
-  "@todoLeaderboardWeek": {
-    "description": "A contact's points since Monday, at the end of their leaderboard row. Keep under ~16 chars.",
-    "placeholders": {
-      "count": {
-        "type": "int",
-        "description": "How many.",
-        "example": "3"
-      }
-    }
-  },
   "todoLeaderboardEmpty": "No contacts share their points with you yet. Matrix contacts who switch on sharing too show up here.",
   "@todoLeaderboardEmpty": {
     "description": "Shown under the leaderboard while only the user is on it."
   },
-  "todoLeaderboardOff": "Switch on “Share with contacts” in the to-do settings to compare points with contacts who do the same.",
+  "todoLeaderboardOff": "Compare points with Matrix contacts who share theirs too. They see only numbers, never your to-dos.",
   "@todoLeaderboardOff": {
-    "description": "Shown in place of the leaderboard while sharing is off."
+    "description": "Under the leaderboard heading while sharing is off, over a button to the setting."
   },
   "todoGamificationTitle": "Gamification (points and stats)",
   "@todoGamificationTitle": {
@@ -16705,6 +16658,306 @@
   "todoShareNeedsGamification": "Switch on gamification first.",
   "@todoShareNeedsGamification": {
     "description": "Subtitle of the share setting while gamification is off."
+  },
+  "todoSharingSettings": "Sharing settings",
+  "@todoSharingSettings": {
+    "description": "Button under todoLeaderboardOff. Opens the to-do settings at the sharing switch; does not switch it on."
+  },
+  "todoInvite": "Invite someone",
+  "@todoInvite": {
+    "description": "Button on the leaderboard while nobody else shares points. Opens the system share sheet with todoInviteText."
+  },
+  "todoInviteText": "Shall we compare our to-do points? Switch on “Share with contacts” in the to-do settings of Sennit: {url}",
+  "@todoInviteText": {
+    "description": "The message the user sends to a friend from todoInvite. Quotes the start of todoShareTitle.",
+    "placeholders": {
+      "url": {
+        "type": "String",
+        "description": "The website of the app.",
+        "example": "https://sennit.app"
+      }
+    }
+  },
+  "todoPlace": "Place {place}",
+  "@todoPlace": {
+    "description": "A place on the leaderboard: 1 is in front. Keep under ~12 chars.",
+    "placeholders": {
+      "place": {
+        "type": "int",
+        "description": "The place.",
+        "example": "2"
+      }
+    }
+  },
+  "todoStandingZero": "New week, everyone starts at zero",
+  "@todoStandingZero": {
+    "description": "The leaderboard when nobody has a point this week yet."
+  },
+  "todoStandingAhead": "{count, plural, =1{1 point ahead of {name}} other{{count} points ahead of {name}}}",
+  "@todoStandingAhead": {
+    "description": "The user is in front on the leaderboard, by this many points.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many points.",
+        "example": "3"
+      },
+      "name": {
+        "type": "String",
+        "description": "The contact.",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoStandingLevel": "Level with {name} in front",
+  "@todoStandingLevel": {
+    "description": "The user and a contact are both in front, with the same points.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The contact.",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoStandingBehind": "{count, plural, =1{1 more point to catch up with {name}} other{{count} more points to catch up with {name}}}",
+  "@todoStandingBehind": {
+    "description": "How many points the user needs to have as many as the contact in front of them. Friendly, never about being last.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many points.",
+        "example": "3"
+      },
+      "name": {
+        "type": "String",
+        "description": "The contact.",
+        "example": "Nora"
+      }
+    }
+  },
+  "todoPlaceFree": "Still free",
+  "@todoPlaceFree": {
+    "description": "An empty place on the podium. Keep under ~12 chars."
+  },
+  "todoShowAll": "Show all {count}",
+  "@todoShowAll": {
+    "description": "Button that shows the whole leaderboard.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many people.",
+        "example": "23"
+      }
+    }
+  },
+  "todoBestWeeks": "Your best weeks",
+  "@todoBestWeeks": {
+    "description": "Heading over a podium of the user's own three best weeks, shown while nobody else shares points."
+  },
+  "todoWeekThis": "This week",
+  "@todoWeekThis": {
+    "description": "The current week, on the podium of best weeks. Keep under ~14 chars."
+  },
+  "todoBestWeekGap": "{count, plural, =1{1 more point for your best week yet} other{{count} more points for your best week yet}}",
+  "@todoBestWeekGap": {
+    "description": "How many points are missing for this week to beat all others.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many points.",
+        "example": "3"
+      }
+    }
+  },
+  "todoBestWeekNow": "This is your best week yet",
+  "@todoBestWeekNow": {
+    "description": "This week has more points than any before."
+  },
+  "todoLevelGap": "{count, plural, =1{1 more point to level {level}} other{{count} more points to level {level}}}",
+  "@todoLevelGap": {
+    "description": "How many points are missing to the next level.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many points.",
+        "example": "3"
+      },
+      "level": {
+        "type": "int",
+        "description": "The next level.",
+        "example": "5"
+      }
+    }
+  },
+  "todoStreakInRow": "{count, plural, =1{1 day in a row} other{{count} days in a row}}",
+  "@todoStreakInRow": {
+    "description": "The streak as a short sentence, also what a badge is given for.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many days.",
+        "example": "3"
+      }
+    }
+  },
+  "todoDaysDone": "Something done on {days}",
+  "@todoDaysDone": {
+    "description": "What a screen reader says for the row of weekdays with a tick.",
+    "placeholders": {
+      "days": {
+        "type": "String",
+        "description": "Weekdays, comma separated.",
+        "example": "Mon, Thu"
+      }
+    }
+  },
+  "todoPointsRule": "A to-do brings 1 to 5 points, depending on the effort. On time adds 1.",
+  "@todoPointsRule": {
+    "description": "One line that explains how points work."
+  },
+  "todoEffortLittle": "Little effort",
+  "@todoEffortLittle": {
+    "description": "Legend of the chart: points from to-dos of difficulty 1. Keep under ~14 chars."
+  },
+  "todoEffortSome": "Some effort",
+  "@todoEffortSome": {
+    "description": "Legend of the chart: points from to-dos of difficulty 2. Keep under ~14 chars."
+  },
+  "todoEffortMuch": "Big effort",
+  "@todoEffortMuch": {
+    "description": "Legend of the chart: points from to-dos of difficulty 3 and up. Keep under ~14 chars."
+  },
+  "todoChartTitle": "Your points",
+  "@todoChartTitle": {
+    "description": "Heading over the chart of the user's points per day, week or month."
+  },
+  "todoBadges": "Badges",
+  "@todoBadges": {
+    "description": "Heading over the badges, each earned with something done on the to-do list."
+  },
+  "todoBadgeFirst": "First step",
+  "@todoBadgeFirst": {
+    "description": "Badge for the first to-do done. Keep under ~18 chars."
+  },
+  "todoBadgeStreak": "On a roll",
+  "@todoBadgeStreak": {
+    "description": "Badge for a week of days in a row. Keep under ~18 chars."
+  },
+  "todoBadgeWeek": "Big week",
+  "@todoBadgeWeek": {
+    "description": "Badge for many points in one week. Keep under ~18 chars."
+  },
+  "todoBadgeHard": "Summit",
+  "@todoBadgeHard": {
+    "description": "Badge for a to-do of the greatest difficulty. Keep under ~18 chars."
+  },
+  "todoBadgeOnTime": "Like clockwork",
+  "@todoBadgeOnTime": {
+    "description": "Badge for to-dos done by their due day. Keep under ~18 chars."
+  },
+  "todoBadgeHundred": "Hundred club",
+  "@todoBadgeHundred": {
+    "description": "Badge for a hundred to-dos done. Keep under ~18 chars."
+  },
+  "todoBadgeFirstRule": "Your first to-do done",
+  "@todoBadgeFirstRule": {
+    "description": "What todoBadgeFirst is given for."
+  },
+  "todoBadgeWeekRule": "{count, plural, =1{1 point in one week} other{{count} points in one week}}",
+  "@todoBadgeWeekRule": {
+    "description": "What todoBadgeWeek is given for.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many points.",
+        "example": "3"
+      }
+    }
+  },
+  "todoBadgeHardRule": "A to-do with difficulty 5 done",
+  "@todoBadgeHardRule": {
+    "description": "What todoBadgeHard is given for."
+  },
+  "todoBadgeOnTimeRule": "{count, plural, =1{1 to-do done on time} other{{count} to-dos done on time}}",
+  "@todoBadgeOnTimeRule": {
+    "description": "What todoBadgeOnTime is given for.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many to-dos.",
+        "example": "10"
+      }
+    }
+  },
+  "todoBadgeHundredRule": "{count, plural, =1{1 to-do done} other{{count} to-dos done}}",
+  "@todoBadgeHundredRule": {
+    "description": "What todoBadgeHundred is given for.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many to-dos.",
+        "example": "10"
+      }
+    }
+  },
+  "todoBadgeProgress": "{count} of {target}",
+  "@todoBadgeProgress": {
+    "description": "How far a badge is. Keep it short.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "description": "How many so far.",
+        "example": "3"
+      },
+      "target": {
+        "type": "int",
+        "description": "How many it takes.",
+        "example": "7"
+      }
+    }
+  },
+  "todoBadgeEarned": "Earned",
+  "@todoBadgeEarned": {
+    "description": "A badge the user has."
+  },
+  "todoAllTime": "All time",
+  "@todoAllTime": {
+    "description": "Heading over the numbers since the start."
+  },
+  "todoBestWeek": "Best week",
+  "@todoBestWeek": {
+    "description": "Label of the most points in one week. Keep under ~14 chars."
+  },
+  "todoCheerGoal": "Weekly goal reached!",
+  "@todoCheerGoal": {
+    "description": "Said once when the weekly goal is reached."
+  },
+  "todoCheerLevel": "Welcome to level {level}!",
+  "@todoCheerLevel": {
+    "description": "Said once when the user reaches a level.",
+    "placeholders": {
+      "level": {
+        "type": "int",
+        "description": "The level.",
+        "example": "5"
+      }
+    }
+  },
+  "todoCheerPlace": "You moved up to place {place}!",
+  "@todoCheerPlace": {
+    "description": "Said once when the user moved up on the leaderboard.",
+    "placeholders": {
+      "place": {
+        "type": "int",
+        "description": "The new place.",
+        "example": "2"
+      }
+    }
+  },
+  "todoNextCard": "Next",
+  "@todoNextCard": {
+    "description": "Button that brings the next card with something about the user's week."
   },
   "aiFeatureTodoDifficultyTitle": "Rate to-do difficulty",
   "@aiFeatureTodoDifficultyTitle": {

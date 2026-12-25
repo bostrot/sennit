@@ -34,6 +34,7 @@ const cleanTokens = WeftDesignTokens(
   suggestion: WeftSuggestionStyle(form: WeftSuggestionForm.gradient),
   composer: WeftComposerStyle(form: WeftComposerForm.pills, gradientSend: true),
   filters: WeftFilterForm.tabs,
+  board: WeftBoardForm.rings,
   message: WeftMessageStyle(
     networkMark: WeftNetworkMark.change,
     radius: Radius.circular(22),

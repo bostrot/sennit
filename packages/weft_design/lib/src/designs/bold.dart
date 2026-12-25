@@ -49,6 +49,7 @@ const boldDesign = WeftDesignSpec(
       pictureInner: Radius.circular(5),
     ),
     replies: WeftReplyStyle(outlined: true),
+    board: WeftBoardForm.blocks,
     bar: WeftBarStyle(form: WeftBarForm.discs, countsNetworks: true),
     composer: WeftComposerStyle(form: WeftComposerForm.pill),
   ),

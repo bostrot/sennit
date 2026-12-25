@@ -1,24 +1,35 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:weft_design/weft_design.dart';
-import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart' show showWeftMessage;
 import '../../app/localisation.dart';
-import '../../app/providers.dart' show chatsProvider;
+import '../../app/stores.dart' show storesProvider;
 import '../../app/todo_gamification_providers.dart';
+import '../../services/analytics/usage_stats.dart' show kUsageStatsDomain;
+import '../../services/todo/todo_board.dart';
 import '../../services/todo/todo_stats.dart';
+import 'board/board_badges.dart';
+import 'board/board_chart.dart';
+import 'board/board_cheer.dart';
+import 'board/board_deck.dart';
+import 'board/board_look.dart';
+import 'board/board_places.dart';
+import 'board/board_totals.dart';
+import 'board/board_week.dart';
+import 'todo_screen.dart' show TodoSettingsSheet;
 
-/// What the to-do list adds up to: points by difficulty, the level they
-/// reach, the streak, the weekly goal, a chart over days, weeks or months,
-/// how much was done on time, where the to-dos came from — and, when the
-/// user shares, how that compares with contacts who share too.
+/// What the to-do list adds up to: the week against its goal, the streak and
+/// the level, the leaderboard or the user's own best weeks, a chart, badges
+/// and the totals.
 ///
-/// Everything but the leaderboard is worked out on the device from the
-/// completion log; nothing here is sent anywhere.
+/// Everything but the contacts' points is worked out on the device from the
+/// completion log; nothing here is sent anywhere. How each part is drawn is
+/// the design's, see [WeftBoardForm]; what it says is the same in all.
 class TodoStatsScreen extends ConsumerStatefulWidget {
   const TodoStatsScreen({super.key});
 
@@ -27,7 +38,60 @@ class TodoStatsScreen extends ConsumerStatefulWidget {
 }
 
 class _TodoStatsScreenState extends ConsumerState<TodoStatsScreen> {
-  TodoStatsPeriod _period = TodoStatsPeriod.day;
+  /// As wide as the page gets, like the to-do list.
+  static const double _maxWidth = 720;
+
+  final _scroll = ScrollController();
+  final _page = GlobalKey();
+  final _standing = GlobalKey();
+
+  /// Whether the user's place has been scrolled out of view.
+  final _away = ValueNotifier<bool>(false);
+
+  /// What there is to cheer for, and what it was cheered with.
+  (TodoCheerKind, TodoSeen)? _cheer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_look);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _away.dispose();
+    super.dispose();
+  }
+
+  void _look() {
+    final place = _standing.currentContext?.findRenderObject();
+    final page = _page.currentContext?.findRenderObject();
+    if (place is! RenderBox || page is! RenderBox) {
+      _away.value = false;
+      return;
+    }
+    final top = place.localToGlobal(Offset.zero, ancestor: page).dy;
+    _away.value = top + place.size.height < 24 || top > page.size.height - 48;
+  }
+
+  /// Compares what is shown with what was shown last time.
+  void _notice(TodoStats stats, int? place) {
+    if (!mounted) return;
+    final settings = ref.read(storesProvider).settings;
+    const key = TodoGamificationSettings.seen;
+    final now = TodoSeen(
+      week: weekStart(stats.now),
+      goal: stats.weeklyGoalReached,
+      level: stats.level.level,
+      place: place,
+    );
+    final before = TodoSeen.fromJson(settings.getJson(key));
+    if (now == before) return;
+    settings.setJson(key, now.toJson());
+    final kind = now.since(before);
+    if (kind != null) setState(() => _cheer = (kind, now));
+  }
 
   Future<void> _confirmClear() async {
     final l10n = context.l10n;
@@ -50,6 +114,7 @@ class _TodoStatsScreenState extends ConsumerState<TodoStatsScreen> {
     );
     if (ok != true || !mounted) return;
     clearTodoStats(ref);
+    setState(() => _cheer = null);
     showWeftMessage(context, l10n.todoStatsCleared);
   }
 
@@ -57,7 +122,44 @@ class _TodoStatsScreenState extends ConsumerState<TodoStatsScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final stats = ref.watch(todoStatsProvider);
-    final prefs = ref.watch(todoGamificationProvider);
+    final share = ref.watch(todoGamificationProvider).share;
+    final loaded = !share || ref.watch(todoLeaderboardProvider).hasValue;
+    final people = BoardPeople.watch(context, ref);
+    final shared = people.standing != null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (loaded) _notice(stats, people.standing?.place);
+      if (mounted) _look();
+    });
+
+    final deck = context.design.board == WeftBoardForm.deck;
+    final cheer = _cheer;
+    final sections = [
+      if (cheer != null)
+        BoardCheer(key: ValueKey(cheer), kind: cheer.$1, seen: cheer.$2),
+      BoardSummary(stats: stats),
+      if (deck)
+        KeyedSubtree(
+          key: shared ? _standing : null,
+          child: BoardDeck(stats: stats, people: people),
+        )
+      else
+        BoardStreakAndLevel(stats: stats),
+      if (shared)
+        _Leaderboard(people: people, standingKey: deck ? null : _standing)
+      else ...[
+        _BestWeeks(stats: stats),
+        _Together(share: share),
+      ],
+      if (!stats.isEmpty) BoardChart(stats: stats),
+      BoardBadges(badges: stats.badges),
+      if (!stats.isEmpty) ...[
+        BoardTotals(stats: stats),
+        BoardByChat(stats: stats),
+      ],
+    ];
+    final gap = context.design.board == WeftBoardForm.steps
+        ? WeftSpace.md
+        : WeftSpace.lg;
 
     return Scaffold(
       appBar: WeftAppBar(
@@ -72,507 +174,336 @@ class _TodoStatsScreenState extends ConsumerState<TodoStatsScreen> {
             ),
         ],
       ),
-      body: WeftReadingPane(
-        child: ListView(
-          padding: const EdgeInsets.all(WeftSpace.lg),
-          children: [
-            _LevelCard(stats: stats),
-            const SizedBox(height: WeftSpace.md),
-            _Tiles(stats: stats),
-            const SizedBox(height: WeftSpace.md),
-            _WeeklyGoal(stats: stats),
-            if (stats.isEmpty) ...[
-              const SizedBox(height: WeftSpace.lg),
-              Text(
-                l10n.todoStatsEmpty,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
-            ] else ...[
-              const SizedBox(height: WeftSpace.lg),
-              SegmentedButton<TodoStatsPeriod>(
-                segments: [
-                  ButtonSegment(
-                    value: TodoStatsPeriod.day,
-                    label: Text(l10n.todoStatsPeriodDay),
-                  ),
-                  ButtonSegment(
-                    value: TodoStatsPeriod.week,
-                    label: Text(l10n.todoStatsPeriodWeek),
-                  ),
-                  ButtonSegment(
-                    value: TodoStatsPeriod.month,
-                    label: Text(l10n.todoStatsPeriodMonth),
-                  ),
-                ],
-                selected: {_period},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() => _period = s.first),
-              ),
-              const SizedBox(height: WeftSpace.md),
-              _Chart(
-                buckets: stats.buckets(
-                  _period,
-                  count: _period == TodoStatsPeriod.month ? 6 : 7,
-                ),
-                period: _period,
-              ),
-              const SizedBox(height: WeftSpace.lg),
-              _OnTime(stats: stats),
-              const SizedBox(height: WeftSpace.lg),
-              _ByChat(stats: stats),
-            ],
-            const SizedBox(height: WeftSpace.lg),
-            _Leaderboard(share: prefs.share),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// [value] in the reader's own digits.
-String _number(BuildContext context, int value) => NumberFormat.decimalPattern(
-  Localizations.localeOf(context).toLanguageTag(),
-).format(value);
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: WeftSpace.sm),
-    child: Text(text, style: context.text.titleMedium),
-  );
-}
-
-class _LevelCard extends StatelessWidget {
-  const _LevelCard({required this.stats});
-
-  final TodoStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final level = stats.level;
-    return Card(
-      key: const ValueKey('todo-stats-level'),
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(WeftSpace.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.military_tech_rounded,
-                  color: context.colors.primary,
-                  size: 32,
-                ),
-                const SizedBox(width: WeftSpace.sm),
-                Expanded(
-                  child: Text(
-                    l10n.todoStatsLevel(level.level),
-                    style: context.text.headlineSmall,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: WeftSpace.sm),
-            LinearProgressIndicator(value: level.progress(stats.totalPoints)),
-            const SizedBox(height: WeftSpace.xs),
-            Text(
-              l10n.todoStatsLevelProgress(stats.totalPoints, level.to),
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Tiles extends StatelessWidget {
-  const _Tiles({required this.stats});
-
-  final TodoStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: Stack(
+        key: _page,
+        fit: StackFit.expand,
         children: [
-          Expanded(
-            child: _Tile(
-              icon: Icons.star_rounded,
-              label: l10n.todoStatsTotalPoints,
-              value: _number(context, stats.totalPoints),
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              controller: _scroll,
+              // A tablet gets a column by its margins, so the whole width
+              // still scrolls.
+              padding: EdgeInsetsDirectional.fromSTEB(
+                math.max(WeftSpace.lg, (constraints.maxWidth - _maxWidth) / 2),
+                WeftSpace.sm,
+                math.max(WeftSpace.lg, (constraints.maxWidth - _maxWidth) / 2),
+                // Room for the user's place under the last section.
+                (shared ? WeftSpace.fabClearance : WeftSpace.xl) +
+                    MediaQuery.paddingOf(context).bottom,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: gap,
+                children: sections,
+              ),
             ),
           ),
-          const SizedBox(width: WeftSpace.sm),
-          Expanded(
-            child: _Tile(
-              icon: Icons.task_alt_rounded,
-              label: l10n.todoStatsDone,
-              value: _number(context, stats.totalDone),
+          if (shared)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ValueListenableBuilder(
+                valueListenable: _away,
+                builder: (context, away, _) => _PlaceBar(
+                  people: people,
+                  shown: away,
+                  onTap: () {
+                    final place = _standing.currentContext;
+                    if (place == null) return;
+                    unawaited(
+                      Scrollable.ensureVisible(
+                        place,
+                        alignment: 0.1,
+                        duration: context.motion.slow,
+                        curve: context.motion.standard,
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: WeftSpace.sm),
-          Expanded(
-            child: _Tile(
-              key: const ValueKey('todo-stats-streak'),
-              icon: Icons.local_fire_department_rounded,
-              label: l10n.todoStatsStreak,
-              value: _number(context, stats.currentStreak),
-              caption: l10n.todoStatsBestStreak(stats.bestStreak),
-            ),
-          ),
+          if (cheer != null)
+            Positioned.fill(child: BoardConfetti(key: ValueKey(cheer))),
         ],
       ),
     );
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({
+/// The contacts who share their points, with the user among them.
+class _Leaderboard extends StatelessWidget {
+  const _Leaderboard({required this.people, required this.standingKey});
+
+  final BoardPeople people;
+
+  /// Of the line with the user's place, or null where the deck has it.
+  final GlobalKey? standingKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final entries = people.entries;
+    // Without points there is nobody to put on a podium.
+    final podium =
+        context.design.board != WeftBoardForm.deck && entries.first.points > 0;
+    // Rows from the first one that is not up there.
+    final onPodium = entries.take(3).where((e) => e.place != null).length;
+    final from = podium ? onPodium : 0;
+    final standing = standingKey;
+    final parts = [
+      if (standing != null) BoardStanding(key: standing, people: people),
+      if (podium) BoardPodium(entries: entries),
+      if (from < entries.length) BoardRows(entries: entries, from: from),
+    ];
+    return _Board(
+      key: const ValueKey('todo-leaderboard'),
+      title: l10n.todoLeaderboardTitle,
+      note: l10n.todoWeekThis,
+      children: parts,
+    );
+  }
+}
+
+/// The user's own podium: this week against the best ones before.
+class _BestWeeks extends StatelessWidget {
+  const _BestWeeks({required this.stats});
+
+  final TodoStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final weeks = boardWeeks(context, stats);
+    // The deck says it already, and without a week there are no rows.
+    final deck = context.design.board == WeftBoardForm.deck;
+    if (deck && weeks.isEmpty) return const SizedBox.shrink();
+    final tone = boardTone(context, BoardHue.plain);
+    return _Board(
+      key: const ValueKey('todo-best-weeks'),
+      title: context.l10n.todoBestWeeks,
+      children: [
+        BoardPodium(entries: weeks),
+        if (!deck)
+          Text(
+            boardRecord(context.l10n, stats),
+            style: context.text.bodyMedium?.copyWith(color: tone.ink),
+          ),
+        // The chart says it once there is one.
+        if (stats.isEmpty)
+          Text(
+            context.l10n.todoPointsRule,
+            style: context.text.bodySmall?.copyWith(color: tone.mutedInk),
+          ),
+      ],
+    );
+  }
+}
+
+/// The frame of a podium: a sheet, or the page itself where the places are
+/// blocks of their own.
+class _Board extends StatelessWidget {
+  const _Board({
     super.key,
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.caption,
+    required this.title,
+    this.note,
+    required this.children,
   });
 
-  final IconData icon;
-  final String label;
-  final String value;
-  final String? caption;
+  final String title;
+
+  /// Beside the title.
+  final String? note;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: const EdgeInsets.all(WeftSpace.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: context.colors.primary),
-          const SizedBox(height: WeftSpace.xs),
-          Text(value, style: context.text.headlineSmall),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: context.text.labelMedium,
-          ),
-          if (caption != null)
-            Text(
-              caption!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
+  Widget build(BuildContext context) {
+    Widget content(BuildContext context, WeftTodoTone tone) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: WeftSpace.md,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: WeftSpace.md,
+          children: [
+            BoardHeading(title, ink: tone.ink),
+            if (note case final note?)
+              Text(
+                note,
+                style: context.text.labelMedium?.copyWith(color: tone.mutedInk),
               ),
-            ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _WeeklyGoal extends StatelessWidget {
-  const _WeeklyGoal({required this.stats});
-
-  final TodoStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Column(
-      key: const ValueKey('todo-stats-goal'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionTitle(l10n.todoStatsWeeklyGoal),
-        LinearProgressIndicator(value: stats.weekProgress, minHeight: 8),
-        const SizedBox(height: WeftSpace.xs),
-        Text(
-          stats.weeklyGoalReached
-              ? l10n.todoStatsWeeklyGoalReached
-              : l10n.todoStatsWeeklyGoalProgress(
-                  stats.weekPoints,
-                  stats.weeklyGoal,
-                ),
-          style: context.text.bodySmall?.copyWith(
-            color: stats.weeklyGoalReached
-                ? context.colors.primary
-                : context.colors.onSurfaceVariant,
-          ),
+          ],
         ),
+        ...children,
       ],
     );
-  }
-}
-
-/// Bars of points per day, week or month; the count above each bar.
-class _Chart extends StatelessWidget {
-  const _Chart({required this.buckets, required this.period});
-
-  final List<TodoStatsBucket> buckets;
-  final TodoStatsPeriod period;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final format = switch (period) {
-      TodoStatsPeriod.day => DateFormat.E(locale),
-      TodoStatsPeriod.week => DateFormat.Md(locale),
-      TodoStatsPeriod.month => DateFormat.MMM(locale),
-    };
-    final number = NumberFormat.decimalPattern(locale);
-    final most = buckets.map((b) => b.points).fold(0, math.max);
-    const height = 120.0;
-    return Semantics(
-      container: true,
-      label: [
-        for (final b in buckets)
-          '${format.format(b.start)}: ${l10n.todoPoints(b.points)}',
-      ].join(', '),
-      child: ExcludeSemantics(
-        child: SizedBox(
-          key: const ValueKey('todo-stats-chart'),
-          height: height + 44,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final b in buckets)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Text(
-                          b.points == 0 ? '' : number.format(b.points),
-                          style: context.text.labelSmall,
-                        ),
-                        const SizedBox(height: 2),
-                        Container(
-                          height: most == 0
-                              ? 2
-                              : math.max(2, height * b.points / most),
-                          decoration: BoxDecoration(
-                            color: b.points == 0
-                                ? context.colors.surfaceContainerHighest
-                                : context.colors.primary,
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(4),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: WeftSpace.xs),
-                        Text(
-                          format.format(b.start),
-                          maxLines: 1,
-                          overflow: TextOverflow.fade,
-                          softWrap: false,
-                          style: context.text.labelSmall?.copyWith(
-                            color: context.colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+    if (context.design.board != WeftBoardForm.blocks) {
+      return BoardPanel(builder: content);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: WeftSpace.sm),
+      child: content(context, boardTone(context, BoardHue.plain)),
     );
   }
 }
 
-class _OnTime extends StatelessWidget {
-  const _OnTime({required this.stats});
+/// With nobody else on the board: how that could change, without asking
+/// twice.
+class _Together extends StatelessWidget {
+  const _Together({required this.share});
 
-  final TodoStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final total = stats.onTime + stats.late;
-    return Column(
-      key: const ValueKey('todo-stats-on-time'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionTitle(l10n.todoStatsOnTimeTitle),
-        if (total == 0)
-          Text(
-            l10n.todoStatsNoDue,
-            style: context.text.bodySmall?.copyWith(
-              color: context.colors.onSurfaceVariant,
-            ),
-          )
-        else ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              height: 8,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (stats.onTime > 0)
-                    Expanded(
-                      flex: stats.onTime,
-                      child: ColoredBox(color: context.colors.primary),
-                    ),
-                  if (stats.late > 0)
-                    Expanded(
-                      flex: stats.late,
-                      child: ColoredBox(color: context.colors.error),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: WeftSpace.xs),
-          Wrap(
-            spacing: WeftSpace.lg,
-            children: [
-              Text(l10n.todoStatsOnTimeCount(stats.onTime)),
-              Text(l10n.todoStatsLateCount(stats.late)),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ByChat extends StatelessWidget {
-  const _ByChat({required this.stats});
-
-  final TodoStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final tallies = stats.byChat().take(8);
-    return Column(
-      key: const ValueKey('todo-stats-by-chat'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionTitle(l10n.todoStatsByChat),
-        for (final t in tallies)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            leading: WeftAvatar(
-              label: t.chatId == null
-                  ? l10n.todoStatsByYou
-                  : t.chatTitle ?? t.chatId!,
-              size: 32,
-              showNetworkBadge: false,
-            ),
-            title: Text(
-              t.chatId == null ? l10n.todoStatsByYou : t.chatTitle ?? t.chatId!,
-            ),
-            subtitle: Text(l10n.todoStatsTodoCount(t.count)),
-            trailing: Text(
-              l10n.todoPoints(t.points),
-              style: context.text.labelLarge,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _Leaderboard extends ConsumerWidget {
-  const _Leaderboard({required this.share});
-
+  /// Whether the user shares and only waits for others.
   final bool share;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final muted = context.text.bodySmall?.copyWith(
-      color: context.colors.onSurfaceVariant,
-    );
-    if (!share) {
-      return Column(
-        key: const ValueKey('todo-leaderboard-off'),
+    return BoardPanel(
+      key: ValueKey(share ? 'todo-leaderboard' : 'todo-leaderboard-off'),
+      hue: BoardHue.leaf,
+      title: l10n.todoLeaderboardTitle,
+      builder: (context, tone) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionTitle(l10n.todoLeaderboardTitle),
-          Text(l10n.todoLeaderboardOff, style: muted),
-        ],
-      );
-    }
-    final rows = ref.watch(todoLeaderboardProvider).value ?? const [];
-    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-    String nameOf(TodoLeaderboardEntry row) {
-      if (row.isSelf) return l10n.todoLeaderboardYou;
-      for (final chat in chats) {
-        if (chat.sources.any((s) => s.roomId == row.roomId)) return chat.title;
-      }
-      return row.userId ?? '';
-    }
-
-    final monday = weekStart(DateTime.now());
-    return Column(
-      key: const ValueKey('todo-leaderboard'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _SectionTitle(l10n.todoLeaderboardTitle),
-        for (final (index, row) in rows.indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: SizedBox(
-              width: 72,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 24,
-                    child: Text(
-                      _number(context, index + 1),
-                      style: context.text.titleMedium,
-                    ),
-                  ),
-                  WeftAvatar(
-                    label: nameOf(row),
-                    size: 40,
-                    showNetworkBadge: false,
-                  ),
-                ],
+          Text(
+            share ? l10n.todoLeaderboardEmpty : l10n.todoLeaderboardOff,
+            style: context.text.bodyMedium?.copyWith(color: tone.ink),
+          ),
+          const SizedBox(height: WeftSpace.md),
+          Builder(
+            builder: (context) => FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: tone.strong,
+                foregroundColor: tone.onStrong,
+                minimumSize: const Size(0, kWeftMinTapTarget),
+                shape: const StadiumBorder(),
               ),
-            ),
-            title: Text(
-              nameOf(row),
-              style: row.isSelf
-                  ? const TextStyle(fontWeight: FontWeight.w600)
-                  : null,
-            ),
-            subtitle: Text(
-              [
-                l10n.todoStatsLevel(row.score.level),
-                l10n.todoStatsStreakDays(row.score.streak),
-              ].join(' · '),
-            ),
-            trailing: Text(
-              l10n.todoLeaderboardWeek(row.score.weekPointsFor(monday)),
-              style: context.text.labelLarge,
+              onPressed: share
+                  ? () => unawaited(_invite(context))
+                  : () => unawaited(
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        showDragHandle: true,
+                        builder: (_) =>
+                            const TodoSettingsSheet(toSharing: true),
+                      ),
+                    ),
+              icon: Icon(
+                share ? Icons.person_add_rounded : Icons.group_rounded,
+                size: 20,
+              ),
+              label: Text(share ? l10n.todoInvite : l10n.todoSharingSettings),
             ),
           ),
-        if (rows.length <= 1) Text(l10n.todoLeaderboardEmpty, style: muted),
-      ],
+        ],
+      ),
+    );
+  }
+
+  /// Hands a text to the system's share sheet; who gets it is up to the user.
+  Future<void> _invite(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    await SharePlus.instance.share(
+      ShareParams(
+        text: context.l10n.todoInviteText('https://$kUsageStatsDomain'),
+        // An iPad points its share sheet at something.
+        sharePositionOrigin: box == null
+            ? null
+            : box.localToGlobal(Offset.zero) & box.size,
+      ),
+    );
+  }
+}
+
+/// The user's place, at the bottom while the line with it is out of view. A
+/// screen reader has that line, so this is for the eye only.
+class _PlaceBar extends StatelessWidget {
+  const _PlaceBar({
+    required this.people,
+    required this.shown,
+    required this.onTap,
+  });
+
+  final BoardPeople people;
+  final bool shown;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.colors;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final fill = highContrast ? scheme.surface : scheme.inverseSurface;
+    final ink = highContrast ? scheme.onSurface : scheme.onInverseSurface;
+    final place = people.standing!.place;
+    return IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        child: AnimatedSlide(
+          offset: shown ? Offset.zero : const Offset(0, 1.2),
+          duration: context.motion.normal,
+          curve: context.motion.standard,
+          child: SafeArea(
+            top: false,
+            child: Center(
+              heightFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.all(WeftSpace.md),
+                child: Material(
+                  key: const ValueKey('todo-place-bar'),
+                  color: fill,
+                  shape: StadiumBorder(
+                    side: highContrast
+                        ? BorderSide(color: ink, width: 1.5)
+                        : BorderSide.none,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: onTap,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: kWeftMinTapTarget,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: WeftSpace.lg,
+                          vertical: WeftSpace.sm,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.emoji_events_rounded,
+                              size: 20,
+                              color: ink,
+                            ),
+                            const SizedBox(width: WeftSpace.sm),
+                            Flexible(
+                              child: Text(
+                                [
+                                  if (place != null)
+                                    context.l10n.todoPlace(place),
+                                  people.sentence(context),
+                                ].join(' · '),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.labelLarge?.copyWith(
+                                  color: ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ library;
 
 export 'src/bidi.dart';
 export 'src/components/chat_tile.dart';
+export 'src/components/deck.dart';
 export 'src/components/design_preview.dart';
 export 'src/components/draggable_sheet.dart';
 export 'src/components/floating_surface.dart';

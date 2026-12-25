@@ -91,6 +91,7 @@ The styles in `WeftDesignTokens`:
 | `composer` | where a message is written: a row, floating pills or one pill |
 | `filters` | the quick filters over the list as chips or as underlined words |
 | `replies` | quick replies as filled chips, or as outlined pills with one for a draft |
+| `board` | the points and leaderboard page: places on steps, faces in rings, loud blocks or a deck of cards |
 
 A style is added with the first design that needs it: `bar` and `composer`
 (floating pills) with Clean, `suggestion` (the large card) with Bold.
@@ -101,7 +102,7 @@ Colours stay in `WeftPalette`, `WeftTodoColors` and the `ColorScheme`.
 
 One widget turns each style into pixels, and the content inside does not know
 which: `WeftMessageFrame` for messages, `WeftHeroCard` for headers,
-`WeftNavBar` for the places, `SettingsList` and `SettingsSection` for settings,
+`WeftNavBar` for the places, `BoardPanel` for the parts of the points page, `SettingsList` and `SettingsSection` for settings,
 `cardTone` for a tinted card's three colours. The AI chat uses the same
 widgets, so it follows every design.
 

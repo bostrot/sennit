@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -84,7 +85,7 @@ class _TodoScreenState extends ConsumerState<TodoScreen> {
             IconButton(
               key: const ValueKey('todo-stats'),
               tooltip: l10n.todoStatsTitle,
-              icon: const Icon(Icons.insights_rounded),
+              icon: const Icon(Icons.emoji_events_rounded),
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const TodoStatsScreen(),
@@ -591,7 +592,10 @@ const List<int> kTodoWeeklyGoals = [
 /// an AI endpoint, a connected Home Assistant — and says where to set that up
 /// instead of failing quietly later.
 class TodoSettingsSheet extends ConsumerStatefulWidget {
-  const TodoSettingsSheet({super.key});
+  const TodoSettingsSheet({super.key, this.toSharing = false});
+
+  /// Opens at the switch for sharing points, which is the last one.
+  final bool toSharing;
 
   @override
   ConsumerState<TodoSettingsSheet> createState() => _TodoSettingsSheetState();
@@ -599,6 +603,18 @@ class TodoSettingsSheet extends ConsumerStatefulWidget {
 
 class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
   Future<List<HomeAssistantTodoList>>? _lists;
+
+  final _sharing = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.toSharing) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final sharing = _sharing.currentContext;
+      if (sharing != null) unawaited(Scrollable.ensureVisible(sharing));
+    });
+  }
 
   /// Asks again on the next build. Not here: every settings write rebuilds
   /// [homeAssistantProvider] and closes the client it had, so a request
@@ -785,26 +801,29 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
                   },
                 ),
               ),
-            SwitchListTile(
-              key: const ValueKey('todo-share'),
-              contentPadding: EdgeInsets.zero,
-              title: PrivacyGatedTitle(
-                title: l10n.todoShareTitle,
-                warning: l10n.todoShareWarning,
+            KeyedSubtree(
+              key: _sharing,
+              child: SwitchListTile(
+                key: const ValueKey('todo-share'),
+                contentPadding: EdgeInsets.zero,
+                title: PrivacyGatedTitle(
+                  title: l10n.todoShareTitle,
+                  warning: l10n.todoShareWarning,
+                ),
+                subtitle: Text(
+                  game.enabled
+                      ? l10n.todoShareSubtitle
+                      : l10n.todoShareNeedsGamification,
+                ),
+                value: game.share,
+                onChanged: game.enabled
+                    ? (v) => writeTodoGamification(
+                        ref,
+                        TodoGamificationSettings.share,
+                        v,
+                      )
+                    : null,
               ),
-              subtitle: Text(
-                game.enabled
-                    ? l10n.todoShareSubtitle
-                    : l10n.todoShareNeedsGamification,
-              ),
-              value: game.share,
-              onChanged: game.enabled
-                  ? (v) => writeTodoGamification(
-                      ref,
-                      TodoGamificationSettings.share,
-                      v,
-                    )
-                  : null,
             ),
           ],
         ),

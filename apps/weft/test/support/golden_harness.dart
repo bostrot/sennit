@@ -355,6 +355,9 @@ Future<void> pumpWeft(
   /// `tester.platformDispatcher`, as they do in the app. Otherwise the scene
   /// has a 24-hour clock, which is what every golden was captured with.
   bool deviceClock = false,
+
+  /// The system's switch for less motion, as the app hands it to the theme.
+  bool reduceMotion = false,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size;
@@ -447,6 +450,7 @@ Future<void> pumpWeft(
         theme: WeftAppearance(mode: mode, seed: seed, design: design).themeFor(
           Brightness.dark,
           highContrast: variant.highContrast,
+          reduceMotion: reduceMotion,
           surface: surface,
           pointer: pointer,
         ),
