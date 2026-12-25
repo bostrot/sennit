@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft_store/weft_store.dart';
@@ -84,6 +86,78 @@ class _RecordingStorage extends FlutterSecureStorage {
 }
 
 void main() {
+  group('on Android', () {
+    const channel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
+    late List<MethodCall> calls;
+    late bool opens;
+    late Map<String, String?> entries;
+
+    setUp(() {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      calls = [];
+      opens = true;
+      // Null stands for an entry that does not decrypt.
+      entries = {};
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call);
+            final key = (call.arguments as Map)['key'] as String;
+            if (!opens) throw PlatformException(code: 'keystore');
+            if (call.method == 'containsKey') return entries.containsKey(key);
+            if (entries.containsKey(key) && entries[key] == null) {
+              throw PlatformException(code: 'AEADBadTagException');
+            }
+            return entries[key];
+          });
+    });
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('no read asks the plugin to delete what it cannot read', () async {
+      await SecretStore().read(SecretStore.calendarIcsUrl);
+      await SecretStore().readMatrixDatabaseKey();
+      for (final call in calls) {
+        final options = (call.arguments as Map)['options'] as Map;
+        expect(options['resetOnError'], 'false', reason: call.method);
+      }
+    });
+
+    test(
+      'a damaged entry is told from a keychain that does not open',
+      () async {
+        entries[SecretStore.calendarIcsUrl] = null;
+        await expectLater(
+          SecretStore().read(SecretStore.calendarIcsUrl),
+          throwsA(isA<SecretDamaged>()),
+        );
+        opens = false;
+        await expectLater(
+          SecretStore().read(SecretStore.calendarIcsUrl),
+          throwsA(isA<PlatformException>()),
+        );
+      },
+    );
+
+    test(
+      'the database key: damaged reads as none, not opening throws',
+      () async {
+        entries[SecretStore.matrixDatabaseKey] = null;
+        expect(await SecretStore().readMatrixDatabaseKey(), isNull);
+        opens = false;
+        await expectLater(
+          SecretStore().readMatrixDatabaseKey(),
+          throwsA(isA<PlatformException>()),
+        );
+      },
+    );
+  });
+
   test('deleteAll forgets the credentials but never the database key, '
       'not even for a moment', () async {
     final storage = _RecordingStorage({

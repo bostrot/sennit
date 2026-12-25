@@ -12,6 +12,7 @@ class _Device {
   final HlcClock clock;
   final Map<String, String> local = {};
   Map<String, SyncRecord> state = {};
+  Set<String> lost = {};
 
   /// A round against [snapshot]; returns the document to upload, if any.
   SyncDocument? round(SyncDocument? snapshot) {
@@ -20,6 +21,8 @@ class _Device {
       local: Map.of(local),
       remote: snapshot,
       clock: clock,
+      lost: lost,
+      merges: const {links: _union},
     );
     for (final MapEntry(:key, :value) in r.apply.entries) {
       if (value == null) {
@@ -43,6 +46,18 @@ const model = 's:ai.llm_model';
 const pushKey = 's:notify.push_key';
 const secretsGate = 's:sync.secrets';
 const apiKey = 'x:llm_api_key';
+const links = 'x:calendar_ics_url';
+
+/// A merge of comma-separated names.
+String? _union({String? base, String? mine, String? theirs}) {
+  Set<String> of(String? v) => {...?v?.split(',')};
+  final (b, m, t) = (of(base), of(mine), of(theirs));
+  final all = {
+    for (final name in {...m, ...t})
+      if ((m.contains(name) && t.contains(name)) || !b.contains(name)) name,
+  };
+  return all.isEmpty ? null : (all.toList()..sort()).join(',');
+}
 
 void main() {
   var now = 1000;
@@ -201,5 +216,104 @@ void main() {
         expect(d.synced(), devices.first.synced(), reason: 'seed $seed');
       }
     }
+  });
+
+  group('a value lost on one device', () {
+    late _Device phone;
+    late _Device desk;
+    setUp(() {
+      phone = _Device('phone', now: clock);
+      desk = _Device('desk', now: clock);
+      phone.local[secretsGate] = 'true';
+      sync(phone);
+      sync(desk);
+      phone.local[links] = 'a,b';
+      sync(phone);
+      sync(desk);
+      expect(desk.local[links], 'a,b');
+    });
+
+    test('is given back, not deleted everywhere', () {
+      phone.local.remove(links);
+      phone.lost = {links};
+      sync(phone);
+      sync(desk);
+      expect(phone.local[links], 'a,b');
+      expect(desk.local[links], 'a,b');
+    });
+
+    test('comes back as another device has edited it since', () {
+      desk.local[links] = 'b';
+      sync(desk);
+      phone.local.remove(links);
+      phone.lost = {links};
+      sync(phone);
+      expect(phone.local[links], 'b');
+    });
+
+    test('stays gone when it was removed on another device', () {
+      desk.local.remove(links);
+      sync(desk);
+      phone.local.remove(links);
+      phone.lost = {links};
+      sync(phone);
+      expect(phone.local, isNot(contains(links)));
+      sync(desk);
+      expect(desk.local, isNot(contains(links)));
+    });
+  });
+
+  group('a list edited on two devices at once', () {
+    late _Device phone;
+    late _Device desk;
+    void settle() {
+      for (var i = 0; i < 3; i++) {
+        sync(phone);
+        sync(desk);
+      }
+    }
+
+    setUp(() {
+      phone = _Device('phone', now: clock);
+      desk = _Device('desk', now: clock);
+      phone.local[secretsGate] = 'true';
+      phone.local[links] = 'a,b';
+      settle();
+      expect(desk.local[links], 'a,b');
+    });
+
+    test('keeps what each added and drops what each removed', () {
+      phone.local[links] = 'a,b,c';
+      desk.local[links] = 'b,d';
+      settle();
+      expect(phone.local[links], 'b,c,d');
+      expect(desk.local[links], 'b,c,d');
+    });
+
+    test('a removal alone reaches the other device', () {
+      phone.local.remove(links);
+      settle();
+      expect(desk.local, isNot(contains(links)));
+      expect(phone.local, isNot(contains(links)));
+    });
+
+    test('a device that joins keeps its own', () {
+      final tablet = _Device('tablet', now: clock)..local[links] = 'z';
+      for (var i = 0; i < 2; i++) {
+        sync(tablet);
+      }
+      settle();
+      expect(tablet.local[links], 'a,b,z');
+      expect(phone.local[links], 'a,b,z');
+    });
+
+    test('a device that joins after a removal keeps its own', () {
+      phone.local.remove(links);
+      settle();
+      final tablet = _Device('tablet', now: clock)..local[links] = 'z';
+      sync(tablet);
+      sync(tablet);
+      expect(tablet.local[links], 'z');
+    });
   });
 }

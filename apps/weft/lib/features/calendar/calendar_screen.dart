@@ -11,6 +11,7 @@ import '../../app/localisation.dart';
 import '../../app/calendar_labels.dart';
 import '../../app/calendar_providers.dart' show icsCalendarProvider;
 import '../../app/native_calendar_providers.dart';
+import '../../app/stores.dart';
 import '../../services/agenda/device_calendar.dart';
 import '../../services/agenda/event_deletion.dart';
 import '../../services/agenda/native_calendar.dart';
@@ -80,7 +81,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     ref.invalidate(nativeCalendarAccessProvider);
     ref.invalidate(deviceEventsProvider);
     // Refetched only when the copy in memory is old, see [IcsCalendar].
-    ref.invalidate(sharedCalendarEventsProvider);
+    ref.invalidate(sharedCalendarReadProvider);
   }
 
   void _select(DateTime day) {
@@ -188,43 +189,99 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           ),
         ],
       ),
-      body: switch (access) {
-        null => const Center(child: CircularProgressIndicator()),
-        CalendarAccess(canRead: false) when !shared => _NoAccess(
-          onOpen: () async {
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const DeviceCalendarScreen(),
+      body: Column(
+        children: [
+          const SharedCalendarNotice(),
+          Expanded(
+            child: switch (access) {
+              null => const Center(child: CircularProgressIndicator()),
+              CalendarAccess(canRead: false) when !shared => _NoAccess(
+                onOpen: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DeviceCalendarScreen(),
+                    ),
+                  );
+                  _reload();
+                },
               ),
-            );
-            _reload();
-          },
-        ),
-        _ when _mode == _Mode.month => MonthGrid(
-          key: _grid,
-          initialMonth: _gridMonth,
-          today: today,
-          onDay: _openDay,
-          onEvent: (event) => unawaited(showDeviceEventSheet(context, event)),
-          onMonth: (month) => setState(() => _gridMonth = month),
-        ),
-        _ => Column(
-          children: [
-            MonthStrip(
-              month: _month,
-              selected: _day,
-              onSelect: (day) => setState(() => _select(day)),
-              onMonth: (month) => setState(() => _month = month),
+              _ when _mode == _Mode.month => MonthGrid(
+                key: _grid,
+                initialMonth: _gridMonth,
+                today: today,
+                onDay: _openDay,
+                onEvent: (event) =>
+                    unawaited(showDeviceEventSheet(context, event)),
+                onMonth: (month) => setState(() => _gridMonth = month),
+              ),
+              _ => Column(
+                children: [
+                  MonthStrip(
+                    month: _month,
+                    selected: _day,
+                    onSelect: (day) => setState(() => _select(day)),
+                    onMonth: (month) => setState(() => _month = month),
+                  ),
+                  Expanded(
+                    child: switch (_mode) {
+                      _Mode.day => DayTimeline(key: ValueKey(_day), day: _day),
+                      _ => AgendaList(from: _day),
+                    },
+                  ),
+                ],
+              ),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Says on top of the calendar that shared (ICS) calendars are missing from
+/// it: some could not be loaded, or this device lost their links. Without it
+/// a calendar whose server is down looks like one that was removed.
+class SharedCalendarNotice extends ConsumerWidget {
+  const SharedCalendarNotice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    ref.watch(settingsRevisionProvider);
+    final lost =
+        ref.watch(storesBootstrapProvider).value?.calendarLinksLost ?? false;
+    final read = ref.watch(sharedCalendarReadProvider);
+    final failed = read.value?.failed ?? 0;
+    if (!lost && failed == 0) return const SizedBox.shrink();
+    return WeftNoticeCard(
+      child: Row(
+        children: [
+          Icon(
+            Icons.sync_problem_rounded,
+            size: 20,
+            color: context.colors.error,
+          ),
+          const SizedBox(width: WeftSpace.sm),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+              child: Text(
+                lost
+                    ? l10n.calendarSharedLinksLost
+                    : l10n.calendarSharedFailed(failed),
+                style: context.text.bodyMedium,
+              ),
             ),
-            Expanded(
-              child: switch (_mode) {
-                _Mode.day => DayTimeline(key: ValueKey(_day), day: _day),
-                _ => AgendaList(from: _day),
-              },
+          ),
+          if (!lost)
+            TextButton(
+              onPressed: read.isLoading
+                  ? null
+                  : () => ref.invalidate(sharedCalendarReadProvider),
+              child: Text(l10n.settingsTryAgain),
             ),
-          ],
-        ),
-      },
+        ],
+      ),
     );
   }
 }

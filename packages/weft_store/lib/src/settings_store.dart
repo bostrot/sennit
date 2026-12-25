@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'weft_database.dart';
@@ -72,6 +74,19 @@ class SettingsStore {
   };
 }
 
+/// An entry the keychain holds but can never decrypt again: it was written
+/// under a key that is gone. Not thrown for a keychain that is merely locked
+/// or busy — that one still has the entry.
+class SecretDamaged implements Exception {
+  const SecretDamaged(this.key);
+
+  /// The entry's name, never its value.
+  final String key;
+
+  @override
+  String toString() => 'SecretDamaged($key)';
+}
+
 /// Credentials, in the platform keychain rather than the database.
 ///
 /// Weft asks users to supply their own transcription and embedding endpoints,
@@ -81,7 +96,14 @@ class SecretStore {
   SecretStore({FlutterSecureStorage? storage})
     // Defaults are already backed by Keychain on Apple platforms, the
     // Keystore-encrypted store on Android, and libsecret on Linux.
-    : _storage = storage ?? const FlutterSecureStorage();
+    : _storage = storage ?? const FlutterSecureStorage(aOptions: _keepOnError);
+
+  /// The Android plugin's own default deletes what it fails to read — one
+  /// entry, or all of them when the Keystore does not answer at start — and
+  /// then reports it as never stored. A failed read must stay a failure.
+  static const AndroidOptions _keepOnError = AndroidOptions(
+    resetOnError: false,
+  );
 
   final FlutterSecureStorage _storage;
 
@@ -149,11 +171,23 @@ class SecretStore {
 
   /// Reads the Matrix database key. Its own call because the keychain only
   /// finds an item asked for with the options it was written with.
-  Future<String?> readMatrixDatabaseKey() => _storage.read(
-    key: matrixDatabaseKey,
-    iOptions: _afterFirstUnlock,
-    mOptions: _afterFirstUnlockMac,
-  );
+  ///
+  /// A damaged entry reads as none: the database it opened cannot be read by
+  /// anyone any more, and the answer to that is a new one.
+  Future<String?> readMatrixDatabaseKey() async {
+    try {
+      return await _tellDamaged(
+        matrixDatabaseKey,
+        () => _storage.read(
+          key: matrixDatabaseKey,
+          iOptions: _afterFirstUnlock,
+          mOptions: _afterFirstUnlockMac,
+        ),
+      );
+    } on SecretDamaged {
+      return null;
+    }
+  }
 
   Future<void> writeMatrixDatabaseKey(String value) => _storage.write(
     key: matrixDatabaseKey,
@@ -162,7 +196,47 @@ class SecretStore {
     mOptions: _afterFirstUnlockMac,
   );
 
-  Future<String?> read(String key) => _storage.read(key: key);
+  /// The value under [key], or null when there is none. Throws
+  /// [SecretDamaged] when there is one that cannot be decrypted, and the
+  /// platform's own error when the keychain cannot be asked.
+  Future<String?> read(String key) =>
+      _tellDamaged(key, () => _storage.read(key: key));
+
+  /// Tells a damaged entry from a keychain that does not answer. Android
+  /// only: there a keychain that opened answers [FlutterSecureStorage
+  /// .containsKey] and decrypts in the app itself, so a failure left over is
+  /// the entry's. Elsewhere a locked keychain can know an entry and not give
+  /// it out.
+  Future<String?> _tellDamaged(
+    String key,
+    Future<String?> Function() read,
+  ) async {
+    try {
+      return await read();
+    } on PlatformException {
+      if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) rethrow;
+      var there = false;
+      try {
+        there = await _storage.containsKey(key: key);
+      } on Object {
+        // Not open at all: the first error is the answer.
+      }
+      if (!there) rethrow;
+      throw SecretDamaged(key);
+    }
+  }
+
+  /// Starts the Android keychain over after its key was lost for good, which
+  /// takes every entry with it. The plugin only does so when the keychain
+  /// does not open, and only then is there nothing left to lose.
+  Future<void> startOver() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    await _storage.read(
+      key: matrixDatabaseKey,
+      // ignore: avoid_redundant_argument_values, the point of this call
+      aOptions: const AndroidOptions(resetOnError: true),
+    );
+  }
 
   Future<void> write(String key, String? value) async {
     if (value == null || value.isEmpty) {
@@ -204,6 +278,36 @@ class SecretStore {
       if (key == matrixDatabaseKey) continue;
       await _storage.delete(key: key);
     }
+  }
+}
+
+/// Which keychain entries this device has kept, by name — never a value.
+///
+/// A keychain that lost an entry answers exactly like one that never had it.
+/// This list, in the settings table, is what tells the two apart, so a lost
+/// entry can be named to the user and is not taken for one they removed.
+class KeptSecrets {
+  KeptSecrets(this._settings);
+
+  /// Of this device only: neither synced nor put in a backup.
+  static const String settingKey = 'secrets.kept';
+
+  final SettingsStore _settings;
+
+  Set<String> get names {
+    final list = _settings.getJson(settingKey)?['names'];
+    return {
+      if (list is List)
+        for (final name in list)
+          if (name is String) name,
+    };
+  }
+
+  void mark(String name, {required bool kept}) {
+    final before = names;
+    final after = kept ? {...before, name} : ({...before}..remove(name));
+    if (setEquals(before, after)) return;
+    _settings.setJson(settingKey, {'names': after.toList()..sort()});
   }
 }
 

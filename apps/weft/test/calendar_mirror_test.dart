@@ -164,6 +164,7 @@ void main() {
         calendar: device,
         settings: stores.settings,
         subscribed: () => shared,
+        subscribedLost: () => stores.calendarLinksLost,
         now: () => now,
       );
     });
@@ -342,6 +343,15 @@ void main() {
       working.fail = true;
       await mirror.sync();
       expect(own(), hasLength(1));
+
+      // Nor does losing the links empty it; removing them does.
+      shared = null;
+      stores.lostSecrets.add(SecretStore.calendarIcsUrl);
+      await mirror.sync();
+      expect(own(), hasLength(1));
+      stores.lostSecrets.clear();
+      await mirror.sync();
+      expect(own(), isEmpty);
     });
   });
 

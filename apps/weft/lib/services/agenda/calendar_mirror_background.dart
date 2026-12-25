@@ -31,6 +31,7 @@ Future<void> runCalendarMirrorBackground() async {
         calendar: PluginNativeCalendar(),
         settings: settings,
         subscribed: () => shared,
+        subscribedLost: () => stores.calendarLinksLost,
         untitled: weftPlatformL10n().calendarMirrorUntitled,
       ).sync();
     }

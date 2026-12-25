@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -31,7 +32,8 @@ class WeftStores {
     this.sennitAiFreeKey,
     this.calendarIcsUrl,
     this.personMemory,
-  });
+    Set<String> lostSecrets = const {},
+  }) : lostSecrets = {...lostSecrets};
 
   final WeftDatabase db;
   final IdentityStore identity;
@@ -76,6 +78,16 @@ class WeftStores {
   /// so a prompt written in the background never waits on the keychain.
   String? personMemory;
 
+  /// The keychain entries this device had and has no more, by name: damaged,
+  /// or gone without anyone here removing them. Empty values that are *not*
+  /// an answer — device sync must not pass them on as a removal, and the
+  /// screens say what happened. An entry written again leaves the set.
+  final Set<String> lostSecrets;
+
+  /// Whether the shared calendars' links were lost on this device.
+  bool get calendarLinksLost =>
+      lostSecrets.contains(SecretStore.calendarIcsUrl);
+
   /// Test construction: everything in memory, no platform channels.
   ///
   /// [open] awaits secure-storage reads, which are method-channel calls that
@@ -83,7 +95,10 @@ class WeftStores {
   /// real factory hangs at its first pump.
   ///
   /// The picture of the chat list at the first start draws from one too.
-  factory WeftStores.inMemory() {
+  factory WeftStores.inMemory({
+    @visibleForTesting SecretStore? secretStore,
+    @visibleForTesting Set<String> lostSecrets = const {},
+  }) {
     final db = WeftDatabase.openAt(':memory:');
     final settings = SettingsStore(db);
     return WeftStores._(
@@ -95,9 +110,10 @@ class WeftStores {
       retention: RetentionStore(db, settings),
       linkPreviews: LinkPreviewStore(db),
       syncState: SyncStateStore(db),
-      secrets: SecretStore(),
+      secrets: secretStore ?? SecretStore(),
       embeddingApiKey: null,
       transcriptionApiKey: null,
+      lostSecrets: lostSecrets,
     );
   }
 
@@ -131,19 +147,56 @@ class WeftStores {
     // subscribes to all nine at once: a keychain that refuses then fails the
     // bootstrap exactly as it does today, instead of failing it once and
     // leaving eight unhandled errors behind it.
-    final secretValues = kNoMatrix
-        ? const <String?>[null, null, null, null, null, null, null, null, null]
-        : await Future.wait<String?>([
-            secrets.read(SecretStore.embeddingApiKey),
-            secrets.read(SecretStore.transcriptionApiKey),
-            secrets.read(SecretStore.homeAssistantToken),
-            secrets.read(SecretStore.paperlessToken),
-            secrets.read(SecretStore.llmApiKey),
-            secrets.read(SecretStore.calendarIcsUrl),
-            secrets.read(SecretStore.personMemory),
-            secrets.read(SecretStore.sennitAiKey),
-            secrets.read(SecretStore.sennitAiFreeKey),
-          ]);
+    //
+    // A keychain that refuses says nothing about what it holds, so it does
+    // not open the app on nine empty values. One damaged entry does: the
+    // other eight are fine, and it can never be read again.
+    final damaged = <String>{};
+    Future<String?> read(String name) async {
+      try {
+        return await secrets.read(name);
+      } on SecretDamaged {
+        damaged.add(name);
+        return null;
+      }
+    }
+
+    final List<String?> secretValues;
+    try {
+      secretValues = kNoMatrix
+          ? List<String?>.filled(_secretNames.length, null)
+          : await Future.wait<String?>(_secretNames.map(read));
+    } on Object {
+      if (_failedOpenIsFinal(settings)) {
+        debugPrint('weft: keychain: does not open any more; starting it over');
+        try {
+          await secrets.startOver();
+          settings.remove(_failedOpens);
+        } on Object catch (error) {
+          debugPrint('weft: keychain: not started over: ${error.runtimeType}');
+        }
+      }
+      db.dispose();
+      rethrow;
+    }
+    final lost = <String>{};
+    if (!kNoMatrix) {
+      settings.remove(_failedOpens);
+      final kept = KeptSecrets(settings);
+      final before = kept.names;
+      for (final (i, name) in _secretNames.indexed) {
+        if (secretValues[i]?.isNotEmpty ?? false) {
+          kept.mark(name, kept: true);
+        } else if (damaged.contains(name) || before.contains(name)) {
+          lost.add(name);
+          // The entry's name and nothing of its value.
+          debugPrint(
+            'weft: keychain: $name is lost '
+            '(${damaged.contains(name) ? 'damaged' : 'missing'})',
+          );
+        }
+      }
+    }
     final [
       embeddingKey,
       transcriptionKey,
@@ -175,52 +228,112 @@ class WeftStores {
       sennitAiFreeKey: sennitFreeKey,
       calendarIcsUrl: calendarUrl,
       personMemory: memoryBlob,
+      lostSecrets: lost,
     );
+  }
+
+  /// What [open] reads, in the order it takes the answers apart.
+  static const List<String> _secretNames = [
+    SecretStore.embeddingApiKey,
+    SecretStore.transcriptionApiKey,
+    SecretStore.homeAssistantToken,
+    SecretStore.paperlessToken,
+    SecretStore.llmApiKey,
+    SecretStore.calendarIcsUrl,
+    SecretStore.personMemory,
+    SecretStore.sennitAiKey,
+    SecretStore.sennitAiFreeKey,
+  ];
+
+  /// Since when, and how often, the keychain has refused to open.
+  static const String _failedOpens = 'secrets.failed_opens';
+
+  /// Notes a keychain that did not open, and says whether that is for good.
+  ///
+  /// Most refusals pass — a busy Keystore, a locked phone — and starting the
+  /// keychain over on the first one threw everything in it away. One that
+  /// has refused several starts over [_finalAfter] will not come back, and
+  /// waiting longer would only keep the user out of the app.
+  static bool _failedOpenIsFinal(SettingsStore settings) {
+    final now = DateTime.now().toUtc();
+    final before = settings.getJson(_failedOpens);
+    final first = DateTime.tryParse('${before?['first']}') ?? now;
+    final count = ((before?['count'] as num?)?.toInt() ?? 0) + 1;
+    settings.setJson(_failedOpens, {
+      'first': first.toIso8601String(),
+      'count': count,
+    });
+    return count >= 3 && now.difference(first) >= _finalAfter;
+  }
+
+  static const Duration _finalAfter = Duration(minutes: 10);
+
+  Future<void> _write(String name, String? value) async {
+    await secrets.write(name, value);
+    _settled(name, value);
+  }
+
+  void _settled(String name, String? value) {
+    KeptSecrets(settings).mark(name, kept: value?.isNotEmpty ?? false);
+    lostSecrets.remove(name);
   }
 
   Future<void> setEmbeddingApiKey(String? value) async {
     embeddingApiKey = value;
-    await secrets.write(SecretStore.embeddingApiKey, value);
+    await _write(SecretStore.embeddingApiKey, value);
   }
 
   Future<void> setTranscriptionApiKey(String? value) async {
     transcriptionApiKey = value;
-    await secrets.write(SecretStore.transcriptionApiKey, value);
+    await _write(SecretStore.transcriptionApiKey, value);
   }
 
   Future<void> setHomeAssistantToken(String? value) async {
     homeAssistantToken = value;
-    await secrets.write(SecretStore.homeAssistantToken, value);
+    await _write(SecretStore.homeAssistantToken, value);
   }
 
   Future<void> setPaperlessToken(String? value) async {
     paperlessToken = value;
-    await secrets.write(SecretStore.paperlessToken, value);
+    await _write(SecretStore.paperlessToken, value);
   }
 
   Future<void> setLlmApiKey(String? value) async {
     llmApiKey = value;
-    await secrets.write(SecretStore.llmApiKey, value);
+    await _write(SecretStore.llmApiKey, value);
   }
 
   Future<void> setSennitAiKey(String? value) async {
     sennitAiKey = value;
-    await secrets.write(SecretStore.sennitAiKey, value);
+    await _write(SecretStore.sennitAiKey, value);
   }
 
   Future<void> setSennitAiFreeKey(String? value) async {
     sennitAiFreeKey = value;
-    await secrets.write(SecretStore.sennitAiFreeKey, value);
+    await _write(SecretStore.sennitAiFreeKey, value);
   }
 
+  /// Stores the shared calendars' links, and throws when the keychain did
+  /// not keep them. Written and read back before the running app uses them:
+  /// links that only live in memory work until the next start and are gone
+  /// then.
   Future<void> setCalendarIcsUrl(String? value) async {
+    const name = SecretStore.calendarIcsUrl;
+    await secrets.write(name, value);
+    if ((await secrets.read(name) ?? '') != (value ?? '')) {
+      throw StateError('The keychain did not keep the calendar links');
+    }
     calendarIcsUrl = value;
-    await secrets.write(SecretStore.calendarIcsUrl, value);
+    _settled(name, value);
   }
+
+  /// The user has seen that the calendar links are lost and wants no more of
+  /// it.
+  void forgetLostCalendarLinks() => _settled(SecretStore.calendarIcsUrl, null);
 
   Future<void> setPersonMemory(String? value) async {
     personMemory = value;
-    await secrets.write(SecretStore.personMemory, value);
+    await _write(SecretStore.personMemory, value);
   }
 
   void dispose() => db.dispose();
