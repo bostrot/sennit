@@ -348,7 +348,12 @@ class AgendaService {
 
     // Date, no time, no intent word: only the model may admit it.
     final provider = _ref.read(embeddingProviderProvider);
-    if (provider == null) return null;
+    // Not Sennit AI's: measured on invented sentences, its model puts "the
+    // package came on Friday" as close to an appointment as "dinner on
+    // Friday", so it would add chips that are wrong, one request each.
+    if (provider == null || provider.modelId == SennitAi.embedModel) {
+      return null;
+    }
 
     try {
       final prototypes = await _prototypesFor(provider);

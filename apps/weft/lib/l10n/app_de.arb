@@ -3581,5 +3581,18 @@
   "storageNotEncryptedNoKeyStore": "Die Nachrichtendaten auf diesem Gerät sind nicht verschlüsselt, weil Sennit keinen sicheren Speicher für den Schlüssel gefunden hat. Richte unter Linux einen Schlüsselbund wie GNOME Keyring oder KWallet ein und starte Sennit neu.",
   "storageNotEncryptedYet": "Die Nachrichtendaten auf diesem Gerät sind noch nicht verschlüsselt. Sennit braucht dafür freien Speicherplatz und versucht es beim Start erneut.",
   "backupNewIphoneTitle": "Umzug auf ein neues iPhone",
-  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her."
+  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her.",
+  "searchMeaningAskTitle": "Auch nach Bedeutung suchen?",
+  "searchMeaningAskBody": "Sennit AI findet Nachrichten dann nach ihrer Bedeutung, nicht nur nach Wörtern. Dafür gehen der Text deiner Nachrichten, alte und neue, und deine Suchbegriffe an Sennit AI auf Servern in der EU. Dort wird nichts gespeichert. Chats, die du von der KI ausgenommen hast, werden nie gesendet.",
+  "searchMeaningAskEncrypted": "Die meisten Chats sind Ende-zu-Ende-verschlüsselt, meist auch die aus WhatsApp, Signal und anderen Messengern. Ihr Text verlässt dafür die Verschlüsselung. Ohne sie findet die Suche nach Bedeutung wenig.",
+  "searchMeaningAll": "Alle Chats",
+  "searchMeaningUnencrypted": "Nur unverschlüsselte Chats",
+  "searchMeaningAskAction": "Auswählen",
+  "searchMeaningTitle": "Suche nach Bedeutung",
+  "searchMeaningReady": "Bereit",
+  "searchMeaningPreparing": "Wird vorbereitet, {percent} %",
+  "searchMeaningWaiting": "Wird vorbereitet, {percent} %. Geht im WLAN mit genug Akku weiter.",
+  "searchMeaningBudget": "Wird vorbereitet, {percent} %. Geht nächsten Monat weiter, damit die KI diesen Monat für deine Antworten reicht.",
+  "searchMeaningUnavailable": "Nicht verfügbar. {reason}",
+  "searchMeaningWordsOnly": "Die Suche nach Bedeutung ist gerade nicht verfügbar. Diese Treffer sind nur nach Wörtern."
 }

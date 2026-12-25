@@ -118,7 +118,7 @@ void main() {
       expect(chat().baseUrl, _server);
       expect(effective(AiCapability.search), AiSource.server);
 
-      // Sennit AI has no search model: search stays on the device.
+      // A search model the user downloaded stays in use.
       setAiMainSource(settings, AiSource.sennitAi);
       subscribe();
       expect(chat(), (baseUrl: _gateway, model: SennitAi.chatModel));
@@ -178,9 +178,17 @@ void main() {
       expect(effective(AiCapability.voice), AiSource.off);
     });
 
-    test('Sennit AI is never offered for search or voice messages', () {
+    test('Sennit AI is offered for search, never for voice messages', () {
       expect(
         aiSourcesFor(AiCapability.search, sennitAiEnabled: true),
+        contains(AiSource.sennitAi),
+      );
+      expect(
+        aiSourcesFor(AiCapability.search, sennitAiEnabled: false),
+        isNot(contains(AiSource.sennitAi)),
+      );
+      expect(
+        aiSourcesFor(AiCapability.voice, sennitAiEnabled: true),
         isNot(contains(AiSource.sennitAi)),
       );
       settings.setString(WeftSettings.aiSourceVoice, AiSource.sennitAi.id);

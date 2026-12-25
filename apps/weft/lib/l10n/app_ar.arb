@@ -3581,5 +3581,18 @@
   "storageNotEncryptedNoKeyStore": "بيانات الرسائل على هذا الجهاز غير مشفّرة لأن Sennit لم يجد تخزينًا آمنًا للمفتاح. على Linux، أعدّ سلسلة مفاتيح مثل GNOME Keyring أو KWallet ثم أعد تشغيل Sennit.",
   "storageNotEncryptedYet": "لم تُشفّر بيانات الرسائل على هذا الجهاز بعد. يحتاج Sennit إلى مساحة خالية لذلك وسيحاول مجددًا عند بدء التشغيل.",
   "backupNewIphoneTitle": "الانتقال إلى iPhone جديد",
-  "backupNewIphoneBody": "لا تنقل نسخة iCloud المحادثات المدمجة والرسائل المحفوظة والإعدادات إلى iPhone جديد. فعّل «{setting}» قبل الانتقال، أو أنشئ نسخة احتياطية هنا واستعدها هناك."
+  "backupNewIphoneBody": "لا تنقل نسخة iCloud المحادثات المدمجة والرسائل المحفوظة والإعدادات إلى iPhone جديد. فعّل «{setting}» قبل الانتقال، أو أنشئ نسخة احتياطية هنا واستعدها هناك.",
+  "searchMeaningAskTitle": "هل تريد البحث بالمعنى أيضًا؟",
+  "searchMeaningAskBody": "عندها يجد Sennit AI الرسائل حسب معناها، لا حسب كلماتها فقط. لهذا يُرسل نص رسائلك، القديمة والجديدة، وما تبحث عنه إلى Sennit AI على خوادم في الاتحاد الأوروبي. لا يُخزَّن أي شيء هناك. المحادثات التي استبعدتها من الذكاء الاصطناعي لا تُرسل أبدًا.",
+  "searchMeaningAskEncrypted": "معظم المحادثات مشفّرة تمامًا بين الطرفين، وغالبًا أيضًا محادثات WhatsApp وSignal وغيرهما. لهذا يخرج نصها من التشفير. ومن دونها لا يجد البحث بالمعنى إلا القليل.",
+  "searchMeaningAll": "كل المحادثات",
+  "searchMeaningUnencrypted": "المحادثات غير المشفّرة فقط",
+  "searchMeaningAskAction": "اختيار",
+  "searchMeaningTitle": "البحث بالمعنى",
+  "searchMeaningReady": "جاهز",
+  "searchMeaningPreparing": "جارٍ التحضير، {percent}%",
+  "searchMeaningWaiting": "جارٍ التحضير، {percent}%. يُستأنف على Wi-Fi مع بطارية كافية.",
+  "searchMeaningBudget": "جارٍ التحضير، {percent}%. يُستأنف الشهر القادم ليبقى رصيد هذا الشهر لردودك.",
+  "searchMeaningUnavailable": "غير متاح. {reason}",
+  "searchMeaningWordsOnly": "البحث بالمعنى غير متاح الآن. هذه النتائج بالكلمات فقط."
 }

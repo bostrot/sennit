@@ -44,7 +44,7 @@ class _FakeBackend implements SearchBackend {
       query.hasFilters ? filterResult : null;
 
   @override
-  Stream<StoredVector> streamVectors() async* {
+  Stream<StoredVector> streamVectors({String? model}) async* {
     const provider = HashingEmbeddingProvider(dimensions: 64);
     for (final entry in corpus.entries) {
       yield (messageRowId: entry.key, vector: provider.embedOne(entry.value));

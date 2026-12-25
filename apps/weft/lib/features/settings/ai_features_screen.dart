@@ -8,6 +8,7 @@ import '../../app/ai_features.dart';
 import '../../app/companion_providers.dart' show setCompanionOn;
 import '../../app/localisation.dart';
 import '../../app/reply_reminder_providers.dart';
+import '../../app/sennit_ai_search.dart';
 import '../../app/stores.dart';
 import '../../services/ai/ai_binding.dart';
 import 'ai_advanced_screen.dart';
@@ -159,7 +160,7 @@ class AiFeaturesScreen extends ConsumerWidget {
 /// One feature: what it does, why it cannot run when it cannot, and its
 /// switch. A tap opens its own settings when it has some, and otherwise flips
 /// the switch.
-class _FeatureTile extends StatelessWidget {
+class _FeatureTile extends ConsumerWidget {
   const _FeatureTile({
     super.key,
     required this.feature,
@@ -176,11 +177,16 @@ class _FeatureTile extends StatelessWidget {
   final VoidCallback? onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final runs = abilities.canRun(feature.need);
     final hint = abilities.has(feature.need)
         ? null
+        // Sennit AI has the model; what is missing is the user's yes.
+        : feature.need == AiNeed.search &&
+              (ref.watch(searchByMeaningAsksProvider) ||
+                  ref.watch(searchByMeaningOffProvider))
+        ? l10n.searchMeaningAskTitle
         : aiFeatureHint(l10n, feature.need, chat: abilities.chat);
     return ListTile(
       leading: Icon(_icons[feature]),

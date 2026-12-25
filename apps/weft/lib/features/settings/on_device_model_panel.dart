@@ -123,7 +123,7 @@ class _OnDeviceModelPanelState extends ConsumerState<OnDeviceModelPanel> {
       if (spec == null) return;
       setAiMainSource(settings, AiSource.onDevice);
       setAiOverride(settings, AiCapability.chat, null);
-    }, sennitAiEnabled: ref.read(sennitAiEnabledProvider));
+    });
     _context.text = _contextFor(spec);
     if (spec != null) _storeContext(spec);
     ref.read(settingsRevisionProvider.notifier).bump();

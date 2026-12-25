@@ -412,6 +412,47 @@ void main() {
       expect(store.pendingEmbeddingCount, 3);
     });
 
+    test(
+      'vectors of another model or size are made again, its own kept',
+      () async {
+        const mine = HashingEmbeddingProvider(dimensions: 32);
+        void save(String id, String model, int dimensions) =>
+            store.saveEmbedding(
+              rowId: store.indexMessage(msg(id, 'text $id'), chatId: 'c1'),
+              vector: HashingEmbeddingProvider(
+                dimensions: dimensions,
+              ).embedOne(id),
+              model: model,
+            );
+        save(r'$1', 'mine', 32);
+        save(r'$2', 'other', 32);
+        save(r'$3', 'mine', 64);
+        expect(await store.streamVectors(model: 'mine').toList(), hasLength(2));
+
+        int requeue() => store.requeueForeignEmbeddings(
+          model: 'mine',
+          dimensions: mine.dimensions,
+        );
+        expect(requeue(), 2);
+        expect(store.embeddedCount('mine'), 1);
+        expect(store.nextEmbeddingBatch().map((b) => b.body), [
+          r'text $2',
+          r'text $3',
+        ]);
+        expect(requeue(), 0);
+      },
+    );
+
+    test('the queue can be limited to some rooms', () {
+      store.indexMessage(msg(r'$1', 'one'), chatId: 'c1');
+      final room = store.embeddingQueueRooms.single;
+      expect(room.chatId, 'c1');
+      expect(store.nextEmbeddingBatch(rooms: {room.roomId}), hasLength(1));
+      expect(store.pendingEmbeddingsIn({room.roomId}), 1);
+      expect(store.nextEmbeddingBatch(rooms: const {}), isEmpty);
+      expect(store.pendingEmbeddingsIn({'!other:example.org'}), 0);
+    });
+
     test('deleting a message cascades to its vector and queue entry', () async {
       const provider = HashingEmbeddingProvider(dimensions: 32);
       final rowId = store.indexMessage(msg(r'$1', 'temporary'), chatId: 'c1');

@@ -45,6 +45,17 @@ final RegExp _leadingZeros = RegExp('^0+');
 /// [text] in ASCII digits and without the invisible marks a number copied out
 /// of another app carries, or null when it is not written like a number.
 String? _numberIn(String text) {
+  final written = _asciiDigits(text);
+  if (!written.contains(RegExp(r'\d')) ||
+      !_numberShaped.hasMatch(written) ||
+      _dateShaped.hasMatch(written)) {
+    return null;
+  }
+  return written;
+}
+
+/// [text] trimmed, without invisible marks, its digits and plus in ASCII.
+String _asciiDigits(String text) {
   final out = StringBuffer();
   for (final rune in text.replaceAll(_invisible, '').trim().runes) {
     final zero = switch (rune) {
@@ -62,19 +73,33 @@ String? _numberIn(String text) {
           : rune,
     );
   }
-  final written = out.toString();
-  if (!written.contains(RegExp(r'\d')) ||
-      !_numberShaped.hasMatch(written) ||
-      _dateShaped.hasMatch(written)) {
-    return null;
-  }
-  return written;
+  return out.toString();
 }
 
 /// Whether [text] is written like a phone number, however little of it there
 /// is yet. Such a query says nothing a search by meaning could use, and stays
 /// on the device.
 bool looksLikePhoneNumber(String text) => _numberIn(text) != null;
+
+/// Digits and what people write between them, somewhere in a text.
+final RegExp _numberInside = RegExp(
+  r'\+?\(?\d[\d\s()\[\]./\u2010-\u2015\u2212-]*',
+);
+
+/// Whether a phone number, or the start of one, is anywhere in [text]: "call
+/// 0151 234". Dates, years, prices and postcodes are not; a long number of
+/// another kind is taken for one, since such a query stays on the device.
+bool containsPhoneNumber(String text) {
+  if (looksLikePhoneNumber(text)) return true;
+  for (final match in _numberInside.allMatches(_asciiDigits(text))) {
+    final run = match[0]!.trim();
+    if (_dateShaped.hasMatch(run)) continue;
+    final digits = run.replaceAll(_nonDigit, '');
+    final dialled = run.startsWith(RegExp(r'\+|\(?0'));
+    if (digits.length >= (dialled ? 3 : _minInside)) return true;
+  }
+  return false;
+}
 
 /// The digits of [written], and whether it says which country they are in.
 ({String digits, bool international}) _digitsOf(
