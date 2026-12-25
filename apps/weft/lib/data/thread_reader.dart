@@ -36,7 +36,11 @@ abstract interface class ThreadReader {
 
   /// Marks what the conversation's own timeline shows as read, leaving its
   /// threads' replies as they were.
-  Future<void> markMainTimelineRead(String chatId);
+  ///
+  /// With [keepFlagged], a room the user marked unread by hand is left alone:
+  /// opening a conversation clears that flag, a message landing in one that is
+  /// already open does not.
+  Future<void> markMainTimelineRead(String chatId, {bool keepFlagged = false});
 }
 
 /// [ThreadReader]'s questions, asked of any repository.
@@ -93,6 +97,10 @@ extension ThreadReading on ChatRepository {
 
   /// See [ThreadReader.markMainTimelineRead]; otherwise
   /// [ChatRepository.markRead], for conversations that have no threads.
-  Future<void> markMainTimelineReadOf(String chatId) =>
-      _threads?.markMainTimelineRead(chatId) ?? markRead(chatId);
+  Future<void> markMainTimelineReadOf(
+    String chatId, {
+    bool keepFlagged = false,
+  }) =>
+      _threads?.markMainTimelineRead(chatId, keepFlagged: keepFlagged) ??
+      markRead(chatId);
 }

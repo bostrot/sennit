@@ -100,9 +100,14 @@ class _AppLockGateState extends ConsumerState<AppLockGate>
     return Stack(
       fit: StackFit.expand,
       children: [
-        ExcludeFocus(
-          excluding: locked,
-          child: ExcludeSemantics(excluding: locked, child: widget.child),
+        // The same signal a tab in the background gets: the app under the lock
+        // is not in view, so what lands in an open chat has not been read.
+        TickerMode(
+          enabled: !locked,
+          child: ExcludeFocus(
+            excluding: locked,
+            child: ExcludeSemantics(excluding: locked, child: widget.child),
+          ),
         ),
         if (locked)
           const _Isolated(child: LockScreen())

@@ -3978,8 +3978,10 @@ class MatrixChatRepository
   Future<void> markRead(String chatId) => _markRead(chatId, mainOnly: false);
 
   @override
-  Future<void> markMainTimelineRead(String chatId) =>
-      _markRead(chatId, mainOnly: true);
+  Future<void> markMainTimelineRead(
+    String chatId, {
+    bool keepFlagged = false,
+  }) => _markRead(chatId, mainOnly: true, keepFlagged: keepFlagged);
 
   /// Marks [chatId] read: all of it, or with [mainOnly] the room's own
   /// timeline and not the threads under it.
@@ -3988,7 +3990,14 @@ class MatrixChatRepository
   /// than on the newest event of all. An unthreaded receipt covers everything
   /// before it, thread replies included, so one on a reply that came in a
   /// second ago would mark every topic read that the user has not opened.
-  Future<void> _markRead(String chatId, {required bool mainOnly}) async {
+  ///
+  /// With [keepFlagged], a leg marked unread by hand stays as it is, receipt
+  /// and all.
+  Future<void> _markRead(
+    String chatId, {
+    required bool mainOnly,
+    bool keepFlagged = false,
+  }) async {
     final chat = _chatById[chatId];
     if (chat == null) return;
 
@@ -4032,6 +4041,7 @@ class MatrixChatRepository
       final room = _client.getRoomById(source.roomId);
       final newest = room?.lastEvent;
       if (room == null || newest == null) continue;
+      if (keepFlagged && room.markedUnread) continue;
       final target = mainOnly
           ? _mainReceiptTarget(room, newest)
           : newest.eventId;
