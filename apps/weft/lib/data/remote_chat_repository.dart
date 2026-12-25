@@ -130,6 +130,9 @@ class RemoteChatRepository
   void _onEvent(String name, Object? data) {
     if (name != RemoteMethods.stateEvent || data is! Map) return;
     final frame = data.cast<String, Object?>();
+    if (frame.containsKey('chats') || frame.containsKey('identity')) {
+      _pictures.clear();
+    }
 
     if (frame['chats'] case final Map<Object?, Object?> chats) {
       final set = (chats['set'] as Map?)?.cast<String, Object?>() ?? const {};
@@ -274,7 +277,24 @@ class RemoteChatRepository
   IdentityGraph get identityGraph => _graph;
 
   @override
-  String? avatarUrlFor(String userId, {String? roomId}) => null;
+  String? avatarUrlFor(String userId, {String? roomId}) {
+    // Only a merged contact's, from their own chat: the phone sends the
+    // pictures of chats, not of everybody in them.
+    final contactId = _graph.contactIdForUser(userId);
+    if (contactId == null) return null;
+    return _pictures.putIfAbsent(
+      contactId,
+      () => _graph.handlesInContact(contactId).length < 2
+          ? null
+          : _chats
+                .where((c) => !c.isGroup && c.contactId == contactId)
+                .firstOrNull
+                ?.avatarUrl,
+    );
+  }
+
+  /// [avatarUrlFor]'s answers by contact, for the chats and merges at hand.
+  final Map<String, String?> _pictures = {};
 
   @override
   Future<List<ChatMember>> membersOf(

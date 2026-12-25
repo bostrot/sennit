@@ -205,6 +205,18 @@ void main() {
     );
   });
 
+  test("a merged contact's picture is their chat's, also in a group", () async {
+    final chat = (await browser.watchChats().first).firstWhere(
+      (c) => c.id == 'merged:anna',
+    );
+    final accounts = browser.identityGraph.handlesInContact(chat.contactId!);
+    expect(accounts.length, greaterThan(1));
+    for (final account in accounts) {
+      expect(browser.avatarUrlFor(account.matrixUserId), chat.avatarUrl);
+    }
+    expect(browser.avatarUrlFor('@nobody:example.org'), isNull);
+  });
+
   test('blocking from the browser blocks on the phone, and the list '
       'comes back', () async {
     final target = (await browser.blockTarget('merged:anna'))!;

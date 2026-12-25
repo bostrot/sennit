@@ -18,11 +18,15 @@ class MatrixTimelineSource extends TimelineSource {
     required String? ownUserId,
     Duration clockOffset = Duration.zero,
     MergedIdentityResolver resolveSender = senderIsIdentity,
+    PeopleLookup people = nobodyKnown,
+    int Function()? peopleRevision,
     Set<String> purgedEventIds = const {},
   }) : _timeline = timeline,
        _ownUserId = ownUserId,
        _clockOffset = clockOffset,
        _resolveSender = resolveSender,
+       _people = people,
+       _peopleRevision = peopleRevision,
        _purgedEventIds = purgedEventIds {
     _requestMissingKeys();
   }
@@ -34,6 +38,11 @@ class MatrixTimelineSource extends TimelineSource {
   /// Which annotation senders are the same person. Injected because the answer
   /// lives in the identity graph, which this package deliberately does not own.
   final MergedIdentityResolver _resolveSender;
+
+  /// What the merged contacts in the room are called, and a number that moves
+  /// whenever an answer of it may have.
+  final PeopleLookup _people;
+  final int Function()? _peopleRevision;
 
   /// Events this device has deleted and must never show again — a retention
   /// sweep's tombstones, read once when the timeline is opened.
@@ -89,7 +98,10 @@ class MatrixTimelineSource extends TimelineSource {
   @override
   List<WeftMessage> get loaded {
     final events = _timeline.events;
-    final signature = _signatureOf(events, _timeline.room);
+    final signature = Object.hash(
+      _signatureOf(events, _timeline.room),
+      _peopleRevision?.call(),
+    );
 
     if (_cache != null &&
         _cacheLength == events.length &&
@@ -107,10 +119,16 @@ class MatrixTimelineSource extends TimelineSource {
             ownUserId: _ownUserId,
             timeline: _timeline,
             resolveSender: _resolveSender,
+            people: _people,
           ) ??
           // Who joined, left, was added or removed: a quiet line in the
           // conversation. Here and nowhere else — see [mapMembershipChange].
-          mapMembershipChange(event, network: network, ownUserId: _ownUserId);
+          mapMembershipChange(
+            event,
+            network: network,
+            ownUserId: _ownUserId,
+            people: _people,
+          );
       if (message != null) mapped.add(message);
     }
 

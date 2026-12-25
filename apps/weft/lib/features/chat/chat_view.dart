@@ -66,6 +66,7 @@ import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
 import '../../data/link_preview_sender.dart';
+import '../../data/people_directory.dart';
 import '../../data/thread_reader.dart';
 import '../../services/now/chat_topics.dart' show kChatTopicsFrom;
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
@@ -627,14 +628,17 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// newest message changes neither the count nor the newest id when its
   /// clock turns into a tick. So is how many messages still wait for their
   /// key: one arriving decrypts a message in place, and nothing else here
-  /// moves when it does.
+  /// moves when it does. And so is what everybody is called, which changes
+  /// when the user merges or renames a contact.
   int _viewFingerprint(MergedTimelineView view) {
     var reactions = 0;
     var edited = 0;
     var redacted = 0;
     var locked = 0;
     var own = 0;
+    var names = ref.read(chatRepositoryProvider).peopleRevisionOrZero;
     for (final m in view.messages) {
+      names = Object.hash(names, m.senderName);
       reactions += m.reactions.length;
       if (m.isEdited) edited++;
       if (m.redacted) redacted++;
@@ -649,6 +653,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       redacted,
       locked,
       own,
+      names,
     );
   }
 
@@ -1655,7 +1660,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// honest source: anybody whose reaction is visible has almost always spoken
   /// in the conversation too. An id nobody has spoken under is shown as itself
   /// rather than as an invented name. The user is "You", as in a reply quote.
+  ///
+  /// A merged contact is called what the user calls them, whether or not they
+  /// have written here.
   String _nameFor(String senderId) {
+    final person = ref.read(chatRepositoryProvider).peopleLookup(senderId);
+    if (person != null) return person.name;
     for (final message in _view.messages) {
       if (message.senderId != senderId) continue;
       if (message.isOwn) return context.l10n.commonYou;
@@ -2392,7 +2402,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     await showShareTargetSheet(
       context,
       SharedPayload(
-        text: messageDocument(message).plainText,
+        text: sentDocument(message).plainText,
         formatted: message.kind == MessageKind.text
             ? forwardableText(
                 body: message.body,
@@ -2459,6 +2469,25 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     await _sendReaction(message, tally.key);
   }
 
+  /// Opens the merged contact [userId] belongs to, or null when it belongs to
+  /// none.
+  VoidCallback? _openerFor(String userId) {
+    if (widget.preview) return null;
+    final chat = mergedContactChat(
+      ref.read(chatRepositoryProvider).identityGraph,
+      ref.read(chatsProvider).value,
+      userId,
+    );
+    if (chat == null || chat.id == _chatId) return null;
+    return () => unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ContactProfileScreen(chatId: chat.id),
+        ),
+      ),
+    );
+  }
+
   void _openMention(RichMention mention) {
     switch (mention.kind) {
       case MentionKind.roomAlias:
@@ -2473,6 +2502,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                 _openLinkedChat(navigator, chatId, mention.eventId),
           ),
         );
+      case MentionKind.user when _openerFor(mention.targetId) != null:
+        _openerFor(mention.targetId)!();
       case MentionKind.user:
       case MentionKind.roomWide:
         // Opening a DM from a mention needs the start-chat flow, which is the
@@ -3146,7 +3177,17 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                         context,
                                         tally: tally,
                                         nameFor: _nameFor,
+                                        avatarFor: (senderId) => ref
+                                            .read(chatRepositoryProvider)
+                                            .avatarUrlFor(
+                                              senderId,
+                                              roomId: message.roomId,
+                                            ),
+                                        onOpen: _openerFor,
                                       ),
+                                  onOpenSender: chat.isGroup && !message.isOwn
+                                      ? _openerFor(message.senderId)
+                                      : null,
                                   onTapLink: openLink,
                                   onTapMention: _openMention,
                                   // Null inside a thread: the root is the

@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart' show ListEquality;
 import 'package:meta/meta.dart';
 
 import 'network.dart';
@@ -19,6 +20,8 @@ class ChatMember {
     this.isAdmin = false,
     this.isSelf = false,
     this.invited = false,
+    this.memberCount = 1,
+    this.otherUserIds = const [],
   });
 
   final String userId;
@@ -39,6 +42,19 @@ class ChatMember {
   /// Asked to join and has not yet.
   final bool invited;
 
+  /// How many of the group's members this row stands for, as the network
+  /// counts them. More than one when a merged contact is in the group with
+  /// several accounts.
+  final int memberCount;
+
+  /// The merged contact's other accounts in the same group, folded into this
+  /// row.
+  final List<String> otherUserIds;
+
+  /// How many members [members] stand for, which is the group's size.
+  static int countOf(Iterable<ChatMember> members) =>
+      members.fold(0, (sum, member) => sum + member.memberCount);
+
   /// Members in the order a member list shows them: the user first, then the
   /// admins, then everyone else, each by name.
   static int compare(ChatMember a, ChatMember b) {
@@ -58,7 +74,8 @@ class ChatMember {
     if (q.isEmpty) return true;
     final name = displayName.toLowerCase();
     if (name.startsWith(q) || name.contains(' $q')) return true;
-    return userId.toLowerCase().contains(q);
+    return userId.toLowerCase().contains(q) ||
+        otherUserIds.any((id) => id.toLowerCase().contains(q));
   }
 
   @override
@@ -71,7 +88,9 @@ class ChatMember {
       other.avatarUrl == avatarUrl &&
       other.isAdmin == isAdmin &&
       other.isSelf == isSelf &&
-      other.invited == invited;
+      other.invited == invited &&
+      other.memberCount == memberCount &&
+      const ListEquality<String>().equals(other.otherUserIds, otherUserIds);
 
   @override
   int get hashCode => Object.hash(
@@ -83,5 +102,7 @@ class ChatMember {
     isAdmin,
     isSelf,
     invited,
+    memberCount,
+    const ListEquality<String>().hash(otherUserIds),
   );
 }

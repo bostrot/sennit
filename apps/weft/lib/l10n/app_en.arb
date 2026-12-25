@@ -14257,6 +14257,15 @@
   "@groupMemberInvited": {
     "description": "Under a group member who was invited and has not joined yet. Keep under ~16 chars."
   },
+  "groupMemberAccounts": "{count, plural, =1{1 account} other{{count} accounts}}",
+  "@groupMemberAccounts": {
+    "description": "Under a group member who is in the group with several accounts, all merged into one contact and shown as one row. Keep under ~20 chars.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "groupMemberProfile": "View profile",
   "@groupMemberProfile": {
     "description": "Row in a group member's sheet: opens the profile of the user's own chat with this person. Keep under ~28 chars."

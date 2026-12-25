@@ -296,12 +296,16 @@ bool isVoiceMessage(Map<String, Object?> content) {
 /// [resolveSender] decides which annotations are the same person; see
 /// [MergedIdentityResolver]. The default treats every sender as their own
 /// person, which is correct for an unmerged chat and for the inbox.
+///
+/// [people] names the merged contacts among the people in it: the sender, who
+/// is mentioned, who voted or answered. See [PeopleLookup].
 WeftMessage? mapEvent(
   sdk.Event event, {
   required ChatNetwork network,
   required String? ownUserId,
   sdk.Timeline? timeline,
   MergedIdentityResolver resolveSender = senderIsIdentity,
+  PeopleLookup people = nobodyKnown,
 }) {
   // A command Sennit sent the room's bridge, a mute carried to the network.
   // The bridge acts on it; the conversation has nothing to show for it.
@@ -323,7 +327,12 @@ WeftMessage? mapEvent(
       !event.redacted &&
       event.content[kPollStartUnstable] is Map;
   final poll = pollType || pollMessage
-      ? _pollFrom(event, timeline: timeline, ownUserId: ownUserId)
+      ? _pollFrom(
+          event,
+          timeline: timeline,
+          ownUserId: ownUserId,
+          people: people,
+        )
       : null;
   if (pollType && poll == null) return null;
   if (poll != null) {
@@ -332,7 +341,7 @@ WeftMessage? mapEvent(
       roomId: event.roomId ?? '',
       network: network,
       senderId: event.senderId,
-      senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+      senderName: memberName(event.senderFromMemoryOrFallback, network, people),
       timestamp: event.originServerTs,
       kind: MessageKind.poll,
       isOwn: event.senderId == ownUserId,
@@ -356,6 +365,7 @@ WeftMessage? mapEvent(
       display.content[kCalendarInviteKey] is Map ? display : event,
       relationsOf: event,
       timeline: timeline,
+      people: people,
     );
     if (invite != null) {
       return WeftMessage(
@@ -363,7 +373,11 @@ WeftMessage? mapEvent(
         roomId: event.roomId ?? '',
         network: network,
         senderId: event.senderId,
-        senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+        senderName: memberName(
+          event.senderFromMemoryOrFallback,
+          network,
+          people,
+        ),
         timestamp: event.originServerTs,
         kind: MessageKind.event,
         isOwn: event.senderId == ownUserId,
@@ -386,7 +400,7 @@ WeftMessage? mapEvent(
       roomId: event.roomId ?? '',
       network: network,
       senderId: event.senderId,
-      senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+      senderName: memberName(event.senderFromMemoryOrFallback, network, people),
       timestamp: event.originServerTs,
       kind: MessageKind.event,
       isOwn: event.senderId == ownUserId,
@@ -421,6 +435,7 @@ WeftMessage? mapEvent(
       display,
       relationsOf: event,
       timeline: timeline,
+      people: people,
     );
     if (bridgedInvite == null && event.text.contains('📅')) {
       // A calendar-looking body that did not parse. Its length and type only:
@@ -437,7 +452,11 @@ WeftMessage? mapEvent(
         roomId: event.roomId ?? '',
         network: network,
         senderId: event.senderId,
-        senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+        senderName: memberName(
+          event.senderFromMemoryOrFallback,
+          network,
+          people,
+        ),
         timestamp: event.originServerTs,
         kind: MessageKind.event,
         isOwn: event.senderId == ownUserId,
@@ -464,7 +483,7 @@ WeftMessage? mapEvent(
     roomId: event.roomId ?? '',
     network: network,
     senderId: event.senderId,
-    senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+    senderName: memberName(event.senderFromMemoryOrFallback, network, people),
     timestamp: event.originServerTs,
     kind: event.type == sdk.EventTypes.Sticker
         ? MessageKind.sticker
@@ -504,7 +523,7 @@ WeftMessage? mapEvent(
         : (event.text.isNotEmpty ? event.text : _fallbackBody(content)),
     formattedBody: event.redacted ? null : formattedBodyOf(content),
     replyToEventId: replyTargetEventId(content),
-    replyPreview: storyReplyPreview(content, network: network),
+    replyPreview: storyReplyPreview(content, network: network, people: people),
     threadRootId: threadRootEventId(content),
     threadName: threadNameFromContent(content),
     redacted: event.redacted,
@@ -530,7 +549,9 @@ WeftMessage? mapEvent(
   // A redacted event has no content left to relate to. Its edits and its
   // reactions are gone from the server too, and showing a tally over "message
   // deleted" would be showing a count of something nobody can read.
-  if (timeline == null || event.redacted) return message;
+  if (timeline == null || event.redacted) {
+    return _withMentionNames(message, people);
+  }
 
   final resolution = applyEdits(editsFor(event, timeline), message);
   final reactions = aggregateReactions(
@@ -538,12 +559,27 @@ WeftMessage? mapEvent(
     resolveSender: resolveSender,
     localUserId: ownUserId,
   );
-  if (resolution.history.isEmpty && reactions.isEmpty) return message;
+  if (resolution.history.isEmpty && reactions.isEmpty) {
+    return _withMentionNames(message, people);
+  }
 
-  return resolution.message.copyWith(
-    editHistory: resolution.history,
-    reactions: reactions,
+  return _withMentionNames(
+    resolution.message.copyWith(
+      editHistory: resolution.history,
+      reactions: reactions,
+    ),
+    people,
   );
+}
+
+/// [message] with what the user calls the merged contacts its text mentions.
+WeftMessage _withMentionNames(WeftMessage message, PeopleLookup people) {
+  final names = mentionNamesIn(
+    body: message.body,
+    formattedBody: message.formattedBody,
+    people: people,
+  );
+  return names.isEmpty ? message : message.copyWith(mentionNames: names);
 }
 
 /// [event] as a line about who is in the group, or null when it is not one
@@ -568,11 +604,13 @@ WeftMessage? mapEvent(
 ///
 /// Names come from the event itself — what the person was called when it
 /// happened — and go through [ghostDisplayName], so a bridged ghost reads as
-/// the contact's name rather than its id.
+/// the contact's name rather than its id. A merged contact goes by the name
+/// [people] has for them, then and now.
 WeftMessage? mapMembershipChange(
   sdk.Event event, {
   required ChatNetwork network,
   required String? ownUserId,
+  PeopleLookup people = nobodyKnown,
 }) {
   if (event.type != sdk.EventTypes.RoomMember || event.redacted) return null;
   final targetId = event.stateKey;
@@ -658,17 +696,23 @@ WeftMessage? mapMembershipChange(
       return null;
   }
 
+  final person = people(targetId)?.name;
+  // The network caught up with the name the user already sees.
+  if (person != null && person == newName) return null;
+
   final change = MembershipChange(
     kind: kind,
     targetId: targetId,
-    targetName: nameOf(
-      kind == MembershipChangeKind.renamed
-          ? nameIn(prev)
-          : nameIn(content) ?? nameIn(prev),
-    ),
+    targetName:
+        person ??
+        nameOf(
+          kind == MembershipChangeKind.renamed
+              ? nameIn(prev)
+              : nameIn(content) ?? nameIn(prev),
+        ),
     actorId: withActor ? actorId : null,
     actorName: withActor
-        ? ghostDisplayName(event.senderFromMemoryOrFallback, network)
+        ? memberName(event.senderFromMemoryOrFallback, network, people)
         : null,
     newName: newName,
   );
@@ -678,7 +722,7 @@ WeftMessage? mapMembershipChange(
     roomId: event.roomId ?? '',
     network: network,
     senderId: actorId,
-    senderName: ghostDisplayName(event.senderFromMemoryOrFallback, network),
+    senderName: memberName(event.senderFromMemoryOrFallback, network, people),
     timestamp: event.originServerTs,
     kind: MessageKind.text,
     isOwn: actorId == ownUserId,
@@ -886,6 +930,7 @@ WeftMessage? mapReactionNotice(
   required ChatNetwork network,
   required String? ownUserId,
   bool Function(String senderId)? isOwnSender,
+  PeopleLookup people = nobodyKnown,
 }) {
   final annotation = mapReaction(reaction);
   if (annotation == null || target == null || ownUserId == null) return null;
@@ -895,7 +940,12 @@ WeftMessage? mapReactionNotice(
   if (target.eventId != annotation.targetEventId) return null;
   if (!own(target.senderId)) return null;
 
-  final reactedTo = mapEvent(target, network: network, ownUserId: ownUserId);
+  final reactedTo = mapEvent(
+    target,
+    network: network,
+    ownUserId: ownUserId,
+    people: people,
+  );
   if (reactedTo == null || reactedTo.redacted) return null;
 
   return WeftMessage(
@@ -903,7 +953,11 @@ WeftMessage? mapReactionNotice(
     roomId: reaction.roomId ?? '',
     network: network,
     senderId: reaction.senderId,
-    senderName: ghostDisplayName(reaction.senderFromMemoryOrFallback, network),
+    senderName: memberName(
+      reaction.senderFromMemoryOrFallback,
+      network,
+      people,
+    ),
     timestamp: reaction.originServerTs,
     kind: reactedTo.kind,
     isOwn: false,
@@ -912,6 +966,7 @@ WeftMessage? mapReactionNotice(
     body: reactedTo.body,
     formattedBody: reactedTo.formattedBody,
     transcript: reactedTo.transcript,
+    mentionNames: reactedTo.mentionNames,
   );
 }
 
@@ -1006,8 +1061,14 @@ WeftMessage? mapPreview(
   required String? ownUserId,
   sdk.Event? edit,
   bool Function(String senderId)? isOwnSender,
+  PeopleLookup people = nobodyKnown,
 }) {
-  final mapped = mapEvent(event, network: network, ownUserId: ownUserId);
+  final mapped = mapEvent(
+    event,
+    network: network,
+    ownUserId: ownUserId,
+    people: people,
+  );
   final message =
       mapped != null &&
           !mapped.isOwn &&
@@ -1021,7 +1082,7 @@ WeftMessage? mapPreview(
       replacement.targetEventId != event.eventId) {
     return message;
   }
-  return applyEdits([replacement], message).message;
+  return _withMentionNames(applyEdits([replacement], message).message, people);
 }
 
 /// A reaction as an inbox preview: the emoji, who put it there, and the
@@ -1037,12 +1098,18 @@ WeftMessage? mapReactionPreview(
   required sdk.Event? target,
   required ChatNetwork network,
   required String? ownUserId,
+  PeopleLookup people = nobodyKnown,
 }) {
   final annotation = mapReaction(reaction);
   if (annotation == null) return null;
   final reactedTo = target == null || target.eventId != annotation.targetEventId
       ? null
-      : mapEvent(target, network: network, ownUserId: ownUserId);
+      : mapEvent(
+          target,
+          network: network,
+          ownUserId: ownUserId,
+          people: people,
+        );
   final readable = reactedTo != null && !reactedTo.redacted;
 
   return WeftMessage(
@@ -1050,12 +1117,16 @@ WeftMessage? mapReactionPreview(
     roomId: reaction.roomId ?? '',
     network: network,
     senderId: reaction.senderId,
-    senderName: ghostDisplayName(reaction.senderFromMemoryOrFallback, network),
+    senderName: memberName(
+      reaction.senderFromMemoryOrFallback,
+      network,
+      people,
+    ),
     timestamp: reaction.originServerTs,
     kind: readable ? reactedTo.kind : MessageKind.text,
     isOwn: reaction.senderId == ownUserId,
     reactionKey: reactionKeyText(reaction.content, annotation.key),
-    body: readable ? reactedTo.body : '',
+    body: readable ? spoilerSafePreview(reactedTo).body : '',
     transcript: readable ? reactedTo.transcript : null,
   );
 }
@@ -1270,6 +1341,11 @@ const Map<String, String> _callEventBodies = {
   sdk.EventTypes.CallReject: '📞 Call declined',
 };
 
+/// The name on a vote or an answer to an invitation.
+String _answererName(sdk.Event event, PeopleLookup people) =>
+    people(event.senderId)?.name ??
+    stripNetworkTag(event.senderFromMemoryOrFallback.calcDisplayname());
+
 /// Parses the start event and folds in whatever responses the timeline holds.
 ///
 /// The definition comes from the newest version of the event: Messenger
@@ -1278,6 +1354,7 @@ PollData? _pollFrom(
   sdk.Event event, {
   sdk.Timeline? timeline,
   String? ownUserId,
+  PeopleLookup people = nobodyKnown,
 }) {
   final display = timeline == null ? event : event.getDisplayEvent(timeline);
   final start =
@@ -1297,9 +1374,7 @@ PollData? _pollFrom(
             PollRelatedEvent(
               type: related.type,
               senderId: related.senderId,
-              senderName: stripNetworkTag(
-                related.senderFromMemoryOrFallback.calcDisplayname(),
-              ),
+              senderName: _answererName(related, people),
               timestamp: related.originServerTs,
               content: related.content,
             ),
@@ -1349,6 +1424,7 @@ const String kStoryReplyKey = 'com.bostrot.sennit.story_reply';
 ReplyPreview? storyReplyPreview(
   Map<String, Object?> content, {
   required ChatNetwork network,
+  PeopleLookup people = nobodyKnown,
 }) {
   final story = content[kStoryReplyKey];
   final targetId = replyTargetEventId(content);
@@ -1357,11 +1433,13 @@ ReplyPreview? storyReplyPreview(
       story[key] is String ? story[key] as String : null;
   final roomId = text('room_id');
   if (roomId == null) return null;
+  final senderId = text('sender_id');
+  final person = senderId == null ? null : people(senderId);
   return ReplyPreview(
     eventId: targetId,
     roomId: roomId,
-    senderId: text('sender_id'),
-    senderName: text('sender_name'),
+    senderId: senderId,
+    senderName: person?.name ?? text('sender_name'),
     kind: MessageKind.values.asNameMap()[text('kind')] ?? MessageKind.text,
     network: network,
     body: text('body') ?? '',
@@ -1573,6 +1651,7 @@ List<CalendarResponse> _bridgedRepliesTo(
   BridgedCalendarInvite invite, {
   required String senderId,
   required sdk.Timeline timeline,
+  required PeopleLookup people,
 }) {
   final latest = <String, (sdk.Event, BridgedCalendarReply)>{};
   for (final candidate in timeline.events) {
@@ -1596,9 +1675,7 @@ List<CalendarResponse> _bridgedRepliesTo(
     for (final MapEntry(key: sender, value: (event, reply)) in latest.entries)
       CalendarResponse(
         senderId: sender,
-        senderName: stripNetworkTag(
-          event.senderFromMemoryOrFallback.calcDisplayname(),
-        ),
+        senderName: _answererName(event, people),
         reply: reply.reply,
         proposedStart: reply.proposedStart,
       ),
@@ -1650,6 +1727,7 @@ CalendarInvite? _bridgedCalendarInviteFrom(
   sdk.Event event, {
   sdk.Event? relationsOf,
   sdk.Timeline? timeline,
+  required PeopleLookup people,
 }) {
   // An event that still carries the custom key takes the native path.
   if (event.content[kCalendarInviteKey] is Map) return null;
@@ -1664,8 +1742,13 @@ CalendarInvite? _bridgedCalendarInviteFrom(
           parsed,
           senderId: event.senderId,
           timeline: timeline,
+          people: people,
         ),
-      ..._calendarResponsesFor(relationsOf ?? event, timeline: timeline),
+      ..._calendarResponsesFor(
+        relationsOf ?? event,
+        timeline: timeline,
+        people: people,
+      ),
     ])
       response.senderId: response,
   };
@@ -1687,6 +1770,7 @@ CalendarInvite? _calendarInviteFrom(
   sdk.Event event, {
   sdk.Event? relationsOf,
   sdk.Timeline? timeline,
+  required PeopleLookup people,
 }) {
   final block = event.content[kCalendarInviteKey];
   if (block is! Map) return null;
@@ -1702,13 +1786,18 @@ CalendarInvite? _calendarInviteFrom(
     end: DateTime.tryParse(block['end'] as String? ?? '')?.toLocal(),
     cancelled: block['cancelled'] == true,
     // Answers reference the *original* event id, edits notwithstanding.
-    responses: _calendarResponsesFor(relationsOf ?? event, timeline: timeline),
+    responses: _calendarResponsesFor(
+      relationsOf ?? event,
+      timeline: timeline,
+      people: people,
+    ),
   );
 }
 
 List<CalendarResponse> _calendarResponsesFor(
   sdk.Event event, {
   sdk.Timeline? timeline,
+  required PeopleLookup people,
 }) {
   final responses = <String, CalendarResponse>{};
   if (timeline != null) {
@@ -1735,9 +1824,7 @@ List<CalendarResponse> _calendarResponsesFor(
       if (reply == null) continue;
       responses[entry.key] = CalendarResponse(
         senderId: entry.key,
-        senderName: stripNetworkTag(
-          entry.value.senderFromMemoryOrFallback.calcDisplayname(),
-        ),
+        senderName: _answererName(entry.value, people),
         reply: reply,
         // Written in UTC; the card shows it on the reader's own clock, as it
         // does the invitation's own start.

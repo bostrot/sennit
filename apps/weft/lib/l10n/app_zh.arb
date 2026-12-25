@@ -2463,6 +2463,7 @@
   "groupMemberYou": "{name}（你）",
   "groupMemberAdmin": "管理员",
   "groupMemberInvited": "已邀请",
+  "groupMemberAccounts": "{count, plural, other{{count} 个账号}}",
   "groupMemberProfile": "查看资料",
   "groupMemberMessage": "给 {name} 发消息",
   "groupMemberMessageFailed": "无法与 {name} 开始聊天。",

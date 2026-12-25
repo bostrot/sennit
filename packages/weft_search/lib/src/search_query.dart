@@ -125,6 +125,23 @@ class SearchResult {
   final String senderName;
   final String chatTitle;
 
+  SearchResult withSenderName(String name) => SearchResult(
+    eventId: eventId,
+    roomId: roomId,
+    chatId: chatId,
+    network: network,
+    senderId: senderId,
+    timestamp: timestamp,
+    kind: kind,
+    body: body,
+    score: score,
+    senderName: name,
+    chatTitle: chatTitle,
+    snippet: snippet,
+    matchedKeyword: matchedKeyword,
+    matchedSemantic: matchedSemantic,
+  );
+
   /// Fused score. Comparable within one result set only.
   final double score;
 

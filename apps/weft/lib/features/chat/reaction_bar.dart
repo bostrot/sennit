@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../app/providers.dart';
 
 /// The tally chips under a bubble.
 ///
@@ -288,14 +290,16 @@ class _AddReactionChip extends StatelessWidget {
 /// Who reacted with one key.
 ///
 /// [nameFor] resolves a sender id to something a human recognises. The tally
-/// carries *handles*, not unified contact ids, precisely so this sheet can name
-/// the person who actually pressed the emoji rather than the contact they were
-/// merged into — in a merged chat those are different answers, and "Anna
-/// (WhatsApp)" is the useful one.
+/// carries *handles*, not unified contact ids, so that the account the emoji
+/// was pressed with stays readable under the name: in a merged chat that is
+/// what tells Anna's WhatsApp from her Signal. [avatarFor] finds their picture
+/// and [onOpen] what a tap on them does, null for nothing.
 Future<void> showReactionSendersSheet(
   BuildContext context, {
   required ReactionTally tally,
   required String Function(String senderId) nameFor,
+  String? Function(String senderId)? avatarFor,
+  VoidCallback? Function(String senderId)? onOpen,
 }) {
   return showWeftPanel<void>(
     context: context,
@@ -331,10 +335,20 @@ Future<void> showReactionSendersSheet(
             // above it is the answer to the question the sheet asks.
             Semantics(
               label: nameFor(senderId),
+              button: onOpen?.call(senderId) != null,
+              onTap: _closing(context, onOpen?.call(senderId)),
               excludeSemantics: true,
               child: ListTile(
                 dense: true,
-                leading: WeftAvatar(label: nameFor(senderId), size: 32),
+                onTap: _closing(context, onOpen?.call(senderId)),
+                leading: Consumer(
+                  builder: (context, ref, _) => WeftAvatar(
+                    label: nameFor(senderId),
+                    imageUrl: avatarFor?.call(senderId),
+                    imageHeaders: ref.watch(mediaHeadersProvider),
+                    size: 32,
+                  ),
+                ),
                 title: Text(nameFor(senderId)),
                 subtitle: Text(
                   senderId,
@@ -351,3 +365,11 @@ Future<void> showReactionSendersSheet(
     ),
   );
 }
+
+/// [then] once the sheet under [context] is gone, or null for no [then].
+VoidCallback? _closing(BuildContext context, VoidCallback? then) => then == null
+    ? null
+    : () {
+        Navigator.of(context).pop();
+        then();
+      };

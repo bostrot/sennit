@@ -9,7 +9,8 @@ import Foundation
 /// - A direct chat is titled with the person, under the name the app shows for
 ///   them (a nickname, an address-book name), and the person's picture is the
 ///   chat's; the room member's own name and picture are the fallback.
-/// - A group is titled with the group, the sender is the member, and the
+/// - A group is titled with the group, the sender is the member, under the
+///   name and picture of the merged contact the account belongs to, and the
 ///   group's own picture is the conversation's, not the face of whoever wrote.
 /// - With previews off the body is the app's "New message" in the app's
 ///   language, and the names and pictures stay: Android's "hide sensitive
@@ -54,7 +55,10 @@ struct PushPresentation: Equatable {
     fallbackBody: String
   ) -> PushPresentation {
     let senderId = event["sender"] as? String ?? ""
-    let memberName = member?.displayName.flatMap(nonEmpty)
+    let person = directory?.people?[senderId]
+    let memberName =
+      person.map(\.name).flatMap(nonEmpty) ?? member?.displayName.flatMap(nonEmpty)
+    let memberAvatar = person?.avatar.flatMap(nonEmpty) ?? member?.avatar.flatMap(nonEmpty)
     // A room the app has not listed is a group only if it has a name; a
     // direct chat on Matrix is an unnamed room.
     let isGroup = room?.group ?? (roomName.flatMap(nonEmpty) != nil)
@@ -67,11 +71,11 @@ struct PushPresentation: Equatable {
       title = room.map(\.title).flatMap(nonEmpty) ?? roomName.flatMap(nonEmpty)
         ?? memberName ?? localpart
       senderName = memberName ?? localpart
-      senderAvatar = member?.avatar.flatMap(nonEmpty)
+      senderAvatar = memberAvatar
     } else {
       senderName = room.map(\.title).flatMap(nonEmpty) ?? memberName ?? localpart
       title = senderName
-      senderAvatar = room?.avatar.flatMap(nonEmpty) ?? member?.avatar.flatMap(nonEmpty)
+      senderAvatar = room?.avatar.flatMap(nonEmpty) ?? memberAvatar
     }
 
     let showPreviews = directory?.showPreviews ?? false
@@ -81,7 +85,9 @@ struct PushPresentation: Equatable {
         body = directory.labels.hiddenPreview
       } else {
         let readable = (event["type"] as? String) == "m.room.encrypted" ? decrypted : event
-        if let readable, let rendered = render(readable, labels: directory.labels) {
+        if let readable, let rendered = render(
+          readable, labels: directory.labels, people: directory.people ?? [:])
+        {
           body = rendered
         }
       }
@@ -103,7 +109,8 @@ struct PushPresentation: Equatable {
   /// A message's text, per kind, as `renderNotificationBody` renders it; nil
   /// for anything that is not a message, which keeps the generic text.
   static func render(
-    _ event: [String: Any], labels: WeftNotificationShare.Labels
+    _ event: [String: Any], labels: WeftNotificationShare.Labels,
+    people: [String: WeftNotificationShare.Person] = [:]
   ) -> String? {
     let type = event["type"] as? String
     guard type == "m.room.message" || type == "m.sticker" || isPoll(type),
@@ -135,8 +142,42 @@ struct PushPresentation: Equatable {
       let voice = content["org.matrix.msc3245.voice"] != nil || content["m.voice"] != nil
       return voice ? labels.voice : labelled(labels.audio, body)
     case "m.location": return labels.location
-    default: return body.isEmpty ? nil : body
+    default:
+      return body.isEmpty
+        ? nil : renameMentions(body, html: content["formatted_body"] as? String, people: people)
     }
+  }
+
+  private static let mentionLink = try? NSRegularExpression(
+    pattern: "<a href=\"https://matrix\\.to/#/([^\"?]+)[^\"]*\">([^<]+)</a>")
+
+  /// [body] with the merged contacts it mentions called what the user calls
+  /// them, as `mentionNamesIn` in `weft_richtext` does. Whom it mentions is
+  /// told from the links in [html], never from a name alone.
+  static func renameMentions(
+    _ body: String, html: String?, people: [String: WeftNotificationShare.Person]
+  ) -> String {
+    guard !people.isEmpty, let html, let mentionLink else { return body }
+    let source = html as NSString
+    var out = ""
+    var rest = Substring(body)
+    for match in mentionLink.matches(
+      in: html, range: NSRange(location: 0, length: source.length))
+    {
+      let user = source.substring(with: match.range(at: 1))
+      let label = source.substring(with: match.range(at: 2))
+        .replacingOccurrences(of: "&lt;", with: "<")
+        .replacingOccurrences(of: "&gt;", with: ">")
+        .replacingOccurrences(of: "&quot;", with: "\"")
+        .replacingOccurrences(of: "&#39;", with: "'")
+        .replacingOccurrences(of: "&amp;", with: "&")
+      guard let person = people[user.removingPercentEncoding ?? user],
+        let name = nonEmpty(person.name), let range = rest.range(of: label)
+      else { continue }
+      out += rest[..<range.lowerBound] + (label.hasPrefix("@") ? "@" : "") + name
+      rest = rest[range.upperBound...]
+    }
+    return out + rest
   }
 
   private static func isPoll(_ type: String?) -> Bool {

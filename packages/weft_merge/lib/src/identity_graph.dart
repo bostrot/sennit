@@ -221,15 +221,26 @@ class IdentityGraph {
 
   /// Longest available name wins — "Anna Maven" is more useful than "Anna",
   /// and bridges often supply only a phone number for one of the two.
+  ///
+  /// An account name is not a name: a Matrix account nobody gave one goes by
+  /// its localpart, and `annamaven` must not beat "Anna" for being longer.
   static String _bestName(List<NetworkHandle> members) {
-    final named = members
-        .map((h) => h.displayName)
-        .whereType<String>()
-        .where((n) => n.trim().isNotEmpty)
-        .toList();
+    final named = [
+      for (final handle in members)
+        if (handle.displayName case final name? when name.trim().isNotEmpty)
+          (name: name, account: _isAccountName(handle, name)),
+    ];
     if (named.isEmpty) return members.first.remoteId;
-    named.sort((a, b) => b.length.compareTo(a.length));
-    return named.first;
+    named.sort((a, b) {
+      if (a.account != b.account) return a.account ? 1 : -1;
+      return b.name.length.compareTo(a.name.length);
+    });
+    return named.first.name;
+  }
+
+  static bool _isAccountName(NetworkHandle handle, String name) {
+    final id = handle.matrixUserId.toLowerCase();
+    return id.startsWith('@${name.trim().toLowerCase()}:');
   }
 
   /// Merge suggestions the user hasn't already ruled on.

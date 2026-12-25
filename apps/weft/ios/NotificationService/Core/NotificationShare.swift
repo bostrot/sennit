@@ -156,6 +156,16 @@ enum WeftNotificationShare {
     /// The networks' bots by user id. Absent from a directory an older app
     /// wrote, whose bots' messages are shown like any other.
     var bots: [String: Bot]? = nil
+    /// The merged contacts by each of their accounts, for who wrote in a
+    /// group. Absent from a directory an older app wrote.
+    var people: [String: Person]? = nil
+  }
+
+  /// A merged contact as the app shows them, whichever account they write with.
+  struct Person: Codable, Equatable {
+    var name: String
+    /// Already an HTTP thumbnail URL.
+    var avatar: String? = nil
   }
 
   /// One exported room key, by session id.

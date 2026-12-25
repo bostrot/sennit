@@ -149,10 +149,12 @@ abstract class MatrixNotificationSession {
   /// [isOwnSender] says whether a sender id is the user under another name —
   /// a bridge handle merged into their own contact — so a reaction they made
   /// on their phone does not notify them, and a reaction to a message they
-  /// sent from there does.
+  /// sent from there does. [people] names the merged contacts among the
+  /// senders.
   factory MatrixNotificationSession.forClient(
     sdk.Client client, {
     bool Function(String senderId)? isOwnSender,
+    PeopleLookup people,
   }) = _ClientNotificationSession;
 
   /// Every id that counts as "the user". A set because the user is their
@@ -502,10 +504,15 @@ class MatrixNotificationPipeline {
 
 /// [MatrixNotificationSession] over a live SDK client.
 class _ClientNotificationSession implements MatrixNotificationSession {
-  _ClientNotificationSession(this._client, {this.isOwnSender});
+  _ClientNotificationSession(
+    this._client, {
+    this.isOwnSender,
+    this.people = nobodyKnown,
+  });
 
   final sdk.Client _client;
   final bool Function(String senderId)? isOwnSender;
+  final PeopleLookup people;
 
   @override
   Set<String> get ownUserIds {
@@ -552,6 +559,7 @@ class _ClientNotificationSession implements MatrixNotificationSession {
               event,
               network: networkForRoom(room),
               ownUserId: _client.userID,
+              people: people,
             );
       if (message != null) yield message;
     }
@@ -570,6 +578,7 @@ class _ClientNotificationSession implements MatrixNotificationSession {
         target: target,
         network: networkForRoom(room),
         ownUserId: _client.userID,
+        people: people,
         isOwnSender: isOwnSender,
       );
     } on Exception {
@@ -599,6 +608,7 @@ class _ClientNotificationSession implements MatrixNotificationSession {
         event,
         network: networkForRoom(room),
         ownUserId: _client.userID,
+        people: people,
       );
     } on Exception {
       // An unreachable server or a failed decrypt. The event will come down

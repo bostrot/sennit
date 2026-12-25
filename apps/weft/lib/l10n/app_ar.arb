@@ -2462,6 +2462,7 @@
   "groupMemberYou": "{name} (أنت)",
   "groupMemberAdmin": "مشرف",
   "groupMemberInvited": "مدعو",
+  "groupMemberAccounts": "{count, plural, =1{حساب واحد} =2{حسابان} few{{count} حسابات} other{{count} حسابًا}}",
   "groupMemberProfile": "عرض الملف الشخصي",
   "groupMemberMessage": "مراسلة {name}",
   "groupMemberMessageFailed": "تعذّر بدء محادثة مع {name}.",

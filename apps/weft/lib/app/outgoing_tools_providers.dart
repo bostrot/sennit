@@ -187,7 +187,13 @@ Future<bool> _unsend(
     }
     if (away(message) > const Duration(minutes: 5)) continue;
     if (plain(message.body) != wanted &&
-        plain(plainTextOf(message)) != wanted) {
+        plain(
+              plainMessageText(
+                body: message.body,
+                formattedBody: message.formattedBody,
+              ),
+            ) !=
+            wanted) {
       continue;
     }
     if (best == null || away(message) < away(best)) best = message;

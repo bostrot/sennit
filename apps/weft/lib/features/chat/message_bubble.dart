@@ -398,6 +398,7 @@ class MessageBubble extends ConsumerWidget {
     this.onShowReactionSenders,
     this.onTapLink,
     this.onTapMention,
+    this.onOpenSender,
     this.thread,
     this.onOpenThread,
     this.conversation,
@@ -509,6 +510,7 @@ class MessageBubble extends ConsumerWidget {
         CustomSemanticsAction(label: l10n.messageActionCopy): copy,
       CustomSemanticsAction(label: l10n.messageActionEdit): ?onEdit,
       CustomSemanticsAction(label: l10n.commonDelete): ?onDelete,
+      CustomSemanticsAction(label: l10n.groupMemberProfile): ?onOpenSender,
     };
   }
 
@@ -522,6 +524,9 @@ class MessageBubble extends ConsumerWidget {
 
   final void Function(String url, String label)? onTapLink;
   final void Function(RichMention mention)? onTapMention;
+
+  /// A tap on the sender's picture or name; null when there is nobody to open.
+  final VoidCallback? onOpenSender;
 
   /// Replaces the bubble's own content.
   ///
@@ -878,36 +883,39 @@ class MessageBubble extends ConsumerWidget {
                   child: groupedWithPrevious
                       ? null
                       : senderAvatar?.call(style.avatarSize) ??
-                            Consumer(
-                              builder: (context, ref, _) => WeftAvatar(
-                                label: message.senderName,
-                                // Asked again after each sync, and redrawn when
-                                // the answer changes. The repository may only be
-                                // *fetching* the picture the first time it is
-                                // asked, and nothing else tells this bubble when
-                                // it has arrived.
-                                imageUrl: ref.watch(
-                                  chatsProvider.select(
-                                    (_) => ref
-                                        .read(chatRepositoryProvider)
-                                        .avatarUrlFor(
-                                          message.senderId,
-                                          roomId: message.roomId,
-                                        ),
+                            _SenderTap(
+                              onTap: onOpenSender,
+                              child: Consumer(
+                                builder: (context, ref, _) => WeftAvatar(
+                                  label: message.senderName,
+                                  // Asked again after each sync, and redrawn when
+                                  // the answer changes. The repository may only be
+                                  // *fetching* the picture the first time it is
+                                  // asked, and nothing else tells this bubble when
+                                  // it has arrived.
+                                  imageUrl: ref.watch(
+                                    chatsProvider.select(
+                                      (_) => ref
+                                          .read(chatRepositoryProvider)
+                                          .avatarUrlFor(
+                                            message.senderId,
+                                            roomId: message.roomId,
+                                          ),
+                                    ),
                                   ),
+                                  imageHeaders: ref.watch(mediaHeadersProvider),
+                                  size: style.avatarSize,
+                                  networks: [
+                                    if (showNetwork &&
+                                        style.networkMark ==
+                                            WeftNetworkMark.avatar)
+                                      message.network,
+                                  ],
+                                  badgeShare: 0.45,
+                                  // The bubble's own node already opens with the
+                                  // sender's name; a second one would say it twice.
+                                  semanticsLabel: '',
                                 ),
-                                imageHeaders: ref.watch(mediaHeadersProvider),
-                                size: style.avatarSize,
-                                networks: [
-                                  if (showNetwork &&
-                                      style.networkMark ==
-                                          WeftNetworkMark.avatar)
-                                    message.network,
-                                ],
-                                badgeShare: 0.45,
-                                // The bubble's own node already opens with the
-                                // sender's name; a second one would say it twice.
-                                semanticsLabel: '',
                               ),
                             ),
                 ),
@@ -1061,20 +1069,26 @@ class MessageBubble extends ConsumerWidget {
                             // from semantics because the bubble's group node
                             // already opens with the sender's name.
                             if (headed)
-                              _PlainHeader(message: message)
+                              _SenderTap(
+                                onTap: onOpenSender,
+                                child: _PlainHeader(message: message),
+                              )
                             else if (showSender &&
                                 !own &&
                                 !groupedWithPrevious) ...[
-                              ExcludeSemantics(
-                                child: Text(
-                                  message.senderName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.text.labelSmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: _senderColor(
-                                      context,
-                                      message.senderId,
+                              _SenderTap(
+                                onTap: onOpenSender,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    message.senderName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.text.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: _senderColor(
+                                        context,
+                                        message.senderId,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1321,6 +1335,29 @@ const double _plainLineHeight = 28;
 /// Who and when, once over a run of messages that has no bubble. The message
 /// itself says both to a screen reader, and nobody typed this into the chat,
 /// so it is out of the selection.
+/// The sender's picture or name, opening who they are. Not a control of its
+/// own to a screen reader, which finds the same thing among the bubble's
+/// actions.
+class _SenderTap extends StatelessWidget {
+  const _SenderTap({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => onTap == null
+      ? child
+      : MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            child: child,
+          ),
+        );
+}
+
 class _PlainHeader extends StatelessWidget {
   const _PlainHeader({required this.message});
 

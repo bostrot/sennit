@@ -29,6 +29,7 @@ import '../../app/labels.dart' show kChatLabelsKey, kLabelSchedulesKey;
 import '../../app/localisation.dart';
 
 import '../../app/stores.dart';
+import '../../data/chat_nicknames.dart';
 import '../../data/matrix_chat_repository.dart';
 import '../../data/own_presence.dart' show ownPresenceFor;
 import '../ai/voice_transcripts.dart' show StoredVoiceTranscripts;
@@ -428,6 +429,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
       session,
       store: stores.identity,
       settings: stores.settings,
+      nicknames: ChatNicknames.fromSettings(stores.settings.all()),
     );
     // Same rule as the foreground pipeline: a status broadcast never buzzes.
     Chat? chatForRoom(String roomId) {
@@ -438,7 +440,10 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
 
     final pipeline = MatrixNotificationPipeline(
       words: () => weftNotifyStringsFrom(weftPlatformL10n()),
-      session: MatrixNotificationSession.forClient(session.client),
+      session: MatrixNotificationSession.forClient(
+        session.client,
+        people: repository.personFor,
+      ),
       chatForRoom: chatForRoom,
       policy: () => NotificationPolicy.fromJson(
         stores.settings.getJson(WeftSettings.notifyPolicy),

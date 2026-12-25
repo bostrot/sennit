@@ -138,6 +138,9 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 ///
 /// [bots] are the networks' bots by user id, whose reports of a lost sign-in
 /// the extension words itself.
+///
+/// [people] are the merged contacts by account, which is who a message in a
+/// group is said to be from.
 Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
@@ -150,6 +153,7 @@ Map<String, Object?> notificationShareDirectory({
   bool Function(String chatId)? bypassesQuiet,
   Set<String> Function()? ownNames,
   Map<String, ShareBot> bots = const {},
+  Map<String, KnownPerson> people = const {},
 }) {
   var mentionsMatter = quiet.heedsMentions;
   Map<String, Object?>? muteOf(Chat chat, ChatSource source) {
@@ -194,6 +198,11 @@ Map<String, Object?> notificationShareDirectory({
     if (bots.isNotEmpty)
       'bots': {
         for (final id in bots.keys.toList()..sort()) id: bots[id]!.toJson(),
+      },
+    if (people.isNotEmpty)
+      'people': {
+        for (final id in people.keys.toList()..sort())
+          id: {'name': people[id]!.name, 'avatar': ?people[id]!.avatarUrl},
       },
   };
 }
@@ -281,6 +290,7 @@ class NotificationShareWriter {
     Set<String> Function()? ownNames,
     Map<String, ShareBot> bots = const {},
     Set<String> botRooms = const {},
+    Map<String, KnownPerson> people = const {},
   }) async {
     if (_session == null) return;
     final chatList = chats.toList();
@@ -302,6 +312,7 @@ class NotificationShareWriter {
         bypassesQuiet: bypassesQuiet,
         ownNames: ownNames,
         bots: bots,
+        people: people,
       ),
     );
     if (json != _directory && await _gateway.setDirectory(json)) {
