@@ -71,6 +71,21 @@ void main() {
       expect(login.isActive, isFalse);
     });
 
+    test('tells the user signing out from the network doing it', () async {
+      final client = clientReturning(
+        (_) => {
+          'logins': [
+            {'id': 'mine', 'state_event': 'LOGGED_OUT'},
+            {'id': 'theirs', 'state_event': 'BAD_CREDENTIALS'},
+          ],
+        },
+      );
+
+      final logins = (await client.whoami()).logins;
+      expect(logins.first.signedOutByUser, isTrue);
+      expect(logins.last.signedOutByUser, isFalse);
+    });
+
     test('survives a bridge that omits optional fields', () async {
       final client = clientReturning((_) => {});
       final result = await client.whoami();

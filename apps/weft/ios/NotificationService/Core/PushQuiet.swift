@@ -33,6 +33,16 @@ enum PushDelivery: Equatable {
 
 /// The app's quiet hours; `QuietHours` in `weft_notify`.
 enum PushQuiet {
+  /// How long from [now] until [quiet] ends.
+  static func remaining(
+    _ quiet: WeftNotificationShare.Quiet, at now: Date, in zone: TimeZone
+  ) -> TimeInterval {
+    let local = now.timeIntervalSince1970 + Double(zone.secondsFromGMT(for: now))
+    let second = local.truncatingRemainder(dividingBy: 86400)
+    let left = Double(quiet.end % (24 * 60)) * 60 - second
+    return left > 0 ? left : left + 86400
+  }
+
   /// Whether [quiet] is on at [now] on a clock in [zone]. An end before the
   /// start runs past midnight; equal ones are no quiet hours.
   static func isActive(

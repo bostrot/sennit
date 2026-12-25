@@ -554,6 +554,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     final labels = ref.read(labelSchedulesBookProvider);
     final now = clock.now();
     final sounds = ref.read(notificationSoundLibraryProvider).value;
+    final bridgeBots = bridgeBotsOf(ref.read(matrixSessionProvider).client);
     unawaited(
       share.refresh(
         chats: list,
@@ -576,6 +577,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         ownNames: () => MatrixNotificationSession.forClient(
           ref.read(matrixSessionProvider).client,
         ).ownDisplayNames,
+        bots: shareBots(
+          bridgeBots.bots,
+          losses: ref.read(lostSignInsProvider),
+          policy: policy,
+        ),
+        botRooms: bridgeBots.rooms,
       ),
     );
   }

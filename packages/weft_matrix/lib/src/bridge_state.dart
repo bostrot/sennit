@@ -118,6 +118,33 @@ Stream<BridgeStateReport> matrixBridgeStates(sdk.Client client) =>
       client.onSync.stream,
     );
 
+/// The bridge bots of [client]'s account by user id, and the rooms the user
+/// has with one: where [BridgeStateReport]s are written.
+({Map<String, ChatNetwork> bots, Set<String> rooms}) bridgeBotsOf(
+  sdk.Client client,
+) {
+  final bots = <String, ChatNetwork>{};
+  final rooms = <String>{};
+  for (final room in client.rooms) {
+    final partner = room.directChatMatrixID;
+    if (partner != null) {
+      if (bridgeBotNetworkOf(partner) case final network?) {
+        bots[partner] = network;
+        rooms.add(room.id);
+      }
+    }
+    for (final type in bridgeStateEventTypes) {
+      for (final event
+          in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
+        final bot = event.content['bridgebot'];
+        if (bot is! String || bots.containsKey(bot)) continue;
+        if (bridgeBotNetworkOf(bot) case final network?) bots[bot] = network;
+      }
+    }
+  }
+  return (bots: bots, rooms: rooms);
+}
+
 /// The report a push names, or null when it names anything else.
 Future<BridgeStateReport?> pushedBridgeState(
   sdk.Client client,

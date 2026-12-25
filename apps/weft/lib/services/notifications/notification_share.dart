@@ -8,6 +8,43 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_notify/weft_notify.dart';
 
+/// The bot of a connected network, and what the extension says when the
+/// network signs an account out.
+@immutable
+class ShareBot {
+  const ShareBot({
+    required this.network,
+    required this.title,
+    required this.titleAccount,
+    required this.body,
+    this.accounts = const [],
+    this.off = false,
+  });
+
+  /// What stands for the account in [titleAccount].
+  static const String accountMark = '\uFFFC';
+
+  final ChatNetwork network;
+  final String title;
+
+  /// [title] for one of several accounts, with [accountMark] in it.
+  final String titleAccount;
+  final String body;
+  final List<String> accounts;
+
+  /// The user switched the network's notifications off.
+  final bool off;
+
+  Map<String, Object?> toJson() => {
+    'network': network.id,
+    'title': title,
+    'titleAccount': titleAccount,
+    'body': body,
+    'accounts': accounts,
+    if (off) 'off': true,
+  };
+}
+
 /// Where the iOS notification service extension's share goes:
 /// `com.bostrot.weft/notification_share`, `ios/Runner/NotificationShareChannel.swift`.
 abstract interface class NotificationShareGateway {
@@ -98,6 +135,9 @@ class WeftNotificationShareChannel implements NotificationShareGateway {
 /// quiet hours do not hold for. [ownNames] is what the user is called, for
 /// telling a mention that gets through any of these, and is asked only when
 /// one can.
+///
+/// [bots] are the networks' bots by user id, whose reports of a lost sign-in
+/// the extension words itself.
 Map<String, Object?> notificationShareDirectory({
   required Iterable<Chat> chats,
   required bool showPreviews,
@@ -109,6 +149,7 @@ Map<String, Object?> notificationShareDirectory({
   DeviceQuiet quiet = const DeviceQuiet(),
   bool Function(String chatId)? bypassesQuiet,
   Set<String> Function()? ownNames,
+  Map<String, ShareBot> bots = const {},
 }) {
   var mentionsMatter = quiet.heedsMentions;
   Map<String, Object?>? muteOf(Chat chat, ChatSource source) {
@@ -150,6 +191,10 @@ Map<String, Object?> notificationShareDirectory({
     ...quiet.toJson(),
     if (mentionsMatter && ownNames != null)
       'names': ownNames().toList()..sort(),
+    if (bots.isNotEmpty)
+      'bots': {
+        for (final id in bots.keys.toList()..sort()) id: bots[id]!.toJson(),
+      },
   };
 }
 
@@ -234,12 +279,15 @@ class NotificationShareWriter {
     DeviceQuiet quiet = const DeviceQuiet(),
     bool Function(String chatId)? bypassesQuiet,
     Set<String> Function()? ownNames,
+    Map<String, ShareBot> bots = const {},
+    Set<String> botRooms = const {},
   }) async {
     if (_session == null) return;
     final chatList = chats.toList();
     _rooms = {
       for (final chat in chatList)
         for (final source in chat.sources) source.roomId,
+      ...botRooms,
     };
     final json = jsonEncode(
       notificationShareDirectory(
@@ -253,6 +301,7 @@ class NotificationShareWriter {
         quiet: quiet,
         bypassesQuiet: bypassesQuiet,
         ownNames: ownNames,
+        bots: bots,
       ),
     );
     if (json != _directory && await _gateway.setDirectory(json)) {

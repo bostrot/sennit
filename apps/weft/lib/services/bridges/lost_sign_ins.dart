@@ -119,6 +119,7 @@ class LostSignIns {
     bool Function()? inFront,
     Future<void> Function(ChatNetwork network)? confirm,
     Future<void> Function(String eventId)? withdrawEvent,
+    Future<bool> Function(String eventId)? shownAlready,
     VoidCallback? onChanged,
     this.settle = const Duration(seconds: 2),
   }) : _settings = settings,
@@ -128,6 +129,7 @@ class LostSignIns {
        _inFront = inFront ?? _never,
        _confirm = confirm,
        _withdrawEvent = withdrawEvent,
+       _shownAlready = shownAlready,
        _onChanged = onChanged;
 
   final SettingsStore _settings;
@@ -142,6 +144,9 @@ class LostSignIns {
 
   /// Takes down the notification the iOS service extension posted.
   final Future<void> Function(String eventId)? _withdrawEvent;
+
+  /// Whether the iOS service extension has said it, from the bridge's message.
+  final Future<bool> Function(String eventId)? _shownAlready;
   final VoidCallback? _onChanged;
 
   /// How long a reported loss waits for the reconnect that may be right
@@ -196,13 +201,14 @@ class LostSignIns {
   bool namesAccount(LostSignIn loss) =>
       loss.accountName != null &&
       {
-            ..._accountsOf(loss.network),
+            ...accountsOf(loss.network),
             for (final l in all)
               if (l.network == loss.network) l.loginId,
           }.length >
           1;
 
-  List<String> _accountsOf(ChatNetwork network) {
+  /// The accounts connected on [network], as its bridge last said.
+  List<String> accountsOf(ChatNetwork network) {
     final accounts = _stored['accounts'];
     final ids = accounts is Map ? accounts[network.id] : null;
     return ids is List ? ids.whereType<String>().toList() : const [];
@@ -268,7 +274,7 @@ class LostSignIns {
   ) async {
     if (network == ChatNetwork.unknown) return;
     final ids = [for (final login in logins) login.id];
-    if (!listEquals(ids, _accountsOf(network))) {
+    if (!listEquals(ids, accountsOf(network))) {
       _store(
         accounts: {
           if (_stored['accounts'] case final Map<Object?, Object?> map)
@@ -367,6 +373,9 @@ class LostSignIns {
       _replace(loss.copyWith(told: true));
       if (dismissed.contains(_mark(loss))) continue;
       if (!_policy().isNetworkEnabled(loss.network)) continue;
+      if (loss.eventId case final id?) {
+        if (await _shownAlready?.call(id) ?? false) continue;
+      }
       final words = _words().lost(
         loss.network.label,
         namesAccount(loss) ? loss.accountName : null,
