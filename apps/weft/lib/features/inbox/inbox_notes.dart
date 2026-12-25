@@ -19,18 +19,22 @@ import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
 import 'sign_in_note.dart';
 
-/// What the chat list has to say, one at a time: a messenger that is signed out,
-/// and once each, chats that moved to the archive, the names out of the phone's address book, the other designs.
+/// What the chat list has to say, one at a time: a messenger that is signed out
+/// or about to be, and once each, chats that moved to the archive, the names
+/// out of the phone's address book, the other designs.
 class InboxNotes extends ConsumerWidget {
-  const InboxNotes({super.key, required this.onSignIn});
+  const InboxNotes({super.key, required this.onSignIn, this.openerOf});
 
   /// Opens the sign-in of a messenger that is signed out.
   final void Function(LostSignIn loss) onSignIn;
 
+  /// What opens a messenger's own app, null where this device cannot.
+  final OpenNetworkApp? Function(ChatNetwork network)? openerOf;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (ref.watch(signInNoteProvider) != null) {
-      return SignInNote(onSignIn: onSignIn);
+      return SignInNote(onSignIn: onSignIn, openerOf: openerOf);
     }
     if (ref.watch(archiveNoteCountProvider) > 0) return const ArchiveNote();
     if (ref.watch(contactsNoteProvider)) return const ContactsNote();

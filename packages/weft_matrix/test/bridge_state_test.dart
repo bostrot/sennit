@@ -7,16 +7,18 @@ void main() {
   const bot = '@whatsappbot:example.org';
   final at = DateTime.utc(2026, 12);
 
-  Map<String, Object?> content(String state, {String? action}) => {
-    'msgtype': 'm.notice',
-    'body': 'raw bridge text',
-    'fi.mau.bridge_state': {
-      'state_event': state,
-      'remote_id': '1',
-      'remote_name': ' +49 30 000001 ',
-      'user_action': ?action,
-    },
-  };
+  Map<String, Object?> content(String state, {String? action, String? error}) =>
+      {
+        'msgtype': 'm.notice',
+        'body': 'raw bridge text',
+        'fi.mau.bridge_state': {
+          'state_event': state,
+          'remote_id': '1',
+          'remote_name': ' +49 30 000001 ',
+          'user_action': ?action,
+          'error': ?error,
+        },
+      };
 
   BridgeStateReport? read(Map<String, Object?> content, {String from = bot}) =>
       BridgeStateReport.of(content, senderId: from, at: at, eventId: r'$e');
@@ -46,6 +48,31 @@ void main() {
     ]) {
       expect(of(passing), BridgeSignIn.other, reason: passing);
     }
+  });
+
+  test('a phone that has been away for long is its own thing', () {
+    BridgeSignIn of(String state, {String? error}) =>
+        read(content(state, action: 'OPEN_NATIVE', error: error))!.signIn;
+    const away = 'wa-phone-offline';
+    expect(of('TRANSIENT_DISCONNECT', error: away), BridgeSignIn.phoneAway);
+    // Where the bridge's authors mean to move it.
+    expect(of('CONNECTED', error: away), BridgeSignIn.phoneAway);
+    expect(of('BAD_CREDENTIALS', error: away), BridgeSignIn.lost);
+    expect(of('LOGGED_OUT', error: away), BridgeSignIn.signedOut);
+    // Another network's phone not answering is not that.
+    expect(of('TRANSIENT_DISCONNECT'), BridgeSignIn.other);
+    expect(
+      of('TRANSIENT_DISCONNECT', error: 'gm-phone-not-responding'),
+      BridgeSignIn.other,
+    );
+    // The app says it itself, so the bridge's text is not shown as well.
+    expect(
+      isBridgeStateReport(
+        content('TRANSIENT_DISCONNECT', action: 'OPEN_NATIVE', error: away),
+        senderId: bot,
+      ),
+      isTrue,
+    );
   });
 
   test('a person cannot pose as a bridge, and an odd message is none', () {

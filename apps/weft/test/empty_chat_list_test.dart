@@ -18,6 +18,7 @@ void main() {
     WidgetTester tester, {
     required List<Chat> chats,
     bool catchingUp = false,
+    Set<ChatNetwork> connected = const {},
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -36,7 +37,36 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
+    final networks = ProviderScope.containerOf(
+      tester.element(find.byType(EmptyChatList)),
+    ).read(connectedNetworksProvider.notifier);
+    for (final network in connected) {
+      networks.mark(network, connected: true);
+    }
+    await tester.pump();
   }
+
+  testWidgets('a messenger just connected: its chats are coming', (
+    tester,
+  ) async {
+    await pump(tester, chats: const [], connected: {ChatNetwork.whatsapp});
+    expect(find.text('Your WhatsApp chats are on their way'), findsOneWidget);
+    expect(find.text(en.inboxNoChatsTitle), findsNothing);
+    expect(find.text(en.tourBridgesAction), findsNothing);
+    expect(find.text(en.commonBridges), findsOneWidget);
+
+    await pump(
+      tester,
+      chats: const [],
+      connected: {ChatNetwork.whatsapp, ChatNetwork.signal},
+    );
+    expect(find.text('Your chats are on their way'), findsOneWidget);
+  });
+
+  testWidgets('a new SimpleX profile has none to wait for', (tester) async {
+    await pump(tester, chats: const [], connected: {ChatNetwork.simplex});
+    expect(find.text(en.inboxNoChatsTitle), findsOneWidget);
+  });
 
   testWidgets('no chats: connect a messenger', (tester) async {
     await pump(tester, chats: const []);

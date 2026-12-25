@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/lost_sign_in_providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/features/bridges/bridge_guides.dart';
 import 'package:weft/features/bridges/bridge_login_flow.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/features/bridges/network_connection.dart';
@@ -281,6 +282,26 @@ void main() {
     expect(find.byType(BridgeLoginFlowScreen), findsOneWidget);
     expect(asked, '@whatsappbot:hs.example');
     expect(bridge.started, ['second']);
+    expect(
+      tester
+          .widget<BridgeLoginFlowScreen>(find.byType(BridgeLoginFlowScreen))
+          .reloginPhone,
+      '+4930000002',
+    );
+  });
+
+  test('the number to sign in again with is the account\'s own', () {
+    BridgeLogin login({String? name, String? phone}) => BridgeLogin(
+      id: '1',
+      state: BridgeLoginState.badCredentials,
+      name: name,
+      phone: phone,
+    );
+    expect(phoneNumberOf(login(name: '+49 30 000001')), '+4930000001');
+    expect(phoneNumberOf(login(name: 'Anna', phone: '+4930000001')), isNotNull);
+    expect(phoneNumberOf(login(name: '@anna')), isNull);
+    expect(phoneNumberOf(login(name: '030 000001')), isNull);
+    expect(phoneNumberOf(null), isNull);
   });
 
   testWidgets('the Bridges screen shares what it finds with the chats', (

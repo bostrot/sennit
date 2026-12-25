@@ -37,6 +37,9 @@ sealed class WeftLink {
   ///   `/bridges/signin?network={id}&login={id}`
   ///                            → signing one account back in, from the
   ///                              notification that it is signed out
+  ///   `/bridges/phone?…`       → the chats, from the notification that a
+  ///                              network's app wants opening; the notice above
+  ///                              them has the button
   ///   `/todo/{id}`             → the message a to-do came from, from the
   ///                              link in its Apple reminder
   ///
@@ -103,6 +106,8 @@ sealed class WeftLink {
         return const OpenCompanionLink();
       case 'scheduled':
         return const OpenScheduledLink();
+      case 'bridges' when segments.length > 1 && segments[1] == 'phone':
+        return const OpenInboxLink();
       case 'bridges':
         final network = ChatNetwork.fromId(
           uri.queryParameters['network'] ?? '',

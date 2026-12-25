@@ -12,7 +12,8 @@ import '../notifications/notification_presentation.dart'
     show stableNotificationId;
 import 'sign_in_notices.dart';
 
-/// An account on a chat network whose sign-in the network ended.
+/// An account on a chat network whose sign-in the network ended, or with
+/// [phoneAway] ends soon.
 @immutable
 class LostSignIn {
   const LostSignIn({
@@ -21,6 +22,7 @@ class LostSignIn {
     this.accountName,
     this.botUserId,
     this.eventId,
+    this.phoneAway = false,
     this.told = false,
     this.confirmed = true,
   });
@@ -39,6 +41,10 @@ class LostSignIn {
   /// extension posted is found by.
   final String? eventId;
 
+  /// Not lost yet: the account's phone has not been online for so long that
+  /// the network signs it out soon, unless its app is opened there.
+  final bool phoneAway;
+
   /// Whether the user has been told, by a notification or by the notice above
   /// the chats.
   final bool told;
@@ -48,11 +54,12 @@ class LostSignIn {
 
   String get key => '${network.id}|$loginId';
 
-  /// The link that opens this account's sign-in.
+  /// The link that opens this account's sign-in, or the chats with the notice
+  /// above them while there is nothing to sign in to.
   String get link => Uri(
     scheme: 'weft',
     host: 'bridges',
-    path: '/signin',
+    path: phoneAway ? '/phone' : '/signin',
     queryParameters: {'network': network.id, 'login': loginId},
   ).toString();
 
@@ -68,6 +75,7 @@ class LostSignIn {
     accountName: accountName ?? this.accountName,
     botUserId: botUserId ?? this.botUserId,
     eventId: eventId ?? this.eventId,
+    phoneAway: phoneAway,
     told: told ?? this.told,
     confirmed: confirmed ?? this.confirmed,
   );
@@ -78,6 +86,7 @@ class LostSignIn {
     'name': ?accountName,
     'bot': ?botUserId,
     'event': ?eventId,
+    if (phoneAway) 'away': true,
     'told': told,
     'confirmed': confirmed,
   };
@@ -93,19 +102,22 @@ class LostSignIn {
       accountName: json['name'] as String?,
       botUserId: json['bot'] as String?,
       eventId: json['event'] as String?,
+      phoneAway: json['away'] == true,
       told: json['told'] == true,
       confirmed: json['confirmed'] != false,
     );
   }
 }
 
-/// Which connected accounts have lost their sign-in, and telling the user once.
+/// Which connected accounts have lost their sign-in or are about to, and
+/// telling the user once.
 ///
 /// Fed by both ways a bridge says it: its report in its own chat ([report]),
 /// which arrives by sync and by push, and its answer when asked ([answered]).
 /// A loss is held under its account until the bridge says the account is
 /// connected again or gone, so a bridge that repeats itself — after a restart
-/// it does — is not a second loss.
+/// it does — is not a second loss. The warning before it
+/// ([LostSignIn.phoneAway]) is held in the same place and gives way to it.
 ///
 /// One notification per loss, and none while the user is in the app: there the
 /// notice above the chats says it. A short outage is not a loss; bridges report
@@ -216,17 +228,31 @@ class LostSignIns {
 
   // Dismissals travel to the user's other devices, so they name no account.
 
-  String _mark(LostSignIn loss) => '${stableNotificationId(loss.key)}';
+  // The warning and the loss are put away each for itself.
+
+  String _mark(LostSignIn loss) => _markOf(loss, away: loss.phoneAway);
+
+  String _markOf(LostSignIn loss, {required bool away}) =>
+      '${stableNotificationId(away ? '${loss.key}|away' : loss.key)}';
 
   Set<String> get _dismissed =>
       (_settings.getJson(WeftSettings.dismissedSignIns) ?? const {}).keys
           .toSet();
 
-  void _setDismissed(LostSignIn loss, {required bool dismissed}) {
-    final marks = _dismissed;
-    final mark = _mark(loss);
-    if (marks.contains(mark) == dismissed) return;
-    dismissed ? marks.add(mark) : marks.remove(mark);
+  void _dismiss(LostSignIn loss) => _putMarks(_dismissed..add(_mark(loss)));
+
+  /// Forgets that the notices of [account] were put away; with [except], only
+  /// those of the other kind.
+  void _undismiss(LostSignIn account, {LostSignIn? except}) => _putMarks(
+    _dismissed..removeAll([
+      for (final away in [true, false])
+        if (except == null || except.phoneAway != away)
+          _markOf(account, away: away),
+    ]),
+  );
+
+  void _putMarks(Set<String> marks) {
+    if (setEquals(marks, _dismissed)) return;
     _settings.setJson(WeftSettings.dismissedSignIns, {
       for (final m in marks) m: true,
     });
@@ -248,7 +274,8 @@ class LostSignIns {
     if (report.signIn == BridgeSignIn.other) return;
     _store(lastReports: {...last, key: at});
 
-    if (report.signIn != BridgeSignIn.lost) {
+    final phoneAway = report.signIn == BridgeSignIn.phoneAway;
+    if (report.signIn != BridgeSignIn.lost && !phoneAway) {
       await _solved([
         LostSignIn(network: report.network, loginId: report.loginId),
       ]);
@@ -261,6 +288,7 @@ class LostSignIns {
         accountName: report.accountName,
         botUserId: report.botUserId,
         eventId: report.eventId,
+        phoneAway: phoneAway,
         confirmed: false,
       ),
     );
@@ -292,12 +320,14 @@ class LostSignIns {
       for (final loss in all)
         if (loss.network == network && !byId.containsKey(loss.loginId)) loss,
       for (final login in logins)
-        if (login.signedOutByUser || login.state == BridgeLoginState.connected)
+        if (login.signedOutByUser ||
+            (login.state == BridgeLoginState.connected && !login.phoneAway))
           LostSignIn(network: network, loginId: login.id),
     ]);
     for (final login in logins) {
-      if (login.state != BridgeLoginState.badCredentials ||
-          login.signedOutByUser) {
+      if (login.signedOutByUser ||
+          (login.state != BridgeLoginState.badCredentials &&
+              !login.phoneAway)) {
         continue;
       }
       await _lost(
@@ -305,6 +335,7 @@ class LostSignIns {
           network: network,
           loginId: login.id,
           accountName: login.name ?? login.remoteProfileName,
+          phoneAway: login.phoneAway,
         ),
       );
     }
@@ -312,6 +343,7 @@ class LostSignIns {
   }
 
   Future<void> _lost(LostSignIn loss) async {
+    _undismiss(loss, except: loss);
     final losses = all;
     final at = losses.indexWhere((l) => l.key == loss.key);
     if (at < 0) {
@@ -319,6 +351,14 @@ class LostSignIns {
       return;
     }
     final known = losses[at];
+    // The warning came true, or the account is signed in again and its phone
+    // away: another thing to say, in the other's place.
+    if (known.phoneAway != loss.phoneAway) {
+      losses[at] = loss;
+      _store(losses: losses);
+      await _withdraw(known);
+      return;
+    }
     final next = known.copyWith(
       accountName: loss.accountName,
       botUserId: loss.botUserId,
@@ -376,7 +416,8 @@ class LostSignIns {
       if (loss.eventId case final id?) {
         if (await _shownAlready?.call(id) ?? false) continue;
       }
-      final words = _words().lost(
+      final say = loss.phoneAway ? _words().phoneAway : _words().lost;
+      final words = say(
         loss.network.label,
         namesAccount(loss) ? loss.accountName : null,
       );
@@ -385,22 +426,25 @@ class LostSignIns {
         title: words.title,
         body: words.body,
         link: loss.link,
+        quiet: loss.phoneAway,
       );
     }
   }
 
-  /// By the main switch and quiet hours, like any message.
+  /// By the main switch and quiet hours, like any message; with [quiet],
+  /// without a sound at any time.
   Future<void> _notify({
     required int id,
     required String title,
     required String body,
     String link = '',
+    bool quiet = false,
   }) async {
     final policy = _policy();
     if (!policy.enabled) return;
     final now = clock.now();
-    final quiet = policy.quietHours;
-    final hold = quiet != null && quiet.isActiveAt(now);
+    final hours = policy.quietHours;
+    final hold = hours != null && hours.isActiveAt(now);
     try {
       await _notices.show(
         SignInNotice(
@@ -408,8 +452,8 @@ class LostSignIns {
           title: title,
           body: body,
           link: link,
-          silent: hold && quiet.deliverSilently,
-          at: hold && !quiet.deliverSilently ? quietEnd(quiet, now) : null,
+          silent: quiet || (hold && hours.deliverSilently),
+          at: hold && !hours.deliverSilently ? quietEnd(hours, now) : null,
         ),
       );
     } on Object catch (error) {
@@ -426,7 +470,7 @@ class LostSignIns {
 
   /// The user put the notice away; it stays away for this loss.
   Future<void> dismiss(LostSignIn loss) async {
-    _setDismissed(loss, dismissed: true);
+    _dismiss(loss);
     final current = find(loss.network, loss.loginId);
     if (current != null) _replace(current.copyWith(told: true));
     await _withdraw(loss);
@@ -435,9 +479,7 @@ class LostSignIns {
   /// The accounts [solved] names are no longer lost, if they were.
   Future<void> _solved(List<LostSignIn> solved) async {
     final keys = {for (final l in solved) l.key};
-    for (final account in solved) {
-      _setDismissed(account, dismissed: false);
-    }
+    solved.forEach(_undismiss);
     final losses = all;
     final gone = [
       for (final l in losses)

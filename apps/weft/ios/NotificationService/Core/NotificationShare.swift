@@ -137,6 +137,12 @@ enum WeftNotificationShare {
     var accounts: [String]
     /// The user switched the network's notifications off.
     var off: Bool? = nil
+    /// "Open WhatsApp once", and why: the same three for an account the
+    /// network signs out soon. Absent from a directory an older app wrote,
+    /// which shows the bridge's own text.
+    var awayTitle: String? = nil
+    var awayBody: String? = nil
+    var awayBodyAccount: String? = nil
   }
 
   struct Directory: Codable, Equatable {

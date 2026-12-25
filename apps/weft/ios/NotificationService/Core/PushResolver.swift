@@ -96,7 +96,9 @@ final class PushResolver {
     let sender = event["sender"] as? String ?? ""
 
     if let directory, let bot = directory.bots?[sender],
-      let report = PushSignIn.of(messageContent(event, roomId: roomId))
+      let report = PushSignIn.of(messageContent(event, roomId: roomId)),
+      // An older app left no words for the warning: the bridge's own, then.
+      report.signIn != .phoneAway || bot.awayTitle != nil
     {
       return await resolveSignIn(
         report, bot: bot, directory: directory, roomId: roomId, eventId: eventId, sender: sender,
@@ -151,7 +153,7 @@ final class PushResolver {
   }
 
   /// A bot's report about an account: a notice when the sign-in was lost just
-  /// now, nothing otherwise.
+  /// now or soon will be, nothing otherwise.
   private func resolveSignIn(
     _ report: PushSignIn, bot: WeftNotificationShare.Bot,
     directory: WeftNotificationShare.Directory, roomId: String, eventId: String, sender: String,
@@ -162,7 +164,9 @@ final class PushResolver {
         threadId: roomId, title: bot.title, senderId: sender, senderName: bot.title,
         body: fallbackBody, isGroup: false),
       delivery: .nothing)
-    guard report.signIn == .lost, bot.off != true, directory.off != true else { return resolved }
+    guard var notice = report.notice(bot), report.signIn == .lost || report.signIn == .phoneAway,
+      bot.off != true, directory.off != true
+    else { return resolved }
 
     // The reconnect may be right behind it.
     try? await Task.sleep(nanoseconds: settle)
@@ -177,8 +181,7 @@ final class PushResolver {
       return resolved
     }
 
-    var notice = report.notice(bot)
-    resolved.delivery = .alert
+    resolved.delivery = notice.quiet ? .silent : .alert
     let now = now()
     let zone = zone()
     if let quiet = directory.quiet, PushQuiet.isActive(quiet, at: now, in: zone) {

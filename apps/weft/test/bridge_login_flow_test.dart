@@ -182,6 +182,7 @@ Future<void> _pump(
   ChatNetwork network, {
   List<BridgeLoginFlow>? flows,
   String? reloginId,
+  String? reloginPhone,
   BrowserSignIn? browserSignIn,
   ExternalSignIn? externalSignIn,
   bool onPhone = false,
@@ -202,6 +203,7 @@ Future<void> _pump(
         network: network,
         flows: flows,
         reloginId: reloginId,
+        reloginPhone: reloginPhone,
         browserSignIn: browserSignIn,
         externalSignIn: externalSignIn,
         onPhone: onPhone,
@@ -451,8 +453,8 @@ void main() {
       expect(find.text('Could not sign in'), findsOneWidget);
       expect(
         find.text(
-          'The code expired before it was used. Try again — you’ll get a '
-          'fresh one.',
+          'The code expired before it was used. Get a new one and use it right '
+          'away.',
         ),
         findsOneWidget,
       );
@@ -462,7 +464,7 @@ void main() {
       await _settle(tester);
       expect(find.textContaining('scanning QR timed out'), findsOneWidget);
 
-      await tester.tap(find.text('Try again'));
+      await tester.tap(find.text('Get a new code'));
       await _settle(tester);
       expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
       expect(bridge.calls.where((c) => c == 'start qr'), hasLength(2));
@@ -1340,6 +1342,157 @@ void main() {
     expect(png.take(4), [0x89, 0x50, 0x4E, 0x47]);
   });
 
+  group('signing in again', () {
+    const number = '+4930000001';
+    final ask = _input('fi.mau.whatsapp.login.phone', [_phoneField]);
+    LoginStep code(String code) =>
+        _display('fi.mau.whatsapp.login.code', 'code', code);
+    const expired = BridgeException(
+      'Entering code or scanning QR timed out. Please try again.',
+      errorCode: 'FI.MAU.WHATSAPP.LOGIN_TIMEOUT',
+    );
+    Future<void> again(
+      WidgetTester tester,
+      _FakeBridge bridge, {
+      String? phone = number,
+      ChatNetwork network = ChatNetwork.whatsapp,
+    }) => _pump(
+      tester,
+      bridge,
+      network,
+      onPhone: true,
+      reloginId: '4930000001',
+      reloginPhone: phone,
+    );
+
+    testWidgets('goes straight to the code with the known number', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        ask,
+        code('ABCD-EFGH'),
+        Completer<LoginStep>(),
+      ], flows: _waFlows);
+      await again(tester, bridge);
+      expect(find.text('ABCD-EFGH'), findsOneWidget);
+      expect(bridge.reloginId, '4930000001');
+      expect(bridge.bodies.single, {'phone': number});
+      expect(find.text('For $number'), findsOneWidget);
+    });
+
+    testWidgets('Change goes back to the number, filled in, and stays there', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        ask,
+        code('ABCD-EFGH'),
+        Completer<LoginStep>(),
+        ask,
+        code('WXYZ-1234'),
+        Completer<LoginStep>(),
+      ], flows: _waFlows);
+      await again(tester, bridge);
+      await tester.tap(find.text('Change'));
+      await _settle(tester);
+      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(_fieldText(tester), number);
+      await _type(tester, '+4930000002');
+      expect(find.text('WXYZ-1234'), findsOneWidget);
+      expect(bridge.bodies.last, {'phone': '+4930000002'});
+      expect(find.text('Change'), findsNothing, reason: 'typed just now');
+    });
+
+    testWidgets('without a number the bridge takes, it is asked for', (
+      tester,
+    ) async {
+      for (final phone in [null, 'anna', '030 000001']) {
+        await tester.pumpWidget(const SizedBox());
+        final bridge = _FakeBridge([ask], flows: _waFlows);
+        await again(tester, bridge, phone: phone);
+        expect(find.text('What’s your phone number?'), findsOneWidget);
+        expect(bridge.bodies, isEmpty, reason: '$phone');
+        expect(
+          tester
+              .widget<TextField>(find.byType(TextField))
+              .decoration
+              ?.errorText,
+          isNull,
+          reason: 'nobody has typed anything wrong',
+        );
+      }
+    });
+
+    testWidgets('a number the bridge refuses is shown to be put right', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        ask,
+        const BridgeException(
+          'phone number is not registered',
+          errorCode: BridgeException.invalidInputCode,
+        ),
+      ], flows: _waFlows);
+      await again(tester, bridge);
+      expect(_fieldText(tester), number);
+      expect(find.text('Phone number is not registered'), findsOneWidget);
+      expect(find.text('Change'), findsNothing);
+      expect(bridge.bodies, hasLength(1), reason: 'not sent over and over');
+    });
+
+    testWidgets('an expired code gives a new one with one tap', (tester) async {
+      final bridge = _FakeBridge([
+        ask,
+        code('ABCD-EFGH'),
+        expired,
+        ask,
+        code('WXYZ-1234'),
+        Completer<LoginStep>(),
+      ], flows: _waFlows);
+      // A first sign-in: the number is the one typed a moment ago.
+      await _pump(tester, bridge, ChatNetwork.whatsapp, onPhone: true);
+      await _type(tester, number);
+      expect(find.textContaining('The code expired'), findsOneWidget);
+      await tester.tap(find.text('Get a new code'));
+      await _settle(tester);
+      expect(find.text('WXYZ-1234'), findsOneWidget);
+      expect(bridge.bodies, [
+        {'phone': number},
+        {'phone': number},
+      ]);
+    });
+
+    testWidgets('any other failure asks for the number again', (tester) async {
+      final bridge = _FakeBridge([
+        ask,
+        const BridgeException(
+          'no',
+          errorCode: 'FI.MAU.WHATSAPP.PHONE_NUMBER_NOT_INTERNATIONAL',
+        ),
+        ask,
+      ], flows: _waFlows);
+      await again(tester, bridge);
+      await tester.tap(find.text('Try again'));
+      await _settle(tester);
+      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(_fieldText(tester), number);
+    });
+
+    testWidgets('Telegram goes to its code, and says for which number', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.telegram.login.phone_number', [_phoneField]),
+        _input('fi.mau.telegram.login.code', [_codeField]),
+        _input('fi.mau.telegram.login.phone_number', [_phoneField]),
+      ], flows: _tgFlows);
+      await again(tester, bridge, network: ChatNetwork.telegram);
+      expect(find.text('For $number'), findsOneWidget);
+      await tester.tap(find.text('Change'));
+      await _settle(tester);
+      expect(_fieldText(tester), number);
+    });
+  });
+
   group('back and start over', () {
     testWidgets('back from the pairing code returns to the number, kept', (
       tester,
@@ -1684,7 +1837,7 @@ void main() {
       await away(tester, () => open.completeError(cut));
       expect(find.textContaining('The code expired'), findsOneWidget);
 
-      await tester.tap(find.text('Try again'));
+      await tester.tap(find.text('Get a new code'));
       await _settle(tester);
       expect(find.text('Scan this code with WhatsApp'), findsOneWidget);
       expect(bridge.calls.where((c) => c == 'start qr'), hasLength(2));

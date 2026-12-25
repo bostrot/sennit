@@ -103,6 +103,8 @@ class BridgeLogin {
     this.remoteProfileName,
     this.remoteUsername,
     this.errorMessage,
+    this.phone,
+    this.phoneAway = false,
     this.signedOutByUser = false,
   });
 
@@ -122,8 +124,16 @@ class BridgeLogin {
   /// (a link) here.
   final String? remoteUsername;
 
+  /// The account's phone number, when the bridge names it.
+  final String? phone;
+
   /// Why the bridge is unhappy, when it says.
   final String? errorMessage;
+
+  /// Signed in, but the account's phone has not been online for so long that
+  /// the network ends the sign-in soon. WhatsApp's bridge says so after 12
+  /// days, as an outage it is not.
+  final bool phoneAway;
 
   bool get isActive =>
       state == BridgeLoginState.connected ||
@@ -162,7 +172,12 @@ class BridgeLogin {
       remoteUsername: profile is Map
           ? (profile['username'] as String?)?.nonEmpty
           : null,
+      phone: profile is Map ? (profile['phone'] as String?)?.nonEmpty : null,
       errorMessage: error?.nonEmpty,
+      phoneAway:
+          stateMap['error'] == 'wa-phone-offline' &&
+          BridgeLoginState.fromWire(rawState) !=
+              BridgeLoginState.badCredentials,
       signedOutByUser: rawState?.toUpperCase() == 'LOGGED_OUT',
     );
   }

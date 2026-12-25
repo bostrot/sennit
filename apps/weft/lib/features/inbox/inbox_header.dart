@@ -7,6 +7,13 @@ String inboxGreeting(AppL10n l10n, DateTime now) => switch (now.hour) {
   _ => l10n.greetingEvening,
 };
 
+/// Every greeting, for a header that stays as it is through the day.
+List<String> inboxGreetings(AppL10n l10n) => [
+  l10n.greetingMorning,
+  l10n.greetingAfternoon,
+  l10n.greetingEvening,
+];
+
 /// The messages the rail counts.
 int _unreadMessages(WidgetRef ref) =>
     ref.watch(companionUnreadProvider) +
@@ -167,16 +174,32 @@ class _InboxHeader extends ConsumerWidget {
               : lines
                     .map((line) => _textWidth(context, line, largeType))
                     .reduce(math.max);
+          // The greeting changes with the hour, the icons beside it must not:
+          // they get the room the shortest leaves, and a longer one draws a
+          // little smaller.
+          final greets =
+              lines.isEmpty &&
+              titleSetting.mode == InboxTitleMode.standard &&
+              activeFilter.isEmpty;
+          final greetings = greets
+              ? [
+                  for (final words in inboxGreetings(context.l10n))
+                    _textWidth(context, words, titleStyle),
+                ]
+              : null;
           // In large text a greeting is wider than its share of the row: it
           // then goes under the icons, where it can wrap.
           final under =
               titleWidth != null &&
               MediaQuery.textScalerOf(context).scale(10) > 13 &&
-              titleWidth > constraints.maxWidth * kInboxTitleMaxShare;
+              (greetings?.reduce(math.max) ?? titleWidth) >
+                  constraints.maxWidth * kInboxTitleMaxShare;
           final fit = inboxShortcutsThatFit(
             width: constraints.maxWidth,
             count: pinned.length,
-            titleWidth: under ? null : titleWidth,
+            titleWidth: under
+                ? null
+                : greetings?.reduce(math.min) ?? titleWidth,
             reserved:
                 (webShown ? kInboxShortcutExtent : 0) +
                 (search == WeftHeroSearch.button ? kInboxShortcutExtent : 0) +
@@ -211,12 +234,18 @@ class _InboxHeader extends ConsumerWidget {
                 Expanded(child: type)
               else if (title != null && !under)
                 Expanded(
-                  child: Text(
-                    title,
-                    style: titleStyle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                  child: greets
+                      ? FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(title, style: titleStyle, maxLines: 1),
+                        )
+                      : Text(
+                          title,
+                          style: titleStyle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                 )
               else
                 const Spacer(),

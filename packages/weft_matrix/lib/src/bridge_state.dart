@@ -10,6 +10,11 @@ import 'push_delivery.dart';
 /// Where a bridge puts the state it writes about in its own chat.
 const String bridgeStateKey = 'fi.mau.bridge_state';
 
+/// The error WhatsApp's bridge reports while the account's phone has not been
+/// online for more than 12 days. The connection still works; WhatsApp ends it
+/// soon if the app stays closed.
+const String bridgePhoneAwayError = 'wa-phone-offline';
+
 /// What a bridge says about one account's sign-in.
 enum BridgeSignIn {
   /// The network ended it: signed out on the phone, or run out. Only signing
@@ -17,6 +22,10 @@ enum BridgeSignIn {
   lost,
 
   connected,
+
+  /// Still signed in, but the network ends that soon unless its app on the
+  /// phone is opened; see [bridgePhoneAwayError].
+  phoneAway,
 
   /// The user signed the account out of the bridge.
   signedOut,
@@ -76,8 +85,10 @@ class BridgeStateReport {
           : null,
       signIn: switch (state['state_event']) {
         'BAD_CREDENTIALS' => BridgeSignIn.lost,
-        'CONNECTED' || 'BACKFILLING' => BridgeSignIn.connected,
         'LOGGED_OUT' => BridgeSignIn.signedOut,
+        // Said as an outage, which it is not.
+        _ when state['error'] == bridgePhoneAwayError => BridgeSignIn.phoneAway,
+        'CONNECTED' || 'BACKFILLING' => BridgeSignIn.connected,
         _ => BridgeSignIn.other,
       },
       at: at,
@@ -90,9 +101,9 @@ class BridgeStateReport {
 /// Whether [content] is a bridge bot reporting a state, which the app says in
 /// its own words or not at all.
 ///
-/// Not when the bridge asks for something only the phone can do — "open
-/// WhatsApp, it has not been online for a while" — while the sign-in still
-/// holds: nothing else in the app says that.
+/// Not when the bridge asks for something else only the phone can do — Google
+/// Messages not answering — while the sign-in still holds: nothing else in the
+/// app says that.
 bool isBridgeStateReport(
   Map<String, Object?> content, {
   required String senderId,
@@ -100,6 +111,7 @@ bool isBridgeStateReport(
   final state = content[bridgeStateKey];
   if (state is! Map || bridgeBotNetworkOf(senderId) == null) return false;
   return state['state_event'] == 'BAD_CREDENTIALS' ||
+      state['error'] == bridgePhoneAwayError ||
       state['user_action'] != 'OPEN_NATIVE';
 }
 

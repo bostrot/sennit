@@ -53,20 +53,24 @@ final lostSignInsProvider = Provider<LostSignIns?>((ref) {
 });
 
 /// [bots] with what the iOS service extension says for each when its network
-/// signs an account out.
+/// signs an account out, or is about to.
 Map<String, ShareBot> shareBots(
   Map<String, ChatNetwork> bots, {
   required LostSignIns? losses,
   required NotificationPolicy policy,
 }) {
   final words = _words();
+  final mark = ShareBot.accountMark;
   return {
     for (final MapEntry(key: id, value: network) in bots.entries)
       id: ShareBot(
         network: network,
         title: words.lost(network.label, null).title,
         body: words.lost(network.label, null).body,
-        bodyAccount: words.lost(network.label, ShareBot.accountMark).body,
+        bodyAccount: words.lost(network.label, mark).body,
+        phoneAwayTitle: words.phoneAway(network.label, null).title,
+        phoneAwayBody: words.phoneAway(network.label, null).body,
+        phoneAwayBodyAccount: words.phoneAway(network.label, mark).body,
         accounts: losses?.accountsOf(network) ?? const [],
         off: !policy.isNetworkEnabled(network),
       ),

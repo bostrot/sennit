@@ -61,7 +61,8 @@ the same message:
    words. A lost sign-in is shown as "WhatsApp is signed out", once: the bot's
    chat around the message tells a repeat and an account that is back already. A
    tap opens the sign-in, through the keys `flutter_local_notifications` knows
-   its notifications by. Quiet hours queue it for their end. Any other report
+   its notifications by. "Open WhatsApp once", when WhatsApp has not seen the
+   phone for long, is said by the same rules, without a sound. Quiet hours queue it for their end. Any other report
    delivers an empty notification, except one that asks the user to open the
    network's app on the phone.
 
