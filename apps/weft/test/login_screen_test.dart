@@ -4,8 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart'
     show OidcClientData, OidcClientInformation, OidcLoginSession;
+import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/session_providers.dart';
+import 'package:weft/app/settings.dart';
+import 'package:weft/app/status_bar.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/auth/browser_login.dart';
 import 'package:weft/features/auth/login_screen.dart';
@@ -28,6 +31,7 @@ void main() {
     LoginMethods methods = const LoginMethods(password: true),
     _FakeBrowser? browser,
     WeftStores? stores,
+    LoginPage start = LoginPage.signIn,
   }) async {
     final session = _FakeSession(offer: offer, methods: methods);
     await tester.pumpWidget(
@@ -41,55 +45,47 @@ void main() {
           localizationsDelegates: weftLocalizationsDelegates,
           supportedLocales: weftSupportedLocales,
           theme: WeftTheme.build(),
-          home: const LoginScreen(),
+          home: LoginScreen(start: start),
         ),
       ),
     );
-    await tester.ensureVisible(find.text('Continue'));
-    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     return session;
   }
 
-  Future<void> openCreateForm(WidgetTester tester) async {
-    await tester.ensureVisible(find.text('New here? Create an account'));
-    await tester.tap(find.text('New here? Create an account'));
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await tester.tap(find.text(text));
     await tester.pumpAndSettle();
   }
 
+  Future<void> useServer(WidgetTester tester, String address) async {
+    await tapText(tester, 'Change');
+    await tester.enterText(find.byType(TextField).last, address);
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+  }
+
+  /// The links about the server stand under its address.
+  Future<void> tapInServerSheet(WidgetTester tester, String text) async {
+    await tapText(tester, 'Change');
+    await tapText(tester, text);
+  }
+
   Future<void> submit(WidgetTester tester) async {
-    await tester.ensureVisible(find.text('Create account'));
-    await tester.tap(find.text('Create account'));
+    await tester.ensureVisible(
+      find.widgetWithText(FilledButton, 'Create account'),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
     await tester.pumpAndSettle();
   }
 
   group('What is a Matrix server?', () {
-    Future<_FakeSession> pumpUnresolved(WidgetTester tester) async {
-      final session = _FakeSession(offer: RegistrationOffer.open);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [matrixSessionProvider.overrideWithValue(session)],
-          child: MaterialApp(
-            localizationsDelegates: weftLocalizationsDelegates,
-            supportedLocales: weftSupportedLocales,
-            theme: WeftTheme.build(),
-            home: const LoginScreen(),
-          ),
-        ),
-      );
-      return session;
-    }
+    Future<void> openSheet(WidgetTester tester) =>
+        tapInServerSheet(tester, 'What is a server?');
 
-    Future<void> openSheet(WidgetTester tester) async {
-      await tester.ensureVisible(find.byType(MatrixServerInfoButton));
-      await tester.tap(find.byType(MatrixServerInfoButton));
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('sits under the server field and explains it', (tester) async {
-      await pumpUnresolved(tester);
-      expect(find.text('What is a Matrix server?'), findsOneWidget);
-
+    testWidgets('is explained from the form', (tester) async {
+      await pumpResolved(tester);
       await openSheet(tester);
       expect(find.byType(MatrixServerSheet), findsOneWidget);
       expect(find.text('Use our public server'), findsOneWidget);
@@ -98,11 +94,10 @@ void main() {
       expect(find.textContaining('matrix.aachen.dev'), findsWidgets);
     });
 
-    testWidgets('picking our server fills the field and resolves it', (
-      tester,
-    ) async {
-      final session = await pumpUnresolved(tester);
-      await tester.enterText(find.byType(TextField).first, 'elsewhere.org');
+    testWidgets('picking our server goes back to it', (tester) async {
+      final session = await pumpResolved(tester);
+      await useServer(tester, 'elsewhere.org');
+      expect(session.resolved, 'elsewhere.org');
       await openSheet(tester);
 
       await tester.ensureVisible(find.text('Use matrix.aachen.dev'));
@@ -111,7 +106,7 @@ void main() {
 
       expect(find.byType(MatrixServerSheet), findsNothing);
       expect(session.resolved, kDefaultHomeserver);
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     });
 
     testWidgets('links open outside the app', (tester) async {
@@ -132,7 +127,7 @@ void main() {
         ),
       );
 
-      await pumpUnresolved(tester);
+      await pumpResolved(tester);
       await openSheet(tester);
       for (final label in [
         'Synapse installation guide',
@@ -176,12 +171,10 @@ void main() {
       );
 
       await pumpResolved(tester);
+      expect(find.text(note), findsNothing);
+      await tapText(tester, 'Change');
       expect(find.text(note), findsOneWidget);
-      // The notes under the field are long enough to push the link out of
-      // the test window.
-      await tester.ensureVisible(find.text('Terms'));
-      await tester.tap(find.text('Terms'));
-      await tester.pumpAndSettle();
+      await tapText(tester, 'Terms');
 
       expect(launched, [MatrixServerLinks.communityTerms.toString()]);
       expect(MatrixServerLinks.communityTerms.fragment, 'community-server');
@@ -208,6 +201,9 @@ void main() {
       );
 
       await pumpResolved(tester);
+      expect(find.byType(BridgePrivacyNote), findsNothing);
+      await tapInServerSheet(tester, 'Privacy');
+      expect(find.text(note), findsWidgets);
       expect(find.byType(BridgePrivacyNote), findsOneWidget);
       await tester.ensureVisible(find.text('Learn more'));
       await tester.tap(find.text('Learn more'));
@@ -216,13 +212,56 @@ void main() {
       expect(MatrixServerLinks.communityPrivacy.fragment, 'public-server');
     });
 
-    testWidgets('stays on the form while creating an account', (tester) async {
-      await pumpResolved(tester);
-      await openCreateForm(tester);
+    testWidgets('has its terms and its privacy on the page that creates an '
+        'account', (tester) async {
+      await pumpResolved(tester, start: LoginPage.create);
+      expect(find.text('matrix.aachen.dev'), findsOneWidget);
+      expect(find.text('Terms'), findsOneWidget);
+      await tapText(tester, 'Privacy');
       expect(find.text(note), findsOneWidget);
+      expect(find.byType(BridgePrivacyNote), findsOneWidget);
     });
 
     testWidgets('is not said of another server', (tester) async {
+      await pumpResolved(tester, start: LoginPage.create);
+      await useServer(tester, 'elsewhere.org');
+      expect(find.text('Terms'), findsNothing);
+      await tapText(tester, 'Change');
+      expect(find.text(note), findsNothing);
+      await tapText(tester, 'What is a server?');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Privacy');
+      expect(find.text(note), findsNothing);
+    });
+  });
+
+  group('The welcome', () {
+    testWidgets('leads to either form, and back again', (tester) async {
+      final session = await pumpResolved(tester, start: LoginPage.welcome);
+      expect(find.byType(FilledButton), findsNWidgets(2));
+      expect(find.byType(TextField), findsNothing);
+      expect(session.resolved, isNull, reason: 'no server is asked yet');
+
+      await tapText(tester, 'Sign in');
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+      expect(session.resolved, kDefaultHomeserver);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Create account');
+      expect(find.text('Create account'), findsNWidgets(2));
+      expect(find.byType(TextField), findsNWidgets(2));
+    });
+  });
+
+  testWidgets('the clock is readable on the page after the colours', (
+    tester,
+  ) async {
+    Future<Brightness?> icons(Widget home, Brightness brightness) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -233,19 +272,95 @@ void main() {
           child: MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
             supportedLocales: weftSupportedLocales,
-            theme: WeftTheme.build(),
-            home: const LoginScreen(),
+            theme: WeftTheme.build(brightness: brightness),
+            builder: (_, child) => StatusBarIcons(child: child!),
+            home: home,
           ),
         ),
       );
-      expect(find.text(note), findsOneWidget);
-      expect(find.byType(BridgePrivacyNote), findsOneWidget);
-      await tester.enterText(find.byType(TextField).first, 'elsewhere.org');
-      await tester.pump();
-      expect(find.text(note), findsNothing);
-      expect(find.byType(BridgePrivacyNote), findsNothing);
-    });
+      await tester.pumpAndSettle();
+      return SystemChrome.latestStyle?.statusBarIconBrightness;
+    }
+
+    const page = Scaffold();
+    expect(await icons(const LoginScreen(), .light), Brightness.light);
+    expect(await icons(page, .light), Brightness.dark);
+    expect(await icons(page, .dark), Brightness.light);
   });
+
+  testWidgets('a server that does not answer says so, and is asked again', (
+    tester,
+  ) async {
+    final session = _FakeSession(offer: RegistrationOffer.open)
+      ..serverFailure = Exception('SocketException: Failed host lookup');
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [matrixSessionProvider.overrideWithValue(session)],
+        child: MaterialApp(
+          localizationsDelegates: weftLocalizationsDelegates,
+          supportedLocales: weftSupportedLocales,
+          theme: WeftTheme.build(),
+          home: const LoginScreen(start: LoginPage.create),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Server not reachable'), findsOneWidget);
+
+    session.serverFailure = null;
+    await tester.enterText(find.byType(TextField).at(0), 'anna');
+    await tester.enterText(find.byType(TextField).at(1), 'correct horse');
+    await submit(tester);
+    expect(session.registrations.single.username, 'anna');
+  });
+
+  testWidgets('a password can be looked at instead of typed twice', (
+    tester,
+  ) async {
+    await pumpResolved(tester, start: LoginPage.create);
+    bool hidden() =>
+        tester.widget<TextField>(find.byType(TextField).at(1)).obscureText;
+    expect(hidden(), isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(hidden(), isFalse);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(hidden(), isTrue);
+  });
+
+  for (final refused in [false, true]) {
+    testWidgets('the design is preselected only for an account that was '
+        'created (${refused ? 'refused' : 'created'})', (tester) async {
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      final session = await pumpResolved(
+        tester,
+        stores: stores,
+        start: LoginPage.create,
+      );
+      ProviderScope.containerOf(
+        tester.element(find.byType(LoginScreen)),
+      ).listen(appearanceProvider, (_, _) {});
+      if (refused) session.failure = Exception('M_USER_IN_USE');
+      await tester.enterText(find.byType(TextField).at(0), 'anna');
+      await tester.enterText(find.byType(TextField).at(1), 'correct horse');
+      await submit(tester);
+      expect(FirstStart(stores.settings).createdHere, !refused);
+      expect(
+        stores.settings.getString(WeftSettings.designDefault),
+        refused ? isNull : WeftDesign.clean.id,
+      );
+      // The page after this one reads it without a restart.
+      final appearance = ProviderScope.containerOf(
+        tester.element(find.byType(LoginScreen)),
+      ).read(appearanceProvider);
+      expect(
+        appearance.design,
+        refused ? WeftDesign.current : WeftDesign.clean,
+      );
+    });
+  }
 
   testWidgets('a new install is pointed at the default server', (tester) async {
     final session = await pumpResolved(tester);
@@ -253,46 +368,28 @@ void main() {
     expect(kDefaultHomeserver, 'matrix.aachen.dev');
   });
 
-  testWidgets('signing in is still server, username, password', (tester) async {
+  testWidgets('signing in is a username and a password', (tester) async {
     await pumpResolved(tester);
-    // The Patrol suite finds these three by position.
-    expect(find.byType(TextField), findsNWidgets(3));
-    expect(find.text('Sign in'), findsOneWidget);
+    // The Patrol suite finds these two by position.
+    expect(find.byType(TextField), findsNWidgets(2));
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
   });
 
   testWidgets('creates an account with the typed name, lowercased', (
     tester,
   ) async {
-    final session = await pumpResolved(tester);
-    await openCreateForm(tester);
+    final session = await pumpResolved(tester, start: LoginPage.create);
 
-    // Server, username, password, password again — and no invite code, since
-    // this server did not ask for one.
-    expect(find.byType(TextField), findsNWidgets(4));
-    await tester.enterText(find.byType(TextField).at(1), ' Anna ');
-    await tester.pump();
-    expect(find.text('You will be @anna:matrix.aachen.dev'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(2), 'correct horse');
-    await tester.enterText(find.byType(TextField).at(3), 'correct horse');
+    // Username and password, and no invite code, since this server did not ask
+    // for one.
+    expect(find.byType(TextField), findsNWidgets(2));
+    await tester.enterText(find.byType(TextField).at(0), ' Anna ');
+    await tester.enterText(find.byType(TextField).at(1), 'correct horse');
     await submit(tester);
 
     expect(session.registrations, [
       (username: 'anna', password: 'correct horse', token: ''),
     ]);
-  });
-
-  testWidgets('a mistyped repeat is caught before the server is asked', (
-    tester,
-  ) async {
-    final session = await pumpResolved(tester);
-    await openCreateForm(tester);
-    await tester.enterText(find.byType(TextField).at(1), 'anna');
-    await tester.enterText(find.byType(TextField).at(2), 'correct horse');
-    await tester.enterText(find.byType(TextField).at(3), 'correct hores');
-    await submit(tester);
-
-    expect(find.text('The two passwords do not match.'), findsOneWidget);
-    expect(session.registrations, isEmpty);
   });
 
   testWidgets('an invitation-only server gets an invite code field', (
@@ -301,13 +398,12 @@ void main() {
     final session = await pumpResolved(
       tester,
       offer: RegistrationOffer.needsToken,
+      start: LoginPage.create,
     );
-    await openCreateForm(tester);
-    expect(find.byType(TextField), findsNWidgets(5));
+    expect(find.byType(TextField), findsNWidgets(3));
 
-    await tester.enterText(find.byType(TextField).at(1), 'anna');
-    await tester.enterText(find.byType(TextField).at(2), 'correct horse');
-    await tester.enterText(find.byType(TextField).at(3), 'correct horse');
+    await tester.enterText(find.byType(TextField).at(0), 'anna');
+    await tester.enterText(find.byType(TextField).at(1), 'correct horse');
     await submit(tester);
     expect(find.text('Enter your invite code.'), findsOneWidget);
     expect(session.registrations, isEmpty);
@@ -315,19 +411,14 @@ void main() {
     session.failure = const RegistrationException(
       RegistrationFailure.tokenRejected,
     );
-    await tester.enterText(find.byType(TextField).at(4), 'not-a-code');
+    await tester.enterText(find.byType(TextField).at(2), 'not-a-code');
     await submit(tester);
-    expect(
-      find.text(
-        'That invite code was not accepted. Check it, or ask for a new one.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('This invite code does not work.'), findsOneWidget);
     // The refusal leaves the form as it was: what was typed is still there.
     expect(find.text('anna'), findsOneWidget);
 
     session.failure = null;
-    await tester.enterText(find.byType(TextField).at(4), 'welcome');
+    await tester.enterText(find.byType(TextField).at(2), 'welcome');
     await submit(tester);
     expect(session.registrations.last.token, 'welcome');
   });
@@ -335,8 +426,11 @@ void main() {
   testWidgets('a server with sign-up switched off says so, with no form', (
     tester,
   ) async {
-    await pumpResolved(tester, offer: RegistrationOffer.closed);
-    await openCreateForm(tester);
+    await pumpResolved(
+      tester,
+      offer: RegistrationOffer.closed,
+      start: LoginPage.create,
+    );
 
     expect(
       find.text(
@@ -345,7 +439,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
     final button = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Create account'),
     );
@@ -353,15 +447,13 @@ void main() {
   });
 
   testWidgets('a taken username is named as that', (tester) async {
-    final session = await pumpResolved(tester);
+    final session = await pumpResolved(tester, start: LoginPage.create);
     session.failure = Exception('M_USER_IN_USE: User ID already taken.');
-    await openCreateForm(tester);
-    await tester.enterText(find.byType(TextField).at(1), 'anna');
-    await tester.enterText(find.byType(TextField).at(2), 'correct horse');
-    await tester.enterText(find.byType(TextField).at(3), 'correct horse');
+    await tester.enterText(find.byType(TextField).at(0), 'anna');
+    await tester.enterText(find.byType(TextField).at(1), 'correct horse');
     await submit(tester);
 
-    expect(find.text('That username is taken. Try another.'), findsOneWidget);
+    expect(find.text('That username is taken.'), findsOneWidget);
   });
 
   group('a server that signs people in on its own page', () {
@@ -386,9 +478,11 @@ void main() {
         browser: browser,
       );
 
-      // Only the server field: no username or password to type.
-      expect(find.byType(TextField), findsOneWidget);
-      expect(find.textContaining('signs you in on its own page'), findsOne);
+      expect(find.byType(TextField), findsNothing);
+      expect(
+        find.text('You sign in on matrix.aachen.dev’s own page.'),
+        findsOne,
+      );
 
       await tester.ensureVisible(find.text('Continue with matrix.aachen.dev'));
       await tester.tap(find.text('Continue with matrix.aachen.dev'));
@@ -407,11 +501,14 @@ void main() {
         tester,
         methods: oauth,
         browser: browser,
+        start: LoginPage.create,
       );
-      await openCreateForm(tester);
 
-      expect(find.byType(TextField), findsOneWidget);
-      expect(find.textContaining('own sign-up page'), findsOne);
+      expect(find.byType(TextField), findsNothing);
+      expect(
+        find.text('You create the account on matrix.aachen.dev’s own page.'),
+        findsOne,
+      );
       await submit(tester);
 
       expect(session.oauthStarts.single.create, isTrue);
@@ -464,8 +561,8 @@ void main() {
         methods: LoginMethods(password: true, oauth: oauth.oauth),
         browser: _FakeBrowser((_) => null),
       );
-      expect(find.byType(TextField), findsNWidgets(3));
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.byType(TextField), findsNWidgets(2));
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
       expect(find.text('Continue with matrix.aachen.dev'), findsOneWidget);
     });
 
@@ -482,7 +579,7 @@ void main() {
         browser: browser,
       );
 
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       await tester.ensureVisible(find.text('Continue with Keycloak'));
       await tester.tap(find.text('Continue with Keycloak'));
       await tester.pumpAndSettle();
@@ -496,7 +593,7 @@ void main() {
         tester,
         methods: const LoginMethods(unsupported: true),
       );
-      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
       expect(
         find.text(
           'matrix.aachen.dev only offers ways to sign in that Sennit does not '
@@ -605,8 +702,8 @@ void main() {
     Finder passwordField() => find.widgetWithText(TextField, 'Password');
 
     Future<void> signIn(WidgetTester tester) async {
-      await tester.ensureVisible(find.text('Sign in'));
-      await tester.tap(find.text('Sign in'));
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
       await tester.pumpAndSettle();
     }
 
@@ -658,15 +755,21 @@ void main() {
       _autofill(tester, passwordField(), 'old password');
       await signIn(tester);
 
-      expect(
-        find.text('Wrong password for @joanne:matrix.aachen.dev.'),
-        findsOneWidget,
-      );
+      expect(find.text('Wrong password.'), findsOneWidget);
       // Still the filled-in form, not an empty first screen.
       expect(find.text('joanne'), findsOneWidget);
-      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
       // A refused password is never offered to the password manager.
       expect(savedToPasswordManager(), isFalse);
+
+      // The message goes as the password is corrected, and the new one is
+      // what the next try sends.
+      session.loginFailure = null;
+      await tester.enterText(passwordField(), 'new password');
+      await tester.pump();
+      expect(find.text('Wrong password.'), findsNothing);
+      await signIn(tester);
+      expect(session.logins.last.password, 'new password');
     });
 
     testWidgets('an unknown name is told apart from a wrong password', (
@@ -680,13 +783,7 @@ void main() {
       await tester.enterText(passwordField(), 'pw');
       await signIn(tester);
 
-      expect(
-        find.text(
-          'There is no account @joan:matrix.aachen.dev. Check the username, '
-          'or create an account.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('There is no account with this name.'), findsOneWidget);
     });
 
     testWidgets('an e-mail address is sent as one, not as a username', (
@@ -714,7 +811,10 @@ void main() {
       await tester.enterText(passwordField(), 'pw');
       await signIn(tester);
 
-      expect(find.textContaining('doesn’t sign in with an e-mail'), findsOne);
+      expect(
+        find.text('Use your username, not your e-mail address.'),
+        findsOne,
+      );
       expect(find.byType(OutlinedButton), findsNothing);
     });
 
@@ -768,7 +868,11 @@ void main() {
       await tester.enterText(usernameField(), '   ');
       await signIn(tester);
 
-      expect(find.text('Enter your username and password.'), findsOneWidget);
+      expect(find.text('Enter your username.'), findsOneWidget);
+      await tester.enterText(usernameField(), 'joanne');
+      await signIn(tester);
+      expect(find.text('Enter your username.'), findsNothing);
+      expect(find.text('Enter your password.'), findsOneWidget);
       expect(session.logins, isEmpty);
     });
 
@@ -802,44 +906,39 @@ void main() {
     testWidgets('neither form saves to the password manager when it closes', (
       tester,
     ) async {
-      await pumpResolved(tester);
-      expect(
-        tester
-            .widget<AutofillGroup>(find.byType(AutofillGroup))
-            .onDisposeAction,
-        AutofillContextAction.cancel,
-      );
-      await openCreateForm(tester);
-      expect(
-        tester
-            .widget<AutofillGroup>(find.byType(AutofillGroup))
-            .onDisposeAction,
-        AutofillContextAction.cancel,
-      );
+      await pumpResolved(tester, start: LoginPage.welcome);
+      for (final page in ['Sign in', 'Create account']) {
+        await tapText(tester, page);
+        expect(
+          tester
+              .widget<AutofillGroup>(find.byType(AutofillGroup))
+              .onDisposeAction,
+          AutofillContextAction.cancel,
+        );
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('sign-up saves the username as the server stored it', (
       tester,
     ) async {
-      final session = await pumpResolved(tester);
+      final session = await pumpResolved(tester, start: LoginPage.create);
       recordTextInput(tester);
-      await openCreateForm(tester);
       final fields = find.byType(TextField);
-      _autofill(tester, fields.at(1), 'Joanne ');
-      _autofill(tester, fields.at(2), 'generated-PW-1');
-      _autofill(tester, fields.at(3), 'generated-PW-1');
+      _autofill(tester, fields.at(0), 'Joanne ');
+      _autofill(tester, fields.at(1), 'generated-PW-1');
       await submit(tester);
 
       expect(session.registrations.single.username, 'joanne');
       expect(find.text('joanne'), findsOneWidget);
       expect(savedToPasswordManager(), isTrue);
       final hints = [
-        for (final i in [1, 2, 3])
+        for (final i in [0, 1])
           tester.widget<TextField>(fields.at(i)).autofillHints,
       ];
       expect(hints, [
         [AutofillHints.newUsername],
-        [AutofillHints.newPassword],
         [AutofillHints.newPassword],
       ]);
     });
@@ -925,11 +1024,15 @@ class _FakeSession implements WeftMatrixSession {
   }
 
   String? resolved;
+
+  /// Thrown instead of finding the server.
+  Exception? serverFailure;
   final List<({String username, String password, String token})> registrations =
       [];
 
   @override
   Future<HomeserverDiscovery> checkHomeserver(String input) async {
+    if (serverFailure case final error?) throw error;
     resolved = input;
     return HomeserverDiscovery(
       baseUrl: Uri.parse('https://$input'),

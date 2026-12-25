@@ -449,16 +449,8 @@ void main() {
         () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
             .setMockMethodCallHandler(channel, null),
       );
-      final siri = SiriMessaging(
-        repository: _Repository(),
-        chats: () => const [],
-        policy: () => policy,
-        words: () => WeftNotifyStrings.english,
-        channel: channel,
-      );
-
-      expect(await siri.requestAuthorizationIfUndecided(), 'authorized');
-      expect(await siri.requestAuthorizationIfUndecided(), isNull);
+      expect(await requestSiriAuthorization(channel: channel), 'authorized');
+      expect(await requestSiriAuthorization(channel: channel), isNull);
       expect(calls, [
         'authorizationStatus',
         'requestAuthorization',

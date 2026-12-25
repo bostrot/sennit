@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -82,7 +81,8 @@ class WeftStores {
   /// [open] awaits secure-storage reads, which are method-channel calls that
   /// never complete under flutter_test's fake-async zone — a test using the
   /// real factory hangs at its first pump.
-  @visibleForTesting
+  ///
+  /// The picture of the chat list at the first start draws from one too.
   factory WeftStores.inMemory() {
     final db = WeftDatabase.openAt(':memory:');
     final settings = SettingsStore(db);

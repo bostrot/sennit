@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show TextInput;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,25 +7,35 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
+import '../../app/first_start.dart';
 import '../../app/localisation.dart';
-
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
+import 'first_start_page.dart';
+import 'login_look.dart';
 import 'matrix_server_sheet.dart';
 
 /// Where someone new lands unless they name a server of their own.
 const String kDefaultHomeserver = 'matrix.aachen.dev';
 
-/// Sign-in: resolve a homeserver, then authenticate against it — or create
-/// the account there first.
+/// What [LoginScreen] shows.
+enum LoginPage { welcome, create, signIn }
+
+/// Before anybody is signed in: a welcome with the two ways on, creating an
+/// account, and signing in to one.
 ///
-/// The server is validated as its own step. Telling someone their password is
-/// wrong when the real problem was the server address is a bad experience, and
-/// it is also how people end up believing their account is broken.
+/// The server is looked up by itself as soon as either form opens, and named
+/// in a card with a way to change it. It is still checked on its own: telling
+/// someone their password is wrong when the real problem was the server
+/// address is how people end up believing their account is broken.
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.start = LoginPage.welcome});
+
+  /// Where it opens; somebody whose session has run out signs in straight
+  /// away.
+  final LoginPage start;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -33,8 +45,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _homeserver = TextEditingController(text: kDefaultHomeserver);
   final _username = TextEditingController();
   final _password = TextEditingController();
-  final _confirm = TextEditingController();
   final _inviteCode = TextEditingController();
+
+  late LoginPage _page = widget.start;
 
   HomeserverDiscovery? _discovery;
 
@@ -47,23 +60,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   RegistrationOffer? _offer;
 
   /// Creating an account rather than signing in to one.
-  bool _creating = false;
+  bool get _creating => _page == LoginPage.create;
   bool _busy = false;
+
+  /// The server being looked up right now; the form can be filled in
+  /// meanwhile.
+  Future<void>? _lookup;
+
+  /// Why the server could not be looked up.
+  String? _serverError;
+
+  bool _showPassword = false;
 
   /// A sign-in is open in the browser; the screen waits for it to come back.
   bool _inBrowser = false;
   String? _error;
+  _At _errorAt = _At.form;
 
   /// The username this device signed in or up with before, offered under
   /// the error when an e-mail address was tried on a server that takes none.
   String? _suggestedUsername;
 
   @override
+  void initState() {
+    super.initState();
+    if (_page != LoginPage.welcome) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_resolveServer());
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _homeserver.dispose();
     _username.dispose();
     _password.dispose();
-    _confirm.dispose();
     _inviteCode.dispose();
     super.dispose();
   }
@@ -107,6 +139,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// lowercase, and a phone keyboard capitalises the first letter of a name.
   String get _newLocalpart => _username.text.trim().toLowerCase();
 
+  /// Notes whether the account being signed in to is a new one, which decides
+  /// the pages that follow and the design they start with.
+  void _noteCreated(bool created) {
+    if (_settings case final settings?) {
+      final start = FirstStart(settings);
+      created ? start.creating() : start.notCreated();
+      ref.read(settingsRevisionProvider.notifier).bump();
+    }
+  }
+
   SettingsStore? get _settings {
     try {
       return ref.read(storesProvider).settings;
@@ -122,19 +164,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         name == _discovery?.baseUrl.host.toLowerCase();
   }
 
-  Future<void> _resolveServer() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await _lookUpServer();
-    } on Exception catch (e) {
-      if (!mounted) return;
-      setState(() => _error = _humanize(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+  /// Looks the server up, once at a time; [_serverError] says when it failed.
+  Future<void> _resolveServer() {
+    return _lookup ??= () async {
+      setState(() => _serverError = null);
+      try {
+        await _lookUpServer();
+      } on Exception catch (e) {
+        if (mounted) setState(() => _serverError = _humanize(e));
+      } finally {
+        _lookup = null;
+        if (mounted) setState(() {});
+      }
+    }();
+  }
+
+  /// Whether the server is known, waiting for the look-up when it is not.
+  Future<bool> _serverReady() async {
+    if (!_serverResolved) await _resolveServer();
+    return mounted && _serverResolved;
   }
 
   /// Resolves the server field and asks it how it lets people in.
@@ -158,34 +206,62 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
-  /// Picked from the Matrix explainer: back to the server a new install
-  /// starts with, resolved straight away.
-  void _useDefaultServer() {
+  /// Another server for either form, looked up straight away.
+  void _useServer(String address) {
     setState(() {
-      _homeserver.text = kDefaultHomeserver;
+      _homeserver.text = address.trim();
       _discovery = null;
       _methods = null;
       _offer = null;
+      _error = null;
+      _errorAt = _At.form;
     });
-    _resolveServer();
+    unawaited(_resolveServer());
+  }
+
+  Future<void> _changeServer() async {
+    final address = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ServerSheet(
+        address: _homeserver.text,
+        community: _onCommunityServer,
+      ),
+    );
+    if (address != null && mounted) _useServer(address);
+  }
+
+  void _go(LoginPage page) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _page = page;
+      _error = null;
+      _errorAt = _At.form;
+      _suggestedUsername = null;
+      _showPassword = false;
+    });
+    if (page != LoginPage.welcome && !_serverResolved) {
+      unawaited(_resolveServer());
+    }
   }
 
   Future<void> _signIn() async {
     final l10n = context.l10n;
     final identifier = LoginIdentifier.parse(_username.text);
     if (identifier == null || _password.text.isEmpty) {
-      setState(() {
-        _error = l10n.loginErrorSignInFieldsMissing;
-        _suggestedUsername = null;
-      });
+      setState(() => _sayMissing(name: identifier == null));
       return;
     }
     setState(() {
       _busy = true;
       _error = null;
+      _errorAt = _At.form;
       _suggestedUsername = null;
     });
     final session = ref.read(matrixSessionProvider);
+    // An account from before, whatever an earlier try here was for.
+    _noteCreated(false);
     try {
       final String? userId;
       switch (identifier) {
@@ -235,23 +311,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     PasswordLoginFailure reason,
     LoginIdentifier identifier,
   ) {
-    final userId = switch (identifier) {
-      MatrixIdLogin(:final userId) => userId,
-      LocalpartLogin(:final localpart) => '@$localpart:$_serverName',
-      EmailLogin() => null,
+    final email = identifier is EmailLogin;
+    final (at, message) = switch (reason) {
+      .emailUnsupported => (_At.username, _emailHint(l10n)),
+      .noSuchUser when !email => (_At.username, l10n.loginErrorNoSuchUser),
+      .wrongPassword when !email => (
+        _At.password,
+        l10n.loginErrorWrongPassword,
+      ),
+      .wrongCredentials when email => (_At.password, l10n.loginErrorEmailWrong),
+      .deactivated => (_At.form, l10n.loginErrorDeactivated),
+      .rateLimited => (_At.form, l10n.loginErrorRateLimited),
+      _ => (_At.password, l10n.loginErrorWrongCredentials),
     };
-    _error = switch (reason) {
-      PasswordLoginFailure.emailUnsupported => _emailHint(l10n),
-      PasswordLoginFailure.wrongCredentials when identifier is EmailLogin =>
-        l10n.loginErrorEmailWrong,
-      PasswordLoginFailure.noSuchUser when userId != null =>
-        l10n.loginErrorNoSuchUser(userId),
-      PasswordLoginFailure.wrongPassword when userId != null =>
-        l10n.loginErrorWrongPassword(userId),
-      PasswordLoginFailure.deactivated => l10n.loginErrorDeactivated,
-      PasswordLoginFailure.rateLimited => l10n.loginErrorRateLimited,
-      _ => l10n.loginErrorWrongCredentials,
-    };
+    _errorAt = at;
+    _error = message;
   }
 
   /// The e-mail address was not something the server signs in with: name
@@ -267,7 +341,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _suggestedUsername = localpart;
       return l10n.loginErrorUseKnownUsername(localpart);
     }
-    return l10n.loginErrorUseUsername(_serverName);
+    return l10n.loginErrorUseUsername;
   }
 
   void _useSuggestedUsername() {
@@ -277,6 +351,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _username.text = username;
       _suggestedUsername = null;
       _error = null;
+      _errorAt = _At.form;
     });
   }
 
@@ -311,6 +386,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _busy = true;
       _inBrowser = true;
       _error = null;
+      _errorAt = _At.form;
     });
     try {
       if (_oauth != null) {
@@ -321,6 +397,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }, doneText: l10n.loginBrowserDone);
         if (callback == null || attempt == null) return;
         if (mounted) setState(() => _inBrowser = false);
+        _noteCreated(create);
         await session.completeOAuthLogin(attempt!, callback);
       } else {
         final callback = await browser.run(
@@ -332,6 +409,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
         if (callback == null) return;
         if (mounted) setState(() => _inBrowser = false);
+        _noteCreated(false);
         await session.completeSsoLogin(callback);
       }
       // The auth gate reacts to the session state change; nothing to do here.
@@ -364,26 +442,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (_createsInBrowser) return _signInInBrowser(create: true);
     final l10n = context.l10n;
     final username = _newLocalpart;
-    final String? problem;
     if (username.isEmpty || _password.text.isEmpty) {
-      problem = l10n.loginErrorFieldsMissing;
-    } else if (_password.text != _confirm.text) {
-      problem = l10n.loginErrorPasswordMismatch;
-    } else if (_offer == RegistrationOffer.needsToken &&
-        _inviteCode.text.trim().isEmpty) {
-      problem = l10n.loginErrorInviteMissing;
-    } else {
-      problem = null;
+      setState(() => _sayMissing(name: username.isEmpty));
+      return;
     }
-    if (problem != null) {
-      setState(() => _error = problem);
+    if (_offer == RegistrationOffer.needsToken &&
+        _inviteCode.text.trim().isEmpty) {
+      setState(() {
+        _errorAt = _At.inviteCode;
+        _error = l10n.loginErrorInviteMissing;
+      });
       return;
     }
 
     setState(() {
       _busy = true;
       _error = null;
+      _errorAt = _At.form;
     });
+    _noteCreated(true);
     try {
       await ref
           .read(matrixSessionProvider)
@@ -401,42 +478,67 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       TextInput.finishAutofillContext();
       _settings?.setString(WeftSettings.lastUserId, '@$username:$_serverName');
     } on Exception catch (e) {
+      _noteCreated(false);
       if (!mounted) return;
-      setState(() => _error = _humanizeRegistration(l10n, e));
+      setState(() => _showRegistrationFailure(l10n, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _setCreating(bool creating) {
+  /// Says why the account could not be made, at the field it is about.
+  void _showRegistrationFailure(AppL10n l10n, Exception e) {
+    final text = e.toString();
+    final (at, message) = switch (e) {
+      RegistrationException(:final reason) => switch (reason) {
+        RegistrationFailure.closed => (
+          _At.form,
+          l10n.loginCreateClosed(_serverName),
+        ),
+        RegistrationFailure.unsupported => (
+          _At.form,
+          l10n.loginCreateUnsupported(_serverName),
+        ),
+        RegistrationFailure.tokenRequired => (
+          _At.inviteCode,
+          l10n.loginErrorInviteMissing,
+        ),
+        RegistrationFailure.tokenRejected => (
+          _At.inviteCode,
+          l10n.loginErrorInviteRejected,
+        ),
+      },
+      _ when text.contains('M_USER_IN_USE') || text.contains('M_EXCLUSIVE') => (
+        _At.username,
+        l10n.loginErrorUsernameTaken,
+      ),
+      _ when text.contains('M_INVALID_USERNAME') => (
+        _At.username,
+        l10n.loginErrorUsernameInvalid,
+      ),
+      _ when text.contains('M_WEAK_PASSWORD') || text.contains('M_PASSWORD_') =>
+        (_At.password, l10n.loginErrorPasswordWeak),
+      _ => (_At.form, _humanize(e)),
+    };
+    _errorAt = at;
+    _error = message;
+  }
+
+  /// What is wrong with a field is over once it is being corrected.
+  void _corrected(_At at) {
+    if (_error == null || _errorAt != at) return;
     setState(() {
-      _creating = creating;
       _error = null;
+      _suggestedUsername = null;
     });
   }
 
-  String _humanizeRegistration(AppL10n l10n, Exception e) {
-    if (e is RegistrationException) {
-      return switch (e.reason) {
-        RegistrationFailure.closed => l10n.loginCreateClosed(_serverName),
-        RegistrationFailure.unsupported => l10n.loginCreateUnsupported(
-          _serverName,
-        ),
-        RegistrationFailure.tokenRequired => l10n.loginErrorInviteMissing,
-        RegistrationFailure.tokenRejected => l10n.loginErrorInviteRejected,
-      };
-    }
-    final text = e.toString();
-    if (text.contains('M_USER_IN_USE') || text.contains('M_EXCLUSIVE')) {
-      return l10n.loginErrorUsernameTaken;
-    }
-    if (text.contains('M_INVALID_USERNAME')) {
-      return l10n.loginErrorUsernameInvalid;
-    }
-    if (text.contains('M_WEAK_PASSWORD') || text.contains('M_PASSWORD_')) {
-      return l10n.loginErrorPasswordWeak;
-    }
-    return _humanize(e);
+  void _sayMissing({required bool name}) {
+    _suggestedUsername = null;
+    _errorAt = name ? _At.username : _At.password;
+    _error = name
+        ? context.l10n.loginErrorUsernameMissing
+        : context.l10n.loginErrorPasswordMissing;
   }
 
   /// Turns SDK and network errors into something a person can act on.
@@ -451,12 +553,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         text.contains('Failed host lookup')) {
       return l10n.loginErrorUnreachable;
     }
-    return l10n.loginErrorUnknown(text);
+    debugPrint('weft: signing in failed: $e');
+    return l10n.loginErrorTryAgain;
   }
 
-  String get _primaryLabel => !_serverResolved
-      ? context.l10n.commonContinue
-      : _creating
+  /// The server's named SSO buttons are the only way in; a main button would
+  /// have nothing of its own to do.
+  bool get _ssoButtonsOnly =>
+      _serverResolved &&
+      !_supportsPassword &&
+      _oauth == null &&
+      _supportsSso &&
+      _methods!.ssoProviders.isNotEmpty;
+
+  String get _primaryLabel => _creating
       ? context.l10n.loginCreateAccount
       : _supportsPassword || _unsupported
       ? context.l10n.loginSignIn
@@ -464,573 +574,521 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ? context.l10n.loginContinueWith(_serverName)
       : context.l10n.loginSso;
 
-  VoidCallback? get _primaryAction => !_serverResolved
-      ? _resolveServer
-      : _creating
-      ? (_canCreate ? _createAccount : null)
-      : _supportsPassword
-      ? _signIn
-      : _oauth != null ||
-            (_supportsSso && (_methods?.ssoProviders.isEmpty ?? true))
-      ? _signInInBrowser
-      : null;
+  /// What the main button does; null when the server leaves it nothing.
+  VoidCallback? get _primaryAction {
+    if (_busy) return null;
+    if (_creating) return _canCreate ? () => unawaited(_submit()) : null;
+    if (_unsupported) return null;
+    return () => unawaited(_submit());
+  }
 
-  /// The server's named SSO buttons are the only way in; a main button would
-  /// have nothing of its own to do.
-  bool get _ssoButtonsOnly =>
-      _serverResolved &&
-      !_creating &&
-      !_supportsPassword &&
-      _oauth == null &&
-      _supportsSso &&
-      _methods!.ssoProviders.isNotEmpty;
-
-  /// Whether the browser sign-in has a button of its own under the form, as
-  /// the way in besides the password.
-  bool get _browserAlongside =>
-      _serverResolved && !_creating && _supportsPassword && _oauth != null;
+  /// Sends the form, once the server it is for has answered. The answer can
+  /// change the form, and then it is the reader's turn again.
+  Future<void> _submit() async {
+    if (_busy) return;
+    final waited = !_serverResolved;
+    if (waited) {
+      setState(() => _busy = true);
+      final ready = await _serverReady();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (!ready) return;
+    }
+    if (_creating) {
+      if (waited && (!_canCreate || _createsInBrowser)) return;
+      return _createAccount();
+    }
+    if (_supportsPassword) return _signIn();
+    if (waited) return;
+    return _signInInBrowser();
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(WeftSpace.xl),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
+  Widget build(BuildContext context) => LoginBackdrop(
+    child: PopScope(
+      canPop: _back == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back?.call();
+      },
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        // The colours stay; only what is on them changes.
+        body: Builder(
+          builder: (context) => AnimatedSwitcher(
+            duration: context.motion.slow,
+            switchInCurve: WeftMotion.enter,
+            switchOutCurve: WeftMotion.enter.flipped,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(0, 0.04),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(_page),
+              child: switch (_page) {
+                LoginPage.welcome => LoginWelcome(
+                  onCreate: () => _go(LoginPage.create),
+                  onSignIn: () => _go(LoginPage.signIn),
+                ),
+                LoginPage.create => _create(context),
+                LoginPage.signIn => _signInPage(context),
+              },
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  VoidCallback? get _back =>
+      _busy || _page == LoginPage.welcome || widget.start != LoginPage.welcome
+      ? null
+      : () => _go(LoginPage.welcome);
+
+  Widget _create(BuildContext context) {
+    final l10n = context.l10n;
+    final form = _canCreate && !_createsInBrowser;
+    final needsCode = _offer == RegistrationOffer.needsToken;
+    return LoginFormPage(
+      title: l10n.loginCreateAccount,
+      onBack: _back,
+      footer: [_serverLine(context), _links(context)],
+      children: [
+        if (_createsInBrowser)
+          _Said(l10n.loginCreateInBrowser(_serverName))
+        else if (!_canCreate)
+          _Said(
+            _offer == RegistrationOffer.closed || _oauth != null
+                ? l10n.loginCreateClosed(_serverName)
+                : l10n.loginCreateUnsupported(_serverName),
+          ),
+        if (form)
+          // The `new…` hints are what tell a password manager this is a
+          // sign-up: it offers to generate a password instead of offering the
+          // ones it has for other accounts.
+          AutofillGroup(
+            // Saved on success only; see [_signInPage].
+            onDisposeAction: AutofillContextAction.cancel,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
               children: [
-                const _Wordmark(),
-                const SizedBox(height: WeftSpace.huge),
-
-                Text(
-                  context.l10n.loginServerHeading,
-                  style: context.text.labelLarge,
+                _usernameField(context, AutofillHints.newUsername),
+                const SizedBox(height: WeftSpace.md),
+                _passwordField(
+                  context,
+                  AutofillHints.newPassword,
+                  last: !needsCode,
                 ),
-                const SizedBox(height: WeftSpace.sm),
-                // The hint is the field's whole name, and a hint is gone at the
-                // first keystroke — so on a form of three fields, a reader who
-                // typed into all three had three fields left called nothing.
-                WeftLabelledField(
-                  label: context.l10n.loginServerField,
-                  child: TextField(
-                    controller: _homeserver,
-                    inputFormatters: const [TabMovesFocusFormatter()],
-                    enabled: !_busy && !_serverResolved,
-                    autocorrect: false,
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.go,
-                    onSubmitted: (_) => _resolveServer(),
-                    // Rebuilds the community-server note as the address
-                    // changes.
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: 'example.org',
-                      prefixIcon: const Icon(Icons.dns_outlined, size: 20),
-                      suffixIcon: _serverResolved
-                          ? IconButton(
-                              tooltip: context.l10n.loginChangeServer,
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              onPressed: () => setState(() {
-                                _discovery = null;
-                                _methods = null;
-                                _offer = null;
-                              }),
-                            )
-                          : null,
-                    ),
-                  ),
-                ),
+              ],
+            ),
+          ),
+        if (form && needsCode) ...[
+          const SizedBox(height: WeftSpace.md),
+          TextField(
+            controller: _inviteCode,
+            onChanged: (_) => _corrected(_At.inviteCode),
+            inputFormatters: const [TabMovesFocusFormatter()],
+            enabled: !_busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => unawaited(_submit()),
+            decoration: _decoration(
+              context,
+              _At.inviteCode,
+              l10n.loginInviteCodeField,
+            ),
+          ),
+          if (_errorAt != _At.inviteCode) ...[
+            const SizedBox(height: WeftSpace.xs),
+            Text(
+              l10n.loginInviteCodeHelp,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+        const SizedBox(height: WeftSpace.xl),
+        ..._formError(),
+        _mainButton(),
+        ..._browserWait(context),
+      ],
+    );
+  }
 
-                if (_discovery case final d?) ...[
-                  const SizedBox(height: WeftSpace.sm),
-                  _ServerSummary(discovery: d),
-                ],
-                if (_onCommunityServer) ...[
-                  const SizedBox(height: WeftSpace.xs),
-                  const CommunityServerNote(),
-                  const SizedBox(height: WeftSpace.xs),
-                  const BridgePrivacyNote(community: true),
-                ],
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: MatrixServerInfoButton(
-                    onUseDefault: _busy ? null : _useDefaultServer,
-                  ),
-                ),
-
-                if (_serverResolved && !_creating && _supportsPassword) ...[
-                  const SizedBox(height: WeftSpace.lg),
-                  // One autofill group over both fields, with the standard
-                  // hints: this is the entire contract a password manager
-                  // needs to offer credentials here and to prompt to save
-                  // them. Without it the fields were invisible to autofill
-                  // and every login was typed by hand.
-                  AutofillGroup(
-                    // Saved on a successful sign-in only. The default commits
-                    // whenever the form goes away, which offered to save — or
-                    // to overwrite a good saved password with — whatever was
-                    // in the fields, before the server had said a word.
-                    onDisposeAction: AutofillContextAction.cancel,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        WeftLabelledField(
-                          label: context.l10n.loginUsernameField,
-                          child: TextField(
-                            controller: _username,
-                            inputFormatters: const [TabMovesFocusFormatter()],
-                            enabled: !_busy,
-                            autocorrect: false,
-                            autofocus: true,
-                            autofillHints: const [AutofillHints.username],
-                            keyboardType: TextInputType.name,
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(
-                              hintText: context.l10n.loginUsernameField,
-                              prefixIcon: const Icon(
-                                Icons.person_outline,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: WeftSpace.sm),
-                        WeftLabelledField(
-                          label: context.l10n.loginPasswordField,
-                          child: TextField(
-                            controller: _password,
-                            inputFormatters: const [TabMovesFocusFormatter()],
-                            enabled: !_busy,
-                            obscureText: true,
-                            autofillHints: const [AutofillHints.password],
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) => _busy ? null : _signIn(),
-                            decoration: InputDecoration(
-                              hintText: context.l10n.loginPasswordField,
-                              prefixIcon: const Icon(
-                                Icons.lock_outline,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: TextButton(
-                            onPressed: _busy ? null : _forgotPassword,
-                            child: Text(context.l10n.loginForgotPassword),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                if (_serverResolved && !_creating && _unsupported) ...[
-                  const SizedBox(height: WeftSpace.lg),
-                  Text(
-                    context.l10n.loginNoSupportedMethod(_serverName),
-                    style: context.text.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-
-                if (_serverResolved &&
-                    !_supportsPassword &&
-                    (_oauth != null || _supportsSso) &&
-                    (!_creating || _createsInBrowser)) ...[
-                  const SizedBox(height: WeftSpace.lg),
-                  Text(
-                    _creating
-                        ? context.l10n.loginCreateInBrowser(_serverName)
-                        : context.l10n.loginBrowserHint(_serverName),
-                    style: context.text.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-
-                if (_serverResolved && _creating && !_canCreate) ...[
-                  const SizedBox(height: WeftSpace.lg),
-                  Text(
-                    _offer == RegistrationOffer.closed || _oauth != null
-                        ? context.l10n.loginCreateClosed(_serverName)
-                        : context.l10n.loginCreateUnsupported(_serverName),
-                    style: context.text.bodyMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-
-                if (_serverResolved &&
-                    _creating &&
-                    _canCreate &&
-                    !_createsInBrowser) ...[
-                  const SizedBox(height: WeftSpace.lg),
-                  // The `new…` hints are what tell a password manager this is
-                  // a sign-up: it offers to generate a password instead of
-                  // offering the ones it has for other accounts.
-                  AutofillGroup(
-                    // Saved on a successful sign-in only. The default commits
-                    // whenever the form goes away, which offered to save — or
-                    // to overwrite a good saved password with — whatever was
-                    // in the fields, before the server had said a word.
-                    onDisposeAction: AutofillContextAction.cancel,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        WeftLabelledField(
-                          label: context.l10n.loginUsernameField,
-                          child: TextField(
-                            controller: _username,
-                            inputFormatters: const [TabMovesFocusFormatter()],
-                            enabled: !_busy,
-                            autocorrect: false,
-                            autofocus: true,
-                            autofillHints: const [AutofillHints.newUsername],
-                            keyboardType: TextInputType.name,
-                            textInputAction: TextInputAction.next,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: context.l10n.loginUsernameField,
-                              prefixIcon: const Icon(
-                                Icons.person_outline,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (_newLocalpart.isNotEmpty) ...[
-                          const SizedBox(height: WeftSpace.xs),
-                          // The address is what other people will type to
-                          // reach this account, and the form is the last
-                          // moment it can still be changed.
-                          Text(
-                            context.l10n.loginCreateHandle(
-                              '@$_newLocalpart:$_serverName',
-                            ),
-                            style: context.text.bodySmall?.copyWith(
-                              color: context.colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: WeftSpace.sm),
-                        WeftLabelledField(
-                          label: context.l10n.loginPasswordField,
-                          child: TextField(
-                            controller: _password,
-                            inputFormatters: const [TabMovesFocusFormatter()],
-                            enabled: !_busy,
-                            obscureText: true,
-                            autofillHints: const [AutofillHints.newPassword],
-                            textInputAction: TextInputAction.next,
-                            decoration: InputDecoration(
-                              hintText: context.l10n.loginPasswordField,
-                              prefixIcon: const Icon(
-                                Icons.lock_outline,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: WeftSpace.sm),
-                        WeftLabelledField(
-                          label: context.l10n.loginConfirmPasswordField,
-                          child: TextField(
-                            controller: _confirm,
-                            inputFormatters: const [TabMovesFocusFormatter()],
-                            enabled: !_busy,
-                            obscureText: true,
-                            autofillHints: const [AutofillHints.newPassword],
-                            textInputAction:
-                                _offer == RegistrationOffer.needsToken
-                                ? TextInputAction.next
-                                : TextInputAction.done,
-                            onSubmitted: _offer == RegistrationOffer.needsToken
-                                ? null
-                                : (_) => _createAccount(),
-                            decoration: InputDecoration(
-                              hintText: context.l10n.loginConfirmPasswordField,
-                              prefixIcon: const Icon(
-                                Icons.lock_outline,
-                                size: 20,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (_offer == RegistrationOffer.needsToken) ...[
-                    const SizedBox(height: WeftSpace.sm),
-                    WeftLabelledField(
-                      label: context.l10n.loginInviteCodeField,
-                      child: TextField(
-                        controller: _inviteCode,
-                        inputFormatters: const [TabMovesFocusFormatter()],
-                        enabled: !_busy,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _createAccount(),
-                        decoration: InputDecoration(
-                          hintText: context.l10n.loginInviteCodeField,
-                          prefixIcon: const Icon(
-                            Icons.confirmation_number_outlined,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: WeftSpace.xs),
-                    Text(
-                      context.l10n.loginInviteCodeHelp,
-                      style: context.text.bodySmall?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ],
-
-                if (_error case final message?) ...[
-                  const SizedBox(height: WeftSpace.lg),
-                  _ErrorBanner(
-                    message: message,
-                    label: _creating
-                        ? context.l10n.loginCreateFailed(message)
-                        : context.l10n.loginFailed(message),
-                  ),
-                  if (_suggestedUsername case final username?
-                      when !_creating) ...[
-                    const SizedBox(height: WeftSpace.sm),
-                    OutlinedButton.icon(
+  Widget _signInPage(BuildContext context) {
+    final l10n = context.l10n;
+    return LoginFormPage(
+      title: l10n.loginWelcomeBack,
+      onBack: _back,
+      footer: [_serverLine(context)],
+      children: [
+        if (_unsupported)
+          _Said(l10n.loginNoSupportedMethod(_serverName))
+        else if (!_supportsPassword)
+          _Said(l10n.loginBrowserHint(_serverName))
+        else
+          // One autofill group over both fields, with the standard hints:
+          // this is the entire contract a password manager needs to offer
+          // credentials here and to prompt to save them.
+          AutofillGroup(
+            // Saved on a successful sign-in only. The default commits whenever
+            // the form goes away, which offered to save — or to overwrite a
+            // good saved password with — whatever was in the fields, before
+            // the server had said a word.
+            onDisposeAction: AutofillContextAction.cancel,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _usernameField(context, AutofillHints.username),
+                if (_suggestedUsername case final username?)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
                       onPressed: _busy ? null : _useSuggestedUsername,
-                      icon: const Icon(Icons.person_outline, size: 18),
-                      label: Text(context.l10n.loginUseUsername(username)),
-                    ),
-                  ],
-                ],
-
-                const SizedBox(height: WeftSpace.xl),
-                // The spinner *replaces* the label while the request is in
-                // flight, so for the seconds that matter most the button had no
-                // name at all — a reader who came back to it was told only
-                // "button". The label outlives the text it is made of.
-                if (!_ssoButtonsOnly)
-                  Semantics(
-                    label: _busy ? context.l10n.loginWorking : _primaryLabel,
-                    excludeSemantics: true,
-                    button: true,
-                    child: FilledButton(
-                      onPressed: _busy ? null : _primaryAction,
-                      child: _busy
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(_primaryLabel),
+                      child: Text(l10n.loginUseUsername(username)),
                     ),
                   ),
-
-                // The way between the two forms sits under the button of the
-                // one that is showing: someone who arrived to sign up and
-                // found a sign-in form looks there next.
-                if (_serverResolved) ...[
-                  const SizedBox(height: WeftSpace.sm),
-                  TextButton(
-                    onPressed: _busy ? null : () => _setCreating(!_creating),
-                    child: Text(
-                      _creating
-                          ? context.l10n.loginSignInSwitch
-                          : context.l10n.loginCreateSwitch,
-                    ),
-                  ),
-                ],
-
-                if (_inBrowser) ...[
-                  const SizedBox(height: WeftSpace.sm),
-                  Text(
-                    context.l10n.loginBrowserWaiting,
-                    textAlign: TextAlign.center,
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: ref.read(browserLoginProvider).cancel,
-                    child: Text(context.l10n.commonCancel),
-                  ),
-                ],
-
-                if (_browserAlongside) ...[
-                  const SizedBox(height: WeftSpace.sm),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _signInInBrowser,
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label: Text(context.l10n.loginContinueWith(_serverName)),
-                  ),
-                ],
-
-                // One button per identity provider the server names, or — on a
-                // server with a password form beside it — one generic one.
-                if (_serverResolved && !_creating && _supportsSso)
-                  for (final provider in _methods!.ssoProviders) ...[
-                    const SizedBox(height: WeftSpace.sm),
-                    OutlinedButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => _signInInBrowser(ssoProvider: provider.id),
-                      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                      label: Text(
-                        context.l10n.loginContinueWith(provider.name),
-                      ),
-                    ),
-                  ],
-                if (_serverResolved &&
-                    !_creating &&
-                    _supportsSso &&
-                    _supportsPassword &&
-                    _methods!.ssoProviders.isEmpty) ...[
-                  const SizedBox(height: WeftSpace.sm),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _signInInBrowser,
-                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label: Text(context.l10n.loginSso),
-                  ),
-                ],
-
-                const SizedBox(height: WeftSpace.xl),
-                Text(
-                  context.l10n.loginFooter,
-                  textAlign: TextAlign.center,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
+                const SizedBox(height: WeftSpace.md),
+                _passwordField(context, AutofillHints.password, last: true),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: _busy ? null : _forgotPassword,
+                    child: Text(l10n.loginForgotPassword),
                   ),
                 ),
               ],
             ),
           ),
+        const SizedBox(height: WeftSpace.md),
+        ..._formError(),
+        if (!_ssoButtonsOnly) _mainButton(),
+        // One button per identity provider the server names, or — on a server
+        // with a password form beside it — one generic one. A passkey is one
+        // of the ways on the server's own page.
+        if (_serverResolved) ...[
+          if (_supportsPassword && _oauth != null)
+            ..._browserButton(l10n.loginContinueWith(_serverName)),
+          if (_supportsSso) ...[
+            for (final provider in _methods!.ssoProviders)
+              ..._browserButton(
+                l10n.loginContinueWith(provider.name),
+                provider: provider.id,
+              ),
+            if (_supportsPassword && _methods!.ssoProviders.isEmpty)
+              ..._browserButton(l10n.loginSso),
+          ],
+        ],
+        ..._browserWait(context),
+      ],
+    );
+  }
+
+  InputDecoration _decoration(
+    BuildContext context,
+    _At at,
+    String label, {
+    Widget? suffix,
+  }) => loginFieldDecoration(
+    context,
+    label: label,
+    suffix: suffix,
+    error: _errorAt == at ? _error : null,
+    errorLabel: _failed,
+  );
+
+  String _failed(String message) => _creating
+      ? context.l10n.loginCreateFailed(message)
+      : context.l10n.loginFailed(message);
+
+  Widget _usernameField(BuildContext context, String autofill) => TextField(
+    controller: _username,
+    onChanged: (_) => _corrected(_At.username),
+    inputFormatters: const [TabMovesFocusFormatter()],
+    enabled: !_busy,
+    autocorrect: false,
+    autofillHints: [autofill],
+    keyboardType: TextInputType.name,
+    textInputAction: TextInputAction.next,
+    decoration: _decoration(
+      context,
+      _At.username,
+      context.l10n.loginUsernameField,
+    ),
+  );
+
+  Widget _passwordField(
+    BuildContext context,
+    String autofill, {
+    required bool last,
+  }) => TextField(
+    controller: _password,
+    onChanged: (_) => _corrected(_At.password),
+    inputFormatters: const [TabMovesFocusFormatter()],
+    enabled: !_busy,
+    obscureText: !_showPassword,
+    autocorrect: false,
+    enableSuggestions: false,
+    autofillHints: [autofill],
+    textInputAction: last ? TextInputAction.done : TextInputAction.next,
+    onSubmitted: last ? (_) => unawaited(_submit()) : null,
+    decoration: _decoration(
+      context,
+      _At.password,
+      context.l10n.loginPasswordField,
+      // Out of the Tab order: Tab leads from the password on to the next
+      // field or the button.
+      suffix: ExcludeFocusTraversal(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: WeftSpace.xs),
+          child: IconButton(
+            tooltip: _showPassword
+                ? context.l10n.loginHidePassword
+                : context.l10n.loginShowPassword,
+            icon: Icon(
+              _showPassword
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 22,
+            ),
+            onPressed: () => setState(() => _showPassword = !_showPassword),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// The label outlives the spinner that replaces it, so a reader who comes
+  /// back to the button is told more than "button".
+  Widget _mainButton() => Semantics(
+    label: _busy ? context.l10n.loginWorking : _primaryLabel,
+    excludeSemantics: true,
+    button: true,
+    enabled: _primaryAction != null,
+    onTap: _primaryAction,
+    child: LoginMainButton(
+      onPressed: _primaryAction,
+      child: AnimatedSwitcher(
+        duration: context.motion.fast,
+        child: BusyLabel(_primaryLabel, key: ValueKey(_busy), busy: _busy),
+      ),
+    ),
+  );
+
+  List<Widget> _browserButton(String label, {String? provider}) => [
+    const SizedBox(height: WeftSpace.md),
+    LoginOtherButton(
+      label,
+      onPressed: _busy
+          ? null
+          : () => unawaited(_signInInBrowser(ssoProvider: provider)),
+    ),
+  ];
+
+  List<Widget> _browserWait(BuildContext context) => [
+    if (_inBrowser) ...[
+      const SizedBox(height: WeftSpace.md),
+      Text(
+        context.l10n.loginBrowserWaiting,
+        textAlign: TextAlign.center,
+        style: context.text.bodyMedium?.copyWith(
+          color: context.colors.onSurfaceVariant,
+        ),
+      ),
+      TextButton(
+        onPressed: ref.read(browserLoginProvider).cancel,
+        child: Text(context.l10n.commonCancel),
+      ),
+    ],
+  ];
+
+  /// What went wrong and belongs to no field.
+  List<Widget> _formError() => [
+    if (_error case final message? when _errorAt == _At.form) ...[
+      LoginError(message, label: _failed(message)),
+      const SizedBox(height: WeftSpace.md),
+    ],
+  ];
+
+  /// Where the account is or will be, in one small line.
+  Widget _serverLine(BuildContext context) {
+    final failed = _serverError;
+    final style = context.text.bodyMedium;
+    final quiet = style?.copyWith(color: context.colors.onSurfaceVariant);
+    return Center(
+      child: TextButton(
+        onPressed: _busy ? null : _changeServer,
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            if (failed != null)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  failed,
+                  textAlign: TextAlign.center,
+                  style: style?.copyWith(color: context.colors.error),
+                ),
+              )
+            else
+              Text(_serverName, style: quiet),
+            Text('  ·  ', style: quiet, semanticsLabel: ''),
+            Text(
+              context.l10n.loginChange,
+              style: style?.copyWith(
+                color: _busy ? null : context.colors.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
-}
 
-class _Wordmark extends StatelessWidget {
-  const _Wordmark();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
+  /// The terms and the privacy of the server the account is made on.
+  Widget _links(BuildContext context) {
+    final style = TextButton.styleFrom(
+      foregroundColor: context.colors.onSurfaceVariant,
+      textStyle: context.text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+    );
+    return Wrap(
+      alignment: WrapAlignment.center,
       children: [
-        const BrandMark(size: 76),
-        const SizedBox(height: WeftSpace.lg),
-        Text(
-          // l10n-ignore: the app's own name, never translated.
-          'Sennit',
-          style: context.text.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: -1,
+        if (_onCommunityServer)
+          TextButton(
+            style: style,
+            onPressed: () => unawaited(openCommunityTerms(context)),
+            child: Text(context.l10n.communityServerTerms),
           ),
-        ),
-        const SizedBox(height: WeftSpace.xs),
-        Text(
-          context.l10n.brandTagline,
-          style: context.text.bodyMedium?.copyWith(
-            color: context.colors.onSurfaceVariant,
+        TextButton(
+          style: style,
+          onPressed: () => unawaited(
+            showServerPrivacySheet(context, community: _onCommunityServer),
           ),
+          child: Text(context.l10n.loginPrivacy),
         ),
       ],
     );
   }
 }
 
-/// Shows where login will actually go — delegation surprises people, and
-/// `example.org` resolving to `matrix.example.org` should be visible.
-class _ServerSummary extends StatelessWidget {
-  const _ServerSummary({required this.discovery});
+/// What an error belongs to, and so where it is said.
+enum _At { username, password, inviteCode, form }
 
-  final HomeserverDiscovery discovery;
+/// A sentence in place of a form.
+class _Said extends StatelessWidget {
+  const _Said(this.text);
+
+  final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(WeftSpace.md),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerHigh,
-        borderRadius: WeftRadius.allMd,
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.check_circle_outline_rounded,
-            size: 18,
-            color: context.palette.online,
-          ),
-          const SizedBox(width: WeftSpace.sm),
-          Expanded(
-            child: Text(
-              discovery.viaWellKnown
-                  ? context.l10n.loginDelegatedTo(discovery.baseUrl.host)
-                  : context.l10n.loginConnectedTo(discovery.baseUrl.host),
-              style: context.text.bodySmall,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Text(
+    text,
+    style: context.text.bodyLarge?.copyWith(
+      color: context.colors.onSurfaceVariant,
+      height: 1.4,
+    ),
+  );
 }
 
-class _ErrorBanner extends StatelessWidget {
-  const _ErrorBanner({required this.message, required this.label});
+/// Asks for another server's address.
+class _ServerSheet extends StatefulWidget {
+  const _ServerSheet({required this.address, required this.community});
 
-  final String message;
+  final String address;
 
-  /// What a screen reader is told: the message, named as the failure it is.
-  final String label;
+  /// Whether the server in use is the community server.
+  final bool community;
+
+  @override
+  State<_ServerSheet> createState() => _ServerSheetState();
+}
+
+class _ServerSheetState extends State<_ServerSheet> {
+  late final _address = TextEditingController(text: widget.address)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.address.length,
+    );
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _use() {
+    if (_address.text.trim().isEmpty) return;
+    Navigator.of(context).pop(_address.text);
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Live, and named as a failure. A sign-in that did not work leaves the user
-    // on the same form with the same fields; this banner appearing above the
-    // button is the entire difference, and it appears while the focus is still
-    // on the button that has apparently just done nothing.
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      label: label,
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.all(WeftSpace.md),
-        decoration: BoxDecoration(
-          color: context.colors.errorContainer,
-          borderRadius: WeftRadius.allMd,
+    final l10n = context.l10n;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: EdgeInsetsDirectional.only(
+          start: WeftSpace.xl,
+          end: WeftSpace.xl,
+          bottom: WeftSpace.xl + MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-              Icons.error_outline_rounded,
-              size: 18,
-              color: context.colors.onErrorContainer,
-            ),
-            const SizedBox(width: WeftSpace.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: context.text.bodySmall?.copyWith(
-                  color: context.colors.onErrorContainer,
-                ),
+            Text(
+              l10n.loginChangeServer,
+              style: context.text.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
+            ),
+            const SizedBox(height: WeftSpace.lg),
+            TextField(
+              controller: _address,
+              inputFormatters: const [TabMovesFocusFormatter()],
+              autocorrect: false,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.go,
+              onSubmitted: (_) => _use(),
+              decoration: loginFieldDecoration(
+                context,
+                label: l10n.loginServerField,
+              ),
+            ),
+            const SizedBox(height: WeftSpace.lg),
+            LoginMainButton(onPressed: _use, child: Text(l10n.commonContinue)),
+            const SizedBox(height: WeftSpace.lg),
+            if (widget.community) const CommunityServerNote(),
+            Wrap(
+              children: [
+                FirstStartLink(
+                  l10n.loginPrivacy,
+                  onPressed: () => unawaited(
+                    showServerPrivacySheet(
+                      context,
+                      community: widget.community,
+                    ),
+                  ),
+                ),
+                FirstStartLink(
+                  l10n.loginWhatIsServer,
+                  onPressed: () => unawaited(
+                    showMatrixServerSheet(
+                      context,
+                      onUseDefault: () =>
+                          Navigator.of(context).pop(kDefaultHomeserver),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

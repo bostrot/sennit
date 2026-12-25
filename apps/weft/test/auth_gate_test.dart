@@ -4,15 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/account_keys_setup.dart';
+import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/auth/auth_gate.dart';
-import 'package:weft/features/auth/setup_screen.dart';
+import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/auth/verification_screen.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
+
+import 'support/first_start_parts.dart';
 
 /// The steps after sign-in, in their one order.
 ///
@@ -45,6 +48,7 @@ void main() {
           storesBootstrapProvider.overrideWith((ref) => stores),
           sessionStateProvider.overrideWith((ref) => states.stream),
           accountKeysSetupProvider.overrideWithValue(setup),
+          firstStartPartsProvider.overrideWithValue(fakeFirstStartParts()),
         ],
         child: Consumer(
           builder: (context, ref, _) {
@@ -77,7 +81,7 @@ void main() {
     await emit(tester, WeftSessionState.unverified);
 
     expect(find.byType(VerificationScreen), findsOneWidget);
-    expect(find.byType(SetupScreen), findsNothing);
+    expect(find.byType(FirstStartScreen), findsNothing);
 
     await tester.ensureVisible(find.text('Later'));
     await tester.tap(find.text('Later'));
@@ -85,8 +89,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.byType(VerificationScreen), findsNothing);
-    expect(find.byType(SetupScreen), findsOneWidget);
-    expect(find.text('Get told about messages'), findsOneWidget);
+    expect(find.byType(FirstStartScreen), findsOneWidget);
+    expect(find.text('Choose your look'), findsOneWidget);
     expect(stepsDone(), isFalse, reason: 'setup is still a step');
   });
 
@@ -98,7 +102,7 @@ void main() {
     await emit(tester, WeftSessionState.ready);
 
     expect(find.byType(VerificationScreen), findsNothing);
-    expect(find.byType(SetupScreen), findsOneWidget);
+    expect(find.byType(FirstStartScreen), findsOneWidget);
     expect(setup.started, isTrue, reason: 'its keys are made quietly');
   });
 
@@ -138,14 +142,14 @@ void main() {
     await emit(tester, WeftSessionState.ready);
 
     expect(find.byType(VerificationScreen), findsOneWidget);
-    expect(find.byType(SetupScreen), findsNothing);
+    expect(find.byType(FirstStartScreen), findsNothing);
     expect(stepsDone(), isFalse);
 
     await tester.ensureVisible(find.text('Later'));
     await tester.tap(find.text('Later'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(SetupScreen), findsOneWidget);
+    expect(find.byType(FirstStartScreen), findsOneWidget);
   });
 
   testWidgets('the skip lasts until the next sign-in', (tester) async {

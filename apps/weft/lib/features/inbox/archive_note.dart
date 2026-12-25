@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/stores.dart';
+import 'inbox_note.dart';
 
 /// Says once, after the update that reads the archive tag, how many chats
 /// left the inbox for the archive. Nothing when none did.
@@ -27,72 +27,15 @@ class ArchiveNote extends ConsumerWidget {
     }
 
     final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: WeftSpace.lg,
-        vertical: WeftSpace.xs,
-      ),
-      child: Container(
-        padding: const EdgeInsetsDirectional.only(start: WeftSpace.md),
-        decoration: BoxDecoration(
-          color: context.colors.surfaceContainerHigh,
-          borderRadius: WeftRadius.allMd,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: WeftSpace.sm),
-              child: Icon(
-                Icons.archive_outlined,
-                size: 20,
-                color: context.colors.primary,
-              ),
-            ),
-            const SizedBox(width: WeftSpace.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: WeftSpace.sm),
-                  Text(
-                    l10n.archiveNoteTitle(count),
-                    style: context.text.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  Text(
-                    l10n.archiveNoteBody(l10n.settingsKeepArchivedTitle),
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.onSurfaceVariant,
-                    ),
-                  ),
-                  // Its label in line with the text above it.
-                  TextButton(
-                    key: showKey,
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsetsDirectional.only(
-                        end: WeftSpace.md,
-                      ),
-                      alignment: AlignmentDirectional.centerStart,
-                    ),
-                    onPressed: () => _show(ref),
-                    child: Text(l10n.archiveNoteShow),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              key: closeKey,
-              onPressed: () => _close(ref),
-              tooltip: l10n.commonClose,
-              color: context.colors.onSurfaceVariant,
-              icon: const Icon(Icons.close_rounded, size: 20),
-            ),
-          ],
-        ),
-      ),
+    return InboxNote(
+      icon: Icons.archive_outlined,
+      title: l10n.archiveNoteTitle(count),
+      body: l10n.archiveNoteBody(l10n.settingsKeepArchivedTitle),
+      action: l10n.archiveNoteShow,
+      actionKey: showKey,
+      onAction: () => _show(ref),
+      closeKey: closeKey,
+      onClose: () => _close(ref),
     );
   }
 

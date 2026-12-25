@@ -1,9 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
+import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/review/review_prompt.dart';
 import 'call_providers.dart';
+import 'first_start.dart';
 import 'stores.dart';
 
 /// The store-rating prompt for this build, or null before the stores are
@@ -27,9 +28,7 @@ ReviewMoment currentReviewMoment(
 }) {
   return ReviewMoment(
     crashedThisSession: reviewSessionHadError,
-    onboarding:
-        !settings.getBool(WeftSettings.onboardingDone) ||
-        settings.getBool(WeftSettings.walkthroughPending),
+    onboarding: FirstStart(settings).open,
     inCall: ref.read(currentCallProvider).hasCall,
     composing: composing,
   );

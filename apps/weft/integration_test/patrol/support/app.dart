@@ -15,6 +15,9 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:patrol/patrol.dart';
+import 'package:weft/features/auth/first_start_screen.dart';
+import 'package:weft/features/auth/login_screen.dart';
+import 'package:weft/features/auth/verification_screen.dart';
 import 'package:weft/features/settings/settings_section.dart';
 import 'package:weft/main.dart' as app;
 import 'package:weft_design/weft_design.dart';
@@ -57,25 +60,23 @@ Future<void> pumpUntil(
 
 // --------------------------------------------------------------- the screens
 
-/// The login screen's wordmark tagline.
-///
-/// Deliberately not "Weft", which is also the window title and the default
-/// device name, and deliberately not the empty detail pane's *"Every network,
-/// one thread."* — the two straplines differ by one word and the wrong one would
-/// make a signed-in two-pane window read as signed out.
-final Finder loginScreen = find.text('Every conversation, one thread.');
+/// Before anybody is signed in, whichever of its pages is up.
+final Finder loginScreen = find.byType(LoginScreen);
 
 /// The inbox's header card, whatever it says at this hour.
 final Finder inbox = find.byKey(const ValueKey('inbox-header'));
 
 /// The auth gate's verification step, shown after a login on a device the
 /// account has never verified.
-final Finder verificationGate = find.text('Continue without verifying');
+final Finder verificationGate = find.byType(VerificationScreen);
 
-/// The sign-in error banner, by the accessible name that is its whole purpose.
+/// The pages between signing in and the inbox.
+final Finder firstStart = find.byType(FirstStartScreen);
+
+/// The sign-in error, by the accessible name that is its whole purpose.
 ///
-/// `_ErrorBanner` is private and its message is one `Text` among several on the
-/// screen; the banner's own node is a live region labelled
+/// Its message is one `Text` among several on the screen, under a field or over
+/// the button; its own node is a live region labelled
 /// `'Sign-in failed. '` followed by the message, which is unambiguous and
 /// carries the message with it.
 final Finder signInFailure = find.bySemanticsLabel(
@@ -204,22 +205,23 @@ Future<void> signIn(
 
   await pumpUntil(
     $,
-    () => showing(inbox) || showing(verificationGate) || showing(signInFailure),
+    () =>
+        showing(inbox) ||
+        showing(verificationGate) ||
+        showing(firstStart) ||
+        showing(signInFailure),
     within: kSignInDeadline,
     reason: 'the sign-in to resolve',
   );
   _failOnSignInError($, 'signing $username in');
 
-  await passVerificationGate($);
-  await answerNotificationRationale($, wanted: wantsNotifications);
+  await passVerificationGate($, wantsNotifications: wantsNotifications);
 }
 
 /// Resolves [homeserver] on the login screen, unless it already is.
 ///
-/// The idempotence matters: a refused sign-in leaves the screen with the server
-/// resolved and the address field *disabled*, and typing into a disabled field
-/// is not something a user can do — so a second attempt has to pick up where the
-/// first one left off, exactly as a person would.
+/// The idempotence matters: a refused sign-in leaves the form as it was, and a
+/// second attempt has to pick up there.
 Future<void> _resolveHomeserver(
   PatrolIntegrationTester $,
   String homeserver,
@@ -230,24 +232,18 @@ Future<void> _resolveHomeserver(
     within: kUiDeadline,
     reason: 'the login screen',
   );
-  if (find.byType(TextField).evaluate().length >= 3) return;
+  // The welcome has no field; the form it leads to does.
+  if (!showing(find.byType(TextField))) {
+    await $.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await $.pumpAndTrySettle();
+  }
+  if (showing(find.text(homeserver))) return;
 
-  // The fields are found by position and it is stable by construction: the form
-  // renders one `TextField` until the server resolves and three afterwards, in
-  // the order server, username, password. There is no other `TextField` on the
-  // screen — the inbox's search box is an `InputDecorator` with nothing in it,
-  // precisely so it does not announce itself as somewhere to type.
-  await $.enterText(find.byType(TextField).first, homeserver);
+  await $.tap(find.text('Change'));
+  await $.enterText(find.byType(TextField).last, homeserver);
   await $.tap(find.text('Continue'));
-
-  await pumpUntil(
-    $,
-    () =>
-        find.byType(TextField).evaluate().length >= 3 || showing(signInFailure),
-    within: kSyncDeadline,
-    reason: 'the homeserver $homeserver to resolve',
-  );
-  _failOnSignInError($, 'resolving $homeserver');
+  // The form itself waits for the server to answer before it signs in.
+  await $.pumpAndTrySettle();
 }
 
 Future<void> _submitCredentials(
@@ -255,9 +251,9 @@ Future<void> _submitCredentials(
   String username,
   String password,
 ) async {
-  await $.enterText(find.byType(TextField).at(1), username);
-  await $.enterText(find.byType(TextField).at(2), password);
-  await $.tap(find.text('Sign in'));
+  await $.enterText(find.byType(TextField).at(0), username);
+  await $.enterText(find.byType(TextField).at(1), password);
+  await $.tap(find.widgetWithText(FilledButton, 'Sign in'));
 }
 
 /// Attempts a sign-in that is expected to be refused, and returns what the
@@ -308,8 +304,26 @@ void _failOnSignInError(PatrolIntegrationTester $, String what) {
 /// notification service only on `ready` — so an unverified Weft never registers
 /// a pusher at all. That is a real gap, and it belongs to the notification
 /// scenarios rather than to this helper.
-Future<void> passVerificationGate(PatrolIntegrationTester $) async {
-  if (showing(verificationGate)) await $.tap(verificationGate);
+///
+/// The first start behind it is walked through as well, answering its question
+/// about notifications with [wantsNotifications].
+Future<void> passVerificationGate(
+  PatrolIntegrationTester $, {
+  bool wantsNotifications = false,
+}) async {
+  if (showing(verificationGate)) await $.tap(find.text('Later'));
+  await pumpUntil(
+    $,
+    () => showing(inbox) || showing(firstStart),
+    within: kSyncDeadline,
+    reason: 'the inbox or the first start',
+  );
+  if (showing(firstStart)) {
+    await $.tap(find.text('Continue'));
+    await $.tap(
+      find.text(wantsNotifications ? 'Turn on notifications' : 'Not now'),
+    );
+  }
   await pumpUntil(
     $,
     () => showing(inbox),

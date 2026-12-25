@@ -503,11 +503,6 @@ abstract final class WeftSettings {
   /// existing installs get the same defaults offered the same way.
   static const String onboardingDone = 'onboarding.done';
 
-  /// Whether the feature walkthrough is owed: set when this install shows
-  /// the sign-in screen, cleared when the walkthrough ends. An install that
-  /// was already signed in when the walkthrough shipped never sets it.
-  static const String walkthroughPending = 'onboarding.walkthrough_pending';
-
   /// Whether the account signed in to here may still need its encryption keys
   /// set up; see `AccountKeysSetup`. Set by the sign-in screen, cleared by a
   /// clear answer. Kept on this device.
@@ -516,6 +511,33 @@ abstract final class WeftSettings {
   /// Whether the user still has to be asked for another device or a recovery
   /// key to unlock the account's messages. Kept on this device.
   static const String unlockOwed = 'onboarding.unlock_owed';
+
+  /// The design shown while nobody has chosen one, by its id: set when an
+  /// account is created here, so that a new user starts with another design
+  /// than those who were here before. Never a choice: only a tap on a design
+  /// stores [design]. Kept on this device, or it would change the account's
+  /// other devices too.
+  static const String designDefault = 'onboarding.design_default';
+
+  /// Whether the account signed in to was created on this device and its
+  /// first start is not through yet. Kept on this device.
+  static const String createdHere = 'onboarding.created_here';
+
+  /// The page of the first start to go on with after a restart. Kept on this
+  /// device.
+  static const String firstStartPage = 'onboarding.page';
+
+  /// The day the first start ended, as `yyyy-mm-dd`: what can wait is asked
+  /// on a later one. Unset on an install from before. Kept on this device.
+  static const String firstStartEndedOn = 'onboarding.ended_on';
+
+  /// Whether the names out of the phone's address book are still to be
+  /// offered, once a messenger with phone numbers is connected. Kept on this
+  /// device.
+  static const String contactsOffered = 'onboarding.offer_contacts';
+
+  /// Whether the note about the other designs was closed, or never needed.
+  static const String designNoteClosed = 'inbox.design_note_closed';
 
   /// The Matrix ID this install last signed in or signed up as, so a sign-in
   /// that tried an e-mail address can offer the username instead.

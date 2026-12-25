@@ -88,6 +88,12 @@ const Set<String> kSettingsExcludedFromBackup = {
   // Where this device's own sign-in stands with the account's keys.
   'onboarding.account_keys_owed',
   'onboarding.unlock_owed',
+  // How far the first start is on this device, and the design it began with.
+  'onboarding.design_default',
+  'onboarding.created_here',
+  'onboarding.page',
+  'onboarding.ended_on',
+  'onboarding.offer_contacts',
 };
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was
@@ -412,6 +418,10 @@ class StoreBackupSink implements BackupSink {
 
   bool _open = false;
 
+  /// Whether the archive carried settings, and a chosen design among them.
+  bool _hasSettings = false;
+  bool _hasDesign = false;
+
   @override
   Future<void> begin(ImportMode mode) async {
     _raw.execute('BEGIN');
@@ -506,6 +516,8 @@ class StoreBackupSink implements BackupSink {
         // Filtered on the way in as well as on the way out: an archive written
         // by an older build predates the exclusion list, and the device-scoped
         // keys in it would still be wrong here.
+        _hasSettings = true;
+        _hasDesign |= r.key == 'appearance.design';
         if (kSettingsExcludedFromBackup.contains(r.key)) return false;
         _raw.execute(
           '''
@@ -641,6 +653,14 @@ class StoreBackupSink implements BackupSink {
       ''',
       [DateTime.now().millisecondsSinceEpoch],
     );
+
+    // The archive is of somebody who never chose a design, and the one this
+    // device began with was for a new user.
+    if (_hasSettings && !_hasDesign) {
+      _raw.execute(
+        "DELETE FROM settings WHERE key = 'onboarding.design_default'",
+      );
+    }
 
     _raw.execute('COMMIT');
     _open = false;

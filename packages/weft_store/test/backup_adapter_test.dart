@@ -228,6 +228,46 @@ void main() {
       );
     });
 
+    group('the first start', () {
+      test('stays on its own phone', () async {
+        final settings = SettingsStore(source)
+          ..setString(WeftSettings.designDefault, 'clean')
+          ..setBool(WeftSettings.createdHere, value: true)
+          ..setInt(WeftSettings.firstStartPage, 2)
+          ..setString(WeftSettings.firstStartEndedOn, '2026-05-04')
+          ..setBool(WeftSettings.contactsOffered, value: true)
+          ..setBool(WeftSettings.onboardingDone, value: true);
+        expect(settings.getString(WeftSettings.designDefault), 'clean');
+        await restore(await archive(source), target);
+
+        final there = SettingsStore(target).all().keys;
+        expect(there, isNot(contains(WeftSettings.designDefault)));
+        expect(there, isNot(contains(WeftSettings.createdHere)));
+        expect(there, isNot(contains(WeftSettings.firstStartPage)));
+        expect(there, isNot(contains(WeftSettings.firstStartEndedOn)));
+        expect(there, isNot(contains(WeftSettings.contactsOffered)));
+      });
+
+      test('a backup of somebody who never chose a design ends the one a new '
+          'user begins with', () async {
+        seed(source);
+        SettingsStore(target).setString(WeftSettings.designDefault, 'clean');
+        await restore(await archive(source), target);
+        expect(
+          SettingsStore(target).getString(WeftSettings.designDefault),
+          isNull,
+        );
+      });
+
+      test('a design in the backup wins', () async {
+        seed(source);
+        SettingsStore(source).setString(WeftSettings.design, 'bold');
+        SettingsStore(target).setString(WeftSettings.designDefault, 'clean');
+        await restore(await archive(source), target);
+        expect(SettingsStore(target).getString(WeftSettings.design), 'bold');
+      });
+    });
+
     group('the AI companion', () {
       const kept = {
         'companion.enabled': 'true',

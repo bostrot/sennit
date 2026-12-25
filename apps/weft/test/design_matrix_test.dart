@@ -5,7 +5,7 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/features/calendar/calendar_screen.dart';
 import 'package:weft/features/chat/chat_view.dart';
-import 'package:weft/features/inbox/archive_note.dart';
+import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_layout.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/layouts/layouts.dart';
@@ -141,7 +141,7 @@ void main() {
         for (final filter in ['Unread', 'Groups', 'People']) {
           expect(find.text(filter), findsWidgets, reason: filter);
         }
-        expect(find.byType(ArchiveNote), findsOneWidget);
+        expect(find.byType(InboxNotes), findsOneWidget);
         expect(find.text('Message requests'), findsOneWidget);
         await tester.tap(find.byTooltip('More'));
         await tester.pump(const Duration(seconds: 1));

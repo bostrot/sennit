@@ -8,24 +8,23 @@ import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 import '../../app/localisation.dart';
 
 import '../../app/account_keys_setup.dart';
+import '../../app/first_start.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../inbox/inbox_shell.dart';
 import '../whats_new/whats_new.dart';
 import '../../services/web/phone_connection_errors.dart';
 import 'connect_phone_screen.dart';
+import 'first_start_screen.dart';
 import 'login_screen.dart';
-import 'setup_screen.dart';
 import 'verification_screen.dart';
-import 'walkthrough_screen.dart';
 
 /// Chooses the screen for the current session state.
 ///
 /// After sign-in the steps come in one order: unlocking the account's older
-/// messages, for somebody who has any (see [VerificationScreen]), then
-/// first-start setup, then the walkthrough, then the inbox — and only then
-/// does anything else get to ask the user something; see
-/// [signInStepsDoneProvider].
+/// messages, for somebody who has any (see [VerificationScreen]), then the
+/// first start, then the inbox — and only then does anything else get to ask
+/// the user something; see [signInStepsDoneProvider].
 ///
 /// Only an account the server says has keys this device does not hold gets
 /// that question. A new one never does; its keys are made in the background,
@@ -87,42 +86,12 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     }
   }
 
-  bool get _setupDone {
-    if (kNoMatrix) return true;
-    final settings = _settings;
-    // Stores not up yet: claim done rather than flashing setup on the way
-    // to the splash — the gate rebuilds when they open.
-    if (settings == null) return true;
-    return settings.getBool(WeftSettings.onboardingDone);
-  }
-
-  void _finishSetup() {
-    _settings?.setBool(WeftSettings.onboardingDone, value: true);
-    setState(() {});
-  }
-
-  bool get _walkthroughPending {
+  bool get _firstStartOpen {
     if (kNoMatrix) return false;
-    return _settings?.getBool(WeftSettings.walkthroughPending) ?? false;
-  }
-
-  /// Owes the walkthrough to whoever signs in from the sign-in screen, once
-  /// per install. Keyed on that screen having been shown rather than on a
-  /// successful sign-in: the session state turns over inside the sign-in
-  /// call, and a flag set after it would arrive after the inbox had.
-  void _armWalkthrough() {
     final settings = _settings;
-    if (settings == null) return;
-    if (settings.getBool(WeftSettings.walkthroughDone)) return;
-    if (settings.getBool(WeftSettings.walkthroughPending)) return;
-    settings.setBool(WeftSettings.walkthroughPending, value: true);
-  }
-
-  void _finishWalkthrough() {
-    _settings
-      ?..setBool(WeftSettings.walkthroughPending, value: false)
-      ..setBool(WeftSettings.walkthroughDone, value: true);
-    setState(() {});
+    // Stores not up yet: claim it is through rather than flashing it on the
+    // way to the splash — the gate rebuilds when they open.
+    return settings != null && FirstStart(settings).open;
   }
 
   @override
@@ -162,7 +131,6 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
   Widget _forState(WeftSessionState state) {
     if (state == WeftSessionState.loggedOut) {
-      _armWalkthrough();
       _oweAccountKeys();
       _verification = _Verification.notAsked;
     }
@@ -171,21 +139,20 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       _signedIn(state);
     }
     final screen = switch (state) {
-      WeftSessionState.loggedOut || WeftSessionState.softLoggedOut =>
-        const LoginScreen(key: ValueKey('login')),
+      WeftSessionState.loggedOut => const LoginScreen(key: ValueKey('login')),
+      WeftSessionState.softLoggedOut => const LoginScreen(
+        key: ValueKey('login-again'),
+        start: LoginPage.signIn,
+      ),
       WeftSessionState.connecting => const _Splash(key: ValueKey('splash')),
       _ when _verification == _Verification.owed => VerificationScreen(
         key: const ValueKey('verify'),
         skipWhenReady: true,
         onContinue: _settleVerification,
       ),
-      _ when !_setupDone => SetupScreen(
-        key: const ValueKey('setup'),
-        onDone: _finishSetup,
-      ),
-      _ when _walkthroughPending => WalkthroughScreen(
-        key: const ValueKey('walkthrough'),
-        onDone: _finishWalkthrough,
+      _ when _firstStartOpen => FirstStartScreen(
+        key: const ValueKey('first-start'),
+        onDone: () => setState(() {}),
       ),
       _ => const WhatsNewGate(key: ValueKey('inbox'), child: InboxShell()),
     };

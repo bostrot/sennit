@@ -102,7 +102,10 @@ class AppearanceNotifier extends Notifier<WeftAppearance> {
       densityScale: density == null || !density.isFinite
           ? fallback.densityScale
           : density.clamp(-2, 2),
-      design: WeftDesign.byId(settings.getString(WeftSettings.design)),
+      design: WeftDesign.byId(
+        settings.getString(WeftSettings.design) ??
+            settings.getString(WeftSettings.designDefault),
+      ),
     );
   }
 
