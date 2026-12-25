@@ -84,6 +84,10 @@ const Set<String> kSettingsExcludedFromBackup = {
   // What programs connected to the MCP server wait for a yes to, as said on
   // this device.
   'mcp.requests',
+  // Which credentials this device's keychain holds, and how often it failed
+  // to open. The credentials themselves are not in an archive.
+  'secrets.kept',
+  'secrets.failed_opens',
   // Which device the scheduled messages in `schedule.outbox` are of. They do
   // travel, and are left to the user where they arrive: see [_asForeign].
   'schedule.device',

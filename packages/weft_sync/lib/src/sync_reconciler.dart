@@ -40,6 +40,11 @@ class SyncRecord {
   int get hashCode => Object.hash(value, hlc, observed, tracked);
 }
 
+/// Puts two edits of one value together. [base] is what both started from, or
+/// null on the first contact between them. Null for nothing left.
+typedef SyncMerge =
+    String? Function({String? base, String? mine, String? theirs});
+
 /// One round's outcome.
 class Reconciled {
   const Reconciled({
@@ -73,11 +78,19 @@ class Reconciled {
 /// made here since the last round beats one the server already had. Two
 /// devices that each run a round against the other's upload end with the same
 /// document — the property the tests exercise with shuffled interleavings.
+///
+/// A key in [lost] is missing from [local] because this device can no longer
+/// read it, not because someone removed it: it is no edit, and the value last
+/// shared is written back. A key in [merges] that changed here and in
+/// [remote] since the last round — or meets [remote] for the first time — is
+/// merged instead of one side replacing the other.
 Reconciled reconcile({
   required Map<String, SyncRecord> state,
   required Map<String, String> local,
   required SyncDocument? remote,
   required HlcClock clock,
+  Set<String> lost = const {},
+  Map<String, SyncMerge> merges = const {},
 }) {
   final next = {...state};
   final apply = <String, String?>{};
@@ -101,6 +114,41 @@ Reconciled reconcile({
     if (!SyncPolicy.inScope(key, secrets: secretsBefore)) continue;
     final now = local[key];
     final record = next[key];
+    if (lost.contains(key)) {
+      if (record?.value case final shared?) {
+        apply[key] = shared;
+        next[key] = SyncRecord(
+          value: shared,
+          hlc: record!.hlc,
+          observed: shared,
+          tracked: true,
+        );
+      }
+      continue;
+    }
+    if (merges[key] case final merge? when now != null || record != null) {
+      final known = record != null && record.tracked;
+      final edited = known ? now != record.observed : now != null;
+      final entry = remote?.entries[key];
+      final theirs = entry != null && (record == null || entry.hlc > record.hlc)
+          ? entry
+          : known
+          ? null
+          : record?.entry;
+      if (edited && theirs != null) {
+        clock.receive(theirs.hlc);
+        final merged = merge(
+          base: known ? record.value : null,
+          mine: now,
+          theirs: theirs.value,
+        );
+        // Stamped even when it is what they have: later than both edits, so
+        // every device ends on it.
+        stampLocal(key, merged);
+        if (merged != now) apply[key] = merged;
+        continue;
+      }
+    }
     if (record == null) {
       // A key the document already has but this device never synced: it is
       // joining, and the merge below lets the shared value win.
@@ -136,7 +184,13 @@ Reconciled reconcile({
     final record = next[key];
     if (record != null && !(entry.hlc > record.hlc)) continue;
     clock.receive(entry.hlc);
-    final inScope = SyncPolicy.inScope(key, secrets: secretsOn());
+    // A merged key this round only just brought into scope waits for the
+    // next: [local] was collected without it, so what is here is not known
+    // yet, and writing theirs would replace it unseen.
+    final inScope =
+        SyncPolicy.inScope(key, secrets: secretsOn()) &&
+        (!merges.containsKey(key) ||
+            SyncPolicy.inScope(key, secrets: secretsBefore));
     if (inScope) {
       final current = apply.containsKey(key) ? apply[key] : local[key];
       if (current != entry.value) {

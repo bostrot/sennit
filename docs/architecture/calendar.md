@@ -201,8 +201,25 @@ in every view too, in their own colour, next to the device's events
 are expanded; events marked free (holiday and birthday feeds) and events
 with no length show but block no time. Their sheet says they are only read
 and has neither button. A feed that cannot be read leaves the device events
-on screen; the log names only the kind of failure, never the address, which
-often holds a private token.
+and the other feeds' on screen, and a notice on top says how many are missing,
+with "Try again" (`readSharedCalendars`, `SharedCalendarNotice`). Busy times
+stay all or none. The log names only the kind of failure, never the address,
+which often holds a private token.
+
+Their links are one keychain entry, one per line. What keeps them:
+
+- A keychain that does not answer fails the start and is asked again; the
+  Android plugin's own reset, which deletes what it cannot read, is off.
+  Only one that has refused at least three starts over ten minutes is
+  started over.
+- `KeptSecrets` lists the *names* of the entries this device stored, in the
+  settings table. An entry on it that is missing or damaged is **lost**
+  (`WeftStores.lostSecrets`), not removed: the calendar and the integrations
+  screen say so, the "Sennit" calendar keeps its events, and the log has
+  `keychain: calendar_ics_url is lost (missing|damaged)`.
+- Device sync does not pass a lost entry on as a removal and writes the value
+  last shared back. Links edited on two devices at once are merged line by
+  line (`mergeIcsLines`), and so are a joining device's own.
 
 - **Delete** asks first, then removes the event through the plugin
   (`deleteDeviceEvent`, `services/agenda/event_deletion.dart`) and reads it

@@ -1,9 +1,9 @@
-import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/agenda/calendar_mirror.dart';
-import '../services/agenda/ics_calendar.dart' show IcsEventSet, icsErrorKind;
+import '../services/agenda/ics_calendar.dart'
+    show SharedCalendarRead, readSharedCalendars;
 import '../services/agenda/invite_calendar.dart';
 import '../services/agenda/native_calendar.dart';
 import 'calendar_providers.dart' show icsCalendarProvider;
@@ -40,6 +40,7 @@ final calendarMirrorProvider = Provider<CalendarMirror?>((ref) {
     calendar: calendar is WithoutOwnCalendar ? calendar.inner : calendar,
     settings: settings,
     subscribed: () => ref.read(icsCalendarProvider),
+    subscribedLost: () => storesOrNull(ref)?.calendarLinksLost ?? false,
     untitled: weftPlatformL10n().calendarMirrorUntitled,
   );
 });
@@ -225,20 +226,22 @@ const kSharedCalendarId = 'sennit:shared';
 bool isSharedCalendarEvent(DeviceEvent event) =>
     event.calendarId == kSharedCalendarId;
 
-/// The shared calendars' occurrences in [range] as calendar screen events.
-/// Empty when there are none, and when they cannot be read: the device's
-/// events still show.
+/// The shared calendars as last read, or null when there are none.
+/// Invalidate it to try the ones that failed again.
+final sharedCalendarReadProvider =
+    FutureProvider.autoDispose<SharedCalendarRead?>((ref) async {
+      final shared = ref.watch(icsCalendarProvider);
+      return shared == null ? null : readSharedCalendars(shared);
+    });
+
+/// The shared calendars' occurrences in [range] as calendar screen events,
+/// from those that could be read; [sharedCalendarReadProvider] says how many
+/// could not.
 final sharedCalendarEventsProvider = FutureProvider.autoDispose
     .family<List<DeviceEvent>, DayRange>((ref, range) async {
-      final shared = ref.watch(icsCalendarProvider);
-      if (shared == null) return const [];
-      final IcsEventSet events;
-      try {
-        events = await shared.load();
-      } on Object catch (error) {
-        debugPrint('weft: shared calendars not shown: ${icsErrorKind(error)}');
-        return const [];
-      }
+      final read = await ref.watch(sharedCalendarReadProvider.future);
+      if (read == null) return const [];
+      final events = read.events;
       final untitled = weftPlatformL10n().calendarMirrorUntitled;
       return [
         for (final occurrence in events.eventsBetween(range.from, range.to))

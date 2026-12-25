@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -79,6 +81,11 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
     for (final line in _storedCalendarLines())
       TextEditingController(text: line),
   ];
+
+  /// The links as this screen last showed them. What is saved is the change
+  /// made here since, not the fields as a whole: another device may have
+  /// synced a link in meanwhile, and that is not one the user removed.
+  String? _calendarBase;
   late bool _calendarForAi = _settings.getBool(
     WeftSettings.calendarForAi,
     fallback: true,
@@ -89,18 +96,65 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
 
   /// The last test's verdict on each calendar field, by its controller — a
   /// field added or removed since must not inherit its neighbour's.
-  final Map<TextEditingController, ({String text, bool ok})> _calendarStatus =
-      {};
+  final Map<TextEditingController, ({String text, bool ok, bool retry})>
+  _calendarStatus = {};
   bool _busy = false;
 
   List<String> _storedCalendarLines() {
-    final lines = [
-      for (final line in (ref.read(storesProvider).calendarIcsUrl ?? '').split(
-        '\n',
-      ))
-        if (line.trim().isNotEmpty) line.trim(),
-    ];
+    final lines = icsLinesOf(ref.read(storesProvider).calendarIcsUrl);
     return lines.isEmpty ? [''] : lines;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _calendarBase = ref.read(storesProvider).calendarIcsUrl;
+    // A link whose calendar is down says so where it is listed.
+    unawaited(_checkCalendars(_calendarUrls));
+  }
+
+  /// Loads the calendars behind [fields] and marks those that fail. The copy
+  /// in memory answers when there is one, so opening the screen costs a
+  /// request only for a calendar nothing has read yet.
+  Future<void> _checkCalendars(List<TextEditingController> fields) async {
+    final calendars = _sharedByUrl();
+    await Future.wait([
+      for (final field in [...fields])
+        if (calendars[icsUriFrom(field.text)] case final calendar?)
+          () async {
+            var ok = true;
+            try {
+              await calendar.load();
+            } on Object {
+              ok = false;
+            }
+            // Typed over or removed while it loaded: no longer this link.
+            if (!mounted ||
+                !_calendarUrls.contains(field) ||
+                icsUriFrom(field.text) != calendar.url) {
+              return;
+            }
+            setState(() {
+              if (ok) {
+                _calendarStatus.remove(field);
+              } else {
+                _calendarStatus[field] = (
+                  text: context.l10n.integrationsCalendarUnavailable,
+                  ok: false,
+                  retry: true,
+                );
+              }
+            });
+          }(),
+    ]);
+  }
+
+  Map<Uri, IcsCalendar> _sharedByUrl() {
+    final shared = ref.read(icsCalendarProvider);
+    return {
+      if (shared is IcsCalendarGroup)
+        for (final calendar in shared.calendars) calendar.url: calendar,
+    };
   }
 
   @override
@@ -117,7 +171,8 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  /// Whether everything was kept.
+  Future<bool> _save() async {
     final stores = ref.read(storesProvider);
     _settings.setString(WeftSettings.homeAssistantUrl, _haUrl.text.trim());
     _settings.setString(WeftSettings.paperlessUrl, _paperlessUrl.text.trim());
@@ -129,18 +184,49 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
     }
     // As typed, one per line, so an address that is not one yet is still
     // there to be corrected; only the fetchable ones are ever asked.
-    final calendarUrls = [
+    final typed = [
       for (final field in _calendarUrls)
         if (field.text.trim().isNotEmpty) field.text.trim(),
     ].join('\n');
-    if (calendarUrls != (stores.calendarIcsUrl ?? '')) {
-      await stores.setCalendarIcsUrl(
-        calendarUrls.isEmpty ? null : calendarUrls,
+    var kept = true;
+    if (typed != icsLinesOf(_calendarBase).join('\n')) {
+      final next = mergeIcsLines(
+        base: _calendarBase,
+        mine: typed,
+        theirs: stores.calendarIcsUrl,
       );
+      try {
+        await stores.setCalendarIcsUrl(next);
+        _calendarBase = next;
+      } on Object catch (error) {
+        // The type only: a keychain error can quote what it was to store.
+        debugPrint('weft: calendar links not saved: ${error.runtimeType}');
+        kept = false;
+      }
     }
     _settings.setBool(WeftSettings.calendarForAi, value: _calendarForAi);
     ref.read(settingsRevisionProvider.notifier).bump();
-    if (mounted) showWeftMessage(context, context.l10n.commonSaved);
+    if (mounted) {
+      final l10n = context.l10n;
+      showWeftMessage(
+        context,
+        kept ? l10n.commonSaved : l10n.integrationsCalendarNotSaved,
+      );
+      if (kept) _showSyncedLinks();
+    }
+    return kept;
+  }
+
+  /// Adds a field for every stored link this screen has none for: one another
+  /// device added while it was open.
+  void _showSyncedLinks() {
+    final shown = {for (final field in _calendarUrls) field.text.trim()};
+    final missing = [
+      for (final line in icsLinesOf(_calendarBase))
+        if (!shown.contains(line)) TextEditingController(text: line),
+    ];
+    // Also redraws the notice about lost links, which a save settles.
+    setState(() => _calendarUrls.addAll(missing));
   }
 
   Future<void> _test() async {
@@ -150,21 +236,20 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
       _paperlessStatus = null;
       _calendarStatus.clear();
     });
-    await _save();
+    if (!await _save()) {
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
 
     final ha = ref.read(homeAssistantProvider);
     final paperless = ref.read(paperlessProvider);
-    final shared = ref.read(icsCalendarProvider);
     final haOk = ha == null ? null : await ha.probe();
     final paperlessOk = paperless == null ? null : await paperless.probe();
 
     // Each address on its own, through the very calendars the app will ask —
     // so the copy this test fetched is the one the next reply is written
     // from, and a dead link is named rather than failing all of them.
-    final calendars = {
-      if (shared is IcsCalendarGroup)
-        for (final calendar in shared.calendars) calendar.url: calendar,
-    };
+    final calendars = _sharedByUrl();
     final events = <TextEditingController, int?>{};
     await Future.wait([
       for (final field in _calendarUrls)
@@ -186,10 +271,14 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
         if (field.text.trim().isEmpty) continue;
         final count = events[field];
         _calendarStatus[field] = !events.containsKey(field)
-            ? (text: l10n.integrationsCalendarInvalid, ok: false)
+            ? (text: l10n.integrationsCalendarInvalid, ok: false, retry: false)
             : count == null
-            ? (text: l10n.integrationsCalendarFailed, ok: false)
-            : (text: l10n.integrationsCalendarRead(count), ok: true);
+            ? (text: l10n.integrationsCalendarFailed, ok: false, retry: true)
+            : (
+                text: l10n.integrationsCalendarRead(count),
+                ok: true,
+                retry: false,
+              );
       }
       _haStatus = switch (haOk) {
         null => 'Not configured.',
@@ -261,6 +350,30 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
               title: context.l10n.integrationsCalendarTitle,
               subtitle: context.l10n.integrationsCalendarSubtitle,
             ),
+            if (ref.read(storesProvider).calendarLinksLost)
+              Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+                      child: Text(
+                        context.l10n.integrationsCalendarLinksLost,
+                        style: context.text.bodyMedium?.copyWith(
+                          color: context.colors.error,
+                        ),
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      ref.read(storesProvider).forgetLostCalendarLinks();
+                      ref.read(settingsRevisionProvider.notifier).bump();
+                      setState(() {});
+                    },
+                    child: Text(context.l10n.personMemoryDismiss),
+                  ),
+                ],
+              ),
             for (final field in _calendarUrls) ...[
               _field(
                 field,
@@ -273,7 +386,20 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
                     : null,
               ),
               if (_calendarStatus[field] case final status?)
-                _status(status.text, ok: status.ok),
+                if (status.retry)
+                  Row(
+                    children: [
+                      Expanded(child: _status(status.text, ok: false)),
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => unawaited(_checkCalendars([field])),
+                        child: Text(context.l10n.settingsTryAgain),
+                      ),
+                    ],
+                  )
+                else
+                  _status(status.text, ok: status.ok),
             ],
             Align(
               alignment: AlignmentDirectional.centerStart,

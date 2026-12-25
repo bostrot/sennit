@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:weft/app/stores.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -97,15 +100,129 @@ void main() {
     // one failed bootstrap rather than a partially-read one on the next tick.
     expect(failing.reads.toSet(), values.keys.toSet());
   });
+
+  group('across starts', () {
+    const link = 'https://calendar.example/private.ics';
+    late Directory directory;
+    late String database;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('weft-stores-');
+      database = p.join(directory.path, 'weft.db');
+    });
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    Future<WeftStores> start(_RecordingSecrets keychain) =>
+        WeftStores.open(directoryOverride: database, secretStore: keychain);
+
+    test('links stored by an older version are read and noted', () async {
+      // As every version since 1.0.6 left them: one entry, no list of names.
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.lostSecrets, isEmpty);
+      expect(KeptSecrets(stores.settings).names, {SecretStore.calendarIcsUrl});
+      expect(
+        stores.settings.getString(KeptSecrets.settingKey),
+        isNot(contains('calendar.example')),
+      );
+    });
+
+    test('a failed read is an error, and the links are still there', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      (await start(keychain)).dispose();
+      keychain.failOn = SecretStore.calendarIcsUrl;
+      await expectLater(start(keychain), throwsStateError);
+      keychain.failOn = null;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.lostSecrets, isEmpty);
+    });
+
+    test('one damaged entry opens the app and is told as lost', () async {
+      final keychain = _RecordingSecrets({
+        SecretStore.calendarIcsUrl: link,
+        SecretStore.llmApiKey: 'llm',
+      })..damaged.add(SecretStore.calendarIcsUrl);
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.llmApiKey, 'llm');
+      expect(stores.calendarIcsUrl, isNull);
+      expect(stores.calendarLinksLost, isTrue);
+    });
+
+    test('an entry that is simply gone is told as lost, once added again it '
+        'is not', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      (await start(keychain)).dispose();
+      keychain.values.clear();
+      var stores = await start(keychain);
+      expect(stores.calendarLinksLost, isTrue);
+      await stores.setCalendarIcsUrl(link);
+      expect(stores.calendarLinksLost, isFalse);
+      stores.dispose();
+      stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.calendarLinksLost, isFalse);
+    });
+
+    test('links the user removed are not told as lost', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      var stores = await start(keychain);
+      await stores.setCalendarIcsUrl(null);
+      stores.dispose();
+      stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, isNull);
+      expect(stores.calendarLinksLost, isFalse);
+    });
+
+    test('links the keychain did not keep are not shown as saved', () async {
+      final keychain = _RecordingSecrets({})..dropWrites = true;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      await expectLater(stores.setCalendarIcsUrl(link), throwsStateError);
+      expect(stores.calendarIcsUrl, isNull);
+    });
+
+    test('a keychain that refuses is only started over when it keeps refusing '
+        'for a while', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
+        ..failOn = SecretStore.calendarIcsUrl;
+      for (var i = 0; i < 5; i++) {
+        await expectLater(start(keychain), throwsStateError);
+      }
+      expect(keychain.startedOver, 0, reason: 'five times within a moment');
+
+      final db = WeftDatabase.openAt(database);
+      SettingsStore(db).setJson('secrets.failed_opens', {
+        'first': DateTime.now()
+            .toUtc()
+            .subtract(const Duration(hours: 1))
+            .toIso8601String(),
+        'count': 5,
+      });
+      db.dispose();
+      await expectLater(start(keychain), throwsStateError);
+      expect(keychain.startedOver, 1);
+    });
+  });
 }
 
 class _RecordingSecrets extends SecretStore {
-  _RecordingSecrets(this._values, {this.failOn});
+  _RecordingSecrets(Map<String, String> values, {this.failOn})
+    : values = {...values};
 
-  final Map<String, String> _values;
+  final Map<String, String> values;
+  final Set<String> damaged = {};
+  bool dropWrites = false;
+  int startedOver = 0;
 
   /// The key whose read throws, standing in for a locked or broken keychain.
-  final String? failOn;
+  String? failOn;
 
   final List<String> reads = [];
 
@@ -120,6 +237,21 @@ class _RecordingSecrets extends SecretStore {
     await Future<void>.delayed(const Duration(milliseconds: 20));
     _inFlight--;
     if (key == failOn) throw StateError('keychain unavailable');
-    return _values[key];
+    if (damaged.contains(key)) throw SecretDamaged(key);
+    return values[key];
   }
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (dropWrites) return;
+    damaged.remove(key);
+    if (value == null || value.isEmpty) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+
+  @override
+  Future<void> startOver() async => startedOver++;
 }

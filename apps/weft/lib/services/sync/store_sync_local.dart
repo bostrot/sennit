@@ -3,6 +3,7 @@ import 'package:weft_store/weft_store.dart';
 import 'package:weft_sync/weft_sync.dart';
 
 import '../../app/stores.dart';
+import '../agenda/ics_calendar.dart' show mergeIcsLines;
 import '../todo/todo_store.dart';
 
 /// Device sync's view of this device: the settings table (the to-do list
@@ -66,6 +67,19 @@ class StoreSyncLocal implements SyncLocal {
     SecretStore.calendarIcsUrl => _stores.setCalendarIcsUrl(value),
     SecretStore.personMemory => _stores.setPersonMemory(value),
     _ => Future<void>.value(),
+  };
+
+  @override
+  Set<String> get lost => {
+    for (final name in _stores.lostSecrets)
+      if (secretNames.contains(name)) SyncKeys.secret + name,
+  };
+
+  /// The calendar links are a list in one value: a link added on the phone
+  /// and one added on the desktop are both kept.
+  @override
+  Map<String, SyncMerge> get merges => const {
+    SyncKeys.secret + SecretStore.calendarIcsUrl: mergeIcsLines,
   };
 
   @override

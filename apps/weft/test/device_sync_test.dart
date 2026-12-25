@@ -156,4 +156,87 @@ void main() {
     await syncFor(phone, 'phone').run();
     expect(jsonEncode(server), isNot(contains('very-secret-model')));
   });
+
+  group('calendar links', () {
+    const a = 'https://cal.example/a.ics';
+    const b = 'https://cal.example/b.ics';
+    const c = 'https://cal.example/c.ics';
+    late DeviceSync phoneSync;
+    late DeviceSync deskSync;
+
+    Future<void> settle() async {
+      for (var i = 0; i < 3; i++) {
+        expect(await phoneSync.run(), SyncOutcome.synced);
+        expect(await deskSync.run(), SyncOutcome.synced);
+      }
+    }
+
+    setUp(() async {
+      phone = WeftStores.inMemory(secretStore: _Keychain());
+      desk = WeftStores.inMemory(secretStore: _Keychain());
+      phoneSync = syncFor(phone, 'phone');
+      deskSync = syncFor(desk, 'desk');
+      phone.settings.setBool(WeftSettings.syncSecrets, value: true);
+      await phone.setCalendarIcsUrl('$a\n$b');
+      await settle();
+      expect(desk.calendarIcsUrl, '$a\n$b');
+    });
+
+    test('lost on the phone, they come back and stay on the desktop', () async {
+      phone
+        ..calendarIcsUrl = null
+        ..lostSecrets.add(SecretStore.calendarIcsUrl);
+      await settle();
+      expect(phone.calendarIcsUrl, '$a\n$b');
+      expect(phone.calendarLinksLost, isFalse);
+      expect(desk.calendarIcsUrl, '$a\n$b');
+    });
+
+    test('removed by the user, they stay removed everywhere', () async {
+      await phone.setCalendarIcsUrl(a);
+      await settle();
+      expect(desk.calendarIcsUrl, a);
+      await desk.setCalendarIcsUrl(null);
+      await settle();
+      expect(phone.calendarIcsUrl, isNull);
+      expect(desk.calendarIcsUrl, isNull);
+    });
+
+    test('one added on each at once are both kept', () async {
+      await phone.setCalendarIcsUrl('$a\n$b\n$c');
+      await desk.setCalendarIcsUrl(b);
+      await settle();
+      expect(phone.calendarIcsUrl!.split('\n'), unorderedEquals([b, c]));
+      expect(desk.calendarIcsUrl, phone.calendarIcsUrl);
+    });
+
+    test('a device that joins keeps the link it had', () async {
+      final tablet = WeftStores.inMemory(secretStore: _Keychain());
+      addTearDown(tablet.dispose);
+      await tablet.setCalendarIcsUrl(c);
+      final tabletSync = syncFor(tablet, 'tablet');
+      for (var i = 0; i < 3; i++) {
+        await tabletSync.run();
+      }
+      await settle();
+      expect(tablet.calendarIcsUrl!.split('\n'), unorderedEquals([a, b, c]));
+      expect(phone.calendarIcsUrl!.split('\n'), unorderedEquals([a, b, c]));
+    });
+  });
+}
+
+class _Keychain extends SecretStore {
+  final Map<String, String> _values = {};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null || value.isEmpty) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
 }

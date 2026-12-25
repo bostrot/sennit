@@ -7,9 +7,13 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/integrations_screen.dart';
+import 'package:weft/services/agenda/ics_calendar.dart';
+import 'package:weft_store/weft_store.dart';
 
 import 'support/golden_harness.dart';
 
@@ -28,7 +32,7 @@ void main() {
   testWidgets('a stored address shows as one field, and more can be added', (
     tester,
   ) async {
-    final stores = WeftStores.inMemory()
+    final stores = WeftStores.inMemory(secretStore: _Keychain())
       ..calendarIcsUrl = 'https://cal.example/work.ics';
     await pumpWeft(
       tester,
@@ -59,7 +63,7 @@ void main() {
   });
 
   testWidgets('removing a calendar keeps the others', (tester) async {
-    final stores = WeftStores.inMemory()
+    final stores = WeftStores.inMemory(secretStore: _Keychain())
       ..calendarIcsUrl =
           'https://cal.example/work.ics\nhttps://cal.example/home.ics';
     await pumpWeft(
@@ -78,4 +82,129 @@ void main() {
     await tester.pumpAndSettle();
     expect(stores.calendarIcsUrl, 'https://cal.example/home.ics');
   });
+
+  testWidgets('a calendar that does not load stays listed, says so, and can be '
+      'tried again', (tester) async {
+    var down = true;
+    final url = Uri.parse('https://cal.example/work.ics');
+    final stores = WeftStores.inMemory(secretStore: _Keychain())
+      ..calendarIcsUrl = '$url';
+    await pumpWeft(
+      tester,
+      const IntegrationsScreen(),
+      size: tall,
+      stores: stores,
+      sharedCalendar: IcsCalendarGroup([
+        IcsCalendar(
+          url: url,
+          client: MockClient(
+            (_) async => down
+                ? http.Response('', 503)
+                : http.Response('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', 200),
+          ),
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('$url'), findsOneWidget);
+    expect(find.text(en.integrationsCalendarUnavailable), findsOneWidget);
+
+    await tester.tap(find.text(en.commonSave));
+    await tester.pumpAndSettle();
+    expect(stores.calendarIcsUrl, '$url');
+
+    down = false;
+    await tester.tap(find.text(en.settingsTryAgain));
+    await tester.pumpAndSettle();
+    expect(find.text(en.integrationsCalendarUnavailable), findsNothing);
+    expect(find.text('$url'), findsOneWidget);
+  });
+
+  testWidgets('saving keeps a link another device added meanwhile', (
+    tester,
+  ) async {
+    final stores = WeftStores.inMemory(secretStore: _Keychain())
+      ..calendarIcsUrl = 'https://cal.example/work.ics';
+    await pumpWeft(
+      tester,
+      const IntegrationsScreen(),
+      size: tall,
+      stores: stores,
+    );
+    await stores.setCalendarIcsUrl(
+      'https://cal.example/work.ics\nhttps://cal.example/synced.ics',
+    );
+    await tester.enterText(calendarFields(), 'https://cal.example/new.ics');
+    await tester.tap(find.text(en.commonSave));
+    await tester.pumpAndSettle();
+    expect(
+      stores.calendarIcsUrl!.split('\n'),
+      unorderedEquals([
+        'https://cal.example/new.ics',
+        'https://cal.example/synced.ics',
+      ]),
+    );
+    expect(calendarFields(), findsNWidgets(2));
+  });
+
+  testWidgets('lost links are told until they are added again', (tester) async {
+    final stores = WeftStores.inMemory(
+      secretStore: _Keychain(),
+      lostSecrets: {SecretStore.calendarIcsUrl},
+    );
+    await pumpWeft(
+      tester,
+      const IntegrationsScreen(),
+      size: tall,
+      stores: stores,
+    );
+    expect(find.text(en.integrationsCalendarLinksLost), findsOneWidget);
+    // Saving something else is no answer to it.
+    await tester.tap(find.text(en.commonSave));
+    await tester.pumpAndSettle();
+    expect(stores.calendarLinksLost, isTrue);
+
+    await tester.enterText(calendarFields(), 'https://cal.example/work.ics');
+    await tester.tap(find.text(en.commonSave));
+    await tester.pumpAndSettle();
+    expect(find.text(en.integrationsCalendarLinksLost), findsNothing);
+    expect(stores.calendarIcsUrl, 'https://cal.example/work.ics');
+  });
+
+  testWidgets('a save the keychain refuses says so', (tester) async {
+    final stores = WeftStores.inMemory(
+      secretStore: _Keychain()..refuses = true,
+    );
+    await pumpWeft(
+      tester,
+      const IntegrationsScreen(),
+      size: tall,
+      stores: stores,
+    );
+    await tester.enterText(calendarFields(), 'https://cal.example/work.ics');
+    await tester.tap(find.text(en.commonSave));
+    await tester.pumpAndSettle();
+    expect(find.text(en.integrationsCalendarNotSaved), findsOneWidget);
+    expect(find.text(en.commonSaved), findsNothing);
+    expect(find.text('https://cal.example/work.ics'), findsOneWidget);
+    expect(stores.calendarIcsUrl, isNull);
+  });
+}
+
+class _Keychain extends SecretStore {
+  final Map<String, String> _values = {};
+  bool refuses = false;
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (refuses) throw StateError('locked');
+    if (value == null || value.isEmpty) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
 }

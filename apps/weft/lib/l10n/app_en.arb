@@ -10332,6 +10332,18 @@
       }
     }
   },
+  "integrationsCalendarUnavailable": "Could not be loaded right now. The link is kept.",
+  "@integrationsCalendarUnavailable": {
+    "description": "Under one ICS address on the integrations screen when that calendar could not be loaded; next to it a Try again button. Nothing was removed."
+  },
+  "integrationsCalendarLinksLost": "This device can no longer read the links you added here. Paste them in again.",
+  "@integrationsCalendarLinksLost": {
+    "description": "On the integrations screen above the ICS address field when the device's secure storage lost the links the user had added."
+  },
+  "integrationsCalendarNotSaved": "The calendar links could not be saved. Try again.",
+  "@integrationsCalendarNotSaved": {
+    "description": "Shown briefly when saving the ICS links on the integrations screen failed."
+  },
   "integrationsCalendarFailed": "Could not read the calendar — check the address.",
   "@integrationsCalendarFailed": {
     "description": "Status line when the calendar address could not be fetched or is not a calendar."
@@ -14637,6 +14649,19 @@
   "calendarReadOnly": "This calendar is read only, so the event cannot be deleted here. Open it in your calendar app to change it.",
   "@calendarReadOnly": {
     "description": "Shown in the event sheet, and as a snack bar, for an event in a read-only calendar (a subscription, birthdays, a shared calendar without write rights): Sennit cannot delete it. An 'Open in calendar app' button is next to it."
+  },
+  "calendarSharedFailed": "{count, plural, =1{A shared calendar could not be loaded. Its link is kept.} other{{count} shared calendars could not be loaded. Their links are kept.}}",
+  "@calendarSharedFailed": {
+    "description": "Notice on top of the calendar screen when shared (ICS) calendars could not be loaded; next to it a Try again button. It says the links are still there, so nobody adds them a second time.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarSharedLinksLost": "This device can no longer read your calendar links. Add them again under Settings › Integrations.",
+  "@calendarSharedLinksLost": {
+    "description": "Notice on top of the calendar screen when the phone's secure storage lost the ICS links the user had added. The path names the Settings screen (settingsTitle) and the Integrations screen (integrationsTitle)."
   },
   "calendarSharedReadOnly": "From your shared calendars. Sennit only reads them, so change it where the calendar is kept.",
   "@calendarSharedReadOnly": {
