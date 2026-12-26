@@ -1,0 +1,541 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
+
+import '../../app/a11y.dart';
+import '../../app/chat_mute.dart';
+import '../../app/chat_search.dart';
+import '../../app/l10n_labels.dart';
+import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
+import '../../app/phone_search.dart';
+import '../../app/providers.dart';
+import '../../app/retention_providers.dart';
+
+/// Merges [anchor] with a conversation the user picks, or with [other] when
+/// that is settled, and offers to undo it. Answers whether they merged.
+///
+/// One sheet the whole way: the pick, what comes out of it, one button. Only
+/// that button merges.
+Future<bool> openMergeSheet(
+  BuildContext context, {
+  MergeSide? anchor,
+  MergeSide? other,
+}) async {
+  // The bar outlives what opened the sheet: a selection bar goes with its
+  // selection, and an open chat becomes another one.
+  final host = Navigator.of(context, rootNavigator: true).context;
+  final done = await showWeftPanel<({MergeUndo undo, String name})>(
+    context: context,
+    showDragHandle: true,
+    builder: (_) => _MergeSheet(anchor: anchor, other: other),
+  );
+  if (done == null) return false;
+  if (host.mounted) {
+    showMergeUndo(host, host.l10n.mergeDone(done.name), done.undo);
+  }
+  return true;
+}
+
+/// Says what was merged or separated, with the way back.
+void showMergeUndo(BuildContext host, String message, MergeUndo undo) {
+  ScaffoldMessenger.maybeOf(host)?.hideCurrentSnackBar();
+  showWeftMessage(
+    host,
+    message,
+    // Longer than a plain message, and then gone: it stands over the composer
+    // of the chat that was just merged.
+    duration: const Duration(seconds: 8),
+    persist: MediaQuery.accessibleNavigationOf(host),
+    action: SnackBarAction(
+      label: host.l10n.mergeUndo,
+      onPressed: () => unawaited(
+        undo().onError<Object>((error, _) {
+          debugPrint('weft: undoing a merge failed: ${error.runtimeType}');
+          if (host.mounted) {
+            showWeftMessage(host, host.l10n.mergeFailed('$error'));
+          }
+        }),
+      ),
+    ),
+  );
+}
+
+class _MergeSheet extends ConsumerStatefulWidget {
+  const _MergeSheet({this.anchor, this.other});
+
+  final MergeSide? anchor;
+  final MergeSide? other;
+
+  @override
+  ConsumerState<_MergeSheet> createState() => _MergeSheetState();
+}
+
+class _MergeSheetState extends ConsumerState<_MergeSheet> {
+  late MergeSide? _anchor = widget.anchor;
+  late MergeSide? _other = widget.other;
+  final _search = TextEditingController();
+  bool _merging = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Whether Back leads to an earlier choice rather than out of the sheet.
+  bool get _hasStepBack =>
+      (_other != null && widget.other == null) ||
+      (_other == null && _anchor != null && widget.anchor == null);
+
+  void _back() => setState(() {
+    if (_other != null) {
+      _other = null;
+    } else {
+      _anchor = null;
+    }
+  });
+
+  void _pick(MergeSide side) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      if (_anchor == null) {
+        _anchor = side;
+        _search.clear();
+      } else {
+        _other = side;
+      }
+    });
+  }
+
+  Future<void> _merge(MergeSide a, MergeSide b, String name) async {
+    setState(() => _merging = true);
+    final navigator = Navigator.of(context);
+    final host = navigator.context;
+    try {
+      final undo = await ref.read(mergeActionsProvider).merge(a, b);
+      if (mounted) navigator.pop((undo: undo, name: name));
+    } on Object catch (error) {
+      debugPrint('weft: merging failed: ${error.runtimeType}');
+      if (mounted) navigator.pop();
+      if (!host.mounted) return;
+      showWeftMessage(host, host.l10n.mergeFailed('$error'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final anchor = _anchor;
+    final other = _other;
+    return PopScope(
+      canPop: !_hasStepBack && !_merging,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && !_merging) _back();
+      },
+      child: anchor != null && other != null
+          ? _MergePreview(
+              a: anchor,
+              b: other,
+              busy: _merging,
+              onBack: _hasStepBack ? _back : null,
+              onMerge: (name) => _merge(anchor, other, name),
+            )
+          : _MergePicker(
+              // A list of its own per step, so the second starts at its top.
+              key: ValueKey(anchor == null),
+              anchor: anchor,
+              search: _search,
+              onBack: _hasStepBack ? _back : null,
+              onPick: _pick,
+            ),
+    );
+  }
+}
+
+/// Title of a step, with the way back to the one before it.
+class _StepTitle extends StatelessWidget {
+  const _StepTitle(this.title, {this.onBack});
+
+  final String title;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      if (onBack != null)
+        IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: const BackButtonIcon(),
+          onPressed: onBack,
+        )
+      else
+        const SizedBox(width: WeftSpace.lg),
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: WeftSpace.lg),
+    ],
+  );
+}
+
+class _MergePicker extends ConsumerStatefulWidget {
+  const _MergePicker({
+    super.key,
+    required this.anchor,
+    required this.search,
+    required this.onPick,
+    this.onBack,
+  });
+
+  final MergeSide? anchor;
+  final TextEditingController search;
+  final ValueChanged<MergeSide> onPick;
+  final VoidCallback? onBack;
+
+  @override
+  ConsumerState<_MergePicker> createState() => _MergePickerState();
+}
+
+class _MergePickerState extends ConsumerState<_MergePicker> {
+  /// Every chat weighed against the anchor, kept while neither changes: that
+  /// is a comparison of names per chat, and this builds on every key typed.
+  ({List<MergeOffer> likely, List<MergeOffer> others})? _offers;
+  List<Chat>? _offersOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final repository = ref.watch(chatRepositoryProvider);
+    final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+    final anchor = widget.anchor;
+    if (!identical(chats, _offersOf)) {
+      _offersOf = chats;
+      _offers = mergeOffers(repository, chats, anchor: anchor);
+    }
+    final offers = _offers!;
+    final query = widget.search.text;
+    final searching = query.trim().isNotEmpty;
+    final phones = ref.watch(phoneMatchesProvider(query));
+    bool found(Chat chat) =>
+        chatMatchesQuery(chat, query) || phones.containsKey(chat.id);
+    bool blocked(MergeOffer offer) =>
+        anchor != null && obstacleBetween(anchor, offer.side) != null;
+
+    // What cannot be merged takes no room in the list; somebody who looks for
+    // it by name is told why.
+    final likely = [
+      for (final offer in offers.likely)
+        if (found(offer.side.chat!) && !blocked(offer)) offer,
+    ];
+    final others = [
+      for (final offer in offers.others)
+        if (found(offer.side.chat!) && !blocked(offer)) offer,
+    ];
+    final barred = <(Chat, MergeObstacle)>[
+      if (searching) ...[
+        for (final offer in [...offers.likely, ...offers.others])
+          if (blocked(offer) && found(offer.side.chat!))
+            (offer.side.chat!, MergeObstacle.alreadyMerged),
+        for (final chat in chats)
+          if (chat.id != anchor?.chat?.id && found(chat))
+            if (chat.isNoteToSelf)
+              (chat, MergeObstacle.notAPerson)
+            else if (obstacleOf(repository, chat) case final obstacle?)
+              (chat, obstacle),
+      ],
+    ];
+
+    final rows = <Widget>[
+      if (likely.isNotEmpty) _ListTitle(l10n.mergeLikely),
+      for (final offer in likely) _offerRow(offer, phones[offer.side.chat!.id]),
+      if (likely.isNotEmpty && others.isNotEmpty) _ListTitle(l10n.mergeRecent),
+      for (final offer in others) _offerRow(offer, phones[offer.side.chat!.id]),
+      for (final (chat, obstacle) in barred)
+        _ChatRow(chat: chat, detail: mergeObstacleLabel(l10n, obstacle)),
+      if (likely.isEmpty && others.isEmpty && barred.isEmpty)
+        Padding(
+          padding: const EdgeInsets.all(WeftSpace.xl),
+          child: Text(
+            searching ? l10n.settingsChatsNoMatch : l10n.mergeNothingToMerge,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+        ),
+    ];
+
+    return WeftDraggableSheet(
+      initialSize: 0.8,
+      builder: (context, controller) => Column(
+        children: [
+          _StepTitle(
+            anchor == null
+                ? l10n.mergePickFirstTitle
+                : l10n.mergePickSecondTitle(anchor.title),
+            onBack: widget.onBack,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              WeftSpace.lg,
+              WeftSpace.sm,
+              WeftSpace.lg,
+              WeftSpace.sm,
+            ),
+            child: Semantics(
+              label: l10n.mergeSearchLabel,
+              child: TextField(
+                controller: widget.search,
+                inputFormatters: const [TabMovesFocusFormatter()],
+                // On a phone the keyboard would cover the likely ones, which
+                // are what most people came for.
+                autofocus: context.isDesktop,
+                onChanged: (_) => setState(() {}),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: l10n.mergeSearchHint,
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: searching
+                      ? IconButton(
+                          tooltip: l10n.shareClearSearch,
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          onPressed: () => setState(widget.search.clear),
+                        )
+                      : null,
+                  isDense: true,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              controller: controller,
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom + WeftSpace.sm,
+              ),
+              itemCount: rows.length,
+              itemBuilder: (_, index) => rows[index],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _offerRow(MergeOffer offer, KnownPhone? phone) {
+    final l10n = context.l10n;
+    final chat = offer.side.chat!;
+    return _ChatRow(
+      chat: chat,
+      detail: [
+        ?chatNetworkHint(l10n, chat),
+        ?phoneMatchNote(l10n, phone, chat.title),
+        if (offer.reasons.firstOrNull case final reason?)
+          l10n.mergeSignal(reason),
+      ].join(' · '),
+      onTap: () => widget.onPick(offer.side),
+    );
+  }
+}
+
+class _ListTitle extends StatelessWidget {
+  const _ListTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(
+        WeftSpace.lg,
+        WeftSpace.md,
+        WeftSpace.lg,
+        WeftSpace.xs,
+      ),
+      child: Text(
+        title,
+        style: context.text.labelLarge?.copyWith(color: context.colors.primary),
+      ),
+    ),
+  );
+}
+
+/// A conversation to pick, or without [onTap] one that cannot be picked.
+class _ChatRow extends ConsumerWidget {
+  const _ChatRow({required this.chat, required this.detail, this.onTap});
+
+  final Chat chat;
+  final String detail;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ListTile(
+    enabled: onTap != null,
+    onTap: onTap,
+    leading: Opacity(
+      opacity: onTap == null ? 0.5 : 1,
+      child: WeftAvatar(
+        label: chat.title,
+        imageUrl: chat.avatarUrl,
+        imageHeaders: ref.watch(mediaHeadersProvider),
+        networks: chat.networks,
+        size: 44,
+        semanticsLabel: '',
+      ),
+    ),
+    title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+    subtitle: detail.isEmpty
+        ? null
+        : Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
+  );
+}
+
+/// What the two become: one name, one picture, both networks.
+class _MergePreview extends ConsumerWidget {
+  const _MergePreview({
+    required this.a,
+    required this.b,
+    required this.busy,
+    required this.onMerge,
+    this.onBack,
+  });
+
+  final MergeSide a;
+  final MergeSide b;
+  final bool busy;
+  final ValueChanged<String> onMerge;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final outcome = mergeOutcome(ref, a, b);
+    final chats = [?a.chat, ?b.chat];
+    final mutes = {for (final chat in chats) isChatMuted(ref, chat)};
+    final policies = ref.watch(retentionPoliciesProvider);
+    final retentions = {for (final chat in chats) policies.forChat(chat.id)};
+    final notes = [
+      if (mutes.length > 1)
+        (Icons.notifications_off_outlined, l10n.mergePreviewMuted),
+      if (retentions.length > 1)
+        (Icons.timer_off_outlined, l10n.mergePreviewKeeps),
+    ];
+
+    return SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _StepTitle(l10n.mergePreviewTitle, onBack: onBack),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                WeftSpace.lg,
+                WeftSpace.xl,
+                WeftSpace.lg,
+                WeftSpace.sm,
+              ),
+              child: Column(
+                children: [
+                  WeftAvatar(
+                    label: outcome.name,
+                    imageUrl: outcome.avatarUrl,
+                    imageHeaders: ref.watch(mediaHeadersProvider),
+                    networks: outcome.networks,
+                    size: 88,
+                    semanticsLabel: '',
+                  ),
+                  const SizedBox(height: WeftSpace.md),
+                  Text(
+                    outcome.name,
+                    key: const ValueKey('merge-preview-name'),
+                    textAlign: TextAlign.center,
+                    style: context.text.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: WeftSpace.lg),
+                  // Which two these are: the names alone are often the same.
+                  for (final side in [a, b])
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+                      child: MergeSemantics(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final network in side.networks) ...[
+                              NetworkGlyph(network: network, size: 20),
+                              const SizedBox(width: WeftSpace.xs),
+                            ],
+                            const SizedBox(width: WeftSpace.xs),
+                            Flexible(
+                              child: Text(
+                                side.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.bodyLarge,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  for (final (icon, note) in notes)
+                    Padding(
+                      padding: const EdgeInsets.only(top: WeftSpace.sm),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            icon,
+                            size: 18,
+                            color: context.colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: WeftSpace.sm),
+                          Flexible(
+                            child: Text(
+                              note,
+                              style: context.text.bodyMedium?.copyWith(
+                                color: context.colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(WeftSpace.lg),
+            child: FilledButton(
+              key: const ValueKey('merge-confirm'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: busy ? null : () => onMerge(outcome.name),
+              child: Text(l10n.mergeAccept),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

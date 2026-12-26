@@ -7,6 +7,7 @@ import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
 import '../../app/chat_mute.dart';
 import '../../app/labels.dart';
 import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
 import '../../app/nickname_providers.dart';
 import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
@@ -129,20 +130,18 @@ class ContactProfileScreen extends ConsumerWidget {
               GroupMembersSection(chat: chat)
             else if (!chat.isNoteToSelf) ...[
               _SectionHeader(l10n.contactOnTheseNetworks),
-              for (final handle in handles) _HandleTile(handle: handle),
+              PersonNetworks(
+                handles: handles,
+                name: chat.title,
+                anchor: mergeSideOf(repository, chat),
+                openerOf: (handle) => switch (nativeAppLink(handle)) {
+                  final link? => () => openSharedLink(context, '$link'),
+                  null => null,
+                },
+              ),
               if (phoneContactSaveSupported)
                 _SaveToPhoneTile(chat: chat, handles: handles),
             ],
-            if (!chat.isNoteToSelf)
-              ListTile(
-                leading: const Icon(Icons.merge_rounded),
-                title: Text(l10n.contactManageMerges),
-                subtitle: Text(l10n.contactManageMergesSubtitle),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const MergeScreen()),
-                ),
-              ),
             const SizedBox(height: WeftSpace.sm),
             const Divider(height: 1),
             _Group(
@@ -645,43 +644,6 @@ class _NicknameTile extends ConsumerWidget {
 
 /// One of the person's accounts, and the way into it in the network's own
 /// app when there is one.
-class _HandleTile extends StatelessWidget {
-  const _HandleTile({required this.handle});
-
-  final NetworkHandle handle;
-
-  @override
-  Widget build(BuildContext context) {
-    final link = nativeAppLink(handle);
-    final openIn = context.l10n.contactOpenInApp(handle.network.label);
-    void open() => openSharedLink(context, link.toString());
-    return ListTile(
-      leading: Icon(
-        Icons.circle,
-        size: 14,
-        color: context.palette.networkColor(handle.network),
-      ),
-      title: Text(handle.displayName ?? handle.remoteId),
-      subtitle: Text(
-        handle.remoteId == (handle.displayName ?? '')
-            ? handle.network.label
-            : context.l10n.handleOnNetwork(
-                handle.network.label,
-                handle.remoteId,
-              ),
-      ),
-      onTap: link == null ? null : open,
-      trailing: link == null
-          ? null
-          : IconButton(
-              tooltip: openIn,
-              icon: const Icon(Icons.open_in_new_rounded),
-              onPressed: open,
-            ),
-    );
-  }
-}
-
 /// Puts the person's name, numbers and accounts into the phone's address
 /// book, as a new contact or onto one already there.
 ///

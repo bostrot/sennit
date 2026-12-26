@@ -7,6 +7,7 @@ import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/merge_actions.dart';
 import '../../app/providers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/people_directory.dart';
@@ -371,10 +372,22 @@ class _MemberSheet extends ConsumerWidget {
             ListTile(
               key: const ValueKey('group-member-merge'),
               leading: const Icon(Icons.merge_rounded),
-              title: Text(l10n.groupMemberMerge),
+              title: Text(l10n.chatMergeWith),
               onTap: () {
                 Navigator.of(context).pop();
-                unawaited(_merge(ref, handle));
+                unawaited(
+                  ref.read(mergeStarterProvider)(
+                    host,
+                    anchor: direct != null
+                        ? MergeSide.ofChat(direct, handle)
+                        : MergeSide(
+                            handle: handle,
+                            title: member.displayName,
+                            networks: [handle.network],
+                            avatarUrl: handle.avatarUrl,
+                          ),
+                  ),
+                );
               },
             ),
           const SizedBox(height: WeftSpace.sm),
@@ -403,87 +416,6 @@ class _MemberSheet extends ConsumerWidget {
       return;
     }
     await pushChat(navigator, chatId);
-  }
-
-  /// Merges this member's own conversation with another of the user's
-  /// contacts, picked from a list.
-  Future<void> _merge(WidgetRef ref, NetworkHandle handle) async {
-    final repository = ref.read(chatRepositoryProvider);
-    final graph = repository.identityGraph;
-    final own = graph.contactIdOf(handle.id);
-    final others =
-        [
-          for (final other in graph.handles)
-            if (graph.contactIdOf(other.id) != own) other,
-        ]..sort(
-          (a, b) => (a.displayName ?? a.remoteId).toLowerCase().compareTo(
-            (b.displayName ?? b.remoteId).toLowerCase(),
-          ),
-        );
-    if (others.isEmpty) {
-      showWeftMessage(host, host.l10n.mergeNothingToMerge);
-      return;
-    }
-    final other = await showWeftPanel<NetworkHandle>(
-      context: host,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                WeftSpace.lg,
-                0,
-                WeftSpace.lg,
-                WeftSpace.sm,
-              ),
-              child: Text(
-                context.l10n.groupMemberMergeWith(member.displayName),
-                style: context.text.titleMedium,
-              ),
-            ),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: others.length,
-                itemBuilder: (context, i) {
-                  final h = others[i];
-                  return ListTile(
-                    leading: Icon(
-                      Icons.circle,
-                      size: 14,
-                      color: context.palette.networkColor(h.network),
-                    ),
-                    title: Text(h.displayName ?? h.remoteId),
-                    subtitle: Text(h.network.label),
-                    onTap: () => Navigator.of(context).pop(h),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (other == null || !host.mounted) return;
-    try {
-      await repository.mergeHandles(handle.id, other.id);
-    } on Object catch (error) {
-      if (host.mounted) {
-        showWeftMessage(host, host.l10n.mergeFailed('$error'));
-      }
-      return;
-    }
-    if (!host.mounted) return;
-    showWeftMessage(
-      host,
-      host.l10n.groupMemberMerged(
-        member.displayName,
-        other.displayName ?? other.remoteId,
-      ),
-    );
   }
 }
 

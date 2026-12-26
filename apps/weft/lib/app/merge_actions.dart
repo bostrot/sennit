@@ -1,0 +1,320 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
+
+import '../data/chat_repository.dart';
+import '../services/status/status_feed.dart' show isStatusBroadcastChat;
+import 'chat_state_carrier.dart';
+import 'localisation.dart';
+import 'nickname_providers.dart';
+import 'phone_search.dart';
+import 'providers.dart';
+
+/// One side of a merge: a conversation, or somebody from a group who has none
+/// with the user yet.
+@immutable
+class MergeSide {
+  const MergeSide({
+    required this.handle,
+    required this.title,
+    required this.networks,
+    this.avatarUrl,
+    this.chat,
+  });
+
+  factory MergeSide.ofChat(Chat chat, NetworkHandle handle) => MergeSide(
+    handle: handle,
+    title: chat.title,
+    networks: chat.networks,
+    avatarUrl: chat.avatarUrl,
+    chat: chat,
+  );
+
+  /// The account the merge is recorded against: one of the conversation's.
+  final NetworkHandle handle;
+  final String title;
+  final List<ChatNetwork> networks;
+  final String? avatarUrl;
+  final Chat? chat;
+
+  bool get isMerged => networks.length > 1 || (chat?.isMerged ?? false);
+}
+
+/// Why a conversation cannot be one side of a merge.
+enum MergeObstacle {
+  /// Several people. Merging is about one.
+  group,
+
+  /// A bridge's own account, or the statuses of a network: nobody.
+  notAPerson,
+
+  /// Both sides are already several chats in one. Which of them would then be
+  /// the same person is a question for a separation first.
+  alreadyMerged,
+}
+
+/// The conversation as one side of a merge, or null when it cannot be one.
+MergeSide? mergeSideOf(ChatRepository repository, Chat chat) {
+  if (obstacleOf(repository, chat) != null || chat.isNoteToSelf) return null;
+  final rooms = chat.roomIds.toSet();
+  final handle = repository.identityGraph.handles
+      .where((h) => rooms.contains(h.roomId))
+      .firstOrNull;
+  return handle == null ? null : MergeSide.ofChat(chat, handle);
+}
+
+/// What keeps [chat] from being merged with anything, whatever the other side.
+MergeObstacle? obstacleOf(ChatRepository repository, Chat chat) {
+  if (repository.serviceChatIds.contains(chat.id) ||
+      isStatusBroadcastChat(chat)) {
+    return MergeObstacle.notAPerson;
+  }
+  return chat.isGroup ? MergeObstacle.group : null;
+}
+
+/// A conversation offered to be merged with another, and why it could be the
+/// same person.
+typedef MergeOffer = ({MergeSide side, List<MergeSignal> reasons});
+
+/// The conversations [anchor] could be merged with: [likely] first, the best
+/// reason on top, and the [others] by their last activity.
+///
+/// Requests are left out until they are answered, and so is what has no
+/// account behind it to record a merge against.
+({List<MergeOffer> likely, List<MergeOffer> others}) mergeOffers(
+  ChatRepository repository,
+  List<Chat> chats, {
+  MergeSide? anchor,
+}) {
+  final graph = repository.identityGraph;
+  final own = anchor == null ? null : graph.contactIdOf(anchor.handle.id);
+  final byRoom = {for (final handle in graph.handles) ?handle.roomId: handle};
+  final ownHandles = own == null
+      ? const <NetworkHandle>[]
+      : graph.handlesInContact(own);
+
+  final likely = <MergeOffer>[];
+  final others = <MergeOffer>[];
+  for (final chat in chats) {
+    if (chat.isNoteToSelf || chat.isPendingRequest) continue;
+    if (obstacleOf(repository, chat) != null) continue;
+    final handles = [for (final room in chat.roomIds) ?byRoom[room]];
+    if (handles.isEmpty) continue;
+    if (own != null && graph.contactIdOf(handles.first.id) == own) continue;
+    final reasons = <MergeSignal>{
+      for (final mine in ownHandles)
+        for (final theirs in handles) ...graph.resemblances(mine, theirs),
+    }.toList()..sort((a, b) => b.weight.compareTo(a.weight));
+    (reasons.isEmpty ? others : likely).add((
+      side: MergeSide.ofChat(chat, handles.first),
+      reasons: reasons,
+    ));
+  }
+  int byActivity(MergeOffer a, MergeOffer b) =>
+      Chat.byActivity(a.side.chat!, b.side.chat!);
+  double weight(MergeOffer offer) =>
+      offer.reasons.fold(0, (sum, reason) => sum + reason.weight);
+  others.sort(byActivity);
+  likely.sort((a, b) {
+    final order = weight(b).compareTo(weight(a));
+    return order != 0 ? order : byActivity(a, b);
+  });
+  return (likely: likely, others: others);
+}
+
+/// Why these two cannot be merged with each other, although each could be.
+MergeObstacle? obstacleBetween(MergeSide a, MergeSide b) =>
+    a.isMerged && b.isMerged ? MergeObstacle.alreadyMerged : null;
+
+/// [obstacle] in one line.
+String mergeObstacleLabel(AppL10n l10n, MergeObstacle obstacle) =>
+    switch (obstacle) {
+      MergeObstacle.group => l10n.mergeObstacleGroup,
+      MergeObstacle.notAPerson => l10n.mergeObstacleNotAPerson,
+      MergeObstacle.alreadyMerged => l10n.mergeObstacleMerged,
+    };
+
+/// Takes back a merge or a separation.
+typedef MergeUndo = Future<void> Function();
+
+/// Merges and separates conversations, and takes either back.
+class MergeActions {
+  MergeActions(this._ref);
+
+  final Ref _ref;
+
+  /// Makes [a] and [b] one conversation and answers how to undo it.
+  ///
+  /// A conversation that is merged already keeps its id, so what is open
+  /// under it stays open; between two single ones [a] leads.
+  Future<MergeUndo> merge(MergeSide a, MergeSide b) async {
+    final (kept, added) = b.isMerged && !a.isMerged ? (b, a) : (a, b);
+    final repository = _ref.read(chatRepositoryProvider);
+    final before = _statesOf([a, b]);
+    // One of the two silenced on the server: the whole conversation is, and
+    // shows it. Left alone, the row would say nothing about the network that
+    // stays quiet.
+    final loud = [
+      for (final side in [a, b])
+        if (side.chat case final chat? when !chat.muted) side,
+    ];
+    final mute = loud.length == 1 && a.chat != null && b.chat != null;
+
+    await repository.mergeHandles(kept.handle.id, added.handle.id);
+    final merged = await _chatWith({kept.handle.roomId, added.handle.roomId});
+    if (mute && merged != null) {
+      await repository.setMuted(merged.id, muted: true);
+    }
+    return () async {
+      await _ref.read(chatRepositoryProvider).unmergeHandle(added.handle.id);
+      await _chatWith({added.handle.roomId}, apartFrom: kept.handle.roomId);
+      if (mute) {
+        for (final room in loud.single.chat!.roomIds) {
+          final chat = _chatOf(room);
+          if (chat != null) {
+            await _ref
+                .read(chatRepositoryProvider)
+                .setMuted(chat.id, muted: false);
+          }
+        }
+      }
+      _restore(before);
+    };
+  }
+
+  /// Gives [handle] a conversation of its own again and answers how to undo
+  /// it.
+  Future<MergeUndo> separate(NetworkHandle handle) async {
+    final repository = _ref.read(chatRepositoryProvider);
+    final graph = repository.identityGraph;
+    final other = graph
+        .handlesInContact(graph.contactIdOf(handle.id)!)
+        .firstWhere((h) => h.id != handle.id);
+    final chat = _chatOf(handle.roomId);
+    final before = chat == null
+        ? const <(Set<String>, ChatState)>[]
+        : [
+            (
+              chat.roomIds.toSet(),
+              _ref.read(chatStateCarrierProvider).read(chat.id),
+            ),
+          ];
+    await repository.unmergeHandle(handle.id);
+    await _chatWith({handle.roomId}, apartFrom: other.roomId);
+    return () async {
+      await _ref.read(chatRepositoryProvider).mergeHandles(other.id, handle.id);
+      await _chatWith({other.roomId, handle.roomId});
+      _restore(before);
+    };
+  }
+
+  List<(Set<String>, ChatState)> _statesOf(List<MergeSide> sides) {
+    final carrier = _ref.read(chatStateCarrierProvider)..follow();
+    return [
+      for (final side in sides)
+        if (side.chat case final chat?)
+          (chat.roomIds.toSet(), carrier.read(chat.id)),
+    ];
+  }
+
+  /// Puts back what each conversation had, found again by its rooms.
+  void _restore(List<(Set<String>, ChatState)> states) {
+    final carrier = _ref.read(chatStateCarrierProvider)..follow();
+    for (final (rooms, state) in states) {
+      final chat = _chatOf(rooms.first);
+      // Changed again since, on another device: what it has now is right.
+      if (chat == null || !rooms.containsAll(chat.roomIds)) continue;
+      carrier.write(chat.id, state);
+    }
+    carrier.restored.value++;
+  }
+
+  Chat? _chatOf(String? room) => _ref
+      .read(chatsProvider)
+      .value
+      ?.where((c) => c.roomIds.contains(room))
+      .firstOrNull;
+
+  /// The inbox's conversation with all of [rooms] in it, once it shows it.
+  ///
+  /// The repository answers before the inbox has heard. Sennit Web's asks the
+  /// phone, which takes as long as the network does.
+  Future<Chat?> _chatWith(Set<String?> rooms, {String? apartFrom}) async {
+    final wanted = rooms.nonNulls.toSet();
+    if (wanted.isEmpty) return null;
+    Chat? look() => _ref
+        .read(chatsProvider)
+        .value
+        ?.where(
+          (c) =>
+              c.roomIds.toSet().containsAll(wanted) &&
+              !c.roomIds.contains(apartFrom),
+        )
+        .firstOrNull;
+    final done = Completer<Chat?>();
+    void check() {
+      final chat = look();
+      if (chat != null && !done.isCompleted) done.complete(chat);
+    }
+
+    final watching = _ref.listen(chatsProvider, (_, _) => check());
+    final timeout = Timer(const Duration(seconds: 3), () {
+      if (!done.isCompleted) done.complete(null);
+    });
+    check();
+    final chat = await done.future;
+    timeout.cancel();
+    watching.close();
+    _ref.read(chatStateCarrierProvider).follow();
+    return chat;
+  }
+}
+
+final mergeActionsProvider = Provider<MergeActions>(MergeActions.new);
+
+/// The name and picture a merge of [a] and [b] will have: the user's own for
+/// either, the address book's, else the better of the two profiles'.
+({String name, String? avatarUrl, List<ChatNetwork> networks}) mergeOutcome(
+  WidgetRef ref,
+  MergeSide a,
+  MergeSide b,
+) {
+  final graph = ref.read(chatRepositoryProvider).identityGraph;
+  final contact = graph.mergedPreview(a.handle.id, b.handle.id);
+  final own = ref.read(chatNicknamesProvider).ofRooms([
+    ...?a.chat?.roomIds,
+    ...?b.chat?.roomIds,
+  ]);
+  // Only a name the address book has goes before the profiles': the title of
+  // a chat can also be its room's, which a merged chat does not take.
+  final book = ref.read(addressBookNumbersProvider).values.toSet();
+  final fromAddressBook = [
+    for (final side in [a, b])
+      if (side.chat != null && book.contains(side.title)) side.title,
+  ].firstOrNull;
+  return (
+    name: own.name ?? fromAddressBook ?? contact.displayName,
+    avatarUrl: own.photo ?? contact.avatarUrl ?? a.avatarUrl ?? b.avatarUrl,
+    networks: {...a.networks, ...b.networks}.toList(),
+  );
+}
+
+/// Opens the way to merge [anchor] with another conversation: with [other]
+/// when that is settled, else after a choice. Without [anchor] both are
+/// chosen. Answers whether something was merged.
+typedef MergeStarter =
+    Future<bool> Function(
+      BuildContext context, {
+      MergeSide? anchor,
+      MergeSide? other,
+    });
+
+/// A port, so the inbox and the menus do not import the merge feature: the app
+/// puts it behind this (`main.dart`).
+final mergeStarterProvider = Provider<MergeStarter>(
+  (ref) =>
+      (_, {anchor, other}) async => false,
+);

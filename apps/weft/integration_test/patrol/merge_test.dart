@@ -38,55 +38,25 @@ void main() {
       await _openMergeScreen($);
       await world.awaitSuggestion($);
 
-      // The evidence, verbatim from the scorer. It is a chip on the card rather
-      // than a tooltip precisely so that this is assertable at all.
+      // The evidence, verbatim from the scorer. It is in the row
+      // rather than a tooltip precisely so that this is assertable at all.
       expect(
         showing(
           find.descendant(
-            of: world.suggestionCard,
+            of: world.suggestionRow,
             matching: find.text('Identical name'),
           ),
         ),
         isTrue,
         reason:
-            'the card has to say why it thinks these two are the same person; '
+            'the row has to say why it thinks these two are the same person; '
             'a suggestion the user cannot understand is one they will not trust',
       );
 
-      // Both handles, named, on the same card — and named in the *buttons*,
-      // which is the half a screen reader gets. Four suggestions with four
-      // buttons reading "Merge" are four ways to merge the wrong two people.
-      expect(
-        find
-            .descendant(
-              of: world.suggestionCard,
-              matching: find.text(world.sharedName),
-            )
-            .evaluate()
-            .length,
-        2,
-        reason: 'a proposal is about two handles and shows both',
-      );
-      expect(
-        showing(
-          find.bySemanticsLabel(
-            'Merge ${world.sharedName} on Matrix with ${world.sharedName} on '
-            'Matrix into one conversation',
-          ),
-        ),
-        isTrue,
-      );
-
-      // 62% is `nameExact`'s weight, unmixed with anything else: the noisy-OR
-      // of one signal is that signal. A different number here means another
-      // signal fired, which on this homeserver would be news.
-      expect(
-        showing(
-          find.descendant(of: world.suggestionCard, matching: find.text('62%')),
-        ),
-        isTrue,
-        reason: 'the confidence is shown, and one name signal is 62%',
-      );
+      // Named in the *button*, which is the half a screen reader gets. Four
+      // suggestions with four buttons reading "Merge" are four ways to merge
+      // the wrong two people.
+      expect(showing(find.byTooltip(world.acceptLabel)), isTrue);
     },
     config: kWeftPatrolConfig,
     timeout: kScenarioTimeout,
@@ -146,21 +116,25 @@ void main() {
       await world.awaitSuggestion($);
       await world.acceptSuggestion($);
 
-      // The Merged section is the same screen, further down: the card that
-      // appears there is the proof the accept landed, and the row inside it is
-      // what undoes it. One button per leg, each naming its own leg, because a
-      // contact with three of them otherwise offers three buttons reading
-      // "Unmerge".
-      final unmerge = find.bySemanticsLabel(
-        'Unmerge ${world.sharedName} on Matrix from ${world.sharedName}',
+      // On the person's own page: one button per network, each naming its own.
+      await $.tap(find.text(world.sharedName).first);
+      final separate = find.bySemanticsLabel(
+        'Separate ${world.sharedName} on Matrix from ${world.sharedName}',
       );
       await pumpUntil(
         $,
-        () => showing(unmerge),
+        () => showing(separate),
         within: kUiDeadline,
-        reason: 'the merged contact to appear in the Merged section',
+        reason: 'the person with the networks they are merged from',
       );
-      await $.tap(unmerge.first);
+      await $.tap(separate.first);
+      // Two networks less one is nobody merged: the page closes by itself.
+      await pumpUntil(
+        $,
+        () => !showing(separate),
+        within: kUiDeadline,
+        reason: 'the page to close',
+      );
       await leaveSettingsScreen($);
 
       await pumpUntil(
@@ -185,14 +159,14 @@ void main() {
       await world.awaitSuggestion($);
 
       await $.tap(
-        find.bySemanticsLabel(
+        find.byTooltip(
           'Not the same person: keep ${world.sharedName} on Matrix and '
           '${world.sharedName} on Matrix separate',
         ),
       );
       await pumpUntil(
         $,
-        () => !showing(find.text(world.sharedName)),
+        () => !showing(find.byTooltip(world.acceptLabel)),
         within: kUiDeadline,
         reason: 'the dismissed suggestion to leave the screen',
       );
@@ -205,13 +179,13 @@ void main() {
       await _openMergeScreen($);
       await pumpUntil(
         $,
-        () => showing(find.text('Suggestions')),
+        () => showing(find.text('Merged chats')),
         within: kUiDeadline,
         reason: 'the merge screen again',
       );
       await $.pump(const Duration(seconds: 2));
       expect(
-        showing(find.text(world.sharedName)),
+        showing(find.byTooltip(world.acceptLabel)),
         isFalse,
         reason: 'a rejected pair must not be proposed again',
       );
@@ -289,43 +263,47 @@ class _MergeWorld {
   final _Leg first;
   final _Leg second;
 
-  /// The proposal card for *this* scenario's pair.
+  /// The button that accepts *this* scenario's pair.
   ///
-  /// Scoped to the name rather than taken as "the only card on screen". The
-  /// identity store keeps handles from earlier scenarios whose rooms are long
-  /// forgotten, and two of those can still score against each other — so the
-  /// screen may legitimately be showing proposals this scenario knows nothing
-  /// about, and a test that counted cards would fail on the second run for a
-  /// reason that is not a bug.
-  Finder get suggestionCard => find
-      .ancestor(of: find.text(sharedName), matching: find.byType(Card))
+  /// Named rather than taken as "the only suggestion": the identity store
+  /// keeps handles from earlier scenarios whose rooms are long forgotten, and
+  /// two of those can still score against each other.
+  String get acceptLabel =>
+      'Merge $sharedName on Matrix with $sharedName on Matrix into one '
+      'conversation';
+
+  Finder get suggestionRow => find
+      .ancestor(
+        of: find.byTooltip(acceptLabel),
+        matching: find.byType(ListTile),
+      )
       .first;
 
   Future<void> awaitSuggestion(PatrolIntegrationTester $) => pumpUntil(
     $,
-    () => showing(find.text(sharedName)),
+    () => showing(find.byTooltip(acceptLabel)),
     within: kSyncDeadline,
     reason:
         'the merge suggestion for "$sharedName" — which needs both rooms, both '
         'member events and both display names to have reached the app',
   );
 
+  /// The suggestion, then the button of the preview it opens.
   Future<void> acceptSuggestion(PatrolIntegrationTester $) async {
-    await $.tap(
-      find.bySemanticsLabel(
-        'Merge $sharedName on Matrix with $sharedName on Matrix into one '
-        'conversation',
-      ),
-    );
+    await $.tap(find.byTooltip(acceptLabel));
+    final confirm = find.byKey(const ValueKey('merge-confirm'));
     await pumpUntil(
       $,
-      () => showing(
-        find.bySemanticsLabel(
-          RegExp('^Unmerge ${RegExp.escape(sharedName)} on Matrix from'),
-        ),
-      ),
+      () => showing(confirm),
+      within: kUiDeadline,
+      reason: 'the preview of the merged chat',
+    );
+    await $.tap(confirm);
+    await pumpUntil(
+      $,
+      () => showing(find.text(sharedName)) && !showing(confirm),
       within: kSyncDeadline,
-      reason: 'the accepted pair to move into the Merged section',
+      reason: 'the accepted pair to be listed as merged',
     );
   }
 }

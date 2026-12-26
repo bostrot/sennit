@@ -28,6 +28,8 @@ import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_search/weft_search.dart';
 
+import '../../app/merge_actions.dart';
+import '../../app/chat_state_carrier.dart';
 import '../../app/a11y.dart';
 import '../../app/ai_features.dart';
 import '../../app/auto_reply_providers.dart' show autoReplyEndpointProvider;
@@ -126,7 +128,6 @@ import '../contact/block_flow.dart';
 import '../inbox/inbox_shell.dart' show formatLastSeen;
 import '../inbox/mute_sheet.dart' show chooseAndMute;
 import '../contact/contact_profile.dart';
-import '../merge/merge_screen.dart';
 import '../share/share_target_sheet.dart';
 import '../stickers/sticker_picker.dart';
 import '../stickers/sticker_providers.dart';
@@ -513,6 +514,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _lifecycle = AppLifecycleListener(onResume: _readArrivalsAfterFrame);
     _open();
     _drafts = ref.read(draftsProvider.notifier);
+    _carrier = ref.read(chatStateCarrierProvider)
+      ..restored.addListener(_onStateRestored);
     _restoreDraft();
     _prefill = ref.read(composerPrefillProvider)..addListener(_takePrefill);
     _takePrefill();
@@ -554,6 +557,55 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+  }
+
+  /// Follows the conversation to its new id after a merge or a separation:
+  /// what is unsent here goes along, and what was unsent in the chat it was
+  /// merged with arrives.
+  void _moveDraft() {
+    if (_draftChatId == null || _draftChatId == _chatId) return;
+    _draftSave?.cancel();
+    _carrier.follow();
+    _draftChatId = _chatId;
+    if (composerContext?.mode == ComposerMode.edit) return;
+    final typed = composer.text.trim();
+    final stored = _drafts.draftFor({_chatId});
+    // Typed since the last save: newer than what was carried.
+    if (typed.isNotEmpty && !(stored ?? '').contains(typed)) {
+      _saveDraft();
+      return;
+    }
+    _showDraft(stored ?? '');
+    _carriedDraft = stored;
+  }
+
+  /// The merge was undone, and each chat has its own unsent text again.
+  void _onStateRestored() {
+    if (!mounted || _draftChatId == null) return;
+    if (composerContext?.mode == ComposerMode.edit) return;
+    // Something else was typed meanwhile: that stays.
+    if (composer.text != (_carriedDraft ?? '')) return;
+    _showDraft(_drafts.draftFor({_draftChatId!}) ?? '');
+  }
+
+  /// What the last merge put into the composer.
+  String? _carriedDraft;
+  late final ChatStateCarrier _carrier;
+
+  void _showDraft(String text) {
+    if (composer.text == text) return;
+    composer.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+  }
+
+  /// Merges this conversation with another the user picks. The view follows
+  /// it to its new id by itself.
+  void _mergeWithAnother(MergeSide side) {
+    // What was typed a moment ago is part of what is merged.
+    _saveDraft();
+    unawaited(ref.read(mergeStarterProvider)(context, anchor: side));
   }
 
   /// Keeps the composer's text as the draft; [leaving] also shows it in the
@@ -665,6 +717,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   void _syncRefresh() {
     if (!mounted) return;
+    _moveDraft();
     if (_awaitsRooms || (_timeline == null && _unavailable != null)) {
       // Whatever kept it from opening may be over: this is what makes a chat
       // called unavailable a moment too early open by itself.
@@ -805,6 +858,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     _composerHandle.release(this);
     _latestHandle.release(this);
     _prefill.removeListener(_takePrefill);
+    _carrier.restored.removeListener(_onStateRestored);
     _reportOnScreen(null);
     // The photos and documents this chat lifted into windows of their own go
     // with it: they were opened to be looked at beside it.
@@ -2916,6 +2970,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                   lastSeen: presence.lastSeen,
                   preview: widget.preview,
                   onSearch: openSearch,
+                  onMerge: switch (mergeSideOf(
+                    ref.read(chatRepositoryProvider),
+                    chat,
+                  )) {
+                    final side? => () => _mergeWithAnother(side),
+                    null => null,
+                  },
                   sign: sign,
                 ),
               ),
@@ -5114,6 +5175,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.lastSeen,
     this.preview = false,
     this.onSearch,
+    this.onMerge,
     this.sign,
   });
 
@@ -5126,6 +5188,9 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Turns the bar into this conversation's search.
   final VoidCallback? onSearch;
+
+  /// Null where there is nobody to merge: a group, a bot, a note to self.
+  final VoidCallback? onMerge;
 
   final Chat chat;
 
@@ -5346,11 +5411,11 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
               builder: (context, ref, _) =>
                   _call(context, ref) ?? const SizedBox.shrink(),
             ),
-          if (!folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
+          if (!folded.contains(ChatBarVerb.merge) && onMerge != null)
             _action(
-              tooltip: _mergeLabel(context),
+              tooltip: context.l10n.chatMergeWith,
               icon: Icons.merge_rounded,
-              onPressed: () => _openMerge(context),
+              onPressed: onMerge,
             ),
           // Within this conversation; search across every chat is on the
           // inbox.
@@ -5378,15 +5443,6 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
             },
           ),
         ];
-
-  String _mergeLabel(BuildContext context) =>
-      chat.isMerged ? context.l10n.chatManageMerge : context.l10n.chatMergeWith;
-
-  void _openMerge(BuildContext context) => unawaited(
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const MergeScreen())),
-  );
 
   /// The overflow menu, under the button that opened it.
   Future<void> _openMenu(
@@ -5435,8 +5491,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       items: [
         if (folded.contains(ChatBarVerb.search) && onSearch != null)
           item('search', Icons.search_rounded, button.l10n.chatSearch),
-        if (folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
-          item('merge', Icons.merge_rounded, _mergeLabel(button)),
+        if (folded.contains(ChatBarVerb.merge) && onMerge != null)
+          item('merge', Icons.merge_rounded, button.l10n.chatMergeWith),
         // The inbox and the profile could mute a chat; the chat itself, where
         // the noise is, could not.
         if (muted)
@@ -5466,7 +5522,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
       case 'search':
         onSearch?.call();
       case 'merge':
-        _openMerge(button);
+        onMerge?.call();
       case 'mute':
         await chooseAndMute(button, ref, [chat.id]);
       case 'unmute':
