@@ -300,6 +300,20 @@ final sessionSignedInProvider = Provider<bool>((ref) {
   };
 });
 
+/// Whether going from [before] to [now] is when what runs for a signed-in
+/// account has to start: notifications, device sync, listening for a
+/// confirmation from another device.
+///
+/// An unverified session counts. Waiting for `ready` left the whole first run
+/// of a new device without all of it. Being confirmed later starts nothing
+/// twice.
+bool sessionBegins(WeftSessionState? before, WeftSessionState? now) =>
+    switch (now) {
+      WeftSessionState.unverified => before != WeftSessionState.ready,
+      WeftSessionState.ready => before != WeftSessionState.unverified,
+      _ => false,
+    };
+
 /// Whether the steps after sign-in — verifying this device, first-start setup
 /// and the walkthrough — are behind the user and the inbox is on screen.
 ///

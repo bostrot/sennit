@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 import 'package:weft_sync/weft_sync.dart';
@@ -17,6 +18,34 @@ import 'stores.dart';
 final deviceSyncEnabledProvider = Provider<bool>((ref) {
   ref.watch(settingsRevisionProvider);
   return storesOrNull(ref)?.settings.getBool(WeftSettings.syncEnabled) ?? false;
+});
+
+/// Whether the account's other devices share their settings, as far as this
+/// device has heard. Says nothing about whether it can open them.
+final settingsSharedProvider = StreamProvider<bool>((ref) async* {
+  if (kNoMatrix || !ref.watch(sessionSignedInProvider)) {
+    yield false;
+    return;
+  }
+  final client = ref.watch(matrixSessionProvider).client;
+  final channel = MatrixSyncChannel(client);
+  bool shared() => channel.read(kSyncEventType)?.isNotEmpty ?? false;
+  await client.accountDataLoading;
+  yield shared();
+  yield* channel.changes.map((_) => shared());
+});
+
+/// Whether to ask if this device should have the settings the others share:
+/// once, and never where sync is on or was on before.
+final settingsOfferProvider = Provider<bool>((ref) {
+  if (kDemoMode || kIsWeb) return false;
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  return settings != null &&
+      settings.getString(WeftSettings.syncEnabled) == null &&
+      settings.getString(WeftSettings.syncDeviceId) == null &&
+      !settings.getBool(WeftSettings.syncOfferClosed) &&
+      (ref.watch(settingsSharedProvider).value ?? false);
 });
 
 /// How the last round went, and when. Null before the first round.
@@ -74,6 +103,13 @@ final deviceSyncRunnerProvider = Provider<DeviceSyncRunner?>((ref) {
   ref.listen(settingsRevisionProvider, (_, _) => runner.soon());
   // So is a draft, once the chat it was typed in is left.
   ref.listen(draftsProvider, (_, _) => runner.soon());
+  // The key to the shared copy came from the other device.
+  final arrivals = ref
+      .watch(matrixSessionProvider)
+      .unlock
+      ?.arrivals
+      .listen((_) => unawaited(runner.now()));
+  ref.onDispose(() => arrivals?.cancel());
   ref.onDispose(runner.dispose);
   return runner;
 });

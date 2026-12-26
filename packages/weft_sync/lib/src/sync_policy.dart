@@ -88,6 +88,12 @@ abstract final class SyncPolicy {
     'notify.permission_asked',
     'notify.push_gateway',
     'notify.push_key',
+    // Which gateway wakes this device, and what this one knows of its own
+    // connection. Shared, a phone took over "my own gateway" from another
+    // without its address, and no push reached it.
+    'notify.push_mode',
+    'notify.connection_migrated',
+    'notify.connection_relies_on_push',
     // Bookkeeping for reminders this device scheduled with its OS.
     'notify.reply_reminder_ledger',
     'notify.reply_reminders_queued',

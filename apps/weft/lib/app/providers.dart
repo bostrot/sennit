@@ -25,6 +25,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../services/status/status_feed.dart';
 import 'bridge_command_prefix.dart';
+import 'device_unlock_providers.dart';
 import 'draft_providers.dart';
 import 'labels.dart';
 import 'nickname_providers.dart';
@@ -321,6 +322,9 @@ final chatTrustProvider = FutureProvider.family<RoomTrust, String>((
   );
   if (roomIds == null) return RoomTrust.none;
 
+  // A device of one's own that was just confirmed is not in question for
+  // another minute.
+  ref.watch(ownTrustRevisionProvider);
   final refresh = Timer(_trustRefreshInterval, ref.invalidateSelf);
   ref.onDispose(refresh.cancel);
 

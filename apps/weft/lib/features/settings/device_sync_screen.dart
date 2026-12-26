@@ -6,6 +6,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart';
 import 'package:weft_sync/weft_sync.dart';
 
+import '../../app/device_unlock_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../app/sync_providers.dart';
@@ -62,7 +63,10 @@ class DeviceSyncScreen extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
               ),
               const SizedBox(height: WeftSpace.md),
-              _StatusLine(status: status),
+              _StatusLine(
+                status: status,
+                waiting: ref.watch(unlockWaitingProvider),
+              ),
               const SizedBox(height: WeftSpace.sm),
               Wrap(
                 spacing: WeftSpace.sm,
@@ -107,9 +111,12 @@ class DeviceSyncScreen extends ConsumerWidget {
 }
 
 class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.status});
+  const _StatusLine({required this.status, required this.waiting});
 
   final DeviceSyncStatus? status;
+
+  /// Whether the key is on its way from another device.
+  final bool waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +130,7 @@ class _StatusLine extends StatelessWidget {
           alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
         ),
       ),
+      SyncOutcome.noKey when waiting => l10n.unlockWaitingTitle,
       SyncOutcome.noKey => l10n.deviceSyncStatusNoKey,
       SyncOutcome.otherKey => l10n.deviceSyncStatusOtherKey,
       SyncOutcome.corrupt => l10n.deviceSyncStatusCorrupt,
@@ -131,6 +139,7 @@ class _StatusLine extends StatelessWidget {
     };
     final problem =
         status != null &&
+        !(waiting && status.outcome == SyncOutcome.noKey) &&
         status.outcome != SyncOutcome.synced &&
         status.outcome != SyncOutcome.waiting;
     return Row(

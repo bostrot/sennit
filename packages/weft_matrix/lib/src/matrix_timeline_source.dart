@@ -3,6 +3,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
+import 'device_unlock.dart';
 import 'mapping.dart';
 
 /// Adapts a Matrix [sdk.Timeline] to the [TimelineSource] contract that
@@ -28,6 +29,7 @@ class MatrixTimelineSource extends TimelineSource {
        _people = people,
        _peopleRevision = peopleRevision,
        _purgedEventIds = purgedEventIds {
+    openTimelinesOf(timeline.room.client).add(timeline);
     _requestMissingKeys();
   }
 
@@ -195,5 +197,8 @@ class MatrixTimelineSource extends TimelineSource {
   }
 
   /// Releases the underlying timeline's subscriptions.
-  void dispose() => _timeline.cancelSubscriptions();
+  void dispose() {
+    openTimelinesOf(_timeline.room.client).remove(_timeline);
+    _timeline.cancelSubscriptions();
+  }
 }

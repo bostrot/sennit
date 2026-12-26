@@ -7,6 +7,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/a11y.dart';
 import '../../app/account_keys_setup.dart';
+import '../../app/device_unlock_providers.dart';
 import '../../app/localisation.dart';
 import '../../app/recovery_keys.dart';
 import '../../app/session_providers.dart';
@@ -82,13 +83,13 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
 
   @override
   void dispose() {
-    _verification?.cancel();
+    if (_verification case final verification?) leaveVerification(verification);
     super.dispose();
   }
 
   /// Wires [verification] into this screen — ours or the other side's.
   void _attach(KeyVerification verification) {
-    verification.onUpdate = () {
+    ref.read(matrixSessionProvider).followVerification(verification, () {
       if (!mounted) return;
       setState(() {});
       // Every step of this flow replaces the body with a different one, and
@@ -100,7 +101,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       if (next == _announcedState) return;
       _announcedState = next;
       announce(context, verificationStateLabel(context.l10n, next));
-    };
+    });
     _verification = verification;
   }
 
@@ -392,6 +393,11 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                         onRetry: widget.incoming == null ? _retry : null,
                         canScan: ref.read(qrScannerProvider).available,
                         onScan: () => _scan(verification),
+                      ),
+                    if (verification?.state == KeyVerificationState.done &&
+                        ref.watch(unlockWaitingProvider))
+                      _Hint(
+                        '${l10n.unlockWaitingTitle}. ${l10n.unlockWaitingBody}',
                       ),
                     if (offersDevice) ...[
                       FilledButton(
