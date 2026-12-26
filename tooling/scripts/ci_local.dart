@@ -52,6 +52,11 @@ const _plan = <String, Map<String, String?>>{
   '.github/workflows/android_build.yml': {
     'build': 'a release Android build, only for Android or dependency changes',
   },
+  '.github/workflows/linux_build.yml': {
+    'build':
+        'a release build of the Linux app, only for Linux or dependency '
+        'changes',
+  },
   '.github/workflows/perf.yml': {
     'frame-budgets':
         'profile-mode frame timings of the Linux desktop app under xvfb, '

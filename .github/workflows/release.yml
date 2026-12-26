@@ -321,6 +321,12 @@ jobs:
           bundle=$1
           arch=$(basename "$(dirname "$(dirname "$bundle")")")
           tar -czf "dist/Sennit-$VERSION-linux-$arch.tar.gz" -C "$bundle" .
+      # The finished file, not the build directory: 1.0.50 went out
+      # without a library the app needs to start.
+      - name: The tarball brings its libraries
+        run: python3 tooling/install/linux_bundle.py dist/Sennit-*-linux-*.tar.gz
+      - name: The app starts on clean systems
+        run: tooling/install/start_linux_bundle.sh dist/Sennit-*-linux-*.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: linux
