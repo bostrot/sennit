@@ -128,7 +128,6 @@ import 'services/notifications/notification_permission.dart';
 import 'services/notifications/push_actions.dart';
 import 'services/notifications/push_registration.dart';
 import 'services/notifications/unified_push.dart';
-import 'services/notifications/waiting_pushes.dart';
 import 'services/review/review_prompt.dart' show reviewSessionHadError;
 import 'services/schedule/scheduled_actions.dart';
 import 'services/siri/siri_messaging.dart';
@@ -957,9 +956,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // And pokes from Sennit's gateway that FCM delivers to its own isolate
     // while this one is in the background. A call they name rings here, on
     // Android: the paused sync loop would bring it only once Sennit is open.
-    final waitingPushes = WaitingPushes(
-      words: () => weftPlatformL10n().notificationHiddenPreview,
-    );
+    final waitingPushes = ref.read(waitingPushesProvider);
     servePushes(
       (data) => handlePushAndRing(
         data,

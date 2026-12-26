@@ -435,6 +435,19 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   return stores;
 });
 
+/// The stores once they have opened, however many attempts that takes. A
+/// listener rather than `.future`, which throws with the first failed attempt
+/// and leaves whoever waited for it off until the next start.
+Future<WeftStores> storesOpened(Ref ref) {
+  final opened = Completer<WeftStores>();
+  final subscription = ref.listen(storesBootstrapProvider, (_, next) {
+    if (next.value case final stores? when !next.isLoading) {
+      if (!opened.isCompleted) opened.complete(stores);
+    }
+  }, fireImmediately: true);
+  return opened.future.whenComplete(subscription.close);
+}
+
 /// Synchronous access, valid once the gate has passed.
 final storesProvider = Provider<WeftStores>((ref) {
   final stores = ref.watch(storesBootstrapProvider).value;

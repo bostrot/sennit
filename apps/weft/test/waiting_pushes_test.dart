@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:weft/app/notification_providers.dart';
+import 'package:weft/app/stores.dart';
+import 'package:weft/services/notifications/unified_push.dart';
 import 'package:weft/services/notifications/waiting_pushes.dart';
 
 /// Pushes that come while the message index does not open.
@@ -49,6 +54,26 @@ void main() {
     expect(notice.standing, isFalse);
     // Once each.
     expect(await settled(), isEmpty);
+  });
+
+  test('one that comes while the app waits for the index waits too', () async {
+    final container = ProviderContainer(
+      overrides: [
+        storesBootstrapProvider.overrideWith(
+          (ref) => Completer<WeftStores>().future,
+        ),
+        waitingPushesProvider.overrideWithValue(waiting),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    // The plugin's own notification would have a sound, and it would stay.
+    await container
+        .read(unifiedPushServiceProvider)
+        .handle(utf8.encode(jsonEncode({'notification': push(1)})));
+
+    expect(notice.standing, isTrue);
+    expect(await settled(), ['\$event_1']);
   });
 
   test('nothing but ids is written down', () async {
