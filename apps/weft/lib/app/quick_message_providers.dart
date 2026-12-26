@@ -14,14 +14,9 @@ import 'stores.dart';
 class QuickMessages extends Notifier<List<QuickMessage>> {
   @override
   List<QuickMessage> build() {
-    try {
-      return QuickMessage.listFromJson(
-        ref.read(storesProvider).settings.getJson(WeftSettings.quickMessages),
-      );
-    } on Object {
-      // Stores not bootstrapped: a widget test, or a launch still starting.
-      return QuickMessage.defaults;
-    }
+    return QuickMessage.listFromJson(
+      watchStoredJson(ref, WeftSettings.quickMessages),
+    );
   }
 
   /// Replaces the list and persists it.

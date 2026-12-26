@@ -743,9 +743,7 @@ final showArchivedProvider = NotifierProvider<ShowArchivedNotifier, bool>(
 class HiddenFromAllNotifier extends Notifier<Set<ChatNetwork>> {
   @override
   Set<ChatNetwork> build() {
-    final json = storesOrNull(
-      ref,
-    )?.settings.getJson(WeftSettings.inboxHiddenFromAll);
+    final json = watchStoredJson(ref, WeftSettings.inboxHiddenFromAll);
     final list = json?['networks'];
     if (list is! List) return const {};
     return {for (final id in list.whereType<String>()) ChatNetwork.fromId(id)}

@@ -128,11 +128,10 @@ void savePersonMemorySettings(WidgetRef ref, PersonMemorySettings settings) {
 class PersonMemoryNotifier extends Notifier<MemoryBook> {
   @override
   MemoryBook build() {
-    try {
-      return MemoryBook.decode(ref.read(storesProvider).personMemory);
-    } on Object {
-      return MemoryBook.empty;
-    }
+    final stored = watchStored(ref, (stores) => stores.personMemory);
+    // Without stores what there is in memory is all there is.
+    if (storesOrNull(ref) == null) return stateOrNull ?? MemoryBook.empty;
+    return MemoryBook.decode(stored);
   }
 
   void _publish(MemoryBook next) {

@@ -402,3 +402,23 @@ class SettingsRevision extends Notifier<int> {
 final settingsRevisionProvider = NotifierProvider<SettingsRevision, int>(
   SettingsRevision.new,
 );
+
+/// What [read] finds in the stores, or null while they are not open. Watched:
+/// a notifier that builds its state from it builds again once they are, and
+/// when what is stored has changed since, as device sync does.
+///
+/// For every notifier that keeps a synced value and writes it back whole.
+/// One that goes on with what it read first shows the old value until a
+/// restart, and its next change overwrites the other device's.
+T? watchStored<T>(Ref ref, T? Function(WeftStores stores) read) {
+  final stores = storesOrNull(ref);
+  if (stores == null) return null;
+  return ref.watch(settingsRevisionProvider.select((_) => read(stores)));
+}
+
+/// [watchStored] for the JSON filed under [key] in the settings.
+Map<String, Object?>? watchStoredJson(Ref ref, String key) {
+  // By its text, which can be compared; the JSON read from it cannot.
+  final stored = watchStored(ref, (stores) => stores.settings.getString(key));
+  return stored == null ? null : storesOrNull(ref)?.settings.getJson(key);
+}
