@@ -81,9 +81,47 @@ include(onnxruntime.cmake)
 # system's, loaded when the first voice message plays.
 set(MIMALLOC_USE_STATIC_LIBS OFF)
 
+# The video thumbnail plugin takes libjpeg's static library where there is one
+# (Ubuntu's libjpeg-dev has it): the shared one is libjpeg.so.8 on Ubuntu and
+# libjpeg.so.62 on Debian and Fedora, so a build against either would not load
+# on the other.
+find_library(JPEG_LIBRARY NAMES libjpeg.a)
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+
+# The plugins are installed as plain files, so CMake never swaps the RUNPATH
+# they were built with, and they would look for their libraries in directories
+# of the build machine. They sit next to those libraries in lib/.
+foreach(plugin ${FLUTTER_PLUGIN_LIST})
+  set_target_properties(${plugin}_plugin PROPERTIES
+    BUILD_WITH_INSTALL_RPATH TRUE
+    INSTALL_RPATH "$ORIGIN")
+  # The linker follows a plugin to the libraries it needs, which are not next
+  # to it before the install step.
+  foreach(library ${${plugin}_bundled_libraries})
+    get_filename_component(directory "${library}" DIRECTORY)
+    target_link_options(${BINARY_NAME} PRIVATE
+      "LINKER:-rpath-link,${directory}")
+  endforeach(library)
+endforeach(plugin)
+
+# FFmpeg's libraries change their names with every major version, and an app
+# linked to one does not start where another is installed. Only the video
+# thumbnail plugin uses them, and a video without a thumbnail still sends and
+# plays, so the app does not link to that plugin: runner/video_thumbnails.cc
+# loads it if its libraries are there.
+get_target_property(_weft_links ${BINARY_NAME} LINK_LIBRARIES)
+list(REMOVE_ITEM _weft_links fc_native_video_thumbnail_plugin)
+set_target_properties(${BINARY_NAME} PROPERTIES LINK_LIBRARIES "${_weft_links}")
+add_dependencies(${BINARY_NAME} fc_native_video_thumbnail_plugin)
+target_include_directories(${BINARY_NAME} PRIVATE
+  "$<TARGET_PROPERTY:fc_native_video_thumbnail_plugin,INTERFACE_INCLUDE_DIRECTORIES>")
+target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})
+# GTK may have loaded the system's libjpeg already; the plugin keeps to its own.
+target_link_options(fc_native_video_thumbnail_plugin PRIVATE
+  "LINKER:--exclude-libs,ALL")
 
 
 # === Installation ===
@@ -116,6 +154,13 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endforeach(bundled_library)
+
+# flutter_onnxruntime bundles lib/libonnxruntime.so, which is a symlink; the
+# library itself goes in under the name the loader asks for.
+install(FILES "${WEFT_ONNXRUNTIME_LIBRARY}"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  RENAME "libonnxruntime.so.1"
+  COMPONENT Runtime)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")

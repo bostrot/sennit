@@ -230,9 +230,15 @@ Releases ship an x64 build; on arm64,
 Install the runtime libraries first:
 
 ```bash
-sudo apt install libgtk-3-0 libsecret-1-0 libsqlite3-0 libmpv2   # Debian / Ubuntu
-sudo dnf install gtk3 libsecret sqlite-libs mpv-libs              # Fedora
+sudo apt install libgtk-3-0 libgles2 libsecret-1-0 libsqlite3-0 libmpv2   # Debian / Ubuntu
+sudo dnf install gtk3 libglvnd-gles libsecret sqlite-libs mpv-libs         # Fedora
 ```
+
+The app needs GTK 3, OpenGL ES, libsecret and glibc 2.38 or newer (Ubuntu
+24.04, Debian 13, Fedora 40). libmpv plays voice messages. Two things are
+optional: with FFmpeg 8 (`libavcodec.so.62`, as in Ubuntu 26.04) videos get a
+preview picture, and on-device transcription needs glibc 2.43. Without them
+the rest works the same. libjpeg and ONNX Runtime come with the app.
 
 Then:
 
@@ -242,7 +248,8 @@ curl -fsSL https://raw.githubusercontent.com/bostrot/sennit/main/tooling/install
 
 Installs into `~/.local/share`, links the binary into `~/.local/bin` and adds
 a desktop entry to your app launcher, after checking the download against the
-SHA-256 the release lists. To do it by hand, download
+SHA-256 the release lists. At the end it names any library that is still
+missing. To do it by hand, download
 `*-linux-x64.tar.gz`, extract it and run `./weft`.
 
 </details>

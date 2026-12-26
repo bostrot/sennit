@@ -51,6 +51,16 @@ esac
 """
 
 
+# Prints what the file named after the library or program says, if there is one.
+FAKE_LDD = """#!/bin/sh
+cat "$FAKE_LDD_DIR/$(basename "$1")" 2>/dev/null
+"""
+
+FAKE_LDCONFIG = """#!/bin/sh
+echo "$FAKE_LDCONFIG"
+"""
+
+
 def _archive() -> bytes:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
@@ -59,6 +69,8 @@ def _archive() -> bytes:
         info.size = len(body)
         info.mode = 0o755
         tar.addfile(info, io.BytesIO(body))
+        plugin = tarfile.TarInfo("lib/libfc_native_video_thumbnail_plugin.so")
+        tar.addfile(plugin, io.BytesIO())
     return buf.getvalue()
 
 
@@ -67,7 +79,12 @@ class InstallShTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        for name, body in (("curl", FAKE_CURL), ("uname", FAKE_UNAME)):
+        for name, body in (
+            ("curl", FAKE_CURL),
+            ("uname", FAKE_UNAME),
+            ("ldd", FAKE_LDD),
+            ("ldconfig", FAKE_LDCONFIG),
+        ):
             path = self.bin / name
             path.write_text(body)
             path.chmod(path.stat().st_mode | stat.S_IEXEC)
@@ -77,6 +94,10 @@ class InstallShTest(unittest.TestCase):
         self.prefix = self.tmp / "prefix"
         self.home = self.tmp / "home"
         self.home.mkdir()
+        self.ldd = self.tmp / "ldd"
+        self.ldd.mkdir()
+        self.gles = "libGLESv2.so.2 (libc6,x86-64) => /usr/lib/libGLESv2.so.2"
+        self.ldconfig = f"{self.gles}\nlibmpv.so.2 (libc6,x86-64) => /usr/lib/libmpv.so.2"
 
     def tearDown(self):
         subprocess.run(["rm", "-rf", str(self.tmp)], check=False)
@@ -92,6 +113,8 @@ class InstallShTest(unittest.TestCase):
             "PREFIX": str(self.prefix),
             "FAKE_API": str(api),
             "FAKE_ASSET": str(self.asset),
+            "FAKE_LDD_DIR": str(self.ldd),
+            "FAKE_LDCONFIG": self.ldconfig,
         }
         return subprocess.run(
             ["sh", str(INSTALL_SH)], env=env, capture_output=True, text=True
@@ -143,6 +166,56 @@ class InstallShTest(unittest.TestCase):
         result = self.run_install([self.asset_entry(digest=f"sha256:{self.sha[:-1]}")])
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.installed())
+
+
+    def install_ok(self):
+        result = self.run_install([self.asset_entry(digest=f"sha256:{self.sha}")])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.installed())
+        return result.stdout
+
+    def test_says_nothing_when_every_library_is_there(self):
+        (self.ldd / "sennit").write_text("\tlibgtk-3.so.0 => /usr/lib/libgtk-3.so.0\n")
+        out = self.install_ok()
+        for word in ("missing", "will not start", "Optional"):
+            self.assertNotIn(word, out)
+
+    def test_names_the_missing_libraries(self):
+        (self.ldd / "sennit").write_text(
+            "\tlibgtk-3.so.0 => not found\n\tlibc.so.6 => /usr/lib/libc.so.6\n"
+        )
+        out = self.install_ok()
+        self.assertIn("Sennit will not start yet", out)
+        self.assertIn("  libgtk-3.so.0\n", out)
+        self.assertNotIn("libc.so.6", out)
+        self.assertIn("Install", out)
+
+    def test_names_a_missing_library_ldd_does_not_list(self):
+        self.ldconfig = "libmpv.so.2 (libc6,x86-64) => /usr/lib/libmpv.so.2"
+        out = self.install_ok()
+        self.assertIn("Sennit will not start yet", out)
+        self.assertIn("  libGLESv2.so.2\n", out)
+
+    def test_says_when_the_system_is_too_old(self):
+        (self.ldd / "sennit").write_text(
+            "./sennit: /lib/libc.so.6: version `GLIBC_2.38' not found (required by x)\n"
+        )
+        out = self.install_ok()
+        self.assertIn("older than the build allows (missing GLIBC_2.38)", out)
+
+    def test_says_what_is_lost_without_libmpv(self):
+        self.ldconfig = self.gles
+        out = self.install_ok()
+        self.assertIn("cannot play voice messages", out)
+        self.assertNotIn("will not start", out)
+
+    def test_ffmpeg_is_optional(self):
+        (self.ldd / "libfc_native_video_thumbnail_plugin.so").write_text(
+            "\tlibavcodec.so.62 => not found\n"
+        )
+        out = self.install_ok()
+        self.assertIn("Optional: FFmpeg 8", out)
+        self.assertNotIn("will not start", out)
 
 
 class InstallPs1Test(unittest.TestCase):

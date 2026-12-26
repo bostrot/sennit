@@ -432,3 +432,11 @@ above), so answer one build by hand first and keep the answer the same.
 Ship unsigned. Windows SmartScreen will warn until the binary earns
 reputation or you add an Authenticode certificate — if you get one later,
 extend the `windows` job with `signtool`.
+
+The `linux` job checks the finished tarball before it is uploaded:
+`tooling/install/linux_bundle.py` fails when a library or the target of a
+symlink is missing, and `tooling/install/start_linux_bundle.sh` starts the app
+in clean Ubuntu and Fedora containers. `linux_build.yml` does the same on pull
+requests that touch the Linux app or its dependencies. When the FFmpeg version
+on the runner changes, the first check names it; update the list there, the
+README and `install.sh` together.
