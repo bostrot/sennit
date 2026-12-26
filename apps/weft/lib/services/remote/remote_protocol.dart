@@ -79,6 +79,11 @@ abstract final class RemoteMethods {
   /// A broadcast list or record written in the browser, kept on the phone:
   /// `{key, value}`, with a null value removing it. Only `broadcast.` rows.
   static const String broadcastSave = 'broadcast.save';
+
+  /// What was answered in the browser on the Now start tab, kept on the
+  /// phone: `{rows: {key: value}}`, with a null value removing one. See
+  /// `isNowAnswerRow` for which rows it takes.
+  static const String nowSave = 'now.save';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception

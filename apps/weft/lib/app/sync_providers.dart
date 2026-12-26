@@ -57,6 +57,7 @@ final deviceSyncRunnerProvider = Provider<DeviceSyncRunner?>((ref) {
       }
     },
     onDraftsChanged: () => ref.read(draftsProvider.notifier).reload(),
+    chats: () => ref.read(chatsProvider).value ?? const [],
   );
   final runner = DeviceSyncRunner(
     DeviceSync(

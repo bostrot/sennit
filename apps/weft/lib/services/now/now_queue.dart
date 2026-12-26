@@ -62,7 +62,7 @@ NowQueue nowQueue(
         (leftOut?.call(chat) ?? false)) {
       continue;
     }
-    final mark = marks[chat.id];
+    final mark = NowMarkStore.find(marks, chat);
     if (mark != null && mark.holds(last, now)) {
       if (mark.until case final until? when mark.kind == NowMarkKind.later) {
         later++;

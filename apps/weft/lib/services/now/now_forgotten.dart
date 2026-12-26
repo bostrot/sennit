@@ -35,12 +35,28 @@ class NowOwed {
   /// The day of the birthday, also on a [NowOwedKind.quiet] row that has one.
   final CalendarDay? birthday;
 
-  /// What the row is kept apart by, and put away under (see [NowMarkStore]).
-  /// Not the chat's id alone: that is the mark of a question on the start tab.
+  /// What the row is kept apart by.
   String get id => switch (todo) {
-    final todo? => '${kind.name}/${todo.id}',
-    _ => '${kind.name}/${chat.id}',
+    final todo? => '$_about${todo.id}',
+    _ => '$_about${chat.id}',
   };
+
+  /// Not a room alone: that is the mark of a question on the start tab.
+  String get _about => '${kind.name}/';
+
+  /// What the row is put away under, the same on every device.
+  String get markId => switch (todo) {
+    final todo? => '$_about${todo.id}',
+    _ => NowMarkStore.idFor(
+      chat,
+      about: _about,
+      message: kind == NowOwedKind.answer,
+    ),
+  };
+
+  NowMark? _markIn(Map<String, NowMark> marks) => todo == null
+      ? NowMarkStore.find(marks, chat, about: _about)
+      : marks[markId];
 
   /// Whether the two draw the same row.
   bool sameAs(NowOwed other) =>
@@ -129,7 +145,7 @@ List<NowOwed> nowForgotten(
     );
   }
   rows
-    ..removeWhere((row) => _putAway(row, marks[row.id], now))
+    ..removeWhere((row) => _putAway(row, row._markIn(marks), now))
     ..sort((a, b) {
       final byKind = a.kind.index.compareTo(b.kind.index);
       if (byKind != 0) return byKind;
@@ -173,7 +189,7 @@ bool _putAway(NowOwed row, NowMark? mark, DateTime now) {
 DateTime? nowOwedBack(NowOwedKind kind, DateTime now) => switch (kind) {
   NowOwedKind.answer => null,
   NowOwedKind.todo || NowOwedKind.birthday => now.add(const Duration(days: 7)),
-  NowOwedKind.quiet => now.add(const Duration(days: 60)),
+  NowOwedKind.quiet => now.add(kNowLongestLater),
 };
 
 /// The smaller, the sooner on the page: the longest wait, the earliest day.

@@ -4,7 +4,9 @@ import 'package:weft_sync/weft_sync.dart';
 
 import '../../app/stores.dart';
 import '../agenda/ics_calendar.dart' show mergeIcsLines;
+import '../now/now_marks.dart';
 import '../todo/todo_store.dart';
+import 'accepted_requests.dart';
 
 /// Device sync's view of this device: the settings table (the to-do list
 /// among it, one row per entry), the merge verdicts,
@@ -19,7 +21,11 @@ class StoreSyncLocal implements SyncLocal {
     required this.onSettingsChanged,
     required this.onMergesChanged,
     this.onDraftsChanged,
+    this.chats = _noChats,
+    this.now = DateTime.now,
   });
+
+  static Iterable<Chat> _noChats() => const [];
 
   final WeftStores _stores;
 
@@ -31,6 +37,12 @@ class StoreSyncLocal implements SyncLocal {
 
   /// Tells the inbox to re-read the drafts.
   final void Function()? onDraftsChanged;
+
+  /// The chats as this device has them, to name an answer from the start tab
+  /// the way the others do.
+  final Iterable<Chat> Function() chats;
+
+  final DateTime Function() now;
 
   /// Where a draft sits in the settings table — see `DraftsNotifier`.
   static const String draftPrefix = 'draft.';
@@ -76,20 +88,46 @@ class StoreSyncLocal implements SyncLocal {
   };
 
   /// The calendar links are a list in one value: a link added on the phone
-  /// and one added on the desktop are both kept.
+  /// and one added on the desktop are both kept. So are the accepted requests.
+  /// Two answers to one question of the start tab go by a rule of their own.
   @override
-  Map<String, SyncMerge> get merges => const {
-    SyncKeys.secret + SecretStore.calendarIcsUrl: mergeIcsLines,
+  SyncMerge? mergeFor(String key) => switch (key) {
+    '${SyncKeys.secret}${SecretStore.calendarIcsUrl}' => mergeIcsLines,
+    '${SyncKeys.setting}${WeftSettings.acceptedRequests}' =>
+      mergeAcceptedRequests,
+    _ when key.startsWith(_nowMark) => NowMarkStore.merge,
+    _ => null,
   };
+
+  static const String _nowMark = SyncKeys.setting + NowMarkStore.prefix;
+
+  @override
+  bool expired(String key, String? value, Hlc? hlc) =>
+      key.startsWith(_nowMark) &&
+      NowMarkStore.isOver(
+        value,
+        now(),
+        removedAt: hlc == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(hlc.wall),
+      );
 
   @override
   Map<String, String> collect() {
     // The to-do list in rows before it is first shared, so it never leaves
     // in the old one-blob shape.
-    if (TodoStore.migrate(_stores.settings)) onSettingsChanged();
+    final settings = _stores.settings;
+    final moved = TodoStore.migrate(settings);
+    if (NowMarkStore.tidy(settings, chats(), now()) || moved) {
+      onSettingsChanged();
+    }
     final out = <String, String>{};
     for (final MapEntry(:key, :value) in _stores.settings.all().entries) {
-      if (SyncPolicy.syncsSetting(key)) out[SyncKeys.setting + key] = value;
+      if (SyncPolicy.syncsSetting(key) &&
+          (!key.startsWith(NowMarkStore.prefix) ||
+              NowMarkStore.isShared(key))) {
+        out[SyncKeys.setting + key] = value;
+      }
       if (key.startsWith(draftPrefix)) {
         out[SyncKeys.draft + key.substring(draftPrefix.length)] = value;
       }

@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/sennit_web_providers.dart';
+import 'package:weft/services/now/now_forgotten.dart';
 import 'package:weft/services/now/now_marks.dart';
 import 'package:weft/services/now/now_queue.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -137,30 +140,116 @@ void main() {
       expect(NowMarkStore.read(stores.settings).keys, [nora.id]);
     });
 
-    test('stay on this device', () {
+    test('go to the other devices, but into no backup', () {
       expect(kSettingPrefixesExcludedFromBackup, contains(NowMarkStore.prefix));
       final stores = WeftStores.inMemory();
       addTearDown(stores.dispose);
-      stores.settings.setString('${NowMarkStore.prefix}nora', '{}');
-      expect(SennitWebController.sennitWebSettings(stores), isEmpty);
-      expect(SyncPolicy.syncsSetting('${NowMarkStore.prefix}x'), isFalse);
+      const key = '${NowMarkStore.prefix}!nora:example.org';
+      stores.settings.setString(key, '{}');
+      expect(SennitWebController.sennitWebSettings(stores), {key: '{}'});
+      expect(SyncPolicy.syncsSetting(key), isTrue);
+      expect(NowMarkStore.isShared(key), isTrue);
+      expect(NowMarkStore.isShared('${NowMarkStore.prefix}quiet/!a:b'), isTrue);
+      expect(NowMarkStore.isShared('${NowMarkStore.prefix}todo/s12'), isTrue);
+      // The number of a thread of text messages is this phone's own.
+      expect(
+        NowMarkStore.isShared('${NowMarkStore.prefix}sms:thread:4'),
+        isFalse,
+      );
+      expect(
+        NowMarkStore.isShared('${NowMarkStore.prefix}quiet/merged:c1'),
+        isFalse,
+      );
     });
 
-    test('are dropped once they say nothing, but not for an unknown chat', () {
+    test('are dropped once they can say nothing any more', () {
       final stores = WeftStores.inMemory();
       addTearDown(stores.dispose);
+      final settings = stores.settings;
+      final mark = markFor(nora, NowMarkKind.noAnswer);
       NowMarkStore.put(
-        stores.settings,
+        settings,
         nora.id,
         markFor(nora, NowMarkKind.later, until: nowClock),
       );
-      NowMarkStore.put(
-        stores.settings,
-        '!unknown:example.org',
-        markFor(nora, NowMarkKind.noAnswer),
+      NowMarkStore.put(settings, '!unknown:example.org', mark);
+      expect(NowMarkStore.tidy(settings, nowScene(), nowClock), isTrue);
+      expect(NowMarkStore.read(settings).keys, ['!unknown:example.org']);
+      expect(NowMarkStore.tidy(settings, nowScene(), nowClock), isFalse);
+
+      final past = mark.sentAt.add(kNowMarkKept + const Duration(minutes: 1));
+      expect(NowMarkStore.tidy(settings, nowScene(), past), isTrue);
+      expect(NowMarkStore.read(settings), isEmpty);
+      // By then nothing would ask about it.
+      expect(kNowMarkKept, greaterThan(kNowMaxAge));
+      expect(kNowMarkKept, greaterThan(kNowAskedMaxAge));
+      for (final kind in NowOwedKind.values) {
+        final back = nowOwedBack(kind, nowClock) ?? nowClock;
+        expect(back.difference(nowClock), lessThanOrEqualTo(kNowLongestLater));
+      }
+    });
+
+    test('of a merged chat hold under any of its rooms', () {
+      const mine = '!nora-signal:example.org';
+      const theirs = '!nora-telegram:example.org';
+      final merged = Chat(
+        id: 'merged:here',
+        title: 'Nora Lind',
+        unreadCount: 1,
+        sources: const [
+          ChatSource(roomId: mine, network: ChatNetwork.signal),
+          ChatSource(roomId: theirs, network: ChatNetwork.telegram),
+        ],
+        lastMessage: nora.lastMessage,
       );
-      NowMarkStore.prune(stores.settings, nowScene(), nowClock);
-      expect(NowMarkStore.read(stores.settings).keys, ['!unknown:example.org']);
+      final mark = markFor(nora, NowMarkKind.noAnswer);
+      expect(titles(queueOf([merged])), ['Nora Lind']);
+      for (final id in [mine, theirs, merged.id]) {
+        expect(queueOf([merged], marks: {id: mark}).waiting, isEmpty);
+      }
+
+      // Kept by this device's own name for the chat before marks were synced.
+      final stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      NowMarkStore.put(stores.settings, merged.id, mark);
+      NowMarkStore.put(stores.settings, 'quiet/${merged.id}', mark);
+      expect(NowMarkStore.tidy(stores.settings, const [], nowClock), isFalse);
+      expect(NowMarkStore.tidy(stores.settings, [merged], nowClock), isTrue);
+      expect(NowMarkStore.read(stores.settings), {
+        mine: mark,
+        'quiet/$mine': mark,
+      });
+    });
+
+    test('of two answers to one question the same counts on both', () {
+      NowMark at(int minute, NowMarkKind kind, [int? until]) => NowMark(
+        kind: kind,
+        eventId: '\$$minute',
+        sentAt: nowClock.add(Duration(minutes: minute)),
+        until: until == null ? null : nowClock.add(Duration(hours: until)),
+      );
+      String raw(NowMark mark) => jsonEncode(mark.toJson());
+      void wins(NowMark winner, NowMark other) {
+        for (final (mine, theirs) in [(winner, other), (other, winner)]) {
+          expect(
+            NowMarkStore.merge(mine: raw(mine), theirs: raw(theirs)),
+            raw(winner),
+          );
+        }
+      }
+
+      // About the newer message; no answer before later; the later "later".
+      wins(at(5, NowMarkKind.later, 1), at(0, NowMarkKind.noAnswer));
+      wins(at(0, NowMarkKind.noAnswer), at(0, NowMarkKind.later, 9));
+      wins(at(0, NowMarkKind.later, 9), at(0, NowMarkKind.later, 1));
+
+      // An answer beats an undo, and one that cannot be read.
+      final one = raw(at(0, NowMarkKind.noAnswer));
+      expect(NowMarkStore.merge(base: one, theirs: one), one);
+      expect(NowMarkStore.merge(base: one, mine: one), one);
+      expect(NowMarkStore.merge(mine: '{}', theirs: one), one);
+      expect(NowMarkStore.merge(mine: one, theirs: '{}'), one);
+      expect(NowMarkStore.merge(base: one), isNull);
     });
   });
 

@@ -44,4 +44,11 @@ void main() {
   test('snoozed chats travel, one row each', () {
     expect(SyncPolicy.syncsSetting('snooze.!room:example.org'), isTrue);
   });
+
+  test('answers on the Now start tab travel, nothing else of it does', () {
+    expect(SyncPolicy.syncsSetting('now.mark.!room:example.org'), isTrue);
+    expect(SyncPolicy.syncsSetting('now.anything'), isFalse);
+    // The offer to switch "Good to know" on, answered either way.
+    expect(SyncPolicy.syncsSetting('ai.feature.good_to_know'), isTrue);
+  });
 }

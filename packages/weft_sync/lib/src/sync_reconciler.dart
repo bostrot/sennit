@@ -45,6 +45,17 @@ class SyncRecord {
 typedef SyncMerge =
     String? Function({String? base, String? mine, String? theirs});
 
+/// Whether an entry has nothing left to say, on any device: its [value], or
+/// with a null one its removal at [hlc], is over for good.
+///
+/// Every device must come to the same answer from the entry and the time
+/// alone, and one that was offline for long must not bring back anything that
+/// matters by still having it.
+typedef SyncExpiry = bool Function(String key, String? value, Hlc? hlc);
+
+SyncMerge? _noMerge(String key) => null;
+bool _keepAll(String key, String? value, Hlc? hlc) => false;
+
 /// One round's outcome.
 class Reconciled {
   const Reconciled({
@@ -90,9 +101,22 @@ Reconciled reconcile({
   required SyncDocument? remote,
   required HlcClock clock,
   Set<String> lost = const {},
-  Map<String, SyncMerge> merges = const {},
+  SyncMerge? Function(String key) mergeFor = _noMerge,
+  SyncExpiry expired = _keepAll,
 }) {
-  final next = {...state};
+  final next = {
+    for (final MapEntry(:key, value: record) in state.entries)
+      if (!expired(key, record.value, record.hlc)) key: record,
+  };
+  final here = {
+    for (final MapEntry(:key, :value) in local.entries)
+      if (!expired(key, value, null)) key: value,
+  };
+  final shared = SyncDocument({
+    for (final MapEntry(:key, value: entry)
+        in (remote ?? SyncDocument.empty).entries.entries)
+      if (!expired(key, entry.value, entry.hlc)) key: entry,
+  });
   final apply = <String, String?>{};
 
   bool secretsOn() =>
@@ -109,10 +133,10 @@ Reconciled reconcile({
 
   // Local edits first: compare what is here with what was last seen here.
   final secretsBefore = secretsOn();
-  final keys = {...local.keys, ...state.keys};
+  final keys = {...here.keys, ...next.keys};
   for (final key in keys) {
     if (!SyncPolicy.inScope(key, secrets: secretsBefore)) continue;
-    final now = local[key];
+    final now = here[key];
     final record = next[key];
     if (lost.contains(key)) {
       if (record?.value case final shared?) {
@@ -126,10 +150,10 @@ Reconciled reconcile({
       }
       continue;
     }
-    if (merges[key] case final merge? when now != null || record != null) {
+    if (mergeFor(key) case final merge? when now != null || record != null) {
       final known = record != null && record.tracked;
       final edited = known ? now != record.observed : now != null;
-      final entry = remote?.entries[key];
+      final entry = shared.entries[key];
       final theirs = entry != null && (record == null || entry.hlc > record.hlc)
           ? entry
           : known
@@ -152,7 +176,7 @@ Reconciled reconcile({
     if (record == null) {
       // A key the document already has but this device never synced: it is
       // joining, and the merge below lets the shared value win.
-      if (now != null && remote?.entries.containsKey(key) != true) {
+      if (now != null && !shared.entries.containsKey(key)) {
         stampLocal(key, now);
       }
     } else if (!record.tracked) {
@@ -170,7 +194,6 @@ Reconciled reconcile({
   }
 
   // Then the server's document, per key by clock.
-  final shared = remote ?? SyncDocument.empty;
   // Secrets last, so a document that switches them on in the same round has
   // its switch merged before the secrets it gates are considered.
   final incoming = shared.entries.keys.toList()
@@ -189,10 +212,10 @@ Reconciled reconcile({
     // yet, and writing theirs would replace it unseen.
     final inScope =
         SyncPolicy.inScope(key, secrets: secretsOn()) &&
-        (!merges.containsKey(key) ||
+        (mergeFor(key) == null ||
             SyncPolicy.inScope(key, secrets: secretsBefore));
     if (inScope) {
-      final current = apply.containsKey(key) ? apply[key] : local[key];
+      final current = apply.containsKey(key) ? apply[key] : here[key];
       if (current != entry.value) {
         apply[key] = entry.value;
       } else {
