@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,25 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  test('the file picker takes the filter on every platform', () {
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    for (final platform in TargetPlatform.values) {
+      debugDefaultTargetPlatformOverride = platform;
+      for (final group in PlatformArchivePicker.typeGroups) {
+        if (platform == TargetPlatform.iOS) {
+          // iOS does not know extensions: a group that names no type
+          // identifier makes the picker throw instead of opening.
+          expect(
+            group.allowsAny || (group.uniformTypeIdentifiers ?? []).isNotEmpty,
+            isTrue,
+          );
+        } else {
+          expect(group.extensions, contains(kSennitArchiveExtension));
+        }
+      }
+    }
+  });
 
   /// Walks the export flow as far as the passphrase dialog's confirm button.
   Future<void> openExportDialog(WidgetTester tester) async {
