@@ -26,6 +26,8 @@
   "settingsSmsSubtitle": "Los mensajes de texto de este teléfono, en la bandeja",
   "settingsStorageTitle": "Almacenamiento y multimedia",
   "settingsStorageSubtitle": "Descarga automática y espacio usado",
+  "raiseToListenTitle": "Escuchar al acercar al oído",
+  "raiseToListenSubtitle": "Los mensajes de voz suenan bajo al acercar el teléfono al oído",
   "storageAutoDownloadTitle": "Descargar multimedia automáticamente",
   "storageAutoDownloadSubtitle": "Desactivado: fotos y vídeos se cargan al tocarlos",
   "keepPhotosTitle": "Guardar las fotos que haces",

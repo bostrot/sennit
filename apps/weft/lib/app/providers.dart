@@ -1058,3 +1058,11 @@ List<Chat> _countedChats(Ref ref) {
         chat,
   ];
 }
+
+/// Whether a playing voice message moves to the earpiece at the ear, true
+/// until the stores are open.
+final raiseToListenProvider = Provider<bool>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  return settings?.getBool(WeftSettings.raiseToListen, fallback: true) ?? true;
+});

@@ -194,6 +194,10 @@ class VoicePlayer extends Notifier<VoicePlayback> {
 
   @override
   VoicePlayback build() {
+    // A note already playing follows the switch at once.
+    ref.listen(raiseToListenProvider, (_, enabled) {
+      unawaited(_earpiece?.setEnabled(enabled));
+    });
     ref.onDispose(() {
       unawaited(_teardown());
     });
@@ -292,6 +296,7 @@ class VoicePlayer extends Notifier<VoicePlayback> {
       inCall: () => ref.read(callServiceProvider)?.state.hasCall ?? false,
       pause: () async => _player?.pause(),
       routePlayer: _routePlayer,
+      enabled: ref.read(raiseToListenProvider),
     );
     await player.setSpeed(state.speed);
     state = VoicePlayback(
@@ -359,11 +364,6 @@ class VoicePlayer extends Notifier<VoicePlayback> {
     }
   }
 }
-
-/// The device side of raise-to-listen. Overridden in tests.
-final voiceEarpieceBridgeProvider = Provider<VoiceEarpieceBridge>(
-  (ref) => PlatformVoiceEarpieceBridge(),
-);
 
 final voicePlayerProvider = NotifierProvider<VoicePlayer, VoicePlayback>(
   VoicePlayer.new,

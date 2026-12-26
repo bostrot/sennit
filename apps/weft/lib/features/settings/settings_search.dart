@@ -38,6 +38,7 @@ import 'person_memory_settings_screen.dart';
 import 'security_screen.dart';
 import 'sennit_web_screen.dart';
 import 'sms_screen.dart';
+import 'storage_screen.dart';
 import 'surfaces_screen.dart';
 
 /// One row search can find.
@@ -112,6 +113,7 @@ List<SettingsSearchEntry> nestedSettingsEntries(
   required bool showSms,
   required bool showSennitWeb,
   bool showSennitAi = false,
+  bool showRaiseToListen = false,
   required void Function(BuildContext context, Widget screen) push,
   required bool Function(ProFeature feature) locked,
   required void Function(BuildContext context) openPro,
@@ -232,6 +234,13 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         if (appIconSupported) (l10n.appearanceAppIcon, null),
       ],
     ),
+    if (showRaiseToListen)
+      ...under(
+        [l10n.settingsStorageTitle],
+        Icons.sd_storage_outlined,
+        to(const StorageScreen()),
+        [(l10n.raiseToListenTitle, l10n.raiseToListenSubtitle)],
+      ),
     if (showSms)
       ...under(
         [l10n.settingsSmsTitle],

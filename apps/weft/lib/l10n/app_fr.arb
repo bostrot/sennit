@@ -26,6 +26,8 @@
   "settingsSmsSubtitle": "Les SMS de ce téléphone, dans la boîte de réception",
   "settingsStorageTitle": "Stockage et médias",
   "settingsStorageSubtitle": "Téléchargement auto et espace utilisé",
+  "raiseToListenTitle": "Écouter à l’oreille",
+  "raiseToListenSubtitle": "Téléphone à l’oreille, les messages vocaux sont lus doucement",
   "storageAutoDownloadTitle": "Télécharger les médias automatiquement",
   "storageAutoDownloadSubtitle": "Désactivé : photos et vidéos se chargent au toucher",
   "keepPhotosTitle": "Enregistrer les photos prises",
