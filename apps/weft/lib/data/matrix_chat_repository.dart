@@ -28,6 +28,7 @@ import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'mention_content.dart';
 import 'note_to_self.dart';
+import 'first_sync.dart';
 import 'formatted_text_sender.dart';
 import 'link_preview_sender.dart';
 import 'own_reactions.dart';
@@ -84,6 +85,7 @@ class MatrixChatRepository
         StoryReplyTransport,
         SendQueueSource,
         ThreadReader,
+        FirstSyncState,
         RoomJoiner,
         PersonBlocker,
         LinkPreviewSender,
@@ -546,7 +548,35 @@ class MatrixChatRepository
   }
 
   @override
-  Chat? chatForRoom(String roomId) => _chatByRoomId[roomId];
+  Chat? chatForRoom(String roomId) =>
+      _chatByRoomId[roomId] ?? _chatForMergedId(roomId);
+
+  /// The rooms of merged chats that are listed under another id by now, by
+  /// the id they had: verdicts from another device can put them in another
+  /// contact while a chat is open.
+  final Map<String, List<String>> _formerRooms = {};
+
+  /// The chat [id] stands for when no merged chat is listed under it: the
+  /// contact was put together with another, or only one of its rooms is here.
+  Chat? _chatForMergedId(String id) {
+    if (!id.startsWith(_mergedPrefix)) return null;
+    if (_chatById[id] case final chat?) return chat;
+    final rooms = [
+      ...?_formerRooms[id],
+      for (final handle in _graph.handlesInContact(
+        id.substring(_mergedPrefix.length),
+      ))
+        ?handle.roomId,
+    ];
+    for (final room in rooms) {
+      if (_chatByRoomId[room] case final chat?) return chat;
+    }
+    return null;
+  }
+
+  @override
+  bool get receivingFirstSync =>
+      _client.isLogged() && _client.prevBatch == null;
 
   @override
   Future<MergedTimeline> timelineFor(String chatId) async {
@@ -562,8 +592,7 @@ class MatrixChatRepository
     // one after another would make a three-network conversation three times
     // slower to appear.
     final opened = await Future.wait([
-      for (final source in chat.sources)
-        _openTimeline(source).catchError((_) => null),
+      for (final source in chat.sources) _tryOpenTimeline(source),
     ]);
 
     final sources = opened.whereType<TimelineSource>().toList();
@@ -575,6 +604,100 @@ class MatrixChatRepository
     _timelines[chatId] = merged;
     _sources[chatId] = sources;
     return merged;
+  }
+
+  /// [_openTimeline], or null when it fails: the other rooms of a merged chat
+  /// still open, and [_followRooms] tries this one again.
+  Future<TimelineSource?> _tryOpenTimeline(ChatSource source) async {
+    try {
+      return await _openTimeline(source);
+    } on Object catch (error) {
+      // The kind only: the text of a database error quotes room ids.
+      debugPrint(
+        'weft: a ${source.network.id} room did not open: ${error.runtimeType}',
+      );
+      return null;
+    }
+  }
+
+  /// When [_followRooms] last tried a room, by room id, and those it is on.
+  final Map<String, DateTime> _roomTriedAt = {};
+  final Set<String> _roomsOpening = {};
+  static const Duration _roomRetryAfter = Duration(seconds: 5);
+
+  /// Keeps open merged timelines on the rooms their chat has now: one that
+  /// arrived, or could not be opened before, joins in, and one that is gone
+  /// leaves. The rest keep the history they have loaded.
+  void _followRooms() {
+    for (final chatId in _timelines.keys.toList()) {
+      final chat = _chatById[chatId];
+      final open = _sources[chatId];
+      if (chat == null || open == null || !chat.isMerged) continue;
+      final wanted = {for (final s in chat.sources) s.roomId};
+      if (open.any((s) => !wanted.contains(s.roomId))) {
+        _setSources(chatId, [
+          for (final s in open)
+            if (wanted.contains(s.roomId)) s,
+        ]);
+      }
+      final now = DateTime.now();
+      for (final source in chat.sources) {
+        final id = source.roomId;
+        final tried = _roomTriedAt[id];
+        if (open.any((s) => s.roomId == id) ||
+            _roomsOpening.contains(id) ||
+            (tried != null && now.difference(tried) < _roomRetryAfter)) {
+          continue;
+        }
+        _roomTriedAt[id] = now;
+        _roomsOpening.add(id);
+        unawaited(_joinIn(chatId, source));
+      }
+    }
+  }
+
+  Future<void> _joinIn(String chatId, ChatSource source) async {
+    final opened = await _tryOpenTimeline(source);
+    _roomsOpening.remove(source.roomId);
+    if (opened == null) return;
+    final open = _sources[chatId];
+    final wanted = _chatById[chatId]?.roomIds.contains(source.roomId) ?? false;
+    if (open == null ||
+        !wanted ||
+        _chatsController.isClosed ||
+        open.any((s) => s.roomId == source.roomId)) {
+      _closeSource(opened);
+      return;
+    }
+    _setSources(chatId, [...open, opened]);
+    // A new list, or nobody is told: an equal one is no news.
+    _chatsController.add(_chats = List.of(_chats));
+  }
+
+  /// Makes [sources] the timeline of [chatId], and has open screens take it.
+  void _setSources(String chatId, List<TimelineSource> sources) {
+    for (final old in _sources[chatId] ?? const <TimelineSource>[]) {
+      if (!sources.contains(old)) _closeSource(old);
+    }
+    if (sources.isEmpty) {
+      _sources.remove(chatId);
+      _timelines.remove(chatId);
+    } else {
+      _sources[chatId] = sources;
+      _timelines[chatId] = MergedTimeline(sources: sources);
+    }
+    _timelineEpoch++;
+  }
+
+  void _closeSource(TimelineSource source) {
+    switch (source) {
+      case MatrixTimelineSource():
+        source.dispose();
+      default:
+        // An SMS leg holds no subscription of its own; the repository that
+        // built it drops its cache so a reopen re-reads the provider.
+        _sms?.closeTimeline(source.roomId);
+    }
   }
 
   Future<TimelineSource?> _openTimeline(ChatSource source) async {
@@ -669,7 +792,10 @@ class MatrixChatRepository
     _peopleRevision++;
   }
 
-  static String _mergedChatId(UnifiedContact contact) => 'merged:${contact.id}';
+  static const String _mergedPrefix = 'merged:';
+
+  static String _mergedChatId(UnifiedContact contact) =>
+      '$_mergedPrefix${contact.id}';
 
   /// The address book's name for a merged contact, or the best of the names
   /// their accounts have.
@@ -753,16 +879,7 @@ class MatrixChatRepository
 
   /// Releases an open chat's timelines when the user navigates away.
   void closeTimeline(String chatId) {
-    for (final source in _sources.remove(chatId) ?? const <TimelineSource>[]) {
-      switch (source) {
-        case MatrixTimelineSource():
-          source.dispose();
-        default:
-          // An SMS leg holds no subscription of its own; the repository that
-          // built it drops its cache so a reopen re-reads the provider.
-          _sms?.closeTimeline(source.roomId);
-      }
-    }
+    (_sources.remove(chatId) ?? const <TimelineSource>[]).forEach(_closeSource);
     _timelines.remove(chatId);
   }
 
@@ -4021,6 +4138,8 @@ class MatrixChatRepository
       case sdk.SyncStatus.finished:
         _reachable = true;
         if (!_sendQueue.isEmpty) unawaited(_resendQueued());
+        // Merging on its own waited for the first sync.
+        if (_handlesDirty) _scheduleRebuild();
       default:
         break;
     }
@@ -4756,9 +4875,15 @@ class MatrixChatRepository
         byRoomId.putIfAbsent(source.roomId, () => chat);
       }
     }
+    for (final before in previous.values) {
+      if (before.isMerged && !byId.containsKey(before.id)) {
+        _formerRooms[before.id] = before.roomIds;
+      }
+    }
     _chats = chats;
     _chatById = byId;
     _chatByRoomId = byRoomId;
+    _followRooms();
     if (!_chatsController.isClosed) _chatsController.add(_chats);
     _refreshBlocked(ignored);
     if (notes.length > 1) unawaited(_notes.tidy(notes));
@@ -4842,6 +4967,9 @@ class MatrixChatRepository
   /// and [IdentityGraph.suggestions] never re-offers a ruled pair.
   void _applyAutoMerges() {
     if (!_handlesDirty) return;
+    // With only some of the rooms here, two people who share a name can look
+    // like one, and device sync would hand that merge to the other devices.
+    if (receivingFirstSync) return;
     _handlesDirty = false;
     final applied = _graph.applyAutoMerges();
     if (applied.isEmpty) return;

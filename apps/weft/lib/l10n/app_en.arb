@@ -3186,6 +3186,18 @@
   "@roomLinkJoinFailed": {
     "description": "Shown in the join-room dialog when joining failed. The dialog stays open so the user can try again."
   },
+  "chatOpening": "Loading this chat…",
+  "@chatOpening": {
+    "description": "Under the spinner while a conversation that was tapped is still arriving on this device."
+  },
+  "chatUnavailableNoRooms": "This chat can’t be opened right now.",
+  "@chatUnavailableNoRooms": {
+    "description": "Shown in place of a conversation that is in the inbox but could not be opened on this device. chatUnavailableNoRoomsHint stands below it."
+  },
+  "chatUnavailableNoRoomsHint": "Check your connection, or close Sennit and open it again.",
+  "@chatUnavailableNoRoomsHint": {
+    "description": "Under chatUnavailableNoRooms: what the user can do about it."
+  },
   "chatUnavailableHint": "It may have been left, or the link may be out of date.",
   "@chatUnavailableHint": {
     "description": "One line under the 'conversation unavailable' message offering the two likely reasons. Keep under ~54 chars."

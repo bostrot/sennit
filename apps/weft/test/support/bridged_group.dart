@@ -50,6 +50,10 @@ class _SignedInClient extends sdk.Client {
 
   @override
   String? get userID => me;
+
+  /// The first sync is over: everything the account has is here.
+  @override
+  String? get prevBatch => 'synced';
 }
 
 class BridgedGroup {
