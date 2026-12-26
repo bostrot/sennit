@@ -1,3 +1,4 @@
+import Flutter
 import UserNotifications
 import XCTest
 import flutter_local_notifications
@@ -98,6 +99,55 @@ final class NotificationRouterTests: XCTestCase {
     XCTAssertEqual(plugin.actions.count, 1)
   }
 
+  /// Asked for once by Dart when it is a tap that starts the app, told of
+  /// later ones.
+  func testATapOnAPushOpensItsChat() throws {
+    let dart = DartSpy()
+    WeftTaps.register(messenger: dart)
+    func tap(_ info: [String: Any], action: String = UNNotificationDefaultActionIdentifier) throws {
+      let done = expectation(description: "done")
+      try delegate().userNotificationCenter?(center, didReceive: response(info, action: action)) {
+        done.fulfill()
+      }
+      wait(for: [done], timeout: 5)
+    }
+    try tap(push)
+    XCTAssertEqual(dart.told.count, 0)
+    XCTAssertEqual(dart.ask("getInitialIntent"), ["type": "push", "roomId": "!a:example.org"])
+    XCTAssertNil(dart.ask("getInitialIntent"))
+
+    try tap(push)
+    try tap(text)
+    // Neither names a chat to open.
+    try tap(["event_id": "$a"])
+    try tap(["room_id": ""])
+    try tap(push, action: UNNotificationDismissActionIdentifier)
+    XCTAssertEqual(
+      dart.told,
+      [["type": "push", "roomId": "!a:example.org"], ["type": "link", "url": "weft://chat/a"]])
+  }
+
+  /// A plugin that registers its buttons leaves everybody else's alone.
+  func testRegisteringCategoriesKeepsTheOthers() async {
+    func category(_ id: String, _ button: String) -> UNNotificationCategory {
+      let action = UNNotificationAction(identifier: button, title: button)
+      return UNNotificationCategory(identifier: id, actions: [action], intentIdentifiers: [])
+    }
+    func buttons(_ id: String) async -> [String]? {
+      await center.notificationCategories().first { $0.identifier == id }?.actions.map(\.identifier)
+    }
+    center.setNotificationCategories([category("test.a", "one")])
+    center.setNotificationCategories([category("test.b", "two")])
+    var a = await buttons("test.a")
+    let b = await buttons("test.b")
+    XCTAssertEqual(a, ["one"])
+    XCTAssertEqual(b, ["two"])
+    // Registered again, the newer one counts.
+    center.setNotificationCategories([category("test.a", "three")])
+    a = await buttons("test.a")
+    XCTAssertEqual(a, ["three"])
+  }
+
   func testOwners() {
     func owner(_ info: [String: Any], _ category: String = "") -> WeftNotificationRouter.Owner {
       WeftNotificationRouter.owner(of: content(info, category: category))
@@ -148,6 +198,36 @@ private final class PluginSpy: FlutterLocalNotificationsPlugin {
     actions.append(response.actionIdentifier)
     done()
   }
+}
+
+/// Dart's end of the method channel.
+private final class DartSpy: NSObject, FlutterBinaryMessenger {
+  private var handler: FlutterBinaryMessageHandler?
+  private(set) var told: [[String: String]] = []
+
+  func ask(_ method: String) -> [String: String]? {
+    let codec = FlutterStandardMethodCodec.sharedInstance()
+    var answer: [String: String]?
+    handler?(codec.encode(FlutterMethodCall(methodName: method, arguments: nil))) { reply in
+      answer = reply.flatMap { codec.decodeEnvelope($0) } as? [String: String]
+    }
+    return answer
+  }
+
+  func send(onChannel channel: String, message: Data?) {
+    let call = message.map { FlutterStandardMethodCodec.sharedInstance().decodeMethodCall($0) }
+    if let intent = call?.arguments as? [String: String] { told.append(intent) }
+  }
+  func send(onChannel channel: String, message: Data?, binaryReply: FlutterBinaryReply?) {
+    send(onChannel: channel, message: message)
+  }
+  func setMessageHandlerOnChannel(
+    _ channel: String, binaryMessageHandler handler: FlutterBinaryMessageHandler?
+  ) -> FlutterBinaryMessengerConnection {
+    self.handler = handler
+    return 0
+  }
+  func cleanUpConnection(_ connection: FlutterBinaryMessengerConnection) {}
 }
 
 /// iOS makes notifications itself and offers no initializer but `NSCoding`'s.

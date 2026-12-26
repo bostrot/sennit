@@ -18,6 +18,7 @@ import 'app/account_keys_setup.dart';
 import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
 import 'app/auto_reply_providers.dart';
+import 'app/chat_arrival.dart';
 import 'app/companion_providers.dart';
 import 'app/home_assistant_todo_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
@@ -272,6 +273,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _chatArrival.cancel();
     _backgroundSync?.dispose();
     _inboxSurfaces?.close();
     _snapshotChats?.close();
@@ -486,6 +488,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _pendingChat = null;
         _handleLink(chat);
       }
+      _chatArrival.onChats();
     }, fireImmediately: true);
     _snapshotChats ??= ref.listenManual(attentionChatsProvider, (_, chats) {
       if (chats == null) return;
@@ -1032,8 +1035,20 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   void _handleLink(WeftLink link) {
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return;
+    // Whatever is opened now is what the user wants to see.
+    _chatArrival.cancel();
 
     switch (link) {
+      case OpenPushedChatLink(:final roomId):
+        if (ref.read(chatsProvider).value == null) {
+          _pendingChat = link;
+          return;
+        }
+        if (ref.read(chatRepositoryProvider).chatForRoom(roomId) == null) {
+          navigator.popUntil((route) => route.isFirst);
+          _selectedAtTap = ref.read(selectedChatProvider);
+        }
+        _chatArrival.open(roomId);
       case OpenChatLink(:final chatId, :final eventId):
         // A tap on a text's notification can be what started the app. The
         // conversation screen reads the repository in its first frame, and
@@ -1129,7 +1144,23 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   OpenSignInLink? _pendingSignIn;
 
   /// A conversation to open once there is an inbox to open it from.
-  OpenChatLink? _pendingChat;
+  WeftLink? _pendingChat;
+
+  /// The chat of a tapped push that the inbox does not have yet.
+  late final _chatArrival = ChatArrival(
+    isThere: (roomId) =>
+        ref.read(chatRepositoryProvider).chatForRoom(roomId) != null,
+    atInbox: () =>
+        _navigatorKey.currentState?.canPop() == false &&
+        ref.read(selectedChatProvider) == _selectedAtTap,
+    open: (roomId) {
+      final navigator = _navigatorKey.currentState;
+      if (navigator != null) _openChat(navigator, roomId);
+    },
+  );
+
+  /// Beside the inbox on a wide screen when the push was tapped.
+  String? _selectedAtTap;
 
   /// Opens the sign-in for the account a notification was about, or the
   /// Bridges screen when it is connected again by now.

@@ -140,7 +140,6 @@ enum WeftSms {
       name: channelName, binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler(handle)
     self.channel = channel
-    WeftSmsTaps.register(with: registrar)
   }
 
   // MARK: Events for Dart
@@ -599,6 +598,11 @@ enum WeftSmsNotifications {
     return content
   }
 
+  static func presentation(of notification: UNNotification) -> UNNotificationPresentationOptions {
+    let silent = notification.request.content.sound == nil
+    return silent ? [.list] : [.banner, .list, .sound]
+  }
+
   static func clear(threadId: String) {
     let center = UNUserNotificationCenter.current()
     center.getDeliveredNotifications { delivered in
@@ -623,51 +627,5 @@ enum WeftSmsNotifications {
         .first
     else { return nil }
     return CNContactFormatter.string(from: contact, style: .fullName)
-  }
-}
-
-/// How Sennit's SMS notifications show while it is in front, and the chat of
-/// the one that is tapped. `WeftNotificationRouter` asks for both.
-enum WeftSmsTaps {
-  /// `com.bostrot.weft/intents`, by which Android opens links: Dart asks once
-  /// for the one that started the app, and is told of any later one. Nothing
-  /// else on it is answered here, as if the channel were not there.
-  private static var channel: FlutterMethodChannel?
-  private static var asked = false
-  private static var tapped: String?
-
-  static func register(with registrar: FlutterPluginRegistrar) {
-    asked = false
-    let channel = FlutterMethodChannel(
-      name: "com.bostrot.weft/intents", binaryMessenger: registrar.messenger())
-    channel.setMethodCallHandler { call, result in
-      guard call.method == "getInitialIntent" else { return result(FlutterMethodNotImplemented) }
-      asked = true
-      guard let link = tapped else { return result(FlutterMethodNotImplemented) }
-      tapped = nil
-      result(["type": "link", "url": link])
-    }
-    self.channel = channel
-  }
-
-  static func presentation(of notification: UNNotification) -> UNNotificationPresentationOptions {
-    let silent = notification.request.content.sound == nil
-    return silent ? [.list] : [.banner, .list, .sound]
-  }
-
-  static func received(_ response: UNNotificationResponse) {
-    if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-      let link = response.notification.request.content.userInfo[SmsNotice.linkKey] as? String
-    {
-      open(link)
-    }
-  }
-
-  private static func open(_ link: String) {
-    if asked, let channel {
-      channel.invokeMethod("onIntent", arguments: ["type": "link", "url": link])
-    } else {
-      tapped = link
-    }
   }
 }

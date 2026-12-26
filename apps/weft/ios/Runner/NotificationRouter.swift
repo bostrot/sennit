@@ -29,7 +29,7 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     /// The progress of a model download, by background_downloader.
     case download
     /// A push. The app posts the message itself while it is in front, so
-    /// iOS shows nothing then; a tap only opens Sennit.
+    /// iOS shows nothing then; a tap opens the chat of the room it names.
     case push
   }
 
@@ -79,7 +79,7 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     let owner = Self.owner(of: notification.request.content)
-    if owner == .text { return done(WeftSmsTaps.presentation(of: notification)) }
+    if owner == .text { return done(WeftSmsNotifications.presentation(of: notification)) }
     if plugins[owner]?.value?.userNotificationCenter?(
       center, willPresent: notification, withCompletionHandler: done) == nil
     {
@@ -93,10 +93,8 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
   ) {
     let owner = Self.owner(of: response.notification.request.content)
     switch owner {
-    case .text:
-      WeftSmsTaps.received(response)
-      done()
-    case .push:
+    case .text, .push:
+      WeftTaps.received(response)
       done()
     case .local, .download:
       let deliver = { (plugin: UNUserNotificationCenterDelegate) in
@@ -112,5 +110,110 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
         waiting[owner, default: []].append(deliver)
       }
     }
+  }
+}
+
+/// The chat of a tapped text or push, for Dart to open. No plugin posted
+/// these, so none tells Dart of the tap.
+enum WeftTaps {
+  /// `com.bostrot.weft/intents`, by which Android opens links: Dart asks once
+  /// for the one that started the app, and is told of any later one. Nothing
+  /// else on it is answered here, as if the channel were not there.
+  private static var channel: FlutterMethodChannel?
+  private static var asked = false
+  private static var tapped: [String: String]?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    asked = false
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/intents", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "getInitialIntent" else { return result(FlutterMethodNotImplemented) }
+      asked = true
+      guard let intent = tapped else { return result(FlutterMethodNotImplemented) }
+      tapped = nil
+      result(intent)
+    }
+    self.channel = channel
+  }
+
+  static func received(_ response: UNNotificationResponse) {
+    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+      let intent = intent(of: response.notification.request.content.userInfo)
+    else { return }
+    if asked, let channel {
+      channel.invokeMethod("onIntent", arguments: intent)
+    } else {
+      tapped = intent
+    }
+  }
+
+  /// A push names its room, as the homeserver sent it; the service extension
+  /// leaves that in place.
+  private static func intent(of info: [AnyHashable: Any]) -> [String: String]? {
+    if let link = info[SmsNotice.linkKey] as? String { return ["type": "link", "url": link] }
+    if let roomId = info["room_id"] as? String, !roomId.isEmpty {
+      return ["type": "push", "roomId": roomId]
+    }
+    return nil
+  }
+}
+
+/// Keeps one plugin from taking away another's notification buttons.
+///
+/// `setNotificationCategories` replaces everything registered before.
+/// flutter_local_notifications registers Reply and the others at every
+/// start, background_downloader its own with its first notification, and each
+/// knows only of its own: after a model download Reply was gone until the
+/// next start. So whatever is registered here is added to what there is; a
+/// category of the same name is replaced.
+enum WeftNotificationCategories {
+  private static let lock = NSLock()
+  private static var known: [String: UNNotificationCategory] = [:]
+  private static var installed = false
+
+  /// Before any plugin registers. Categories of an earlier run count too: a
+  /// download can outlive the app, and so can its Cancel button.
+  static func install() {
+    guard !installed,
+      let original = class_getInstanceMethod(
+        UNUserNotificationCenter.self,
+        #selector(UNUserNotificationCenter.setNotificationCategories(_:))),
+      let merging = class_getInstanceMethod(
+        UNUserNotificationCenter.self,
+        #selector(UNUserNotificationCenter.weftSetMergedCategories(_:)))
+    else { return }
+    installed = true
+    let center = UNUserNotificationCenter.current()
+    center.getNotificationCategories { earlier in
+      lock.lock()
+      let registered = !known.isEmpty
+      for category in earlier where known[category.identifier] == nil {
+        known[category.identifier] = category
+      }
+      lock.unlock()
+      // Somebody was faster than the answer.
+      if registered { center.setNotificationCategories([]) }
+    }
+    method_exchangeImplementations(original, merging)
+  }
+
+  fileprivate static func adding(_ categories: Set<UNNotificationCategory>)
+    -> Set<UNNotificationCategory>
+  {
+    lock.lock()
+    defer { lock.unlock() }
+    for category in categories { known[category.identifier] = category }
+    return Set(known.values)
+  }
+}
+
+extension UNUserNotificationCenter {
+  /// Takes the place of `setNotificationCategories`; under this name is then
+  /// iOS's own.
+  @objc fileprivate dynamic func weftSetMergedCategories(
+    _ categories: Set<UNNotificationCategory>
+  ) {
+    weftSetMergedCategories(WeftNotificationCategories.adding(categories))
   }
 }
