@@ -12670,7 +12670,7 @@
   "@deviceSyncSharedBody": {
     "description": "List of what device sync shares."
   },
-  "deviceSyncLocalBody": "Stays on this device: downloaded models, the notification permission and push registration, widgets and watch, and the MCP server.",
+  "deviceSyncLocalBody": "Stays on each device: permissions, app lock and push, because each phone or computer has its own; downloaded models and which AI is used; the device’s calendars and contacts; media downloads, widgets and watch; the AI chat; and the MCP server. API keys, tokens, the calendar address and person notes only travel with the switch for them.",
   "@deviceSyncLocalBody": {
     "description": "What device sync never shares."
   },
@@ -12715,6 +12715,22 @@
   "deviceSyncReplace": "Replace with this device’s",
   "@deviceSyncReplace": {
     "description": "Button that overwrites a shared copy this device cannot read with this device's settings. About 30 chars."
+  },
+  "deviceSyncOfferTitle": "Bring your settings here?",
+  "@deviceSyncOfferTitle": {
+    "description": "Title of a note asked once above the chats, after signing in to an account whose other devices share settings. About 40 chars."
+  },
+  "deviceSyncOfferBody": "Your other devices share their settings, to-dos and merged chats, sealed so that only your devices can read them. This device does not take part yet. Permissions, app lock and downloaded models always stay on each device; API keys only come if you chose to share them.",
+  "@deviceSyncOfferBody": {
+    "description": "Under deviceSyncOfferTitle: what comes over, that it is encrypted, and what never does."
+  },
+  "deviceSyncOfferAction": "Bring them here",
+  "@deviceSyncOfferAction": {
+    "description": "Button that turns on device sync on this device. About 25 chars."
+  },
+  "deviceSyncOfferDone": "Your settings are on their way. The switch is in Settings, under Sync between devices.",
+  "@deviceSyncOfferDone": {
+    "description": "Short message after the button was tapped; names the settings page, see settingsDeviceSyncTitle."
   },
   "settingsSennitWebTitle": "Sennit Web",
   "@settingsSennitWebTitle": {
@@ -19063,6 +19079,14 @@
   "unlockFailed": "That did not work. Check your connection and try again.",
   "@unlockFailed": {
     "description": "Error: a step of confirming this device did not work, usually because of the connection."
+  },
+  "unlockWaitingTitle": "Waiting for your other device",
+  "@unlockWaitingTitle": {
+    "description": "Title of a note, and a status line, while a confirmed device waits for another device of the same person to hand over the encryption keys. About 40 chars."
+  },
+  "unlockWaitingBody": "Open the app on your other device for a moment. Older messages and shared settings then appear here by themselves. New messages arrive as usual.",
+  "@unlockWaitingBody": {
+    "description": "Under unlockWaitingTitle: what to do and what happens by itself."
   },
   "verifyChooseHow": "Choose how to verify.",
   "@verifyChooseHow": {

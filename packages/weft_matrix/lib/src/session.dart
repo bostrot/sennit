@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'account_keys.dart';
 import 'database.dart';
+import 'device_unlock.dart';
 import 'homeserver.dart';
 import 'login_identifier.dart';
 import 'login_methods.dart';
@@ -240,6 +241,7 @@ class WeftMatrixSession {
     _client = client;
     accountEncryption = AccountEncryption(client, keptKeys: recoveryKeys);
     client.beforeCrossSigningUpload = accountEncryption.noteMasterKey;
+    _followTrust(client);
     client.syncPresence = _syncPresence;
 
     client.onLoginStateChanged.stream.listen(_onLoginStateChanged);
@@ -857,11 +859,123 @@ class WeftMatrixSession {
   bool get crossSigningExists =>
       _client?.encryption?.crossSigning.enabled ?? false;
 
+  /// Gets this device the account's secrets once it is confirmed. Null
+  /// before [initialize].
+  DeviceUnlock? get unlock => _unlock;
+  DeviceUnlock? _unlock;
+
+  /// Fires when the trust between the account's own devices has changed.
+  Stream<void> get ownTrustChanges => _ownTrustController.stream;
+  final _ownTrustController = StreamController<void>.broadcast();
+
+  /// How the own devices stood when [ownTrustChanges] last fired.
+  String? _ownTrust;
+
+  void _followTrust(sdk.Client client) {
+    final unlock = _unlock = DeviceUnlock(MatrixUnlockAccount(client));
+    unlock.arrivals.listen((_) => _checkOwnTrust());
+    client.onLoginStateChanged.stream
+        .where((login) => login == sdk.LoginState.loggedIn)
+        .listen((_) => _checkOwnTrust());
+    client.onSync.stream
+        .where(
+          (sync) => sync.deviceLists?.changed?.contains(client.userID) ?? false,
+        )
+        .listen((_) => _checkOwnTrustSoon());
+    // An answer that came too late to be taken still says that the other
+    // device is there now.
+    client.onToDeviceEvent.stream
+        .where(
+          (event) =>
+              event.sender == client.userID &&
+              event.type == sdk.EventTypes.SecretSend,
+        )
+        .listen((_) => _checkOwnTrustSoon());
+  }
+
+  List<Timer> _trustChecks = const [];
+
+  /// The last verification of this run.
+  VerificationKeeper? _keeper;
+
+  /// The SDK fetches the new device list after the sync that announced it and
+  /// does not say when it is through.
+  void _checkOwnTrustSoon() {
+    for (final timer in _trustChecks) {
+      timer.cancel();
+    }
+    _trustChecks = [
+      for (final ms in const [300, 1500, 5000])
+        Timer(Duration(milliseconds: ms), () {
+          unawaited(_settle());
+          _checkOwnTrust();
+        }),
+    ];
+  }
+
+  Future<void> _settle() async {
+    try {
+      await _keeper?.settle();
+    } on Object catch (error) {
+      debugPrint('weft: verification not stored: ${error.runtimeType}');
+    }
+  }
+
+  void _checkOwnTrust() {
+    final client = _client;
+    if (client == null || _ownTrustController.isClosed) return;
+    _unlock?.check();
+    final own = client.userDeviceKeys[client.userID];
+    final trusted = own?.masterKey?.directVerified ?? false;
+    final now = [
+      '$trusted',
+      for (final device in own?.deviceKeys.values ?? const <sdk.DeviceKeys>[])
+        '${device.deviceId} ${device.verified}',
+    ].join('|');
+    if (now != _ownTrust) {
+      _ownTrust = now;
+      _ownTrustController.add(null);
+    }
+    if (_state == WeftSessionState.unverified &&
+        trusted &&
+        !client.isUnknownSession) {
+      _emit(WeftSessionState.ready);
+    }
+  }
+
+  /// Has [onUpdate] called on every step of [verification], and sees to it
+  /// that what it proves is kept and used at once.
+  void followVerification(
+    enc.KeyVerification verification,
+    void Function() onUpdate,
+  ) {
+    final client = _client;
+    if (client == null) {
+      verification.onUpdate = onUpdate;
+      return;
+    }
+    final keeper = _keeper = VerificationKeeper(client, verification);
+    Future<void> keep() async {
+      try {
+        await keeper.update();
+      } on Object catch (error) {
+        debugPrint('weft: verification not kept: ${error.runtimeType}');
+      }
+      _checkOwnTrustSoon();
+    }
+
+    verification.onUpdate = () {
+      unawaited(keep());
+      onUpdate();
+    };
+  }
+
   /// Starts interactive verification against another of the user's devices.
   ///
-  /// With no [deviceId] this requests verification from *all* other devices,
-  /// which is what a fresh login wants — whichever device the user is holding
-  /// can answer.
+  /// With no [deviceId] a device that is not confirmed yet asks *all* others,
+  /// so whichever the user is holding can answer. A confirmed one asks the
+  /// unconfirmed device heard from last: the SDK sends the question to all
+  /// only to confirmed devices, where nobody waits for it.
   Future<enc.KeyVerification?> startVerification({String? deviceId}) async {
     final client = _client;
     final userId = client?.userID;
@@ -872,6 +986,16 @@ class WeftMatrixSession {
 
     if (deviceId != null) {
       return keys.deviceKeys[deviceId]?.startVerification();
+    }
+    if (!client.isUnknownSession) {
+      final open = [
+        for (final device in keys.deviceKeys.values)
+          if (device.deviceId != client.deviceID &&
+              !device.verified &&
+              !device.blocked)
+            device,
+      ]..sort((a, b) => b.lastActive.compareTo(a.lastActive));
+      if (open.isNotEmpty) return open.first.startVerification();
     }
     return keys.startVerification();
   }
@@ -918,6 +1042,11 @@ class WeftMatrixSession {
 
   Future<void> dispose() async {
     forgetPassword();
+    for (final timer in _trustChecks) {
+      timer.cancel();
+    }
+    _unlock?.dispose();
+    await _ownTrustController.close();
     await _stateController.close();
     await _tokenController.close();
     await _client?.dispose();

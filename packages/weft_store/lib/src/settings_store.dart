@@ -963,6 +963,10 @@ abstract final class WeftSettings {
   /// This install's id in sync clocks, minted once.
   static const String syncDeviceId = 'sync.device';
 
+  /// Whether the question if this device should have the settings the others
+  /// share was answered with no. Kept on this device.
+  static const String syncOfferClosed = 'sync.offer_closed';
+
   static const String mcpEnabled = 'mcp.enabled';
   static const String mcpPort = 'mcp.port';
   static const String mcpTunnelEnabled = 'mcp.tunnel_enabled';

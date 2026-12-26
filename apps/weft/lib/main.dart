@@ -1307,9 +1307,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
 
     // Listened to rather than watched: this starts a service, it does not
     // decide what to draw, and a rebuild must not restart it.
-    ref.listen(sessionStateProvider, (_, next) {
+    ref.listen(sessionStateProvider, (previous, next) {
       switch (next.value) {
-        case WeftSessionState.ready:
+        case WeftSessionState.unverified || WeftSessionState.ready
+            when sessionBegins(previous?.value, next.value):
           unawaited(_startNotifications());
           _startInboxSurfaces();
           // Its own line rather than a step inside `_startNotifications`,

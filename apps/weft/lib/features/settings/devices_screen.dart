@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
 import '../../app/account_keys_setup.dart';
+import '../../app/device_unlock_providers.dart';
 import '../../app/session_providers.dart';
 import '../auth/verification_screen.dart';
 import 'settings_section.dart';
@@ -255,6 +258,9 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(ownTrustRevisionProvider, (_, _) {
+      if (!_busy) unawaited(_load());
+    });
     final devices = _devices;
     final others = [
       for (final device in devices ?? const <WeftDevice>[])
