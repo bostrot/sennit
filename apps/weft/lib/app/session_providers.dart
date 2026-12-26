@@ -314,8 +314,8 @@ bool sessionBegins(WeftSessionState? before, WeftSessionState? now) =>
       _ => false,
     };
 
-/// Whether the steps after sign-in — verifying this device, first-start setup
-/// and the walkthrough — are behind the user and the inbox is on screen.
+/// Whether the steps after sign-in — verifying this device and first-start
+/// setup — are behind the user and the inbox is on screen.
 ///
 /// Set by the auth gate, which owns that sequence. Anything that wants to ask
 /// the user something of its own after sign-in waits for this, so that it

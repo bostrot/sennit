@@ -363,7 +363,7 @@ Future<void> pumpWeft(
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
-  await _applyLocale(variant.locale);
+  await applyGoldenLocale(variant.locale);
   addTearDown(() => applyClockFormat(use24Hour: true));
 
   await tester.pumpWidget(
@@ -503,7 +503,7 @@ Future<void> pumpWeft(
 /// Restored on teardown because `Intl.defaultLocale` is global. A suite that
 /// left it at `ar` would hand the next file's goldens Arabic-Indic timestamps,
 /// and the failure would land in whichever test happened to run next.
-Future<void> _applyLocale(Locale locale) async {
+Future<void> applyGoldenLocale(Locale locale) async {
   await initializeDateFormatting(locale.languageCode);
   final previous = Intl.defaultLocale;
   addTearDown(() => Intl.defaultLocale = previous);

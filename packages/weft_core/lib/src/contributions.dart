@@ -11,6 +11,9 @@ enum SettingsSection {
 
   /// Settings › AI › AI features.
   aiFeatures,
+
+  /// Settings › About, with the rows about Sennit itself.
+  about,
 }
 
 /// One row of settings search: a title and, when fixed, its description.

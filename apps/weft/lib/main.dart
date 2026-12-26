@@ -17,6 +17,7 @@ import 'package:weft_store/weft_store.dart' show WeftSettings;
 import 'app/account_keys_setup.dart';
 import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
+import 'app/attention_providers.dart';
 import 'app/auto_reply_providers.dart';
 import 'app/chat_arrival.dart';
 import 'app/companion_providers.dart';
@@ -56,6 +57,7 @@ import 'app/sync_providers.dart';
 import 'app/text_size.dart';
 import 'app/labels.dart' show labelSchedulesBookProvider;
 import 'app/thread_attention.dart';
+import 'app/tip_providers.dart' show tipBiometricsProvider;
 import 'app/todo_gamification_providers.dart';
 import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
@@ -79,20 +81,30 @@ import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
 import 'features/chat/room_link.dart';
 import 'features/chat/target_chat_view.dart';
+import 'features/inbox/inbox_notes.dart'
+    show contactsNoteProvider, designNoteProvider;
 import 'features/inbox/inbox_preview.dart';
-import 'features/lock/app_lock.dart' show appLockEnabled;
+import 'features/lock/app_lock.dart'
+    show appLockBiometricsProvider, appLockEnabled;
 import 'features/lock/lock_screen.dart';
 import 'features/lock/screen_shield.dart';
+import 'features/merge/merge_screen.dart';
 import 'features/notifications/call_apps_screen.dart';
 import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
+import 'features/settings/app_lock_screen.dart';
+import 'features/settings/models_screen.dart';
 import 'features/settings/notifications_screen.dart';
+import 'features/settings/pro_screen.dart';
 import 'features/settings/sennit_ai_limit_notice.dart';
+import 'features/settings/surfaces_screen.dart';
 import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/schedule/scheduled_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
+import 'features/tips/tip_actions.dart';
+import 'features/tips/tip_card.dart';
 import 'features/todo/todo_screen.dart' show TodoScreen;
 import 'services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'services/web/tab_title.dart';
@@ -214,6 +226,32 @@ void main(List<String> args) async {
             recoveryKey: (_) => const SecurityScreen(),
             messengers: (_) => const BridgesScreen(),
           ),
+        ),
+        // What may ask for attention in the chat list, one at a time; see
+        // `Attention`.
+        attentionPartsProvider.overrideWith(
+          (ref) => AttentionParts(
+            contactsDue: (ref) => ref.read(contactsNoteProvider),
+            designDue: (ref) => ref.read(designNoteProvider),
+            askStatistics: (context) => askUsageStatsOnce(
+              context,
+              ref.read(storesProvider).settings,
+              onChanged: ref.read(settingsRevisionProvider.notifier).bump,
+            ),
+            card: attentionCardFor,
+          ),
+        ),
+        tipPagesProvider.overrideWithValue(
+          TipPages(
+            mergedChats: (_) => const MergeScreen(),
+            widgets: (_) => const SurfacesScreen(),
+            appLock: (_) => const AppLockSettingsScreen(),
+            models: (_) => const ModelsScreen(),
+            pro: (_) => const ProScreen(),
+          ),
+        ),
+        tipBiometricsProvider.overrideWith(
+          (ref) => ref.watch(appLockBiometricsProvider).available(),
         ),
         // The AI companion's conversation, in the parts of a normal chat.
         chatTargetViewProvider.overrideWithValue(
@@ -344,8 +382,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // The AI companion's next message, prepared or delivered. A no-op until
     // the user turns it on.
     unawaited(ref.read(companionServiceProvider).plan());
-    // The day after may come without a restart.
-    if (_notificationsStarted) unawaited(_askUsageStatsOnce());
   }
 
   /// When this device's pusher was last checked against the homeserver;
@@ -865,8 +901,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
 
     final service = await ref.read(notificationServiceProvider.future);
     if (service == null || !mounted) {
-      // No notification questions to wait for on this platform.
-      unawaited(_askUsageStatsOnce());
       return;
     }
 
@@ -993,8 +1027,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // settled first: on iOS the APNs token does not exist until the user has
     // said yes, so registering before the prompt reliably yields `noToken`.
     await _explainPushOnce();
-    // Last of the first-start questions, and the least important.
-    unawaited(_askUsageStatsOnce());
     final registration = await ref.read(pushRegistrationProvider.future);
     _pusherCheckedAt = DateTime.now();
     if (NotificationPlatform.isAndroid) {
@@ -1066,22 +1098,6 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     markNotificationPermissionAsked(settings);
     final service = await ref.read(notificationServiceProvider.future);
     await service?.requestPermission();
-  }
-
-  /// Asks about anonymous usage statistics, once, and never on the day of the
-  /// first start. Not in the demo build.
-  Future<void> _askUsageStatsOnce() async {
-    if (kDemoMode) return;
-    await untilSignInStepsDone(ref);
-    final context = _navigatorKey.currentContext;
-    if (!mounted || context == null || !context.mounted) return;
-    final settings = ref.read(storesProvider).settings;
-    if (!FirstStart(settings).laterDay(ref.read(clockProvider)())) return;
-    await askUsageStatsOnce(
-      context,
-      settings,
-      onChanged: ref.read(settingsRevisionProvider.notifier).bump,
-    );
   }
 
   /// Explains Sennit's push gateway, once, before a store build registers

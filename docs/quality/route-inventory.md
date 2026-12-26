@@ -62,7 +62,7 @@ session provider rather than by tapping, which is why they are listed apart.
 | Sign in | `features/auth/login_screen.dart:19` | screen | Launch signed out; its welcome leads to *Create account* and to *I already have an account* | both | no — pre-session; covered by the Patrol `login_test` and `login_screen_test.dart` |
 | Unlock older messages | `features/auth/verification_screen.dart:28` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
 | First start | `features/auth/first_start_screen.dart:31` | screen | After the first sign-in on an install, and after creating an account | both | no — one-shot onboarding, covered by `first_start_test.dart` |
-| Feature tour | `features/auth/walkthrough_screen.dart:20` | screen | Settings ▸ About ▸ *Feature tour* | both | no — covered by `walkthrough_screen_test.dart` |
+| Discover | `features/tips/discover_page.dart:20` | screen | Settings ▸ About ▸ *Discover* | both | no — covered by `tips_screens_test.dart` |
 
 ## The inbox itself
 

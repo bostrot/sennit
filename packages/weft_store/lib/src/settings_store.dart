@@ -721,6 +721,31 @@ abstract final class WeftSettings {
   static const String reviewLastPromptMs = 'review.last_prompt_ms';
   static const String reviewLastPromptVersion = 'review.last_prompt_version';
 
+  /// The queue of everything that may ask for attention, see `AttentionLog`:
+  /// since when it runs, when something last took its turn, when that was
+  /// "What's new", and the card still waiting for an answer. This device's,
+  /// and in no backup: `attention.` is not a synced prefix.
+  static const String attentionStartedMs = 'attention.started_ms';
+  static const String attentionLastMs = 'attention.last_ms';
+  static const String attentionWhatsNewMs = 'attention.whats_new_ms';
+  static const String attentionCard = 'attention.card';
+
+  /// Whether features not used yet are pointed out now and then, and one row
+  /// per tip that was, see `TipLog`. Synced, so a tip answered on one device
+  /// does not come on the next.
+  static const String tipsEnabled = 'tips.enabled';
+  static const String tipPrefix = 'tips.tip.';
+
+  /// The same for the note about a star on GitHub, see `StarLog`.
+  static const String starNote = 'tips.star';
+
+  /// What speaks for a tip, counted on this device only; see `TipSigns`.
+  static const String tipSignNights = 'tip_signs.nights';
+  static const String tipSignVoices = 'tip_signs.voices';
+  static const String tipSignArchived = 'tip_signs.archived';
+  static const String tipSignUnread = 'tip_signs.unread';
+  static const String tipSignSearches = 'tip_signs.searches';
+
   /// The updater for copies no store updates — see `UpdateController`. All
   /// per device: `update.` is not a synced prefix. Whether a new version is
   /// announced with a notification; on unless set.

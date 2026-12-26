@@ -214,8 +214,8 @@ class MatrixServerInfoButton extends StatelessWidget {
 /// own.
 ///
 /// [onUseDefault], when given, puts a button under [kDefaultHomeserver] that
-/// picks it and closes the sheet. Where there is nothing left to pick — the
-/// walkthrough runs after sign-in — it is left out and the sheet only explains.
+/// picks it and closes the sheet. Where there is nothing left to pick,
+/// after sign-in, it is left out and the sheet only explains.
 Future<void> showMatrixServerSheet(
   BuildContext context, {
   VoidCallback? onUseDefault,

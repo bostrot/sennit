@@ -63,6 +63,10 @@ abstract final class SyncPolicy {
     // Who was put off or put away on the Now start tab, one row per question:
     // ids and times, no names and no words.
     'now.mark.',
+    // Which tips were shown and answered, and whether there are any. What
+    // speaks for one (`tip_signs.`) and the queue (`attention.`) are the
+    // device's own.
+    'tips.',
   ];
 
   static const Set<String> _localPrefixes = {

@@ -95,7 +95,6 @@ import '../../services/audio/voice_recorder.dart';
 import '../../services/attachments/clipboard_images.dart';
 import '../../services/links/link_preview_service.dart';
 import '../../services/notifications/open_chats.dart';
-import '../../services/review/review_prompt.dart' show ReviewPrompter;
 import '../../app/message_scheduler.dart';
 import '../../services/schedule/scheduled_actions.dart';
 import '../../services/status/status_feed.dart' show isStatusBroadcastChat;
@@ -3987,7 +3986,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       repository.setTyping(_chatId, typing: false).catchError((Object e) {}),
     );
     _noteSend();
-    if (sent) _noteSentForReview();
+    if (sent) ref.read(reviewPrompterProvider)?.noteMessageSent();
   }
 
   /// What to call the open thread in the bar.
@@ -4073,19 +4072,6 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// talk in. Not awaited: nothing on screen waits for a launcher.
   void _noteSend() =>
       unawaited(ref.read(shareShortcutServiceProvider).noteSend(_chatId));
-
-  /// A message went out, which is the moment a happy user may be asked for
-  /// a store rating — see [ReviewPrompter].
-  void _noteSentForReview() {
-    final prompter = ref.read(reviewPrompterProvider);
-    if (prompter == null) return;
-    final moment = currentReviewMoment(
-      ref,
-      prompter.settings,
-      composing: composer.text.trim().isNotEmpty,
-    );
-    unawaited(prompter.noteMessageSent(moment));
-  }
 
   /// Opens [message] full screen, in the company of the rest of the
   /// conversation's media.

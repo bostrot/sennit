@@ -6320,7 +6320,7 @@
   },
   "matrixInfoButton": "What is a Matrix server?",
   "@matrixInfoButton": {
-    "description": "Small text button under the server field on the sign-in screen and on the first walkthrough page; also the title of the explainer it opens. 'Matrix' is the protocol name and is never translated."
+    "description": "Small text button under the server field on the sign-in screen; also the title of the explainer it opens. 'Matrix' is the protocol name and is never translated."
   },
   "matrixInfoBody": "Matrix is an open, decentralised chat network. No single company runs it: independent servers talk to each other, the way email providers do. Your account lives on one of them, your homeserver, and from there you can reach people on any other.",
   "@matrixInfoBody": {
@@ -11056,29 +11056,9 @@
       }
     }
   },
-  "tourWelcomeTitle": "Welcome to Sennit",
-  "@tourWelcomeTitle": {
-    "description": "Title of the first page of the feature walkthrough shown once after the first sign-in. 'Sennit' is the app name and is not translated."
-  },
-  "tourWelcomeBody": "You are in. A minute now sets up what makes Sennit more than a messenger: your other chat apps, an AI assistant, replies that write themselves. Everything here stays in Settings if you skip it.",
-  "@tourWelcomeBody": {
-    "description": "Body of the first walkthrough page. Centred paragraph; it scrolls if long."
-  },
-  "tourWelcomeAction": "Show me around",
-  "@tourWelcomeAction": {
-    "description": "Primary button on the first walkthrough page: starts the tour. Keep under ~24 chars."
-  },
-  "tourSkip": "Skip the tour",
-  "@tourSkip": {
-    "description": "Text button on the first walkthrough page: ends the walkthrough and opens the inbox. Keep under ~24 chars."
-  },
-  "tourNext": "Next",
-  "@tourNext": {
-    "description": "Text button on a walkthrough page: go to the next page without setting this feature up."
-  },
   "tourProgress": "Step {current} of {total}",
   "@tourProgress": {
-    "description": "Screen-reader label for the row of dots on a walkthrough page.",
+    "description": "Screen-reader label for the row of dots on a page of the first start.",
     "placeholders": {
       "current": {
         "type": "int",
@@ -11092,73 +11072,9 @@
       }
     }
   },
-  "tourBridgesTitle": "Bring your other messengers",
-  "@tourBridgesTitle": {
-    "description": "Title of the walkthrough page about bridges."
-  },
-  "tourBridgesBody": "WhatsApp, Signal, Telegram and more can land in this one inbox through the bridges on your Matrix server. Link an account and its chats appear next to everything else.",
-  "@tourBridgesBody": {
-    "description": "Body of the walkthrough page about bridges. The network names are not translated."
-  },
   "tourBridgesAction": "Connect a messenger",
   "@tourBridgesAction": {
-    "description": "Primary button on the bridges walkthrough page: opens the bridges screen. Keep under ~28 chars."
-  },
-  "tourAiTitle": "Add an AI assistant",
-  "@tourAiTitle": {
-    "description": "Title of the walkthrough page about the AI endpoint."
-  },
-  "tourAiBody": "Point Sennit at any OpenAI-compatible endpoint, such as an Ollama server of your own, and it suggests replies right on the notification and turns voice messages into text.",
-  "@tourAiBody": {
-    "description": "Body of the walkthrough page about the AI endpoint. 'OpenAI' and 'Ollama' are product names."
-  },
-  "tourAiAction": "Set up AI",
-  "@tourAiAction": {
-    "description": "Primary button on the AI walkthrough page: opens the AI settings. Keep under ~28 chars."
-  },
-  "tourModelsTitle": "Or keep it on this device",
-  "@tourModelsTitle": {
-    "description": "Title of the walkthrough page about on-device models; it follows the page about AI endpoints."
-  },
-  "tourModelsBody": "Download a model once and search by meaning and voice transcription run right here. Nothing leaves the device.",
-  "@tourModelsBody": {
-    "description": "Body of the walkthrough page about on-device models."
-  },
-  "tourModelsAction": "Choose models",
-  "@tourModelsAction": {
-    "description": "Primary button on the on-device models walkthrough page: opens the models screen. Keep under ~28 chars."
-  },
-  "tourAutoReplyTitle": "Let Sennit answer for you",
-  "@tourAutoReplyTitle": {
-    "description": "Title of the walkthrough page about auto-reply."
-  },
-  "tourAutoReplyBody": "Write a rule saying who, when and in what tone, and Sennit replies while you are away. The chat stays unread, so you still come back to it.",
-  "@tourAutoReplyBody": {
-    "description": "Body of the walkthrough page about auto-reply."
-  },
-  "tourAutoReplyAction": "Create a rule",
-  "@tourAutoReplyAction": {
-    "description": "Primary button on the auto-reply walkthrough page: opens the auto-reply screen. Keep under ~28 chars."
-  },
-  "tourTodoTitle": "A to-do list that fills itself",
-  "@tourTodoTitle": {
-    "description": "Title of the walkthrough page about the to-do list."
-  },
-  "tourTodoBody": "When someone asks you for something, or you promise something, Sennit can note it down, and tick it off when the chat shows it is done.",
-  "@tourTodoBody": {
-    "description": "Body of the walkthrough page about the AI-kept to-do list."
-  },
-  "tourTodoAction": "Open the to-do list",
-  "@tourTodoAction": {
-    "description": "Primary button on the to-do walkthrough page: opens the to-do list. Keep under ~28 chars."
-  },
-  "settingsTourTitle": "Feature tour",
-  "@settingsTourTitle": {
-    "description": "Settings row under About: reopens the walkthrough shown after the first sign-in."
-  },
-  "settingsTourSubtitle": "A short walk through what Sennit can do",
-  "@settingsTourSubtitle": {
-    "description": "Subtitle of the Feature tour settings row."
+    "description": "Button in the empty chat list: opens the bridges screen. Keep under ~28 chars."
   },
   "replyChipStubTitle": "Replying to a message",
   "@replyChipStubTitle": {
@@ -15883,17 +15799,13 @@
   "@debugLogLoadFailed": {
     "description": "Shown on the debug log screen when the log files cannot be read."
   },
-  "tourCallsTitle": "Keep your other apps for calls",
-  "@tourCallsTitle": {
-    "description": "Title of the walkthrough page recommending keeping the other messengers' apps for calls only."
-  },
   "tourCallsBody": "Calls still ring in WhatsApp, Signal and the like. Turn off their message notifications and leave calls on: Sennit brings every message, with no double alerts.",
   "@tourCallsBody": {
-    "description": "Body of the walkthrough page: calls still ring in the networks' own apps, so keep them, turn off their message notifications and leave calls on, so messages are not notified twice."
+    "description": "Text on the last page of the first start: calls still ring in the networks' own apps, so keep them, turn off their message notifications and leave calls on, so messages are not notified twice."
   },
   "tourCallsAction": "Show me how",
   "@tourCallsAction": {
-    "description": "Primary button on the calls walkthrough page: opens the page with the steps per app. Keep under ~28 chars."
+    "description": "Link on the last page of the first start: opens the page with the steps per app. Keep under ~28 chars."
   },
   "callAppsTitle": "Calls in other apps",
   "@callAppsTitle": {
@@ -19610,6 +19522,235 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "tipActionTurnOn": "Turn on",
+  "@tipActionTurnOn": {
+    "description": "Button on a feature tip: switches the feature on right there. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "tipActionLook": "Have a look",
+  "@tipActionLook": {
+    "description": "Button on the tip about merging chats: opens the page with the suggestions. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "tipActionGotIt": "Got it",
+  "@tipActionGotIt": {
+    "description": "Button on a tip that only explains something. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "tipActionSetUp": "Set up",
+  "@tipActionSetUp": {
+    "description": "Button on a feature tip: opens the page the feature is set up on. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "tipActionLearnMore": "Learn more",
+  "@tipActionLearnMore": {
+    "description": "Button on a tip about a Pro feature: opens what is needed for it. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "tipNoMore": "No more tips",
+  "@tipNoMore": {
+    "description": "Quiet button on every feature tip: turns tips off for good. Keep under ~16 chars.",
+    "maxLength": 36
+  },
+  "tipNoMoreDone": "No more tips. You can turn them back on in Settings, under Discover.",
+  "@tipNoMoreDone": {
+    "description": "Message after 'No more tips'. Names the page in Settings that has the switch (discoverTitle)."
+  },
+  "tipTurnedOn": "It’s on. You can change it in Settings.",
+  "@tipTurnedOn": {
+    "description": "Message after a feature was switched on from a tip."
+  },
+  "tipQuietHoursTitle": "Quiet at night",
+  "@tipQuietHoursTitle": {
+    "description": "Title of the tip about quiet hours. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipQuietHoursBody": "From {from} to {to}, only mentions and calls reach you.",
+  "@tipQuietHoursBody": {
+    "description": "Body of the tip about quiet hours. {from} and {to} are clock times in the device's 12- or 24-hour form.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "22:00"
+      },
+      "to": {
+        "type": "String",
+        "example": "07:00"
+      }
+    }
+  },
+  "tipReplyRemindersTitle": "Forgot to answer?",
+  "@tipReplyRemindersTitle": {
+    "description": "Title of the tip about reply reminders. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipReplyRemindersBody": "Sennit can remind you of messages you read but didn’t answer.",
+  "@tipReplyRemindersBody": {
+    "description": "Body of the tip about reply reminders."
+  },
+  "tipMergedChatsTitle": "Same person twice?",
+  "@tipMergedChatsTitle": {
+    "description": "Title of the tip about merging two chats with the same person. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipMergedChatsBody": "Sennit found two chats you could merge into one.",
+  "@tipMergedChatsBody": {
+    "description": "Body of the tip about merging chats."
+  },
+  "tipKeepArchivedTitle": "Keep the archive quiet",
+  "@tipKeepArchivedTitle": {
+    "description": "Title of the tip about keeping chats archived. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipKeepArchivedBody": "Archived chats stay there, even when somebody writes.",
+  "@tipKeepArchivedBody": {
+    "description": "Body of the tip about keeping chats archived."
+  },
+  "tipSyncTitle": "Same on every device",
+  "@tipSyncTitle": {
+    "description": "Title of the tip about sync between devices. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipSyncBody": "Your settings on all your devices, synced with encryption.",
+  "@tipSyncBody": {
+    "description": "Body of the tip about sync between devices."
+  },
+  "tipSnoozeTitle": "Not now? Snooze it",
+  "@tipSnoozeTitle": {
+    "description": "Title of the tip about snoozing a chat. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipSnoozeBody": "Hold a chat and choose Snooze to get it back later.",
+  "@tipSnoozeBody": {
+    "description": "Body of the tip about snoozing, on a touch screen. 'Snooze' is the menu entry snoozeMenuItem."
+  },
+  "tipSnoozeBodyPointer": "Right-click a chat and choose Snooze to get it back later.",
+  "@tipSnoozeBodyPointer": {
+    "description": "tipSnoozeBody on a computer, with a mouse."
+  },
+  "tipVoiceTitle": "Read voice messages",
+  "@tipVoiceTitle": {
+    "description": "Title of the tip about turning voice messages into text. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipVoiceBody": "After one download, Sennit writes them out on this device.",
+  "@tipVoiceBody": {
+    "description": "Body of the tip about turning voice messages into text. The model has to be downloaded once."
+  },
+  "tipWidgetsTitle": "Chats on your home screen",
+  "@tipWidgetsTitle": {
+    "description": "Title of the tip about home screen widgets. Keep under ~30 chars.",
+    "maxLength": 60
+  },
+  "tipWidgetsBody": "A widget shows your latest chats and what is unread.",
+  "@tipWidgetsBody": {
+    "description": "Body of the tip about home screen widgets."
+  },
+  "tipAppLockTitle": "Lock Sennit",
+  "@tipAppLockTitle": {
+    "description": "Title of the tip about the app lock. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipAppLockBody": "Open it only with your PIN, fingerprint or face.",
+  "@tipAppLockBody": {
+    "description": "Body of the tip about the app lock, on a phone or tablet."
+  },
+  "tipAppLockBodyPin": "Open it only with your PIN.",
+  "@tipAppLockBodyPin": {
+    "description": "tipAppLockBody on a computer that has neither fingerprint nor face unlock."
+  },
+  "tipAppLockBodyOr": "Open it only with your PIN or {method}.",
+  "@tipAppLockBodyOr": {
+    "description": "tipAppLockBody on a computer. {method} is the system's own unlock, a product name: Touch ID or Windows Hello.",
+    "placeholders": {
+      "method": {
+        "type": "String",
+        "example": "Touch ID"
+      }
+    }
+  },
+  "tipSearchTitle": "Search by meaning",
+  "@tipSearchTitle": {
+    "description": "Title of the tip about search by meaning. Keep under ~28 chars.",
+    "maxLength": 56
+  },
+  "tipSearchBody": "Find messages without knowing the exact words.",
+  "@tipSearchBody": {
+    "description": "Body of the tip about search by meaning."
+  },
+  "discoverTitle": "Discover",
+  "@discoverTitle": {
+    "description": "Settings row and page that list the features not used yet. Keep under ~20 chars.",
+    "maxLength": 40
+  },
+  "discoverSubtitle": "{count, plural, =1{One thing you haven’t used yet} other{{count} things you haven’t used yet}}",
+  "@discoverSubtitle": {
+    "description": "Under the Discover row in Settings: how many features are listed there.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "9"
+      }
+    }
+  },
+  "discoverSubtitleNone": "You use all of it",
+  "@discoverSubtitleNone": {
+    "description": "Under the Discover row in Settings when every feature listed there is in use."
+  },
+  "discoverFits": "Fits you now",
+  "@discoverFits": {
+    "description": "Heading on the Discover page above the one feature that fits what the user does."
+  },
+  "discoverUnused": "Not used yet",
+  "@discoverUnused": {
+    "description": "Heading on the Discover page above the features not used yet."
+  },
+  "discoverNothingLeft": "Nothing left to discover. You use all of it.",
+  "@discoverNothingLeft": {
+    "description": "The Discover page when every feature on it is in use."
+  },
+  "discoverTipsSwitch": "Show tips now and then",
+  "@discoverTipsSwitch": {
+    "description": "Switch at the end of the Discover page: whether the chat list shows a feature tip now and then."
+  },
+  "discoverTipsSwitchHint": "At most one a week. Decided on this device.",
+  "@discoverTipsSwitchHint": {
+    "description": "Under discoverTipsSwitch: how often, and that nothing about it leaves the device."
+  },
+  "starNoteTitle": "Sennit is open source",
+  "@starNoteTitle": {
+    "description": "Title of the note that asks for a star on GitHub, shown at most twice ever and never in a store's copy."
+  },
+  "starNoteBody": "A star on GitHub helps others find it.",
+  "@starNoteBody": {
+    "description": "Body of the note that asks for a star on GitHub."
+  },
+  "starNoteAction": "Open GitHub",
+  "@starNoteAction": {
+    "description": "Button on the note about a star: opens the project's page in the browser. Keep under ~16 chars.",
+    "maxLength": 32
+  },
+  "starNoteDecline": "No thanks",
+  "@starNoteDecline": {
+    "description": "Quiet button that turns the note about a star down. Keep under ~14 chars.",
+    "maxLength": 28
+  },
+  "settingsStarTitle": "Star on GitHub",
+  "@settingsStarTitle": {
+    "description": "Settings row under About, in copies no store sold: opens the project's page on GitHub."
+  },
+  "settingsStarSubtitle": "Sennit’s source code is public",
+  "@settingsStarSubtitle": {
+    "description": "Under settingsStarTitle."
+  },
+  "settingsRateTitle": "Rate Sennit",
+  "@settingsRateTitle": {
+    "description": "Settings row under About, in a copy from Google Play or the App Store: opens its page there."
+  },
+  "settingsRateSubtitle": "Opens the store",
+  "@settingsRateSubtitle": {
+    "description": "Under settingsRateTitle."
   },
   "bridgesPick": "Pick one. It takes about a minute.",
   "@bridgesPick": {
