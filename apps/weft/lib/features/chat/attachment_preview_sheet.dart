@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,7 +11,10 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
+import '../../app/media_quality.dart';
 import '../../app/shortcuts.dart';
+import '../../data/media_sender.dart';
+import 'media_quality_button.dart';
 import 'send_network_chip.dart';
 
 /// Largest file the preview will decode to show a thumbnail.
@@ -32,6 +36,11 @@ typedef ConfirmedAttachments = ({
   String? caption,
 });
 
+/// Told when the quality was changed: the files that stand for the old choice,
+/// and the new ones in their place.
+typedef AttachmentsChanged =
+    void Function(List<AttachmentSource> before, List<AttachmentSource> after);
+
 /// Confirms what is about to be sent, with what caption, and to which network.
 ///
 /// Between the picker and the send because a picker gives no second chance:
@@ -44,6 +53,7 @@ Future<ConfirmedAttachments?> showAttachmentPreviewSheet(
   required Chat chat,
   required List<AttachmentSource> sources,
   required ValueChanged<ChatNetwork> onPickNetwork,
+  AttachmentsChanged? onSourcesChanged,
 }) {
   return showWeftPanel<ConfirmedAttachments>(
     context: context,
@@ -53,6 +63,7 @@ Future<ConfirmedAttachments?> showAttachmentPreviewSheet(
       chat: chat,
       sources: sources,
       onPickNetwork: onPickNetwork,
+      onSourcesChanged: onSourcesChanged,
     ),
   );
 }
@@ -62,11 +73,13 @@ class _AttachmentPreviewSheet extends ConsumerStatefulWidget {
     required this.chat,
     required this.sources,
     required this.onPickNetwork,
+    required this.onSourcesChanged,
   });
 
   final Chat chat;
   final List<AttachmentSource> sources;
   final ValueChanged<ChatNetwork> onPickNetwork;
+  final AttachmentsChanged? onSourcesChanged;
 
   @override
   ConsumerState<_AttachmentPreviewSheet> createState() =>
@@ -75,7 +88,81 @@ class _AttachmentPreviewSheet extends ConsumerStatefulWidget {
 
 class _AttachmentPreviewSheetState
     extends ConsumerState<_AttachmentPreviewSheet> {
-  late final List<AttachmentSource> _kept = [...widget.sources];
+  late List<AttachmentSource> _kept = [...widget.sources];
+
+  /// What each file comes to when it is sent, as far as it is known yet.
+  final Map<AttachmentSource, MediaForecast> _forecasts = Map.identity();
+
+  /// The network [_forecasts] were made for, and which round of asking is the
+  /// one that counts: an answer for an earlier quality comes too late.
+  ChatNetwork? _forecastFor;
+  int _round = 0;
+
+  MediaSender? get _sender {
+    final repository = ref.read(chatRepositoryProvider);
+    return repository is MediaSender ? repository as MediaSender : null;
+  }
+
+  /// Whether a choice of quality changes anything about [source].
+  bool _hasQuality(AttachmentSource source) =>
+      isShrinkablePhoto(source) ||
+      messageKindFor(sniffMimeType(source)) == MessageKind.video;
+
+  /// Asks what each file comes to, one after the other: for a photo that is
+  /// the work of making it smaller, which the send then does not repeat.
+  Future<void> _forecast(ChatNetwork? network) async {
+    final sender = _sender;
+    _forecastFor = network;
+    final round = ++_round;
+    if (sender == null) return;
+    for (final source in [..._kept]) {
+      final MediaForecast forecast;
+      try {
+        forecast = await sender.forecastAttachment(widget.chat.id, source);
+      } on Object catch (error) {
+        // The size as it is stays on screen, and the send reports the rest.
+        debugPrint('weft: no forecast: ${error.runtimeType}');
+        continue;
+      }
+      if (!mounted || round != _round) return;
+      setState(() => _forecasts[source] = forecast);
+    }
+  }
+
+  /// Sends the files [replace] picks another way. The others keep theirs.
+  void _choose(MediaChoice choice, {bool Function(AttachmentSource)? only}) {
+    final before = _kept;
+    final after = [
+      for (final source in before)
+        _hasQuality(source) && (only?.call(source) ?? true)
+            ? source.sentAs(quality: choice.quality, asFile: choice.asFile)
+            : source,
+    ];
+    widget.onSourcesChanged?.call(
+      [
+        for (final (i, source) in before.indexed)
+          if (!identical(source, after[i])) source,
+      ],
+      [
+        for (final (i, source) in after.indexed)
+          if (!identical(source, before[i])) source,
+      ],
+    );
+    setState(() {
+      _kept = after;
+      _forecasts.removeWhere((source, _) => !after.contains(source));
+    });
+    unawaited(_forecast(_forecastFor));
+  }
+
+  /// What the quality button says: the choice of the first file that has one.
+  MediaChoice _choiceOf(AttachmentSource source) => source.asFile
+      ? (quality: null, asFile: true)
+      : (
+          quality: source.quality ?? ref.watch(mediaQualityProvider),
+          asFile: false,
+        );
+
   final TextEditingController _caption = TextEditingController();
 
   /// Focused on desktop and pointedly *not* on a phone.
@@ -130,7 +217,26 @@ class _AttachmentPreviewSheetState
             .firstOrNull ??
         widget.chat;
     final sendNetwork = chat.sendNetwork;
+    if (sendNetwork != _forecastFor || _round == 0) {
+      _forecastFor = sendNetwork;
+      _round++;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_forecast(sendNetwork));
+      });
+    }
+    final l10n = context.l10n;
     final total = _kept.fold(0, (sum, s) => sum + s.sizeBytes);
+    final sent = _kept.fold(
+      0,
+      (sum, s) => sum + (_forecasts[s]?.sizeBytes ?? s.sizeBytes),
+    );
+    final adjustable = _sender == null
+        ? null
+        : _kept.where(_hasQuality).firstOrNull;
+    final tooLarge = [
+      for (final source in _kept)
+        if (_forecasts[source] case final f? when f.tooLarge) (source, f),
+    ];
 
     return WeftDraggableSheet(
       initialSize: 0.6,
@@ -139,25 +245,45 @@ class _AttachmentPreviewSheetState
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: WeftSpace.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  context.l10n.attachmentPreviewSendCount(_kept.length),
-                  style: context.text.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.attachmentPreviewSendCount(_kept.length),
+                        style: context.text.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: WeftSpace.xxs),
+                      Text(
+                        l10n.attachmentPreviewSizeTo(
+                          _sizeLine(
+                            l10n,
+                            before: total,
+                            after: sent,
+                            estimated: _kept.any(
+                              (s) => _forecasts[s]?.estimated ?? false,
+                            ),
+                          ),
+                          chat.title,
+                        ),
+                        style: context.text.bodySmall?.copyWith(
+                          color: context.colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: WeftSpace.xxs),
-                Text(
-                  context.l10n.attachmentPreviewSizeTo(
-                    context.l10n.fileSize(total),
-                    chat.title,
+                if (adjustable != null) ...[
+                  const SizedBox(width: WeftSpace.sm),
+                  MediaQualityButton(
+                    current: _choiceOf(adjustable),
+                    onPick: _choose,
                   ),
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
+                ],
               ],
             ),
           ),
@@ -169,6 +295,7 @@ class _AttachmentPreviewSheetState
               itemCount: _kept.length,
               itemBuilder: (context, i) => _PickedFileTile(
                 source: _kept[i],
+                forecast: _forecasts[_kept[i]],
                 onRemove: () => _remove(_kept[i]),
               ),
             ),
@@ -188,6 +315,19 @@ class _AttachmentPreviewSheetState
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (tooLarge.firstOrNull case (_, final f)?) ...[
+                    _TooLargeNotice(
+                      forecast: f,
+                      onSendSmaller: tooLarge.any((e) => e.$2.canShrink)
+                          ? () => _choose(
+                              (quality: MediaQuality.standard, asFile: false),
+                              only: (source) =>
+                                  _forecasts[source]?.tooLarge ?? false,
+                            )
+                          : null,
+                    ),
+                    const SizedBox(height: WeftSpace.sm),
+                  ],
                   // Above the buttons, not above the file list: the caption is
                   // the last thing decided before Send, and a field at the top
                   // of a scrolling sheet scrolls away exactly when the soft
@@ -289,11 +429,83 @@ class _AttachmentPreviewSheetState
   }
 }
 
+/// "820 kB instead of 3.4 MB", or only the size when it stays what it is. A few
+/// bytes of metadata less are not worth a word.
+String _sizeLine(
+  AppL10n l10n, {
+  required int before,
+  required int after,
+  required bool estimated,
+}) {
+  final from = l10n.fileSize(before);
+  final to = l10n.fileSize(after);
+  if (after >= before * 0.95 || from == to) return from;
+  return l10n.attachmentSizeChange(
+    from,
+    estimated ? l10n.attachmentSizeEstimate(to) : to,
+  );
+}
+
+/// Says that a file is over the limit before it is sent rather than after,
+/// with the way out beside it when there is one.
+class _TooLargeNotice extends StatelessWidget {
+  const _TooLargeNotice({required this.forecast, required this.onSendSmaller});
+
+  final MediaForecast forecast;
+  final VoidCallback? onSendSmaller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final limit = l10n.fileSize(forecast.limitBytes!);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Row(
+        children: [
+          Icon(
+            Icons.error_outline_rounded,
+            size: 20,
+            color: context.colors.error,
+          ),
+          const SizedBox(width: WeftSpace.sm),
+          Expanded(
+            child: Text(
+              switch (forecast.network) {
+                final network? => l10n.attachmentTooLargeForNetwork(
+                  network.label,
+                  limit,
+                ),
+                null => l10n.attachmentTooLargeForServer(limit),
+              },
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.error,
+              ),
+            ),
+          ),
+          if (onSendSmaller != null)
+            TextButton(
+              onPressed: onSendSmaller,
+              child: Text(l10n.attachmentSendSmaller),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One picked file: what it is, how big, and a way to drop it.
 class _PickedFileTile extends StatelessWidget {
-  const _PickedFileTile({required this.source, required this.onRemove});
+  const _PickedFileTile({
+    required this.source,
+    required this.forecast,
+    required this.onRemove,
+  });
 
   final AttachmentSource source;
+
+  /// What it comes to when it is sent, or null while that is worked out.
+  final MediaForecast? forecast;
   final VoidCallback onRemove;
 
   @override
@@ -310,7 +522,14 @@ class _PickedFileTile extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      subtitle: Text(context.l10n.fileSize(source.sizeBytes)),
+      subtitle: Text(
+        _sizeLine(
+          context.l10n,
+          before: source.sizeBytes,
+          after: forecast?.sizeBytes ?? source.sizeBytes,
+          estimated: forecast?.estimated ?? false,
+        ),
+      ),
       // Named: a preview of eight files is eight identical "Remove" buttons,
       // and which one a reader is on is exactly what they cannot see.
       trailing: IconButton(

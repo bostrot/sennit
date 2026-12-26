@@ -135,12 +135,33 @@ extension WeftFailureLabels on AppL10n {
   String attachmentRejection(UploadRejection rejection) =>
       switch (rejection.reason) {
         UploadRejectionReason.empty => attachmentRejectedEmpty,
-        UploadRejectionReason.tooLarge => attachmentRejectedTooLarge(
-          fileSize(rejection.sizeBytes ?? 0),
-          fileSize(rejection.limitBytes ?? 0),
-        ),
+        UploadRejectionReason.tooLarge => switch (rejection.network) {
+          final network? => attachmentRejectedTooLargeNetwork(
+            fileSize(rejection.sizeBytes ?? 0),
+            network.label,
+            fileSize(rejection.limitBytes ?? 0),
+          ),
+          null => attachmentRejectedTooLarge(
+            fileSize(rejection.sizeBytes ?? 0),
+            fileSize(rejection.limitBytes ?? 0),
+          ),
+        },
         UploadRejectionReason.unsupported => attachmentRejectedUnnamed,
       };
+
+  /// The name of [quality], in the settings and on the preview.
+  String mediaQualityLabel(MediaQuality quality) => switch (quality) {
+    MediaQuality.standard => mediaQualityStandard,
+    MediaQuality.smaller => mediaQualitySmaller,
+    MediaQuality.original => mediaQualityOriginal,
+  };
+
+  /// What [quality] does, in a line.
+  String mediaQualityHint(MediaQuality quality) => switch (quality) {
+    MediaQuality.standard => mediaQualityStandardHint,
+    MediaQuality.smaller => mediaQualitySmallerHint,
+    MediaQuality.original => mediaQualityOriginalHint,
+  };
 
   /// Why a shared file is left out of the share, in the reader's language.
   String sharedFileProblem(SharedFileProblem problem) => problem.isTooLarge

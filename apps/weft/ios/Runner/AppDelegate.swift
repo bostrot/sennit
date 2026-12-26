@@ -125,6 +125,11 @@ import flutter_local_notifications
     {
       WeftTextRecognitionChannel.register(with: registrar)
     }
+    // Making photos and videos smaller before they are sent. Costs nothing
+    // until used.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftMediaShrink") {
+      WeftMediaShrinkChannel.register(with: registrar)
+    }
     // Apple Reminders for the to-do list. Asks nothing until its switch is on.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftReminders") {
       WeftRemindersChannel.register(with: registrar)

@@ -142,7 +142,8 @@ class BackgroundWork {
       open.length,
     );
     final fraction =
-        open.fold<double>(0, (sum, task) => sum + task.progress) / open.length;
+        open.fold<double>(0, (sum, task) => sum + task.overallProgress) /
+        open.length;
     final uploads = _uploads;
     if (uploads == null) {
       _uploads = begin(title, fraction: fraction);

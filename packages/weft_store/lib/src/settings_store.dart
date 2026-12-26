@@ -372,7 +372,8 @@ abstract final class WeftSettings {
   /// [sendOnEnter], whatever this says.
   static const String sendWithReturn = 'composer.send_with_return';
 
-  /// How large a photo goes out — a `MediaQuality` id. Unset is the original.
+  /// How large photos and videos go out — a `MediaQuality` id. Unset is
+  /// the standard one.
   static const String mediaQuality = 'composer.media_quality';
   static const String seedColor = 'appearance.seed_color';
   static const String density = 'appearance.density';

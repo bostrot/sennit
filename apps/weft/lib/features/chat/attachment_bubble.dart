@@ -1960,6 +1960,7 @@ class UploadProgressBubble extends StatelessWidget {
     required this.own,
     required this.onCancel,
     required this.onRetry,
+    this.onResend,
   });
 
   final UploadTask task;
@@ -1974,11 +1975,23 @@ class UploadProgressBubble extends StatelessWidget {
   /// the task can actually be retried.
   final VoidCallback onRetry;
 
+  /// Sends the same file another way: smaller, when it was too large to go,
+  /// or at full size, when it could not be made smaller. Null where uploads
+  /// cannot do that.
+  final void Function({required bool smaller})? onResend;
+
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final onBubble = own ? palette.ownBubbleText : palette.peerBubbleText;
     final bubble = own ? palette.ownBubble : palette.peerBubble;
+    // What there is to do about a failure, besides trying the same again.
+    final resendSmaller = switch (task) {
+      _ when onResend == null => null,
+      UploadTask(rejection: UploadRejection(canShrink: true)) => true,
+      UploadTask(shrinkFailed: true) => false,
+      _ => null,
+    };
     final failed = task.state == UploadState.failed;
     final plan = task.plan;
 
@@ -2060,12 +2073,12 @@ class UploadProgressBubble extends StatelessWidget {
           // reads for exactly this.
           child: Semantics(
             value: context.l10n.uploadPercent(
-              (task.progress.clamp(0.0, 1.0) * 100).round(),
+              (task.overallProgress.clamp(0.0, 1.0) * 100).round(),
             ),
             child: ClipRRect(
               borderRadius: WeftRadius.pill,
               child: LinearProgressIndicator(
-                value: task.progress.clamp(0.0, 1.0),
+                value: task.overallProgress.clamp(0.0, 1.0),
                 minHeight: 4,
                 // The unfilled track behind the bar, not a foreground.
                 backgroundColor: onBubble.withValues(alpha: 0.15),
@@ -2087,7 +2100,24 @@ class UploadProgressBubble extends StatelessWidget {
           ),
         // Not for a file that cannot go at all: trying again would only be
         // refused again.
-        if (task.canRetry && task.rejection == null)
+        if (resendSmaller != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => onResend!(smaller: resendSmaller),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 28),
+              ),
+              icon: const Icon(Icons.send_rounded, size: 14),
+              label: Text(
+                resendSmaller
+                    ? context.l10n.attachmentSendSmaller
+                    : context.l10n.attachmentSendFullSize,
+              ),
+            ),
+          )
+        else if (task.canRetry && task.rejection == null)
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
@@ -2114,6 +2144,9 @@ class UploadProgressBubble extends StatelessWidget {
     final size = l10n.fileSize(task.plan.sizeBytes);
     return switch (task.state) {
       UploadState.queued => l10n.uploadWaiting(size),
+      UploadState.hashing when task.shrinking => l10n.uploadShrinking(
+        l10n.uploadPercent((task.progress * 100).round()),
+      ),
       UploadState.hashing => l10n.uploadPreparing(size),
       UploadState.uploading => l10n.uploadProgress(
         l10n.uploadPercent((task.progress * 100).round()),
@@ -2126,6 +2159,7 @@ class UploadProgressBubble extends StatelessWidget {
         UploadTask(rejection: final rejection?) => l10n.attachmentRejection(
           rejection,
         ),
+        UploadTask(shrinkFailed: true) => l10n.uploadShrinkFailed,
         // Refused for its token even after renewing it: really signed out.
         UploadTask(failureStatusCode: 401) => l10n.uploadFailedSignedOut,
         _ => task.failure ?? l10n.uploadFailed,

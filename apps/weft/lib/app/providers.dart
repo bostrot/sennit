@@ -18,6 +18,7 @@ import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
+import '../services/attachments/media_shrinker.dart';
 import '../services/background/background_work.dart';
 import '../services/sms/sms_platform.dart';
 
@@ -85,6 +86,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     searchStore: stores.search,
     retention: stores.retention,
     settings: stores.settings,
+    shrinker: ref.watch(mediaShrinkerProvider),
     sms: ref.watch(smsRepositoryProvider),
     onUploads: ref.watch(backgroundWorkProvider).reflectUploads,
     commandPrefixFor: ref.watch(bridgeCommandPrefixProvider),

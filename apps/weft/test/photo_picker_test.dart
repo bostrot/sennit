@@ -3,6 +3,7 @@ import 'package:image_picker_android/image_picker_android.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 
 import 'package:weft/services/attachments/attachment_picker.dart';
+import 'package:weft/services/attachments/media_shrinker.dart';
 
 /// Which Android picker "send a photo" opens.
 ///
@@ -25,7 +26,9 @@ void main() {
     // The pick itself needs a platform channel and will throw; the flag is set
     // before that happens, which is the whole of what this pins.
     try {
-      await const PlatformAttachmentPicker().pick(AttachmentPickSource.media);
+      await PlatformAttachmentPicker(
+        shrinker: MediaShrinker(),
+      ).pick(AttachmentPickSource.media);
     } on Object {
       // A missing plugin, as expected off-device.
     }

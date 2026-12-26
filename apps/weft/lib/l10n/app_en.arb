@@ -443,40 +443,10 @@
   "@settingsSendOnEnterHardwareTitle": {
     "description": "Title of the switch row on phones and tablets about what Return does on an attached hardware (physical) keyboard. Keep under ~36 chars."
   },
-  "settingsMediaQualityTitle": "Photo quality",
+  "settingsMediaQualityTitle": "Photo and video quality",
   "@settingsMediaQualityTitle": {
     "description": "Settings row that opens the choice of how large sent photos are. Keep under ~24 chars.",
     "maxLength": 32
-  },
-  "mediaQualityOriginal": "Original",
-  "@mediaQualityOriginal": {
-    "description": "Photo quality choice: send the file as it is. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityOriginalHint": "Full size, scaled only to fit a network",
-  "@mediaQualityOriginalHint": {
-    "description": "One line under the 'Original' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
-  },
-  "mediaQualityHigh": "High",
-  "@mediaQualityHigh": {
-    "description": "Photo quality choice: scaled to a large but smaller size. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityHighHint": "Up to 2560 px, much smaller files",
-  "@mediaQualityHighHint": {
-    "description": "One line under the 'High' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
-  },
-  "mediaQualityDataSaver": "Data saver",
-  "@mediaQualityDataSaver": {
-    "description": "Photo quality choice: smallest files, for a metered connection. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityDataSaverHint": "Up to 1280 px, uses the least data",
-  "@mediaQualityDataSaverHint": {
-    "description": "One line under the 'Data saver' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
   },
   "settingsAgendaTitle": "Detect appointments",
   "@settingsAgendaTitle": {
@@ -20045,5 +20015,150 @@
   "firstStepsNextBody": "All chats in one place",
   "@firstStepsNextBody": {
     "description": "Under \"Connect the next messenger\"."
+  },
+  "mediaQualityStandard": "Standard",
+  "@mediaQualityStandard": {
+    "description": "One of the photo and video qualities, in the settings and on the attachment preview: smaller files that look the same on a phone. One word."
+  },
+  "mediaQualityStandardHint": "Looks the same on a phone, much smaller",
+  "@mediaQualityStandardHint": {
+    "description": "What the Standard quality does, one short line under its name."
+  },
+  "mediaQualitySmaller": "Smaller",
+  "@mediaQualitySmaller": {
+    "description": "One of the photo and video qualities: the smallest files. One word."
+  },
+  "mediaQualitySmallerHint": "Saves data, fine details get lost",
+  "@mediaQualitySmallerHint": {
+    "description": "What the Smaller quality does, one short line under its name."
+  },
+  "mediaQualityOriginal": "Original",
+  "@mediaQualityOriginal": {
+    "description": "One of the photo and video qualities: the file is not changed. One word."
+  },
+  "mediaQualityOriginalHint": "The unchanged file, location included",
+  "@mediaQualityOriginalHint": {
+    "description": "What the Original quality does, one short line under its name. 'Location' is the place the photo was taken, stored inside the file."
+  },
+  "mediaQualityAsFile": "As a file",
+  "@mediaQualityAsFile": {
+    "description": "Entry in the quality menu on the attachment preview: send the photo or video as a document instead of as a picture."
+  },
+  "mediaQualityAsFileHint": "The unchanged file, sent as a document",
+  "@mediaQualityAsFileHint": {
+    "description": "What sending as a file does, one short line under its name."
+  },
+  "mediaQualityLocationNote": "Standard and Smaller remove the location.",
+  "@mediaQualityLocationNote": {
+    "description": "One short line under the quality choices in the settings: what happens to the place stored inside photos and videos. Uses the names of the two qualities."
+  },
+  "attachmentQualityTooltip": "Quality: {quality}",
+  "@attachmentQualityTooltip": {
+    "description": "Tooltip and screen reader label of the small button on the attachment preview that changes the quality for this one message.",
+    "placeholders": {
+      "quality": {
+        "type": "String",
+        "description": "The quality chosen now.",
+        "example": "Standard"
+      }
+    }
+  },
+  "attachmentSizeChange": "{after} instead of {before}",
+  "@attachmentSizeChange": {
+    "description": "The size of a file before and after it is made smaller, on the attachment preview, under the name of the file.",
+    "placeholders": {
+      "before": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      },
+      "after": {
+        "type": "String",
+        "description": "The size it is sent at, already formatted; may be an estimate.",
+        "example": "820 KB"
+      }
+    }
+  },
+  "attachmentSizeEstimate": "about {size}",
+  "@attachmentSizeEstimate": {
+    "description": "An estimated file size, for a video that has not been made smaller yet.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      }
+    }
+  },
+  "attachmentTooLargeForNetwork": "Too large for {network}, which takes at most {limit}.",
+  "@attachmentTooLargeForNetwork": {
+    "description": "Warning on the attachment preview: a picked file is over the messenger's limit. A button beside it offers a smaller version when there is one.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "The messenger's name. Never translated.",
+        "example": "WhatsApp"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "attachmentTooLargeForServer": "Too large for the server, which takes at most {limit}.",
+  "@attachmentTooLargeForServer": {
+    "description": "Warning on the attachment preview: a picked file is over the server's limit.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "attachmentSendSmaller": "Send smaller",
+  "@attachmentSendSmaller": {
+    "description": "Button on a photo or video that is too large to go: send a smaller version instead."
+  },
+  "attachmentSendFullSize": "Send full size",
+  "@attachmentSendFullSize": {
+    "description": "Button on a video that could not be made smaller: send it at its full size."
+  },
+  "attachmentRejectedTooLargeNetwork": "This file is {size}, and {network} accepts at most {limit}.",
+  "@attachmentRejectedTooLargeNetwork": {
+    "description": "Why a file was not sent: it is bigger than the connected messenger takes. Both sizes are already formatted.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      },
+      "network": {
+        "type": "String",
+        "description": "The messenger's name. Never translated.",
+        "example": "WhatsApp"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "uploadShrinking": "Making it smaller · {percent}",
+  "@uploadShrinking": {
+    "description": "Status line while a video is being made smaller, before its upload starts. The percentage is already formatted.",
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "description": "How far it is, already formatted.",
+        "example": "42%"
+      }
+    }
+  },
+  "uploadShrinkFailed": "This video could not be made smaller.",
+  "@uploadShrinkFailed": {
+    "description": "Status line when a video could not be made smaller. A button below offers to send it at full size."
   }
 }
