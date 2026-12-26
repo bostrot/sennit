@@ -10,9 +10,10 @@ import '../../app/intents.dart' show SharedPayload;
 import '../../app/localisation.dart';
 import '../../app/providers.dart' show clockProvider;
 import '../../app/share_opener.dart';
+import '../../app/todo_order_providers.dart';
 import '../../app/todo_providers.dart';
-import '../../services/todo/todo_groups.dart';
 import '../../services/todo/todo_message.dart';
+import '../../services/todo/todo_order.dart';
 
 /// Shares the to-do [id], and more if the user ticks them: shows the message
 /// word for word, then sends it to a chat or hands it to another app.
@@ -59,6 +60,9 @@ class _TodoShareSheetState extends ConsumerState<TodoShareSheet> {
   bool _adding = false;
   bool _all = false;
 
+  /// Holds still under the boxes that are being ticked, like the list does.
+  TodoArrangement? _standing;
+
   Future<void> _toChat(String text) async {
     final navigator = Navigator.of(context);
     final sent = await ref.read(shareOpenerProvider)(
@@ -89,15 +93,19 @@ class _TodoShareSheetState extends ConsumerState<TodoShareSheet> {
     final palette = context.palette;
     final now = ref.watch(clockProvider)();
     final items = ref.watch(todoListProvider);
+    final sorted = ref.watch(
+      todosInOrderProvider(
+        ref.watch(todoPreferencesProvider.select((p) => p.order)),
+      ),
+    );
+    final standing = (_standing ?? TodoArrangement.of(sorted)).settle(sorted);
+    _standing = standing;
     // The one it was opened from first, then the open ones as listed.
     final offered = [
       for (final item in items)
         if (item.id == widget.id) item,
-      for (final group in groupTodos(
-        items.where((i) => !i.done && i.id != widget.id),
-        now: now,
-      ).values)
-        ...group,
+      for (final (:item, section: _) in standing.show(sorted))
+        if (item.id != widget.id) item,
     ];
     final chosen = [
       for (final item in offered)

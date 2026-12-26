@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft/services/todo/todo_marks.dart';
+import 'package:weft/services/todo/todo_order.dart';
 import 'package:weft/services/todo/todo_store.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -149,6 +153,87 @@ void main() {
         '!new:x',
         '!old:x',
       ]);
+    });
+  });
+
+  group('marks', () {
+    final item = TodoItem(
+      id: 'a',
+      title: 'Water the plants',
+      createdAt: DateTime(2026, 12, 1),
+    );
+
+    test('a list from before them reads as automatic, in its own order', () {
+      final settings = WeftStores.inMemory().settings;
+      settings.setString('${TodoStore.itemPrefix}a', jsonEncode(item.toJson()));
+      final read = TodoStore.read(settings).single;
+      expect(read.marks.level, isNull);
+      expect(read.marks.pin, isNull);
+      expect(read.marks.place, isNull);
+      expect(read.marks.signals.isEmpty, isTrue);
+    });
+
+    test('survive a restart, and only what changed is written', () {
+      final settings = WeftStores.inMemory().settings;
+      final marked = item.copyWith(
+        marks: TodoMarks(
+          level: TodoImportance.high,
+          levelAt: DateTime(2026, 12, 2),
+          pin: TodoPin(
+            key: todoKeyOf(item),
+            level: TodoImportance.normal,
+            due: DateTime(2026, 12, 9),
+          ),
+          place: '123',
+          signals: TodoSignals(asks: [DateTime(2026, 12, 1)]),
+        ),
+      );
+      TodoStore.put(settings, marked);
+      final read = TodoStore.read(settings).single.marks;
+      expect(read.level, TodoImportance.high);
+      expect(read.levelAt, DateTime(2026, 12, 2));
+      expect(read.pin, marked.marks.pin);
+      expect(read.place, '123');
+      expect(read.signals, marked.marks.signals);
+
+      TodoStore.remove(settings, 'a');
+      expect(settings.all().keys.where((k) => k.startsWith('todo.')), isEmpty);
+    });
+
+    test('rows that make no sense are none, and are left alone', () {
+      final settings = WeftStores.inMemory().settings;
+      TodoStore.put(settings, item);
+      final odd = {
+        'todo.prio.a': '{"level":"blazing","at":7}',
+        'todo.pin.a': '[1]',
+        'todo.place.a': '{"key":"12x"}',
+        'todo.signal.a': 'nonsense',
+      };
+      odd.forEach(settings.setString);
+      final read = TodoStore.read(settings).single;
+      expect(read.marks.level, isNull);
+      expect(read.marks.place, isNull);
+      TodoStore.put(settings, read.copyWith(title: 'Water the garden'));
+      odd.forEach((key, value) => expect(settings.getString(key), value));
+    });
+
+    test('points are the same at any priority', () {
+      List<int> points(TodoImportance? level) {
+        final settings = WeftStores.inMemory().settings;
+        TodoStore.logCompletion(
+          settings,
+          item.copyWith(
+            done: true,
+            doneAt: DateTime(2026, 12, 3),
+            difficulty: 3,
+            marks: const TodoMarks().withLevel(level, at: DateTime(2026)),
+          ),
+        );
+        return [for (final d in TodoStore.readLog(settings)) d.points];
+      }
+
+      expect(points(TodoImportance.high), points(null));
+      expect(points(TodoImportance.low), points(null));
     });
   });
 }

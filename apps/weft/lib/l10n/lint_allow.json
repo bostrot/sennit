@@ -68,7 +68,8 @@
     "appearanceDesign": "'Design' is the German word too.",
     "homeTabChats": "German messengers say 'Chats'.",
     "homeTabTodos": "'To-dos' is what this catalogue calls them in German.",
-    "companionAskChat": "Same word as settingsSectionChats, singular."
+    "companionAskChat": "Same word as settingsSectionChats, singular.",
+    "todoPriorityNormal": "'Normal' is German."
   },
   "es": {
     "contactGreetingsNo": "'No' is Spanish.",
@@ -91,7 +92,8 @@
     "composerFormatSpoiler": "Spanish messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "homeTabChats": "Spanish messengers say 'Chats'.",
-    "companionAskChat": "Same word as settingsSectionChats, singular."
+    "companionAskChat": "Same word as settingsSectionChats, singular.",
+    "todoPriorityNormal": "'Normal' is Spanish."
   },
   "fr": {
     "mediaQualityStandard": "'Standard' is the French word too.",
@@ -160,7 +162,8 @@
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Brazilian messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
-    "appearanceDesign": "'Design' is the Portuguese word for it too."
+    "appearanceDesign": "'Design' is the Portuguese word for it too.",
+    "todoPriorityNormal": "'Normal' is Portuguese."
   },
   "zh": {
     "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."

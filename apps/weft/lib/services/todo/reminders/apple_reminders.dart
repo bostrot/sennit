@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../sync/todo_plan.dart';
 import '../todo_item.dart';
+import '../todo_marks.dart';
 
 /// What the user allowed for Reminders. There is no write-only tier: Apple
 /// gives an app all of Reminders or nothing.
@@ -49,13 +50,31 @@ String? todoIdFromReminderLink(String? url) {
   }
 }
 
+/// Apple's priority, 0 to 9, as a level: 1 to 4 is high, 5 medium, 6 to 9 low,
+/// and 0 none, which is Sennit's "automatic".
+TodoImportance? levelFromReminder(Object? priority) => switch (priority) {
+  final int p when p >= 1 && p <= 4 => TodoImportance.high,
+  5 => TodoImportance.normal,
+  final int p when p >= 6 && p <= 9 => TodoImportance.low,
+  _ => null,
+};
+
+/// The other way round, with the numbers the Reminders app writes itself.
+int reminderPriority(TodoImportance? level) => switch (level) {
+  TodoImportance.high => 1,
+  TodoImportance.normal => 5,
+  TodoImportance.low => 9,
+  null => 0,
+};
+
 /// An [EntryWrite] as `RemindersChannel.swift` takes it.
 extension ReminderWrite on EntryWrite {
   Map<String, Object?> toMap() => switch (this) {
-    CreateEntry(:final todoId, :final title, :final due) => {
+    CreateEntry(:final todoId, :final title, :final due, :final level) => {
       'op': 'create',
       'title': title,
       if (due != null) 'due': formatTodoDate(due),
+      if (level != null) 'priority': reminderPriority(level),
       'link': todoReminderLink(todoId),
     },
     final UpdateEntry update => {
@@ -66,6 +85,7 @@ extension ReminderWrite on EntryWrite {
         'due': update.due == null ? '' : formatTodoDate(update.due!),
       'done': ?update.done,
       'doneAt': ?update.doneAt?.millisecondsSinceEpoch,
+      if (update.setLevel) 'priority': reminderPriority(update.level),
       if (update.linkTo case final todoId?) 'link': todoReminderLink(todoId),
     },
     DeleteEntry(:final id) => {'op': 'delete', 'id': id},
@@ -194,6 +214,7 @@ class ChannelAppleReminders implements AppleReminders {
       todoId: todoIdFromReminderLink(map['link'] as String?),
       linkable: map['linkable'] != false,
       repeating: map['repeating'] == true,
+      level: levelFromReminder(map['priority']),
     );
   }
 

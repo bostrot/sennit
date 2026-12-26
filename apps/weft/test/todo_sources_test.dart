@@ -410,6 +410,9 @@ void main() {
       expect(find.text(en.todoSourcesTitle), findsOneWidget);
       expect(find.byKey(const ValueKey(r'todo-source-$new')), findsOneWidget);
 
+      await tester.ensureVisible(
+        find.byKey(const ValueKey(r'todo-source-$old')),
+      );
       await tester.tap(find.byKey(const ValueKey(r'todo-source-$old')));
       await tester.pumpAndSettle();
       expect(opened, [(room, r'$old')]);
@@ -434,6 +437,7 @@ void main() {
 
       await tester.tap(find.byTooltip(en.todoEditTitle));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('todo-open-chat')));
       await tester.tap(find.byKey(const ValueKey('todo-open-chat')));
       await tester.pumpAndSettle();
       expect(opened, [(room, null), (room, null)]);

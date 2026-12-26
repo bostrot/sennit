@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'todo_marks.dart';
+
 /// The easiest a to-do can be: a minute's work.
 const int kTodoMinDifficulty = 1;
 
@@ -119,6 +121,7 @@ class TodoItem {
     this.difficulty,
     this.sources = const [],
     this.changedAt,
+    this.marks = const TodoMarks(),
   });
 
   final String id;
@@ -154,6 +157,10 @@ class TodoItem {
   /// before this was kept.
   final DateTime? changedAt;
 
+  /// Its priority by hand, its places and what the messages said. Not part of
+  /// [toJson]: `TodoStore` keeps these in rows of their own.
+  final TodoMarks marks;
+
   /// The latest time this entry is known to have been written.
   DateTime get touchedAt =>
       [createdAt, ?doneAt, ?changedAt].reduce((a, b) => b.isAfter(a) ? b : a);
@@ -176,6 +183,7 @@ class TodoItem {
     List<TodoSource>? sources,
     DateTime? doneAt,
     DateTime? changedAt,
+    TodoMarks? marks,
   }) {
     final nextTitle = title ?? this.title;
     final nextDue = clearDue ? null : (due ?? this.due);
@@ -200,6 +208,7 @@ class TodoItem {
       difficulty: difficulty ?? this.difficulty,
       sources: sources ?? this.sources,
       changedAt: changed ? (changedAt ?? DateTime.now()) : this.changedAt,
+      marks: marks ?? this.marks,
     );
   }
 
@@ -217,6 +226,7 @@ class TodoItem {
     difficulty: difficulty,
     sources: sources,
     changedAt: changedAt,
+    marks: marks,
   );
 
   Map<String, Object?> toJson() => {
