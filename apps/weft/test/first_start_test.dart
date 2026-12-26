@@ -1,3 +1,6 @@
+import 'dart:isolate';
+import 'dart:ui' show IsolateNameServer;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,15 +9,19 @@ import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/providers.dart';
+import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_preview.dart';
+import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/services/account/account_deletion.dart';
+import 'package:weft/services/notifications/client_lease.dart';
 import 'package:weft/services/notifications/push_registration.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/first_start_parts.dart';
@@ -209,6 +216,13 @@ void main() {
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
       final before = stores.settings.all();
+      final app = ReceivePort();
+      IsolateNameServer.removePortNameMapping(kAppClientPortName);
+      IsolateNameServer.registerPortWithName(app.sendPort, kAppClientPortName);
+      addTearDown(() {
+        IsolateNameServer.removePortNameMapping(kAppClientPortName);
+        app.close();
+      });
       await tester.pumpWidget(
         ProviderScope(
           overrides: [storesProvider.overrideWithValue(stores)],
@@ -228,8 +242,22 @@ void main() {
       final first = design == WeftDesign.now ? 'Noah' : 'Mia';
       expect(find.text(first), findsWidgets);
       expect(stores.settings.all(), before);
+      // A picture has no account: it neither opens the app's database nor
+      // takes the app's place as the one with the client.
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(InboxShell)),
+      );
+      expect(
+        container.read(sessionBootstrapProvider).value,
+        WeftSessionState.loggedOut,
+      );
+      expect(container.read(matrixSessionProvider).isInitialized, isFalse);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 5));
+      expect(
+        IsolateNameServer.lookupPortByName(kAppClientPortName),
+        app.sendPort,
+      );
     });
   }
 
