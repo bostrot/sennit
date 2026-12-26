@@ -614,6 +614,16 @@ conversation is not in your inbox" for a conversation that was about to be
 there — the one failure a router cannot be blamed for, since it had already done
 its job.
 
+On iOS both a tap and the question "show this while Sennit is in front?" go to
+the notification centre's one delegate. That is `WeftNotificationRouter`
+(`ios/Runner/NotificationRouter.swift`), installed before any plugin runs, which
+hands each notification to whoever posted it: `flutter_local_notifications`,
+`background_downloader`, or the texts of `SmsChannel.swift`. Without it
+`firebase_messaging` takes the place, shows nothing in front and drops every tap
+and button. A push is not shown in front, because the app posts that message
+itself. Anything new that posts notifications natively gets an owner there, not
+a delegate of its own. `ios/RunnerTests` tests it on a simulator.
+
 `WeftLink.parse` decodes exactly once. It used to decode twice —
 `Uri.pathSegments` is already percent-decoded and the code called
 `Uri.decodeComponent` on the result — which cancelled out for every id Weft

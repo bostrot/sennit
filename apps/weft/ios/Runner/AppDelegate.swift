@@ -21,6 +21,8 @@ import flutter_local_notifications
     FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
       GeneratedPluginRegistrant.register(with: registry)
     }
+    // Before any plugin registers: see `NotificationRouter.swift`.
+    WeftNotificationRouter.install()
     // Crash and hang reports iOS collects for us, delivered about once a day
     // and kept on the device for "Send debug log". Nothing is sent.
     WeftDiagnostics.subscribe()
@@ -33,6 +35,13 @@ import flutter_local_notifications
     // and TelephonyMessagingKit discards what nobody picks up in time.
     WeftSms.start()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// Every plugin that wants to hear from the app passes here, which is the
+  /// only place the notification plugins' own instances can be had.
+  override func add(_ delegate: any FlutterApplicationLifeCycleDelegate) {
+    super.add(delegate)
+    WeftNotificationRouter.shared.attach(delegate)
   }
 
   /// APNs answered `registerForRemoteNotifications`: the token Sennit's
