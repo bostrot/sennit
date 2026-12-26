@@ -31,7 +31,7 @@ import 'transcription_service.dart';
 class ReplyReminderSettingsNotifier extends Notifier<ReplyReminderSettings> {
   @override
   ReplyReminderSettings build() => ReplyReminderSettings.fromJson(
-    storesOrNull(ref)?.settings.getJson(WeftSettings.notifyReplyReminders),
+    watchStoredJson(ref, WeftSettings.notifyReplyReminders),
   );
 
   /// Replaces the settings, persists them, and replans at once — switching

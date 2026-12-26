@@ -61,10 +61,11 @@ class NotificationPolicyNotifier extends Notifier<NotificationPolicy> {
     // before the stores are open, and the stored settings have to arrive when
     // they do. Without stores (a widget test pumping a screen) the defaults
     // are "notify normally", which is the safe direction to fail in.
-    final settings = storesOrNull(ref)?.settings;
-    if (settings == null) return NotificationPolicy();
+    //
+    // And again when device sync brings another device's: muting one chat
+    // writes all of it back.
     return NotificationPolicy.fromJson(
-      settings.getJson(WeftSettings.notifyPolicy),
+      watchStoredJson(ref, WeftSettings.notifyPolicy),
     );
   }
 

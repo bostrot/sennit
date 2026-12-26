@@ -90,9 +90,7 @@ final statusRingsEnabledProvider = Provider<bool>(
 class HiddenStatusSenders extends Notifier<Set<String>> {
   @override
   Set<String> build() {
-    final json = storesOrNull(
-      ref,
-    )?.settings.getJson(WeftSettings.statusHiddenSenders);
+    final json = watchStoredJson(ref, WeftSettings.statusHiddenSenders);
     final list = json?['senders'];
     if (list is! List) return const {};
     return {...list.whereType<String>()};
@@ -134,7 +132,7 @@ class SeenStories extends Notifier<Set<String>> {
   @override
   Set<String> build() {
     _at.clear();
-    final json = storesOrNull(ref)?.settings.getJson(WeftSettings.storySeen);
+    final json = watchStoredJson(ref, WeftSettings.storySeen);
     final cutoff = DateTime.now()
         .subtract(storyLifetime * 2)
         .millisecondsSinceEpoch;
