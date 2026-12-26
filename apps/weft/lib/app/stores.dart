@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -128,6 +131,7 @@ class WeftStores {
     SecretStore? secretStore,
     bool encryptOld = false,
     void Function(double progress)? onProgress,
+    Duration patience = const Duration(seconds: 20),
   }) async {
     await WeftDatabase.loadEngine();
     final secrets = secretStore ?? SecretStore();
@@ -176,7 +180,14 @@ class WeftStores {
     try {
       secretValues = kNoMatrix
           ? List<String?>.filled(_secretNames.length, null)
-          : await Future.wait<String?>(_secretNames.map(read));
+          : await Future.wait<String?>(
+              _secretNames.map(read),
+            ).timeout(patience);
+    } on TimeoutException {
+      // Silence is not a refusal, and must never count towards starting the
+      // keychain over.
+      db.dispose();
+      throw const IndexKeyUnavailableException();
     } on Object {
       if (_failedOpenIsFinal(settings)) {
         debugPrint('weft: keychain: does not open any more; starting it over');
@@ -371,6 +382,17 @@ Duration? _retryIndex(int count, Object error) => switch (error) {
   _ => ProviderContainer.defaultRetry(count, error),
 };
 
+/// Opens the stores again after they did not, unless that is going on: an
+/// attempt that waits for a slow key store has to be let finish.
+void openStoresAgain(WidgetRef ref) {
+  if (ref.read(storesBootstrapProvider).isLoading) return;
+  ref.invalidate(storesBootstrapProvider);
+}
+
+/// The page with the log to send, for a start that got no further than the
+/// index. Bound in `main.dart`.
+final debugLogPageProvider = Provider<Widget Function()?>((ref) => null);
+
 /// Moves an index that cannot be opened out of the way; opening the stores
 /// again then starts a new one. A provider so a test needs no files.
 final setIndexAsideProvider = Provider<Future<void> Function()>(
@@ -393,6 +415,11 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
       ref.read(indexEncryptionProgressProvider.notifier).report(progress);
     },
   );
+  if (!ref.mounted) {
+    // Nobody is left to close it later.
+    stores.dispose();
+    throw StateError('The stores are no longer wanted');
+  }
   ref.onDispose(stores.dispose);
   // Before anything is drawn, so a fresh install has recorded its version
   // by the time it reaches the inbox; see [recordLaunchVersion].

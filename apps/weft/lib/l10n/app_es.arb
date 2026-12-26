@@ -3549,7 +3549,7 @@
   "indexEncryptingTitle": "Cifrando tus mensajes en este dispositivo",
   "indexEncryptingBody": "Solo ocurre una vez. Si se interrumpe, no se pierde nada y vuelve a empezar.",
   "indexLockedTitle": "El almacenamiento seguro no responde",
-  "indexLockedBody": "La clave de tus mensajes está en el almacenamiento seguro de este dispositivo, que ahora no se puede leer. No se ha borrado nada y Sennit sigue intentándolo. Si continúa, desbloquea o reinicia el dispositivo.",
+  "indexLockedBody": "La clave de tus mensajes está en el almacenamiento seguro de este dispositivo, que no responde. Reiniciar el dispositivo suele ayudar. No se ha borrado nada y Sennit sigue intentándolo.",
   "indexUnreadableTitle": "No se pueden abrir los datos de tus mensajes",
   "indexUnreadableBody": "Están cifrados y la clave falta en este dispositivo o no coincide. Puede ocurrir al pasar a un dispositivo nuevo con una copia del sistema, como iCloud.",
   "indexUnreadableFromServer": "Tus chats y mensajes vuelven poco a poco desde el servidor.",

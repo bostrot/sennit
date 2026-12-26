@@ -3549,7 +3549,7 @@
   "indexEncryptingTitle": "Deine Nachrichten auf diesem Gerät werden verschlüsselt",
   "indexEncryptingBody": "Das passiert nur einmal. Wird es unterbrochen, geht nichts verloren und es beginnt von vorn.",
   "indexLockedTitle": "Der sichere Speicher antwortet nicht",
-  "indexLockedBody": "Der Schlüssel zu deinen Nachrichten liegt im sicheren Speicher dieses Geräts, der sich gerade nicht lesen lässt. Es wurde nichts gelöscht, und Sennit versucht es weiter. Bleibt es dabei, entsperre das Gerät oder starte es neu.",
+  "indexLockedBody": "Der Schlüssel zu deinen Nachrichten liegt im sicheren Speicher dieses Geräts, und der reagiert nicht. Meist hilft es, das Gerät neu zu starten. Es wurde nichts gelöscht, und Sennit versucht es weiter.",
   "indexUnreadableTitle": "Deine Nachrichtendaten lassen sich nicht öffnen",
   "indexUnreadableBody": "Sie sind verschlüsselt, und der Schlüssel fehlt auf diesem Gerät oder passt nicht. Das kann passieren, wenn du mit einer Systemsicherung wie iCloud auf ein neues Gerät umgezogen bist.",
   "indexUnreadableFromServer": "Deine Chats und Nachrichten kommen nach und nach vom Server zurück.",

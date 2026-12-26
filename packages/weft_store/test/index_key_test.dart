@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -46,6 +47,25 @@ class _WindowsStorage extends FlutterSecureStorage {
   }) async => file.writeAsStringSync('sealed:$value');
 }
 
+class _SlowStorage extends FlutterSecureStorage {
+  final answer = Completer<String?>();
+  int asked = 0;
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) {
+    asked++;
+    return answer.future;
+  }
+}
+
 class _OptionsStorage extends FlutterSecureStorage {
   final seen = <Map<String, String>>[];
 
@@ -73,6 +93,19 @@ void main() {
     expect(keys, everyElement(predicate(isIndexKey)));
     expect(isIndexKey(null), isFalse);
     expect(isIndexKey('Data has been reset'), isFalse);
+  });
+
+  test('asked again before it answered, the key store is asked once', () async {
+    final storage = _SlowStorage();
+    final first = KeychainIndexKeys(storage: storage).read();
+    // Another attempt to open, after the first gave up waiting.
+    final second = KeychainIndexKeys(storage: storage).read();
+    storage.answer.complete('a' * 64);
+    expect(await first, 'a' * 64);
+    expect(await second, 'a' * 64);
+    expect(storage.asked, 1);
+    await KeychainIndexKeys(storage: storage).read();
+    expect(storage.asked, 2);
   });
 
   test('the key has an Android area of its own that a failed read does not '

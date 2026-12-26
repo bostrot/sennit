@@ -3549,7 +3549,7 @@
   "indexEncryptingTitle": "Chiffrement de tes messages sur cet appareil",
   "indexEncryptingBody": "Cela n’arrive qu’une fois. En cas d’interruption, rien n’est perdu et l’opération recommence.",
   "indexLockedTitle": "Le stockage sécurisé ne répond pas",
-  "indexLockedBody": "La clé de tes messages se trouve dans le stockage sécurisé de cet appareil, illisible pour le moment. Rien n’a été supprimé et Sennit continue d’essayer. Si cela persiste, déverrouille ou redémarre l’appareil.",
+  "indexLockedBody": "La clé de tes messages se trouve dans le stockage sécurisé de cet appareil, qui ne répond pas. Redémarrer l’appareil suffit en général. Rien n’a été supprimé et Sennit continue d’essayer.",
   "indexUnreadableTitle": "Impossible d’ouvrir les données de tes messages",
   "indexUnreadableBody": "Elles sont chiffrées, et la clé est absente de cet appareil ou ne correspond pas. Cela peut arriver après un passage à un nouvel appareil avec une sauvegarde système comme iCloud.",
   "indexUnreadableFromServer": "Tes conversations et messages reviennent peu à peu depuis le serveur.",

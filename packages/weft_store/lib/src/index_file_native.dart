@@ -50,17 +50,39 @@ const _sampleRows = 200;
 /// have other isolates close theirs.
 ///
 /// Throws [IndexKeyUnavailableException] or [IndexUnreadableException] for an
-/// encrypted index that cannot be opened. Neither touches the file.
+/// encrypted index that cannot be opened. Neither touches the file. A key
+/// store that says nothing for [patience] counts as one that cannot be asked.
 Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   String path, {
   IndexKeyStore? keys,
   bool convert = false,
   Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
+  Duration patience = kKeyStorePatience,
 }) => _locked(
   path,
-  () => _open(path, keys, convert, beforeConverting, onProgress),
+  () => _open(
+    path,
+    keys == null ? null : _Patient(keys, patience),
+    convert,
+    beforeConverting,
+    onProgress,
+  ),
 );
+
+/// [IndexKeyStore] that gives up on one that says nothing.
+class _Patient implements IndexKeyStore {
+  _Patient(this._keys, this._patience);
+
+  final IndexKeyStore _keys;
+  final Duration _patience;
+
+  @override
+  Future<String?> read() => _keys.read().timeout(_patience);
+
+  @override
+  Future<void> write(String key) => _keys.write(key).timeout(_patience);
+}
 
 Future<(CommonDatabase, IndexEncryption)> _open(
   String path,

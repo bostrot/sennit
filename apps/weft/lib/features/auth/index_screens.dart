@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
@@ -31,11 +32,30 @@ class IndexEncryptingScreen extends StatelessWidget {
 }
 
 /// The index is encrypted and the device's key store does not answer. Usually
-/// over in a moment, so it keeps asking.
+/// over in a moment, so it keeps asking, and says so only when it takes long.
+///
+/// Offers nothing that would delete anything: the key is out of reach, not
+/// gone.
 class IndexLockedScreen extends StatefulWidget {
-  const IndexLockedScreen({super.key, required this.onRetry});
+  const IndexLockedScreen({
+    super.key,
+    required this.since,
+    required this.waiting,
+    required this.onRetry,
+    this.debugLog,
+  });
 
+  /// When the wait began.
+  final DateTime since;
+
+  /// Shown until [patience] is over.
+  final Widget waiting;
   final VoidCallback onRetry;
+
+  /// The page with the log to send; null where there is none.
+  final Widget Function()? debugLog;
+
+  static const Duration patience = Duration(seconds: 20);
 
   @override
   State<IndexLockedScreen> createState() => _IndexLockedScreenState();
@@ -43,6 +63,8 @@ class IndexLockedScreen extends StatefulWidget {
 
 class _IndexLockedScreenState extends State<IndexLockedScreen> {
   late final Timer _again;
+  Timer? _patience;
+  late bool _long;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -52,19 +74,26 @@ class _IndexLockedScreenState extends State<IndexLockedScreen> {
       const Duration(seconds: 5),
       (_) => widget.onRetry(),
     );
+    final left =
+        IndexLockedScreen.patience - clock.now().difference(widget.since);
+    _long = left <= Duration.zero;
+    if (!_long) _patience = Timer(left, () => setState(() => _long = true));
     _lifecycle = AppLifecycleListener(onResume: () => widget.onRetry());
   }
 
   @override
   void dispose() {
     _again.cancel();
+    _patience?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!_long) return widget.waiting;
     final l10n = context.l10n;
+    final debugLog = widget.debugLog;
     return _IndexScreen(
       icon: Icons.lock_clock_outlined,
       title: l10n.indexLockedTitle,
@@ -74,6 +103,15 @@ class _IndexLockedScreenState extends State<IndexLockedScreen> {
           onPressed: widget.onRetry,
           child: Text(l10n.settingsTryAgain),
         ),
+        if (debugLog != null)
+          TextButton(
+            onPressed: () => unawaited(
+              Navigator.of(
+                context,
+              ).push(MaterialPageRoute<void>(builder: (_) => debugLog())),
+            ),
+            child: Text(l10n.debugLogTitle),
+          ),
       ],
     );
   }

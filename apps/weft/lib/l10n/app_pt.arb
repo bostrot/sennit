@@ -3550,7 +3550,7 @@
   "indexEncryptingTitle": "Criptografando suas mensagens neste dispositivo",
   "indexEncryptingBody": "Isso acontece só uma vez. Se for interrompido, nada se perde e começa de novo.",
   "indexLockedTitle": "O armazenamento seguro não responde",
-  "indexLockedBody": "A chave das suas mensagens está no armazenamento seguro deste dispositivo, que não pode ser lido agora. Nada foi apagado e o Sennit continua tentando. Se persistir, desbloqueie ou reinicie o dispositivo.",
+  "indexLockedBody": "A chave das suas mensagens está no armazenamento seguro deste dispositivo, que não responde. Reiniciar o dispositivo costuma resolver. Nada foi apagado e o Sennit continua tentando.",
   "indexUnreadableTitle": "Não é possível abrir os dados das suas mensagens",
   "indexUnreadableBody": "Eles estão criptografados, e a chave não está neste dispositivo ou não corresponde. Isso pode acontecer ao mudar para um novo dispositivo com um backup do sistema, como o iCloud.",
   "indexUnreadableFromServer": "Suas conversas e mensagens voltam aos poucos do servidor.",

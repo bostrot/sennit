@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -188,6 +189,27 @@ void main() {
       expect(stores.calendarIcsUrl, isNull);
     });
 
+    test('a silent keychain is a wait, never a refusal', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
+        ..silent = true;
+      for (var i = 0; i < 4; i++) {
+        await expectLater(
+          WeftStores.open(
+            directoryOverride: database,
+            secretStore: keychain,
+            patience: const Duration(milliseconds: 20),
+          ),
+          throwsA(isA<IndexKeyUnavailableException>()),
+        );
+      }
+      expect(keychain.startedOver, 0);
+      keychain.silent = false;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.settings.getJson('secrets.failed_opens'), isNull);
+    });
+
     test('a keychain that refuses is only started over when it keeps refusing '
         'for a while', () async {
       final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
@@ -219,6 +241,7 @@ class _RecordingSecrets extends SecretStore {
   final Map<String, String> values;
   final Set<String> damaged = {};
   bool dropWrites = false;
+  bool silent = false;
   int startedOver = 0;
 
   /// The key whose read throws, standing in for a locked or broken keychain.
@@ -232,6 +255,7 @@ class _RecordingSecrets extends SecretStore {
   @override
   Future<String?> read(String key) async {
     reads.add(key);
+    if (silent) return Completer<String?>().future;
     _inFlight++;
     if (_inFlight > peakInFlight) peakInFlight = _inFlight;
     await Future<void>.delayed(const Duration(milliseconds: 20));

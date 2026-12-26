@@ -21,6 +21,11 @@ abstract interface class IndexKeyStore {
   Future<void> write(String key);
 }
 
+/// How long an opening waits for the key store. One that is only slow answers
+/// within a second or two; past this it counts as not answering, and the app
+/// can say so and ask again instead of standing still.
+const Duration kKeyStorePatience = Duration(seconds: 10);
+
 /// [IndexKeyStore] over the platform's secure storage.
 ///
 /// The key opens data that exists nowhere else, so it is kept apart from
@@ -63,8 +68,25 @@ class KeychainIndexKeys implements IndexKeyStore {
   bool get _windows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
+  /// The question that has no answer yet, whoever asked it.
+  static Future<String?>? _asking;
+
+  /// Asked again while the last question is open, it is the same question: an
+  /// answer that takes longer than anyone waited is then not lost, and a
+  /// system that asks for a password asks once.
   @override
-  Future<String?> read() async {
+  Future<String?> read() {
+    if (_asking case final asking?) return asking;
+    final asking = _asking = _ask();
+    void answered() {
+      if (identical(_asking, asking)) _asking = null;
+    }
+
+    asking.then((_) => answered(), onError: (Object _) => answered());
+    return asking;
+  }
+
+  Future<String?> _ask() async {
     if (!_windows) return _read();
     String? key;
     Object? failure;

@@ -34,6 +34,9 @@ void main() {
             opened++;
             return open(ref);
           }),
+          debugLogPageProvider.overrideWithValue(
+            () => const Scaffold(body: Text('the log')),
+          ),
           setIndexAsideProvider.overrideWithValue(() async => setAside++),
           sessionStateProvider.overrideWith(
             (ref) => Stream.value(WeftSessionState.loggedOut),
@@ -89,13 +92,29 @@ void main() {
     open = (_) async => throw const IndexKeyUnavailableException();
     await pump(tester);
     await tester.pump();
-    expect(find.byType(IndexLockedScreen), findsOneWidget);
-    expect(find.text('Start fresh'), findsNothing);
+    // Mostly over in a moment, and nothing to worry anybody with.
+    expect(find.text('Try again'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
     expect(opened, 2);
-    expect(find.byType(IndexLockedScreen), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+    }
+    expect(find.textContaining('Restarting the device'), findsOneWidget);
+    expect(find.text('Start fresh'), findsNothing);
+    // Try again and the log, and nothing else to press.
+    expect(find.bySubtype<ButtonStyleButton>(), findsNWidgets(2));
+
+    await tester.tap(find.text('Send debug log'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('the log'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
 
     final stores = await working();
     open = (_) async => stores;
@@ -104,6 +123,25 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(setAside, 0);
+  });
+
+  testWidgets('an answer that takes longer than the time between two attempts '
+      'still opens the index', (tester) async {
+    final late = Completer<WeftStores>();
+    open = (_) async => throw const IndexKeyUnavailableException();
+    await pump(tester);
+    await tester.pump();
+    open = (_) => late.future;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 5));
+    // One more, and left alone while it runs.
+    expect(opened, 2);
+
+    late.complete(await working());
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
   testWidgets('a missing key is explained, and a new index starts only when '
@@ -145,7 +183,12 @@ void main() {
     for (final locale in weftSupportedLocales) {
       for (final screen in [
         const IndexEncryptingScreen(progress: 0.5),
-        IndexLockedScreen(onRetry: () {}),
+        IndexLockedScreen(
+          since: DateTime(2026),
+          waiting: const SizedBox(),
+          onRetry: () {},
+          debugLog: () => const SizedBox(),
+        ),
         IndexUnreadableScreen(onStartNew: () async {}),
       ]) {
         await tester.pumpWidget(

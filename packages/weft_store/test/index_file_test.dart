@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -21,8 +22,12 @@ class _Keys implements IndexKeyStore {
   bool forgets = false;
   int writes = 0;
 
+  /// Holds every answer back until it completes.
+  Completer<void>? silence;
+
   @override
   Future<String?> read() async {
+    await silence?.future;
     if (locked) throw StateError('locked');
     return key;
   }
@@ -166,12 +171,16 @@ void main() {
     directory.deleteSync(recursive: true);
   });
 
-  Future<WeftDatabase> open({bool convert = true, Directory? at}) =>
-      WeftDatabase.open(
-        directoryOverride: (at ?? directory).path,
-        keys: keys,
-        convert: convert,
-      );
+  Future<WeftDatabase> open({
+    bool convert = true,
+    Directory? at,
+    Duration patience = kKeyStorePatience,
+  }) => WeftDatabase.open(
+    directoryOverride: (at ?? directory).path,
+    keys: keys,
+    convert: convert,
+    patience: patience,
+  );
 
   void writePlain({int messages = 300}) {
     final db = WeftDatabase.openAt(path);
@@ -461,6 +470,25 @@ void main() {
       final db = await open();
       _expectFilled(db);
       db.dispose();
+    });
+
+    test('with a silent key store gives up waiting, changes nothing and '
+        'opens later', () async {
+      final before = File(path).readAsBytesSync();
+      final key = keys.key;
+      keys.silence = Completer();
+      await expectLater(
+        open(patience: const Duration(milliseconds: 50)),
+        throwsA(isA<IndexKeyUnavailableException>()),
+      );
+      expect(File(path).readAsBytesSync(), before);
+      keys.silence!.complete();
+      keys.silence = null;
+      final db = await open();
+      addTearDown(db.dispose);
+      _expectFilled(db);
+      expect(keys.key, key);
+      expect(keys.writes, 1);
     });
 
     test('without its key says so, and makes no new one', () async {

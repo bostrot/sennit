@@ -11,6 +11,7 @@ Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   bool convert = false,
   Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
+  Duration patience = kKeyStorePatience,
 }) async => (openSqlite(path), IndexEncryption.noFile);
 
 Future<void> setAsideIndexFile(String path) async {}

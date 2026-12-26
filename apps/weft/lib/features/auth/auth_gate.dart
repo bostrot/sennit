@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -48,6 +49,9 @@ class AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<AuthGate> {
   _Verification _verification = _Verification.notAsked;
+
+  /// When this start began to wait for the stores.
+  final DateTime _openingSince = clock.now();
 
   /// Whether a question left open by an earlier start was looked for. Once,
   /// at the start: one that turns up later waits for the next.
@@ -111,7 +115,10 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       // Before the loading state: it asks again by itself, and the screen
       // would flicker each time.
       return IndexLockedScreen(
-        onRetry: () => ref.invalidate(storesBootstrapProvider),
+        since: _openingSince,
+        waiting: const _Splash(),
+        debugLog: ref.watch(debugLogPageProvider),
+        onRetry: () => openStoresAgain(ref),
       );
     }
     if (stores.isLoading) {

@@ -36,6 +36,7 @@ class WeftDatabase {
     bool convert = false,
     Future<void> Function()? beforeConverting,
     void Function(double progress)? onProgress,
+    Duration patience = kKeyStorePatience,
   }) async {
     await loadSqlite();
     final path = await _path(directoryOverride);
@@ -45,6 +46,7 @@ class WeftDatabase {
       convert: convert,
       beforeConverting: beforeConverting,
       onProgress: onProgress,
+      patience: patience,
     );
     return _prepare(db, path, encryption: encryption);
   }

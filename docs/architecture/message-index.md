@@ -87,8 +87,14 @@ a deleted file until it reuses the space.
 
 ## When it does not open
 
-- **The key store does not answer** (`IndexKeyUnavailableException`): the app
-  says so and keeps asking. Nothing is changed.
+- **The key store does not answer** (`IndexKeyUnavailableException`), or says
+  nothing for ten seconds: the app waits and keeps asking. After twenty seconds
+  it says so and offers to try again or to send the debug log, and nothing that
+  would delete data. No key is made and nothing is changed. The session starts
+  only once the index is open, so everything that depends on it starts then,
+  without a restart. Chats are not shown before that: the app lock, muted chats
+  and whether to send read receipts are in the index, and the key of the Matrix
+  database is in the same key store.
 - **The key is missing or does not fit** (`IndexUnreadableException`): the app
   says what comes back from the server, what comes back with device sync or a
   backup, and what does not. A new index starts only when the user chooses it.
@@ -96,3 +102,14 @@ a deleted file until it reuses the space.
 
 A version from before encryption cannot open an encrypted index. It shows its
 start error and leaves the file alone; updating again opens it.
+
+### Pushes while it does not open
+
+A background start asks again for as long as its wake-up lasts (`WaitingPushes`
+in `waiting_pushes.dart`). Until then one notification without a sound says
+"New message", with no name or text, however many there are; the pushes are
+written down by their room and event ids only. When the index opens, in the
+app or in a later background start, that notification goes and each push is
+decided on as usual: shown properly, or not at all when the chat is muted or
+read. A call cannot ring in that time, because reading the call needs the
+Matrix database.

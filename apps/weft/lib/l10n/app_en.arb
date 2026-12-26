@@ -20314,7 +20314,7 @@
   "@indexLockedTitle": {
     "description": "Heading shown at start when the system's secure storage (keychain, keystore) cannot be read for now."
   },
-  "indexLockedBody": "The key to your messages is in this device’s secure storage, which can’t be read right now. Nothing was deleted, and Sennit keeps trying. If this doesn’t go away, unlock or restart the device.",
+  "indexLockedBody": "The key to your messages is in this device’s secure storage, which isn’t responding. Restarting the device usually helps. Nothing was deleted, and Sennit keeps trying.",
   "@indexLockedBody": {
     "description": "Under indexLockedTitle, above a Try again button. Reassures that nothing was deleted."
   },
