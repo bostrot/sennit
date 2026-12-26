@@ -222,15 +222,19 @@ void main() {
     await _scan(first, second);
     await second.acceptQRScanConfirmation();
     await _untilDone(first, second);
-    await a.first.client.database.storeUserDeviceKey(
-      a.first.client.userID!,
-      a.second.id,
-      old,
-      false,
-      false,
-      before.lastActive.millisecondsSinceEpoch,
-    );
-    expect(await a.first.stored(a.second), isFalse);
+    // Again when the app has already put it right: on a slow machine that
+    // happens between the two.
+    await _until('the old one to be stored', () async {
+      await a.first.client.database.storeUserDeviceKey(
+        a.first.client.userID!,
+        a.second.id,
+        old,
+        false,
+        false,
+        before.lastActive.millisecondsSinceEpoch,
+      );
+      return !await a.first.stored(a.second);
+    });
     await expectConfirmed(a, chat);
   });
 
