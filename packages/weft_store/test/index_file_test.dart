@@ -238,12 +238,17 @@ void main() {
     });
 
     test('opened from several isolates at once gets one key', () async {
-      final path = directory.path;
-      final results = await Future.wait([
-        for (var i = 0; i < 4; i++) Isolate.run(() => _openWithFileKeys(path)),
-      ]);
-      expect(results, everyElement(isTrue));
-      expect(File('$path/writes').readAsStringSync(), 'x');
+      // Once is luck here too.
+      for (var round = 0; round < 10; round++) {
+        final path = p.join(directory.path, 'round-$round');
+        Directory(path).createSync();
+        final results = await Future.wait([
+          for (var i = 0; i < 4; i++)
+            Isolate.run(() => _openWithFileKeys(path)),
+        ]);
+        expect(results, everyElement(isTrue));
+        expect(File('$path/writes').readAsStringSync(), 'x');
+      }
     });
   });
 

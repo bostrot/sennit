@@ -7,12 +7,17 @@ import 'sqlite_web.dart';
 /// encrypt.
 Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   String path, {
+  required void Function(CommonDatabase db, IndexEncryption encryption) prepare,
   IndexKeyStore? keys,
   bool convert = false,
   Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
   Duration patience = kKeyStorePatience,
-}) async => (openSqlite(path), IndexEncryption.noFile);
+}) async {
+  final db = openSqlite(path);
+  prepare(db, IndexEncryption.noFile);
+  return (db, IndexEncryption.noFile);
+}
 
 Future<void> setAsideIndexFile(String path) async {}
 

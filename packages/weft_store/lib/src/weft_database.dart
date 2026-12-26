@@ -42,13 +42,14 @@ class WeftDatabase {
     final path = await _path(directoryOverride);
     final (db, encryption) = await openIndexFile(
       path,
+      prepare: (db, encryption) => _prepare(db, path, encryption),
       keys: keys,
       convert: convert,
       beforeConverting: beforeConverting,
       onProgress: onProgress,
       patience: patience,
     );
-    return _prepare(db, path, encryption: encryption);
+    return WeftDatabase._(db, path, encryption: encryption);
   }
 
   static Future<String> _path(String? directory) async =>
@@ -70,38 +71,39 @@ class WeftDatabase {
 
   /// Opens (or creates) an unencrypted database at [path]. Pass `:memory:`
   /// for tests.
-  factory WeftDatabase.openAt(String path) => _prepare(
-    openSqlite(path),
-    path,
-    encryption: path == ':memory:'
+  factory WeftDatabase.openAt(String path) {
+    final db = openSqlite(path);
+    final encryption = path == ':memory:'
         ? IndexEncryption.noFile
-        : IndexEncryption.pending,
-  );
-
-  static WeftDatabase _prepare(
-    CommonDatabase db,
-    String path, {
-    required IndexEncryption encryption,
-  }) {
+        : IndexEncryption.pending;
     try {
-      // First, so the statements below already wait for another isolate.
-      db.execute('PRAGMA busy_timeout = 5000');
-      // WAL lets the UI read while a backfill writes. Meaningless in memory,
-      // and sqlite refuses it there, so it is skipped.
-      if (path != ':memory:') db.execute('PRAGMA journal_mode = WAL');
-      db.execute('PRAGMA synchronous = NORMAL');
-      // Pages stay decrypted in this cache. At SQLite's default of 2 MB a
-      // search in a large index decrypts the same pages again every time.
-      if (encryption == IndexEncryption.on) {
-        db.execute('PRAGMA cache_size = -16000');
-      }
-
-      migrate(db);
+      _prepare(db, path, encryption);
     } on Object {
       db.close();
       rethrow;
     }
     return WeftDatabase._(db, path, encryption: encryption);
+  }
+
+  /// Sets the connection up and brings the tables up to date. Safe to repeat.
+  static void _prepare(
+    CommonDatabase db,
+    String path,
+    IndexEncryption encryption,
+  ) {
+    // First, so the statements below already wait for another isolate.
+    db.execute('PRAGMA busy_timeout = 5000');
+    // WAL lets the UI read while a backfill writes. Meaningless in memory,
+    // and sqlite refuses it there, so it is skipped.
+    if (path != ':memory:') db.execute('PRAGMA journal_mode = WAL');
+    db.execute('PRAGMA synchronous = NORMAL');
+    // Pages stay decrypted in this cache. At SQLite's default of 2 MB a
+    // search in a large index decrypts the same pages again every time.
+    if (encryption == IndexEncryption.on) {
+      db.execute('PRAGMA cache_size = -16000');
+    }
+
+    migrate(db);
   }
 
   int get schemaVersion =>

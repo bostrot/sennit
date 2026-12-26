@@ -52,23 +52,33 @@ const _sampleRows = 200;
 /// Throws [IndexKeyUnavailableException] or [IndexUnreadableException] for an
 /// encrypted index that cannot be opened. Neither touches the file. A key
 /// store that says nothing for [patience] counts as one that cannot be asked.
+///
+/// [prepare] runs on the opened index before anyone else may open it, and
+/// again from the start when a connection from before has the file locked.
 Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   String path, {
+  required void Function(CommonDatabase db, IndexEncryption encryption) prepare,
   IndexKeyStore? keys,
   bool convert = false,
   Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
   Duration patience = kKeyStorePatience,
-}) => _locked(
-  path,
-  () => _open(
+}) => _locked(path, () async {
+  final (db, encryption) = await _open(
     path,
     keys == null ? null : _Patient(keys, patience),
     convert,
     beforeConverting,
     onProgress,
-  ),
-);
+  );
+  try {
+    _whenFree(() => prepare(db, encryption));
+  } on Object {
+    db.close();
+    rethrow;
+  }
+  return (db, encryption);
+});
 
 /// [IndexKeyStore] that gives up on one that says nothing.
 class _Patient implements IndexKeyStore {
@@ -232,7 +242,7 @@ Database? _connect(String path, {String? key, bool uri = false}) {
       });
     }
     db.execute('PRAGMA busy_timeout = 5000');
-    db.select('SELECT count(*) FROM sqlite_master');
+    _whenFree(() => db.select('SELECT count(*) FROM sqlite_master'));
     return db;
   } on SqliteException catch (error) {
     db.close();
@@ -241,6 +251,23 @@ Database? _connect(String path, {String? key, bool uri = false}) {
   } on Object {
     db.close();
     rethrow;
+  }
+}
+
+/// Runs [action] again while another isolate has the file locked.
+///
+/// The busy timeout alone is not enough: while another connection opens or
+/// closes the same file, SQLite now and then says "locked" without waiting.
+T _whenFree<T>(T Function() action) {
+  final waited = Stopwatch()..start();
+  while (true) {
+    try {
+      return action();
+    } on SqliteException catch (error) {
+      if (error.resultCode != SqlError.SQLITE_BUSY) rethrow;
+      if (waited.elapsed > const Duration(seconds: 5)) rethrow;
+    }
+    sleep(const Duration(milliseconds: 10));
   }
 }
 
