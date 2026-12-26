@@ -13,4 +13,5 @@ export 'src/data_source.dart';
 export 'src/http_client.dart';
 export 'src/http_server.dart';
 export 'src/outgoing.dart';
+export 'src/settings.dart';
 export 'src/tool_registry.dart';

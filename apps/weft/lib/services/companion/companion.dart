@@ -245,6 +245,16 @@ enum CompanionMessageKind {
 
   /// A message to somebody else: [CompanionMessage.card].
   sendCard,
+
+  /// A setting of Sennit's that was changed, waits for the user's yes, or is
+  /// only theirs to change: [CompanionMessage.setting].
+  settingCard;
+
+  /// Whether it is something the app put there, and nobody said.
+  bool get isCard => switch (this) {
+    crisisResources || sendCard || settingCard => true,
+    text || intro => false,
+  };
 }
 
 /// One line of the conversation.
@@ -260,6 +270,7 @@ class CompanionMessage {
     this.fromSennit = false,
     this.replyTo,
     this.card,
+    this.setting,
   });
 
   static CompanionMessage? fromJson(Object? json) {
@@ -273,6 +284,13 @@ class CompanionMessage {
     }
     final card = CompanionSendCard.fromJson(json['card']);
     if (kind == CompanionMessageKind.sendCard && card == null) return null;
+    final setting = switch (json['setting']) {
+      final String id => id,
+      _ => null,
+    };
+    if (kind == CompanionMessageKind.settingCard && setting == null) {
+      return null;
+    }
     return CompanionMessage(
       id: id,
       fromCompanion: json['ai'] == true,
@@ -287,6 +305,7 @@ class CompanionMessage {
         _ => null,
       },
       card: card,
+      setting: setting,
     );
   }
 
@@ -319,6 +338,11 @@ class CompanionMessage {
   /// [CompanionMessageKind.sendCard].
   final CompanionSendCard? card;
 
+  /// The id of the change this line shows, on a
+  /// [CompanionMessageKind.settingCard]. What it is about is kept with the
+  /// changes, on this device only.
+  final String? setting;
+
   Map<String, Object?> toJson() => {
     'id': id,
     'ai': fromCompanion,
@@ -329,6 +353,7 @@ class CompanionMessage {
     if (fromSennit) 'from_sennit': true,
     'reply_to': ?replyTo,
     'card': ?card?.toJson(),
+    'setting': ?setting,
   };
 
   @override
@@ -342,7 +367,8 @@ class CompanionMessage {
       other.reachOut == reachOut &&
       other.fromSennit == fromSennit &&
       other.replyTo == replyTo &&
-      other.card == card;
+      other.card == card &&
+      other.setting == setting;
 
   @override
   int get hashCode => Object.hash(
@@ -355,6 +381,7 @@ class CompanionMessage {
     fromSennit,
     replyTo,
     card,
+    setting,
   );
 }
 

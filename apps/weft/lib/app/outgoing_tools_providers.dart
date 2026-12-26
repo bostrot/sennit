@@ -10,6 +10,7 @@ import '../services/companion/companion_tools.dart';
 import '../services/companion/outgoing_tools.dart';
 import '../services/schedule/scheduled_actions.dart';
 import '../services/schedule/when.dart';
+import 'ai_settings/setting_tools.dart';
 import 'broadcast_lists.dart';
 import 'mcp_service.dart' show mcpRegistryProvider;
 import 'message_scheduler.dart';
@@ -162,6 +163,11 @@ final programToolsProvider = Provider<OutgoingTools>((ref) {
     programs: true,
   );
 });
+
+/// The settings tools for those programs, behind a permission of their own.
+final programSettingToolsProvider = Provider<SettingTools>(
+  (ref) => SettingTools(ref, chats: () => _programChats(ref)),
+);
 
 /// Finds the user's own message that says [text], sent around [at], and
 /// deletes it for everyone.

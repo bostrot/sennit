@@ -15,6 +15,8 @@ import 'package:weft_share/weft_share.dart';
 import 'package:weft_store/weft_store.dart' show WeftSettings;
 
 import 'app/account_keys_setup.dart';
+import 'app/ai_settings/program_setting_host.dart';
+import 'app/ai_settings/setting_spec.dart';
 import 'app/archive_settings.dart';
 import 'app/apple_reminders_providers.dart';
 import 'app/auto_reply_providers.dart';
@@ -85,6 +87,7 @@ import 'features/notifications/notification_rationale_sheet.dart';
 import 'features/notifications/push_explanation_screen.dart';
 import 'features/settings/notifications_screen.dart';
 import 'features/settings/sennit_ai_limit_notice.dart';
+import 'features/settings/setting_page_opener.dart';
 import 'features/settings/updates_screen.dart';
 import 'features/settings/usage_stats_consent.dart';
 import 'features/schedule/scheduled_screen.dart';
@@ -187,6 +190,10 @@ void main(List<String> args) async {
         ),
         unlockScreenProvider.overrideWithValue(
           (onDone) => VerificationScreen(onContinue: onDone),
+        ),
+        // The button of the AI's setting cards that only the user can act on.
+        settingPageOpenerProvider.overrideWith(
+          (ref) => openSettingPage(ref, messengers: const BridgesScreen()),
         ),
         askBridgeProvider.overrideWith(
           (ref) =>
@@ -1610,15 +1617,17 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
                   // Outermost, so nothing below it shows or takes a key while locked.
                   child: AppLockGate(
                     child: ScreenShieldGate(
-                      child: WeftMenuBar(
-                        navigatorKey: _navigatorKey,
-                        child: WeftShortcuts(
+                      child: ProgramSettingHost(
+                        child: WeftMenuBar(
                           navigatorKey: _navigatorKey,
-                          child: CallOverlay(
+                          child: WeftShortcuts(
                             navigatorKey: _navigatorKey,
-                            child: SennitAiLimitNotice(
+                            child: CallOverlay(
                               navigatorKey: _navigatorKey,
-                              child: child ?? const SizedBox.shrink(),
+                              child: SennitAiLimitNotice(
+                                navigatorKey: _navigatorKey,
+                                child: child ?? const SizedBox.shrink(),
+                              ),
                             ),
                           ),
                         ),

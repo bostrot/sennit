@@ -85,57 +85,73 @@ bool isChatMuted(WidgetRef ref, Chat chat) =>
         .overrideFor(chat.id)
         .isMutedAt(clock.now());
 
-/// Lifts the mute on [chatId] wherever it is, not wherever it was easiest to
-/// find.
-///
-/// A chat muted both ways — silenced from the menu and then again for an hour
-/// from a notification action — has to lose both, or "Unmute" is a button that
-/// visibly does nothing.
+/// [ChatMuter.unmute], for a widget.
 Future<void> unmuteChatEverywhere(
   WidgetRef ref,
   String chatId, {
   required bool onServer,
-}) async {
-  final policy = ref.read(notificationPolicyProvider.notifier);
-  if (ref
-      .read(notificationPolicyProvider)
-      .overrideFor(chatId)
-      .isMutedAt(clock.now())) {
-    policy.unmuteChat(chatId);
-  }
-  if (onServer) {
-    try {
-      await ref.read(chatRepositoryProvider).setMuted(chatId, muted: false);
-    } on Object catch (error) {
-      debugPrint('weft: could not unmute $chatId on the server: $error');
-    }
-  }
-}
+}) => ref.read(chatMuterProvider).unmute(chatId, onServer: onServer);
 
-/// Mutes [chatId] for [duration], or until it is unmuted when that is null.
-///
-/// The two land in different places, for the reason the notification's "Mute
-/// for 1 hour" already gives: a Matrix push rule cannot expire, so a timed mute
-/// is Sennit's own and stays on this device, while an open-ended one is the
-/// homeserver's push rule and silences the chat in every app on the account.
-/// A chat that is only texts has no room to put a rule on: its mute stays here.
+/// [ChatMuter.mute], for a widget.
 Future<void> muteChatFor(
   WidgetRef ref,
   String chatId, {
   required Duration? duration,
-}) async {
-  if (duration == null) {
-    final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-    final chat = chats.where((c) => c.id == chatId).firstOrNull;
-    final rooms = chat?.roomIds ?? [chatId];
-    if (rooms.every(isSmsRoomId)) {
-      ref.read(notificationPolicyProvider.notifier).muteChat(chatId);
+}) => ref.read(chatMuterProvider).mute(chatId, duration: duration);
+
+final chatMuterProvider = Provider<ChatMuter>(ChatMuter.new);
+
+/// Mutes a chat and lifts the mute, in the place that can hold it.
+class ChatMuter {
+  const ChatMuter(this._ref);
+
+  final Ref _ref;
+
+  /// Lifts the mute on [chatId] wherever it is, not wherever it was easiest
+  /// to find.
+  ///
+  /// A chat muted both ways — silenced from the menu and then again for an
+  /// hour from a notification action — has to lose both, or "Unmute" is a
+  /// button that visibly does nothing.
+  Future<void> unmute(String chatId, {required bool onServer}) async {
+    final policy = _ref.read(notificationPolicyProvider.notifier);
+    if (_ref
+        .read(notificationPolicyProvider)
+        .overrideFor(chatId)
+        .isMutedAt(clock.now())) {
+      policy.unmuteChat(chatId);
+    }
+    if (onServer) {
+      try {
+        await _ref.read(chatRepositoryProvider).setMuted(chatId, muted: false);
+      } on Object catch (error) {
+        debugPrint('weft: could not unmute $chatId on the server: $error');
+      }
+    }
+  }
+
+  /// Mutes [chatId] for [duration], or until it is unmuted when that is null.
+  ///
+  /// The two land in different places, for the reason the notification's "Mute
+  /// for 1 hour" already gives: a Matrix push rule cannot expire, so a timed
+  /// mute is Sennit's own and stays on this device, while an open-ended one is
+  /// the homeserver's push rule and silences the chat in every app on the
+  /// account. A chat that is only texts has no room to put a rule on: its mute
+  /// stays here.
+  Future<void> mute(String chatId, {required Duration? duration}) async {
+    if (duration == null) {
+      final chats = _ref.read(chatsProvider).value ?? const <Chat>[];
+      final chat = chats.where((c) => c.id == chatId).firstOrNull;
+      final rooms = chat?.roomIds ?? [chatId];
+      if (rooms.every(isSmsRoomId)) {
+        _ref.read(notificationPolicyProvider.notifier).muteChat(chatId);
+        return;
+      }
+      await _ref.read(chatRepositoryProvider).setMuted(chatId, muted: true);
       return;
     }
-    await ref.read(chatRepositoryProvider).setMuted(chatId, muted: true);
-    return;
+    _ref
+        .read(notificationPolicyProvider.notifier)
+        .muteChat(chatId, until: clock.now().add(duration));
   }
-  ref
-      .read(notificationPolicyProvider.notifier)
-      .muteChat(chatId, until: clock.now().add(duration));
 }

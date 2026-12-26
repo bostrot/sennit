@@ -66,7 +66,8 @@
     "appearanceDesign": "'Design' is the German word too.",
     "homeTabChats": "German messengers say 'Chats'.",
     "homeTabTodos": "'To-dos' is what this catalogue calls them in German.",
-    "companionAskChat": "Same word as settingsSectionChats, singular."
+    "companionAskChat": "Same word as settingsSectionChats, singular.",
+    "aiSettingDensityNormal": "The same word."
   },
   "es": {
     "scheduledChats": "'chat' and 'chats' are the Spanish words too.",
@@ -88,7 +89,8 @@
     "composerFormatSpoiler": "Spanish messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
     "homeTabChats": "Spanish messengers say 'Chats'.",
-    "companionAskChat": "Same word as settingsSectionChats, singular."
+    "companionAskChat": "Same word as settingsSectionChats, singular.",
+    "aiSettingDensityNormal": "The same word."
   },
   "fr": {
     "chatLensPhotos": "French says photos too.",
@@ -140,7 +142,10 @@
     "mainScreenTitleStandard": "'Standard' is the French word for the default choice.",
     "appearanceDesign": "'Design' is the French word for it too.",
     "companionToolContacts": "'Contacts' is French.",
-    "todoBadges": "'Badges' is the ordinary French word for them."
+    "todoBadges": "'Badges' is the ordinary French word for them.",
+    "aiSettingDensityNormal": "The same word.",
+    "aiSettingAccentRose": "The same word.",
+    "aiSettingAccentViolet": "The same word."
   },
   "pt": {
     "appLockAfterMinutes": "'min' is the usual Portuguese abbreviation for minutes.",
@@ -156,7 +161,8 @@
     "networkExperimentalLabel": "Same word as networkExperimental; only the network name varies.",
     "composerFormatSpoiler": "Brazilian messengers say 'Spoiler'.",
     "notificationSpoiler": "Same word as composerFormatSpoiler.",
-    "appearanceDesign": "'Design' is the Portuguese word for it too."
+    "appearanceDesign": "'Design' is the Portuguese word for it too.",
+    "aiSettingDensityNormal": "The same word."
   },
   "zh": {
     "companionAiBadge": "Chinese UI writes 'AI' in Latin letters, as the rest of this catalogue does."

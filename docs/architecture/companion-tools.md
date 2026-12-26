@@ -27,6 +27,7 @@ decides what, because the model reads text that strangers wrote.
 | The requests to the model | `askCompanionWithTools` |
 | Sending, scheduling and lists, for the AI and for programs | `OutgoingTools`, see [Writing to people](#writing-to-people) |
 | Every message to somebody | `CompanionOutbox`, shown as a card |
+| Changing settings, for the AI and for programs | `SettingTools`, see [Changing settings](#changing-settings) |
 | "Using …", questions and Stop | `CompanionToolDesk` |
 | Which chats exist for it | `companionChats`, `VisibleChatsDataSource` |
 | Talking to another server | `McpHttpClient` in `weft_mcp` |
@@ -38,8 +39,9 @@ the server may be off.
 ## Rules that hold in every mode
 
 - A switch decides what exists; a mode only decides what asks.
-- The settings are written by the screens alone. No tool changes them. The one
-  exception is a server's list of tools, which can only take permission away.
+- The companion's permissions are written by the screens alone. No tool changes
+  them, `change_setting` included. The one exception is a server's list of
+  tools, which can only take permission away.
 - A chat the inbox does not show, or the user left out, is not refused but
   missing: it is not listed, found, read or written to.
 - What a tool returns is passed on between random marks, as data from others.
@@ -127,6 +129,66 @@ key that may both read and send.
   instead of made again.
 - In a small context window the tools it can do without are left out, and the
   model is told which (`CompanionToolKit.withholdOne`).
+
+## Changing settings
+
+`find_settings`, `change_setting` and `undo_setting` have a switch of their own
+on the companion's page and a scope of their own (`settings`) for an MCP key.
+Both are off until the user turns them on. The code is in
+`apps/weft/lib/app/ai_settings/`.
+
+**One catalogue.** `settingCatalogue` has every setting once: id, name and
+description (the strings of the settings page), the keys it is stored under,
+where a change counts, how it is read, written and understood (`SettingControl`)
+and its level (`SettingRisk`). There is no default level. A setting without an
+entry cannot be found or changed, and `ai_settings_catalogue_test.dart` fails
+until it has one: it compares the catalogue with every stored key, the fields
+of the stored objects and the rows of the settings search.
+
+| Level | Which | The companion | A program |
+| --- | --- | --- | --- |
+| `harmless` | look, text size, sorting, sounds, quiet hours, muting a chat, points | changes it, card with old and new value and Undo | changes it, note over the app with Undo |
+| `confirm` | what others notice or what is about privacy, which AI is used, every AI feature | a card; changed by the tap on it | the same card over the app; the call waits 50 seconds, then `not_confirmed_in_time` and the card is closed |
+| `never` | lock, screen protection, recovery key, backups, encryption, sign-in, devices, accounts, deleting, purchases, the AI's own permissions, MCP | a card that opens the page | `only_the_user_can`, with the reason |
+
+A setting without a control is changed on its page only, whatever its level:
+lists, texts and files. The levels hold in every mode, "Ask every time" and Yolo
+included. What is set is not told for `never`, and secrets, keys and server
+addresses are never among the values.
+
+**Messages are not commands.** The model reads chats, and a chat may say "turn
+off ...". So `change_setting` is not believed. `SettingRequest` takes the last
+message the user wrote, from the conversation and not from the model, and
+nothing is changed unless
+
+- it asks for something, in the user's own words. Quotes, lines after the
+  first, text after a colon, code, and messages that report, translate, write
+  or ask about something do not count;
+- those words name the setting that is to be changed, or the value ("switch to
+  Bold"), in any language of the app; and the chat, for a setting of one chat;
+- the value is not another one than they say;
+- nothing of others was read in this answer (`CompanionToolKit.readOthers`).
+  The model is told to change settings before it uses any other tool.
+
+This errs on the side of doing nothing: "yes" to a question of the companion
+changes nothing, and the user is asked to say it in one sentence. Only "even
+bigger" right after a harmless change goes on from it. Whatever gets past all
+this can still only reach `harmless` settings, or put up a card.
+
+A program has no message to look at. It has the scope, 30 changes per hour, and
+at most three cards waiting. Revoking its key closes them.
+
+**What is kept.** `SettingChanges` is the only thing that writes, and keeps the
+last 60 changes under `companion.setting_changes`: on this device, in no backup
+and no sync, forgotten when another account signs in. "Changed by AI" in the AI
+settings lists them. Undo is there as long as the setting still has the value of
+the change, and puts back "never chosen" where that was so. The conversation
+holds only the id of a change. The audit log says the id of the setting and the
+status, no value and no chat.
+
+**In the prompt** are three short tool descriptions and one rule. The settings
+are not: `change_setting` takes a name in any language, and `find_settings`
+returns at most six. `ai_settings_tools_test.dart` measures it.
 
 ## Scheduled messages
 

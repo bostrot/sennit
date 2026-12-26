@@ -306,6 +306,7 @@ class CompanionToolSettings {
     this.mode = CompanionToolMode.manual,
     this.read = false,
     this.write = false,
+    this.changeSettings = false,
     this.encryptedChats = false,
     this.excludedChats = const {},
     this.trustedChats = const {},
@@ -321,6 +322,7 @@ class CompanionToolSettings {
       mode: CompanionToolMode.fromId(json['mode']),
       read: json['read'] == true,
       write: json['write'] == true,
+      changeSettings: json['settings'] == true,
       encryptedChats: json['encrypted'] == true,
       excludedChats: {if (excluded is List) ...excluded.whereType<String>()},
       trustedChats: {
@@ -344,6 +346,11 @@ class CompanionToolSettings {
   /// "Use Sennit": write to people.
   final bool write;
 
+  /// "Use Sennit": change its settings. What needs the user's tap and what is
+  /// never changed is not decided here, and in no mode: each setting says it
+  /// itself (`SettingSpec.risk`).
+  final bool changeSettings;
+
   /// Whether reading includes end-to-end encrypted chats.
   final bool encryptedChats;
 
@@ -360,7 +367,7 @@ class CompanionToolSettings {
   bool get usesServers => servers.any((s) => s.inUse);
 
   /// Whether the companion has any tool.
-  bool get any => read || write || usesServers;
+  bool get any => read || write || changeSettings || usesServers;
 
   /// Whether a message to [roomId] of [chatId] goes to a trusted chat.
   bool trusts(String chatId, String roomId) =>
@@ -391,6 +398,7 @@ class CompanionToolSettings {
     CompanionToolMode? mode,
     bool? read,
     bool? write,
+    bool? changeSettings,
     bool? encryptedChats,
     Set<String>? excludedChats,
     Map<String, Set<String>>? trustedChats,
@@ -399,6 +407,7 @@ class CompanionToolSettings {
     mode: mode ?? this.mode,
     read: read ?? this.read,
     write: write ?? this.write,
+    changeSettings: changeSettings ?? this.changeSettings,
     encryptedChats: encryptedChats ?? this.encryptedChats,
     excludedChats: excludedChats ?? this.excludedChats,
     trustedChats: trustedChats ?? this.trustedChats,
@@ -409,6 +418,7 @@ class CompanionToolSettings {
     'mode': mode.id,
     'read': read,
     'write': write,
+    'settings': changeSettings,
     'encrypted': encryptedChats,
     'excluded': excludedChats.toList()..sort(),
     'trusted': {

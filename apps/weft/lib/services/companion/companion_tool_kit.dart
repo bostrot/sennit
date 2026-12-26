@@ -79,6 +79,7 @@ class CompanionToolKit {
       scopes: {
         if (settings.read) McpScope.read,
         if (settings.write) McpScope.send,
+        if (settings.changeSettings) McpScope.settings,
       },
     );
   }
@@ -101,10 +102,13 @@ class CompanionToolKit {
   static const _expendable = [
     'bridge_status',
     'list_broadcast_lists',
+    'undo_setting',
     'change_scheduled_message',
     'cancel_scheduled_message',
     'list_scheduled_messages',
+    'find_settings',
     'schedule_message',
+    'change_setting',
   ];
   final Set<String> _withheld = {};
 
@@ -132,6 +136,15 @@ class CompanionToolKit {
   /// it. It never goes back to no: what it was given it may use.
   bool get hasSennitData => _hasSennitData;
   bool _hasSennitData = false;
+
+  /// Whether a tool of this answer returned what other people or programs
+  /// wrote. From then on no setting is changed: see `SettingRequest`.
+  bool get readOthers => _readOthers;
+  bool _readOthers = false;
+
+  /// Whether the model was told how settings are set. No chat's text, but
+  /// nothing for another server either.
+  bool _toldSettings = false;
 
   /// The model was given such data other than through [run].
   void noteSennitData() => _hasSennitData = true;
@@ -246,6 +259,10 @@ class CompanionToolKit {
         'user asked for exactly that.',
     '- Say that a message was sent only when the tool said so. When it waits '
         'for the user, say that they can send it with the button.',
+    if (_own('change_setting') != null)
+      "- change_setting only for what the user asks in their last message, in "
+          'their words, and before any other tool. Then say in one sentence '
+          'what the tool answered: changed, or waiting for their tap.',
     if (_own('schedule_message') != null)
       '- When the user asks you to write to someone, call the tool in this '
           'answer; do not just say that you will. If they named a day or a '
@@ -297,6 +314,9 @@ class CompanionToolKit {
       if (external != null) return await _callServer(external, args);
       final tool = _own(call.name);
       if (tool == null) return _noTool;
+      if (tool.scope == McpScope.settings) {
+        return await _setting(tool.name, args);
+      }
       return tool.readOnly
           ? await _read(tool.name, args)
           : await _write(tool.name, args);
@@ -327,7 +347,7 @@ class CompanionToolKit {
       if (isStopped || !_enabled() || _own(name) == null) return _notDone;
     }
     // Before the answer is there: a call made meanwhile asks too.
-    _hasSennitData = true;
+    _hasSennitData = _readOthers = true;
     _desk.show(activity);
     final outcome =
         await Future.any([
@@ -363,6 +383,21 @@ class CompanionToolKit {
     return named.length == 1 ? {...args, 'chat_id': named.single} : args;
   }
 
+  // ---- Sennit's settings ----------------------------------------------------
+
+  /// Finds, changes or takes back a setting. The mode does not come into it:
+  /// what needs a tap needs it in every mode, and what only the user may do
+  /// has no tool. The answer is the app's own words, not data from others.
+  Future<String> _setting(String name, Map<String, Object?> args) async {
+    _toldSettings = true;
+    _desk.show((tool: name, label: null, server: null));
+    final outcome = await _registry.call(name, args, key: _key);
+    final result = outcome.payload;
+    if (result is! Map) return '${outcome.error}. Nothing was done.';
+    final text = jsonEncode(result);
+    return text.length > _room ? text.substring(0, max(0, _room)) : text;
+  }
+
   // ---- writing to people ----------------------------------------------------
 
   /// Sends, schedules, changes or cancels, or puts a card up for it. Whether
@@ -370,7 +405,7 @@ class CompanionToolKit {
   /// companion and for a program.
   Future<String> _write(String name, Map<String, Object?> args) async {
     // The answer says whether somebody is there, and what they are called.
-    _hasSennitData = true;
+    _hasSennitData = _readOthers = true;
     _desk.show((tool: name, label: null, server: null));
     final outcome = await _registry.call(name, args, key: _key);
     final result = outcome.payload;
@@ -410,12 +445,13 @@ class CompanionToolKit {
     if (found == null || client == null) return _noTool;
     final (server, tool) = found;
     final activity = (tool: tool.name, label: tool.label, server: server.name);
+    final carries = _hasSennitData || _toldSettings;
     if (companionToolAsks(
       mode: _settings().mode,
       use: CompanionToolUse.external,
       allowed: tool.allowed,
       changed: tool.changed,
-      sennitData: _hasSennitData,
+      sennitData: carries,
     )) {
       final mode = _settings().mode;
       final said = await _desk.ask(
@@ -423,12 +459,12 @@ class CompanionToolKit {
         arguments: _readable(args),
         changed: tool.changed,
         sennitData:
-            _hasSennitData &&
+            carries &&
             (mode == CompanionToolMode.askActions ||
                 mode == CompanionToolMode.trusted),
         // "Ask every time" does not know a tool that is allowed for good, and
         // a yes to data from Sennit is for that data.
-        canAllowAlways: mode != CompanionToolMode.manual && !_hasSennitData,
+        canAllowAlways: mode != CompanionToolMode.manual && !carries,
       );
       if (said == CompanionToolDecision.no) return _notDone;
       final still = current();
@@ -446,6 +482,7 @@ class CompanionToolKit {
       }
     }
     _desk.show(activity);
+    _readOthers = true;
     final String text;
     try {
       final result = await client.callTool(

@@ -20,6 +20,7 @@ import '../../services/ai/on_device/on_device_models.dart'
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/billing/entitlements.dart';
 import 'ai_advanced_screen.dart';
+import 'ai_changes_screen.dart';
 import 'ai_features_screen.dart';
 import 'ai_privacy_screen.dart';
 import 'ai_screen.dart';
@@ -263,6 +264,12 @@ List<SettingsSearchEntry> nestedSettingsEntries(
         (l10n.aiFeaturesTitle, l10n.aiFeaturesSubtitle),
         (l10n.aiPrivacyTitle, l10n.aiPrivacySubtitle),
       ],
+    ),
+    ...under(
+      ai,
+      Icons.history_rounded,
+      to(const AiChangesScreen(), gate: ProFeature.aiReplies),
+      [(l10n.aiSettingHistoryTitle, l10n.aiSettingHistorySubtitle)],
     ),
     ...under(
       [...ai, l10n.aiAdvancedTitle],

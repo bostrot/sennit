@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../data/chat_repository.dart';
 import '../services/billing/entitlements.dart';
+import 'ai_settings/setting_changes.dart';
 import 'billing_providers.dart';
 import 'outgoing_requests.dart';
 import 'outgoing_tools_providers.dart';
@@ -184,7 +185,8 @@ class McpService {
     // companion's: the user is asked in Sennit, never by the program.
     _registry = _ref
         .read(mcpRegistryProvider)
-        .withOutgoing(_ref.read(programToolsProvider));
+        .withOutgoing(_ref.read(programToolsProvider))
+        .withSettings(_ref.read(programSettingToolsProvider));
     _server = WeftMcpHttpServer(registry: _registry, loadKeys: loadKeys);
     _tunnel = CloudflaredSupervisor();
   }
@@ -239,6 +241,7 @@ class McpService {
     ]);
     // Nobody is left to have wanted it.
     _ref.read(outgoingRequestsProvider.notifier).refuseAll(keyId);
+    _ref.read(settingChangesProvider.notifier).refuseAll(keyId);
   }
 
   Future<int> start() async {
