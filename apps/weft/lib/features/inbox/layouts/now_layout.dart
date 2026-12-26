@@ -8,7 +8,7 @@ class NowInboxLayout extends CleanInboxLayout {
   @override
   HomeBar get bar => const HomeBar(
     id: 'now',
-    places: ['now', kChatsTab, 'calendar'],
+    places: ['now', kChatsTab, 'calendar', 'todo'],
     features: ['now'],
   );
 }

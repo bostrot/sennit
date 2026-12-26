@@ -102,7 +102,7 @@ void main() {
     for (final (design, expected) in [
       (WeftDesign.clean, ['Chats', 'Calendar', 'To-dos']),
       (WeftDesign.bold, ['Chats', 'Calendar', 'To-dos', 'AI']),
-      (WeftDesign.now, ['Now', 'Chats', 'Calendar']),
+      (WeftDesign.now, ['Now', 'Chats', 'Calendar', 'To-dos']),
     ]) {
       testWidgets('${design.id} starts as it always was', (tester) async {
         await pump(tester, design, companion: true);
@@ -597,6 +597,12 @@ void main() {
       expect(scope.read(homeBarProvider(bold)).bottom, bold.places);
       // What an older build and Classic read.
       expect(stores.settings.getJson(WeftSettings.inboxShortcuts), old);
+    });
+
+    testWidgets('a bar arranged before keeps its places when the default '
+        'gains one', (tester) async {
+      await pump(tester, WeftDesign.now, bottom: ['now', 'chats', 'calendar']);
+      expect(labels(tester), ['Now', 'Chats', 'Calendar']);
     });
 
     testWidgets('Now is offered only where it is a place', (tester) async {

@@ -79,7 +79,7 @@ void main() {
     expect(find.text('waiting 20 min'), findsOneWidget);
     // One at a time.
     expect(find.byType(NowQuestionCard), findsOneWidget);
-    for (final label in ['Now', 'Chats', 'Calendar']) {
+    for (final label in ['Now', 'Chats', 'Calendar', 'To-dos']) {
       expect(tab(label), findsOneWidget, reason: label);
     }
   });
@@ -92,7 +92,8 @@ void main() {
     // What is in neither bar is in the menu.
     await tester.tap(find.byTooltip('More'));
     await tester.pumpAndSettle();
-    expect(find.text('To-do list'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('To-do list'), findsNothing);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
