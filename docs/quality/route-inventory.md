@@ -147,6 +147,10 @@ macOS. Every row below is a push from it unless said otherwise.
 | Bridges | `features/bridges/bridges_screen.dart:54` | screen | Settings ▸ *Bridges* · ⋮ ▸ *Bridges* · sidebar ▸ *Bridges* | both | yes |
 | Add a bridge by domain | `features/bridges/bridges_screen.dart:191` | dialog | Bridges ▸ *Add* | both | yes |
 | Bridge sign-in | `features/bridges/bridge_login_flow.dart:30` | screen | Bridges ▸ a detected bridge ▸ *Sign in* | both | yes |
+| The way in the messenger's app | `features/bridges/sign_in_way_screen.dart:12` | screen | Bridge sign-in ▸ a code ▸ *No notification? Show the way* | both | no — covered by `bridge_login_flow_test.dart` |
+| Messenger connected | `features/bridges/connected_page.dart:9` | page | Bridge sign-in, once it went through | both | no — covered by `after_connecting_test.dart` |
+| Quiet the messenger's own app | `features/notifications/quiet_app_screen.dart:21` | screen | Messenger connected ▸ *Set it up* · First steps ▸ *No double alerts* | phones | no — covered by `after_connecting_test.dart` |
+| First steps | `features/inbox/first_steps.dart:43` | screen | Inbox ▸ First steps ▸ *Show the steps*, after the first messenger | both | no — covered by `after_connecting_test.dart` |
 | Bridge bot login | `features/bridges/bot_login_screen.dart:23` | screen | Bridges ▸ a bridge whose flow is a bot conversation | both | yes |
 | SMS | `features/settings/sms_screen.dart:30` | screen | Settings ▸ *SMS* | Android only (`settings_screen.dart:111`) | yes on Android |
 | Give up the SMS role | `features/settings/sms_screen.dart:248` | dialog | SMS ▸ *Stop being the SMS app* | Android only | yes on Android |

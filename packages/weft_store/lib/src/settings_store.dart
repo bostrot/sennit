@@ -673,6 +673,17 @@ abstract final class WeftSettings {
   /// device.
   static const String contactsOffered = 'onboarding.offer_contacts';
 
+  /// The day the first messenger was connected here, as `yyyy-mm-dd`, while
+  /// the card with the first steps may still show. Kept on this device.
+  static const String firstStepsSince = 'onboarding.first_steps';
+
+  /// Whether the steps against double alerts have led a page here already;
+  /// after that they are one line. Kept on this device.
+  static const String quietAppsOffered = 'onboarding.quiet_offered';
+
+  /// Whether somebody went through those steps to the end on this device.
+  static const String quietAppsDone = 'onboarding.quiet_done';
+
   /// Whether the note about the other designs was closed, or never needed.
   static const String designNoteClosed = 'inbox.design_note_closed';
 

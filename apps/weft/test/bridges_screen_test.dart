@@ -410,7 +410,7 @@ void main() {
     );
 
     expect(find.text('Discord'), findsOneWidget);
-    expect(find.text('Not connected'), findsOneWidget);
+    expect(find.text('Needs a second screen'), findsOneWidget);
     expect(find.textContaining('0 '), findsNothing);
     expect(
       find.textContaining('@discordbot'),
@@ -593,7 +593,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Reconnect'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Reconnect Signal'), findsOneWidget);
+    expect(find.text('Your chats and settings stay.'), findsOneWidget);
     expect(signal.reloginId, 'signal-uuid');
   });
 

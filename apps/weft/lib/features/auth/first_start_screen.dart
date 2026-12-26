@@ -10,6 +10,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/design_words.dart';
 import '../../app/first_start.dart';
+import '../../app/first_start_page.dart';
 import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
@@ -17,7 +18,6 @@ import '../../app/settings.dart';
 import '../../app/stores.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../../services/notifications/push_registration.dart';
-import 'first_start_page.dart';
 import 'matrix_server_sheet.dart';
 
 enum _Page { design, messengers, notifications }
@@ -278,7 +278,7 @@ class _MessengersPageState extends ConsumerState<_MessengersPage> {
         }),
         const SizedBox(height: WeftSpace.lg),
         if (_connected)
-          _Note(
+          FirstStartNote(
             icon: Icons.phone_in_talk_outlined,
             text: l10n.tourCallsBody,
             link: l10n.tourCallsAction,
@@ -287,7 +287,7 @@ class _MessengersPageState extends ConsumerState<_MessengersPage> {
             ).push(MaterialPageRoute<void>(builder: parts.callApps)),
           )
         else
-          _Note(
+          FirstStartNote(
             icon: Icons.info_outline_rounded,
             text: community
                 ? l10n.firstMessengersPrivacyCommunity
@@ -298,45 +298,6 @@ class _MessengersPageState extends ConsumerState<_MessengersPage> {
       ],
     );
   }
-}
-
-/// Small print with a way to the whole of it.
-class _Note extends StatelessWidget {
-  const _Note({
-    required this.icon,
-    required this.text,
-    required this.link,
-    required this.onLink,
-  });
-
-  final IconData icon;
-  final String text;
-  final String link;
-  final VoidCallback onLink;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(icon, size: 18, color: context.colors.onSurfaceVariant),
-      const SizedBox(width: WeftSpace.sm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              text,
-              style: context.text.bodyMedium?.copyWith(
-                color: context.colors.onSurfaceVariant,
-                height: 1.4,
-              ),
-            ),
-            FirstStartLink(link, onPressed: onLink),
-          ],
-        ),
-      ),
-    ],
-  );
 }
 
 /// Being told about messages: the reason, what the signal carries and to whom,

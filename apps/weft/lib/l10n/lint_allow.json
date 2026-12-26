@@ -165,8 +165,10 @@
     "companionAiBadge": "A two-letter badge: Arabic UI uses the Latin 'AI' tag; the full term does not fit, and the chat bar spells it out."
   },
   "hi": {
-    "settingsAiTitle": "Hindi UIs say 'AI' (Google, Microsoft); 'कृत्रिम बुद्धिमत्ता' is a textbook word nobody taps.",
     "companionAiBadge": "Hindi UI writes 'AI' in Latin letters, as the rest of this catalogue does.",
-    "companionNoticeTitle": "Only the name and the Latin 'AI' tag, which Hindi UI keeps."
+    "companionNoticeTitle": "Only the name and the Latin 'AI' tag, which Hindi UI keeps.",
+    "connectLabelTelegramDevices": "Telegram has no Hindi menus: this is the button as its app shows it.",
+    "connectLabelTelegramLink": "Telegram has no Hindi menus: this is the button as its app shows it.",
+    "settingsAiTitle": "Hindi UIs say 'AI' (Google, Microsoft); 'कृत्रिम बुद्धिमत्ता' is a textbook word nobody taps."
   }
 }

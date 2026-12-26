@@ -6709,25 +6709,10 @@
   "@bridgeFlowConfirmOnOther": {
     "description": "The fallback instruction for a pairing step when the bridge sent none of its own. Keep under ~40 chars."
   },
-  "bridgeFlowCodeCopied": "Pairing code copied.",
-  "@bridgeFlowCodeCopied": {
-    "description": "Toast confirming the pairing code is on the clipboard."
-  },
   "bridgeFlowCopyCode": "Copy code",
   "@bridgeFlowCopyCode": {
     "description": "Button that copies the pairing code. Keep under ~20 chars.",
     "maxLength": 40
-  },
-  "bridgeFlowCopyAndOpen": "Copy code & open {network}",
-  "@bridgeFlowCopyAndOpen": {
-    "description": "Button under a pairing code that copies it and opens the network's app on this phone, where the code is typed in. {network} is the network's name, e.g. WhatsApp. Keep short.",
-    "maxLength": 48,
-    "placeholders": {
-      "network": {
-        "type": "String",
-        "example": "WhatsApp"
-      }
-    }
   },
   "bridgeFlowStartOver": "Start over",
   "@bridgeFlowStartOver": {
@@ -7128,10 +7113,6 @@
   "@bridgeStepWhatsappScan": {
     "description": "Numbered instruction. Use WhatsApp's own wording for 'Link a device'."
   },
-  "bridgeStepWhatsappLinkWithPhone": "Tap Link a device, then Link with phone number instead",
-  "@bridgeStepWhatsappLinkWithPhone": {
-    "description": "Numbered instruction for the pairing-code method. Use WhatsApp's own wording."
-  },
   "bridgeStepTypeCode": "Type in the code shown here",
   "@bridgeStepTypeCode": {
     "description": "Numbered instruction: type the code shown on this screen into the phone."
@@ -7333,10 +7314,6 @@
   "bridgeFlowEmojiTitle": "Tap this emoji on your phone",
   "@bridgeFlowEmojiTitle": {
     "description": "Heading above an emoji the user must tap on their phone."
-  },
-  "bridgeFlowOnYourPhone": "On your phone",
-  "@bridgeFlowOnYourPhone": {
-    "description": "Small label above the numbered phone instructions. Under ~24 chars."
   },
   "bridgeFlowRefreshes": "The code renews itself — just keep this screen open.",
   "@bridgeFlowRefreshes": {
@@ -7571,10 +7548,6 @@
       }
     }
   },
-  "bridgesIntro": "Connect your other messengers to read and answer everything here.",
-  "@bridgesIntro": {
-    "description": "Intro line at the top of the screen listing messengers to connect."
-  },
   "bridgesStatusConnectedAs": "Connected as {account}",
   "@bridgesStatusConnectedAs": {
     "description": "Status line of a connected messenger. {account} is the phone number or name of the connected account.",
@@ -7732,10 +7705,6 @@
   "bridgesNoneOffered": "Your server doesn’t offer any other messengers to connect yet.",
   "@bridgesNoneOffered": {
     "description": "Empty state when the user's server offers no messengers to connect."
-  },
-  "bridgeInputPhoneHeading": "What’s your phone number?",
-  "@bridgeInputPhoneHeading": {
-    "description": "Heading of the sign-in step asking for a phone number."
   },
   "bridgeInputCodeHeading": "Enter the code you were sent",
   "@bridgeInputCodeHeading": {
@@ -19619,5 +19588,410 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "bridgesPick": "Pick one. It takes about a minute.",
+  "@bridgesPick": {
+    "description": "Line under the title Messengers, above the list of messengers to connect."
+  },
+  "bridgesPickNext": "Connect another one",
+  "@bridgesPickNext": {
+    "description": "Heading above the messengers that can still be connected, under the connected ones."
+  },
+  "bridgesServerReadsCommunity": "Sennit’s server passes these chats on, so it could read them.",
+  "@bridgesServerReadsCommunity": {
+    "description": "Small print under the list of messengers, on Sennit's own server. A link \"Learn more\" follows."
+  },
+  "bridgesServerReadsOwn": "Your server passes these chats on, so whoever runs it could read them.",
+  "@bridgesServerReadsOwn": {
+    "description": "Small print under the list of messengers, on any other server. A link \"Learn more\" follows."
+  },
+  "connectNeedsSennitCode": "Needs a code from Sennit",
+  "@connectNeedsSennitCode": {
+    "description": "Under a messenger that is not connected: connecting it takes a code Sennit shows. Short."
+  },
+  "connectNeedsNetworkCode": "Needs a code from {network}",
+  "@connectNeedsNetworkCode": {
+    "description": "Under a messenger that is not connected: connecting it takes a code the messenger sends. Short.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNeedsSecondScreen": "Needs a second screen",
+  "@connectNeedsSecondScreen": {
+    "description": "Under a messenger that is not connected, on a phone: its app has to scan a code from another screen. Short."
+  },
+  "connectNeedsScan": "Scan a code with your phone",
+  "@connectNeedsScan": {
+    "description": "Under a messenger that is not connected, on a computer: the phone scans a code. Short."
+  },
+  "connectNeedsPage": "Sign in on its page",
+  "@connectNeedsPage": {
+    "description": "Under a messenger that is not connected: the sign-in is on the messenger's own web page. Short."
+  },
+  "connectNeedsPassword": "Needs your username and password",
+  "@connectNeedsPassword": {
+    "description": "Under a messenger that is not connected: it takes the username and password of that messenger. Short."
+  },
+  "connectNeedsProfile": "Creates a new profile",
+  "@connectNeedsProfile": {
+    "description": "Under a messenger that is not connected: connecting makes a new profile. Short."
+  },
+  "connectNumberTitle": "Your {network} number",
+  "@connectNumberTitle": {
+    "description": "Title of the page that asks for the phone number of a messenger account.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNumberLead": "{network} then gives Sennit a code for you.",
+  "@connectNumberLead": {
+    "description": "Under the title of the page that asks for the phone number: the messenger answers with a code that Sennit then shows.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNumberField": "Phone number",
+  "@connectNumberField": {
+    "description": "Label of the field for the phone number a messenger is used with."
+  },
+  "connectGetCode": "Get the code",
+  "@connectGetCode": {
+    "description": "Button under the phone number: asks for the sign-in code."
+  },
+  "connectOnOtherPhone": "{network} is on another phone",
+  "@connectOnOtherPhone": {
+    "description": "Quiet button under \"Get the code\": leads to a QR code instead.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectCodeCopied": "Copied",
+  "@connectCodeCopied": {
+    "description": "Small label under a sign-in code that is on the clipboard."
+  },
+  "connectCodeNotification": "Tap its notification “Enter code”",
+  "@connectCodeNotification": {
+    "description": "Second step under a sign-in code: the messenger shows a notification that leads to its code field. The quoted words are the notification's own."
+  },
+  "connectCodeNotificationHint": "Pull down from the top if you missed it",
+  "@connectCodeNotificationHint": {
+    "description": "Under the step about the notification."
+  },
+  "connectCodePaste": "Paste the code",
+  "@connectCodePaste": {
+    "description": "Third step under a sign-in code that is on the clipboard."
+  },
+  "connectCodePasteHint": "Hold the field, then Paste",
+  "@connectCodePasteHint": {
+    "description": "Under the step \"Paste the code\"."
+  },
+  "connectNoNotification": "No notification? Show the way",
+  "@connectNoNotification": {
+    "description": "Link under the steps: opens drawn pictures of the way through the other app's menu."
+  },
+  "connectShowWay": "Show the way in pictures",
+  "@connectShowWay": {
+    "description": "Link under the steps for scanning a QR code: opens drawn pictures of the way through the other app's menu."
+  },
+  "connectWayTitle": "The way in {network}",
+  "@connectWayTitle": {
+    "description": "Title of the page with pictures of where to tap in another app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectWayAndroid": "For Android.",
+  "@connectWayAndroid": {
+    "description": "Says which phone the pictures are for. The link \"I have an iPhone\" follows."
+  },
+  "connectWayIphone": "For iPhone.",
+  "@connectWayIphone": {
+    "description": "Says which phone the pictures are for. The link \"I have an Android phone\" follows."
+  },
+  "connectWayToIphone": "I have an iPhone",
+  "@connectWayToIphone": {
+    "description": "Link that switches the pictures to those for an iPhone."
+  },
+  "connectWayToAndroid": "I have an Android phone",
+  "@connectWayToAndroid": {
+    "description": "Link that switches the pictures to those for an Android phone."
+  },
+  "connectWayMenu": "Tap the three dots at the top right",
+  "@connectWayMenu": {
+    "description": "A step in WhatsApp on Android, beside a picture."
+  },
+  "connectWaySettings": "Tap Settings at the bottom",
+  "@connectWaySettings": {
+    "description": "A step in WhatsApp on an iPhone, beside a picture."
+  },
+  "connectWayTap": "Tap “{label}”",
+  "@connectWayTap": {
+    "description": "A step in another app, beside a picture. {label} is the button's own words there.",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "Linked devices"
+      }
+    }
+  },
+  "connectLabelWhatsappDevices": "Linked devices",
+  "@connectLabelWhatsappDevices": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelWhatsappLink": "Link a device",
+  "@connectLabelWhatsappLink": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelWhatsappNumber": "Link with phone number instead",
+  "@connectLabelWhatsappNumber": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelSignalDevices": "Linked devices",
+  "@connectLabelSignalDevices": {
+    "description": "What Signal calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelSignalLink": "Link new device",
+  "@connectLabelSignalLink": {
+    "description": "What Signal calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelTelegramDevices": "Devices",
+  "@connectLabelTelegramDevices": {
+    "description": "What Telegram calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelTelegramLink": "Link Desktop Device",
+  "@connectLabelTelegramLink": {
+    "description": "What Telegram calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelGmessagesPairing": "Device pairing",
+  "@connectLabelGmessagesPairing": {
+    "description": "What Google Messages calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelGmessagesScanner": "QR code scanner",
+  "@connectLabelGmessagesScanner": {
+    "description": "What Google Messages calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelDiscordScan": "Scan QR Code",
+  "@connectLabelDiscordScan": {
+    "description": "What Discord calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectComing": "Your chats are coming in.",
+  "@connectComing": {
+    "description": "Under \"WhatsApp is connected\": the chats are on their way, none has arrived yet."
+  },
+  "connectComingSome": "{count, plural, =1{Your chats are coming in. One is here already.} other{Your chats are coming in. {count} are here already.}}",
+  "@connectComingSome": {
+    "description": "Under \"WhatsApp is connected\": the chats are on their way, and how many have arrived.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectQuietTitle": "One more thing: no double alerts",
+  "@connectQuietTitle": {
+    "description": "Card after connecting a messenger, title: its own app still notifies about the same messages."
+  },
+  "connectQuietBody": "Sennit now tells you about messages. {network} can be quiet and still ring for calls.",
+  "@connectQuietBody": {
+    "description": "Card after connecting a messenger, text.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectQuietAction": "Set it up",
+  "@connectQuietAction": {
+    "description": "Main button on the page after connecting a messenger: opens the steps against double alerts."
+  },
+  "connectGoToChats": "Go to my chats",
+  "@connectGoToChats": {
+    "description": "Button on the page after connecting a messenger: back to the chat list."
+  },
+  "connectLateTitle": "That code ran out",
+  "@connectLateTitle": {
+    "description": "Title when a sign-in code was not used in time."
+  },
+  "connectLateBody": "{network} codes last only a few minutes. Nothing is lost: your number is still here.",
+  "@connectLateBody": {
+    "description": "Under \"That code ran out\", when the phone number is kept.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectWelcomeBack": "Welcome back",
+  "@connectWelcomeBack": {
+    "description": "Title over the sign-in code when an account that was connected before signs in again."
+  },
+  "connectKeepsChats": "Your chats and settings stay.",
+  "@connectKeepsChats": {
+    "description": "Under the steps when an account that was connected before signs in again."
+  },
+  "commonSkip": "Skip",
+  "@commonSkip": {
+    "description": "Quiet button that passes a page."
+  },
+  "quietAppTitle": "Messages here, calls there",
+  "@quietAppTitle": {
+    "description": "Title of the steps that silence another messenger's app but keep its calls."
+  },
+  "quietAppLead": "Keep {network} installed. It rings for calls and is there if you ever need it.",
+  "@quietAppLead": {
+    "description": "Under \"Messages here, calls there\".",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppTapBelow": "Tap the button below",
+  "@quietAppTapBelow": {
+    "description": "First step on Android."
+  },
+  "quietAppTapBelowHint": "Android opens {network}’s notifications",
+  "@quietAppTapBelowHint": {
+    "description": "Under the first step on Android.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppOffAndroid": "Switch off “Message” and “Group” notifications",
+  "@quietAppOffAndroid": {
+    "description": "Second step on Android. The quoted words are the names of notification kinds there."
+  },
+  "quietAppOffAndroidHint": "Names can differ a little",
+  "@quietAppOffAndroidHint": {
+    "description": "Under the second step on Android."
+  },
+  "quietAppCallsAndroid": "Leave everything with “Call” on",
+  "@quietAppCallsAndroid": {
+    "description": "Third step on Android."
+  },
+  "quietAppCallsAndroidHint": "So calls keep ringing",
+  "@quietAppCallsAndroidHint": {
+    "description": "Under the third step on Android."
+  },
+  "quietAppOpenHint": "iPhone apps can’t open its settings for you",
+  "@quietAppOpenHint": {
+    "description": "Under the first step on an iPhone, \"Open WhatsApp\"."
+  },
+  "quietAppOffIphone": "Switch off the alerts for messages and groups",
+  "@quietAppOffIphone": {
+    "description": "Second step on an iPhone; the exact path follows under it."
+  },
+  "quietAppCallsIphone": "Leave the call settings as they are",
+  "@quietAppCallsIphone": {
+    "description": "Third step on an iPhone."
+  },
+  "quietAppCallsIphoneHint": "Don’t switch off {network} in the iPhone’s own settings: calls would go quiet too",
+  "@quietAppCallsIphoneHint": {
+    "description": "Under the third step on an iPhone.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppCallNote": "Tap the call button in a chat and Sennit opens {network} for you.",
+  "@quietAppCallNote": {
+    "description": "Small print under the steps: calling from a chat in Sennit.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppOpenAndroid": "Open {network}’s notifications",
+  "@quietAppOpenAndroid": {
+    "description": "Main button on Android: opens the system page with the notification switches of that app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstStepsTitle": "First steps",
+  "@firstStepsTitle": {
+    "description": "Title of a short list of things to do after connecting the first messenger, and of the card above the chats that leads to it."
+  },
+  "firstStepsLead": "A few things worth doing. Skip any of them.",
+  "@firstStepsLead": {
+    "description": "Under the title \"First steps\"."
+  },
+  "firstStepsProgress": "{done} of {total} done",
+  "@firstStepsProgress": {
+    "description": "On the card above the chats.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "firstStepsAction": "Show the steps",
+  "@firstStepsAction": {
+    "description": "Button on the card above the chats: opens the list."
+  },
+  "firstStepsConnect": "Connect a messenger",
+  "@firstStepsConnect": {
+    "description": "In the list of first steps, always done already."
+  },
+  "firstStepsQuiet": "No double alerts",
+  "@firstStepsQuiet": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsQuietBody": "Quiet {network}, keep its calls",
+  "@firstStepsQuietBody": {
+    "description": "Under \"No double alerts\".",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstStepsKey": "Save your recovery key",
+  "@firstStepsKey": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsKeyBody": "Brings your messages back on a new phone",
+  "@firstStepsKeyBody": {
+    "description": "Under \"Save your recovery key\"."
+  },
+  "firstStepsNext": "Connect the next messenger",
+  "@firstStepsNext": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsNextBody": "All chats in one place",
+  "@firstStepsNextBody": {
+    "description": "Under \"Connect the next messenger\"."
   }
 }

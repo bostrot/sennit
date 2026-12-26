@@ -8,6 +8,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 
 import '../../app/first_start.dart';
+import '../../app/first_start_page.dart';
 import '../../app/localisation.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
@@ -15,7 +16,6 @@ import '../../services/account/account_deletion.dart'
     show forgetAccountProvider;
 import '../bridges/bridge_external_sign_in.dart' show ExternalSignInException;
 import 'browser_login.dart';
-import 'first_start_page.dart';
 import 'login_look.dart';
 import 'matrix_server_sheet.dart';
 

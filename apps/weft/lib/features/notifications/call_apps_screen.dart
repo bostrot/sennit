@@ -87,7 +87,7 @@ class _CallAppsScreenState extends ConsumerState<CallAppsScreen> {
                       semanticsLabel: '',
                     ),
                     title: Text(entry.app.network.label),
-                    subtitle: Text(_howTo(l10n, entry.app.network)),
+                    subtitle: Text(callAppHowTo(l10n, entry.app.network)),
                     trailing: canOpen && entry.package != null
                         ? TextButton(
                             onPressed: () => _open(entry),
@@ -121,7 +121,7 @@ class _CallAppsScreenState extends ConsumerState<CallAppsScreen> {
 }
 
 /// Where the switch is in [network]'s own app, in one line.
-String _howTo(AppL10n l10n, ChatNetwork network) => switch (network) {
+String callAppHowTo(AppL10n l10n, ChatNetwork network) => switch (network) {
   ChatNetwork.whatsapp => l10n.callAppsHowWhatsapp,
   ChatNetwork.signal => l10n.callAppsHowSignal,
   ChatNetwork.telegram => l10n.callAppsHowTelegram,

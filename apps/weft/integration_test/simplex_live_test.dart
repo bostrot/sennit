@@ -166,7 +166,7 @@ void main() {
       within: const Duration(minutes: 2),
     );
     await shot(tester, '3-connected');
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.text('Go to my chats'));
     await until(tester, find.text('Your address'));
     await shot(tester, '4-messengers-connected');
     await tester.tap(find.text('Your address'));

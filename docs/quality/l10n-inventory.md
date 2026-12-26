@@ -22,6 +22,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | File | Line | Literal | Why |
 | --- | ---: | --- | --- |
 | `apps/weft/android/app/src/main/AndroidManifest.xml` | 124 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/app/first_start_page.dart` | 397 | `'$number'` | a step number, the same in every language. |
 | `apps/weft/lib/app/menus.dart` | 122 | `'Sennit'` | macOS replaces this with the app's own name. |
 | `apps/weft/lib/app/shortcuts.dart` | 921 | `'${value.text}\n'` | the user's own draft with a line break added. |
 | `apps/weft/lib/data/demo_repository.dart` | 1085 | `'Anna Maven'` | demo fixture, never shipped to a real inbox. |
@@ -38,7 +39,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/auth/login_look.dart` | 132 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 243 | `'Google'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 250 | `'Entra ID'` | a product name, as Mattermost's login page shows it. |
-| `apps/weft/lib/features/bridges/bridge_login_flow.dart` | 1691 | `'${index + 1}'` | a step number, the same in every language. |
+| `apps/weft/lib/features/bridges/sign_in_way_screen.dart` | 118 | `'$number'` | a step number, the same in every language. |
 | `apps/weft/lib/features/chat/emoji_autocomplete.dart` | 400 | `':${suggestion.name}:'` | an emoji shortcode, the same name in every language, as Slack and GitHub use it. |
 | `apps/weft/lib/features/chat/media_gallery.dart` | 354 | `'+${widget.more}'` | a count, the same in every language this app ships; its screen-reader label is translated. |
 | `apps/weft/lib/features/chat/media_window.dart` | 66 | `'Sennit'` | the app's own name, never translated. |
@@ -51,6 +52,6 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 326 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 791 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
 | `apps/weft/lib/features/settings/updates_screen.dart` | 98 | `'• $note'` | a bullet before a release-note line, which is English on the release page. |
-| `apps/weft/lib/main.dart` | 1594 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/main.dart` | 1604 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 71 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |
 | `apps/weft/lib/services/now/now_context.dart` | 81 | `'"$word"'` | a search for one word of the question, not shown. |

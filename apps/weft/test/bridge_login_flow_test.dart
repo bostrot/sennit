@@ -11,6 +11,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft/features/bridges/bridge_browser_sign_in.dart';
 import 'package:weft/features/bridges/bridge_external_sign_in.dart';
 import 'package:weft/features/bridges/bridge_login_flow.dart';
+import 'package:weft/features/bridges/sign_in_way_screen.dart';
 import 'package:weft/app/localisation.dart';
 
 /// Connecting a messenger, end to end, once per network.
@@ -287,7 +288,8 @@ Future<void> _settle(WidgetTester tester) async {
 
 Future<void> _type(WidgetTester tester, String text) async {
   await tester.enterText(find.byType(TextField).first, text);
-  await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+  // "Get the code" under a number, "Continue" under anything else.
+  await tester.tap(find.byType(FilledButton));
   await _settle(tester);
 }
 
@@ -393,7 +395,7 @@ void main() {
       await tester.tap(find.text('Use a code instead of scanning'));
       await _settle(tester);
 
-      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(find.text('Your WhatsApp number'), findsOneWidget);
       expect(
         find.text(
           'The number your WhatsApp uses, with the country code — like '
@@ -407,9 +409,11 @@ void main() {
       expect(find.text('Enter this code in WhatsApp'), findsOneWidget);
       expect(find.text('ABCD-EFGH'), findsOneWidget);
       expect(find.text('Copy code'), findsOneWidget);
+      expect(find.text('Tap its notification “Enter code”'), findsOneWidget);
       expect(
-        find.text('Tap Link a device, then Link with phone number instead'),
-        findsOneWidget,
+        find.text('Copied'),
+        findsNothing,
+        reason: 'WhatsApp is on another phone: this clipboard is not its',
       );
     });
 
@@ -450,7 +454,7 @@ void main() {
       await tester.tap(find.text('Scan a QR code'));
       await _settle(tester);
 
-      expect(find.text('Could not sign in'), findsOneWidget);
+      expect(find.text('That code ran out'), findsOneWidget);
       expect(
         find.text(
           'The code expired before it was used. Get a new one and use it right '
@@ -627,7 +631,7 @@ void main() {
       );
 
       // One everyday way in: straight to it, without a chooser.
-      expect(find.text('Sign in to Instagram'), findsOneWidget);
+      expect(find.textContaining('How do you want'), findsNothing);
       expect(find.text('Username'), findsNothing, reason: 'not started yet');
     });
 
@@ -1229,7 +1233,7 @@ void main() {
 
       expect(bridge.calls.take(2), ['flows', 'start phone']);
       expect(find.textContaining('How do you want'), findsNothing);
-      expect(find.text('Use a QR code from another device'), findsOneWidget);
+      expect(find.text('WhatsApp is on another phone'), findsOneWidget);
       expect(
         find.text('Try another way'),
         findsNothing,
@@ -1238,7 +1242,6 @@ void main() {
 
       await _type(tester, '+491701234567');
       expect(find.text('ABCD-EFGH'), findsOneWidget);
-      expect(find.text('Copy code'), findsOneWidget);
       expect(find.text('Use a QR code from another device'), findsOneWidget);
     });
 
@@ -1250,7 +1253,7 @@ void main() {
         _display('fi.mau.whatsapp.login.qr', 'qr', 'https://wa.me/x'),
       ], flows: _waFlows);
       await _pump(tester, bridge, ChatNetwork.whatsapp, onPhone: true);
-      await tester.tap(find.text('Use a QR code from another device'));
+      await tester.tap(find.text('WhatsApp is on another phone'));
       await _settle(tester);
 
       expect(bridge.calls, contains('start qr'));
@@ -1271,7 +1274,7 @@ void main() {
       await _pump(tester, bridge, ChatNetwork.telegram, onPhone: true);
 
       expect(bridge.calls.take(2), ['flows', 'start phone']);
-      expect(find.text('Use a QR code from another device'), findsOneWidget);
+      expect(find.text('Telegram is on another phone'), findsOneWidget);
       expect(
         find.text('Try another way'),
         findsOneWidget,
@@ -1378,6 +1381,8 @@ void main() {
       expect(bridge.reloginId, '4930000001');
       expect(bridge.bodies.single, {'phone': number});
       expect(find.text('For $number'), findsOneWidget);
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Your chats and settings stay.'), findsOneWidget);
     });
 
     testWidgets('Change goes back to the number, filled in, and stays there', (
@@ -1394,7 +1399,7 @@ void main() {
       await again(tester, bridge);
       await tester.tap(find.text('Change'));
       await _settle(tester);
-      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(find.text('Your WhatsApp number'), findsOneWidget);
       expect(_fieldText(tester), number);
       await _type(tester, '+4930000002');
       expect(find.text('WXYZ-1234'), findsOneWidget);
@@ -1409,7 +1414,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         final bridge = _FakeBridge([ask], flows: _waFlows);
         await again(tester, bridge, phone: phone);
-        expect(find.text('What’s your phone number?'), findsOneWidget);
+        expect(find.text('Your WhatsApp number'), findsOneWidget);
         expect(bridge.bodies, isEmpty, reason: '$phone');
         expect(
           tester
@@ -1451,7 +1456,8 @@ void main() {
       // A first sign-in: the number is the one typed a moment ago.
       await _pump(tester, bridge, ChatNetwork.whatsapp, onPhone: true);
       await _type(tester, number);
-      expect(find.textContaining('The code expired'), findsOneWidget);
+      expect(find.text('That code ran out'), findsOneWidget);
+      expect(find.textContaining('your number is still here'), findsOneWidget);
       await tester.tap(find.text('Get a new code'));
       await _settle(tester);
       expect(find.text('WXYZ-1234'), findsOneWidget);
@@ -1473,7 +1479,7 @@ void main() {
       await again(tester, bridge);
       await tester.tap(find.text('Try again'));
       await _settle(tester);
-      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(find.text('Your WhatsApp number'), findsOneWidget);
       expect(_fieldText(tester), number);
     });
 
@@ -1510,7 +1516,7 @@ void main() {
       expect(find.text('ABCD-EFGH'), findsOneWidget);
       expect(find.text('Start over'), findsNothing);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Back'));
+      await tester.tap(find.byType(BackButton));
       await _settle(tester);
 
       expect(
@@ -1518,7 +1524,7 @@ void main() {
         containsAllInOrder(['start phone', 'cancel', 'start phone']),
         reason: 'the bridge only goes forward: back is a fresh attempt',
       );
-      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(find.text('Your WhatsApp number'), findsOneWidget);
       expect(_fieldText(tester), '+4915112345678');
     });
 
@@ -1536,17 +1542,16 @@ void main() {
       await _settle(tester);
 
       await _type(tester, '+4917012345678');
-      expect(find.widgetWithText(TextButton, 'Back'), findsOneWidget);
+      expect(find.text('Start over'), findsNothing);
       await _type(tester, '22222');
       expect(find.text('Enter your password'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Back'), findsNothing);
 
       await tester.tap(find.text('Start over'));
       await _settle(tester);
 
       expect(bridge.calls.where((c) => c == 'cancel'), hasLength(1));
       expect(bridge.calls.last, 'start phone');
-      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(find.text('Your Telegram number'), findsOneWidget);
       expect(_fieldText(tester), '+4917012345678');
     });
 
@@ -1557,12 +1562,6 @@ void main() {
       await _pump(tester, bridge, ChatNetwork.whatsapp, flows: _waFlows);
       await tester.tap(find.text('Use a code instead of scanning'));
       await _settle(tester);
-      expect(
-        find.widgetWithText(TextButton, 'Back'),
-        findsNothing,
-        reason: 'on the first step "Try another way" already goes there',
-      );
-
       await tester.tap(find.byType(BackButton));
       await _settle(tester);
 
@@ -1586,12 +1585,12 @@ void main() {
       await _settle(tester);
 
       expect(find.byType(BridgeLoginFlowScreen), findsOneWidget);
-      expect(find.text('What’s your phone number?'), findsOneWidget);
+      expect(find.text('Your WhatsApp number'), findsOneWidget);
     });
   });
 
   group('pairing code', () {
-    testWidgets('on the phone, one tap copies it and opens WhatsApp', (
+    testWidgets('on the phone it is copied at once, and again on the way out', (
       tester,
     ) async {
       String? copied;
@@ -1627,13 +1626,42 @@ void main() {
       );
       await _type(tester, '+491701234567');
 
-      expect(find.text('Copy code'), findsOneWidget);
-      await tester.tap(find.text('Copy code & open WhatsApp'));
-      await _settle(tester);
+      expect(copied, 'ABCD-EFGH');
+      expect(find.text('Copied'), findsOneWidget);
+      expect(find.text('Paste the code'), findsOneWidget);
 
+      copied = 'something else';
+      await tester.tap(find.widgetWithText(FilledButton, 'Open WhatsApp'));
+      await _settle(tester);
       expect(copied, 'ABCD-EFGH');
       expect(opened, [Uri.parse('whatsapp://send')]);
-      expect(find.text('Pairing code copied.'), findsOneWidget);
+    });
+
+    testWidgets('without its notification, the way there is drawn', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge([
+        _input('fi.mau.whatsapp.login.phone', [_phoneField]),
+        _display('fi.mau.whatsapp.login.phone_code', 'code', 'ABCD-EFGH'),
+      ], flows: _waFlows);
+      await _pump(tester, bridge, ChatNetwork.whatsapp, onPhone: true);
+      await _type(tester, '+491701234567');
+      await tester.tap(find.text('No notification? Show the way'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(find.byType(SignInWayScreen), findsOneWidget);
+      expect(find.text('Tap the three dots at the top right'), findsOneWidget);
+      await tester.tap(find.text('I have an iPhone'));
+      await tester.pump();
+      expect(find.text('Tap Settings at the bottom'), findsOneWidget);
+      expect(find.text('Tap the three dots at the top right'), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('ABCD-EFGH'), findsOneWidget);
+      expect(bridge.calls, isNot(contains('cancel')), reason: 'still waiting');
     });
 
     testWidgets('on a computer there is only the copy', (tester) async {
@@ -1647,7 +1675,7 @@ void main() {
       await _type(tester, '+4915112345678');
 
       expect(find.text('Copy code'), findsOneWidget);
-      expect(find.text('Copy code & open WhatsApp'), findsNothing);
+      expect(find.text('Open WhatsApp'), findsNothing);
     });
   });
 
@@ -1835,7 +1863,7 @@ void main() {
         _display('wait', 'qr', '2@fresh'),
       ]);
       await away(tester, () => open.completeError(cut));
-      expect(find.textContaining('The code expired'), findsOneWidget);
+      expect(find.text('That code ran out'), findsOneWidget);
 
       await tester.tap(find.text('Get a new code'));
       await _settle(tester);
@@ -1941,7 +1969,7 @@ void main() {
         reloginId: 'signal-acct',
       );
 
-      expect(find.text('Reconnect Signal'), findsOneWidget);
+      expect(find.text('Your chats and settings stay.'), findsOneWidget);
       expect(bridge.reloginId, 'signal-acct');
     });
 
@@ -1956,7 +1984,7 @@ void main() {
         flows: const [BridgeLoginFlow(id: 'qr', name: 'QR')],
       );
 
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.byType(BackButton));
       await _settle(tester);
       expect(bridge.calls, contains('cancel'));
     });
