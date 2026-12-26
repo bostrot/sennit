@@ -11,6 +11,7 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:weft/services/attachments/photo_library.dart';
@@ -18,6 +19,10 @@ import 'package:weft/services/attachments/photo_library.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const library = PlatformPhotoLibrary();
+  // CI runs this folder on a Linux desktop, which has no photo library.
+  final onPhone =
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   testWidgets('adds a photo, and leaves the original in place', (tester) async {
     expect(await library.isSupported(), isTrue);
@@ -30,14 +35,14 @@ void main() {
 
     await library.addPhoto(file, name: 'IMG_20260304_093000.png');
     expect(file.readAsBytesSync(), bytes);
-  });
+  }, skip: !onPhone);
 
   testWidgets('a file that is gone fails quietly', (tester) async {
     await expectLater(
       library.addPhoto(File('/nowhere/a.jpg'), name: 'a.jpg'),
       throwsA(isA<PhotoSaveException>()),
     );
-  });
+  }, skip: !onPhone);
 }
 
 Future<List<int>> _picture() async {
