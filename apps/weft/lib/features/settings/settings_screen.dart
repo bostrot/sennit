@@ -66,6 +66,8 @@ import '../stickers/stickers_screen.dart';
 import 'surfaces_screen.dart';
 import 'updates_screen.dart';
 
+export 'main_screen_settings_screen.dart' show MainScreenSettingsScreen;
+
 /// The one place every setting lives.
 ///
 /// The inbox's overflow menu used to be this screen: eleven destinations in a
@@ -256,7 +258,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             tile(
               icon: Icons.space_dashboard_outlined,
               title: l10n.mainScreenSettingsTitle,
-              subtitle: l10n.mainScreenSettingsSubtitle,
+              subtitle: mainScreenSettingsSubtitle(context, ref),
               onTap: () => push(const MainScreenSettingsScreen()),
             ),
           row(

@@ -560,6 +560,15 @@ abstract final class WeftSettings {
   /// open (a calendar on a laptop) is simply left out there.
   static const String inboxShortcuts = 'inbox.shortcuts';
 
+  /// The arrangement of one design's bars: the ids in the floating bar under
+  /// `bottom` and in the header under `top`, each a list and each unset until
+  /// the user changes it. One row per design, so changing one design here and
+  /// another on the tablet keeps both. Synced like [inboxShortcuts], which
+  /// older builds and the design without a bar go on reading.
+  static const String inboxBarPrefix = 'inbox.bar.';
+
+  static String inboxBar(String design) => '$inboxBarPrefix$design';
+
   /// Whether the AI's chat is left out of the chat list, and whether it stands
   /// among the other chats by its last message instead of on top of them. Both
   /// unset is shown and on top. Synced: a list arranged on one device is

@@ -19,14 +19,10 @@ class BoldInboxLayout extends InboxLayout {
   bool get rail => false;
 
   @override
-  bool get tabs => true;
-
-  @override
-  List<InboxShortcut> get places => const [
-    InboxShortcut.calendar,
-    InboxShortcut.todo,
-    InboxShortcut.companion,
-  ];
+  HomeBar get bar => const HomeBar(
+    id: 'bold',
+    places: [kChatsTab, 'calendar', 'todo', 'companion'],
+  );
 
   /// The networks come where a phone still shows them: behind every other
   /// filter nobody would find them.

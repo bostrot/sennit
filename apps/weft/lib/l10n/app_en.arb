@@ -17616,10 +17616,71 @@
       }
     }
   },
-  "mainScreenShortcutDrag": "Drag to reorder",
-  "@mainScreenShortcutDrag": {
-    "description": "Tooltip of a shortcut row's drag handle.",
-    "maxLength": 30
+  "mainScreenBarHeading": "Bottom bar",
+  "@mainScreenBarHeading": {
+    "description": "Settings → Main screen: choice between the floating bar at the bottom and the one at the top, beside mainScreenTopHeading. Under ~18 chars.",
+    "maxLength": 22
+  },
+  "mainScreenTopHeading": "Top bar",
+  "@mainScreenTopHeading": {
+    "description": "Settings → Main screen: the other choice, the title and icons above the chats. Under ~18 chars.",
+    "maxLength": 22
+  },
+  "mainScreenBarCount": "{count} of {max} places",
+  "@mainScreenBarCount": {
+    "description": "Heading of the list of places in the bottom bar: how many are taken and how many it holds, e.g. '4 of 5 places'. The maximum is always 5.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "mainScreenBarSubtitle": "Drag to sort. Chats and the plus button always stay. If the names don’t all fit, the bar shows icons.",
+  "@mainScreenBarSubtitle": {
+    "description": "Under the heading of the bottom bar's list. The plus button starts a new chat."
+  },
+  "mainScreenBarStart": "Sennit opens with Now while it stands before Chats.",
+  "@mainScreenBarStart": {
+    "description": "A second sentence after mainScreenBarSubtitle, in the design with the start tab 'Now' (nowTitle)."
+  },
+  "mainScreenBarAlways": "Always in the bar",
+  "@mainScreenBarAlways": {
+    "description": "Under 'Chats' in the bottom bar's list, which has no remove button.",
+    "maxLength": 40
+  },
+  "mainScreenBarFull": "The bar is full. Remove something to add something else.",
+  "@mainScreenBarFull": {
+    "description": "Above the places that are not in the bottom bar, while no more fit and their add buttons are off."
+  },
+  "mainScreenTopAlsoBelow": "In the bottom bar",
+  "@mainScreenTopAlsoBelow": {
+    "description": "Under an icon in the top bar's list that already has a place in the bottom bar.",
+    "maxLength": 44
+  },
+  "mainScreenSettingsSubtitleBar": "Bottom bar, icons and title around your chats",
+  "@mainScreenSettingsSubtitleBar": {
+    "description": "Settings row that opens Main screen, in a design with a bar at the bottom. Otherwise mainScreenSettingsSubtitle."
+  },
+  "mainScreenBarHoldHint": "change the bar",
+  "@mainScreenBarHoldHint": {
+    "description": "Screen-reader-only: what holding the bottom bar does, read after 'double tap and hold to'."
+  },
+  "mainScreenShortcutMove": "Move {name}",
+  "@mainScreenShortcutMove": {
+    "description": "Tooltip and screen-reader name of the handle on a row of the main screen's lists. Dragged it moves the row; tapped it offers 'Move up' and 'Move down'.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeTabSaved": "Saved",
+  "@homeTabSaved": {
+    "description": "A place in the bottom bar: saved messages. One short word.",
+    "maxLength": 14
   },
   "mainScreenShortcutUnavailable": "Not available on this device",
   "@mainScreenShortcutUnavailable": {
