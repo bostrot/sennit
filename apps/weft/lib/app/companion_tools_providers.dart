@@ -9,6 +9,7 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_mcp/weft_mcp.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/todo/todo_marks.dart' show TodoImportance;
 import '../services/account/account_deletion.dart' show ownUserIdProvider;
 import '../services/ai/auto_reply_service.dart' show AutoReplyEndpoint;
 import '../services/companion/companion_outbox.dart';
@@ -33,6 +34,7 @@ import 'providers.dart';
 import 'session_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
+import 'todo_order_providers.dart';
 import 'todo_providers.dart';
 
 export 'outgoing_tools_providers.dart'
@@ -170,17 +172,25 @@ class _CompanionAgenda implements WeftMcpAgendaSource {
     final ids = {
       for (final chat in readable) ...[chat.id, ...chat.roomIds],
     };
+    final priorities = _ref.read(todoPrioritiesProvider);
     return [
-      for (final item in _ref.read(todoListProvider))
+      for (final item in [
+        ..._ref.read(todosByOrderProvider),
+        if (includeDone)
+          ..._ref.read(todoListProvider).where((item) => item.done),
+      ])
         // An entry made from a chat says what was said in it.
-        if ((includeDone || !item.done) &&
-            (item.chatId == null || ids.contains(item.chatId)) &&
+        if ((item.chatId == null || ids.contains(item.chatId)) &&
             item.sources.every((s) => ids.contains(s.roomId)))
           McpTodo(
             title: item.title,
             due: item.due,
             done: item.done,
             chatTitle: item.chatTitle,
+            priority: switch (priorities[item.id]?.level) {
+              null || TodoImportance.normal => null,
+              final level => level.name,
+            },
           ),
     ].take(limit).toList();
   }

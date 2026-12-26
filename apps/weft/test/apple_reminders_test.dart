@@ -3,6 +3,8 @@
 /// rows it would copy.
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +19,7 @@ import 'package:weft/services/todo/reminders/apple_reminders.dart';
 import 'package:weft/services/todo/sync/todo_plan.dart';
 import 'package:weft/services/todo/reminders/reminder_sync.dart';
 import 'package:weft/services/todo/todo_item.dart';
+import 'package:weft/services/todo/todo_marks.dart';
 import 'package:weft/services/todo/todo_store.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show kSettingsExcludedFromBackup;
@@ -594,6 +597,107 @@ void main() {
     });
   });
 
+  group('priority', () {
+    void set(_Device device, String id, TodoImportance? level) {
+      final item = device.todos.singleWhere((t) => t.id == id);
+      TodoStore.put(
+        device.stores.settings,
+        item.copyWith(marks: item.marks.withLevel(level, at: clock())),
+      );
+    }
+
+    ListEntry only() => cloud.of('Sennit').single;
+
+    test('one set by hand goes both ways, and back to none', () async {
+      final phone = device()..put('a', 'Water the plants');
+      set(phone, 'a', TodoImportance.high);
+      await phone.sync.enable();
+      expect(only().level, TodoImportance.high);
+      expect(phone.api.writes.single.toMap()['priority'], 1);
+
+      clock.pass(const Duration(minutes: 1));
+      set(phone, 'a', TodoImportance.low);
+      await phone.settle();
+      expect(only().level, TodoImportance.low);
+
+      cloud.edit(only().id, level: TodoImportance.high, setLevel: true);
+      await phone.settle();
+      expect(phone.todos.single.marks.level, TodoImportance.high);
+
+      // None in Reminders is "automatic" in Sennit.
+      cloud.edit(only().id, setLevel: true);
+      await phone.settle();
+      expect(phone.todos.single.marks.level, isNull);
+
+      phone.api.writes.clear();
+      await phone.settle();
+      expect(phone.api.writes, isEmpty);
+    });
+
+    test('one Sennit worked out stays in Sennit', () async {
+      final phone = device()
+        ..put('a', 'Urgent: water the plants', due: DateTime(2026, 12, 20));
+      await phone.sync.enable();
+      expect(phone.api.writes.single.toMap(), isNot(contains('priority')));
+      expect(phone.todos.single.marks.level, isNull);
+    });
+
+    test('changed on both sides: the later one', () async {
+      final phone = device()..put('a', 'Water the plants');
+      await phone.sync.enable();
+      await phone.settle();
+      set(phone, 'a', TodoImportance.high);
+      clock.pass(const Duration(minutes: 1));
+      cloud.edit(only().id, level: TodoImportance.low, setLevel: true);
+      await phone.settle();
+      expect(phone.todos.single.marks.level, TodoImportance.low);
+      expect(only().level, TodoImportance.low);
+    });
+
+    test('a list linked before this keeps what either side has', () async {
+      final phone = device()..put('a', 'Water the plants');
+      await phone.sync.enable();
+      await phone.settle();
+      // The links as that build kept them, and a priority it did not see.
+      final links = phone.stores.settings.getJson(ReminderKeys.links)!;
+      phone.stores.settings.setJson(
+        ReminderKeys.links,
+        jsonDecode(
+              jsonEncode(links).replaceAll(RegExp(',"level":"[a-z]*"'), ''),
+            )
+            as Map<String, Object?>,
+      );
+      cloud.edit(only().id, level: TodoImportance.high, setLevel: true);
+      await phone.settle();
+      expect(phone.todos.single.marks.level, TodoImportance.high);
+      expect(only().level, TodoImportance.high);
+    });
+
+    test('a reminder added by hand brings its own', () async {
+      final phone = device();
+      await phone.sync.enable();
+      cloud.add(cloud.idOf('Sennit')!, 'Buy bulbs', level: TodoImportance.low);
+      await phone.settle();
+      expect(phone.todo('Buy bulbs').marks.level, TodoImportance.low);
+    });
+
+    test("Apple's numbers", () {
+      expect(
+        [for (var p = 0; p <= 9; p++) levelFromReminder(p)],
+        [
+          null,
+          for (var p = 1; p <= 4; p++) TodoImportance.high,
+          TodoImportance.normal,
+          for (var p = 6; p <= 9; p++) TodoImportance.low,
+        ],
+      );
+      for (final level in [null, ...TodoImportance.values]) {
+        expect(levelFromReminder(reminderPriority(level)), level);
+      }
+      expect(levelFromReminder('1'), isNull);
+    });
+  });
+
   test('two copies made by hand are two to-dos', () {
     ListEntry copy(String id, String title) => ListEntry(
       id: id,
@@ -683,6 +787,7 @@ void main() {
             'link': 'weft://todo/a',
             'linkable': true,
             'repeating': false,
+            'priority': 9,
           },
         ],
         _ => null,
@@ -697,17 +802,20 @@ void main() {
     final reminder = (await api.reminders('l'))!.single;
     expect(reminder.externalId, 'i');
     expect(reminder.todoId, 'a');
+    expect(reminder.level, TodoImportance.low);
     expect(reminder.due, DateTime(2026, 12, 24));
     expect(reminder.doneAt, DateTime.fromMillisecondsSinceEpoch(1000));
     await api.write('l', [
       const UpdateEntry(id: 'i', setDue: true, done: false),
       const DeleteEntry('j'),
+      const UpdateEntry(id: 'k', setLevel: true),
     ]);
     expect(calls.last.arguments, {
       'list': 'l',
       'changes': [
         {'op': 'update', 'id': 'i', 'due': '', 'done': false},
         {'op': 'delete', 'id': 'j'},
+        {'op': 'update', 'id': 'k', 'priority': 0},
       ],
     });
   });

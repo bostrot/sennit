@@ -404,8 +404,9 @@ class WeftToolRegistry {
       WeftTool(
         name: 'list_todos',
         description:
-            'List the entries of the to-do list, newest first, with their due '
-            'day and the conversation they came from.',
+            'List the entries of the to-do list in the order the user keeps '
+            'it, the first one first, with their due day, their priority when '
+            'it is high or low, and the conversation they came from.',
         scope: McpScope.read,
         inputSchema: {
           'type': 'object',

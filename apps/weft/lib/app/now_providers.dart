@@ -18,7 +18,7 @@ import 'reply_reminder_providers.dart';
 import 'snooze.dart';
 import 'stores.dart';
 import 'thread_attention.dart';
-import 'todo_providers.dart';
+import 'todo_order_providers.dart';
 
 /// Who has been put off or put away on the start tab, here or on another
 /// device; see [NowMarkStore.find].
@@ -220,7 +220,7 @@ class NowForgottenNotifier extends Notifier<List<NowOwed>> {
     return nowForgotten(
       ref.watch(chatsProvider).value ?? const [],
       now: now,
-      todos: ref.watch(todoListProvider),
+      todos: ref.watch(todosByOrderProvider),
       birthdays: ref.watch(_nowBirthdays),
       marks: ref.watch(nowMarksProvider),
       leftOut: nowLeftOut(ref, now),

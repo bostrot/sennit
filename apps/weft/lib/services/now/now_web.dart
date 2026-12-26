@@ -4,12 +4,15 @@ import '../todo/todo_store.dart';
 import 'now_marks.dart';
 
 /// The rows an answer on the Now start tab writes: the marks, a to-do that is
-/// done with what the statistics count of it, and the choice about "Good to
+/// done with what the statistics count of it, a to-do's priority and place, the
+/// order of the list, and the choice about "Good to
 /// know".
 bool isNowAnswerRow(String key) =>
     key.startsWith(NowMarkStore.prefix) ||
     key.startsWith(TodoStore.itemPrefix) ||
     key.startsWith(TodoStore.logPrefix) ||
+    TodoStore.markPrefixes.any(key.startsWith) ||
+    key == TodoStore.order ||
     key == TodoStore.pointsChangedAt ||
     key == _goodToKnow;
 

@@ -93,6 +93,7 @@ const int kNowTodoDays = 7;
 ///   [kNowAskedMaxAge] ago. A reaction from them answers it.
 /// * A to-do counts when it came from a chat with one person and is due
 ///   within [kNowTodoDays], late, or has no day.
+///   [todos] come in the order of the to-do list, and stay in it.
 /// * [birthdays] are by chat id, already within [kNowBirthdayDays].
 /// * It has been a while with somebody the user has pinned, or whose birthday
 ///   it is, when the last message is older than [kNowQuietAfter]. Not with
@@ -144,12 +145,13 @@ List<NowOwed> nowForgotten(
       ),
     );
   }
+  final place = {for (final (index, todo) in todos.indexed) todo.id: index};
   rows
     ..removeWhere((row) => _putAway(row, row._markIn(marks), now))
     ..sort((a, b) {
       final byKind = a.kind.index.compareTo(b.kind.index);
       if (byKind != 0) return byKind;
-      final byUrgency = _urgency(a).compareTo(_urgency(b));
+      final byUrgency = _urgency(a, place).compareTo(_urgency(b, place));
       return byUrgency != 0 ? byUrgency : a.id.compareTo(b.id);
     });
   return List.unmodifiable(rows);
@@ -192,9 +194,10 @@ DateTime? nowOwedBack(NowOwedKind kind, DateTime now) => switch (kind) {
   NowOwedKind.quiet => now.add(kNowLongestLater),
 };
 
-/// The smaller, the sooner on the page: the longest wait, the earliest day.
-/// What has no day comes after what has one.
-int _urgency(NowOwed row) {
+/// The smaller, the sooner on the page: the longest wait, the earliest day,
+/// a to-do by its [place] in the list. What has no day comes after what has
+/// one.
+int _urgency(NowOwed row, Map<String, int> place) {
   const never = 1 << 52;
   final last = row.chat.lastMessage?.timestamp.millisecondsSinceEpoch ?? 0;
   int day(CalendarDay? day) => day == null
@@ -202,7 +205,7 @@ int _urgency(NowOwed row) {
       : DateTime.utc(day.year, day.month, day.day).millisecondsSinceEpoch;
   return switch (row.kind) {
     NowOwedKind.answer => last,
-    NowOwedKind.todo => row.todo!.due?.millisecondsSinceEpoch ?? never,
+    NowOwedKind.todo => place[row.todo!.id] ?? never,
     NowOwedKind.birthday => day(row.birthday),
     NowOwedKind.quiet =>
       row.birthday == null ? never + last : day(row.birthday),
