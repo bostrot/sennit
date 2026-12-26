@@ -624,6 +624,17 @@ and button. A push is not shown in front, because the app posts that message
 itself. Anything new that posts notifications natively gets an owner there, not
 a delegate of its own. `ios/RunnerTests` tests it on a simulator.
 
+A tapped push has no `weft://` link, only the `room_id` it arrived with.
+`WeftTaps`, in the same file, passes that to Dart, which opens the room's chat.
+The push can be ahead of the inbox; then the inbox is shown and `ChatArrival`
+(`lib/app/chat_arrival.dart`) opens the chat when it arrives, unless something
+else was opened since or a minute has passed.
+
+Buttons have the same trouble as taps: `setNotificationCategories` replaces
+every category there is, and each plugin registers only its own.
+`WeftNotificationCategories` puts itself in that method's place and adds instead,
+so the first notification of a model download no longer removes Reply.
+
 `WeftLink.parse` decodes exactly once. It used to decode twice —
 `Uri.pathSegments` is already percent-decoded and the code called
 `Uri.decodeComponent` on the result — which cancelled out for every id Weft
