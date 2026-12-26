@@ -83,32 +83,10 @@ class IdentityGraph {
     );
     for (final members in byContact.values) {
       if (members.length < 2) continue;
-      // Connected components over the merged decisions among these members.
-      final unassigned = {...members};
-      var first = true;
-      while (unassigned.isNotEmpty) {
-        final seed = unassigned.first;
-        final component = <String>{seed};
-        final queue = [seed];
-        unassigned.remove(seed);
-        while (queue.isNotEmpty) {
-          final current = queue.removeLast();
-          for (final other in [...unassigned]) {
-            final decision = _decisions[pairKey(current, other)];
-            if (decision?.verdict == MergeVerdict.merged) {
-              component.add(other);
-              unassigned.remove(other);
-              queue.add(other);
-            }
-          }
-        }
-        if (first) {
-          // The first component keeps the stored contact id.
-          first = false;
-          continue;
-        }
+      // The first group keeps the stored contact id.
+      for (final group in _joined(members).skip(1)) {
         final fresh = _freshId();
-        for (final handle in component) {
+        for (final handle in group) {
           _contactOf[handle] = fresh;
         }
       }
@@ -131,6 +109,9 @@ class IdentityGraph {
   final Map<String, NetworkHandle> _handles = {};
   final Map<String, String> _contactOf = {};
   final Map<String, MergeDecision> _decisions = {};
+
+  /// The contact a handle was in before a merge put it in another, this run.
+  final Map<String, String> _formerContact = {};
 
   /// Who a handle is merged with, for the verdicts that came before one of
   /// their two handles. Another device's verdicts arrive with the settings,
@@ -209,22 +190,24 @@ class IdentityGraph {
       grouped.putIfAbsent(entry.value, () => []).add(_handles[entry.key]!);
     }
     return grouped.entries
-        .map((e) {
-          final members = e.value.sorted(
-            (a, b) => a.network.index.compareTo(b.network.index),
-          );
-          return UnifiedContact(
-            id: e.key,
-            displayName: _bestName(members),
-            avatarUrl: members
-                .firstWhereOrNull((h) => h.avatarUrl != null)
-                ?.avatarUrl,
-            handles: members
-                .map((h) => h.copyWith(unifiedContactId: e.key))
-                .toList(growable: false),
-          );
-        })
+        .map((e) => _contactFrom(e.key, e.value))
         .sorted((a, b) => a.displayName.compareTo(b.displayName));
+  }
+
+  static UnifiedContact _contactFrom(String id, List<NetworkHandle> handles) {
+    final members = handles.sorted(
+      (a, b) => a.network.index.compareTo(b.network.index),
+    );
+    return UnifiedContact(
+      id: id,
+      displayName: _bestName(members),
+      avatarUrl: members
+          .firstWhereOrNull((h) => h.avatarUrl != null)
+          ?.avatarUrl,
+      handles: members
+          .map((h) => h.copyWith(unifiedContactId: id))
+          .toList(growable: false),
+    );
   }
 
   /// Longest available name wins — "Anna Maven" is more useful than "Anna",
@@ -328,12 +311,30 @@ class IdentityGraph {
     return applied;
   }
 
+  /// Why [a] and [b] could be the same person, strongest first; see
+  /// [MergeScorer.resemblances].
+  List<MergeSignal> resemblances(NetworkHandle a, NetworkHandle b) =>
+      _scorer.resemblances(a, b);
+
   /// The networks [contactId]'s handles are on.
   Set<ChatNetwork> _networksOf(String contactId) => {
     for (final e in _contactOf.entries)
       if (e.value == contactId)
         if (_handles[e.key] case final handle?) handle.network,
   };
+
+  /// What merging [handleIdA] and [handleIdB] would make of them, without
+  /// doing it.
+  UnifiedContact mergedPreview(String handleIdA, String handleIdB) {
+    _require(handleIdA);
+    _require(handleIdB);
+    final contactId = _contactOf[handleIdA]!;
+    return _contactFrom(contactId, [
+      ...handlesInContact(contactId),
+      if (_contactOf[handleIdB] case final other? when other != contactId)
+        ...handlesInContact(other),
+    ]);
+  }
 
   /// Merges two handles into one contact, along with everything already merged
   /// into either of them.
@@ -360,6 +361,11 @@ class IdentityGraph {
   /// Also records a rejection against each former group-mate, otherwise the
   /// scorer would cheerfully re-suggest the merge on the next pass and the
   /// unmerge would appear not to have worked.
+  ///
+  /// The ones left behind stay one contact. Merged one after the other, two of
+  /// them may only ever have been joined through [handleId]; with that gone
+  /// nothing recorded would say they belong together, and the next start would
+  /// pull them apart. So that is recorded here.
   String unmerge(String handleId, {DateTime? now}) {
     _require(handleId);
     final oldContact = _contactOf[handleId]!;
@@ -378,10 +384,49 @@ class IdentityGraph {
         decidedAt: at,
       );
     }
+    final groups = _joined(formerPeers);
+    for (final group in groups.skip(1)) {
+      final key = pairKey(groups.first.first, group.first);
+      _decisions[key] = MergeDecision(
+        pair: key,
+        verdict: MergeVerdict.merged,
+        source: MergeDecisionSource.user,
+        decidedAt: at,
+      );
+    }
 
-    final fresh = _freshId();
+    // Back to the contact it was before, when that is still free: what is kept
+    // under a contact is then found again.
+    final former = _formerContact.remove(handleId);
+    final fresh = former != null && !_contactOf.containsValue(former)
+        ? former
+        : _freshId();
     _contactOf[handleId] = fresh;
     return fresh;
+  }
+
+  /// [members] in the groups their merged verdicts connect.
+  List<Set<String>> _joined(Iterable<String> members) {
+    final left = {...members};
+    final out = <Set<String>>[];
+    while (left.isNotEmpty) {
+      final group = {left.first};
+      final queue = [left.first];
+      left.remove(left.first);
+      while (queue.isNotEmpty) {
+        final current = queue.removeLast();
+        for (final other in [...left]) {
+          if (_decisions[pairKey(current, other)]?.verdict ==
+              MergeVerdict.merged) {
+            group.add(other);
+            left.remove(other);
+            queue.add(other);
+          }
+        }
+      }
+      out.add(group);
+    }
+    return out;
   }
 
   /// Records that two handles are *not* the same person without changing the
@@ -422,7 +467,10 @@ class IdentityGraph {
     final absorbed = _contactOf[b]!;
     if (target == absorbed) return target;
     for (final key in _contactOf.keys.toList()) {
-      if (_contactOf[key] == absorbed) _contactOf[key] = target;
+      if (_contactOf[key] == absorbed) {
+        _contactOf[key] = target;
+        _formerContact[key] = absorbed;
+      }
     }
     return target;
   }
