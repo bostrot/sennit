@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft_matrix/weft_matrix.dart';
+import 'package:weft_store/weft_store.dart' show IdentityStore;
 
 /// An account with a bridged Signal group, and chats with one of its members
 /// on several networks: all invented, all offline.
@@ -64,6 +65,15 @@ class BridgedGroup {
   /// Bodies of the messages sent, as the homeserver got them.
   final List<Map<String, Object?>> sent = [];
 
+  /// The group's membership history, oldest first, as the homeserver keeps it.
+  final List<Map<String, Object?>> memberHistory = [];
+
+  /// Display names of accounts' global profiles.
+  final Map<String, String> profiles = {};
+
+  /// Requests for [memberHistory].
+  int historyReads = 0;
+
   static Future<BridgedGroup> open() async {
     late final BridgedGroup account;
     final name = 'bridged-group-${DateTime.now().microsecondsSinceEpoch}';
@@ -89,6 +99,27 @@ class BridgedGroup {
       return http.Response(
         jsonEncode({'event_id': '\$sent${sent.length}'}),
         200,
+      );
+    }
+    if (request.url.path.endsWith('/messages') &&
+        request.url.queryParameters['filter'] ==
+            '{"types":["m.room.member"]}') {
+      historyReads++;
+      return http.Response(
+        jsonEncode({
+          'chunk': memberHistory.reversed.toList(),
+          'start': 'end-of-room',
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (request.url.path.contains('/profile/')) {
+      final id = Uri.decodeComponent(request.url.pathSegments.last);
+      return http.Response(
+        jsonEncode({'displayname': ?profiles[id]}),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
       );
     }
     if (!request.url.path.endsWith('/members')) return http.Response('{}', 200);
@@ -209,6 +240,50 @@ class BridgedGroup {
     return room;
   }
 
+  var _changes = 0;
+
+  /// A membership event in the group's history, [after] the start of it.
+  void change(
+    String userId,
+    String membership, {
+    required Duration after,
+    String? sender,
+    Map<String, Object?> content = const {},
+  }) => memberHistory.add({
+    'type': 'm.room.member',
+    'state_key': userId,
+    'sender': sender ?? userId,
+    'event_id': '\$change${_changes++}',
+    'origin_server_ts': DateTime(2026, 12, 1).add(after).millisecondsSinceEpoch,
+    'content': {'membership': membership, ...content},
+  });
+
+  /// The bridge putting [account] into the group in place of [standIn], step
+  /// by step as it does on a real server.
+  void swap(
+    String account,
+    String? standIn, {
+    String? name,
+    Duration after = const Duration(hours: 1),
+  }) {
+    change(
+      account,
+      'invite',
+      after: after,
+      sender: signalBot,
+      content: {'fi.mau.will_auto_accept': true},
+    );
+    change(account, 'join', after: after + const Duration(milliseconds: 60));
+    if (standIn == null) return;
+    change(
+      standIn,
+      'leave',
+      after: after + const Duration(milliseconds: 120),
+      sender: signalBot,
+      content: {'displayname': ?name, 'reason': 'User is not in remote chat'},
+    );
+  }
+
   var _minute = 0;
 
   /// [content] arriving in [room] from [sender], as sync brings it.
@@ -276,8 +351,11 @@ class BridgedGroup {
         },
       }, type: sdk.EventTypes.Reaction);
 
-  Future<MatrixChatRepository> repository() async {
-    final repository = MatrixChatRepository(_OfflineSession(client));
+  Future<MatrixChatRepository> repository({IdentityStore? store}) async {
+    final repository = MatrixChatRepository(
+      _OfflineSession(client),
+      store: store,
+    );
     await settle();
     repository.debugRebuild();
     return repository;

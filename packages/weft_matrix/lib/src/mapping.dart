@@ -1344,7 +1344,7 @@ const Map<String, String> _callEventBodies = {
 /// The name on a vote or an answer to an invitation.
 String _answererName(sdk.Event event, PeopleLookup people) =>
     people(event.senderId)?.name ??
-    stripNetworkTag(event.senderFromMemoryOrFallback.calcDisplayname());
+    ghostDisplayName(event.senderFromMemoryOrFallback, ChatNetwork.matrix);
 
 /// Parses the start event and folds in whatever responses the timeline holds.
 ///

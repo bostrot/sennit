@@ -362,7 +362,7 @@ void main() {
     repository.debugRebuild();
     String sender() =>
         repository.unreadThreads().single.latestReply!.senderName;
-    expect(sender(), 'marasample');
+    expect(sender(), 'Marasample');
 
     await repository.mergeHandles(maraMatrix, maraWhatsApp);
     repository.debugRebuild();
