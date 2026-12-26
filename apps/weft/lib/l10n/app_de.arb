@@ -773,7 +773,7 @@
   "smsKeepRcs": "RCS behalten",
   "smsTurnRcsOff": "RCS abschalten und fortfahren",
   "smsStateChooseInSettings": "Sennit ist nicht deine Messaging-App, deshalb fehlt das SMS-Netzwerk in deinem Posteingang. Auf einem iPhone mit iOS 26 oder neuer in der EU kannst du Sennit in den Einstellungen unter „Standard-Apps“ auswählen.",
-  "smsRoleSubtitleIos": "iOS gibt der Standard-Messaging-App jede SMS, MMS und RCS-Nachricht an die Nummer dieses iPhones. Sennit speichert sie nur auf diesem iPhone (nicht auf einem Server, nicht auf einer Bridge, nicht im Backup) und schickt deine Antworten über deinen Mobilfunkanbieter. Nachrichten, die schon in einer anderen App sind, bleiben dort.",
+  "smsRoleSubtitleIos": "iOS gibt der Standard-Messaging-App jede SMS, MMS und RCS-Nachricht an die Nummer dieses iPhones. Sennit speichert sie nur auf diesem iPhone (nicht auf einem Server, nicht auf einer Bridge, nicht im Backup) und schickt deine Antworten über deinen Mobilfunkanbieter. Nachrichten, die schon in einer anderen App sind, bleiben dort. Dein Anbieter kann für Nachrichten Gebühren berechnen.",
   "smsOpenDefaultApps": "Standard-Apps öffnen",
   "smsRcsOnIphone": "Sennit sendet und empfängt RCS selbst auf diesem iPhone, wo dein Anbieter es unterstützt, und nutzt sonst SMS.",
   "commonConfirm": "Bestätigen",

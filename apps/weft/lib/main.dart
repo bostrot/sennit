@@ -607,8 +607,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     );
   }
 
-  /// The notification settings for texts, which Android's receiver shows
-  /// without Sennit running. The writer skips what has not changed.
+  /// The notification settings for texts, which Android's receiver and
+  /// `SmsChannel.swift` show without Dart running. The writer skips what has
+  /// not changed.
   void _refreshSmsNotificationRules(List<Chat> chats) {
     final writer = ref.read(smsNotificationRulesProvider);
     if (writer == null) return;
@@ -627,6 +628,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
               .settings
               .getBool(WeftSettings.useDeviceContactNames),
           soundFor: (chatId) => sounds?.resolve(policy.soundFor(chatId)),
+          hiddenPreview: NotificationPlatform.isIOS
+              ? weftPlatformL10n().notificationHiddenPreview
+              : null,
           ownNames: () => MatrixNotificationSession.forClient(
             ref.read(matrixSessionProvider).client,
           ).ownDisplayNames,

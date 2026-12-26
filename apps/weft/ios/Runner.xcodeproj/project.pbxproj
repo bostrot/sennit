@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5F9000000000000000000E02 /* PushQuiet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AE /* PushQuiet.swift */; };
+		5F9000000000000000000D02 /* PushMute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F80000000000000000000AD /* PushMute.swift */; };
+		5F9000000000000000000C02 /* SmsNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000C01 /* SmsNotice.swift */; };
+		5F9000000000000000000B02 /* SmsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F9000000000000000000B01 /* SmsStore.swift */; };
 		5F60000000000000000000DD /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5F60000000000000000000ED /* Assets.xcassets */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -301,6 +305,8 @@
 		5F80000000000000000000A9 /* CallPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallPush.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AA /* PushImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushImage.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AD /* PushMute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushMute.swift; sourceTree = "<group>"; };
+		5F9000000000000000000B01 /* SmsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmsStore.swift; sourceTree = "<group>"; };
+		5F9000000000000000000C01 /* SmsNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmsNotice.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AE /* PushQuiet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushQuiet.swift; sourceTree = "<group>"; };
 		5F80000000000000000000AF /* PushSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushSignIn.swift; sourceTree = "<group>"; };
 		5F80000000000000000000A5 /* PushResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushResolver.swift; sourceTree = "<group>"; };
@@ -414,6 +420,8 @@
 				5F80000000000000000000AA /* PushImage.swift */,
 				5F80000000000000000000AD /* PushMute.swift */,
 				5F80000000000000000000AE /* PushQuiet.swift */,
+				5F9000000000000000000C01 /* SmsNotice.swift */,
+				5F9000000000000000000B01 /* SmsStore.swift */,
 				5F80000000000000000000AF /* PushSignIn.swift */,
 				5F80000000000000000000A5 /* PushResolver.swift */,
 			);
@@ -1216,6 +1224,10 @@
 				5F7000000000000000000A02 /* TextRecognitionChannel.swift in Sources */,
 				5F7000000000000000000B02 /* RemindersChannel.swift in Sources */,
 				5F9000000000000000000A02 /* SmsChannel.swift in Sources */,
+				5F9000000000000000000E02 /* PushQuiet.swift in Sources */,
+				5F9000000000000000000D02 /* PushMute.swift in Sources */,
+				5F9000000000000000000C02 /* SmsNotice.swift in Sources */,
+				5F9000000000000000000B02 /* SmsStore.swift in Sources */,
 				5F40000000000000000000F3 /* WatchProtocol.swift in Sources */,
 				5F30000000000000000000F3 /* CallManager.swift in Sources */,
 				5F40000000000000000000F9 /* SiriIntents.swift in Sources */,

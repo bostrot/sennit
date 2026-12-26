@@ -4563,9 +4563,9 @@
   "@smsStateChooseInSettings": {
     "description": "The sentence under the SMS screen's first heading on an iPhone where Sennit is not the default messaging app. iOS has no dialog for this; the user picks the app in Settings under Default Apps (use the name iOS uses for that Settings section in this language). 'Sennit' is the app's name and is never translated."
   },
-  "smsRoleSubtitleIos": "iOS hands the default messaging app every SMS, MMS and RCS message sent to the number of this iPhone. Sennit keeps them on this iPhone only (not on a server, not on a bridge, not in a backup) and sends your replies through your carrier. Messages already in another app stay there.",
+  "smsRoleSubtitleIos": "iOS hands the default messaging app every SMS, MMS and RCS message sent to the number of this iPhone. Sennit keeps them on this iPhone only (not on a server, not on a bridge, not in a backup) and sends your replies through your carrier. Messages already in another app stay there. Your carrier may charge for messages.",
   "@smsRoleSubtitleIos": {
-    "description": "What becoming the default messaging app means on an iPhone (TelephonyMessagingKit): every SMS, MMS and RCS message goes to it, and Sennit keeps them on the device only. 'Sennit' is the app's name and is never translated."
+    "description": "What becoming the default messaging app means on an iPhone (TelephonyMessagingKit): every SMS, MMS and RCS message goes to it, and Sennit keeps them on the device only. The last sentence, that the carrier may charge, is required by Apple. 'Sennit' is the app's name and is never translated."
   },
   "smsOpenDefaultApps": "Open Default Apps",
   "@smsOpenDefaultApps": {

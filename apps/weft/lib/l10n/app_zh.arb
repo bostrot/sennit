@@ -774,7 +774,7 @@
   "smsKeepRcs": "保留 RCS",
   "smsTurnRcsOff": "关闭 RCS 并继续",
   "smsStateChooseInSettings": "Sennit 不是你的短信应用，因此收件箱中没有短信网络。在欧盟地区运行 iOS 26 或更高版本的 iPhone 上，你可以在“设置”的“默认 App”中选择 Sennit。",
-  "smsRoleSubtitleIos": "iOS 会把发送到这部 iPhone 号码的每条短信、彩信和 RCS 消息交给默认短信应用。Sennit 只把它们保存在这部 iPhone 上（不在服务器上、不经过桥接、不进入备份），并通过你的运营商发送回复。已在其他应用中的消息会留在那里。",
+  "smsRoleSubtitleIos": "iOS 会把发送到这部 iPhone 号码的每条短信、彩信和 RCS 消息交给默认短信应用。Sennit 只把它们保存在这部 iPhone 上（不在服务器上、不经过桥接、不进入备份），并通过你的运营商发送回复。已在其他应用中的消息会留在那里。运营商可能会收取短信费用。",
   "smsOpenDefaultApps": "打开默认 App 设置",
   "smsRcsOnIphone": "在运营商支持 RCS 的地方，Sennit 会直接在这部 iPhone 上收发 RCS，其他情况下使用短信。",
   "commonConfirm": "确认",

@@ -20,7 +20,7 @@ import UserNotifications
 /// The one difference is where messages live. Android has a system message
 /// store the default app writes into; iOS has none. TelephonyMessagingKit hands
 /// each message over once, so the app has to keep it, and it keeps it here, in
-/// [WeftSmsStore]: files in the app's own container, on this iPhone only. Not
+/// `WeftSmsStore` (`SmsStore.swift`): files in the app's own container, on this iPhone only. Not
 /// sent to any server, bridge or AI, and left out of iCloud and device
 /// backups.
 ///
@@ -28,6 +28,10 @@ import UserNotifications
 /// engine. [start] therefore runs from `didFinishLaunching`, stores what
 /// arrives and posts the notification itself; Dart reads the store whenever it
 /// is running. Debug logs carry error codes only, never a number or a text.
+///
+/// Where Sennit is not the default carrier messaging app (iOS below 26, an
+/// iPad, outside the EU, another app chosen) nothing here listens, asks for
+/// anything or posts anything.
 enum WeftSms {
   static let channelName = "com.bostrot.weft/sms"
 
@@ -59,14 +63,77 @@ enum WeftSms {
     return false
   }
 
-  /// Starts listening for messages. Called on every launch, before the
-  /// Flutter engine, because a message can be what launched the app.
+  private static let folder = FileManager.default
+    .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+    .appendingPathComponent("sms", isDirectory: true)
+
+  static let store = WeftSmsStore(directory: folder)
+
+  static let receiver = SmsReceiver(
+    store: store, begin: beginBackgroundTask, announce: WeftSmsNotifications.announce,
+    announceWaiting: WeftSmsNotifications.announceWaiting)
+
+  /// The chats on screen, as Dart last named them. Main thread only.
+  fileprivate static var openChats: Set<String> = []
+
+  fileprivate static var rulesFile: URL? {
+    folder?.appendingPathComponent(SmsNotificationRules.fileName)
+  }
+
+  /// Called on every launch, before the Flutter engine, because a message can
+  /// be what launched the app.
   static func start() {
-    #if canImport(TelephonyMessagingKit)
-      if #available(iOS 26.0, *), isSupported {
-        WeftTelephony.shared.start()
+    guard isSupported else { return }
+    listen()
+    // Sennit may be chosen in Settings while it runs, and iOS answers "not
+    // chosen" when it cannot tell yet: asked again whenever the user comes
+    // back, and after the first unlock, when the files can be read as well.
+    for name in [
+      UIApplication.didBecomeActiveNotification,
+      UIApplication.protectedDataDidBecomeAvailableNotification,
+    ] {
+      NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+        listen()
       }
+    }
+    // A text may have launched Sennit just now, with nobody coming back.
+    for delay in [2.0, 5.0] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { listen() }
+    }
+  }
+
+  /// Listens when Sennit is the default app, and only then.
+  private static func listen() {
+    guard isDefault else { return }
+    WeftSmsTaps.install()
+    #if canImport(TelephonyMessagingKit)
+      if #available(iOS 26.0, *) { WeftTelephony.shared.start() }
     #endif
+    receiver.retry()
+  }
+
+  /// Keeps iOS from suspending Sennit; call the answer when done. It ends by
+  /// itself when the time is up, as iOS would otherwise end the app.
+  static func beginBackgroundTask() -> () -> Void {
+    let lock = NSLock()
+    var task = UIBackgroundTaskIdentifier.invalid
+    var ended = false
+    let end = {
+      lock.lock()
+      let running = task
+      task = .invalid
+      ended = true
+      lock.unlock()
+      if running != .invalid { UIApplication.shared.endBackgroundTask(running) }
+    }
+    let started = UIApplication.shared.beginBackgroundTask(
+      withName: "sms", expirationHandler: end)
+    lock.lock()
+    if !ended { task = started }
+    let late = ended
+    lock.unlock()
+    if late, started != .invalid { UIApplication.shared.endBackgroundTask(started) }
+    return end
   }
 
   static func register(with registrar: FlutterPluginRegistrar) {
@@ -74,6 +141,7 @@ enum WeftSms {
       name: channelName, binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler(handle)
     self.channel = channel
+    WeftSmsTaps.register(with: registrar)
   }
 
   // MARK: Events for Dart
@@ -116,14 +184,20 @@ enum WeftSms {
 
     case "getThreads":
       guard isDefault else { return result([]) }
-      WeftSmsStore.shared.threads(limit: limit) { result($0) }
+      store.threads(limit: limit) { rows in
+        let answer: Any =
+          rows ?? FlutterError(code: "unreadable", message: "the texts cannot be read", details: nil)
+        DispatchQueue.main.async { result(answer) }
+      }
 
     case "getMessages":
       guard let threadId = args["threadId"] as? String else {
         return result(FlutterError(code: "bad_args", message: "threadId is required", details: nil))
       }
       guard isDefault else { return result([]) }
-      WeftSmsStore.shared.messages(threadId: threadId, limit: limit) { result($0) }
+      store.messages(threadId: threadId, limit: limit) { rows in
+        DispatchQueue.main.async { result(rows) }
+      }
 
     case "sendMessage":
       guard let address = args["address"] as? String, let body = args["body"] as? String else {
@@ -140,7 +214,20 @@ enum WeftSms {
       guard let threadId = args["threadId"] as? String else {
         return result(FlutterError(code: "bad_args", message: "threadId is required", details: nil))
       }
-      WeftSmsStore.shared.markRead(threadId: threadId) { result($0) }
+      guard isDefault else { return result(0) }
+      store.markRead(threadId: threadId) { count in
+        DispatchQueue.main.async { result(count) }
+        WeftSmsNotifications.clear(threadId: threadId)
+      }
+
+    // The notification settings, for a text that arrives with Sennit closed.
+    // Null when nobody is signed in any more.
+    case "setNotificationRules":
+      result(!isSupported || setRules(args["rules"] as? String))
+
+    case "setOpenChats":
+      openChats = Set(args["chats"] as? [String] ?? [])
+      result(true)
 
     case "getPending":
       let drained = pending
@@ -149,6 +236,28 @@ enum WeftSms {
 
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// Kept on every iPhone that could carry SMS, so a preview hidden before
+  /// Sennit was chosen stays hidden for the first text.
+  private static func setRules(_ json: String?) -> Bool {
+    guard let folder, let file = rulesFile else { return false }
+    do {
+      guard let json else {
+        if FileManager.default.fileExists(atPath: file.path) {
+          try FileManager.default.removeItem(at: file)
+        }
+        return true
+      }
+      try FileManager.default.createDirectory(
+        at: folder, withIntermediateDirectories: true, attributes: WeftSmsStore.protection)
+      try Data(json.utf8).write(
+        to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      return true
+    } catch {
+      NSLog("weft: sms notification rules not written: \((error as NSError).code)")
+      return false
     }
   }
 
@@ -161,8 +270,7 @@ enum WeftSms {
     #if canImport(TelephonyMessagingKit)
       if #available(iOS 26.0, *), isDefault {
         carriesRcs = WeftTelephony.rcsViable
-        // Sennit may have been chosen after launch, when the listeners could
-        // not start yet: Dart asks for the status right after the switch.
+        // Dart asks for the status right after the switch in Settings.
         WeftTelephony.shared.start()
       }
     #endif
@@ -189,10 +297,12 @@ enum WeftSms {
   private static func send(address: String, body: String, result: @escaping FlutterResult) {
     #if canImport(TelephonyMessagingKit)
       if #available(iOS 26.0, *) {
-        WeftSmsStore.shared.addOutgoing(address: address, body: body) { row in
-          guard let row else { return result(nil) }
-          result(row)
-          WeftTelephony.shared.send(row: row, address: address, body: body)
+        // Until the outcome is stored: the user may leave right after Send.
+        let end = beginBackgroundTask()
+        store.addOutgoing(address: address, body: body) { row in
+          DispatchQueue.main.async { result(row) }
+          guard let row else { return end() }
+          WeftTelephony.shared.send(row: row, address: address, body: body, done: end)
         }
         return
       }
@@ -207,8 +317,10 @@ enum WeftSms {
   final class WeftTelephony: @unchecked Sendable {
     static let shared = WeftTelephony()
 
+    private enum Transport: CaseIterable { case sms, mms, rcs }
+
     private let lock = NSLock()
-    private var listeners = 0
+    private var listening = Set<Transport>()
 
     static var session: TelephonyMessagingSession { TelephonyMessagingSession.shared }
 
@@ -222,81 +334,79 @@ enum WeftSms {
       serviceIDs.contains { session.rcsService.isViable(for: $0) }
     }
 
-    /// Starts the three listeners unless they are running. One that stops
-    /// (TelephonyMessagingKit refuses before Sennit is the default) is
-    /// started again by the next call.
+    /// Starts the listeners that are not running. One that stopped is started
+    /// again by the next call. Only to be called while [isConfigured].
     func start() {
-      lock.lock()
-      guard listeners == 0 else {
+      for transport in Transport.allCases {
+        lock.lock()
+        let fresh = listening.insert(transport).inserted
         lock.unlock()
-        return
-      }
-      listeners = 3
-      lock.unlock()
-      let session = Self.session
-      Task.detached {
-        defer { self.stopped() }
-        do {
-          for await note in try session.smsService.incomingMessageNotifications {
-            let message = note.message
-            WeftSmsStore.shared.addIncoming(
-              IncomingText(
-                address: message.handle.phoneNumber, participants: [],
-                body: message.content.body, transport: "sms"))
-          }
-        } catch {
-          NSLog("weft: sms listener stopped: \(Self.code(error))")
-        }
-      }
-      Task.detached {
-        defer { self.stopped() }
-        do {
-          for await note in try session.mmsService.incomingMessageNotifications {
-            let message: MMSMessage
-            if #available(iOS 26.1, *) {
-              message = note.message
-            } else {
-              do {
-                message = try await session.mmsService.receiveMessage(
-                  using: note.cellularServiceID, messageID: note.messageID)
-              } catch {
-                NSLog("weft: mms fetch failed: \(Self.code(error))")
-                continue
-              }
+        guard fresh else { continue }
+        Task.detached {
+          do {
+            switch transport {
+            case .sms: try await Self.listenForSms()
+            case .mms: try await Self.listenForMms()
+            case .rcs: try await Self.listenForRcs()
             }
-            WeftSmsStore.shared.addIncoming(Self.incoming(mms: message.content))
+          } catch {
+            NSLog("weft: \(transport) listener stopped: \(Self.code(error))")
           }
-        } catch {
-          NSLog("weft: mms listener stopped: \(Self.code(error))")
-        }
-      }
-      Task.detached {
-        defer { self.stopped() }
-        do {
-          for await note in try session.rcsService.incomingMessageNotifications {
-            guard let incoming = Self.incoming(rcs: note) else { continue }
-            WeftSmsStore.shared.addIncoming(incoming)
-          }
-        } catch {
-          NSLog("weft: rcs listener stopped: \(Self.code(error))")
+          self.stopped(transport)
         }
       }
     }
 
-    private func stopped() {
+    private func stopped(_ transport: Transport) {
       lock.lock()
-      listeners = max(listeners - 1, 0)
+      listening.remove(transport)
       lock.unlock()
+    }
+
+    private static func listenForSms() async throws {
+      for await note in try session.smsService.incomingMessageNotifications {
+        let message = note.message
+        await WeftSms.receiver.receive(
+          IncomingText(
+            address: message.handle.phoneNumber, body: message.content.body, transport: "sms"))
+      }
+    }
+
+    private static func listenForMms() async throws {
+      for await note in try session.mmsService.incomingMessageNotifications {
+        if #available(iOS 26.1, *) {
+          await WeftSms.receiver.receive(incoming(mms: note.message.content))
+          continue
+        }
+        // iOS 26.0 announces the message and has it fetched.
+        let end = WeftSms.beginBackgroundTask()
+        defer { end() }
+        do {
+          let message = try await session.mmsService.receiveMessage(
+            using: note.cellularServiceID, messageID: note.messageID)
+          await WeftSms.receiver.receive(incoming(mms: message.content))
+        } catch {
+          NSLog("weft: mms fetch failed: \(code(error))")
+        }
+      }
+    }
+
+    private static func listenForRcs() async throws {
+      for await note in try session.rcsService.incomingMessageNotifications {
+        guard let incoming = incoming(rcs: note) else { continue }
+        await WeftSms.receiver.receive(incoming)
+      }
     }
 
     /// Sends [body] by RCS when the other side has it, otherwise by SMS, and
     /// updates the stored row with the outcome.
-    func send(row: [String: Any], address: String, body: String) {
-      guard let id = row["id"] as? String else { return }
+    func send(row: [String: Any], address: String, body: String, done: @escaping () -> Void) {
+      guard let id = row["id"] as? String else { return done() }
       Task.detached {
         let sent = await Self.deliver(address: address, body: body)
-        WeftSmsStore.shared.updateOutgoing(id: id, sent: sent) { updated in
+        WeftSms.store.updateOutgoing(id: id, sent: sent) { updated in
           if let updated { WeftSms.deliverStatus(updated) }
+          done()
         }
       }
     }
@@ -377,22 +487,31 @@ enum WeftSms {
 
     static func incoming(rcs note: RCSService.IncomingMessageNotification) -> IncomingText? {
       let message = note.message
-      let body: String
-      switch message.content {
-      case .text(let text):
-        body = text.body
-      case .fileTransfer, .geolocationPush:
-        // Not downloaded yet; the thread shows that something arrived.
-        body = "📎"
-      default:
-        // Read receipts, typing, business cards: nothing to show as a message.
-        return nil
-      }
+      guard let body = body(of: message.content) else { return nil }
       return IncomingText(
         address: address(of: message.handle),
         participants: [],
         group: note.groupContext.map { address(of: .group($0.handle)) },
         body: body, transport: "rcs")
+    }
+
+    /// The text of an RCS message, "📎" for one Sennit cannot show yet, so the
+    /// thread says that something arrived; nil for what is not a message.
+    private static func body(of content: RCSMessage.Content) -> String? {
+      if #available(iOS 27.0, *) {
+        switch content {
+        case .reply(let reply):
+          if case .text(let text) = reply.content { return text.body }
+          return "📎"
+        case .reaction, .customReaction: return nil
+        default: break
+        }
+      }
+      switch content {
+      case .text(let text): return text.body
+      case .dispositionNotification, .composingIndicator: return nil
+      default: return "📎"
+      }
     }
 
     /// The phone number in an RCS handle, `tel:+49…` or `sip:+49…@host`.
@@ -422,364 +541,81 @@ enum WeftSms {
   }
 #endif
 
-/// One received message, whatever the transport.
-struct IncomingText {
-  var address: String
-  var participants: [String]
-  var group: String? = nil
-  var body: String
-  var subject: String? = nil
-  var transport: String
-  var attachment: (Data, String, String)? = nil
-}
-
-/// Sennit's own message store on iPhone, because iOS keeps none for a carrier
-/// messaging app.
-///
-/// JSON files under `Application Support/sms`: `threads.json` and one file of
-/// messages per thread. Readable after the first unlock (a message can arrive
-/// while the phone is locked), excluded from backups, and never sent anywhere.
-/// Thread and message ids are counters, so no number ends up in an id, a file
-/// name or a log line.
-final class WeftSmsStore: @unchecked Sendable {
-  static let shared = WeftSmsStore()
-  static let defaultLimit = 200
-
-  /// Provider type and status values, the same integers Android's rows use.
-  enum Kind {
-    static let inbox = 1
-    static let sent = 2
-    static let outbox = 4
-    static let failed = 5
-    static let noStatus = -1
-  }
-
-  struct Thread: Codable {
-    var id: String
-    var key: String
-    var addresses: [String]
-    var unread: Int
-    var lastAt: Int64
-    var snippet: String
-  }
-
-  struct Message: Codable {
-    var id: String
-    var threadId: String
-    var address: String
-    var timestamp: Int64
-    var type: Int
-    var status: Int
-    var body: String
-    var subject: String?
-    var attachment: String?
-    var mime: String?
-    var size: Int?
-    var transport: String
-  }
-
-  private struct Index: Codable {
-    var nextThread = 1
-    var nextMessage = 1
-    var threads: [Thread] = []
-  }
-
-  private let queue = DispatchQueue(label: "com.bostrot.weft.sms-store")
-  private var index: Index?
-
-  private lazy var directory: URL? = {
-    guard
-      var base = try? FileManager.default.url(
-        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-    else { return nil }
-    base.appendPathComponent("sms", isDirectory: true)
-    try? FileManager.default.createDirectory(
-      at: base, withIntermediateDirectories: true,
-      attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-    var values = URLResourceValues()
-    values.isExcludedFromBackup = true
-    try? base.setResourceValues(values)
-    return base
-  }()
-
-  // MARK: Reads
-
-  func threads(limit: Int, _ done: @escaping ([[String: Any]]) -> Void) {
-    queue.async {
-      let rows = self.loadIndex().threads
-        .sorted { $0.lastAt > $1.lastAt }
-        .prefix(max(limit, 0))
-        .map(Self.map)
-      DispatchQueue.main.async { done(Array(rows)) }
-    }
-  }
-
-  func messages(threadId: String, limit: Int, _ done: @escaping ([[String: Any]]) -> Void) {
-    queue.async {
-      let rows = self.loadMessages(threadId)
-        .sorted { $0.timestamp > $1.timestamp }
-        .prefix(max(limit, 0))
-        .map { self.map($0) }
-      DispatchQueue.main.async { done(Array(rows)) }
-    }
-  }
-
-  func markRead(threadId: String, _ done: @escaping (Int) -> Void) {
-    queue.async {
-      var index = self.loadIndex()
-      var count = 0
-      if let at = index.threads.firstIndex(where: { $0.id == threadId }) {
-        count = index.threads[at].unread
-        index.threads[at].unread = 0
-        self.save(index)
-      }
-      let read = count
-      DispatchQueue.main.async { done(read) }
-      if read > 0 { WeftSmsNotifications.clear(threadId: threadId) }
-    }
-  }
-
-  // MARK: Writes
-
-  func addIncoming(_ incoming: IncomingText) {
-    queue.async {
-      var index = self.loadIndex()
-      let addresses: [String]
-      let key: String
-      if let group = incoming.group {
-        key = "group:" + group
-        let known = index.threads.first { $0.key == key }?.addresses ?? []
-        var merged = known.filter { $0 != group }
-        if !incoming.address.isEmpty, !merged.contains(incoming.address) {
-          merged.append(incoming.address)
-        }
-        // Two entries at least, so the thread reads as a group and Dart does
-        // not offer a reply that would go to one member alone.
-        addresses = merged.count > 1 ? merged : merged + [group]
-      } else if !incoming.participants.isEmpty {
-        var all = [incoming.address] + incoming.participants
-        all = all.filter { !$0.isEmpty }
-        var seen = Set<String>()
-        addresses = all.filter { seen.insert(Self.normalize($0)).inserted }
-        key = "mms:" + addresses.map(Self.normalize).sorted().joined(separator: ",")
-      } else {
-        addresses = [incoming.address]
-        key = Self.normalize(incoming.address)
-      }
-      let thread = self.thread(for: key, addresses: addresses, in: &index)
-
-      let id = String(index.nextMessage)
-      index.nextMessage += 1
-      var message = Message(
-        id: id, threadId: thread, address: incoming.address, timestamp: Self.now(),
-        type: Kind.inbox, status: Kind.noStatus, body: incoming.body,
-        subject: incoming.subject, attachment: nil, mime: nil, size: nil,
-        transport: incoming.transport)
-      if case let (data, mime, ext)? = incoming.attachment, let dir = self.directory {
-        let name = "a-\(id).\(ext)"
-        if (try? data.write(
-          to: dir.appendingPathComponent(name),
-          options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
-        {
-          message.attachment = name
-          message.mime = mime
-          message.size = data.count
-        }
-      }
-      self.append(message, to: thread)
-      if let at = index.threads.firstIndex(where: { $0.id == thread }) {
-        index.threads[at].unread += 1
-        index.threads[at].lastAt = message.timestamp
-        index.threads[at].snippet = Self.snippet(message)
-      }
-      self.save(index)
-
-      let row = self.map(message)
-      WeftSms.deliverReceived(row)
-      WeftSmsNotifications.post(
-        threadId: thread, sender: incoming.address, body: Self.snippet(message))
-    }
-  }
-
-  func addOutgoing(address: String, body: String, _ done: @escaping ([String: Any]?) -> Void) {
-    queue.async {
-      var index = self.loadIndex()
-      let thread = self.thread(
-        for: Self.normalize(address), addresses: [address], in: &index)
-      let id = String(index.nextMessage)
-      index.nextMessage += 1
-      let message = Message(
-        id: id, threadId: thread, address: address, timestamp: Self.now(),
-        type: Kind.outbox, status: Kind.noStatus, body: body, subject: nil,
-        attachment: nil, mime: nil, size: nil, transport: "sms")
-      self.append(message, to: thread)
-      if let at = index.threads.firstIndex(where: { $0.id == thread }) {
-        index.threads[at].lastAt = message.timestamp
-        index.threads[at].snippet = Self.snippet(message)
-      }
-      self.save(index)
-      let row = self.map(message)
-      DispatchQueue.main.async { done(row) }
-    }
-  }
-
-  func updateOutgoing(id: String, sent: Bool, _ done: @escaping ([String: Any]?) -> Void) {
-    queue.async {
-      for thread in self.loadIndex().threads {
-        var messages = self.loadMessages(thread.id)
-        guard let at = messages.firstIndex(where: { $0.id == id }) else { continue }
-        messages[at].type = sent ? Kind.sent : Kind.failed
-        self.saveMessages(messages, thread.id)
-        let row = self.map(messages[at])
-        DispatchQueue.main.async { done(row) }
-        return
-      }
-      DispatchQueue.main.async { done(nil) }
-    }
-  }
-
-  // MARK: Internals (on `queue`)
-
-  private func thread(for key: String, addresses: [String], in index: inout Index) -> String {
-    if let at = index.threads.firstIndex(where: { $0.key == key }) {
-      if addresses.count > index.threads[at].addresses.count {
-        index.threads[at].addresses = addresses
-      }
-      return index.threads[at].id
-    }
-    let id = String(index.nextThread)
-    index.nextThread += 1
-    index.threads.append(
-      Thread(id: id, key: key, addresses: addresses, unread: 0, lastAt: Self.now(), snippet: ""))
-    return id
-  }
-
-  private func append(_ message: Message, to thread: String) {
-    var messages = loadMessages(thread)
-    messages.append(message)
-    saveMessages(messages, thread)
-  }
-
-  private func loadIndex() -> Index {
-    if let index { return index }
-    var loaded = Index()
-    if let dir = directory,
-      let data = try? Data(contentsOf: dir.appendingPathComponent("threads.json")),
-      let decoded = try? JSONDecoder().decode(Index.self, from: data)
-    {
-      loaded = decoded
-    }
-    index = loaded
-    return loaded
-  }
-
-  private func save(_ index: Index) {
-    self.index = index
-    guard let dir = directory, let data = try? JSONEncoder().encode(index) else { return }
-    write(data, to: dir.appendingPathComponent("threads.json"))
-  }
-
-  private func loadMessages(_ thread: String) -> [Message] {
-    guard let dir = directory,
-      let data = try? Data(contentsOf: dir.appendingPathComponent("t-\(thread).json")),
-      let decoded = try? JSONDecoder().decode([Message].self, from: data)
-    else { return [] }
-    return decoded
-  }
-
-  private func saveMessages(_ messages: [Message], _ thread: String) {
-    guard let dir = directory, let data = try? JSONEncoder().encode(messages) else { return }
-    write(data, to: dir.appendingPathComponent("t-\(thread).json"))
-  }
-
-  private func write(_ data: Data, to url: URL) {
-    do {
-      try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-    } catch {
-      NSLog("weft: sms store write failed")
-    }
-  }
-
-  private static func map(_ thread: Thread) -> [String: Any] {
-    [
-      "id": thread.id,
-      "addresses": thread.addresses,
-      "snippet": thread.snippet,
-      "unreadCount": thread.unread,
-      "lastMessageAt": thread.lastAt,
-      "archived": false,
-    ]
-  }
-
-  private func map(_ message: Message) -> [String: Any] {
-    var row: [String: Any] = [
-      "id": message.id,
-      "threadId": message.threadId,
-      "address": message.address,
-      "timestamp": message.timestamp,
-      "type": message.type,
-      "status": message.status,
-      "body": message.body,
-    ]
-    if let subject = message.subject { row["subject"] = subject }
-    if let name = message.attachment, let dir = directory {
-      row["attachmentUri"] = dir.appendingPathComponent(name).absoluteString
-      row["attachmentMimeType"] = message.mime
-      row["attachmentSizeBytes"] = message.size
-    }
-    return row
-  }
-
-  /// Digits and a leading plus, so `+49 170 1234567` and `+491701234567` are
-  /// one thread. `00` becomes `+`.
-  static func normalize(_ address: String) -> String {
-    var value = address.filter { $0.isNumber || $0 == "+" }
-    if value.hasPrefix("00") { value = "+" + value.dropFirst(2) }
-    if value.isEmpty { return address.lowercased() }
-    let plus = value.hasPrefix("+")
-    return (plus ? "+" : "") + value.filter(\.isNumber)
-  }
-
-  private static func snippet(_ message: Message) -> String {
-    let text = message.body.isEmpty ? (message.attachment == nil ? "" : "📎") : message.body
-    return String(text.prefix(200))
-  }
-
-  private static func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
-}
-
 /// The notification for a received text. iOS shows nothing for a carrier
-/// messaging app on its own, so Sennit posts it, on the device, with the
-/// sender's name from the address book when Sennit may read it.
+/// messaging app on its own, so Sennit posts it, on the device. What it says,
+/// and whether there is one, is `SmsNotice`.
 enum WeftSmsNotifications {
-  static func post(threadId: String, sender: String, body: String) {
+  /// Tells Dart and the user about [stored], and calls [done] when iOS has
+  /// the notifications.
+  static func announce(_ stored: [WeftSmsStore.Stored], _ done: @escaping () -> Void) {
+    stored.forEach { WeftSms.deliverReceived($0.row) }
     DispatchQueue.main.async {
-      // In the foreground the inbox shows it already.
-      if UIApplication.shared.applicationState == .active { return }
-      let content = UNMutableNotificationContent()
-      content.title = name(for: sender) ?? sender
-      content.body = body
-      content.sound = .default
-      content.threadIdentifier = "sms-\(threadId)"
-      content.userInfo = ["smsThreadId": threadId]
-      let request = UNNotificationRequest(
-        identifier: "sms-\(threadId)-\(UUID().uuidString)", content: content, trigger: nil)
-      UNUserNotificationCenter.current().add(request) { error in
-        if error != nil { NSLog("weft: sms notification not posted") }
+      let front = UIApplication.shared.applicationState == .active
+      let open = front ? WeftSms.openChats : []
+      // The address book is read off the main thread.
+      DispatchQueue.global(qos: .userInitiated).async {
+        UNUserNotificationCenter.current()
+          .removeDeliveredNotifications(withIdentifiers: [SmsNotice.waitingId])
+        let rules = SmsNotificationRules.load(WeftSms.rulesFile)
+        post(
+          stored.compactMap {
+            SmsNotice.of($0, rules: rules, open: open, at: Date(), in: .current, name: name)
+          }, done)
       }
     }
+  }
+
+  static func announceWaiting(_ done: @escaping () -> Void) {
+    let rules = SmsNotificationRules.load(WeftSms.rulesFile)
+    post([SmsNotice.waiting(rules, at: Date(), in: .current)].compactMap { $0 }, done)
+  }
+
+  private static func post(_ notices: [SmsNotice], _ done: @escaping () -> Void) {
+    let group = DispatchGroup()
+    for notice in notices {
+      group.enter()
+      UNUserNotificationCenter.current().add(
+        UNNotificationRequest(identifier: notice.id, content: content(notice), trigger: nil)
+      ) { error in
+        // Refused when the user has not allowed notifications.
+        if let error { NSLog("weft: sms notification not posted: \((error as NSError).code)") }
+        group.leave()
+      }
+    }
+    group.notify(queue: .main, execute: done)
+  }
+
+  private static func content(_ notice: SmsNotice) -> UNNotificationContent {
+    let content = UNMutableNotificationContent()
+    content.title = notice.title
+    content.subtitle = notice.subtitle
+    content.body = notice.body
+    content.userInfo = notice.userInfo
+    if let chat = notice.chat { content.threadIdentifier = chat }
+    if notice.silent {
+      content.interruptionLevel = .passive
+    } else {
+      content.sound = notice.sound.map { UNNotificationSound(named: .init($0)) } ?? .default
+    }
+    return content
+  }
+
+  static func isOurs(_ notification: UNNotification) -> Bool {
+    notification.request.content.userInfo[SmsNotice.marker] != nil
   }
 
   static func clear(threadId: String) {
     let center = UNUserNotificationCenter.current()
     center.getDeliveredNotifications { delivered in
       let ids = delivered
-        .filter { $0.request.content.threadIdentifier == "sms-\(threadId)" }
+        .filter { $0.request.content.userInfo["smsThreadId"] as? String == threadId }
         .map(\.request.identifier)
-      center.removeDeliveredNotifications(withIdentifiers: ids)
+      if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
     }
   }
 
+  /// The address book's name for [number], when Sennit may read it already;
+  /// this never asks.
   private static func name(for number: String) -> String? {
     let status = CNContactStore.authorizationStatus(for: .contacts)
     var allowed = status == .authorized
@@ -792,5 +628,99 @@ enum WeftSmsNotifications {
         .first
     else { return nil }
     return CNContactFormatter.string(from: contact, style: .fullName)
+  }
+}
+
+/// Shows Sennit's SMS notifications while it is in front, and opens the chat
+/// of the one that is tapped.
+///
+/// firebase_messaging makes itself the notification centre's delegate and
+/// shows nothing it did not post, so these need a delegate of their own.
+/// Installed once Sennit is the default app, never before; whatever is not a
+/// text goes to the delegate that was there.
+final class WeftSmsTaps: NSObject, UNUserNotificationCenterDelegate {
+  private static let shared = WeftSmsTaps()
+  private static var installed = false
+
+  /// `com.bostrot.weft/intents`, by which Android opens links: Dart asks once
+  /// for the one that started the app, and is told of any later one. Nothing
+  /// else on it is answered here, as if the channel were not there.
+  private static var channel: FlutterMethodChannel?
+  private static var asked = false
+  private static var tapped: String?
+
+  /// Strong: the notification centre lets go of it.
+  private var next: UNUserNotificationCenterDelegate?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    asked = false
+    let channel = FlutterMethodChannel(
+      name: "com.bostrot.weft/intents", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "getInitialIntent" else { return result(FlutterMethodNotImplemented) }
+      asked = true
+      guard let link = tapped else { return result(FlutterMethodNotImplemented) }
+      tapped = nil
+      result(["type": "link", "url": link])
+    }
+    self.channel = channel
+  }
+
+  /// Once only: a delegate set later passes on to this one, and wrapping that
+  /// in turn would go round in circles.
+  static func install() {
+    guard !installed else { return }
+    installed = true
+    let center = UNUserNotificationCenter.current()
+    shared.next = center.delegate
+    center.delegate = shared
+  }
+
+  private static func open(_ link: String) {
+    if asked, let channel {
+      channel.invokeMethod("onIntent", arguments: ["type": "link", "url": link])
+    } else {
+      tapped = link
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if WeftSmsNotifications.isOurs(notification) {
+      let silent = notification.request.content.sound == nil
+      return done(silent ? [.list] : [.banner, .list, .sound])
+    }
+    if next?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: done)
+      == nil
+    {
+      done([])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+    withCompletionHandler done: @escaping () -> Void
+  ) {
+    if WeftSmsNotifications.isOurs(response.notification) {
+      if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+        let link = response.notification.request.content.userInfo[SmsNotice.linkKey] as? String
+      {
+        Self.open(link)
+      }
+      return done()
+    }
+    if next?.userNotificationCenter?(center, didReceive: response, withCompletionHandler: done)
+      == nil
+    {
+      done()
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, openSettingsFor notification: UNNotification?
+  ) {
+    next?.userNotificationCenter?(center, openSettingsFor: notification)
   }
 }

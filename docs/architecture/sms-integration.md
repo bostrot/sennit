@@ -582,11 +582,18 @@ with the same methods and maps as `SmsBridge.kt`, so nothing above
 `SmsPlatform` knows which phone it runs on. What differs:
 
 - **No system store.** TelephonyMessagingKit hands each SMS, MMS and RCS
-  message over once and keeps no history, so Sennit stores them itself:
-  JSON files under `Application Support/sms`, readable after first unlock,
-  excluded from backups. Nothing leaves the phone except what the carrier
-  carries. Messages that arrived in another app before the switch are not
-  readable and stay there.
+  message over once and keeps no history, so Sennit stores them itself
+  (`NotificationService/Core/SmsStore.swift`): JSON files under
+  `Application Support/sms`, readable after first unlock, excluded from
+  backups. Nothing leaves the phone except what the carrier carries. Messages
+  that arrived in another app before the switch are not readable and stay
+  there.
+- **An unreadable file is never an empty one.** Each message is written to a
+  file of its own first and joined to its thread's file once that can be read:
+  before the first unlock, or with a file whose rights are wrong, it waits and
+  is shown from there. A damaged file is renamed, never deleted or
+  overwritten, and tried again on every start; a missing or damaged list of
+  threads is made again from the threads.
 - **No dialog.** `requestRole` answers `unavailable`; the screen shows where
   in Settings the choice is (`roleInSettings`) and opens Default Apps.
 - **RCS is carried, not lost.** Incoming RCS text joins the sender's thread;
@@ -594,12 +601,19 @@ with the same methods and maps as `SmsBridge.kt`, so nothing above
   back to SMS (`carriesRcs`). RCS file transfers and group chats are stored
   as placeholders and cannot be replied to yet.
 - **Notifications are Sennit's.** iOS posts none for a carrier messaging app,
-  so the Swift side posts a local one, and stores the message, even when the
-  system launched the app in the background with no Flutter engine.
+  so the Swift side does, also when the system launched the app in the
+  background with no Flutter engine: stored first, then announced, in one
+  background task. `SmsNotice.swift` decides by the rules Dart writes for
+  Android too (`sms_notification_rules.dart`): mutes, quiet hours, hidden
+  previews, and not for the chat on screen. While the rules cannot be read,
+  before the first unlock, it only says that a text came. A tap opens the
+  chat. There is no reply or mark-as-read action yet.
+- **Silent for everybody else.** Listeners start only while iOS says Sennit is
+  the default carrier messaging app; nothing asks for a permission.
 - **Weak-linked.** `TelephonyMessagingKit` is linked with `-weak_framework`
   so builds still launch on iOS 16 to 25, where the status is "unsupported".
 
-Ids are counters, never numbers, so logs, file names and room ids carry no
+Ids are random, never numbers, so logs, file names and room ids carry no
 phone number.
 
 ## Tests

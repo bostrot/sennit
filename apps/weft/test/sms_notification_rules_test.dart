@@ -106,6 +106,19 @@ void main() {
     );
   });
 
+  test('an iPhone is told what to say instead of a hidden text', () {
+    // Android has its own string and gets no such key.
+    expect(rules(), isNot(contains('hiddenPreview')));
+    final written = smsNotificationRules(
+      chats: const [sms],
+      policy: NotificationPolicy(showPreviews: false),
+      now: now,
+      hiddenPreview: 'New message',
+    );
+    expect(written['showPreviews'], isFalse);
+    expect(written['hiddenPreview'], 'New message');
+  });
+
   group('the writer', () {
     const channel = MethodChannel('weft-test/sms-rules');
     late List<MethodCall> calls;

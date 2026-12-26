@@ -774,7 +774,7 @@
   "smsKeepRcs": "Manter o RCS",
   "smsTurnRcsOff": "Desligar o RCS e continuar",
   "smsStateChooseInSettings": "O Sennit não é seu app de mensagens, então a rede SMS fica ausente da caixa de entrada. Em um iPhone com iOS 26 ou posterior na UE, você pode escolher o Sennit em Ajustes, em Apps Padrão.",
-  "smsRoleSubtitleIos": "O iOS entrega ao app de mensagens padrão cada SMS, MMS e mensagem RCS enviada ao número deste iPhone. O Sennit guarda tudo só neste iPhone (nem em servidor, nem em ponte, nem em backup) e envia suas respostas pela sua operadora. Mensagens que já estão em outro app ficam lá.",
+  "smsRoleSubtitleIos": "O iOS entrega ao app de mensagens padrão cada SMS, MMS e mensagem RCS enviada ao número deste iPhone. O Sennit guarda tudo só neste iPhone (nem em servidor, nem em ponte, nem em backup) e envia suas respostas pela sua operadora. Mensagens que já estão em outro app ficam lá. Sua operadora pode cobrar pelas mensagens.",
   "smsOpenDefaultApps": "Abrir Apps Padrão",
   "smsRcsOnIphone": "O Sennit envia e recebe RCS por conta própria neste iPhone onde a sua operadora oferece, e usa SMS onde não oferece.",
   "commonConfirm": "Confirmar",
