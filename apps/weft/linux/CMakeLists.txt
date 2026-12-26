@@ -81,12 +81,6 @@ include(onnxruntime.cmake)
 # system's, loaded when the first voice message plays.
 set(MIMALLOC_USE_STATIC_LIBS OFF)
 
-# The video thumbnail plugin takes libjpeg's static library where there is one
-# (Ubuntu's libjpeg-dev has it): the shared one is libjpeg.so.8 on Ubuntu and
-# libjpeg.so.62 on Debian and Fedora, so a build against either would not load
-# on the other.
-find_library(JPEG_LIBRARY NAMES libjpeg.a)
-
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
@@ -119,9 +113,6 @@ add_dependencies(${BINARY_NAME} fc_native_video_thumbnail_plugin)
 target_include_directories(${BINARY_NAME} PRIVATE
   "$<TARGET_PROPERTY:fc_native_video_thumbnail_plugin,INTERFACE_INCLUDE_DIRECTORIES>")
 target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})
-# GTK may have loaded the system's libjpeg already; the plugin keeps to its own.
-target_link_options(fc_native_video_thumbnail_plugin PRIVATE
-  "LINKER:--exclude-libs,ALL")
 
 
 # === Installation ===
@@ -161,6 +152,28 @@ install(FILES "${WEFT_ONNXRUNTIME_LIBRARY}"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   RENAME "libonnxruntime.so.1"
   COMPONENT Runtime)
+
+# The video thumbnail plugin's libjpeg, under the name the loader asks for. It
+# is libjpeg.so.8 on Ubuntu and libjpeg.so.62 on Debian and Fedora, so the
+# system the app runs on may not have the one it was built with.
+find_library(WEFT_JPEG_LIBRARY NAMES jpeg REQUIRED)
+get_filename_component(_weft_jpeg_dir "${WEFT_JPEG_LIBRARY}" DIRECTORY)
+file(GLOB _weft_jpeg_names RELATIVE "${_weft_jpeg_dir}"
+  "${_weft_jpeg_dir}/libjpeg.so.*")
+foreach(name ${_weft_jpeg_names})
+  if(name MATCHES "^libjpeg\\.so\\.[0-9]+$")
+    file(REAL_PATH "${_weft_jpeg_dir}/${name}" _weft_jpeg_file)
+    install(FILES "${_weft_jpeg_file}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      RENAME "${name}" COMPONENT Runtime)
+  endif()
+endforeach(name)
+# Its licence asks for the notice to come along; Debian and Ubuntu keep it here.
+file(GLOB _weft_jpeg_notice "/usr/share/doc/libjpeg-turbo8/copyright"
+  "/usr/share/doc/libjpeg62-turbo/copyright")
+if(_weft_jpeg_notice)
+  install(FILES ${_weft_jpeg_notice} DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    RENAME "libjpeg.LICENSE" COMPONENT Runtime)
+endif()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
