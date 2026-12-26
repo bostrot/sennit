@@ -556,7 +556,7 @@ normally, parts and all.
 Stated at this length because the failure is otherwise invisible: an MMS that is
 never fetched looks exactly like an MMS nobody sent.
 
-## `ACTION_SENDTO` is parsed and routed; its screen is missing
+## `ACTION_SENDTO` opens the chat with that number
 
 `WeftLink.parse` returns `ComposeSmsLink(addresses, body)` for all four schemes,
 in both the opaque (`sms:+44…`) and authority (`sms://+44…`) spellings, with
@@ -567,20 +567,47 @@ intent from at least one dialer.
 
 Addresses are **not** normalised there: that needs the device region, this
 parser has no business knowing it, and the raw string is what the composer
-should show. `main.dart` currently routes the link to the inbox with a
-`debugPrint`, the same honest placeholder `OpenUserLink` uses. The composer it
-should open is unbuilt.
+should show. `main.dart` asks `SmsChatRepository.roomIdForAddress`, which does
+know the region, for the thread with that number and opens it with the text
+filled in. With no thread yet it opens the search on the number and copies the
+text: a new SMS conversation cannot be started from Sennit.
 
 ## iPhone: TelephonyMessagingKit
 
 On iOS 26 and later, in the EU, the user can pick Sennit as the default
-carrier messaging app in Settings (Default Apps). The app is signed with
+carrier messaging app: Settings, Apps, Default Apps, Messaging, section "Text
+Messaging App" (German: Einstellungen, Apps, Standard-Apps, Nachrichten,
+"Textnachrichten-App"). The app is signed with
 `com.apple.developer.carrier-messaging-app` (the "Default Carrier Messaging
 App" capability on the `com.bostrot.weft` App ID) and
 `ios/Runner/SmsChannel.swift` answers the same `com.bostrot.weft/sms` channel
 with the same methods and maps as `SmsBridge.kt`, so nothing above
 `SmsPlatform` knows which phone it runs on. What differs:
 
+- **Two conditions to be listed, one undocumented.** iOS offers an app under
+  "Text Messaging App" only when it is signed with the entitlement *and*
+  claims the `sms` URL scheme in `Info.plist`. Apple's
+  [article](https://developer.apple.com/documentation/telephonymessagingkit/creating-a-carrier-messaging-app)
+  names only the entitlement. The scheme is in LaunchServices' table of
+  default-app categories (read in the iOS 26.4 simulator runtime): browser
+  needs `http` and `https`, mail `mailto`, messaging `im`, carrier messaging
+  `sms`. Asked there about two otherwise equal apps, LaunchServices counts the
+  one with entitlement and scheme as a carrier messaging app and the one with
+  the entitlement alone as nothing. 1.0.50 had the entitlement alone and was
+  not offered.
+  `tooling/store/check_signed_app.py` checks every signed build for both.
+- **Not the other messaging default.** The same page has a second section,
+  "Start New Messages From" ("Neue Nachrichten erstellen in"). That one is for
+  internet messengers (`com.apple.developer.messaging-app` and the `im`
+  scheme, worldwide from iOS 18.2), carries no SMS, and Sennit is not in it.
+- **What iOS asks of the phone.** An iPhone, iOS 26, an Apple account from an
+  EU country, and the iPhone in the EU. iOS hides the section otherwise. The
+  SMS screen names the one that is missing where the app can know it
+  (`SmsMissing`): device, iOS version, and the App Store country outside
+  TestFlight. Not whether the iPhone is in the EU.
+- **sms links.** Once Sennit is chosen, "Message" in Phone, Contacts or Safari
+  opens the SMS chat with that number (`WeftSmsLinks`), or the search when
+  there is none yet.
 - **No system store.** TelephonyMessagingKit hands each SMS, MMS and RCS
   message over once and keeps no history, so Sennit stores them itself
   (`NotificationService/Core/SmsStore.swift`): JSON files under
@@ -670,8 +697,8 @@ by the widget test.
 
 - **Incoming MMS are never downloaded.** Needs AOSP's PDU parser vendored in.
   The largest gap here, and the one most visible to a user.
-- **No SMS composer for `ACTION_SENDTO`.** The intent is parsed and routed to
-  the inbox.
+- **No new SMS conversation from `ACTION_SENDTO`.** A number without a thread
+  lands in the search; several numbers land in the inbox.
 - **No group MMS send.** Refused with a sentence rather than sent to the first
   participant.
 - **No settings control for `WeftSettings.defaultCountryCode`.** The key is

@@ -363,6 +363,28 @@ class SmsChatRepository {
   /// The thread [roomId] names, or null when the provider has never shown it.
   SmsThread? threadFor(String roomId) => _threads[roomId];
 
+  /// The one-person thread with [address], however either side writes the
+  /// number, or null.
+  String? roomIdForAddress(String address) {
+    final wanted = _comparable(address);
+    if (wanted.isEmpty) return null;
+    for (final thread in _threads.values) {
+      if (thread.isGroup) continue;
+      final other = thread.addresses.firstOrNull;
+      if (other == null) continue;
+      if (_comparable(other) == wanted ||
+          _comparable(thread.normalizedAddress(other)) == wanted) {
+        return thread.roomId;
+      }
+    }
+    return null;
+  }
+
+  /// E.164 where the number can be read as one, else its digits as written.
+  String _comparable(String address) =>
+      _parser.parse(address)?.value ??
+      address.replaceAll(RegExp(r'[\s()/.\-]'), '').toLowerCase();
+
   /// One thread's history, as a merged-timeline source.
   ///
   /// Null when SMS is not available at all, which is what sends the caller down

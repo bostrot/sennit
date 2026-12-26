@@ -1141,17 +1141,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // DM creation from a user link needs the start-chat flow; until then
         // the inbox is the honest landing place.
         debugPrint('weft: user link — start-chat flow pending');
-      case ComposeSmsLink(:final addresses):
-        // The filter is declared — it is one of the conditions for the
-        // default-SMS role — and the intent is parsed and routed here, but the
-        // SMS composer it should open belongs to the repository task that
-        // follows. Landing on the inbox is the honest placeholder: the same
-        // choice `OpenUserLink` above makes, for the same reason.
-        debugPrint(
-          'weft: sms compose for ${addresses.length} addresses — SMS composer '
-          'pending',
-        );
-        navigator.popUntil((route) => route.isFirst);
+      case ComposeSmsLink():
+        unawaited(_composeSms(navigator, link));
       case ComposeMessageLink():
         _compose(navigator, link);
       case OpenSignInLink():
@@ -1309,29 +1300,73 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         ref.read(composerPrefillProvider).offer(chat.id, link.text);
         _openChat(navigator, chat.id);
       case RecipientAmbiguous() || RecipientNotFound():
-        navigator.popUntil((route) => route.isFirst);
-        if (link.recipient.isNotEmpty) {
-          unawaited(
-            navigator.push(
-              MaterialPageRoute<void>(
-                builder: (_) => SearchScreen(initialQuery: link.recipient),
-              ),
-            ),
-          );
-        }
-        if (link.text.isNotEmpty) {
-          unawaited(Clipboard.setData(ClipboardData(text: link.text)));
-        }
-        final l10n = navigator.context.l10n;
-        final message = switch ((link.recipient.isEmpty, link.text.isEmpty)) {
-          (true, _) => l10n.composeRecipientMissing,
-          (false, true) => l10n.composeRecipientUnclear(link.recipient),
-          (false, false) => l10n.composeRecipientUnclearCopied(link.recipient),
-        };
-        ScaffoldMessenger.maybeOf(
-          navigator.context,
-        )?.showSnackBar(SnackBar(content: Text(message)));
+        _composeUnclear(navigator, link);
     }
+  }
+
+  /// No one conversation to write to: the search opens on the recipient, and
+  /// the text waits in the clipboard.
+  void _composeUnclear(NavigatorState navigator, ComposeMessageLink link) {
+    navigator.popUntil((route) => route.isFirst);
+    if (link.recipient.isNotEmpty) {
+      unawaited(
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => SearchScreen(initialQuery: link.recipient),
+          ),
+        ),
+      );
+    }
+    if (link.text.isNotEmpty) {
+      unawaited(Clipboard.setData(ClipboardData(text: link.text)));
+    }
+    final l10n = navigator.context.l10n;
+    final message = switch ((link.recipient.isEmpty, link.text.isEmpty)) {
+      (true, _) => l10n.composeRecipientMissing,
+      (false, true) => l10n.composeRecipientUnclear(link.recipient),
+      (false, false) => l10n.composeRecipientUnclearCopied(link.recipient),
+    };
+    ScaffoldMessenger.maybeOf(
+      navigator.context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// "Message this number" from another app: the SMS chat with it, or the
+  /// search when there is none yet. Never matched by name, as [_compose]
+  /// does: a number inside a chat's title is not that person's number.
+  Future<void> _composeSms(
+    NavigatorState navigator,
+    ComposeSmsLink link,
+  ) async {
+    if (ref.read(chatsProvider).value == null) {
+      _pendingChat = link;
+      return;
+    }
+    navigator.popUntil((route) => route.isFirst);
+    // Several recipients are a group MMS, which Sennit cannot start.
+    if (link.addresses.length != 1) return;
+
+    final address = link.addresses.single;
+    final body = link.body ?? '';
+    final sms = ref.read(smsRepositoryProvider);
+    var roomId = sms?.roomIdForAddress(address);
+    if (sms != null && roomId == null) {
+      // The link can be what started the app, before the texts were read.
+      await sms.refresh();
+      if (!mounted || !navigator.mounted) return;
+      roomId = sms.roomIdForAddress(address);
+    }
+    if (roomId == null) {
+      _composeUnclear(
+        navigator,
+        ComposeMessageLink(recipient: address, text: body),
+      );
+      return;
+    }
+    final chatId =
+        ref.read(chatRepositoryProvider).chatForRoom(roomId)?.id ?? roomId;
+    if (body.isNotEmpty) ref.read(composerPrefillProvider).offer(chatId, body);
+    _openChat(navigator, chatId);
   }
 
   /// Goes to a conversation a notification or a link named.

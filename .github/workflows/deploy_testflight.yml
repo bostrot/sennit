@@ -240,6 +240,13 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Sennit.xcarchive"
 
+      - name: iOS must be able to offer Sennit for SMS
+        # Asked of the signed app: without the entitlement, or without the
+        # sms scheme, iOS leaves Sennit out of the list and says nothing.
+        run: |
+          python3 tooling/store/check_signed_app.py \
+            "$RUNNER_TEMP/Sennit.xcarchive/Products/Applications/Runner.app"
+
       - name: Upload to TestFlight
         # `destination: upload` makes the export the upload.
         # `testFlightInternalTestingOnly` keeps the build out of external
@@ -283,6 +290,10 @@ jobs:
           # directory at all for an upload, and listing it failed the 1.0.13
           # run after the upload had gone through, skipping the notes below.
           if [ -d "$RUNNER_TEMP/export" ]; then ls -l "$RUNNER_TEMP/export"; fi
+          # The export signs once more, and here its result can be looked at.
+          for ipa in "$RUNNER_TEMP"/export/*.ipa; do
+            [ ! -e "$ipa" ] || python3 tooling/store/check_signed_app.py "$ipa"
+          done
 
       - name: Remove the key from the runner
         # A hosted runner is discarded anyway; a reused machine is not.

@@ -116,8 +116,8 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
   }
 }
 
-/// The chat of a tapped text or push, for Dart to open. No plugin posted
-/// these, so none tells Dart of the tap.
+/// The chat of a tapped text or push, or of an sms link, for Dart to open.
+/// No plugin posted these, so none tells Dart of the tap.
 enum WeftTaps {
   /// `com.bostrot.weft/intents`, by which Android opens links: Dart asks once
   /// for the one that started the app, and is told of any later one. Nothing
@@ -144,6 +144,15 @@ enum WeftTaps {
     guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
       let intent = intent(of: response.notification.request.content.userInfo)
     else { return }
+    deliver(intent)
+  }
+
+  /// A link another app opened, such as "Message" in Phone or Contacts.
+  static func opened(_ url: URL) {
+    deliver(["type": "link", "url": url.absoluteString])
+  }
+
+  private static func deliver(_ intent: [String: String]) {
     if asked, let channel {
       channel.invokeMethod("onIntent", arguments: intent)
     } else {
@@ -159,6 +168,37 @@ enum WeftTaps {
       return ["type": "push", "roomId": roomId]
     }
     return nil
+  }
+}
+
+/// Takes `sms:` links, which iOS gives to the app chosen for text messages.
+///
+/// Asked before Flutter, which would push the link as a route: Sennit has no
+/// such route, and the error it logs would carry the number.
+final class WeftSmsLinks: NSObject, FlutterSceneLifeCycleDelegate {
+  /// Flutter keeps only a weak reference.
+  private static let shared = WeftSmsLinks()
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    registrar.addSceneDelegate(shared)
+  }
+
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    open(connectionOptions?.urlContexts ?? [])
+  }
+
+  func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) -> Bool {
+    open(URLContexts)
+  }
+
+  private func open(_ contexts: Set<UIOpenURLContext>) -> Bool {
+    guard let url = contexts.map(\.url).first(where: { $0.scheme?.lowercased() == "sms" })
+    else { return false }
+    WeftTaps.opened(url)
+    return true
   }
 }
 

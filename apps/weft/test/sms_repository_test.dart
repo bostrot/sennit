@@ -49,6 +49,29 @@ void main() {
     platform.dispose();
   });
 
+  group('a number from an sms link', () {
+    test('finds the thread however the number is written', () async {
+      platform.threads = [
+        smsThreadRow(id: '7', addresses: const ['+441234567890']),
+        smsThreadRow(id: '8', addresses: const ['Vodafone']),
+        smsThreadRow(
+          id: '9',
+          addresses: const ['+441234567892', '+441234567893'],
+        ),
+      ];
+      await start();
+
+      expect(sms.roomIdForAddress('+44 1234 567890'), 'sms:thread:7');
+      expect(sms.roomIdForAddress('01234 567890'), 'sms:thread:7');
+      expect(sms.roomIdForAddress('vodafone'), 'sms:thread:8');
+      // Somebody new, somebody only in a group, and a part of a number.
+      expect(sms.roomIdForAddress('+441234567891'), isNull);
+      expect(sms.roomIdForAddress('+441234567892'), isNull);
+      expect(sms.roomIdForAddress('567890'), isNull);
+      expect(sms.roomIdForAddress(''), isNull);
+    });
+  });
+
   group('the inbox', () {
     test('threads become chats on the SMS network', () async {
       platform.threads = [
