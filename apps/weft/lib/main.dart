@@ -110,6 +110,7 @@ import 'services/notifications/unified_push.dart';
 import 'services/review/review_prompt.dart' show reviewSessionHadError;
 import 'services/schedule/scheduled_actions.dart';
 import 'services/siri/siri_messaging.dart';
+import 'services/sms/sms_notification_rules.dart';
 
 /// Marks the session as one that went wrong at the first framework or
 /// uncaught error, so it never ends in a rating prompt; whatever handled
@@ -481,6 +482,10 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _pendingSignIn = null;
         _handleLink(signIn);
       }
+      if (_pendingChat case final chat?) {
+        _pendingChat = null;
+        _handleLink(chat);
+      }
     }, fireImmediately: true);
     _snapshotChats ??= ref.listenManual(attentionChatsProvider, (_, chats) {
       if (chats == null) return;
@@ -516,6 +521,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _notificationShareTokens = null;
     final share = ref.read(notificationShareWriterProvider);
     if (share != null) unawaited(share.clear());
+    unawaited(ref.read(smsNotificationRulesProvider)?.clear());
     unawaited(ref.read(shareShortcutServiceProvider).clear());
     unawaited(ref.read(snapshotWriterProvider).clear());
     unawaited(ref.read(watchReplyHandlerProvider).clear());
@@ -561,6 +567,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     if (_inboxSurfaces == null && chats == null) return;
     final share = ref.read(notificationShareWriterProvider);
     final list = chats ?? ref.read(chatsProvider).value;
+    if (list != null) _refreshSmsNotificationRules(list);
     if (share == null || list == null) return;
     final policy = ref.read(notificationPolicyProvider);
     final labels = ref.read(labelSchedulesBookProvider);
@@ -596,6 +603,34 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         ),
         botRooms: bridgeBots.rooms,
         people: ref.read(chatRepositoryProvider).peopleOrNone,
+      ),
+    );
+  }
+
+  /// The notification settings for texts, which Android's receiver shows
+  /// without Sennit running. The writer skips what has not changed.
+  void _refreshSmsNotificationRules(List<Chat> chats) {
+    final writer = ref.read(smsNotificationRulesProvider);
+    if (writer == null) return;
+    final policy = ref.read(notificationPolicyProvider);
+    final sounds = ref.read(notificationSoundLibraryProvider).value;
+    unawaited(
+      writer.refresh(
+        smsNotificationRules(
+          chats: chats,
+          policy: policy,
+          now: clock.now(),
+          labels: ref.read(labelSchedulesBookProvider),
+          quietArchived: ref.read(keepArchivedProvider),
+          contactNames: ref
+              .read(storesProvider)
+              .settings
+              .getBool(WeftSettings.useDeviceContactNames),
+          soundFor: (chatId) => sounds?.resolve(policy.soundFor(chatId)),
+          ownNames: () => MatrixNotificationSession.forClient(
+            ref.read(matrixSessionProvider).client,
+          ).ownDisplayNames,
+        ),
       ),
     );
   }
@@ -996,6 +1031,13 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
 
     switch (link) {
       case OpenChatLink(:final chatId, :final eventId):
+        // A tap on a text's notification can be what started the app. The
+        // conversation screen reads the repository in its first frame, and
+        // before the session is up there is none: a blank screen for good.
+        if (ref.read(chatsProvider).value == null) {
+          _pendingChat = link;
+          return;
+        }
         _openChat(navigator, chatId, eventId: eventId);
       case OpenSearchLink(:final query):
         navigator.push(
@@ -1081,6 +1123,9 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
   /// A tap on "WhatsApp is signed out" that started the app; it waits for the
   /// chats like [_pendingCompose].
   OpenSignInLink? _pendingSignIn;
+
+  /// A conversation to open once there is an inbox to open it from.
+  OpenChatLink? _pendingChat;
 
   /// Opens the sign-in for the account a notification was about, or the
   /// Bridges screen when it is connected again by now.

@@ -417,6 +417,11 @@
         <receiver
             android:name=".sms.SmsStatusReceiver"
             android:exported="false"/>
+        <!-- Reply, mark as read and swipe on a text's notification, which
+             `SmsReceiver` posts itself. Not exported, for the same reason. -->
+        <receiver
+            android:name=".sms.SmsNotificationReceiver"
+            android:exported="false"/>
         <!-- "Respond via message" from the incoming-call screen. The dialer
              starts this while Weft is not running and often while the screen is
              locked, so it sends in Kotlin and never wakes Flutter: an engine

@@ -113,6 +113,71 @@ void main() {
     });
   });
 
+  group('unread', () {
+    test('a text that started the process is counted once', () async {
+      // It is in the store and in the queue the receiver left for Dart.
+      platform.threads = [smsThreadRow(unreadCount: 1)];
+      platform.pending = [
+        {
+          'event': 'onSmsReceived',
+          'payload': {...smsRow(), 'unreadCount': 1},
+        },
+      ];
+
+      await start();
+      await pumpEventQueue();
+
+      expect(sms.chats.single.unreadCount, 1);
+    });
+
+    test('the count is the one the phone sends along', () async {
+      platform.threads = [smsThreadRow(unreadCount: 2)];
+      await start();
+
+      await platform.emit('onSmsReceived', {
+        ...smsRow(id: '20'),
+        'unreadCount': 2,
+      });
+      await pumpEventQueue();
+
+      expect(sms.chats.single.unreadCount, 2);
+    });
+
+    test('marking read in the notification clears the row', () async {
+      platform.threads = [smsThreadRow(unreadCount: 3)];
+      await start();
+
+      await platform.emit('onThreadRead', {'threadId': '7'});
+      await pumpEventQueue();
+
+      expect(sms.chats.single.unreadCount, 0);
+    });
+  });
+
+  test('a reply from the notification joins the open thread', () async {
+    platform.threads = [smsThreadRow()];
+    platform.messages = [smsRow()];
+    await start();
+    final source = await sms.openTimeline('sms:thread:7');
+    await source!.loadMore();
+
+    await platform.emit(
+      'onSmsSent',
+      smsRow(
+        id: '12',
+        body: 'on my way',
+        timestamp: 1700000001000,
+        type: SmsProviderType.outbox,
+      ),
+    );
+    await pumpEventQueue();
+
+    expect(source.loaded.first.body, 'on my way');
+    expect(source.loaded.first.isOwn, isTrue);
+    expect(sms.chats.single.lastMessage?.body, 'on my way');
+    expect(sms.chats.single.unreadCount, 0);
+  });
+
   group('messages', () {
     test('provider rows become WeftMessages with ChatNetwork.sms', () async {
       platform.threads = [smsThreadRow(title: 'Anna')];

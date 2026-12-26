@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -70,6 +72,12 @@ object SmsBridge {
         activity = null
     }
 
+    /// Whether the user is looking at Sennit. Asked of the activity, not told
+    /// by Dart, whose last word may be from before the app was left.
+    val isInFront: Boolean
+        get() = (activity as? LifecycleOwner)?.lifecycle?.currentState
+            ?.isAtLeast(Lifecycle.State.RESUMED) == true
+
     /// Forwards a received message, or queues it when Dart is not listening.
     fun deliverReceived(message: Map<String, Any?>) = deliver("onSmsReceived", message)
 
@@ -89,6 +97,19 @@ object SmsBridge {
     /// would arrive as an update to nothing.
     fun deliverStatus(message: Map<String, Any?>) {
         main.post { channel?.invokeMethod("onSmsStatus", message) }
+    }
+
+    /// Tells Dart about a text sent without it, from a notification.
+    ///
+    /// Not queued, like a status: the row is in the provider, which is what
+    /// Dart reads when it starts.
+    fun deliverSent(message: Map<String, Any?>) {
+        main.post { channel?.invokeMethod("onSmsSent", message) }
+    }
+
+    /// Tells Dart that [threadId] was marked read from its notification.
+    fun deliverRead(threadId: String) {
+        main.post { channel?.invokeMethod("onThreadRead", mapOf("threadId" to threadId)) }
     }
 
     private fun deliver(method: String, message: Map<String, Any?>) {
@@ -167,9 +188,26 @@ object SmsBridge {
             "openDefaultAppSettings" ->
                 result.success(SmsRole.openDefaultAppSettings(activity ?: context))
 
-            "getThreads" -> result.success(
-                SmsProvider.threads(context, args.int("limit") ?: SmsProvider.DEFAULT_LIMIT),
-            )
+            "getThreads" -> {
+                // Texts the provider would not take when they came.
+                SmsWork.run { SmsUnstored.retry(context.applicationContext) }
+                result.success(
+                    SmsProvider.threads(context, args.int("limit") ?: SmsProvider.DEFAULT_LIMIT),
+                )
+            }
+
+            // The notification settings, for a text that arrives with Sennit
+            // closed. Null when nobody is signed in any more.
+            "setNotificationRules" -> {
+                SmsNotifications.setRules(context, args.string("rules"))
+                result.success(true)
+            }
+
+            "setOpenChats" -> {
+                val chats = (args["chats"] as? List<*>)?.filterIsInstance<String>()?.toSet()
+                SmsNotifications.setOpenChats(chats ?: emptySet())
+                result.success(true)
+            }
 
             "getMessages" -> {
                 val threadId = args.string("threadId")
@@ -209,6 +247,7 @@ object SmsBridge {
                 if (threadId == null) {
                     result.error("bad_args", "threadId is required", null)
                 } else {
+                    SmsNotifications.clearThread(context, threadId)
                     result.success(SmsProvider.markThreadRead(context, threadId))
                 }
             }

@@ -27,6 +27,7 @@ import '../services/notifications/open_chats.dart';
 import '../services/notifications/notification_permission.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
+import '../services/sms/sms_notification_rules.dart';
 import 'archive_settings.dart';
 import 'image_reader_providers.dart';
 import 'l10n_labels.dart';
@@ -216,7 +217,21 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
 /// [notificationDismisserProvider] is one: the chat screen has to report here,
 /// and a screen that reached for the service would build the whole
 /// notification stack to say it had opened.
-final openChatsProvider = Provider<OpenChats>((ref) => OpenChats());
+final openChatsProvider = Provider<OpenChats>(
+  (ref) => OpenChats(
+    // Android posts the notifications for texts itself and has to know, too.
+    onChanged: (ids) =>
+        unawaited(ref.read(smsNotificationRulesProvider)?.setOpenChats(ids)),
+  ),
+);
+
+/// Keeps Android's own SMS notifications in line with the settings; null where
+/// there are none.
+final smsNotificationRulesProvider = Provider<SmsNotificationRulesWriter?>(
+  (ref) => NotificationPlatform.isAndroid && !kNoMatrix
+      ? SmsNotificationRulesWriter()
+      : null,
+);
 
 /// What the iOS notification service extension is given, so a push that
 /// arrives while Sennit is closed shows the sender, their picture and the

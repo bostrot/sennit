@@ -202,6 +202,15 @@ class SmsMmsPush {
   }
 }
 
+/// How many unread texts the phone counts in one thread.
+@immutable
+class SmsUnreadCount {
+  const SmsUnreadCount({required this.threadId, required this.count});
+
+  final String threadId;
+  final int count;
+}
+
 /// Where SMS threads and messages come from.
 ///
 /// A seam for the same reason [SharedFileResolver] is one in `intents.dart`:
@@ -247,6 +256,14 @@ abstract interface class SmsGateway {
   /// Send outcomes and delivery reports for messages already shown.
   Stream<SmsMessage> get statusUpdates;
 
+  /// Texts sent without Dart: a reply typed into a notification.
+  Stream<SmsMessage> get sentElsewhere;
+
+  /// The phone's own count of a thread, after a text came in or its
+  /// notification was marked read. It replaces a count kept here, which goes
+  /// wrong when a text is both read from the store and announced.
+  Stream<SmsUnreadCount> get unreadCounts;
+
   /// MMS notifications Sennit cannot retrieve.
   Stream<SmsMmsPush> get mmsPushes;
 
@@ -279,6 +296,10 @@ class SmsPlatform implements SmsGateway {
       StreamController<SmsMessage>.broadcast();
   final StreamController<SmsMessage> _statuses =
       StreamController<SmsMessage>.broadcast();
+  final StreamController<SmsMessage> _sentElsewhere =
+      StreamController<SmsMessage>.broadcast();
+  final StreamController<SmsUnreadCount> _unread =
+      StreamController<SmsUnreadCount>.broadcast();
   final StreamController<SmsMmsPush> _pushes =
       StreamController<SmsMmsPush>.broadcast();
 
@@ -287,6 +308,12 @@ class SmsPlatform implements SmsGateway {
 
   @override
   Stream<SmsMessage> get statusUpdates => _statuses.stream;
+
+  @override
+  Stream<SmsMessage> get sentElsewhere => _sentElsewhere.stream;
+
+  @override
+  Stream<SmsUnreadCount> get unreadCounts => _unread.stream;
 
   @override
   Stream<SmsMmsPush> get mmsPushes => _pushes.stream;
@@ -366,7 +393,13 @@ class SmsPlatform implements SmsGateway {
   /// message arriving after teardown is not delivered into a closed sink.
   Future<void> dispose() async {
     _channel.setMethodCallHandler(null);
-    await Future.wait([_incoming.close(), _statuses.close(), _pushes.close()]);
+    await Future.wait([
+      _incoming.close(),
+      _statuses.close(),
+      _sentElsewhere.close(),
+      _unread.close(),
+      _pushes.close(),
+    ]);
   }
 
   Future<void> _onCall(MethodCall call) async {
@@ -381,7 +414,20 @@ class SmsPlatform implements SmsGateway {
     switch (event) {
       case 'onSmsReceived':
         final message = smsMessageFromPlatform(payload);
-        if (message != null && !_incoming.isClosed) _incoming.add(message);
+        if (message == null || _incoming.isClosed) return;
+        _incoming.add(message);
+        if (payload['unreadCount'] case final int count) {
+          _unread.add(SmsUnreadCount(threadId: message.threadId, count: count));
+        }
+      case 'onSmsSent':
+        final message = smsMessageFromPlatform(payload);
+        if (message != null && !_sentElsewhere.isClosed) {
+          _sentElsewhere.add(message);
+        }
+      case 'onThreadRead':
+        if (payload['threadId'] case final String id when !_unread.isClosed) {
+          _unread.add(SmsUnreadCount(threadId: id, count: 0));
+        }
       case 'onSmsStatus':
         final message = smsMessageFromPlatform(payload);
         if (message != null && !_statuses.isClosed) _statuses.add(message);
