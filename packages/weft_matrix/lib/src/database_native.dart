@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'database_key.dart';
+import 'shared_database.dart';
 
 /// Re-exported so callers (notably tests) don't need their own sqflite
 /// dependency just to name a database path.
@@ -26,12 +27,21 @@ export 'package:sqflite_common_ffi/sqflite_ffi.dart'
 /// encrypted files when given a key ([hexKey]) and plain ones when not.
 ///
 /// Pass `:memory:` as [path] for a throwaway database in tests.
-Future<Database> openWeftSqfliteDatabase(String path, {String? hexKey}) async {
+///
+/// Whoever opens it closes it, once, whoever else has it open: see
+/// [openSharedDatabase].
+Future<Database> openWeftSqfliteDatabase(String path, {String? hexKey}) =>
+    openSharedDatabase(path, () => _connect(path, hexKey));
+
+Future<Database> _connect(String path, String? hexKey) async {
   // Idempotent, and cheap enough to call on every open.
   sqfliteFfiInit();
   final db = await databaseFactoryFfi.openDatabase(
     path,
     options: OpenDatabaseOptions(
+      // Sharing is [openSharedDatabase]'s: the factory's own lets the first
+      // user to close it close it for all.
+      singleInstance: false,
       // The key has to be the first thing the connection hears: before it,
       // every page of an encrypted file reads as noise.
       onConfigure: hexKey == null
@@ -53,8 +63,6 @@ Future<Database> openWeftSqfliteDatabase(String path, {String? hexKey}) async {
     // Reads the schema, which is what fails on a key that does not fit.
     await db.rawQuery('SELECT count(*) FROM sqlite_master');
   } on Object {
-    // Closed, or the factory hands this broken connection to the next open
-    // of the same path.
     await db.close();
     rethrow;
   }

@@ -198,7 +198,16 @@ class WeftMatrixSession {
   ///
   /// Safe to call once at startup. Returns the resulting state so the router
   /// can decide between the auth flow and the inbox without a second round.
-  Future<WeftSessionState> initialize() async {
+  ///
+  /// Asked again while it is still starting, it is the same start: two would
+  /// be two clients on one database.
+  Future<WeftSessionState> initialize() =>
+      _starting ??= _initialize().whenComplete(() => _starting = null);
+
+  Future<WeftSessionState>? _starting;
+  bool _disposed = false;
+
+  Future<WeftSessionState> _initialize() async {
     if (_client != null) return _state;
 
     // Must precede client construction: the SDK checks for a working
@@ -206,6 +215,11 @@ class WeftMatrixSession {
     if (withEncryption) await _ensureVodozemac();
 
     final database = await (_databaseOverride?.call() ?? _openDatabase());
+    if (_disposed) {
+      // Nobody is left to close it later.
+      await database.close();
+      return _state;
+    }
 
     final client = _WeftClient(
       clientName,
@@ -1041,6 +1055,7 @@ class WeftMatrixSession {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
     forgetPassword();
     for (final timer in _trustChecks) {
       timer.cancel();
