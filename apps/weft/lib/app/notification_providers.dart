@@ -219,16 +219,19 @@ final conversationClearerProvider = Provider<ConversationClearer>((ref) {
 /// notification stack to say it had opened.
 final openChatsProvider = Provider<OpenChats>(
   (ref) => OpenChats(
-    // Android posts the notifications for texts itself and has to know, too.
+    // The phone's own SMS code posts the notifications for texts and has to
+    // know, too.
     onChanged: (ids) =>
         unawaited(ref.read(smsNotificationRulesProvider)?.setOpenChats(ids)),
   ),
 );
 
-/// Keeps Android's own SMS notifications in line with the settings; null where
-/// there are none.
+/// Keeps the SMS notifications the phone's own code posts, on Android and on an
+/// iPhone, in line with the settings; null where there are none.
 final smsNotificationRulesProvider = Provider<SmsNotificationRulesWriter?>(
-  (ref) => NotificationPlatform.isAndroid && !kNoMatrix
+  (ref) =>
+      (NotificationPlatform.isAndroid || NotificationPlatform.isIOS) &&
+          !kNoMatrix
       ? SmsNotificationRulesWriter()
       : null,
 );

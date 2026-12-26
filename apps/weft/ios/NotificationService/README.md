@@ -101,6 +101,9 @@ clears all of it, keychain item included.
 `swift test` on a Mac, no simulator or signing needed. `MegolmTests` decrypts
 keys and messages vodozemac made (`make_megolm_vectors.py`). `CallPushTests`
 pins when a push rings. `PushSignInTests` pins when a lost sign-in is said.
+`SmsStoreTests` and `SmsNoticeTests` cover two files that are here only to be
+tested with the rest: `Core/SmsStore.swift` and `Core/SmsNotice.swift` belong to
+the app (`Runner/SmsChannel.swift`), not to the extension.
 `ResolverIntegrationTests` runs against a throwaway Synapse when
 `SENNIT_NSE_HOMESERVER` is set (`http://localhost:8008` from `tooling/docker`).
 

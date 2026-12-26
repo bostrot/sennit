@@ -211,7 +211,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.settingsBridgesSubtitle,
               onTap: () => push(const BridgesScreen()),
             ),
-          if (!kDemoMode && defaultTargetPlatform == TargetPlatform.android)
+          if (!kDemoMode && smsPlatformAvailable(defaultTargetPlatform))
             tile(
               icon: Icons.sms_outlined,
               title: l10n.settingsSmsTitle,
@@ -611,8 +611,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ...nestedSettingsEntries(
             l10n,
             android: defaultTargetPlatform == TargetPlatform.android,
-            showSms:
-                !kDemoMode && defaultTargetPlatform == TargetPlatform.android,
+            showSms: !kDemoMode && smsPlatformAvailable(defaultTargetPlatform),
             showSennitWeb: !kDemoMode && !kIsWeb,
             showSennitAi: ref.watch(sennitAiEnabledProvider),
             push: (context, screen) => push(screen),

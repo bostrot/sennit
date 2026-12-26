@@ -13,6 +13,9 @@ import '../notifications/notification_sounds.dart';
 /// while Sennit is closed, when neither Dart nor the encrypted settings are
 /// there to ask.
 ///
+/// On an iPhone `SmsNotice.swift` reads the same. It has no strings of its own,
+/// so [hiddenPreview] is what it says instead of a text that is not shown.
+///
 /// The Kotlin half is `SmsNotificationRules.kt`. The mutes and quiet hours are
 /// the forms the iOS notification service extension reads as well
 /// ([DeviceMute], [DeviceQuiet]).
@@ -29,6 +32,7 @@ Map<String, Object?> smsNotificationRules({
   bool contactNames = false,
   NotificationSoundFile? Function(String chatId)? soundFor,
   Set<String> Function()? ownNames,
+  String? hiddenPreview,
 }) {
   final quiet = DeviceQuiet.of(policy);
   var mentionsMatter = quiet.heedsMentions;
@@ -81,6 +85,7 @@ Map<String, Object?> smsNotificationRules({
   final mute = muteOf('');
   return {
     'showPreviews': policy.showPreviews,
+    'hiddenPreview': ?hiddenPreview,
     if (contactNames) 'contactNames': true,
     ...quiet.toJson(),
     'mute': ?mute,
@@ -91,7 +96,7 @@ Map<String, Object?> smsNotificationRules({
   };
 }
 
-/// Hands Android's SMS receiver the rules, and which chats are on screen.
+/// Hands the phone's SMS code the rules, and which chats are on screen.
 class SmsNotificationRulesWriter {
   SmsNotificationRulesWriter({@visibleForTesting MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('com.bostrot.weft/sms');
