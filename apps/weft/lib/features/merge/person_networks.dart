@@ -80,7 +80,7 @@ class PersonNetworks extends ConsumerWidget {
           ListTile(
             key: const ValueKey('person-add-network'),
             leading: SizedBox(
-              width: 28,
+              width: 24,
               child: Icon(Icons.add_rounded, color: context.colors.primary),
             ),
             title: Text(
@@ -116,10 +116,10 @@ class _NetworkRow extends StatelessWidget {
     final large = MediaQuery.textScalerOf(context).scale(14) > 19;
     return ListTile(
       leading: SizedBox(
-        width: 28,
+        width: 24,
         child: NetworkGlyph(
           network: handle.network,
-          size: 28,
+          size: 24,
           semanticsLabel: '',
         ),
       ),

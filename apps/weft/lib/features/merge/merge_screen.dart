@@ -204,7 +204,12 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: NetworkGlyphs(person.contact.networks.toList()),
+                      trailing: ConstrainedBox(
+                        // Somebody on every network must not push the name
+                        // out of the row.
+                        constraints: const BoxConstraints(maxWidth: 132),
+                        child: NetworkGlyphs(person.contact.networks.toList()),
+                      ),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) =>

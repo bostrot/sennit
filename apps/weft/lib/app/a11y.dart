@@ -111,6 +111,10 @@ void showWeftMessage(
   Duration? duration,
   bool showCloseIcon = false,
   bool? persist,
+
+  /// How far the bar floats above the bottom edge, for a screen with
+  /// something in use down there: a composer.
+  double lift = 0,
 }) {
   ScaffoldMessenger.maybeOf(context)?.showSnackBar(
     SnackBar(
@@ -119,6 +123,8 @@ void showWeftMessage(
       duration: duration ?? const Duration(milliseconds: 4000),
       showCloseIcon: showCloseIcon,
       persist: persist,
+      behavior: lift > 0 ? SnackBarBehavior.floating : null,
+      margin: lift > 0 ? EdgeInsets.fromLTRB(16, 0, 16, lift) : null,
     ),
   );
   // Assertive on purpose: everything routed through here is the report of

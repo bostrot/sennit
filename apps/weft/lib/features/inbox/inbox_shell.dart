@@ -907,7 +907,16 @@ class InboxSelectionBar extends ConsumerWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: WeftSpace.sm),
+            // Beside the count rather than among the others: it is there for
+            // two chats only, and on a phone the row's start is scrolled away.
+            if (selected.length == 2)
+              IconButton(
+                tooltip: l10n.mergeTwoChats,
+                icon: const Icon(Icons.merge_rounded),
+                onPressed: () => _mergeBoth(context, ref),
+              )
+            else
+              const SizedBox(width: WeftSpace.sm),
             // Seven actions no longer fit a phone across; the row scrolls
             // from its end so the count stays put and Delete — the one worth
             // being careful with — is where the thumb starts.
@@ -940,12 +949,6 @@ class InboxSelectionBar extends ConsumerWidget {
                           }
                         },
                       ),
-                      if (selected.length == 2)
-                        IconButton(
-                          tooltip: l10n.mergeTwoChats,
-                          icon: const Icon(Icons.merge_rounded),
-                          onPressed: () => _mergeBoth(context, ref),
-                        ),
                       IconButton(
                         tooltip: l10n.inboxMarkRead,
                         icon: const Icon(Icons.mark_email_read_outlined),

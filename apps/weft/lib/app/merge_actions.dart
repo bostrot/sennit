@@ -304,17 +304,19 @@ final mergeActionsProvider = Provider<MergeActions>(MergeActions.new);
 
 /// Opens the way to merge [anchor] with another conversation: with [other]
 /// when that is settled, else after a choice. Without [anchor] both are
-/// chosen. Answers whether something was merged.
+/// chosen. Answers whether something was merged. The bar with Undo then floats
+/// [lift] above the bottom edge.
 typedef MergeStarter =
     Future<bool> Function(
       BuildContext context, {
       MergeSide? anchor,
       MergeSide? other,
+      double lift,
     });
 
 /// A port, so the inbox and the menus do not import the merge feature: the app
 /// puts it behind this (`main.dart`).
 final mergeStarterProvider = Provider<MergeStarter>(
   (ref) =>
-      (_, {anchor, other}) async => false,
+      (_, {anchor, other, lift = 0}) async => false,
 );

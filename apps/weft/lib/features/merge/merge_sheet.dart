@@ -25,10 +25,17 @@ Future<bool> openMergeSheet(
   BuildContext context, {
   MergeSide? anchor,
   MergeSide? other,
+  double lift = 0,
 }) async {
   // The bar outlives what opened the sheet: a selection bar goes with its
   // selection, and an open chat becomes another one.
   final host = Navigator.of(context, rootNavigator: true).context;
+  // A sheet opened over the keyboard keeps to the half screen it left.
+  FocusManager.instance.primaryFocus?.unfocus();
+  for (var i = 0; i < 20 && View.of(host).viewInsets.bottom > 0; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+    if (!context.mounted) return false;
+  }
   final done = await showWeftPanel<({MergeUndo undo, String name})>(
     context: context,
     showDragHandle: true,
@@ -36,21 +43,26 @@ Future<bool> openMergeSheet(
   );
   if (done == null) return false;
   if (host.mounted) {
-    showMergeUndo(host, host.l10n.mergeDone(done.name), done.undo);
+    showMergeUndo(host, host.l10n.mergeDone(done.name), done.undo, lift: lift);
   }
   return true;
 }
 
 /// Says what was merged or separated, with the way back.
-void showMergeUndo(BuildContext host, String message, MergeUndo undo) {
+void showMergeUndo(
+  BuildContext host,
+  String message,
+  MergeUndo undo, {
+  double lift = 0,
+}) {
   ScaffoldMessenger.maybeOf(host)?.hideCurrentSnackBar();
   showWeftMessage(
     host,
     message,
-    // Longer than a plain message, and then gone: it stands over the composer
-    // of the chat that was just merged.
+    // Longer than a plain message, and then gone.
     duration: const Duration(seconds: 8),
     persist: MediaQuery.accessibleNavigationOf(host),
+    lift: lift,
     action: SnackBarAction(
       label: host.l10n.mergeUndo,
       onPressed: () => unawaited(

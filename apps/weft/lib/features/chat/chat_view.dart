@@ -605,7 +605,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   void _mergeWithAnother(MergeSide side) {
     // What was typed a moment ago is part of what is merged.
     _saveDraft();
-    unawaited(ref.read(mergeStarterProvider)(context, anchor: side));
+    unawaited(
+      ref.read(mergeStarterProvider)(
+        context,
+        anchor: side,
+        // Clear of the composer, which has the unsent text in it.
+        lift: 88,
+      ),
+    );
   }
 
   /// Keeps the composer's text as the draft; [leaving] also shows it in the

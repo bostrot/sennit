@@ -150,6 +150,22 @@ void main() {
       expect(find.byType(ChatView), findsOneWidget);
       expect(find.text('Mara Lindt is one chat now'), findsOneWidget);
       expect(find.text('Undo'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Undo')).bottom,
+        lessThan(
+          tester
+              .getRect(
+                find
+                    .descendant(
+                      of: find.byType(ChatView),
+                      matching: find.byType(TextField),
+                    )
+                    .last,
+              )
+              .top,
+        ),
+        reason: 'the composer stays free',
+      );
     });
 
     testWidgets('undo gives both chats back', (tester) async {
@@ -345,8 +361,8 @@ void main() {
       containerOf(tester).read(chatSelectionProvider.notifier).selectAll(ids);
       await tester.pumpAndSettle();
       final button = find.byTooltip('Merge two chats');
-      await tester.ensureVisible(button);
-      await tester.pumpAndSettle();
+      // On screen without scrolling the bar.
+      expect(button.hitTestable(), findsOneWidget);
       await tester.tap(button);
       await tester.pumpAndSettle();
     }

@@ -75,10 +75,11 @@ class MergedPersonScreen extends ConsumerWidget {
             ),
             if (chat != null)
               Center(
-                child: TextButton(
+                child: TextButton.icon(
+                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
                   onPressed: () =>
                       ref.read(chatOpenerProvider)(context, chat.id),
-                  child: Text(l10n.commonOpen),
+                  label: Text(l10n.contactActionMessage),
                 ),
               ),
             const SizedBox(height: WeftSpace.lg),
