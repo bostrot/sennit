@@ -9,7 +9,6 @@ import '../../app/companion_row.dart' show companionShownProvider;
 import '../../app/inbox_shortcuts.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
-import '../bridges/network_connection.dart';
 import 'inbox_menu_badges.dart';
 import 'inbox_shortcut_bar.dart';
 
@@ -22,6 +21,7 @@ class InboxMoreMenu extends ConsumerWidget {
     required this.archive,
     required this.pending,
     required this.color,
+    required this.onOpened,
     this.shape = WeftMenuShape.automatic,
   });
 
@@ -37,6 +37,9 @@ class InboxMoreMenu extends ConsumerWidget {
 
   /// Of the button and its dot.
   final Color color;
+
+  /// Asked when the menu opens, so its counts are the ones of now.
+  final VoidCallback onOpened;
   final WeftMenuShape shape;
 
   static const _places = [
@@ -110,9 +113,7 @@ class InboxMoreMenu extends ConsumerWidget {
       iconColor: color,
       icon: InboxMenuIcon(pending: pending, dot: color),
       menuShape: shape,
-      // Asked when the menu opens, so its counts are the ones of now.
-      onOpened: () =>
-          unawaited(ref.read(signedOutNetworksProvider.notifier).checkAll()),
+      onOpened: onOpened,
       onSelected: (choice) => _chosen(context, ref, choice),
       groups: (_) => [
         [

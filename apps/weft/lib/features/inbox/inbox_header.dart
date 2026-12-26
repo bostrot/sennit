@@ -264,6 +264,9 @@ class _InboxHeader extends ConsumerWidget {
                 archive: archiveInMenu,
                 pending: pending,
                 color: hero.ink,
+                onOpened: () => unawaited(
+                  ref.read(signedOutNetworksProvider.notifier).checkAll(),
+                ),
               ),
               if (largeType != null) ...[
                 const SizedBox(width: WeftSpace.xs),
