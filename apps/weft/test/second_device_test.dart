@@ -163,7 +163,8 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      // A page that waits never settles.
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpWidget(const SizedBox());
       expect(verification.cancelled, cancels);
     });

@@ -656,45 +656,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LoginBackdrop(
-    child: PopScope(
-      canPop: _back == null,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) _back?.call();
-      },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        // The colours stay; only what is on them changes.
-        body: Builder(
-          builder: (context) => AnimatedSwitcher(
-            duration: context.motion.slow,
-            switchInCurve: WeftMotion.enter,
-            switchOutCurve: WeftMotion.enter.flipped,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween(
-                  begin: const Offset(0, 0.04),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-            child: KeyedSubtree(
-              key: ValueKey(_page),
-              child: switch (_page) {
-                LoginPage.welcome => LoginWelcome(
-                  onCreate: () => _go(LoginPage.create),
-                  onSignIn: () => _go(LoginPage.signIn),
-                ),
-                LoginPage.create => _create(context),
-                LoginPage.signIn => _signInPage(context),
-              },
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => LoginPages(
+    page: _page,
+    onBack: _back,
+    builder: (context) => switch (_page) {
+      LoginPage.welcome => LoginWelcome(
+        onCreate: () => _go(LoginPage.create),
+        onSignIn: () => _go(LoginPage.signIn),
       ),
-    ),
+      LoginPage.create => _create(context),
+      LoginPage.signIn => _signInPage(context),
+    },
   );
 
   VoidCallback? get _back =>

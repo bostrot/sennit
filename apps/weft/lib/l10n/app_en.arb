@@ -6504,10 +6504,6 @@
     "description": "The confirming button of the address-book step. Keep under ~24 chars.",
     "maxLength": 44
   },
-  "verifyThisDeviceTitle": "Verify this device",
-  "@verifyThisDeviceTitle": {
-    "description": "Heading of the verification screen when it is about the device in the reader's hand. Keep under ~26 chars."
-  },
   "verifyNamedDeviceTitle": "Verify {device}",
   "@verifyNamedDeviceTitle": {
     "description": "Heading of the verification screen when it is about a named session from the devices list.",
@@ -6519,7 +6515,7 @@
       }
     }
   },
-  "verifyOtherDeviceBody": "Compare the emoji below on both devices. Once they match, each trusts the other and your encrypted chats stop warning about it.",
+  "verifyOtherDeviceBody": "Compare a few emoji on both devices. If they match, the two trust each other, and your encrypted chats stop warning about it.",
   "@verifyOtherDeviceBody": {
     "description": "The explanation when verifying somebody else's session from the devices list: comparing emoji makes each trust the other."
   },
@@ -6532,15 +6528,15 @@
   "@verifyWaitingAccept": {
     "description": "Shown while the other device has been asked to start verifying and has not answered."
   },
-  "verifyAskAccept": "Your other device wants to verify this one.",
+  "verifyAskAccept": "Another device wants to be confirmed with this one. Only accept if you just started this yourself.",
   "@verifyAskAccept": {
     "description": "Shown when the other device started the verification and this one has to agree."
   },
-  "verifyQrSuccess": "That code checked out. Tell your other device you scanned it successfully.",
+  "verifyQrSuccess": "The code is right. Now confirm it on your other device.",
   "@verifyQrSuccess": {
     "description": "Shown after this device scanned the other's code and it checked out. The other side still has to confirm, which is what stops a code photographed over somebody's shoulder from verifying itself."
   },
-  "verifyConfirmQrScan": "Your other device says it scanned this code. Is it now showing that this device is verified?",
+  "verifyConfirmQrScan": "Does your other device say that the code is right?",
   "@verifyConfirmQrScan": {
     "description": "Shown after the other device scanned this one's code. Names what to look at rather than asking for a bare yes, because the answer is a statement about the physical world."
   },
@@ -6549,11 +6545,11 @@
     "description": "The confirming answer to 'Is it now showing that this device is verified?'. Keep under ~18 chars.",
     "maxLength": 36
   },
-  "verifyDone": "This device is verified. Your history is unlocking now.",
+  "verifyDone": "This device is confirmed. Your older messages are loading now.",
   "@verifyDone": {
     "description": "Shown when verification succeeded. The second sentence explains why history is about to appear."
   },
-  "verifyFailed": "Verification failed or was cancelled.",
+  "verifyFailed": "Something went wrong on the way. Nothing was confirmed.",
   "@verifyFailed": {
     "description": "Shown when verification ended without succeeding — either side may have cancelled. Keep it neutral: cancelling is a normal outcome."
   },
@@ -6610,11 +6606,11 @@
     "description": "The refusing answer to 'Is it now showing that this device is verified?', next to `verifyYesItIs`. Cancels the verification. Keep under ~18 chars.",
     "maxLength": 36
   },
-  "verifyCancelled": "Verification was cancelled on one of the devices.",
+  "verifyCancelled": "It was cancelled on one of the devices.",
   "@verifyCancelled": {
     "description": "Shown when the verification was cancelled by the user on either device, or another device answered the request first."
   },
-  "verifyTimedOut": "The other device did not answer in time.",
+  "verifyTimedOut": "Open the app on your other device, then try again.",
   "@verifyTimedOut": {
     "description": "Shown when the verification request expired without an answer. A Retry button sits below it."
   },
@@ -6622,7 +6618,7 @@
   "@verifyMismatch": {
     "description": "Shown when the emoji or the scanned code did not match. Says plainly that nothing was verified and what to check, since it can mean someone else's device answered."
   },
-  "verifyUnlockBody": "Enter your recovery key to unlock this account''s signing keys. Without them this device can be checked but not vouched for.",
+  "verifyUnlockBody": "Your recovery key completes this. Without it, only these two devices trust each other, and other people may still see one as unconfirmed.",
   "@verifyUnlockBody": {
     "description": "Shown when cross-signing exists but its secrets are not on this device yet. 'Vouched for' means signed into the account's chain of trust."
   },
@@ -19071,7 +19067,7 @@
   "@keyProblemNoKey": {
     "description": "Error: the account has no recovery key."
   },
-  "keyProblemWrongKey": "That is not the recovery key or passphrase for this account. Check it for a typing mistake; capital letters matter.",
+  "keyProblemWrongKey": "This recovery key or passphrase doesn’t fit. Check for typing mistakes; capital letters matter.",
   "@keyProblemWrongKey": {
     "description": "Error: the typed recovery key or passphrase is wrong."
   },
@@ -19083,7 +19079,7 @@
   "@unlockTitle": {
     "description": "Heading after signing in to an account that is already used on another device: older encrypted messages cannot be read here yet."
   },
-  "unlockBody": "You already use this account on another device. Your messages from before are encrypted, and this device cannot open them yet. Show that it is really you, and they appear here.",
+  "unlockBody": "Show that it’s you, and they open on this device too.",
   "@unlockBody": {
     "description": "Under unlockTitle: why the user is asked for another device or a recovery key."
   },
@@ -19091,7 +19087,7 @@
   "@unlockWithDevice": {
     "description": "Main button of the unlock screen: confirm this sign-in on another device. Short."
   },
-  "unlockWithDeviceHint": "Have it at hand and open the app you use there. It will ask you to confirm.",
+  "unlockWithDeviceHint": "Open the app you use there. It will ask you to confirm.",
   "@unlockWithDeviceHint": {
     "description": "Under unlockWithDevice: what is needed."
   },
@@ -19158,6 +19154,62 @@
   "unlockWaitingBody": "Open the app on your other device for a moment. Older messages and shared settings then appear here by themselves. New messages arrive as usual.",
   "@unlockWaitingBody": {
     "description": "Under unlockWaitingTitle: what to do and what happens by itself."
+  },
+  "unlockKeyTitle": "Enter your recovery key",
+  "@unlockKeyTitle": {
+    "description": "Heading of the page where the recovery key is typed. Short."
+  },
+  "unlockLaterTitle": "Do this later?",
+  "@unlockLaterTitle": {
+    "description": "Heading of the sheet after the Later button; unlockLaterHint under it says what stays closed."
+  },
+  "unlockLaterAction": "Go on without them",
+  "@unlockLaterAction": {
+    "description": "Main button of the sheet after the Later button: go on without the older messages for now."
+  },
+  "verifyWaitingTitle": "Look at your other device",
+  "@verifyWaitingTitle": {
+    "description": "Heading while the other device has been asked to confirm this one: that is where to look now."
+  },
+  "verifyQuiet": "No answer yet. Is the app open there, online and signed in to the same account?",
+  "@verifyQuiet": {
+    "description": "Shown instead of unlockWithDeviceHint after half a minute without an answer from the other device."
+  },
+  "verifyAskTitle": "Is that you?",
+  "@verifyAskTitle": {
+    "description": "Heading when another device asks to be confirmed: was it the user who started it? Short."
+  },
+  "verifyEmojiLead": "Both devices show the same few emoji if everything is right.",
+  "@verifyEmojiLead": {
+    "description": "Above the button that starts comparing emoji."
+  },
+  "verifyNowOther": "Now confirm it on your other device too.",
+  "@verifyNowOther": {
+    "description": "Shown above the emoji once they were confirmed here and the other device has still to answer."
+  },
+  "verifyAlmostTitle": "Almost done",
+  "@verifyAlmostTitle": {
+    "description": "Heading of the last step after a QR code was scanned. Short."
+  },
+  "verifyDoneTitle": "That worked",
+  "@verifyDoneTitle": {
+    "description": "Heading when a device was confirmed or encryption was set up. Short."
+  },
+  "verifyDoneBoth": "Your two devices trust each other now.",
+  "@verifyDoneBoth": {
+    "description": "Shown when the user confirmed another device of theirs with this one."
+  },
+  "verifyNotYetTitle": "Not confirmed yet",
+  "@verifyNotYetTitle": {
+    "description": "Heading when a device could not be confirmed; the reason stands under it."
+  },
+  "verifyNoAnswerTitle": "No answer",
+  "@verifyNoAnswerTitle": {
+    "description": "Heading when the other device did not answer in time. Short."
+  },
+  "verifyMismatchTitle": "No match",
+  "@verifyMismatchTitle": {
+    "description": "Heading when the emoji or codes on the two devices differ. Short."
   },
   "verifyChooseHow": "Choose how to verify.",
   "@verifyChooseHow": {

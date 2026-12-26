@@ -60,7 +60,7 @@ session provider rather than by tapping, which is why they are listed apart.
 | Splash | `features/auth/auth_gate.dart:101` | screen | Launch, while stores or the session bootstrap | both | no — a frame of loading, asserted by `auth_gate_test.dart` |
 | Startup error | `features/auth/auth_gate.dart:130` | screen | Launch with a store that fails to open | both | no — needs an injected failure, not a tap |
 | Sign in | `features/auth/login_screen.dart:19` | screen | Launch signed out; its welcome leads to *Create account* and to *I already have an account* | both | no — pre-session; covered by the Patrol `login_test` and `login_screen_test.dart` |
-| Verify this device | `features/auth/verification_screen.dart:18` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
+| Unlock older messages | `features/auth/verification_screen.dart:28` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
 | First start | `features/auth/first_start_screen.dart:31` | screen | After the first sign-in on an install, and after creating an account | both | no — one-shot onboarding, covered by `first_start_test.dart` |
 | Feature tour | `features/auth/walkthrough_screen.dart:20` | screen | Settings ▸ About ▸ *Feature tour* | both | no — covered by `walkthrough_screen_test.dart` |
 
@@ -168,7 +168,7 @@ macOS. Every row below is a push from it unless said otherwise.
 | Rename this device | `features/settings/devices_screen.dart:129` | dialog | Devices ▸ a device ▸ *Rename* | both | yes |
 | Confirm sign-out | `features/settings/devices_screen.dart:189` | dialog | Devices ▸ a device ▸ *Sign out* | both | yes |
 | Re-authenticate | `features/settings/devices_screen.dart:115` | dialog | Confirm sign-out, when the homeserver asks | both | no — needs a homeserver that demands it |
-| Verify a device | `features/auth/verification_screen.dart:18` | screen | Devices ▸ a device ▸ *Verify* | both | yes |
+| Verify a device | `features/auth/verification_screen.dart:28` | screen | Devices ▸ a device ▸ *Verify* | both | yes |
 | Encryption | `features/settings/security_screen.dart:21` | screen | Settings ▸ *Encryption* | both | yes |
 | Set a passphrase | `features/settings/security_screen.dart:137` | dialog | Encryption ▸ *Set up backup* | both | yes |
 | Replace the backup | `features/settings/security_screen.dart:178` | dialog | Encryption ▸ *Set up backup* with one already there | both | yes |

@@ -36,7 +36,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/data/demo_repository.dart` | 1272 | `'Emma Robinson'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/data/demo_repository.dart` | 1290 | `'Design Team'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/features/auth/auth_gate.dart` | 244 | `'$error'` | the underlying error, in English, from the SDK. |
-| `apps/weft/lib/features/auth/login_look.dart` | 132 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/features/auth/login_look.dart` | 183 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 243 | `'Google'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 250 | `'Entra ID'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/sign_in_way_screen.dart` | 118 | `'$number'` | a step number, the same in every language. |

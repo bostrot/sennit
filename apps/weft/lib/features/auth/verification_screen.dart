@@ -8,20 +8,23 @@ import 'package:weft_matrix/weft_matrix.dart';
 import '../../app/a11y.dart';
 import '../../app/account_keys_setup.dart';
 import '../../app/device_unlock_providers.dart';
+import '../../app/first_start_page.dart';
 import '../../app/localisation.dart';
 import '../../app/recovery_keys.dart';
 import '../../app/session_providers.dart';
 import '../../app/text_prompt_dialog.dart';
 import '../components/qr_card.dart';
 import '../components/qr_scanner.dart';
+import 'login_look.dart';
 
 /// Confirms a device: this one, so that the account's older messages open on
 /// it, or another one of the user's.
 ///
 /// For this device it is a question only somebody with older messages can
-/// answer, so it says what it is for, where the key is found, and what is
-/// missing when it is put off. An account without keys is offered to set them
-/// up instead; asking it for a key it never had was a dead end.
+/// answer: one page with the ways there are, in the look of the sign-in, and
+/// what they need to know on the page where they need it. An account without
+/// keys is offered to set them up instead; asking it for a key it never had
+/// was a dead end.
 class VerificationScreen extends ConsumerStatefulWidget {
   const VerificationScreen({
     super.key,
@@ -50,25 +53,62 @@ class VerificationScreen extends ConsumerStatefulWidget {
   /// they mean. Same flow, same machinery; only the addressee differs.
   final String? deviceId;
 
+  /// How long the page about a success stays before it goes on by itself.
+  static const Duration successStays = Duration(seconds: 3);
+
+  /// The same while a screen reader is on, which first has to read it.
+  static const Duration successStaysRead = Duration(seconds: 8);
+
+  /// The same while the other device has still to hand over the keys: there is
+  /// more to read then, and something to do.
+  static const Duration waitingStays = Duration(seconds: 12);
+  static const Duration waitingStaysRead = Duration(seconds: 20);
+
+  /// How long to wait before saying what may keep the other device.
+  static const Duration quietWait = Duration(seconds: 30);
+
   @override
   ConsumerState<VerificationScreen> createState() => _VerificationScreenState();
 }
 
+/// The pages of this flow. Those in between come from the verification.
+enum _Page { start, device, key, failed, settingUp, keysMade, done }
+
+/// Why a step did not work, and what trying again means.
+typedef _Failure = ({String title, String message, VoidCallback? retry});
+
 class _VerificationScreenState extends ConsumerState<VerificationScreen> {
+  /// Below the theme of these pages, for what opens over them.
+  BuildContext? _inside;
+
   KeyVerification? _verification;
-  String? _error;
+  _Failure? _failure;
   bool _starting = false;
 
   /// Whether the user chose to type their recovery key rather than bring in
   /// another device.
   bool _usingRecoveryKey = false;
 
+  /// A key is being tried, and what was wrong with the last one.
+  bool _tryingKey = false;
+  String? _keyError;
+
   /// The recovery key fitted; only going on is left.
   bool _keyAccepted = false;
+
+  /// The other device and this one confirmed each other.
+  bool _confirmed = false;
 
   /// Whether new keys are being made, and whether they were.
   bool _makingKeys = false;
   bool _keysMade = false;
+
+  /// Whether the other device has been quiet for a while.
+  bool _quiet = false;
+  Timer? _quietTimer;
+
+  Timer? _goOn;
+  bool _left = false;
 
   /// This device and nobody's request: the question about older messages.
   bool get _aboutThisDevice =>
@@ -83,14 +123,68 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
 
   @override
   void dispose() {
-    if (_verification case final verification?) leaveVerification(verification);
+    _goOn?.cancel();
+    _drop();
     super.dispose();
   }
 
+  void _leave() {
+    if (_left) return;
+    _left = true;
+    widget.onContinue();
+  }
+
+  /// Leaves the page about a success after a moment, unless something else is
+  /// open over it by then.
+  void _goOnSoon() {
+    final read = MediaQuery.accessibleNavigationOf(context);
+    _goOn?.cancel();
+    _goOn = Timer(
+      switch (ref.read(unlockWaitingProvider)) {
+        true when read => VerificationScreen.waitingStaysRead,
+        true => VerificationScreen.waitingStays,
+        false when read => VerificationScreen.successStaysRead,
+        false => VerificationScreen.successStays,
+      },
+      () {
+        if (!mounted) return;
+        if (ModalRoute.of(context)?.isCurrent ?? true) {
+          _leave();
+        } else {
+          _goOnSoon();
+        }
+      },
+    );
+  }
+
+  /// What the page about a success says. The older messages only open once the
+  /// other device has handed over the keys.
+  String _successText(AppL10n l10n, {required bool waiting}) => waiting
+      ? '${l10n.unlockWaitingTitle}. ${l10n.unlockWaitingBody}'
+      : _aboutThisDevice
+      ? l10n.verifyDone
+      : l10n.verifyDoneBoth;
+
+  /// The keys arrived while the page about the success was up, or it turned
+  /// out that they are still to come: says so, and leaves time to read it.
+  void _waitingChanged(bool waiting) {
+    if (_page != _Page.done || _left) return;
+    _goOnSoon();
+    announce(context, _successText(context.l10n, waiting: waiting));
+  }
+
   /// Wires [verification] into this screen — ours or the other side's.
+  ///
+  /// Its `onUpdate` belongs to the session from here on, which writes down
+  /// what the steps prove. It is never set or cleared here, not even when this
+  /// screen lets go of the verification.
   void _attach(KeyVerification verification) {
     ref.read(matrixSessionProvider).followVerification(verification, () {
-      if (!mounted) return;
+      // Whatever the other device does once this is through changes nothing
+      // here, nor do the last steps of one this screen has let go of.
+      if (!mounted || _confirmed || !identical(verification, _verification)) {
+        return;
+      }
       setState(() {});
       // Every step of this flow replaces the body with a different one, and
       // several of the transitions are driven by the *other* device rather
@@ -100,66 +194,104 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       final next = verification.state;
       if (next == _announcedState) return;
       _announcedState = next;
-      announce(context, verificationStateLabel(context.l10n, next));
+      if (next == KeyVerificationState.done) {
+        _confirmed = true;
+        _goOnSoon();
+      }
+      announce(
+        context,
+        next == KeyVerificationState.done
+            ? _successText(
+                context.l10n,
+                waiting: ref.read(unlockWaitingProvider),
+              )
+            : verificationStateLabel(context.l10n, next),
+      );
     });
     _verification = verification;
+    _quiet = false;
+    _quietTimer?.cancel();
+    _quietTimer = Timer(VerificationScreen.quietWait, () {
+      if (mounted) setState(() => _quiet = true);
+    });
+  }
+
+  /// Lets go of a verification that is over or no longer wanted.
+  ///
+  /// A request nobody has answered is withdrawn: left open, a device that
+  /// accepts it later would be talking to a screen that has moved on.
+  void _drop() {
+    final verification = _verification;
+    _quietTimer?.cancel();
+    _verification = null;
+    if (verification != null) leaveVerification(verification);
+    _announcedState = null;
   }
 
   Future<void> _start() async {
+    if (_starting) return;
+    final l10n = context.l10n;
     setState(() {
+      _drop();
       _starting = true;
-      _error = null;
+      _failure = null;
     });
     try {
       final verification = await ref
           .read(matrixSessionProvider)
           .startVerification(deviceId: widget.deviceId);
-      if (verification == null) {
-        setState(
-          () => _error = widget.deviceId == null
-              ? context.l10n.unlockNoDevice
-              : context.l10n.unlockNoDeviceKeys,
-        );
+      if (!mounted) {
+        unawaited(verification?.cancel());
         return;
       }
-      if (!mounted) return;
-      setState(() => _attach(verification));
+      setState(() {
+        if (verification == null) {
+          _fail(
+            widget.deviceId == null
+                ? l10n.unlockNoDevice
+                : l10n.unlockNoDeviceKeys,
+            retry: _start,
+          );
+        } else {
+          _attach(verification);
+        }
+      });
     } on Object catch (error) {
       debugPrint('weft: verification not started: ${error.runtimeType}');
-      if (mounted) setState(() => _error = context.l10n.unlockFailed);
+      if (mounted) setState(() => _fail(l10n.unlockFailed, retry: _start));
     } finally {
       if (mounted) setState(() => _starting = false);
     }
   }
 
-  /// Drops a finished, failed verification and asks again.
-  ///
-  /// Only for one this screen started: an incoming request is the other
-  /// device's to repeat, so there the result offers just the way out.
-  void _retry() {
-    _verification?.onUpdate = null;
-    setState(() {
-      _verification = null;
-      _announcedState = null;
-    });
-    unawaited(_start());
+  void _fail(String message, {VoidCallback? retry}) {
+    _failure = (
+      title: context.l10n.verifyNotYetTitle,
+      message: message,
+      retry: retry,
+    );
+    announce(context, message);
   }
 
   /// Swaps the device flow for the recovery-key field.
-  ///
-  /// A request nobody has answered is withdrawn first: left open, a device
-  /// that accepts it later would be talking to a screen that has moved on.
   void _useRecoveryKey() {
-    final pending = _verification;
-    pending?.onUpdate = null;
-    pending?.cancel();
     setState(() {
-      _verification = null;
-      _error = null;
+      _drop();
+      _failure = null;
+      _keyError = null;
       _usingRecoveryKey = true;
     });
-    announce(context, context.l10n.securityEnterKeyOrPassphrase);
   }
+
+  /// Back to the page with the ways there are.
+  void _toStart() => setState(() {
+    _drop();
+    _failure = null;
+    _usingRecoveryKey = false;
+  });
+
+  /// The step last spoken, so a rebuild that changes nothing stays quiet.
+  KeyVerificationState? _announcedState;
 
   /// Reads the other device's code and hands its bytes to the SDK.
   ///
@@ -167,9 +299,6 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   /// the keys inside the payload against what we already hold, so a code from
   /// the wrong device fails here rather than after a user has confirmed
   /// something.
-  /// The step last spoken, so a rebuild that changes nothing stays quiet.
-  KeyVerificationState? _announcedState;
-
   Future<void> _scan(KeyVerification verification) async {
     final bytes = await ref.read(qrScannerProvider).scan(context);
     // Null is a cancelled scan, not a failure — nothing has been sent.
@@ -182,7 +311,79 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       );
     } on Object catch (error) {
       debugPrint('weft: verification code not taken: ${error.runtimeType}');
-      if (mounted) setState(() => _error = context.l10n.unlockFailed);
+      if (!mounted) return;
+      setState(
+        () => _fail(
+          context.l10n.unlockFailed,
+          retry: widget.incoming == null ? _start : null,
+        ),
+      );
+    }
+  }
+
+  /// Confirms this device with the account's recovery key, no other device
+  /// needed.
+  Future<void> _restore(String input) => _tryKey(input, () async {
+    await ref.read(keyBackupProvider).restore(input);
+    if (!mounted) return;
+    _keyAccepted = true;
+    _goOnSoon();
+    announce(
+      context,
+      _successText(context.l10n, waiting: ref.read(unlockWaitingProvider)),
+    );
+  });
+
+  /// Unlocks the keys that sign the other device.
+  Future<void> _unlockSigning(KeyVerification verification, String input) =>
+      _tryKey(input, () async {
+        try {
+          await verification.openSSSS(keyOrPassphrase: input);
+        } on Object {
+          // The SDK throws several unrelated types for a key that does not
+          // work, and none of their messages is fit to show.
+          throw const KeyBackupException.of(KeyBackupProblem.wrongKey);
+        }
+      });
+
+  Future<void> _tryKey(String input, Future<void> Function() use) async {
+    final l10n = context.l10n;
+    if (input.isEmpty) {
+      setState(() => _keyError = l10n.securityEnterKeyOrPassphrase);
+      return;
+    }
+    setState(() {
+      _tryingKey = true;
+      _keyError = null;
+    });
+    try {
+      await use();
+    } on Object catch (error) {
+      _keyError = error is KeyBackupException
+          ? keyErrorText(l10n, error)
+          : l10n.unlockFailed;
+    } finally {
+      if (mounted) setState(() => _tryingKey = false);
+    }
+  }
+
+  /// Says what stays closed until it is done, and goes on without it.
+  ///
+  /// [orNewKeys] adds the way for somebody with neither another device nor
+  /// the key.
+  Future<void> _later({required bool orNewKeys}) async {
+    final choice = await showModalBottomSheet<_LaterChoice>(
+      context: _inside ?? context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _LaterSheet(orNewKeys: orNewKeys),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case _LaterChoice.later:
+        _leave();
+      case _LaterChoice.neither:
+        await _startOver();
     }
   }
 
@@ -191,7 +392,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   Future<void> _startOver() async {
     final l10n = context.l10n;
     final confirmed = await showDialog<bool>(
-      context: context,
+      context: _inside ?? context,
       builder: (context) => AlertDialog(
         title: Text(l10n.unlockNeitherTitle),
         content: SingleChildScrollView(child: Text(l10n.unlockNeitherBody)),
@@ -217,8 +418,10 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   Future<void> _makeKeys({required bool replaceExisting}) async {
     if (!mounted) return;
     setState(() {
+      _drop();
       _makingKeys = true;
-      _error = null;
+      _failure = null;
+      _usingRecoveryKey = false;
     });
     final session = ref.read(matrixSessionProvider)
       ..onPasswordStage = _askPassword;
@@ -231,7 +434,16 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       setState(() => _keysMade = true);
       announce(context, context.l10n.unlockKeysMade);
     } on Object catch (error) {
-      if (mounted) setState(() => _error = keyErrorText(context.l10n, error));
+      if (!mounted) return;
+      setState(
+        () => _fail(
+          keyErrorText(context.l10n, error),
+          // Replacing keys is asked about again each time.
+          retry: replaceExisting
+              ? _startOver
+              : () => _makeKeys(replaceExisting: false),
+        ),
+      );
     } finally {
       session.onPasswordStage = null;
       if (mounted) setState(() => _makingKeys = false);
@@ -240,7 +452,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
 
   Future<String?> _askPassword() async => mounted
       ? showDialog<String>(
-          context: context,
+          context: _inside ?? context,
           builder: (_) => TextPromptDialog(
             title: context.l10n.devicesConfirmItIsYouTitle,
             message: context.l10n.devicesConfirmItIsYouMessage,
@@ -251,211 +463,473 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
         )
       : null;
 
+  _Page get _page {
+    if (_keysMade) return _Page.keysMade;
+    if (_keyAccepted || _confirmed) return _Page.done;
+    if (_makingKeys) return _Page.settingUp;
+    if (_failure != null) return _Page.failed;
+    if (_usingRecoveryKey) return _Page.key;
+    return switch (_verification?.state) {
+      null => _Page.start,
+      KeyVerificationState.error => _Page.failed,
+      _ => _Page.device,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final verification = _verification;
     if (widget.skipWhenReady && _aboutThisDevice) {
       ref.listen(accountKeysProvider, (_, next) {
-        final started = _verification != null || _usingRecoveryKey || _keysMade;
-        if (next.value?.state == AccountKeysState.ready && !started) {
-          widget.onContinue();
-        }
+        final started = _page != _Page.start || _starting;
+        if (next.value?.state == AccountKeysState.ready && !started) _leave();
       });
     }
+    ref.listen(unlockWaitingProvider, (_, next) => _waitingChanged(next));
     // Until the server has said which ways there are, both are offered.
     final keys = _aboutThisDevice
         ? ref.watch(accountKeysProvider).value ?? AccountKeys.unknown
         : AccountKeys.unknown;
+    final page = _page;
+    final deeper = switch (page) {
+      _Page.device
+          when _verification?.state == KeyVerificationState.showQRSuccess =>
+        false,
+      _Page.device || _Page.key || _Page.failed => widget.incoming == null,
+      _ => false,
+    };
+    final back = deeper && !_tryingKey ? _toStart : null;
+    return LoginPages(
+      page: switch (_verification?.state) {
+        // One page with an answer in between.
+        KeyVerificationState.waitingSas when page == _Page.device =>
+          KeyVerificationState.askSas,
+        final state? when page == _Page.device => state,
+        _ => page,
+      },
+      onBack: back,
+      builder: (context) {
+        _inside = context;
+        // On the first page the arrow leaves, where there is a page below.
+        final leaves =
+            !_tryingKey &&
+            switch (page) {
+              _Page.done || _Page.keysMade || _Page.settingUp => false,
+              _ => Navigator.of(context).canPop(),
+            };
+        return _content(
+          context,
+          page,
+          keys,
+          back ??
+              (leaves
+                  ? () => unawaited(Navigator.of(context).maybePop())
+                  : null),
+        );
+      },
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    _Page page,
+    AccountKeys keys,
+    VoidCallback? onBack,
+  ) {
+    final l10n = context.l10n;
     final nothingYet =
         keys.state == AccountKeysState.none ||
         keys.state == AccountKeysState.unfinished;
     final known = keys.state == AccountKeysState.locked && keys.needsAnswer;
-    // Another way is open only until another device has answered; after that
-    // there is a flow in progress that is quicker to finish than to abandon.
-    final open =
-        verification == null ||
-        verification.state == KeyVerificationState.waitingAccept;
-    final offersKey =
-        _aboutThisDevice &&
-        !_usingRecoveryKey &&
-        open &&
-        (!known || keys.hasRecoveryKey);
-    final offersDevice =
-        verification == null &&
-        !_usingRecoveryKey &&
-        (!known || keys.hasOtherDevices);
-    final busy = _starting || _makingKeys;
-    final finished =
-        _keyAccepted || verification?.state == KeyVerificationState.done;
+    final hasKey = _aboutThisDevice && (!known || keys.hasRecoveryKey);
+    final hasDevice = !known || keys.hasOtherDevices;
 
-    final (title, body) = switch (widget.deviceId) {
-      final device? => (
-        l10n.verifyNamedDeviceTitle(device),
-        l10n.verifyOtherDeviceBody,
+    // The way out without an answer.
+    final later = _aboutThisDevice && !nothingYet
+        ? _Quiet(
+            l10n.unlockLater,
+            onPressed: _tryingKey
+                ? null
+                : () => unawaited(_later(orNewKeys: known)),
+          )
+        : _Quiet(
+            _aboutThisDevice ? l10n.unlockLater : l10n.commonNotNow,
+            onPressed: _tryingKey ? null : _leave,
+          );
+
+    switch (page) {
+      case _Page.start when !_aboutThisDevice:
+        return LoginFormPage(
+          title: l10n.verifyNamedDeviceTitle(widget.deviceId!),
+          onBack: onBack,
+          footer: [later],
+          children: [
+            _Words(l10n.verifyOtherDeviceBody),
+            const SizedBox(height: WeftSpace.xl),
+            LoginMainButton(
+              onPressed: _starting ? null : _start,
+              child: BusyLabel(l10n.verifyStart, busy: _starting),
+            ),
+          ],
+        );
+
+      case _Page.start when nothingYet:
+        return LoginPicturePage(
+          top: LoginTopBar(onBack: onBack),
+          picture: const LoginChats.locked(unlocked: false),
+          title: l10n.unlockSetUpTitle,
+          lead: l10n.unlockSetUpBody,
+          actions: [
+            LoginLightButton(
+              l10n.unlockSetUpTitle,
+              onPressed: () => _makeKeys(replaceExisting: false),
+            ),
+          ],
+          foot: _Quiet(l10n.unlockLater, light: true, onPressed: _leave),
+        );
+
+      case _Page.start:
+        return LoginPicturePage(
+          top: LoginTopBar(onBack: onBack),
+          picture: const LoginChats.locked(unlocked: false),
+          title: l10n.unlockTitle,
+          lead: l10n.unlockBody,
+          actions: [
+            if (hasDevice)
+              LoginLightButton(
+                l10n.unlockWithDevice,
+                busy: _starting,
+                onPressed: _starting ? null : _start,
+              ),
+            if (hasKey && hasDevice)
+              LoginOutlineButton(
+                l10n.unlockWithKey,
+                onPressed: _starting ? null : _useRecoveryKey,
+              )
+            else if (hasKey)
+              LoginLightButton(l10n.unlockWithKey, onPressed: _useRecoveryKey),
+          ],
+          foot: _Quiet(
+            l10n.unlockLater,
+            light: true,
+            onPressed: _starting
+                ? null
+                : () => unawaited(_later(orNewKeys: known)),
+          ),
+        );
+
+      case _Page.key:
+        return _KeyPage(
+          title: l10n.unlockKeyTitle,
+          help: l10n.unlockWithKeyHint,
+          error: _keyError,
+          busy: _tryingKey,
+          onEdited: _edited,
+          onKey: _restore,
+          onBack: onBack,
+          other: hasDevice
+              ? (label: l10n.unlockWithDevice, onPressed: _start)
+              : null,
+          footer: later,
+        );
+
+      case _Page.device:
+        return _step(
+          context,
+          _verification!,
+          onBack: onBack,
+          later: later,
+          hasKey: hasKey,
+        );
+
+      case _Page.failed:
+        final failure = _failure ?? _ended(l10n, _verification!);
+        return LoginFormPage(
+          title: failure.title,
+          onBack: onBack,
+          footer: [if (failure.retry != null) later],
+          children: [
+            const _Mark(Icons.priority_high_rounded, failed: true),
+            _Words(failure.message, centre: true),
+            const SizedBox(height: WeftSpace.xl),
+            if (failure.retry case final retry?)
+              LoginMainButton(
+                onPressed: _starting ? null : retry,
+                child: BusyLabel(l10n.commonRetry, busy: _starting),
+              )
+            else
+              LoginMainButton(
+                onPressed: _leave,
+                child: Text(l10n.commonContinue),
+              ),
+            if (hasKey && !nothingYet) ...[
+              const SizedBox(height: WeftSpace.md),
+              LoginOtherButton(
+                l10n.unlockWithKey,
+                onPressed: _starting ? null : _useRecoveryKey,
+              ),
+            ],
+          ],
+        );
+
+      case _Page.settingUp:
+        return LoginFormPage(
+          title: l10n.unlockSetUpTitle,
+          footer: const [],
+          children: const [_Mark(Icons.key_rounded, waiting: true)],
+        );
+
+      case _Page.done when ref.watch(unlockWaitingProvider):
+        return LoginPicturePage(
+          top: const LoginTopBar(onBack: null),
+          picture: const LoginChats.locked(unlocked: false),
+          title: l10n.unlockWaitingTitle,
+          lead: l10n.unlockWaitingBody,
+          actions: [LoginLightButton(l10n.commonContinue, onPressed: _leave)],
+        );
+
+      case _Page.keysMade || _Page.done:
+        return LoginPicturePage(
+          top: const LoginTopBar(onBack: null),
+          picture: const LoginChats.locked(unlocked: true),
+          title: l10n.verifyDoneTitle,
+          lead: page == _Page.keysMade
+              ? l10n.unlockKeysMade
+              : _successText(l10n, waiting: false),
+          actions: [LoginLightButton(l10n.commonContinue, onPressed: _leave)],
+        );
+    }
+  }
+
+  void _edited() {
+    if (_keyError != null) setState(() => _keyError = null);
+  }
+
+  /// Why a verification is over without a result.
+  _Failure _ended(AppL10n l10n, KeyVerification verification) {
+    final (title, message) = switch (verificationFailure(
+      verification.canceledCode,
+    )) {
+      VerificationFailure.cancelled => (
+        l10n.verifyNotYetTitle,
+        l10n.verifyCancelled,
       ),
-      _ when widget.incoming != null => (
-        l10n.verifyThisDeviceTitle,
-        l10n.verifyOtherDeviceBody,
+      VerificationFailure.timedOut => (
+        l10n.verifyNoAnswerTitle,
+        l10n.verifyTimedOut,
       ),
-      _ when nothingYet || _keysMade => (
-        l10n.unlockSetUpTitle,
-        _keysMade ? null : l10n.unlockSetUpBody,
+      VerificationFailure.mismatch => (
+        l10n.verifyMismatchTitle,
+        l10n.verifyMismatch,
       ),
-      _ => (
-        l10n.unlockTitle,
-        finished
-            ? null
-            : _usingRecoveryKey
-            ? l10n.unlockWithKeyHint
-            : l10n.unlockBody,
-      ),
+      VerificationFailure.other => (l10n.verifyNotYetTitle, l10n.verifyFailed),
     };
+    return (
+      title: title,
+      message: message,
+      // An incoming request is the other device's to repeat, so there the
+      // result offers just the way out.
+      retry: widget.incoming == null ? _start : null,
+    );
+  }
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(WeftSpace.xl),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    nothingYet || _keysMade
-                        ? Icons.lock_outline_rounded
-                        : Icons.lock_open_rounded,
-                    size: 48,
-                    color: context.colors.primary,
-                  ),
-                  const SizedBox(height: WeftSpace.lg),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: context.text.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (body != null) ...[
-                    const SizedBox(height: WeftSpace.sm),
-                    Text(
-                      body,
-                      textAlign: TextAlign.center,
-                      style: context.text.bodyMedium?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: WeftSpace.xl),
-                  if (_error case final message?) ...[
-                    _ErrorNote(message),
-                    const SizedBox(height: WeftSpace.lg),
-                  ],
-                  if (_keysMade || _keyAccepted)
-                    _Result(
-                      icon: Icons.check_circle_rounded,
-                      message: _keysMade
-                          ? l10n.unlockKeysMade
-                          : l10n.verifyDone,
-                      onDone: widget.onContinue,
-                      success: true,
-                    )
-                  else if (nothingYet) ...[
-                    FilledButton(
-                      style: verificationButtonStyle,
-                      onPressed: busy
-                          ? null
-                          : () => _makeKeys(replaceExisting: false),
-                      child: _makingKeys
-                          ? const _ButtonSpinner()
-                          : Text(l10n.unlockSetUpTitle),
-                    ),
-                    const SizedBox(height: WeftSpace.sm),
-                    TextButton(
-                      onPressed: widget.onContinue,
-                      child: Text(l10n.unlockLater),
-                    ),
-                  ] else ...[
-                    if (_usingRecoveryKey)
-                      RecoveryKeyVerification(
-                        onDone: widget.onContinue,
-                        onAccepted: () => setState(() => _keyAccepted = true),
-                        onBack: () => setState(() => _usingRecoveryKey = false),
-                        otherDevice: !known || keys.hasOtherDevices,
-                      ),
-                    if (verification != null)
-                      _VerificationBody(
-                        verification: verification,
-                        onDone: widget.onContinue,
-                        onRetry: widget.incoming == null ? _retry : null,
-                        canScan: ref.read(qrScannerProvider).available,
-                        onScan: () => _scan(verification),
-                      ),
-                    if (verification?.state == KeyVerificationState.done &&
-                        ref.watch(unlockWaitingProvider))
-                      _Hint(
-                        '${l10n.unlockWaitingTitle}. ${l10n.unlockWaitingBody}',
-                      ),
-                    if (offersDevice) ...[
-                      FilledButton(
-                        style: verificationButtonStyle,
-                        onPressed: busy ? null : _start,
-                        child: _starting
-                            ? const _ButtonSpinner()
-                            : Text(
-                                _aboutThisDevice
-                                    ? l10n.unlockWithDevice
-                                    : l10n.verifyStart,
-                              ),
-                      ),
-                      if (_aboutThisDevice) _Hint(l10n.unlockWithDeviceHint),
-                    ],
-                    if (offersKey) ...[
-                      if (offersDevice) ...[
-                        const SizedBox(height: WeftSpace.md),
-                        OutlinedButton(
-                          style: verificationButtonStyle,
-                          onPressed: busy ? null : _useRecoveryKey,
-                          child: Text(l10n.unlockWithKey),
-                        ),
-                      ] else
-                        FilledButton(
-                          style: verificationButtonStyle,
-                          onPressed: busy ? null : _useRecoveryKey,
-                          child: Text(l10n.unlockWithKey),
-                        ),
-                      _Hint(l10n.unlockWithKeyHint),
-                    ],
-                    if (!finished) ...[
-                      const SizedBox(height: WeftSpace.md),
-                      TextButton(
-                        onPressed: _makingKeys ? null : widget.onContinue,
-                        child: Text(
-                          _aboutThisDevice
-                              ? l10n.unlockLater
-                              : l10n.commonNotNow,
-                        ),
-                      ),
-                    ],
-                    if (_aboutThisDevice && open && !_usingRecoveryKey) ...[
-                      _Hint(l10n.unlockLaterHint),
-                      if (known) ...[
-                        const SizedBox(height: WeftSpace.lg),
-                        TextButton(
-                          onPressed: busy ? null : _startOver,
-                          child: _makingKeys
-                              ? const _ButtonSpinner()
-                              : Text(l10n.unlockNeither),
-                        ),
-                      ],
-                    ],
-                  ],
-                ],
+  /// Whichever step the verification is currently at.
+  Widget _step(
+    BuildContext context,
+    KeyVerification verification, {
+    required VoidCallback? onBack,
+    required Widget later,
+    required bool hasKey,
+  }) {
+    final l10n = context.l10n;
+    switch (verification.state) {
+      case KeyVerificationState.askAccept:
+        return _QuestionPage(
+          title: l10n.verifyAskTitle,
+          icon: Icons.devices_rounded,
+          question: l10n.verifyAskAccept,
+          yes: l10n.commonAccept,
+          no: l10n.verifyReject,
+          onYes: verification.acceptVerification,
+          onNo: verification.rejectVerification,
+          onBack: onBack,
+        );
+
+      case KeyVerificationState.askChoice:
+        return _ChoicePage(
+          verification: verification,
+          canScan: ref.read(qrScannerProvider).available,
+          onScan: () => _scan(verification),
+          onBack: onBack,
+        );
+
+      // Cross-signing exists but its secrets are not on this device, so there
+      // is nothing here to sign the other device *with* until the recovery key
+      // unlocks them.
+      case KeyVerificationState.askSSSS:
+        return _KeyPage(
+          title: l10n.unlockKeyTitle,
+          lead: l10n.verifyUnlockBody,
+          help: l10n.unlockWithKeyHint,
+          error: _keyError,
+          busy: _tryingKey,
+          onEdited: _edited,
+          onKey: (input) => _unlockSigning(verification, input),
+          onBack: onBack,
+          // Skipping still verifies the two devices against each other; what
+          // it gives up is signing them into the account's chain of trust.
+          other: (
+            label: l10n.verifyContinueWithoutKey,
+            onPressed: () => unawaited(verification.openSSSS(skip: true)),
+          ),
+        );
+
+      case KeyVerificationState.askSas || KeyVerificationState.waitingSas:
+        return _EmojiPage(verification: verification, onBack: onBack);
+
+      // They scanned ours. Confirming is a statement about the physical world,
+      // so the question names what to look at rather than asking for a yes.
+      case KeyVerificationState.confirmQRScan:
+        return _QuestionPage(
+          title: l10n.verifyAlmostTitle,
+          icon: Icons.qr_code_scanner_rounded,
+          question: l10n.verifyConfirmQrScan,
+          yes: l10n.verifyYesItIs,
+          no: l10n.verifyNoItIsNot,
+          onYes: verification.acceptQRScanConfirmation,
+          // The spec has no "no" for this step but a cancel. Rejecting would
+          // be ignored here: the last step was their start, not a request.
+          onNo: () => verification.cancel('m.user'),
+          onBack: onBack,
+        );
+
+      // We scanned their code and it checked out. They still have to confirm
+      // they can see that, which is what stops a code photographed over
+      // somebody's shoulder from verifying itself.
+      case KeyVerificationState.showQRSuccess:
+        return LoginFormPage(
+          title: l10n.verifyAlmostTitle,
+          onBack: onBack,
+          footer: const [],
+          children: [
+            const _Mark(Icons.check_rounded, waiting: true),
+            _Words(l10n.verifyQrSuccess, centre: true),
+          ],
+        );
+
+      case KeyVerificationState.waitingAccept ||
+          KeyVerificationState.done ||
+          KeyVerificationState.error:
+        return LoginFormPage(
+          title: l10n.verifyWaitingTitle,
+          onBack: onBack,
+          footer: [later],
+          children: [
+            const _Mark(Icons.devices_rounded, waiting: true),
+            Semantics(
+              liveRegion: true,
+              child: _Words(
+                _quiet ? l10n.verifyQuiet : l10n.unlockWithDeviceHint,
+                centre: true,
               ),
             ),
+            if (hasKey) ...[
+              const SizedBox(height: WeftSpace.xl),
+              LoginOtherButton(l10n.unlockWithKey, onPressed: _useRecoveryKey),
+            ],
+          ],
+        );
+    }
+  }
+}
+
+/// What is said on the sheet, in the size of the sign-in pages.
+class _Words extends StatelessWidget {
+  const _Words(this.text, {this.centre = false});
+
+  final String text;
+  final bool centre;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    textAlign: centre ? TextAlign.center : null,
+    style: context.text.bodyLarge?.copyWith(
+      color: context.colors.onSurface,
+      height: 1.4,
+    ),
+  );
+}
+
+/// A way on in plain text.
+class _Quiet extends StatelessWidget {
+  const _Quiet(this.label, {required this.onPressed, this.light = false});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// On the colours instead of on the sheet.
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TextButton(
+      style: TextButton.styleFrom(
+        foregroundColor: light ? Colors.white : null,
+        minimumSize: const Size(88, kMinInteractiveDimension),
+        textStyle: context.text.titleMedium?.copyWith(
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      onPressed: onPressed,
+      child: Text(label, textAlign: TextAlign.center),
+    ),
+  );
+}
+
+/// The one sign of a step, with a ring around it while something else has to
+/// answer.
+class _Mark extends StatelessWidget {
+  const _Mark(this.icon, {this.waiting = false, this.failed = false});
+
+  final IconData icon;
+  final bool waiting;
+  final bool failed;
+
+  static const double _size = 88;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: WeftSpace.xl),
+      child: Center(
+        child: SizedBox.square(
+          dimension: _size + (waiting ? 2 * WeftSpace.sm : 0),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Container(
+                margin: EdgeInsets.all(waiting ? WeftSpace.sm : 0),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: failed
+                      ? colors.errorContainer
+                      : colors.primaryContainer,
+                ),
+                child: Icon(
+                  icon,
+                  size: 40,
+                  color: failed
+                      ? colors.onErrorContainer
+                      : colors.onPrimaryContainer,
+                ),
+              ),
+              if (waiting)
+                CircularProgressIndicator(
+                  strokeWidth: 3,
+                  semanticsLabel: context.l10n.loginWorking,
+                ),
+            ],
           ),
         ),
       ),
@@ -463,142 +937,45 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
   }
 }
 
-class _ButtonSpinner extends StatelessWidget {
-  const _ButtonSpinner();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(
-    height: 18,
-    width: 18,
-    child: CircularProgressIndicator(strokeWidth: 2),
-  );
-}
-
-/// The small print under a button.
-class _Hint extends StatelessWidget {
-  const _Hint(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: WeftSpace.sm),
-    child: Text(
-      text,
-      textAlign: TextAlign.center,
-      style: context.text.bodySmall?.copyWith(
-        color: context.colors.onSurfaceVariant,
-        height: 1.4,
-      ),
-    ),
-  );
-}
-
-class _ErrorNote extends StatelessWidget {
-  const _ErrorNote(this.message);
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    liveRegion: true,
-    child: Container(
-      padding: const EdgeInsets.all(WeftSpace.md),
-      decoration: BoxDecoration(
-        color: context.colors.errorContainer,
-        borderRadius: WeftRadius.allMd,
-      ),
-      child: Text(
-        message,
-        style: context.text.bodySmall?.copyWith(
-          color: context.colors.onErrorContainer,
-        ),
-      ),
-    ),
-  );
-}
-
-/// Renders whichever step the verification is currently at.
-class _VerificationBody extends StatelessWidget {
-  const _VerificationBody({
-    required this.verification,
-    required this.onDone,
-    required this.onRetry,
-    required this.canScan,
-    required this.onScan,
+/// Something only a look at the other device can answer.
+class _QuestionPage extends StatelessWidget {
+  const _QuestionPage({
+    required this.title,
+    required this.icon,
+    required this.question,
+    required this.yes,
+    required this.no,
+    required this.onYes,
+    required this.onNo,
+    required this.onBack,
   });
 
-  final KeyVerification verification;
-  final VoidCallback onDone;
-
-  /// Starts over after a failure; null where this side cannot.
-  final VoidCallback? onRetry;
-
-  /// Whether this build can read a code off another screen.
-  final bool canScan;
-  final VoidCallback onScan;
+  final String title;
+  final IconData icon;
+  final String question;
+  final String yes;
+  final String no;
+  final VoidCallback onYes;
+  final VoidCallback onNo;
+  final VoidCallback? onBack;
 
   @override
-  Widget build(BuildContext context) {
-    return switch (verification.state) {
-      KeyVerificationState.waitingAccept => _Waiting(
-        message: context.l10n.verifyWaitingAccept,
+  Widget build(BuildContext context) => LoginFormPage(
+    title: title,
+    onBack: onBack,
+    footer: const [],
+    children: [
+      _Mark(icon),
+      _Words(question, centre: true),
+      const SizedBox(height: WeftSpace.xl),
+      LoginMainButton(
+        onPressed: onYes,
+        child: Text(yes, textAlign: TextAlign.center),
       ),
-      KeyVerificationState.askAccept => _Prompt(
-        message: context.l10n.verifyAskAccept,
-        confirmLabel: context.l10n.commonAccept,
-        onConfirm: verification.acceptVerification,
-        onReject: verification.rejectVerification,
-      ),
-      KeyVerificationState.askChoice => _Choice(
-        verification: verification,
-        canScan: canScan,
-        onScan: onScan,
-      ),
-      // Cross-signing exists but its secrets are not on this device, so there
-      // is nothing here to sign the other device *with* until the recovery key
-      // unlocks them.
-      KeyVerificationState.askSSSS => _UnlockPrompt(verification: verification),
-      KeyVerificationState.askSas || KeyVerificationState.waitingSas =>
-        _EmojiCompare(verification: verification),
-      // We scanned their code and it checked out. They still have to confirm
-      // they can see that, which is what stops a code photographed over
-      // somebody's shoulder from verifying itself.
-      KeyVerificationState.showQRSuccess => _Waiting(
-        message: context.l10n.verifyQrSuccess,
-        icon: Icons.verified_rounded,
-      ),
-      // They scanned ours. Confirming is a statement about the physical world,
-      // so the question names what to look at rather than asking for a yes.
-      KeyVerificationState.confirmQRScan => _Prompt(
-        message: context.l10n.verifyConfirmQrScan,
-        confirmLabel: context.l10n.verifyYesItIs,
-        rejectLabel: context.l10n.verifyNoItIsNot,
-        onConfirm: verification.acceptQRScanConfirmation,
-        // The spec has no "no" for this step but a cancel. Rejecting would be
-        // ignored here: the last step was their start, not a request.
-        onReject: () => verification.cancel('m.user'),
-      ),
-      KeyVerificationState.done => _Result(
-        icon: Icons.check_circle_rounded,
-        message: context.l10n.verifyDone,
-        onDone: onDone,
-        success: true,
-      ),
-      KeyVerificationState.error => _Result(
-        icon: Icons.error_rounded,
-        message: switch (verificationFailure(verification.canceledCode)) {
-          VerificationFailure.cancelled => context.l10n.verifyCancelled,
-          VerificationFailure.timedOut => context.l10n.verifyTimedOut,
-          VerificationFailure.mismatch => context.l10n.verifyMismatch,
-          VerificationFailure.other => context.l10n.verifyFailed,
-        },
-        onDone: onDone,
-        onRetry: onRetry,
-        success: false,
-      ),
-    };
-  }
+      const SizedBox(height: WeftSpace.md),
+      LoginOtherButton(no, onPressed: onNo),
+    ],
+  );
 }
 
 /// Both sides are ready and the user picks how to prove it is them.
@@ -607,348 +984,117 @@ class _VerificationBody extends StatelessWidget {
 /// sends nothing, costs nothing, and is the option that works when only one of
 /// the two devices has a camera — which is the usual case, since one of them is
 /// generally a laptop.
-class _Choice extends StatelessWidget {
-  const _Choice({
+class _ChoicePage extends StatelessWidget {
+  const _ChoicePage({
     required this.verification,
     required this.canScan,
     required this.onScan,
+    required this.onBack,
   });
 
   final KeyVerification verification;
+
+  /// Whether this build can read a code off another screen.
   final bool canScan;
   final VoidCallback onScan;
+  final VoidCallback? onBack;
+
+  static const double _code = 200;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final choices = verificationChoices(verification.possibleMethods);
     final qrBytes = verificationQrBytes(verification);
-    final showQr = choices.contains(VerificationChoice.showQr);
+    final showQr =
+        choices.contains(VerificationChoice.showQr) && qrBytes != null;
     final scanQr = choices.contains(VerificationChoice.scanQr);
+    final scans = scanQr && canScan;
+    final emoji = choices.contains(VerificationChoice.emoji);
+    void compare() =>
+        unawaited(chooseVerification(verification, VerificationChoice.emoji));
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return LoginFormPage(
+      title: showQr || scans ? l10n.verifyScanTitle : l10n.verifyCompareEmoji,
+      onBack: onBack,
+      footer: const [],
       children: [
-        if (showQr && qrBytes != null) ...[
-          Text(
-            context.l10n.verifyScanThis,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium,
-          ),
+        if (showQr) ...[
+          _Words(l10n.verifyScanThis, centre: true),
           const SizedBox(height: WeftSpace.md),
-          // Unlike the bridge flow there is no text fallback to point at: the
-          // payload is two ed25519 keys and a shared secret, and rendering it
-          // as characters would be a string nobody can read out and nothing can
-          // scan. The honest label says so and names the path that does work.
+          // There is no text version to point at: the payload is two keys and
+          // a shared secret in bytes. The label names the way that works
+          // without a camera.
           Center(
-            child: QrCard.bytes(
-              qrBytes,
-              semanticsLabel: context.l10n.verifyQrSemantics,
+            // The code cannot say its own height, which the sheet asks for.
+            child: SizedBox.square(
+              dimension: _code + 2 * WeftSpace.md,
+              child: QrCard.bytes(
+                qrBytes,
+                size: _code,
+                semanticsLabel: l10n.verifyQrSemantics,
+              ),
             ),
           ),
           const SizedBox(height: WeftSpace.lg),
+        ] else if (scans) ...[
+          const _Mark(Icons.qr_code_scanner_rounded),
+          _Words(l10n.verifyScanHint, centre: true),
+          const SizedBox(height: WeftSpace.xl),
+        ] else ...[
+          const _Mark(Icons.emoji_emotions_outlined),
+          _Words(l10n.verifyEmojiLead, centre: true),
+          const SizedBox(height: WeftSpace.xl),
         ],
-        if (scanQr) ...[
-          if (canScan)
-            FilledButton.icon(
-              style: verificationButtonStyle,
-              onPressed: onScan,
-              icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-              label: Text(context.l10n.verifyScanOther),
-            )
-          else
-            Text(
-              context.l10n.verifyNoCamera,
-              textAlign: TextAlign.center,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.onSurfaceVariant,
-              ),
-            ),
+        if (scans) ...[
+          LoginMainButton(
+            onPressed: onScan,
+            child: Text(l10n.verifyScanOther, textAlign: TextAlign.center),
+          ),
           const SizedBox(height: WeftSpace.md),
         ],
-        if (choices.contains(VerificationChoice.emoji))
-          OutlinedButton(
-            style: verificationButtonStyle,
-            onPressed: () =>
-                chooseVerification(verification, VerificationChoice.emoji),
-            child: Text(
-              showQr || scanQr
-                  ? context.l10n.verifyCompareEmojiInstead
-                  : context.l10n.verifyCompareEmoji,
-            ),
-          ),
-        const SizedBox(height: WeftSpace.lg),
+        if (emoji)
+          if (showQr || scans)
+            LoginOtherButton(l10n.verifyCompareEmojiInstead, onPressed: compare)
+          else
+            LoginMainButton(
+              onPressed: compare,
+              child: Text(l10n.verifyCompareEmoji, textAlign: TextAlign.center),
+            )
+        else if (scanQr && !canScan)
+          _Words(l10n.verifyNoCamera, centre: true),
       ],
     );
   }
 }
 
-/// Asks for the recovery key so cross-signing can be used at all.
-///
-/// Stateful and owning its controller for the same reason the settings dialogs
-/// are: a controller built at the call site is disposed while the widget that
-/// reads it is still being rebuilt.
-class _UnlockPrompt extends StatefulWidget {
-  const _UnlockPrompt({required this.verification});
+/// The SAS emoji comparison — the step the user actually performs. The emoji
+/// stay up after the answer here, for whoever still has to answer over there.
+class _EmojiPage extends StatelessWidget {
+  const _EmojiPage({required this.verification, required this.onBack});
 
   final KeyVerification verification;
-
-  @override
-  State<_UnlockPrompt> createState() => _UnlockPromptState();
-}
-
-class _UnlockPromptState extends State<_UnlockPrompt> {
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _unlock() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.verification.openSSSS(
-        keyOrPassphrase: _controller.text.trim(),
-      );
-    } catch (_) {
-      // The SDK throws several unrelated types for a key that does not work,
-      // and none of their messages is fit to show.
-      if (mounted) {
-        setState(() => _error = context.l10n.keyProblemWrongKey);
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(
-          context.l10n.verifyUnlockBody,
-          textAlign: TextAlign.center,
-          style: context.text.bodyMedium,
-        ),
-        const SizedBox(height: WeftSpace.md),
-        TextField(
-          controller: _controller,
-          inputFormatters: const [TabMovesFocusFormatter()],
-          autofocus: true,
-          enabled: !_busy,
-          decoration: InputDecoration(
-            labelText: context.l10n.securityKeyOrPassphraseField,
-          ),
-        ),
-        if (_error case final message?) ...[
-          const SizedBox(height: WeftSpace.sm),
-          // Live: a wrong recovery key leaves the field, the button and the
-          // whole screen exactly as they were apart from this line.
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.error,
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: WeftSpace.lg),
-        FilledButton(
-          style: verificationButtonStyle,
-          onPressed: _busy ? null : _unlock,
-          child: Text(context.l10n.verifyUnlock),
-        ),
-        const SizedBox(height: WeftSpace.sm),
-        TextButton(
-          // Skipping still verifies the two devices against each other; what it
-          // gives up is signing them into the account's chain of trust.
-          onPressed: _busy
-              ? null
-              : () => widget.verification.openSSSS(skip: true),
-          child: Text(context.l10n.verifyContinueWithoutKey),
-        ),
-        const SizedBox(height: WeftSpace.lg),
-      ],
-    );
-  }
-}
-
-/// Verifies this device with the account's recovery key, no other device
-/// needed.
-///
-/// Public for the reason [SasEmojiCell] is: the screen around it needs a live
-/// session to pump, and this — the field, the wrong-key line, the result — is
-/// the part worth pumping.
-class RecoveryKeyVerification extends ConsumerStatefulWidget {
-  const RecoveryKeyVerification({
-    super.key,
-    required this.onDone,
-    required this.onBack,
-    this.onAccepted,
-    this.otherDevice = true,
-  });
-
-  /// Told as soon as the key fits, while the result is still on screen.
-  final VoidCallback? onAccepted;
-
-  /// Whether going back leads to another device that could confirm this one.
-  final bool otherDevice;
-
-  /// Invoked from the result once the device is verified.
-  final VoidCallback onDone;
-
-  /// Returns to the other ways.
-  final VoidCallback onBack;
-
-  @override
-  ConsumerState<RecoveryKeyVerification> createState() =>
-      _RecoveryKeyVerificationState();
-}
-
-class _RecoveryKeyVerificationState
-    extends ConsumerState<RecoveryKeyVerification> {
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-  bool _busy = false;
-  bool _verified = false;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Future<void> _verify() async {
-    final input = _controller.text.trim();
-    if (input.isEmpty) {
-      setState(() => _error = context.l10n.securityEnterKeyOrPassphrase);
-      return;
-    }
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(keyBackupProvider).restore(input);
-      if (!mounted) return;
-      setState(() => _verified = true);
-      widget.onAccepted?.call();
-      announce(context, context.l10n.verifyDone);
-    } catch (error) {
-      if (!mounted) return;
-      setState(
-        () => _error = switch (error) {
-          KeyBackupException() => keyErrorText(context.l10n, error),
-          _ => context.l10n.devicesUnreachableHomeserver,
-        },
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_verified) {
-      return _Result(
-        icon: Icons.check_circle_rounded,
-        message: context.l10n.verifyDone,
-        onDone: widget.onDone,
-        success: true,
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _controller,
-          inputFormatters: const [TabMovesFocusFormatter()],
-          autofocus: true,
-          enabled: !_busy,
-          autocorrect: false,
-          enableSuggestions: false,
-          onSubmitted: (_) => _verify(),
-          decoration: InputDecoration(
-            labelText: context.l10n.securityKeyOrPassphraseField,
-          ),
-        ),
-        if (_error case final message?) ...[
-          const SizedBox(height: WeftSpace.sm),
-          // Live, as in [_UnlockPrompt]: a wrong key changes nothing on the
-          // screen but this line.
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              message,
-              textAlign: TextAlign.center,
-              style: context.text.bodySmall?.copyWith(
-                color: context.colors.error,
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: WeftSpace.lg),
-        FilledButton.icon(
-          style: verificationButtonStyle,
-          onPressed: _busy ? null : _verify,
-          icon: _busy
-              ? const SizedBox(
-                  height: 16,
-                  width: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.lock_open_rounded, size: 18),
-          label: Text(context.l10n.commonVerify),
-        ),
-        const SizedBox(height: WeftSpace.sm),
-        OutlinedButton(
-          style: verificationButtonStyle,
-          onPressed: _busy ? null : widget.onBack,
-          child: Text(
-            widget.otherDevice
-                ? context.l10n.unlockWithDevice
-                : context.l10n.commonBack,
-          ),
-        ),
-        const SizedBox(height: WeftSpace.lg),
-      ],
-    );
-  }
-}
-
-/// The SAS emoji comparison — the step the user actually performs.
-class _EmojiCompare extends StatelessWidget {
-  const _EmojiCompare({required this.verification});
-
-  final KeyVerification verification;
-
-  @override
-  Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final emojis = verification.sasEmojis;
-
-    return Column(
+    final answered = verification.state == KeyVerificationState.waitingSas;
+    return LoginFormPage(
+      title: l10n.verifyCompareEmoji,
+      onBack: onBack,
+      footer: const [],
       children: [
-        Text(
-          context.l10n.verifyEmojiQuestion,
-          textAlign: TextAlign.center,
-          style: context.text.bodyMedium,
+        _Words(
+          answered ? l10n.verifyNowOther : l10n.verifyEmojiQuestion,
+          centre: true,
         ),
         const SizedBox(height: WeftSpace.lg),
         Wrap(
           alignment: WrapAlignment.center,
-          spacing: WeftSpace.md,
-          runSpacing: WeftSpace.md,
+          spacing: WeftSpace.sm,
+          runSpacing: WeftSpace.sm,
           children: [
             for (final (index, emoji) in emojis.indexed)
               SasEmojiCell(
@@ -960,38 +1106,197 @@ class _EmojiCompare extends StatelessWidget {
           ],
         ),
         const SizedBox(height: WeftSpace.xl),
+        if (answered)
+          Center(
+            child: CircularProgressIndicator(semanticsLabel: l10n.loginWorking),
+          )
+        else ...[
+          LoginMainButton(
+            onPressed: verification.acceptSas,
+            child: Text(l10n.verifyEmojiMatch, textAlign: TextAlign.center),
+          ),
+          const SizedBox(height: WeftSpace.md),
+          LoginOtherButton(
+            l10n.verifyEmojiNoMatch,
+            onPressed: verification.rejectSas,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Where the recovery key is typed, with what it is and where to find it.
+class _KeyPage extends StatefulWidget {
+  const _KeyPage({
+    required this.title,
+    required this.help,
+    required this.error,
+    required this.busy,
+    required this.onEdited,
+    required this.onKey,
+    required this.onBack,
+    required this.other,
+    this.lead,
+    this.footer,
+  });
+
+  final String title;
+  final String? lead;
+  final String help;
+  final String? error;
+  final bool busy;
+  final VoidCallback onEdited;
+  final ValueChanged<String> onKey;
+  final VoidCallback? onBack;
+
+  /// Another way on, under the main button.
+  final ({String label, VoidCallback onPressed})? other;
+  final Widget? footer;
+
+  @override
+  State<_KeyPage> createState() => _KeyPageState();
+}
+
+/// Owns the controller, so that it lives as long as the field that reads it.
+class _KeyPageState extends State<_KeyPage> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _use() => widget.onKey(_controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final busy = widget.busy;
+    return LoginFormPage(
+      title: widget.title,
+      onBack: widget.onBack,
+      footer: [?widget.footer],
+      children: [
+        if (widget.lead case final lead?) ...[
+          _Words(lead),
+          const SizedBox(height: WeftSpace.lg),
+        ],
+        // Not focused by itself: the keyboard would cover where to find the
+        // key.
+        TextField(
+          controller: _controller,
+          inputFormatters: const [TabMovesFocusFormatter()],
+          enabled: !busy,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => widget.onEdited(),
+          onSubmitted: (_) => _use(),
+          decoration: loginFieldDecoration(
+            context,
+            label: l10n.securityKeyOrPassphraseField,
+            error: widget.error,
+          ),
+        ),
+        const SizedBox(height: WeftSpace.lg),
+        LoginMainButton(
+          onPressed: busy ? null : _use,
+          child: BusyLabel(l10n.verifyUnlock, busy: busy),
+        ),
+        if (widget.other case final other?) ...[
+          const SizedBox(height: WeftSpace.md),
+          LoginOtherButton(
+            other.label,
+            onPressed: busy ? null : other.onPressed,
+          ),
+        ],
+        const SizedBox(height: WeftSpace.xl),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: OutlinedButton(
-                style: verificationButtonStyle,
-                onPressed: verification.rejectSas,
-                child: Text(context.l10n.verifyEmojiNoMatch),
-              ),
+            Icon(
+              Icons.key_rounded,
+              size: 20,
+              color: context.colors.onSurfaceVariant,
             ),
             const SizedBox(width: WeftSpace.md),
             Expanded(
-              child: FilledButton(
-                style: verificationButtonStyle,
-                onPressed: verification.acceptSas,
-                child: Text(context.l10n.verifyEmojiMatch),
+              child: Text(
+                widget.help,
+                style: context.text.bodyMedium?.copyWith(
+                  color: context.colors.onSurfaceVariant,
+                  height: 1.4,
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: WeftSpace.lg),
       ],
+    );
+  }
+}
+
+enum _LaterChoice { later, neither }
+
+/// What stays closed until the older messages are unlocked, and where to do
+/// it, before somebody goes on without them.
+class _LaterSheet extends StatelessWidget {
+  const _LaterSheet({required this.orNewKeys});
+
+  final bool orNewKeys;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+          WeftSpace.xl,
+          0,
+          WeftSpace.xl,
+          WeftSpace.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                l10n.unlockLaterTitle,
+                style: context.text.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(height: WeftSpace.md),
+            _Words(l10n.unlockLaterHint),
+            const SizedBox(height: WeftSpace.xl),
+            LoginMainButton(
+              onPressed: () => Navigator.of(context).pop(_LaterChoice.later),
+              child: Text(l10n.unlockLaterAction, textAlign: TextAlign.center),
+            ),
+            if (orNewKeys) ...[
+              const SizedBox(height: WeftSpace.xs),
+              _Quiet(
+                l10n.unlockNeither,
+                onPressed: () =>
+                    Navigator.of(context).pop(_LaterChoice.neither),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
 
 /// One cell of the SAS comparison: an emoji over the name it goes by.
 ///
-/// Public, and a widget rather than a closure inside [_EmojiCompare], because
-/// it is the only way this box is measurable. A [KeyVerification] cannot be
-/// built without an `Encryption` and a live client, so the screen around it
-/// cannot be pumped in a widget test at all — and SCALE-11 is a question about
-/// this box and nothing else.
+/// Public so that this box can be measured on its own (SCALE-11), and so that
+/// the end-to-end tests can read the names off the screen.
 class SasEmojiCell extends StatelessWidget {
   const SasEmojiCell({
     super.key,
@@ -1051,147 +1356,12 @@ class SasEmojiCell extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: context.text.labelSmall,
+              // Set tight, so that the longest names keep to one line.
+              style: context.text.labelSmall?.copyWith(letterSpacing: 0),
             ),
           ],
         ),
       ),
-    );
-  }
-}
-
-class _Waiting extends StatelessWidget {
-  const _Waiting({required this.message, this.icon});
-
-  final String message;
-
-  /// Shown instead of the spinner when the wait is for the *other* device to
-  /// act and this side has already succeeded — a spinner there reads as
-  /// "something might still go wrong here", which is no longer true.
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: WeftSpace.lg),
-      child: Column(
-        children: [
-          if (icon case final icon?)
-            Icon(icon, size: 32, color: context.palette.online)
-          else
-            const SizedBox(
-              height: 22,
-              width: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          const SizedBox(height: WeftSpace.md),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Prompt extends StatelessWidget {
-  const _Prompt({
-    required this.message,
-    required this.confirmLabel,
-    required this.onConfirm,
-    required this.onReject,
-    this.rejectLabel,
-  });
-
-  final String message;
-  final String confirmLabel;
-  final String? rejectLabel;
-  final VoidCallback onConfirm;
-  final VoidCallback onReject;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Text(message, textAlign: TextAlign.center),
-        const SizedBox(height: WeftSpace.lg),
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                style: verificationButtonStyle,
-                onPressed: onReject,
-                child: Text(rejectLabel ?? context.l10n.verifyReject),
-              ),
-            ),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(
-              child: FilledButton(
-                style: verificationButtonStyle,
-                onPressed: onConfirm,
-                child: Text(confirmLabel),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: WeftSpace.lg),
-      ],
-    );
-  }
-}
-
-class _Result extends StatelessWidget {
-  const _Result({
-    required this.icon,
-    required this.message,
-    required this.onDone,
-    required this.success,
-    this.onRetry,
-  });
-
-  final IconData icon;
-  final String message;
-  final VoidCallback onDone;
-  final bool success;
-
-  /// Offered under a failure, above the way out.
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Icon(
-          icon,
-          size: 40,
-          color: success ? context.palette.online : context.colors.error,
-        ),
-        const SizedBox(height: WeftSpace.md),
-        Text(message, textAlign: TextAlign.center),
-        const SizedBox(height: WeftSpace.lg),
-        if (onRetry case final retry?) ...[
-          FilledButton(
-            style: verificationButtonStyle,
-            onPressed: retry,
-            child: Text(context.l10n.commonRetry),
-          ),
-          const SizedBox(height: WeftSpace.sm),
-          OutlinedButton(
-            style: verificationButtonStyle,
-            onPressed: onDone,
-            child: Text(context.l10n.commonContinue),
-          ),
-        ] else
-          FilledButton(
-            style: verificationButtonStyle,
-            onPressed: onDone,
-            child: Text(context.l10n.commonContinue),
-          ),
-        const SizedBox(height: WeftSpace.lg),
-      ],
     );
   }
 }
@@ -1208,24 +1378,10 @@ String verificationStateLabel(AppL10n l10n, KeyVerificationState state) =>
       KeyVerificationState.waitingAccept => l10n.verifyWaitingAccept,
       KeyVerificationState.askChoice => l10n.verifyChooseHow,
       KeyVerificationState.askSSSS => l10n.securityEnterKeyOrPassphrase,
-      KeyVerificationState.askSas ||
-      KeyVerificationState.waitingSas => l10n.verifyEmojiQuestion,
+      KeyVerificationState.askSas => l10n.verifyEmojiQuestion,
+      KeyVerificationState.waitingSas => l10n.verifyNowOther,
       KeyVerificationState.showQRSuccess => l10n.verifyQrSuccess,
       KeyVerificationState.confirmQRScan => l10n.verifyConfirmQrScan,
       KeyVerificationState.done => l10n.verifyDone,
       KeyVerificationState.error => l10n.verifyFailed,
     };
-
-/// The size of every button in this flow.
-///
-/// The desktop theme draws a button at the platform's 24pt push-button size,
-/// which suits a toolbar but left these full-width, one-per-row buttons with
-/// the label touching the edges. This flow is a handful of large choices on an
-/// otherwise empty screen, so they get a comfortable height on every platform
-/// (40pt on the desktop, after its compact density).
-const ButtonStyle verificationButtonStyle = ButtonStyle(
-  minimumSize: WidgetStatePropertyAll(Size(0, 44)),
-  padding: WidgetStatePropertyAll(
-    EdgeInsets.symmetric(horizontal: WeftSpace.lg, vertical: WeftSpace.sm),
-  ),
-);
