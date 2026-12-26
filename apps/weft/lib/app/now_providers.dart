@@ -20,7 +20,8 @@ import 'stores.dart';
 import 'thread_attention.dart';
 import 'todo_providers.dart';
 
-/// Who has been put off or put away on the start tab, by chat id.
+/// Who has been put off or put away on the start tab, here or on another
+/// device; see [NowMarkStore.find].
 final nowMarksProvider = Provider.autoDispose<Map<String, NowMark>>((ref) {
   ref.watch(settingsRevisionProvider);
   final settings = storesOrNull(ref)?.settings;
@@ -113,7 +114,7 @@ class NowRoundNotifier extends Notifier<NowRound?> {
       if (chat == null || last == null) return false;
       return last.isOwn ||
           (reactionsCount && answeredByReaction(chat)) ||
-          (marks[id]?.holds(last, now) ?? false);
+          (NowMarkStore.find(marks, chat)?.holds(last, now) ?? false);
     }
 
     return memo.round = (before ?? const NowRound()).moveTo(
@@ -150,7 +151,7 @@ VoidCallback markOnNow(
   if (message == null) return () {};
   return _mark(
     ref,
-    chat.id,
+    NowMarkStore.idFor(chat),
     NowMark(
       kind: kind,
       eventId: message.eventId,
@@ -164,7 +165,7 @@ VoidCallback _mark(WidgetRef ref, String id, NowMark mark) {
   final settings = ref.read(storesProvider).settings;
   final revision = ref.read(settingsRevisionProvider.notifier);
   // The one moment the rows are looked at anyway.
-  NowMarkStore.prune(
+  NowMarkStore.tidy(
     settings,
     ref.read(chatsProvider).value ?? const [],
     ref.read(clockProvider)(),
@@ -245,7 +246,7 @@ VoidCallback leaveOutOfNow(WidgetRef ref, NowOwed row) {
   final last = row.chat.lastMessage;
   return _mark(
     ref,
-    row.id,
+    row.markId,
     NowMark(
       kind: until == null ? NowMarkKind.noAnswer : NowMarkKind.later,
       eventId: last?.eventId ?? '',
@@ -278,7 +279,7 @@ final nowOpenQuestionProvider = Provider.autoDispose.family<String?, String>((
     [chat],
     now: now,
     marks: {
-      if (ref.watch(nowMarksProvider)[chat.id] case final mark?
+      if (NowMarkStore.find(ref.watch(nowMarksProvider), chat) case final mark?
           when mark.kind == NowMarkKind.noAnswer)
         chat.id: mark,
     },

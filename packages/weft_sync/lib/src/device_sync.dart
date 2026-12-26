@@ -34,9 +34,12 @@ abstract interface class SyncLocal {
   /// out as edits and gives this device the shared value back.
   Set<String> get lost;
 
-  /// How a key edited on two devices at once is put together, by key; the
-  /// later edit wins for every other one.
-  Map<String, SyncMerge> get merges;
+  /// How [key] is put together when two devices edited it at once, or null
+  /// where the later edit wins.
+  SyncMerge? mergeFor(String key);
+
+  /// See [SyncExpiry].
+  bool expired(String key, String? value, Hlc? hlc);
 
   Map<String, SyncRecord> loadState();
   void saveState(Map<String, SyncRecord> state);
@@ -181,7 +184,8 @@ class DeviceSync {
         remote: remote,
         clock: _clock,
         lost: local.lost,
-        merges: local.merges,
+        mergeFor: local.mergeFor,
+        expired: local.expired,
       );
       if (result.apply.isNotEmpty) await local.apply(result.apply);
       if (!_sameState(state, result.state)) local.saveState(result.state);

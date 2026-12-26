@@ -12,6 +12,7 @@ import '../data/own_presence.dart';
 import '../data/remote_chat_repository.dart';
 import '../features/components/qr_scanner.dart';
 import '../services/notifications/client_lease.dart';
+import '../services/now/now_web.dart';
 import '../services/web/phone_connection.dart';
 import '../services/web/phone_connection_errors.dart';
 import '../services/web/remote_media_image.dart';
@@ -55,7 +56,10 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
     // The phone's preferences land in this tab's in-memory settings, so the
     // screens read them exactly as they would on the phone.
     final stores = await ref.read(storesBootstrapProvider.future);
+    // And what is answered here on the start tab goes back to the phone.
+    final answers = NowAnswerMirror(stores.settings, repository.saveNowAnswers);
     void apply(Map<String, String?> changes) {
+      answers.take(changes);
       for (final MapEntry(:key, :value) in changes.entries) {
         if (value == null) {
           stores.settings.remove(key);
@@ -66,7 +70,10 @@ final remoteRepositoryProvider = FutureProvider<RemoteChatRepository>(
       ref.read(settingsRevisionProvider.notifier).bump();
     }
 
-    apply(repository.takePendingSettings());
+    final all = repository.takePendingSettings();
+    answers.start(all);
+    apply(all);
+    ref.listen(settingsRevisionProvider, (_, _) => unawaited(answers.push()));
     final settingsSub = repository.settingsChanges.listen(apply);
     ref.onDispose(() => unawaited(settingsSub.cancel()));
     // When the phone goes away — the app closed, the network changed — start

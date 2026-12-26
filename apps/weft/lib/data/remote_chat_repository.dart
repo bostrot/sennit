@@ -129,6 +129,17 @@ class RemoteChatRepository
     }
   }
 
+  /// Keeps what was answered on the start tab on the phone, which shares it
+  /// with the user's other devices. As with [setPhoneSetting], a phone on an
+  /// older Sennit does not take it.
+  Future<void> saveNowAnswers(Map<String, String?> rows) async {
+    try {
+      await _call(RemoteMethods.nowSave, {'rows': rows});
+    } on Object {
+      // Kept in this tab only.
+    }
+  }
+
   void _onEvent(String name, Object? data) {
     if (name != RemoteMethods.stateEvent || data is! Map) return;
     final frame = data.cast<String, Object?>();

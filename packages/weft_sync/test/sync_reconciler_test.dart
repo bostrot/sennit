@@ -22,7 +22,8 @@ class _Device {
       remote: snapshot,
       clock: clock,
       lost: lost,
-      merges: const {links: _union},
+      mergeFor: (key) => key == links ? _union : null,
+      expired: _expired,
     );
     for (final MapEntry(:key, :value) in r.apply.entries) {
       if (value == null) {
@@ -47,6 +48,17 @@ const pushKey = 's:notify.push_key';
 const secretsGate = 's:sync.secrets';
 const apiKey = 'x:llm_api_key';
 const links = 'x:calendar_ics_url';
+const mark = 's:now.mark.!anna:example.org';
+
+/// The time every device's clock is read from.
+var now = 1000;
+
+/// A mark is the time it is over at, and its removal is kept for 500.
+bool _expired(String key, String? value, Hlc? hlc) {
+  if (key != mark) return false;
+  if (value != null) return int.parse(value) <= now;
+  return hlc != null && now - hlc.wall > 500;
+}
 
 /// A merge of comma-separated names.
 String? _union({String? base, String? mine, String? theirs}) {
@@ -60,7 +72,6 @@ String? _union({String? base, String? mine, String? theirs}) {
 }
 
 void main() {
-  var now = 1000;
   int clock() => now += 7;
 
   SyncDocument? server;
@@ -314,6 +325,86 @@ void main() {
       sync(tablet);
       sync(tablet);
       expect(tablet.local[links], 'z');
+    });
+  });
+
+  group('what is over', () {
+    late _Device phone;
+    late _Device desk;
+
+    setUp(() {
+      phone = _Device('phone', now: clock)..local[mark] = '2000';
+      desk = _Device('desk', now: clock);
+      sync(phone);
+      sync(desk);
+      expect(desk.local[mark], '2000');
+    });
+
+    test('goes everywhere without a removal, and without an upload', () {
+      now = 2000;
+      // Each device drops its own.
+      phone.local.remove(mark);
+      expect(phone.round(server), isNull);
+      expect(phone.state, isEmpty);
+      // Whether or not it already has.
+      expect(desk.round(server), isNull);
+      expect(desk.state, isEmpty);
+
+      // The next real change leaves it out.
+      phone.local[theme] = 'dark';
+      sync(phone);
+      expect(server!.entries.keys, [theme]);
+    });
+
+    test('is not shared by a device that kept it', () {
+      now = 2000;
+      final tablet = _Device('tablet', now: clock)..local[mark] = '1500';
+      expect(tablet.round(null), isNull);
+    });
+
+    test('a removal is kept only for its time', () {
+      phone.local.remove(mark);
+      sync(phone);
+      expect(server!.entries[mark]!.value, isNull);
+      sync(desk);
+      expect(desk.local, isNot(contains(mark)));
+
+      now += 600;
+      desk.local[theme] = 'dark';
+      sync(desk);
+      expect(server!.entries.keys, [theme]);
+    });
+
+    test('a build that knows nothing of it does not start a quarrel', () {
+      // All such a build does with an entry out of its scope: keep it, and
+      // put it back where it is missing.
+      var old = server!;
+      SyncDocument? oldRound() {
+        old = old.merge(server!);
+        return old.sameAs(server!) ? null : old;
+      }
+
+      now = 2000;
+      phone.local
+        ..remove(mark)
+        ..[theme] = 'dark';
+      sync(phone);
+      var uploads = 0;
+      for (var i = 0; i < 5; i++) {
+        for (final round in [
+          oldRound,
+          () => phone.round(server),
+          () => desk.round(server),
+        ]) {
+          final document = round();
+          if (document == null) continue;
+          server = document;
+          uploads++;
+        }
+      }
+      expect(uploads, 1);
+      expect(phone.local, isNot(contains(mark)));
+      expect(desk.local[theme], 'dark');
     });
   });
 }

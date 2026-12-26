@@ -60,6 +60,9 @@ abstract final class SyncPolicy {
     'reactions.',
     // Message requests the user accepted on a bridged network.
     'requests.',
+    // Who was put off or put away on the Now start tab, one row per question:
+    // ids and times, no names and no words.
+    'now.mark.',
   ];
 
   static const Set<String> _localPrefixes = {

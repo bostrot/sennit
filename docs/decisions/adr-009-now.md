@@ -40,8 +40,11 @@ Putting off:
 | | Good | Bad |
 |---|---|---|
 | A. A snooze | Exists | Takes the chat out of the list and silences it, for a tap that says "ask me later" |
-| B. A mark that is synced | The same on every device | A list of whom the user has not answered leaves the device |
-| **C. A mark on this device** | Nothing leaves it; nothing about the chat changes | The phone and the tablet each ask |
+| **B. A mark that is synced, sealed** | The same on every device; nothing about the chat changes | Room and message ids leave the device, readable only by the user's own devices |
+| C. A mark on this device | Nothing leaves it | The phone and the tablet each ask |
+
+C came first. B replaced it in December 2026: being asked again on the next
+device what one has just put away is what people noticed.
 
 ## Decision
 
@@ -73,9 +76,13 @@ not swap the card under the user's finger.
 "Tonight" and "No answer needed" write a `NowMark`: the message's id, when it
 was sent, and until when. It is about the message, not the chat, so the next
 one is asked about again. The marks are in the settings table under
-`now.mark.`, which device sync, backups and Sennit Web leave out, and contain
-no name and no text. They survive a restart. Nobody is told, and the chat stays in the list
-as it was.
+`now.mark.` and contain no name and no text. They survive a restart. Nobody is
+told, and the chat stays in the list as it was.
+
+Device sync carries them, and Sennit Web hands them to the phone and back.
+Backups leave them out.
+Which answer wins, how long one is kept and what stays on the device is in
+[multi-device.md](../architecture/multi-device.md#answered-once-on-every-device).
 
 How far through the round the user is lives in memory only and starts again
 each day.
@@ -143,7 +150,7 @@ model and works without one. Groups are never on it.
   language of the question. **Do it** opens the chat at the message.
 - A row can be left out, with Undo: a question until they write or the user
   asks again, the others for a time. This is a mark like those of the cards,
-  on this device only.
+  synced like them.
 
 ### A chat by topic
 
@@ -195,5 +202,5 @@ since the window has no bar.
 - A group leaves the tab once its mention has been read, answered or not:
   read state is all there is to go by. Changing that needs to remember
   mentions by themselves.
-- Two devices ask the same question. Answering on one is seen by both,
-  putting off is not.
+- Two devices ask the same question. Answering on one is seen by both, and so
+  is putting off where device sync is switched on.

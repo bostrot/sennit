@@ -450,3 +450,56 @@ user in it. `apps/weft/lib/data/note_to_self.dart` keeps it to one:
 Networks with a note to self of their own keep it as a chat of that network.
 Saved messages are something else: bookmarks of messages in any chat, kept in
 the settings.
+
+## Answered once, on every device
+
+What is answered on one device should not be asked on the next. Two ways carry
+that, and neither is new.
+
+**Message requests** travel with the account, without device sync. Accepting
+writes `com.bostrot.weft.request_accepted` into the room's account data. For an
+invitation that is after the join: Synapse takes what is written about an
+invitation and tells no other device, not even with the join. Replying to a
+request accepts it. Declining and deleting leave the room, and blocking
+writes the account's ignore list, which is fetched again first so that two
+devices blocking at once lose nobody. The action runs on the device it was
+tapped on; the others only see its result. One that fails puts the request
+back. The setting `requests.accepted` is a second record in device sync.
+
+**The questions of Now** are `now.mark.` settings rows and need device sync,
+which each device switches on for itself. The rows are keyed by room, not by
+the id of a merged chat, which differs per device.
+
+| Answered on two devices at once | What holds |
+|---|---|
+| About two messages | The answer about the newer one |
+| "No answer needed" and "later" | "No answer needed" |
+| "Later" twice | The later time |
+| An answer and an undo | The answer |
+| Requests accepted here and there | All of them |
+| A request accepted here, declined there | Declined: the room is left |
+
+The first sync after an update joins what each device has by the same rules.
+It never accepts, declines or sends anything.
+
+A mark is dropped by every device for itself once it is over: when its time has
+passed, or 21 days after the message of a "no answer needed". A dropped mark is
+not a deletion to be told to others, and causes no upload of its own. Versions
+that do not know the rows pass them on unread and may put a dropped one back
+into the document; newer ones ignore it.
+
+The document is sealed with a key the server does not have, as for settings and
+to-dos. The server sees that it changed, when, and about how large it is. It
+also sees, in the clear, which rooms were left or accepted and who is ignored;
+it carries out the first and the last itself.
+
+These stay on the device:
+
+- questions about SMS threads: a thread number is another person on another
+  phone;
+- suggested answers, group lines, topics and what was found in other chats,
+  which are made on the device and kept in memory;
+- how far through today's round the user is; what was answered elsewhere
+  counts as done;
+- permissions, notifications, the note offering to read the address book, and
+  whether a stranger is in this phone's address book.

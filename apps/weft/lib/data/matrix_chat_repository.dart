@@ -41,6 +41,7 @@ import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
 import '../services/diagnostics/log_scrubber.dart';
+import '../services/sync/accepted_requests.dart';
 
 /// Reads the whole of a picked file.
 ///
@@ -137,12 +138,7 @@ class MatrixChatRepository
       _handleFingerprints[handle.id] = handleFingerprint(_asPersisted(handle));
     }
     _sendNetworks.addAll(_store?.loadSendNetworks() ?? const {});
-    final accepted = _settings?.getJson(
-      WeftSettings.acceptedRequests,
-    )?['rooms'];
-    if (accepted is List) {
-      _acceptedRequests.addAll(accepted.whereType<String>());
-    }
+    _acceptedRequests.addAll(_storedAccepted());
     _ownReactions = OwnReactionLog.fromJson(
       _settings?.getJson(WeftSettings.notifyOwnReactions),
     );
@@ -153,6 +149,7 @@ class MatrixChatRepository
       _forgetStalePeers(update);
       _scheduleRebuild();
       unawaited(_checkArchive());
+      unawaited(_publishAccepted(synced: true));
     });
     _ownReactionSub = _session.client.onTimelineEvent.stream.listen(
       (event) => unawaited(_noteOwnReaction(event)),
@@ -1976,50 +1973,46 @@ class MatrixChatRepository
     // Per leg: a merged request is one conversation to the user and several
     // rooms underneath, and accepting it has to answer all of them or the
     // unanswered legs come straight back as a second request.
-    for (final source in chat.sources) {
-      final plan = planChatRequest(action: action, network: source.network);
-      final room = _client.getRoomById(source.roomId);
-      if (room == null) continue;
+    final open = {for (final source in chat.sources) source.roomId};
+    try {
+      for (final source in chat.sources) {
+        final plan = planChatRequest(action: action, network: source.network);
+        final room = _client.getRoomById(source.roomId);
+        if (room == null) continue;
 
-      // Deliberately no `markRead` anywhere in this method, and no
-      // `setTyping`. The whole promise of holding a stranger's message is that
-      // they learn nothing — not that it was delivered, not that it was
-      // opened, and not that it was refused.
-      if (plan.ignoreSender) {
-        final peer = _peerOf(room);
-        if (peer != null) {
-          // Not the SDK's `ignoreUser`: that one also clears the whole local
-          // cache and syncs every room again from nothing.
-          await _block([_legFor(room, peer)]).catchError((Object error) {
-            debugPrint('weft: could not ignore a user: $error');
-          });
+        // Deliberately no `markRead` anywhere in this method, and no
+        // `setTyping`. The whole promise of holding a stranger's message is
+        // that they learn nothing — not that it was delivered, not that it was
+        // opened, and not that it was refused.
+        if (plan.ignoreSender) {
+          final peer = _peerOf(room);
+          if (peer != null) {
+            // Not the SDK's `ignoreUser`: that one also clears the whole local
+            // cache and syncs every room again from nothing.
+            await _block([_legFor(room, peer)]).catchError((Object error) {
+              debugPrint('weft: could not ignore a user: $error');
+            });
+          }
         }
-      }
-      // Only an invitation is joined. A bridged stranger's room already is,
-      // and asking again is a round trip that can only fail.
-      if (plan.join && room.membership != sdk.Membership.join) {
-        await room.join();
-      }
-      if (next == ChatRequestState.accepted) {
-        // And where the account's other devices can see it. Best effort: this
-        // device already has its own record, and a homeserver that refuses a
-        // custom account-data type must not turn Accept into an error.
-        final userId = _client.userID;
-        if (userId != null) {
-          await _client
-              .setAccountDataPerRoom(userId, room.id, kRequestAcceptedType, {
-                'accepted': true,
-              })
-              .catchError((Object error) {
-                debugPrint(
-                  'weft: could not record ${room.id} accepted: $error',
-                );
-              });
+        // Only an invitation is joined. A bridged stranger's room already is,
+        // and asking again is a round trip that can only fail.
+        if (plan.join && room.membership != sdk.Membership.join) {
+          await room.join();
         }
+        // And where the account's other devices can see it: a joined room
+        // does not say who joined it, the user or a bridge.
+        if (next == ChatRequestState.accepted) await _publishAccepted();
+        if (plan.leave) {
+          await room.leave();
+        }
+        open.remove(source.roomId);
       }
-      if (plan.leave) {
-        await room.leave();
-      }
+    } on Object {
+      // Not answered after all, as every other device can see: it is a
+      // request again, to be tried once more.
+      open.forEach(_answeredRequests.remove);
+      _rebuild();
+      rethrow;
     }
 
     _rebuild();
@@ -2225,7 +2218,7 @@ class MatrixChatRepository
     await _putAccountData(
       kIgnoredUsersType,
       ignoredUsersContent(
-        _client.accountData[kIgnoredUsersType]?.content,
+        await _newestIgnored(),
         add: [for (final leg in legs) leg.userId],
       ),
     );
@@ -2252,6 +2245,17 @@ class MatrixChatRepository
     ) {
       debugPrint('weft: could not remember block: $error');
     });
+  }
+
+  /// The ignore list as the homeserver has it now, or as this device last did
+  /// where it does not say: written back whole, a copy from before another
+  /// device blocked or unblocked someone would undo that.
+  Future<Map<String, Object?>?> _newestIgnored() async {
+    try {
+      return await _client.getAccountData(_client.userID!, kIgnoredUsersType);
+    } on Object {
+      return _client.accountData[kIgnoredUsersType]?.content;
+    }
   }
 
   /// Writes account data, and this device's copy of it at once.
@@ -2355,10 +2359,7 @@ class MatrixChatRepository
     }
     await _putAccountData(
       kIgnoredUsersType,
-      ignoredUsersContent(
-        _client.accountData[kIgnoredUsersType]?.content,
-        remove: [userId],
-      ),
+      ignoredUsersContent(await _newestIgnored(), remove: [userId]),
     );
     await _putAccountData(
       kBlockedRecordsType,
@@ -4700,6 +4701,8 @@ class MatrixChatRepository
     final service = <String>{};
     final notes = <String>[];
     final byRoom = <String, Chat>{};
+    final pending = <String>{};
+    final replied = <String>[];
     final ignored = _ignoredUsers();
     for (final room in _client.rooms) {
       if (room.isSpace) continue;
@@ -4707,7 +4710,23 @@ class MatrixChatRepository
       final chat = byRoom[room.id] = _chatFromRoom(room);
       if (chat.isNoteToSelf) notes.add(room.id);
       if (_isServiceChat(room)) service.add(room.id);
+      if (chat.isPendingRequest) {
+        pending.add(room.id);
+      } else if (_wasPending.contains(room.id) &&
+          room.membership == sdk.Membership.join &&
+          room.lastEvent?.senderId == _client.userID) {
+        replied.add(room.id);
+      }
     }
+    _wasPending = pending;
+    // A reply accepts a request, and lastingly: once they write again, nothing
+    // in the room tells another device that it was answered.
+    if (replied.isNotEmpty) {
+      _rememberAccepted(replied);
+      unawaited(_publishAccepted());
+    }
+    // The answer has landed: were they to ask again, it is a new request.
+    _answeredRequests.removeWhere((id, _) => _hasLeft(id));
     _serviceChatIds = service;
     // Into the *same* map, not appended to the result: this is what makes an
     // SMS thread a candidate for [_applyMerges] rather than a row that is only
@@ -5711,9 +5730,7 @@ class MatrixChatRepository
     // witness [_hasOwnMessage] has says they never have. Without this the
     // request came back after every restart.
     if (room.membership != sdk.Membership.invite &&
-        (_acceptedRequests.contains(room.id) ||
-            room.roomAccountData[kRequestAcceptedType]?.content['accepted'] ==
-                true)) {
+        (_acceptedRequests.contains(room.id) || _saysAccepted(room))) {
       return null;
     }
 
@@ -5787,35 +5804,104 @@ class MatrixChatRepository
   /// Requests answered this session, held until the membership change lands.
   final Map<String, ChatRequestState> _answeredRequests = {};
 
+  /// The rooms that were requests at the last rebuild.
+  Set<String> _wasPending = const {};
+
   /// Rooms whose request was accepted, on this run or any before it; see
   /// [WeftSettings.acceptedRequests].
   final Set<String> _acceptedRequests = {};
 
+  /// Accepted rooms whose account data does not say so yet: accepted without
+  /// a connection, or by a build that did not write it.
+  final Set<String> _unpublishedAccepts = {};
+  bool _publishingAccepts = false;
+  bool _acceptsChecked = false;
+
+  Set<String> _storedAccepted() => readAcceptedRequests(
+    _settings?.getString(WeftSettings.acceptedRequests) ?? '',
+  );
+
   void _rememberAccepted(Iterable<String> roomIds) {
-    final before = _acceptedRequests.length;
-    _acceptedRequests.addAll(roomIds);
-    if (_acceptedRequests.length == before) return;
-    _settings?.setJson(WeftSettings.acceptedRequests, {
-      'rooms': _acceptedRequests.toList()..sort(),
-    });
+    final added = {...roomIds}..removeAll(_acceptedRequests);
+    _unpublishedAccepts.addAll(roomIds);
+    if (added.isEmpty) return;
+    _acceptedRequests.addAll(added);
+    _storeAccepted();
   }
+
+  /// Whether [roomId] is a room this account is no longer in, so that what
+  /// was said about it need not be kept.
+  bool _isGone(String roomId) =>
+      _acceptsChecked && roomId.startsWith('!') && _hasLeft(roomId);
+
+  /// The client goes on answering for a room that was left, out of its
+  /// archive.
+  bool _hasLeft(String roomId) =>
+      (_client.getRoomById(roomId)?.membership ?? sdk.Membership.leave) ==
+      sdk.Membership.leave;
+
+  void _storeAccepted() => _settings?.setString(
+    WeftSettings.acceptedRequests,
+    encodeAcceptedRequests({
+      for (final id in _acceptedRequests)
+        if (!_isGone(id)) id,
+    }),
+  );
 
   /// Takes in requests accepted on another device. Accepting is never
   /// undone, so the two lists are joined; when another device's list
   /// replaced one holding requests accepted here, the joined one is written
-  /// back and travels again.
+  /// back and travels again. A list that only has more is left as it is, rooms
+  /// long left among them, so no two devices keep correcting each other.
   void _reloadAccepted() {
-    final stored = _settings?.getJson(WeftSettings.acceptedRequests)?['rooms'];
-    final rooms = stored is List
-        ? stored.whereType<String>().toSet()
-        : <String>{};
-    _acceptedRequests.addAll(rooms);
-    if (_acceptedRequests.length != rooms.length) {
-      _settings?.setJson(WeftSettings.acceptedRequests, {
-        'rooms': _acceptedRequests.toList()..sort(),
-      });
+    final stored = _storedAccepted();
+    final missing = _acceptedRequests.difference(stored);
+    _acceptedRequests.addAll(stored);
+    if (!missing.every(_isGone)) _storeAccepted();
+  }
+
+  /// Writes each acceptance into its room's account data, where the user's
+  /// other devices see it at once and without device sync. What could not be
+  /// written, for want of a connection, is tried again after the next sync.
+  Future<void> _publishAccepted({bool synced = false}) async {
+    final userId = _client.userID;
+    if (userId == null || _publishingAccepts) return;
+    if (synced && !_acceptsChecked) {
+      _acceptsChecked = true;
+      _unpublishedAccepts.addAll(_acceptedRequests);
+    }
+    _publishingAccepts = true;
+    try {
+      for (final id in [..._unpublishedAccepts]) {
+        final room = _client.getRoomById(id);
+        // What is written about an invitation is taken by the homeserver and
+        // told to no other device, so it waits for the sync with the join.
+        if (room?.membership != sdk.Membership.join) continue;
+        if (!_saysAccepted(room!)) {
+          try {
+            await _client.setAccountDataPerRoom(
+              userId,
+              id,
+              kRequestAcceptedType,
+              {'accepted': true},
+            );
+          } on sdk.MatrixException catch (error) {
+            // A homeserver that refuses it will refuse it again. This device
+            // has its own record.
+            debugPrint('weft: could not record $id accepted: $error');
+          }
+        }
+        _unpublishedAccepts.remove(id);
+      }
+    } on Object catch (error) {
+      debugPrint('weft: accepted requests wait for a connection: $error');
+    } finally {
+      _publishingAccepts = false;
     }
   }
+
+  static bool _saysAccepted(sdk.Room room) =>
+      room.roomAccountData[kRequestAcceptedType]?.content['accepted'] == true;
 
   /// Whether a person merged from [legs] is archived: only when every leg is,
   /// so one that comes back brings the row with it. SMS threads have no

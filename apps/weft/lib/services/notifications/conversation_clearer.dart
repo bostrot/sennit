@@ -100,6 +100,11 @@ class ReadElsewhereWatcher {
   /// the next one.
   final Set<String> _wereUnread = <String>{};
 
+  /// Requests that were waiting for an answer then. One that is no longer, or
+  /// is gone from the list, was answered, here or on another device: what the
+  /// shade says about it asks for something already done.
+  final Set<String> _wereRequests = <String>{};
+
   /// Feeds a fresh chat list in. Safe on every inbox tick — with nothing having
   /// changed it compares a set and returns.
   Future<void> onChats(List<Chat> chats) async {
@@ -108,17 +113,28 @@ class ReadElsewhereWatcher {
         if (chat.unreadCount > 0) chat.id,
     };
 
-    // Only the ones that were unread and no longer are. A chat that has left
-    // the list entirely is deliberately not cleared: it was archived, deleted
-    // or the account signed out, and `_stopInboxSurfaces` owns that.
-    final becameRead = _wereUnread.where((id) => !nowUnread.contains(id));
-    final present = {for (final chat in chats) chat.id};
-    for (final id in becameRead.toList()) {
-      if (present.contains(id)) await _clearer.clear(id);
-    }
+    final nowRequests = <String>{
+      for (final chat in chats)
+        if (chat.isPendingRequest) chat.id,
+    };
 
+    // Only the ones that were unread and no longer are. A chat that has left
+    // the list entirely is deliberately not cleared unless it was a request:
+    // it was archived, deleted or the account signed out, and
+    // `_stopInboxSurfaces` owns that.
+    final present = {for (final chat in chats) chat.id};
+    final settled = {
+      ..._wereUnread.difference(nowUnread).intersection(present),
+      ..._wereRequests.difference(nowRequests),
+    };
     _wereUnread
       ..clear()
       ..addAll(nowUnread);
+    _wereRequests
+      ..clear()
+      ..addAll(nowRequests);
+    for (final id in settled) {
+      await _clearer.clear(id);
+    }
   }
 }

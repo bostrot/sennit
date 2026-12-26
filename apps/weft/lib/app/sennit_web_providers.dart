@@ -12,7 +12,7 @@ import 'package:weft_store/weft_store.dart';
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/background/background_work.dart';
 import '../services/companion/companion.dart' show kCompanionPrefix;
-import '../services/now/now_marks.dart' show NowMarkStore;
+import '../services/now/now_web.dart' show saveNowAnswers;
 import '../services/remote/remote_protocol.dart';
 import '../services/web/pairing_registry.dart';
 import '../services/web/relay_connection.dart';
@@ -228,6 +228,11 @@ class SennitWebController extends Notifier<SennitWebServing> {
           ref.read(settingsRevisionProvider.notifier).bump();
           return null;
         },
+        RemoteMethods.nowSave: (p) async {
+          saveNowAnswers(stores.settings, p);
+          ref.read(settingsRevisionProvider.notifier).bump();
+          return null;
+        },
       },
       settings: () => sennitWebSettings(stores),
       askToPair: ref.read(sennitWebPairingPromptProvider.notifier).show,
@@ -379,10 +384,10 @@ class SennitWebController extends Notifier<SennitWebServing> {
     return key;
   }
 
-  /// Every preference except this device's own pairing and sync state, whom
-  /// the user put off on the Now start tab, the AI companion, whose
-  /// conversation is not for the browser, and what waits to be sent: a
-  /// browser that had the scheduled messages would send them as well.
+  /// Every preference except this device's own pairing and sync state, the AI
+  /// companion, whose conversation is not for the browser, and what waits to
+  /// be sent: a browser that had the scheduled messages would send them as
+  /// well.
   @visibleForTesting
   static Map<String, String> sennitWebSettings(WeftStores stores) => {
     for (final row in stores.db.raw.select('SELECT key, value FROM settings'))
@@ -390,8 +395,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
           !(row['key'] as String).startsWith('sync.') &&
           !(row['key'] as String).startsWith(kCompanionPrefix) &&
           !(row['key'] as String).startsWith('schedule.') &&
-          row['key'] != kOutgoingRequestsKey &&
-          !(row['key'] as String).startsWith(NowMarkStore.prefix))
+          row['key'] != kOutgoingRequestsKey)
         row['key'] as String: row['value'] as String,
   };
 
