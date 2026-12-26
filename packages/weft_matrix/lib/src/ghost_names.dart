@@ -60,10 +60,29 @@ String memberName(sdk.User user, ChatNetwork network, PeopleLookup people) =>
 /// "Whatsapp 4915112345678".
 String ghostDisplayName(sdk.User user, ChatNetwork network) {
   final name = user.displayName?.trim();
-  if (name != null && name.isNotEmpty) return stripNetworkTag(name);
+  if (name != null && name.isNotEmpty) {
+    return isAccountName(user.id, name)
+        ? readableAccountName(name)
+        : stripNetworkTag(name);
+  }
   if (network != ChatNetwork.matrix) {
     final remote = ghostRemoteId(user.id, network);
     if (_phoneDigits.hasMatch(remote)) return '+$remote';
   }
   return user.calcDisplayname();
+}
+
+/// Whether [name] is only the account name of [userId], which homeservers
+/// give an account as its name until its owner chooses one.
+bool isAccountName(String userId, String name) => userId.startsWith('@$name:');
+
+final RegExp _accountNameParts = RegExp('[._=/+-]+');
+
+/// An account name written like a name: "tom.example" is "Tom Example".
+String readableAccountName(String localpart) {
+  final words = [
+    for (final word in localpart.split(_accountNameParts))
+      if (word.isNotEmpty) word[0].toUpperCase() + word.substring(1),
+  ];
+  return words.isEmpty ? localpart : words.join(' ');
 }

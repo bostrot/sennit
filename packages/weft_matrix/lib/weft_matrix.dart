@@ -42,6 +42,7 @@ export 'src/room_photo.dart';
 export 'src/session.dart';
 export 'src/turn_servers.dart';
 export 'src/shrink.dart';
+export 'src/stand_in_swaps.dart';
 export 'src/sticker_packs.dart';
 export 'src/todo_scores.dart';
 export 'src/upload.dart';

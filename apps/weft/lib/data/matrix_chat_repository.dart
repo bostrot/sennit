@@ -442,7 +442,27 @@ class MatrixChatRepository
 
   /// The identity graph as the store has it: stored handles with their
   /// contact assignment, and every merge verdict.
+  ///
+  /// A Matrix account known only from a group has no conversation this device
+  /// would learn of it from, so a verdict about one from another device brings
+  /// it along.
   IdentityGraph _loadGraph(List<NetworkHandle> storedHandles) {
+    final decisions = _store?.loadDecisions() ?? const <StoredDecision>[];
+    final known = {for (final handle in storedHandles) handle.id};
+    final accounts = <String>{};
+    for (final decision in decisions) {
+      if (decision.verdict != MergeVerdict.merged.name) continue;
+      final ids = decision.pair.split('|');
+      if (!ids.any(known.contains)) continue;
+      accounts.addAll(
+        ids.where(
+          (id) =>
+              !known.contains(id) &&
+              _isMatrixId(id) &&
+              networkFromUserId(id) == ChatNetwork.matrix,
+        ),
+      );
+    }
     return IdentityGraph(
       // The scorer reads its two knobs from settings: the country code that
       // makes national numbers comparable, and whether same-name pairs merge
@@ -465,9 +485,12 @@ class MatrixChatRepository
           ),
         ),
       ),
-      handles: storedHandles,
+      handles: [
+        ...storedHandles,
+        for (final id in accounts) _accountHandle(id),
+      ],
       decisions: [
-        for (final d in _store?.loadDecisions() ?? const <StoredDecision>[])
+        for (final d in decisions)
           MergeDecision(
             pair: d.pair,
             verdict: d.verdict == MergeVerdict.merged.name
@@ -1682,8 +1705,10 @@ class MatrixChatRepository
           ?_memberOf(room, network, user),
       ];
     }
+    _lookIntoAccounts(room, users);
     return _members[room.id] = [
-      for (final user in users) ?_memberOf(room, network, user),
+      for (final user in users)
+        ?_memberOf(room, network, _named[user.id]?.call(room) ?? user),
     ];
   }
 
@@ -1711,6 +1736,297 @@ class MatrixChatRepository
       invited: user.membership == sdk.Membership.invite,
     );
   }
+
+  // ------------------------------------------- Matrix accounts in a bridge's
+  // groups
+
+  /// How many member events of each bridged group have been looked through for
+  /// accounts nobody has a name for.
+  final Map<String, int> _lookedInto = {};
+
+  /// The accounts already looked for, by group.
+  final Map<String, Set<String>> _accountsAsked = {};
+
+  /// Whose stand-in each account replaced, by group.
+  final Map<String, Map<String, StandIn>> _swaps = {};
+  int _swapLookups = 0;
+
+  /// Accounts whose profile says more than their group's member entry does,
+  /// as the member they should have been.
+  final Map<String, sdk.User Function(sdk.Room room)> _named = {};
+  final Set<String> _namesAsked = {};
+
+  void _lookIntoNewAccounts(sdk.Room room) {
+    final states = room.states[sdk.EventTypes.RoomMember];
+    if (states == null || _lookedInto[room.id] == states.length) return;
+    if (_networkOf(room) == ChatNetwork.matrix) return;
+    _lookedInto[room.id] = states.length;
+    _lookIntoAccounts(room, [
+      for (final id in states.keys) _memberIn(room, id),
+    ]);
+  }
+
+  sdk.User _memberIn(sdk.Room room, String userId) =>
+      room.unsafeGetUserFromMemoryOrFallback(userId);
+
+  /// Finds out who the Matrix accounts among the [users] of a bridged [room]
+  /// are, for those that are no merged contact: once their owner connects the
+  /// network on the same server, an account is in the group in place of the
+  /// stand-in the user knows them by.
+  void _lookIntoAccounts(sdk.Room room, List<sdk.User> users) {
+    final network = _networkOf(room);
+    // Before the first sync is over, a merged contact can look like nobody.
+    if (network == ChatNetwork.matrix || receivingFirstSync) return;
+    final bot = _bridgeBotOf(room);
+    final asked = _accountsAsked.putIfAbsent(room.id, () => {});
+    final accounts = <String>{
+      for (final user in users)
+        if (user.membership == sdk.Membership.join &&
+            user.id != bot &&
+            user.id != _client.userID &&
+            networkFromUserId(user.id) == ChatNetwork.matrix &&
+            networkFromBridgeBotId(user.id) == ChatNetwork.unknown &&
+            personFor(user.id) == null &&
+            asked.add(user.id))
+          user.id,
+    };
+    if (accounts.isEmpty) return;
+    for (final user in users) {
+      if (accounts.contains(user.id)) _lookUpName(room, user);
+    }
+    if (bot == null || !network.allowsAutoMerge) return;
+
+    _swapLookups++;
+    _profileLane.add(() async {
+      try {
+        _swaps[room.id] = {
+          ...?_swaps[room.id],
+          ...standInSwaps(
+            await _memberHistory(room, accounts),
+            bot: bot,
+            network: network,
+          ),
+        };
+      } on Object catch (error) {
+        debugPrint('weft: reading who joined failed: ${error.runtimeType}');
+        // Asked again with the next sync.
+        asked.removeAll(accounts);
+        _lookedInto.remove(room.id);
+      } finally {
+        // Judged once every group has answered: two groups that disagree
+        // about an account say nothing about it.
+        if (--_swapLookups == 0) _applySwaps();
+      }
+    });
+  }
+
+  /// [room]'s membership events, newest first, back to before each of
+  /// [accounts] was asked to join.
+  Future<List<sdk.MatrixEvent>> _memberHistory(
+    sdk.Room room,
+    Set<String> accounts,
+  ) async {
+    const pages = 5;
+    final events = <sdk.MatrixEvent>[];
+    final wanted = {...accounts};
+    // Past the last invite by more than one exchange takes: a second account
+    // in it would make the first one's stand-in uncertain.
+    DateTime? enough;
+    String? from;
+    for (var page = 0; page < pages; page++) {
+      final answer = await _client.getRoomEvents(
+        room.id,
+        sdk.Direction.b,
+        from: from,
+        limit: 100,
+        filter: jsonEncode({
+          'types': [sdk.EventTypes.RoomMember],
+        }),
+      );
+      for (final event in answer.chunk) {
+        events.add(event);
+        if (event.content['membership'] == 'invite' &&
+            wanted.remove(event.stateKey) &&
+            wanted.isEmpty) {
+          enough = event.originServerTs.subtract(standInExchange);
+        }
+      }
+      from = answer.end;
+      if (from == null || answer.chunk.isEmpty) return events;
+      if (enough != null && answer.chunk.last.originServerTs.isBefore(enough)) {
+        return events;
+      }
+    }
+    // Where the reading stopped may be in the middle of an exchange.
+    final last = events.last.originServerTs.add(standInExchange);
+    return [
+      for (final event in events)
+        if (event.originServerTs.isAfter(last)) event,
+    ];
+  }
+
+  /// Records what the groups said about whose account is whose, as merges
+  /// like any other: kept, synced, and undone by separating them.
+  void _applySwaps() {
+    final standIns = <String, Map<String, (StandIn, ChatNetwork)>>{};
+    final accounts = <String, Set<String>>{};
+    for (final MapEntry(key: roomId, value: swaps) in _swaps.entries) {
+      final room = _client.getRoomById(roomId);
+      if (room == null) continue;
+      for (final MapEntry(key: account, value: standIn) in swaps.entries) {
+        // One stand-in per network: an account can be connected to several.
+        (standIns[account] ??= {})[standIn.userId] = (
+          standIn,
+          _networkOf(room),
+        );
+        (accounts[standIn.userId] ??= {}).add(account);
+      }
+    }
+    var merged = false;
+    for (final MapEntry(key: account, value: found) in standIns.entries) {
+      final networks = {for (final (_, network) in found.values) network};
+      if (networks.length != found.length) continue;
+      for (final (standIn, network) in found.values) {
+        if (accounts[standIn.userId]!.length > 1) continue;
+        merged |= _join(account, standIn, network);
+      }
+    }
+    if (!merged) return;
+    _invalidateTimelines();
+    _persistGraph();
+    _rebuild();
+  }
+
+  /// Joins [account] to the contact [standIn] belongs to, unless the user has
+  /// said otherwise. Answers whether that changed anything.
+  bool _join(String account, StandIn standIn, ChatNetwork network) {
+    final has = _graph.contactIdForUser(account);
+    final gets = _graph.contactIdForUser(standIn.userId);
+    if (has != null && has == gets) return false;
+    final mine = {
+      account,
+      if (has != null)
+        for (final handle in _graph.handlesInContact(has)) handle.id,
+    };
+    final theirs = {
+      standIn.userId,
+      if (gets != null)
+        for (final handle in _graph.handlesInContact(gets)) handle.id,
+    };
+    // Two merged contacts are the user's own doing.
+    if (mine.length > 1 && theirs.length > 1) return false;
+    for (final decision in _graph.decisions) {
+      if (decision.verdict != MergeVerdict.rejected) continue;
+      final ids = decision.pair.split('|');
+      if (ids.any(mine.contains) && ids.any(theirs.contains)) return false;
+    }
+    _knowAccount(account);
+    if (_graph.handleFor(standIn.userId) == null) {
+      _addHandle(
+        NetworkHandle(
+          id: standIn.userId,
+          network: network,
+          remoteId: _remoteIdFor(standIn.userId, network),
+          matrixUserId: standIn.userId,
+          displayName: switch (standIn.name?.trim()) {
+            final name? when name.isNotEmpty => stripNetworkTag(name),
+            _ => null,
+          },
+          avatarUrl: _thumbnail(standIn.avatarUrl),
+          phoneE164: _phoneOf(standIn.userId, network),
+        ),
+      );
+    }
+    _graph.merge(standIn.userId, account, source: MergeDecisionSource.auto);
+    return true;
+  }
+
+  /// Puts [userId], known only from a group, into the identity graph so it can
+  /// be part of a contact.
+  void _knowAccount(String userId) {
+    if (_graph.handleFor(userId) != null || !_isMatrixId(userId)) return;
+    for (final room in _client.rooms) {
+      final member = room.getState(sdk.EventTypes.RoomMember, userId);
+      if (member == null) continue;
+      final user = _memberIn(room, userId);
+      _addHandle(
+        _accountHandle(
+          userId,
+          name: user.displayName,
+          avatarUrl: _thumbnail(user.avatarUrl?.toString()),
+        ),
+      );
+      return;
+    }
+    _addHandle(_accountHandle(userId));
+  }
+
+  static bool _isMatrixId(String id) => id.startsWith('@') && id.contains(':');
+
+  static NetworkHandle _accountHandle(
+    String userId, {
+    String? name,
+    String? avatarUrl,
+  }) {
+    final network = networkFromUserId(userId);
+    return NetworkHandle(
+      id: userId,
+      network: network,
+      remoteId: _remoteIdFor(userId, network),
+      matrixUserId: userId,
+      displayName: name == null ? null : stripNetworkTag(name),
+      avatarUrl: avatarUrl,
+    );
+  }
+
+  void _addHandle(NetworkHandle handle) {
+    _graph.upsertHandle(handle);
+    _persistHandle(handle);
+  }
+
+  /// Asks for the profile of a member whose entry in the group has no name but
+  /// the account's own, and names them after it.
+  void _lookUpName(sdk.Room room, sdk.User user) {
+    final name = user.displayName?.trim() ?? '';
+    if (name.isNotEmpty && !isAccountName(user.id, name)) return;
+    if (_named[user.id] case final named?) {
+      _rename(room, named);
+      return;
+    }
+    if (!_namesAsked.add(user.id)) return;
+    _profileLane.add(() async {
+      final sdk.CachedProfileInformation profile;
+      try {
+        profile = await _client.getUserProfile(user.id);
+      } on Object catch (error) {
+        debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+        _namesAsked.remove(user.id);
+        return;
+      }
+      final better = profile.displayname?.trim() ?? '';
+      if (better.isEmpty || isAccountName(user.id, better)) return;
+      final named = _named[user.id] = (room) => sdk.User(
+        user.id,
+        membership: sdk.Membership.join.name,
+        displayName: better,
+        avatarUrl: (user.avatarUrl ?? profile.avatarUrl)?.toString(),
+        room: room,
+      );
+      for (final room in _client.rooms) {
+        if (room.getState(sdk.EventTypes.RoomMember, user.id) != null &&
+            _networkOf(room) != ChatNetwork.matrix) {
+          _rename(room, named);
+        }
+      }
+      _members.clear();
+      // Messages already shown carry the old name.
+      _peopleRevision++;
+      _scheduleRebuild();
+    });
+  }
+
+  void _rename(sdk.Room room, sdk.User Function(sdk.Room room) named) =>
+      room.setState(named(room));
 
   @override
   Future<void> setTyping(String chatId, {required bool typing}) async {
@@ -2811,6 +3127,8 @@ class MatrixChatRepository
 
   @override
   Future<void> mergeHandles(String handleIdA, String handleIdB) async {
+    _knowAccount(handleIdA);
+    _knowAccount(handleIdB);
     _graph.merge(handleIdA, handleIdB);
     _invalidateTimelines();
     _persistGraph();
@@ -4893,11 +5211,14 @@ class MatrixChatRepository
     _mutedRoomIds = null;
     _refreshIdentityGraph();
     _applyAutoMerges();
-    _mergedContactIds = null;
     final merged = [
       for (final contact in _graph.contacts())
         if (contact.isMerged) contact,
     ];
+    _mergedContactIds = {
+      for (final contact in merged)
+        if (contact.roomIds.length > 1) contact.id,
+    };
     _refreshPeople(merged);
 
     final service = <String>{};
@@ -4910,6 +5231,7 @@ class MatrixChatRepository
       if (room.isSpace) continue;
       if (ignored.isNotEmpty && _isWithBlocked(room, ignored)) continue;
       final chat = byRoom[room.id] = _chatFromRoom(room);
+      if (chat.isGroup) _lookIntoNewAccounts(room);
       if (chat.isNoteToSelf) notes.add(room.id);
       if (_isServiceChat(room)) service.add(room.id);
       if (chat.isPendingRequest) {
@@ -5997,20 +6319,18 @@ class MatrixChatRepository
     if (handle == null) return false;
 
     final contactId = _graph.contactIdOf(handle.id);
-    if (contactId != null &&
-        (_mergedContactIds ??= _graph.mergedContactIds()).contains(contactId)) {
+    if (contactId != null && _mergedContactIds.contains(contactId)) {
       return true;
     }
     return _contacts.lookup(handle.phoneE164) != null;
   }
 
-  /// Which contacts hold more than one handle, as of the current rebuild.
+  /// The contacts with more than one conversation, as of the current rebuild:
+  /// asked once per conversation, so worked out once for all of them.
   ///
-  /// [_isKnownContact] is asked once per conversation per rebuild, and asking
-  /// the graph for a contact's handles walks every handle there is — so the
-  /// question cost the square of the inbox, on the UI thread, on every sync.
-  /// One pass answers it for all of them; [_rebuild] drops it.
-  Set<String>? _mergedContactIds;
+  /// An account known only from a group does not count. Finding out whose it is
+  /// says nothing about whether the user wants to hear from them.
+  Set<String> _mergedContactIds = const {};
 
   /// Requests answered this session, held until the membership change lands.
   final Map<String, ChatRequestState> _answeredRequests = {};
