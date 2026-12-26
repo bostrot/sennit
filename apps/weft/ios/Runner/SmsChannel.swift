@@ -1,6 +1,7 @@
 import Contacts
 import Flutter
 import Foundation
+import StoreKit
 import UIKit
 import UniformTypeIdentifiers
 import UserNotifications
@@ -140,6 +141,41 @@ enum WeftSms {
       name: channelName, binaryMessenger: registrar.messenger())
     channel.setMethodCallHandler(handle)
     self.channel = channel
+    lookUpAccountCountry()
+  }
+
+  // MARK: What is missing
+
+  /// The countries of the EU, as `Storefront` names them. iOS offers the
+  /// choice only to an account from one of them.
+  private static let euCountries: Set<String> = [
+    "AUT", "BEL", "BGR", "CYP", "CZE", "DEU", "DNK", "ESP", "EST", "FIN", "FRA", "GRC", "HRV",
+    "HUN", "IRL", "ITA", "LTU", "LUX", "LVA", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN",
+    "SWE",
+  ]
+
+  /// The App Store country of the user's Apple account, once iOS has said.
+  /// Main thread only.
+  private static var accountCountry: String?
+
+  /// Asked ahead and never waited for: the inbox waits for [status].
+  ///
+  /// Not asked in TestFlight, where the App Store is the test one and its
+  /// country need not be the account's.
+  private static func lookUpAccountCountry() {
+    guard isSupported, !isDefault,
+      Bundle.main.appStoreReceiptURL?.lastPathComponent != "sandboxReceipt"
+    else { return }
+    Task { @MainActor in accountCountry = await Storefront.current?.countryCode }
+  }
+
+  /// The one condition this device is known to miss, as `SmsMissing` in Dart
+  /// spells it, or nil. Whether the iPhone is in the EU, iOS does not tell.
+  private static var missing: String? {
+    if UIDevice.current.userInterfaceIdiom != .phone { return "iphone" }
+    if !isSupported { return "system" }
+    if !isDefault, let accountCountry, !euCountries.contains(accountCountry) { return "account" }
+    return nil
   }
 
   // MARK: Events for Dart
@@ -259,8 +295,9 @@ enum WeftSms {
     }
   }
 
-  /// The same map Android's `SmsRole.status` answers, plus two keys only an
-  /// iPhone sets: the choice is made in Settings, and RCS comes with it.
+  /// The same map Android's `SmsRole.status` answers, plus the keys only iOS
+  /// sets: the choice is made in Settings, RCS comes with it, and what this
+  /// device is missing for it.
   static func status() -> [String: Any] {
     let supported = isSupported
     let isDefault = supported && self.isDefault
@@ -272,7 +309,7 @@ enum WeftSms {
         WeftTelephony.shared.start()
       }
     #endif
-    return [
+    var status: [String: Any] = [
       "supported": supported,
       "isDefault": isDefault,
       "canRequestRole": false,
@@ -280,7 +317,10 @@ enum WeftSms {
       "hasPermissions": isDefault,
       "roleInSettings": true,
       "carriesRcs": carriesRcs,
+      "systemVersion": UIDevice.current.systemVersion,
     ]
+    status["missing"] = missing
+    return status
   }
 
   private static func openDefaultAppSettings(_ result: @escaping FlutterResult) {

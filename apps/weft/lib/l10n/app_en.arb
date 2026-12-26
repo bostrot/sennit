@@ -4606,9 +4606,28 @@
     "description": "The confirming button of the RCS warning dialog. Deliberately says the cost rather than just 'Continue'. Keep under ~34 chars.",
     "maxLength": 55
   },
-  "smsStateChooseInSettings": "Sennit is not your messaging app, so the SMS network is absent from your inbox. On an iPhone with iOS 26 or later in the EU, you can choose Sennit in Settings under Default Apps.",
+  "smsStateChooseInSettings": "Sennit is not your messaging app, so the SMS network is absent from your inbox. Choose Sennit in Settings > Apps > Default Apps > Messaging, under Text Messaging App. If that section is missing, iOS does not offer the choice: it needs an Apple account from an EU country, on an iPhone that is in the EU.",
   "@smsStateChooseInSettings": {
-    "description": "The sentence under the SMS screen's first heading on an iPhone where Sennit is not the default messaging app. iOS has no dialog for this; the user picks the app in Settings under Default Apps (use the name iOS uses for that Settings section in this language). 'Sennit' is the app's name and is never translated."
+    "description": "The sentence under the SMS screen's first heading on an iPhone where Sennit is not the default messaging app. iOS has no dialog for this; the user picks the app in Settings. Every step of the path must be the exact name iOS 26 and 27 use in this language: Settings, Apps, Default Apps, Messaging, and the section Text Messaging App. 'Sennit' is the app's name and is never translated."
+  },
+  "smsNeedsIos": "Sennit can carry SMS on an iPhone from iOS 26, in the EU. This iPhone has iOS {version}.",
+  "@smsNeedsIos": {
+    "description": "The sentence under the SMS screen's first heading on an iPhone whose iOS is too old for this. 'Sennit' and 'iOS' are never translated.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "description": "The iOS version of this iPhone.",
+        "example": "18.6"
+      }
+    }
+  },
+  "smsNeedsIphone": "iOS lets another app carry SMS only on an iPhone, from iOS 26 and in the EU. On this device the SMS network stays out of your inbox.",
+  "@smsNeedsIphone": {
+    "description": "The sentence under the SMS screen's first heading on an iPad, which can never carry SMS."
+  },
+  "smsNeedsEuAccount": "The App Store country of your Apple account is not in the EU. iOS lets another app carry SMS only with an account from an EU country, on an iPhone that is in the EU.",
+  "@smsNeedsEuAccount": {
+    "description": "The sentence under the SMS screen's first heading on an iPhone whose Apple account is from a country outside the EU."
   },
   "smsRoleSubtitleIos": "iOS hands the default messaging app every SMS, MMS and RCS message sent to the number of this iPhone. Sennit keeps them on this iPhone only (not on a server, not on a bridge, not in a backup) and sends your replies through your carrier. Messages already in another app stay there. Your carrier may charge for messages.",
   "@smsRoleSubtitleIos": {

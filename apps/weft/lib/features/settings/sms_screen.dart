@@ -300,6 +300,11 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
   String _explain(AppL10n l10n, SmsPlatformStatus status) =>
       switch (status.availability) {
         SmsAvailability.ready => l10n.smsStateReady,
+        _ when status.missing == SmsMissing.iphone => l10n.smsNeedsIphone,
+        _ when status.missing == SmsMissing.system => l10n.smsNeedsIos(
+          status.systemVersion ?? '',
+        ),
+        _ when status.missing == SmsMissing.account => l10n.smsNeedsEuAccount,
         // Named rather than spelled as a package id where the id is one
         // anybody ships: "Google Messages" is the app the user chose in a
         // settings screen, and `com.google.android.apps.messaging` is not.

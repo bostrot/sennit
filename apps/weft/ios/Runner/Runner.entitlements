@@ -37,7 +37,8 @@
 	<!-- Default Carrier Messaging App: lets the user pick Sennit for SMS,
 	     MMS and RCS through TelephonyMessagingKit (iOS 26 and later, EU).
 	     Enabled on the com.bostrot.weft App ID on 2026-12-17; see
-	     SmsChannel.swift. -->
+	     SmsChannel.swift. iOS lists the app only when Info.plist claims
+	     the sms scheme as well. -->
 	<key>com.apple.developer.carrier-messaging-app</key>
 	<true/>
 	<!-- The app's own group first, so everything the app keeps in the keychain

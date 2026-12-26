@@ -463,23 +463,34 @@ void main() {
 
   group('on an iPhone', () {
     /// What `SmsChannel.swift` reports: the role is chosen in Settings.
-    Map<String, Object?> iphone({required bool isDefault, bool rcs = false}) =>
-        {
-          'supported': true,
-          'isDefault': isDefault,
-          'canRequestRole': false,
-          'roleAvailable': true,
-          'hasPermissions': isDefault,
-          'roleInSettings': true,
-          'carriesRcs': rcs,
-        };
+    Map<String, Object?> iphone({
+      required bool isDefault,
+      bool rcs = false,
+      bool supported = true,
+      String? missing,
+    }) => {
+      'supported': supported,
+      'missing': missing,
+      'systemVersion': '18.6',
+      'isDefault': isDefault,
+      'canRequestRole': false,
+      'roleAvailable': true,
+      'hasPermissions': isDefault,
+      'roleInSettings': true,
+      'carriesRcs': rcs,
+    };
 
     testWidgets('points to Settings instead of a dialog', (tester) async {
       channel.status = iphone(isDefault: false);
       await repository.start();
       await pump(tester);
 
-      expect(find.textContaining('under Default Apps'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Settings > Apps > Default Apps > Messaging, under Text Messaging App',
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('on this iPhone only'), findsOneWidget);
       // Android's dialog button and its RCS warnings do not belong here.
       expect(find.text('Make Sennit the SMS app'), findsNothing);
@@ -491,6 +502,29 @@ void main() {
       expect(channel.calls, contains('openDefaultAppSettings'));
       expect(channel.calls, isNot(contains('requestRole')));
     });
+
+    for (final (missing, supported, sentence) in [
+      ('system', false, 'This iPhone has iOS 18.6.'),
+      ('iphone', false, 'only on an iPhone'),
+      ('account', true, 'App Store country of your Apple account'),
+    ]) {
+      testWidgets('says what is missing: $missing', (tester) async {
+        channel.status = iphone(
+          isDefault: false,
+          supported: supported,
+          missing: missing,
+        );
+        await repository.start();
+        await pump(tester);
+
+        expect(find.textContaining(sentence), findsOneWidget);
+        // Nothing to choose on a device that can never carry SMS.
+        expect(
+          find.text('Open Default Apps'),
+          supported ? findsOneWidget : findsNothing,
+        );
+      });
+    }
 
     testWidgets('once chosen, says RCS works here and offers the way back', (
       tester,

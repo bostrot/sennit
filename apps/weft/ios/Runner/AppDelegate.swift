@@ -180,6 +180,9 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftTaps") {
       WeftTaps.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSmsLinks") {
+      WeftSmsLinks.register(with: registrar)
+    }
     // The buttons on a push. On the launch path because a press is often what
     // launched it.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftPushActions") {
