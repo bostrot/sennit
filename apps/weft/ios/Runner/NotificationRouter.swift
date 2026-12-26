@@ -29,7 +29,8 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     /// The progress of a model download, by background_downloader.
     case download
     /// A push. The app posts the message itself while it is in front, so
-    /// iOS shows nothing then; a tap opens the chat of the room it names.
+    /// iOS shows nothing then; a tap opens the chat of the room it names,
+    /// and `PushActions.swift` takes its buttons.
     case push
   }
 
@@ -93,6 +94,8 @@ final class WeftNotificationRouter: NSObject, UNUserNotificationCenterDelegate {
   ) {
     let owner = Self.owner(of: response.notification.request.content)
     switch owner {
+    case .push where response.actionIdentifier != UNNotificationDefaultActionIdentifier:
+      WeftPushActions.shared.received(response, done: done)
     case .text, .push:
       WeftTaps.received(response)
       done()

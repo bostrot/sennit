@@ -26,3 +26,5 @@
 "SennitPushNewMessage" = "Nuevo mensaje";
 "SennitPushIncomingCall" = "Llamada entrante";
 "SennitPushIncomingVideoCall" = "Videollamada entrante";
+"SennitReplyNotSentTitle" = "Respuesta aún sin enviar";
+"SennitReplyNotSentBody" = "Abre Sennit para enviarla.";

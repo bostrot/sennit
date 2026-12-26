@@ -28,6 +28,7 @@ import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'mention_content.dart';
 import 'note_to_self.dart';
+import 'once_sender.dart';
 import 'first_sync.dart';
 import 'formatted_text_sender.dart';
 import 'link_preview_sender.dart';
@@ -84,6 +85,7 @@ class MatrixChatRepository
         AttachmentPreparer,
         StoryReplyTransport,
         SendQueueSource,
+        OnceSender,
         ThreadReader,
         FirstSyncState,
         RoomJoiner,
@@ -909,6 +911,87 @@ class MatrixChatRepository
         ),
       );
     }
+  }
+
+  @override
+  Future<bool> sendOnce(
+    String chatId,
+    String body, {
+    required String id,
+  }) async {
+    var source = _sendSource(chatId);
+    if (source.network == ChatNetwork.sms) {
+      throw StateError('An SMS cannot be told from its repetition');
+    }
+    // The user may have switched the chat to another network since: what
+    // started on one of them stays there.
+    for (final leg in _chatById[chatId]!.sources) {
+      if (leg.network == ChatNetwork.sms) continue;
+      final room = _client.getRoomById(leg.roomId);
+      if (room != null && await _knownSend(room, id) != null) source = leg;
+    }
+    final room = _roomFor(source);
+    var sent = true;
+    for (final (i, piece) in _piecesFor(source.network, body).indexed) {
+      final txid = i == 0 ? id : '$id.$i';
+      final known = await _knownSend(room, txid);
+      if (known != null) {
+        if (known.status.isSent) continue;
+        if (known.status.isSending &&
+            !room.sendingQueueEventsByTxId.contains(txid)) {
+          // Left by a run that was stopped: nobody is sending it.
+          known.status = sdk.EventStatus.error;
+          final eventId = await _trackSend(
+            room.id,
+            (_) => known.sendAgain(txid: txid),
+            txid: txid,
+          );
+          if (eventId != null) continue;
+        }
+        sent = false;
+        continue;
+      }
+      try {
+        final eventId = await _trackSend(
+          room.id,
+          (txid) => _sendPiece(room, piece, txid: txid),
+          txid: txid,
+        );
+        if (eventId == null) sent = false;
+      } on Object {
+        if (await _knownSend(room, txid) == null) {
+          _forgetSend(txid);
+          rethrow;
+        }
+        sent = false;
+      }
+    }
+    return sent;
+  }
+
+  /// The message sent as [txid], in whatever state it is, from this device's
+  /// own database.
+  Future<sdk.Event?> _knownSend(sdk.Room room, String txid) async {
+    final waiting = await _client.database.getEventById(txid, room);
+    if (waiting != null) return waiting;
+    // Once it is out it is kept under the server's id.
+    final recent = await _client.database.getEventList(room, limit: 200);
+    for (final event in recent) {
+      if (event.transactionId == txid) return event;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> markReadUpTo(String roomId, String eventId) async {
+    final chat = chatForRoom(roomId);
+    if (chat != null && _staysUnreadOnWire(chat)) return;
+    final room = _client.getRoomById(roomId);
+    if (room == null) throw StateError('Room $roomId is not here');
+    final tellSender =
+        _settings?.getBool(WeftSettings.sendReadReceipts, fallback: true) ??
+        true;
+    await room.setReadMarker(eventId, mRead: eventId, public: tellSender);
   }
 
   @override

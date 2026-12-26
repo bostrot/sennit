@@ -180,6 +180,11 @@ import flutter_local_notifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftTaps") {
       WeftTaps.register(messenger: registrar.messenger())
     }
+    // The buttons on a push. On the launch path because a press is often what
+    // launched it.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftPushActions") {
+      WeftPushActions.shared.register(messenger: registrar.messenger())
+    }
     // SMS, MMS and RCS on iOS 26 and later. Registered on every iOS so Dart
     // gets an answer ("not supported") instead of a missing plugin.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftSms") {

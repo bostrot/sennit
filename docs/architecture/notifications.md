@@ -666,6 +666,17 @@ Weft's own and happens *after* the work succeeded. A reply that could not be sen
 leaves its notification standing, which is the only remaining evidence that the
 message was neither read nor answered.
 
+**The buttons on an iOS push take another way in.** No plugin posted a push, so
+none reports its buttons. `PushActions.swift` writes each press to disk first,
+then holds iOS's completion handler for up to 27 seconds while the app's own
+engine, started in background if Sennit was closed, runs `PushActionRunner`. A
+press leaves the disk only when it is done, so what was cut off is done at the
+next start. A reply is sent under the id of its press as Matrix transaction id
+(`OnceSender`), which is why a repetition does not send twice. With each reply
+goes a local notice that it is not sent yet, due after 45 seconds and taken back
+once it is out: iOS shows it even when the app was stopped. Signing out deletes
+what waits; a session the server ended does not.
+
 **Background decrypt is not implemented, and that is a decision rather than an
 omission.** A push arriving while the app is terminated wakes the process, and
 the notification is posted when the isolate that owns the Matrix client next

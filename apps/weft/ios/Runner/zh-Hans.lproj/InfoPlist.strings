@@ -26,3 +26,5 @@
 "SennitPushNewMessage" = "新消息";
 "SennitPushIncomingCall" = "来电";
 "SennitPushIncomingVideoCall" = "视频来电";
+"SennitReplyNotSentTitle" = "回复尚未发送";
+"SennitReplyNotSentBody" = "打开 Sennit 即可发送。";

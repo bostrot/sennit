@@ -26,3 +26,5 @@
 "SennitPushNewMessage" = "رسالة جديدة";
 "SennitPushIncomingCall" = "مكالمة واردة";
 "SennitPushIncomingVideoCall" = "مكالمة فيديو واردة";
+"SennitReplyNotSentTitle" = "لم يُرسَل الرد بعد";
+"SennitReplyNotSentBody" = "افتح Sennit لإرساله.";

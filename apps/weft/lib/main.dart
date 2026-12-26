@@ -35,6 +35,7 @@ import 'app/l10n_labels.dart';
 import 'app/localisation.dart';
 import 'app/lost_sign_in_providers.dart';
 import 'app/menus.dart';
+import 'app/message_scheduler.dart';
 import 'app/notification_providers.dart';
 import 'app/on_device_llm_providers.dart';
 import 'app/person_memory_providers.dart'
@@ -68,6 +69,7 @@ import 'features/bridges/connect_messengers.dart';
 import 'features/bridges/network_connection.dart';
 import 'features/call/call_overlay.dart';
 import 'data/chat_repository.dart';
+import 'data/once_sender.dart';
 import 'data/people_directory.dart';
 import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
@@ -106,6 +108,7 @@ import 'services/notifications/connection_policy.dart';
 import 'services/notifications/conversation_clearer.dart';
 import 'services/notifications/notification_actions.dart';
 import 'services/notifications/notification_permission.dart';
+import 'services/notifications/push_actions.dart';
 import 'services/notifications/push_registration.dart';
 import 'services/notifications/unified_push.dart';
 import 'services/review/review_prompt.dart' show reviewSessionHadError;
@@ -305,6 +308,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     }
     if (state != AppLifecycleState.resumed) return;
     _refreshInboxSurfaces();
+    unawaited(_pushActions?.run());
     // Signed back in elsewhere while away: the notice and the notification go.
     unawaited(_recheckLostSignIns());
     // The resume that matters most: the Share Extension runs while Weft is
@@ -435,6 +439,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     );
     ref.read(watchReplyHandlerProvider).start();
     _startNotificationShare();
+    _startPushActions();
     _startBridgeStates();
     // Every feature's own start, the AI companion's next message among them.
     final features = ref.read(featureRegistryProvider);
@@ -489,6 +494,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         _handleLink(chat);
       }
       _chatArrival.onChats();
+      // A button on a push that waited for a connection, or for its chat.
+      unawaited(_pushActions?.retry());
     }, fireImmediately: true);
     _snapshotChats ??= ref.listenManual(attentionChatsProvider, (_, chats) {
       if (chats == null) return;
@@ -531,6 +538,70 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(
       ref.read(featureRegistryProvider).onSignedOut(featureContext(ref.read)),
     );
+  }
+
+  /// The buttons on a push, iOS only: see [PushActionRunner].
+  PushActionRunner? _pushActions;
+
+  void _startPushActions() {
+    if (!NotificationPlatform.isIOS || _pushActions != null) return;
+    ChatRepository repository() => ref.read(chatRepositoryProvider);
+    final runner = _pushActions = PushActionRunner(
+      gateway: const PushActionChannel(),
+      chatForRoom: (roomId) => repository().chatForRoom(roomId),
+      caughtUp: () async {
+        if (kDemoMode) return true;
+        try {
+          await ref
+              .read(matrixSessionProvider)
+              .client
+              .firstSyncReceived
+              ?.timeout(const Duration(seconds: 8));
+          return true;
+        } on Object {
+          return false;
+        }
+      },
+      sendOnce: (chatId, text, {required id}) async {
+        final to = repository();
+        if (to case final OnceSender once) {
+          return once.sendOnce(chatId, text, id: id);
+        }
+        await to.send(chatId, text);
+        return true;
+      },
+      markReadUpTo: (roomId, eventId) async {
+        if (repository() case final OnceSender once) {
+          await once.markReadUpTo(roomId, eventId);
+        }
+      },
+      markRead: (chatId) => repository().markRead(chatId),
+      mute: (chatId, until) => ref
+          .read(notificationPolicyProvider.notifier)
+          .muteChat(chatId, until: until),
+      remind: (chat, at) => ref
+          .read(reminderListProvider.notifier)
+          .add(chatReminder(chatId: chat.id, chatTitle: chat.title, at: at)),
+      keepUnsent: (action, chat) {
+        final outbox = ref.read(messageSchedulerProvider.notifier)
+          ..schedule(
+            ScheduledMessage.to(
+              (chat == null ? null : OutgoingPerson.of(chat)) ??
+                  OutgoingPerson(
+                    chatId: action.roomId,
+                    roomId: action.roomId,
+                    network: '',
+                    name: '',
+                  ),
+              id: action.id,
+              body: action.text.trim(),
+              dueAt: clock.now(),
+            ),
+          );
+        unawaited(outbox.tick());
+      },
+    );
+    unawaited(runner.run());
   }
 
   /// Gives the iOS notification service extension the account, now and on
@@ -1405,6 +1476,14 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
         // costs a re-auth nothing.
         case WeftSessionState.loggedOut || WeftSessionState.softLoggedOut:
           _stopInboxSurfaces();
+          // The account stays with a login the server ended, and so does a
+          // reply that waits; signing out takes everything along.
+          _pushActions?.stop();
+          _pushActions = null;
+          if (NotificationPlatform.isIOS &&
+              next.value == WeftSessionState.loggedOut) {
+            unawaited(const PushActionChannel().clear());
+          }
           final lost = ref.read(lostSignInsProvider);
           unawaited(
             next.value == WeftSessionState.softLoggedOut
