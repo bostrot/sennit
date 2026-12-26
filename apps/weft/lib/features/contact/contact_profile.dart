@@ -63,9 +63,12 @@ class ContactProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Watch the live list so mute/archive/send-network flips render without
     // reopening the screen.
-    final chat = (ref.watch(chatsProvider).value ?? const <Chat>[])
-        .where((c) => c.id == chatId)
-        .firstOrNull;
+    final chat =
+        (ref.watch(chatsProvider).value ?? const <Chat>[])
+            .where((c) => c.id == chatId)
+            .firstOrNull ??
+        // Merged or separated on this very screen, which gives it another id.
+        ref.watch(chatRepositoryProvider).chatForRoom(chatId);
     if (chat == null) {
       return Scaffold(
         appBar: WeftAppBar(),

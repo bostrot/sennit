@@ -487,6 +487,32 @@ void main() {
     expect(await roomsWith('mara_wa'), hasLength(3));
   });
 
+  testWidgets('the contact details stay with the person, merged or separated', (
+    tester,
+  ) async {
+    await pump(tester, ContactProfileScreen(chatId: room('mara_wa')));
+    final add = find.byKey(const ValueKey('person-add-network'));
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(add, 200, scrollable: scrollable);
+    expect(find.text('Separate'), findsNothing, reason: 'one network');
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.tap(row('Mara L.').last);
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('Separate'), findsNWidgets(2));
+
+    await tester.tap(find.text('Separate').last);
+    await tester.pumpAndSettle();
+    expect(await roomsWith('mara_wa'), hasLength(1));
+    expect(find.byType(PersonNetworks), findsOneWidget);
+    expect(find.text('Separate'), findsNothing);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Separate'), findsNWidgets(2));
+  });
+
   testWidgets('one muted side mutes the whole, and undo only that side', (
     tester,
   ) async {
