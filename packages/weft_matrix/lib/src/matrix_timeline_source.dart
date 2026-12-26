@@ -112,6 +112,7 @@ class MatrixTimelineSource extends TimelineSource {
     }
 
     final mapped = <WeftMessage>[];
+    final calendarFiles = <String>{};
     for (final event in events) {
       if (_purgedEventIds.contains(event.eventId)) continue;
       final message =
@@ -131,13 +132,56 @@ class MatrixTimelineSource extends TimelineSource {
             ownUserId: _ownUserId,
             people: _people,
           );
-      if (message != null) mapped.add(message);
+      if (message == null) continue;
+      mapped.add(message);
+      if (isCalendarFile(event.content)) calendarFiles.add(event.eventId);
     }
 
+    if (calendarFiles.isNotEmpty) _dropRepeatedInvites(mapped, calendarFiles);
     _cache = List.unmodifiable(_withReplyPreviews(mapped));
     _cacheLength = events.length;
     _cacheSignature = signature;
     return _cache!;
+  }
+
+  /// Takes out the calendar files that only repeat an invitation's card.
+  ///
+  /// A Sennit across a bridge sends the event's `.ics` for people without
+  /// Sennit: after the text where the network has no captions, and again when
+  /// the event moves. Here the card says it all, so a file of the same sender
+  /// goes when it has the card's name, or a caption that is the card word for
+  /// word. When an edit did not cross the bridge the captions differ, and the
+  /// new card stays.
+  static void _dropRepeatedInvites(
+    List<WeftMessage> mapped,
+    Set<String> calendarFiles,
+  ) {
+    bool repeats(WeftMessage file, WeftMessage card) {
+      final invite = card.calendarInvite;
+      if (invite == null ||
+          card.eventId == file.eventId ||
+          card.senderId != file.senderId ||
+          card.timestamp.isAfter(file.timestamp)) {
+        return false;
+      }
+      final own = file.calendarInvite;
+      if (own == null) {
+        return (file.attachmentName ?? file.body) ==
+            calendarFileName(invite.title);
+      }
+      return own.title == invite.title &&
+          own.start == invite.start &&
+          own.end == invite.end &&
+          own.cancelled == invite.cancelled;
+    }
+
+    final repeated = {
+      for (final file in mapped)
+        if (calendarFiles.contains(file.eventId) &&
+            mapped.any((card) => repeats(file, card)))
+          file.eventId,
+    };
+    mapped.removeWhere((message) => repeated.contains(message.eventId));
   }
 
   /// Fills in the reply previews this room can answer for itself.

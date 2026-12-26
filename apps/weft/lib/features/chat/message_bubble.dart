@@ -2024,6 +2024,12 @@ class _CalendarInviteContent extends StatelessWidget {
                 if (own && onAddToCalendar != null && !saved)
                   FilledButton.tonalIcon(
                     onPressed: onAddToCalendar,
+                    // The bubble's colours turned round: the theme's tonal
+                    // ones look switched off on it.
+                    style: FilledButton.styleFrom(
+                      backgroundColor: onBubble,
+                      foregroundColor: palette.ownBubble,
+                    ),
                     icon: const Icon(Icons.event_available_rounded, size: 16),
                     label: Text(context.l10n.chatInviteAddToCalendar),
                   ),
