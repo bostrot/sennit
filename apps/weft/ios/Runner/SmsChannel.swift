@@ -105,7 +105,6 @@ enum WeftSms {
   /// Listens when Sennit is the default app, and only then.
   private static func listen() {
     guard isDefault else { return }
-    WeftSmsTaps.install()
     #if canImport(TelephonyMessagingKit)
       if #available(iOS 26.0, *) { WeftTelephony.shared.start() }
     #endif
@@ -600,10 +599,6 @@ enum WeftSmsNotifications {
     return content
   }
 
-  static func isOurs(_ notification: UNNotification) -> Bool {
-    notification.request.content.userInfo[SmsNotice.marker] != nil
-  }
-
   static func clear(threadId: String) {
     let center = UNUserNotificationCenter.current()
     center.getDeliveredNotifications { delivered in
@@ -631,26 +626,15 @@ enum WeftSmsNotifications {
   }
 }
 
-/// Shows Sennit's SMS notifications while it is in front, and opens the chat
-/// of the one that is tapped.
-///
-/// firebase_messaging makes itself the notification centre's delegate and
-/// shows nothing it did not post, so these need a delegate of their own.
-/// Installed once Sennit is the default app, never before; whatever is not a
-/// text goes to the delegate that was there.
-final class WeftSmsTaps: NSObject, UNUserNotificationCenterDelegate {
-  private static let shared = WeftSmsTaps()
-  private static var installed = false
-
+/// How Sennit's SMS notifications show while it is in front, and the chat of
+/// the one that is tapped. `WeftNotificationRouter` asks for both.
+enum WeftSmsTaps {
   /// `com.bostrot.weft/intents`, by which Android opens links: Dart asks once
   /// for the one that started the app, and is told of any later one. Nothing
   /// else on it is answered here, as if the channel were not there.
   private static var channel: FlutterMethodChannel?
   private static var asked = false
   private static var tapped: String?
-
-  /// Strong: the notification centre lets go of it.
-  private var next: UNUserNotificationCenterDelegate?
 
   static func register(with registrar: FlutterPluginRegistrar) {
     asked = false
@@ -666,14 +650,17 @@ final class WeftSmsTaps: NSObject, UNUserNotificationCenterDelegate {
     self.channel = channel
   }
 
-  /// Once only: a delegate set later passes on to this one, and wrapping that
-  /// in turn would go round in circles.
-  static func install() {
-    guard !installed else { return }
-    installed = true
-    let center = UNUserNotificationCenter.current()
-    shared.next = center.delegate
-    center.delegate = shared
+  static func presentation(of notification: UNNotification) -> UNNotificationPresentationOptions {
+    let silent = notification.request.content.sound == nil
+    return silent ? [.list] : [.banner, .list, .sound]
+  }
+
+  static func received(_ response: UNNotificationResponse) {
+    if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+      let link = response.notification.request.content.userInfo[SmsNotice.linkKey] as? String
+    {
+      open(link)
+    }
   }
 
   private static func open(_ link: String) {
@@ -682,45 +669,5 @@ final class WeftSmsTaps: NSObject, UNUserNotificationCenterDelegate {
     } else {
       tapped = link
     }
-  }
-
-  func userNotificationCenter(
-    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
-    withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void
-  ) {
-    if WeftSmsNotifications.isOurs(notification) {
-      let silent = notification.request.content.sound == nil
-      return done(silent ? [.list] : [.banner, .list, .sound])
-    }
-    if next?.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: done)
-      == nil
-    {
-      done([])
-    }
-  }
-
-  func userNotificationCenter(
-    _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
-    withCompletionHandler done: @escaping () -> Void
-  ) {
-    if WeftSmsNotifications.isOurs(response.notification) {
-      if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-        let link = response.notification.request.content.userInfo[SmsNotice.linkKey] as? String
-      {
-        Self.open(link)
-      }
-      return done()
-    }
-    if next?.userNotificationCenter?(center, didReceive: response, withCompletionHandler: done)
-      == nil
-    {
-      done()
-    }
-  }
-
-  func userNotificationCenter(
-    _ center: UNUserNotificationCenter, openSettingsFor notification: UNNotification?
-  ) {
-    next?.userNotificationCenter?(center, openSettingsFor: notification)
   }
 }
