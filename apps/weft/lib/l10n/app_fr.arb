@@ -3409,5 +3409,21 @@
   "sessionOtherAccountTitle": "Utiliser un autre compte ?",
   "sessionOtherAccountBody": "Cela supprime {account} de cet appareil, avec ses discussions, ses clés et tes réglages. Sans ta clé de récupération ou un autre appareil connecté, tu ne pourras plus lire ses anciens messages chiffrés.",
   "sessionOtherAccountAction": "Supprimer et continuer",
-  "loginErrorOtherAccount": "C’est un autre compte. Connecte-toi en tant que {account} ou choisis « Utiliser un autre compte »."
+  "loginErrorOtherAccount": "C’est un autre compte. Connecte-toi en tant que {account} ou choisis « Utiliser un autre compte ».",
+  "indexEncryptingTitle": "Chiffrement de tes messages sur cet appareil",
+  "indexEncryptingBody": "Cela n’arrive qu’une fois. En cas d’interruption, rien n’est perdu et l’opération recommence.",
+  "indexLockedTitle": "Le stockage sécurisé ne répond pas",
+  "indexLockedBody": "La clé de tes messages se trouve dans le stockage sécurisé de cet appareil, illisible pour le moment. Rien n’a été supprimé et Sennit continue d’essayer. Si cela persiste, déverrouille ou redémarre l’appareil.",
+  "indexUnreadableTitle": "Impossible d’ouvrir les données de tes messages",
+  "indexUnreadableBody": "Elles sont chiffrées, et la clé est absente de cet appareil ou ne correspond pas. Cela peut arriver après un passage à un nouvel appareil avec une sauvegarde système comme iCloud.",
+  "indexUnreadableFromServer": "Tes conversations et messages reviennent peu à peu depuis le serveur.",
+  "indexUnreadableFromSync": "Les conversations fusionnées, les messages enregistrés et la plupart des réglages ne reviennent que si « {setting} » était activé, ou depuis une sauvegarde Sennit.",
+  "indexUnreadableLost": "Le reste, qui n’existait que sur cet appareil, est perdu, par exemple les transcriptions absentes d’une sauvegarde.",
+  "indexStartNew": "Repartir de zéro",
+  "indexStartNewConfirmTitle": "Repartir avec des données vides ?",
+  "indexStartNewConfirmBody": "L’ancien fichier reste 30 jours sur cet appareil, puis il est supprimé. Sennit ne peut pas l’ouvrir.",
+  "storageNotEncryptedNoKeyStore": "Les données des messages sur cet appareil ne sont pas chiffrées, car Sennit n’a trouvé aucun stockage sécurisé pour la clé. Sous Linux, configure un trousseau comme GNOME Keyring ou KWallet, puis redémarre Sennit.",
+  "storageNotEncryptedYet": "Les données des messages sur cet appareil ne sont pas encore chiffrées. Sennit a besoin d’espace libre pour cela et réessaiera au démarrage.",
+  "backupNewIphoneTitle": "Passer à un nouvel iPhone",
+  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas."
 }

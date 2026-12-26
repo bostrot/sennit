@@ -3410,5 +3410,21 @@
   "sessionOtherAccountTitle": "Usar outra conta?",
   "sessionOtherAccountBody": "Isso remove {account} deste dispositivo, com as conversas, as chaves e as suas configurações. Sem a chave de recuperação ou outro dispositivo conectado, você não poderá mais ler as mensagens criptografadas antigas.",
   "sessionOtherAccountAction": "Remover e continuar",
-  "loginErrorOtherAccount": "É outra conta. Entre como {account} ou escolha “Usar outra conta”."
+  "loginErrorOtherAccount": "É outra conta. Entre como {account} ou escolha “Usar outra conta”.",
+  "indexEncryptingTitle": "Criptografando suas mensagens neste dispositivo",
+  "indexEncryptingBody": "Isso acontece só uma vez. Se for interrompido, nada se perde e começa de novo.",
+  "indexLockedTitle": "O armazenamento seguro não responde",
+  "indexLockedBody": "A chave das suas mensagens está no armazenamento seguro deste dispositivo, que não pode ser lido agora. Nada foi apagado e o Sennit continua tentando. Se persistir, desbloqueie ou reinicie o dispositivo.",
+  "indexUnreadableTitle": "Não é possível abrir os dados das suas mensagens",
+  "indexUnreadableBody": "Eles estão criptografados, e a chave não está neste dispositivo ou não corresponde. Isso pode acontecer ao mudar para um novo dispositivo com um backup do sistema, como o iCloud.",
+  "indexUnreadableFromServer": "Suas conversas e mensagens voltam aos poucos do servidor.",
+  "indexUnreadableFromSync": "Conversas mescladas, mensagens salvas e a maioria das configurações só voltam se “{setting}” estava ativado, ou de uma cópia de segurança do Sennit.",
+  "indexUnreadableLost": "O restante, que só existia neste dispositivo, não pode ser recuperado, como transcrições que não estejam em uma cópia.",
+  "indexStartNew": "Começar do zero",
+  "indexStartNewConfirmTitle": "Começar com dados vazios?",
+  "indexStartNewConfirmBody": "O arquivo antigo fica neste dispositivo por 30 dias e depois é apagado. O Sennit não consegue abri-lo.",
+  "storageNotEncryptedNoKeyStore": "Os dados das mensagens neste dispositivo não estão criptografados, pois o Sennit não encontrou um armazenamento seguro para a chave. No Linux, configure um chaveiro como GNOME Keyring ou KWallet e reinicie o Sennit.",
+  "storageNotEncryptedYet": "Os dados das mensagens neste dispositivo ainda não estão criptografados. O Sennit precisa de espaço livre para isso e tenta de novo ao iniciar.",
+  "backupNewIphoneTitle": "Mudar para um novo iPhone",
+  "backupNewIphoneBody": "Um backup do iCloud não leva conversas mescladas, mensagens salvas e configurações para um novo iPhone. Ative “{setting}” antes de mudar, ou crie uma cópia aqui e restaure-a lá."
 }

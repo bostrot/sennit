@@ -389,10 +389,26 @@ Future<WeftNotificationService?>? _boot;
 /// The stores, opened once per background process.
 Future<WeftStores>? _stores;
 
+ClientLease? _storesLease;
+
 Future<WeftStores> _openStores() => _stores ??= () {
   DartPluginRegistrant.ensureInitialized();
+  _storesLease?.close();
+  _storesLease = serveHeadlessStores(_releaseBootedStores);
   return WeftStores.open();
 }();
+
+/// Closes the stores, and the client that reads them, for the app that needs
+/// the message index to itself (see [releaseHeadlessStores]). The next poke
+/// opens both again.
+Future<void> _releaseBootedStores() async {
+  await _releaseBootedClient();
+  final stores = _stores;
+  _stores = null;
+  _storesLease?.close();
+  _storesLease = null;
+  (await stores)?.dispose();
+}
 
 Future<WeftNotificationService?> _service() => _boot ??= () async {
   try {

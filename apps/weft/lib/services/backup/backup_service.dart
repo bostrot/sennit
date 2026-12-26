@@ -62,17 +62,23 @@ abstract class ArchivePicker {
 class PlatformArchivePicker implements ArchivePicker {
   const PlatformArchivePicker();
 
+  @visibleForTesting
+  static List<XTypeGroup> get typeGroups => [
+    // l10n-ignore: the name of Sennit's own file format, as the system file dialog lists it.
+    XTypeGroup(
+      label: 'Sennit backup',
+      extensions: const [kSennitArchiveExtension, kLegacyArchiveExtension],
+      // iOS filters by type identifier only, and the archive has none of its
+      // own: offer every file, and let the import check what was picked.
+      uniformTypeIdentifiers: defaultTargetPlatform == TargetPlatform.iOS
+          ? const ['public.data']
+          : null,
+    ),
+  ];
+
   @override
   Future<File?> pickArchive() async {
-    final file = await openFile(
-      acceptedTypeGroups: const [
-        // l10n-ignore: the name of Sennit's own file format, as the system file dialog lists it.
-        XTypeGroup(
-          label: 'Sennit backup',
-          extensions: [kSennitArchiveExtension, kLegacyArchiveExtension],
-        ),
-      ],
-    );
+    final file = await openFile(acceptedTypeGroups: typeGroups);
     return file == null ? null : File(file.path);
   }
 }
