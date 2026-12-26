@@ -26,3 +26,5 @@
 "SennitPushNewMessage" = "नया संदेश";
 "SennitPushIncomingCall" = "आने वाली कॉल";
 "SennitPushIncomingVideoCall" = "आने वाली वीडियो कॉल";
+"SennitReplyNotSentTitle" = "जवाब अभी नहीं भेजा गया";
+"SennitReplyNotSentBody" = "इसे भेजने के लिए Sennit खोलें।";

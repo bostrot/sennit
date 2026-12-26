@@ -127,6 +127,110 @@ final class NotificationRouterTests: XCTestCase {
       [["type": "push", "roomId": "!a:example.org"], ["type": "link", "url": "weft://chat/a"]])
   }
 
+  /// The buttons of a push, with a folder of their own in place of the app's.
+  private func withPushActions(_ body: (WeftPushActions, URL) throws -> Void) rethrows {
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let app = WeftPushActions.shared
+    let actions = WeftPushActions(folder: folder)
+    WeftPushActions.shared = actions
+    defer {
+      actions.clear()
+      WeftPushActions.shared = app
+    }
+    try body(actions, folder)
+  }
+
+  private func notices() -> [UNNotificationRequest] {
+    let asked = expectation(description: "asked")
+    var found: [UNNotificationRequest] = []
+    center.getPendingNotificationRequests { requests in
+      found = requests.filter { $0.identifier.hasPrefix(WeftPushActions.noticePrefix) }
+      asked.fulfill()
+    }
+    wait(for: [asked], timeout: 5)
+    return found
+  }
+
+  func testAReplyOnAPushIsKeptUntilDartIsDone() throws {
+    try withPushActions { actions, folder in
+      let dart = DartSpy()
+      actions.register(messenger: dart)
+      var keptWhenTold: [WeftPushActions.Press] = []
+      dart.onCall = { method in
+        if method == "pressed" { keptWhenTold = actions.pending() }
+      }
+      var done = 0
+      try delegate().userNotificationCenter?(
+        center, didReceive: response(push, action: "weft.reply", text: "on my way")
+      ) { done += 1 }
+
+      let press = try XCTUnwrap(keptWhenTold.first)
+      XCTAssertEqual(press.action, "weft.reply")
+      XCTAssertEqual(press.roomId, "!a:example.org")
+      XCTAssertEqual(press.eventId, "$a")
+      XCTAssertEqual(press.text, "on my way")
+      XCTAssertEqual(done, 0, "iOS may stop the app once this is called")
+
+      // The app was stopped: the next start finds the same.
+      XCTAssertEqual(WeftPushActions(folder: folder).pending(), [press])
+      let backup = try folder.resourceValues(forKeys: [.isExcludedFromBackupKey])
+      XCTAssertEqual(backup.isExcludedFromBackup, true)
+
+      // Until it is sent iOS has a notice to show, which names nobody.
+      let notice = try XCTUnwrap(notices().first?.content)
+      XCTAssertFalse(notice.title.isEmpty)
+      XCTAssertFalse((notice.title + notice.body).contains("on my way"))
+
+      XCTAssertEqual((dart.call("pending") as? [[String: Any]])?.first?["text"] as? String, "on my way")
+      dart.call("settled", ["id": press.id, "sent": true])
+      XCTAssertEqual(actions.pending(), [])
+      XCTAssertEqual(done, 1)
+      XCTAssertEqual(notices().count, 0)
+    }
+  }
+
+  func testAReplyThatIsNotOutKeepsItsNotice() throws {
+    try withPushActions { actions, _ in
+      let dart = DartSpy()
+      actions.register(messenger: dart)
+      try delegate().userNotificationCenter?(
+        center, didReceive: response(push, action: "weft.reply", text: "on my way")) {}
+      dart.call("settled", ["id": try XCTUnwrap(actions.pending().first).id, "sent": false])
+      XCTAssertEqual(actions.pending(), [])
+      XCTAssertEqual(notices().count, 1)
+      // Signing out takes it along.
+      dart.call("clear")
+      let gone = expectation(
+        for: NSPredicate { [self] _, _ in notices().isEmpty }, evaluatedWith: nil)
+      wait(for: [gone], timeout: 5)
+    }
+  }
+
+  func testWhenTheTimeIsUpThePressStays() throws {
+    try withPushActions { actions, _ in
+      actions.backgroundTime = 0.2
+      let done = expectation(description: "done")
+      try delegate().userNotificationCenter?(
+        center, didReceive: response(push, action: "weft.mark_read")
+      ) { done.fulfill() }
+      wait(for: [done], timeout: 5)
+      XCTAssertEqual(actions.pending().map(\.action), ["weft.mark_read"])
+      XCTAssertEqual(notices().count, 0, "only a reply can be lost")
+    }
+  }
+
+  func testPressesAreKeptInOrderAndOnlySennitsOwn() throws {
+    try withPushActions { actions, _ in
+      for action in ["weft.reply", "weft.mark_read", UNNotificationDismissActionIdentifier, "other"] {
+        try delegate().userNotificationCenter?(
+          center, didReceive: response(push, action: action, text: "a")) {}
+        Thread.sleep(forTimeInterval: 0.01)
+      }
+      XCTAssertEqual(actions.pending().map(\.action), ["weft.reply", "weft.mark_read"])
+    }
+  }
+
   /// A plugin that registers its buttons leaves everybody else's alone.
   func testRegisteringCategoriesKeepsTheOthers() async {
     func category(_ id: String, _ button: String) -> UNNotificationCategory {
@@ -179,9 +283,14 @@ final class NotificationRouterTests: XCTestCase {
   }
 
   private func response(
-    _ info: [String: Any], action: String = UNNotificationDefaultActionIdentifier
+    _ info: [String: Any], action: String = UNNotificationDefaultActionIdentifier,
+    text: String? = nil
   ) throws -> UNNotificationResponse {
-    let response = try XCTUnwrap(UNNotificationResponse(coder: EmptyCoder(requiringSecureCoding: false)))
+    let coder = EmptyCoder(requiringSecureCoding: false)
+    let response = try XCTUnwrap(
+      text == nil
+        ? UNNotificationResponse(coder: coder) : UNTextInputNotificationResponse(coder: coder))
+    if let text { response.setValue(text, forKey: "userText") }
     response.setValue(try notification(info), forKey: "notification")
     response.setValue(action, forKey: "actionIdentifier")
     return response
@@ -204,18 +313,25 @@ private final class PluginSpy: FlutterLocalNotificationsPlugin {
 private final class DartSpy: NSObject, FlutterBinaryMessenger {
   private var handler: FlutterBinaryMessageHandler?
   private(set) var told: [[String: String]] = []
+  var onCall: (String) -> Void = { _ in }
 
-  func ask(_ method: String) -> [String: String]? {
+  @discardableResult
+  func call(_ method: String, _ arguments: Any? = nil) -> Any? {
     let codec = FlutterStandardMethodCodec.sharedInstance()
-    var answer: [String: String]?
-    handler?(codec.encode(FlutterMethodCall(methodName: method, arguments: nil))) { reply in
-      answer = reply.flatMap { codec.decodeEnvelope($0) } as? [String: String]
+    var answer: Any?
+    handler?(codec.encode(FlutterMethodCall(methodName: method, arguments: arguments))) { reply in
+      answer = reply.flatMap { codec.decodeEnvelope($0) }
     }
     return answer
   }
 
+  func ask(_ method: String) -> [String: String]? {
+    call(method) as? [String: String]
+  }
+
   func send(onChannel channel: String, message: Data?) {
     let call = message.map { FlutterStandardMethodCodec.sharedInstance().decodeMethodCall($0) }
+    if let call { onCall(call.method) }
     if let intent = call?.arguments as? [String: String] { told.append(intent) }
   }
   func send(onChannel channel: String, message: Data?, binaryReply: FlutterBinaryReply?) {

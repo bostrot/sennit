@@ -101,6 +101,12 @@
 	<string>Incoming call</string>
 	<key>SennitPushIncomingVideoCall</key>
 	<string>Incoming video call</string>
+	<!-- Shown by the app itself, when a reply typed on a push is not out by
+	     the time iOS stops it (PushActions.swift). -->
+	<key>SennitReplyNotSentTitle</key>
+	<string>Reply not sent yet</string>
+	<key>SennitReplyNotSentBody</key>
+	<string>Open Sennit to send it.</string>
 	<!-- The keychain group the app shares with the notification service
 	     extension alone; see WeftNotificationShare.keychainGroup. -->
 	<key>WeftNotificationKeychainGroup</key>

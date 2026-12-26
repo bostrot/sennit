@@ -26,3 +26,5 @@
 "SennitPushNewMessage" = "Neue Nachricht";
 "SennitPushIncomingCall" = "Eingehender Anruf";
 "SennitPushIncomingVideoCall" = "Eingehender Videoanruf";
+"SennitReplyNotSentTitle" = "Antwort noch nicht gesendet";
+"SennitReplyNotSentBody" = "Öffne Sennit, um sie zu senden.";
