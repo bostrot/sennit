@@ -21,7 +21,10 @@ import '../search/search_screen.dart';
 import '../settings/appearance_sheet.dart';
 import '../settings/settings_screen.dart';
 import '../todo/todo_screen.dart';
+import 'home_tabs.dart';
+import 'inbox_layout.dart';
 import 'inbox_menu_badges.dart';
+import 'inbox_shell.dart' show InboxHeaderPreview;
 
 /// The width one shortcut takes in the header: a standard icon button, whose
 /// 48-point square is also the smallest target a finger should be given.
@@ -92,52 +95,60 @@ extension InboxShortcutLook on InboxShortcut {
     _ => true,
   };
 
-  /// The screen behind a shortcut that can also stand beside the chats, as a
-  /// tab. Null for the others.
+  /// The name under or beside its icon in the floating bar, where the whole
+  /// one would leave no room for the others.
+  String shortLabel(BuildContext context) {
+    final l10n = context.l10n;
+    return switch (this) {
+      InboxShortcut.todo => l10n.homeTabTodos,
+      InboxShortcut.companion => l10n.settingsAiTitle,
+      InboxShortcut.archived => l10n.inboxFilterArchived,
+      InboxShortcut.saved => l10n.homeTabSaved,
+      InboxShortcut.scheduled => l10n.scheduledTitle,
+      InboxShortcut.merge => l10n.mergeMergedSection,
+      _ => label(context),
+    };
+  }
+
+  /// The screen behind a shortcut, which can also stand beside the chats as a
+  /// tab. Null for the two that have none: the archive is the chat list seen
+  /// another way, and the appearance is a sheet over whatever is there.
   Widget? get page => switch (this) {
     InboxShortcut.todo => const TodoScreen(),
     InboxShortcut.calendar => const CalendarScreen(),
+    InboxShortcut.search => const SearchScreen(),
+    InboxShortcut.settings => const SettingsScreen(),
     InboxShortcut.companion => const CompanionChatScreen(),
-    _ => null,
+    InboxShortcut.saved => const SavedMessagesScreen(),
+    InboxShortcut.scheduled => const ScheduledScreen(),
+    InboxShortcut.merge => const MergeScreen(),
+    InboxShortcut.bridges => const BridgesScreen(),
+    InboxShortcut.appearance || InboxShortcut.archived => null,
   };
 
   void open(BuildContext context, WidgetRef ref) {
-    void push(Widget screen) => Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => screen));
     switch (this) {
-      case InboxShortcut.todo || InboxShortcut.calendar:
-        push(page!);
-      case InboxShortcut.search:
-        push(const SearchScreen());
       case InboxShortcut.appearance:
         showAppearanceSheet(context);
-      case InboxShortcut.settings:
-        push(const SettingsScreen());
       case InboxShortcut.archived:
         ref.read(showArchivedProvider.notifier).toggle();
       case InboxShortcut.companion:
         openCompanionChat(context);
-      case InboxShortcut.saved:
-        push(const SavedMessagesScreen());
-      case InboxShortcut.scheduled:
-        push(const ScheduledScreen());
-      case InboxShortcut.merge:
-        push(const MergeScreen());
-      case InboxShortcut.bridges:
-        push(const BridgesScreen());
+      default:
+        Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => page!));
     }
   }
 }
 
+/// Opens the settings of the main screen, where its bars are arranged.
+void openMainScreenSettings(BuildContext context) => Navigator.of(context).push(
+  MaterialPageRoute<void>(builder: (_) => const MainScreenSettingsScreen()),
+);
+
 /// Opens the choice of designs and colours.
 void openAppearance(BuildContext context) => showAppearanceSheet(context);
-
-/// The pinned shortcuts this device can open, in the user's order.
-List<InboxShortcut> availableInboxShortcuts(WidgetRef ref) => [
-  for (final s in ref.watch(inboxShortcutsProvider))
-    if (s.availableIn(ref)) s,
-];
 
 /// How many of [count] shortcuts fit in a header [width] wide, beside the
 /// "More" button and [reserved] for whatever else the row holds.
@@ -170,12 +181,24 @@ int inboxShortcutsThatFit({
 
 /// One shortcut as an icon button, with what waits behind it as a badge.
 class InboxShortcutButton extends ConsumerWidget {
-  const InboxShortcutButton({super.key, required this.shortcut, this.color});
+  const InboxShortcutButton({
+    super.key,
+    required this.shortcut,
+    this.color,
+    this.tooltip,
+    this.onPressed,
+  });
 
   final InboxShortcut shortcut;
 
   /// The icon's colour. Null for the theme's.
   final Color? color;
+
+  /// What it is called, if not by [InboxShortcutLook.label].
+  final String? tooltip;
+
+  /// What a tap does, if not open the shortcut.
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -191,7 +214,7 @@ class InboxShortcutButton extends ConsumerWidget {
         ? (archived
               ? context.l10n.inboxMenuShowActive
               : context.l10n.inboxMenuShowArchived)
-        : shortcut.label(context);
+        : tooltip ?? shortcut.label(context);
     final urgent = shortcut == InboxShortcut.bridges;
     // Looking at the archive already shows its unread.
     final shown = archived ? 0 : count;
@@ -202,7 +225,7 @@ class InboxShortcutButton extends ConsumerWidget {
           : label,
       isSelected: shortcut == InboxShortcut.archived ? archived : null,
       color: color,
-      onPressed: () => shortcut.open(context, ref),
+      onPressed: onPressed ?? () => shortcut.open(context, ref),
       // The chat row's pill, in the quiet tone like the menu's counts; a
       // network in trouble is the one in the error colour.
       icon: Badge(
@@ -222,6 +245,102 @@ class InboxShortcutButton extends ConsumerWidget {
           horizontalPadding: WeftSpace.xs,
         ),
         child: Icon(archived ? Icons.unarchive_outlined : shortcut.icon),
+      ),
+    );
+  }
+}
+
+/// The floating bar of the design in use. Null for a design without one.
+HomeBar? homeBarOf(WidgetRef ref) => ref.watch(inboxLayoutProvider).bar;
+
+/// A place in the floating bar, as the settings list it. Null for an id this
+/// build has nothing for.
+({IconData icon, String label, InboxShortcut? shortcut})? homePlaceLook(
+  BuildContext context,
+  WidgetRef ref,
+  String id,
+) {
+  if (id == kChatsTab) {
+    return (icon: kChatsIcon, label: context.l10n.homeTabChats, shortcut: null);
+  }
+  if (InboxShortcut.byId(id) case final s?) {
+    return (icon: s.icon, label: s.label(context), shortcut: s);
+  }
+  final place = featurePlace(ref.watch, id);
+  return place == null
+      ? null
+      : (icon: place.icon, label: place.label(context), shortcut: null);
+}
+
+/// The two bars as they are arranged now, drawn with the real ones and to
+/// scale. Nothing in it can be touched, and a screen reader skips it: the
+/// lists beside it say the same.
+class MainScreenPreview extends StatelessWidget {
+  const MainScreenPreview({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    // The width of a phone's screen or of the chat list beside a chat, so
+    // that the bar has names here when it has them there.
+    final width = math.min(media.size.width, 390.0);
+    final line = context.colors.surfaceContainerHighest;
+    Widget row() => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: WeftSpace.lg,
+        vertical: WeftSpace.sm,
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(radius: 18, backgroundColor: line),
+          const SizedBox(width: WeftSpace.md),
+          Expanded(
+            child: Container(
+              height: 10,
+              decoration: BoxDecoration(
+                color: line,
+                borderRadius: WeftRadius.pill,
+              ),
+            ),
+          ),
+          const SizedBox(width: WeftSpace.xxl),
+        ],
+      ),
+    );
+    return ExcludeSemantics(
+      child: ExcludeFocus(
+        child: IgnorePointer(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: width,
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: WeftRadius.allXl,
+                  border: Border.all(color: context.colors.outlineVariant),
+                ),
+                child: ClipRRect(
+                  borderRadius: WeftRadius.allXl,
+                  child: ColoredBox(
+                    color: context.colors.surface,
+                    child: MediaQuery(
+                      data: media.copyWith(padding: EdgeInsets.zero),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const InboxHeaderPreview(),
+                          row(),
+                          const HomeNavBar(),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -116,6 +116,14 @@ app's places are in a floating bar (`HomeTabs`). A layout that hides the rail
 must place `InboxParts.networks`, the same filter as chips; the matrix test
 checks that every filter, menu entry and shortcut is still reachable.
 
+The bar's `HomeBar` is only what it starts with. The user arranges it, up to
+five places with the chats among them, and the icons in the header over it
+(Settings, Main screen, or by holding the bar). Each design has a synced row of
+its own, `inbox.bar.<design>`, because the designs start from different places
+and two devices may use different ones. `inbox.shortcuts` stays the header of
+the design without a bar, and what a header under a bar shows until it is
+arranged there. What is in neither bar is in the header's menu.
+
 Tabs come from the composition root (`apps/weft/lib/`), like
 `sennit_features.dart`, so the inbox does not import the start tab and no new
 edge between features appears in `tooling/deps_baseline.json`.
