@@ -23,6 +23,7 @@ import flutter_local_notifications
     }
     // Before any plugin registers: see `NotificationRouter.swift`.
     WeftNotificationRouter.install()
+    WeftNotificationCategories.install()
     // Crash and hang reports iOS collects for us, delivered about once a day
     // and kept on the device for "Send debug log". Nothing is sent.
     WeftDiagnostics.subscribe()
@@ -173,6 +174,11 @@ import flutter_local_notifications
     // "Send debug log": the device and the build. Costs nothing until used.
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftDiagnostics") {
       WeftDiagnostics.register(with: registrar)
+    }
+    // The chat of a tapped push or text. On the launch path because a tap is
+    // often what launched it.
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WeftTaps") {
+      WeftTaps.register(messenger: registrar.messenger())
     }
     // SMS, MMS and RCS on iOS 26 and later. Registered on every iOS so Dart
     // gets an answer ("not supported") instead of a missing plugin.

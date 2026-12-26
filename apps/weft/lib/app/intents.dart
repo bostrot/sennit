@@ -123,6 +123,16 @@ sealed class WeftLink {
   }
 }
 
+/// A tap on a push, which names only its room. Never parsed from a URL.
+///
+/// Apart from [OpenChatLink] because the push can be ahead of the inbox: a
+/// chat not there yet is opened when it arrives, see [ChatArrival].
+class OpenPushedChatLink extends WeftLink {
+  const OpenPushedChatLink(this.roomId);
+
+  final String roomId;
+}
+
 class OpenInboxLink extends WeftLink {
   const OpenInboxLink();
 }
@@ -848,6 +858,11 @@ class WeftIntents implements SharedFileResolver, ShareTargetPublisher {
       case 'link':
         final link = WeftLink.parse(payload['url'] as String? ?? '');
         if (link != null) onLink?.call(link);
+      case 'push':
+        final roomId = payload['roomId'];
+        if (roomId is String && roomId.isNotEmpty) {
+          onLink?.call(OpenPushedChatLink(roomId));
+        }
       case 'share':
         final shared = SharedPayload.fromMap(payload);
         if (!shared.isEmpty) onShare?.call(shared);
