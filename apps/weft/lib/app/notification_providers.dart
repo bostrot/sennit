@@ -57,17 +57,15 @@ import 'calendar_providers.dart';
 class NotificationPolicyNotifier extends Notifier<NotificationPolicy> {
   @override
   NotificationPolicy build() {
-    try {
-      return NotificationPolicy.fromJson(
-        ref.read(storesProvider).settings.getJson(WeftSettings.notifyPolicy),
-      );
-    } on Object {
-      // Stores not bootstrapped — a widget test pumping a screen directly.
-      // Defaults are "notify normally", which is the safe direction to fail in.
-      // `Object`, not `StateError`: past the first read the failure arrives
-      // wrapped in a `ProviderException` (see `storesOrNull`).
-      return NotificationPolicy();
-    }
+    // Watched, not read: the root widget listens to this on its first frame,
+    // before the stores are open, and the stored settings have to arrive when
+    // they do. Without stores (a widget test pumping a screen) the defaults
+    // are "notify normally", which is the safe direction to fail in.
+    final settings = storesOrNull(ref)?.settings;
+    if (settings == null) return NotificationPolicy();
+    return NotificationPolicy.fromJson(
+      settings.getJson(WeftSettings.notifyPolicy),
+    );
   }
 
   /// Replaces the policy and persists it.
