@@ -100,7 +100,12 @@ Future<void> showChatContextMenu(
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: WeftSpace.sm),
-        Text(label, style: color == null ? null : TextStyle(color: color)),
+        Flexible(
+          child: Text(
+            label,
+            style: color == null ? null : TextStyle(color: color),
+          ),
+        ),
       ],
     ),
   );

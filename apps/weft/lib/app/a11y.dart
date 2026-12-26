@@ -124,7 +124,7 @@ void showWeftMessage(
       showCloseIcon: showCloseIcon,
       persist: persist,
       behavior: lift > 0 ? SnackBarBehavior.floating : null,
-      margin: lift > 0 ? EdgeInsets.fromLTRB(16, 0, 16, lift) : null,
+      margin: lift > 0 ? EdgeInsetsDirectional.fromSTEB(16, 0, 16, lift) : null,
     ),
   );
   // Assertive on purpose: everything routed through here is the report of

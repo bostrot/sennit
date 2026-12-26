@@ -355,7 +355,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         WeftSpace.lg,
         WeftSpace.lg,
         WeftSpace.lg,

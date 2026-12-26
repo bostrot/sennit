@@ -115,6 +115,10 @@ class _NetworkRow extends StatelessWidget {
     // Beside words this size the button would leave the name no room.
     final large = MediaQuery.textScalerOf(context).scale(14) > 19;
     return ListTile(
+      contentPadding: const EdgeInsetsDirectional.only(
+        start: WeftSpace.lg,
+        end: WeftSpace.sm,
+      ),
       leading: SizedBox(
         width: 24,
         child: NetworkGlyph(
@@ -128,7 +132,8 @@ class _NetworkRow extends StatelessWidget {
         handle.remoteId == name
             ? handle.network.label
             : l10n.handleOnNetwork(handle.network.label, handle.remoteId),
-        maxLines: 1,
+        // A number cut short is another number.
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
       onTap: onOpen,

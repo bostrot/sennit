@@ -306,7 +306,7 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
             onBack: widget.onBack,
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
               WeftSpace.lg,
               WeftSpace.sm,
               WeftSpace.lg,
@@ -377,7 +377,7 @@ class _ListTitle extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     header: true,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         WeftSpace.lg,
         WeftSpace.md,
         WeftSpace.lg,
@@ -467,7 +467,7 @@ class _MergePreview extends ConsumerWidget {
           _StepTitle(l10n.mergePreviewTitle, onBack: onBack),
           Flexible(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 WeftSpace.lg,
                 WeftSpace.xl,
                 WeftSpace.lg,
