@@ -195,7 +195,7 @@ class _TodoHomeAssistantSettingsState
             note(l10n.todoHaNoLists)
           else ...[
             const SizedBox(height: WeftSpace.md),
-            DropdownButtonFormField<String>(
+            WeftDropdownField<String>(
               // A new field for each list in use: it keeps its own value.
               key: ValueKey('todo-ha-list-${list?.entity}-$_busy'),
               isExpanded: true,

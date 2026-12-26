@@ -124,21 +124,26 @@ class _StickersScreenState extends ConsumerState<StickersScreen> {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  PopupMenuButton<_PackAction>(
+                  WeftMenuButton<_PackAction>(
                     tooltip: l10n.commonMore,
                     onSelected: (action) => switch (action) {
                       _PackAction.rename => _rename(packs!, pack),
                       _PackAction.remove => _remove(packs!, pack),
                     },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: _PackAction.rename,
-                        child: Text(l10n.stickersRename),
-                      ),
-                      PopupMenuItem(
-                        value: _PackAction.remove,
-                        child: Text(l10n.stickersRemove),
-                      ),
+                    groups: (_) => [
+                      [
+                        WeftMenuEntry(
+                          value: _PackAction.rename,
+                          icon: Icons.edit_outlined,
+                          label: l10n.stickersRename,
+                        ),
+                        WeftMenuEntry(
+                          value: _PackAction.remove,
+                          icon: Icons.delete_outline_rounded,
+                          label: l10n.stickersRemove,
+                          destructive: true,
+                        ),
+                      ],
                     ],
                   ),
                   ReorderableDragStartListener(

@@ -427,7 +427,7 @@ class _DeviceTile extends StatelessWidget {
           ),
         ),
         isThreeLine: true,
-        trailing: PopupMenuButton<String>(
+        trailing: WeftMenuButton<String>(
           // Named, because a list of six sessions is six buttons reading
           // "Device actions" over a menu whose last item signs one out.
           tooltip: context.l10n.devicesActionsFor(device.label),
@@ -442,20 +442,26 @@ class _DeviceTile extends StatelessWidget {
                 onSignOut();
             }
           },
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'rename',
-              child: Text(context.l10n.devicesRename),
-            ),
-            if (onVerify != null)
-              PopupMenuItem(
-                value: 'verify',
-                child: Text(context.l10n.commonVerify),
+          groups: (_) => [
+            [
+              WeftMenuEntry(
+                value: 'rename',
+                icon: Icons.edit_outlined,
+                label: context.l10n.devicesRename,
               ),
-            PopupMenuItem(
-              value: 'signout',
-              child: Text(context.l10n.devicesSignOut),
-            ),
+              if (onVerify != null)
+                WeftMenuEntry(
+                  value: 'verify',
+                  icon: Icons.verified_user_outlined,
+                  label: context.l10n.commonVerify,
+                ),
+              WeftMenuEntry(
+                value: 'signout',
+                icon: Icons.logout_rounded,
+                label: context.l10n.devicesSignOut,
+                destructive: true,
+              ),
+            ],
           ],
         ),
       ),

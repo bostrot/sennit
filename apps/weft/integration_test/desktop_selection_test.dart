@@ -190,7 +190,7 @@ void main() {
         kind: PointerDeviceKind.mouse,
       );
       await tester.pumpAndSettle(const Duration(milliseconds: 50));
-      expect(find.byType(PopupMenuItem<MessageActionChoice>), findsWidgets);
+      expect(find.byType(WeftMenuItem<MessageActionChoice>), findsWidgets);
       expect(find.text(l10n.messageActionReply), findsOneWidget);
       expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
 

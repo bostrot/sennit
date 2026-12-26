@@ -218,7 +218,7 @@ class _LanguageField extends ConsumerWidget {
     // Empty for "detect it": the dropdown needs a non-null value to select.
     final language =
         settings.getString(WeftSettings.transcriptionLanguage) ?? '';
-    return DropdownButtonFormField<String>(
+    return WeftDropdownField<String>(
       key: const ValueKey('transcription-language'),
       initialValue: language,
       isExpanded: true,

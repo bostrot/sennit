@@ -72,8 +72,7 @@ void main() {
       tester.widget<SwitchListTile>(theSwitch).value;
   Finder line(String name) => find.byKey(ValueKey('todo-ha-$name'));
   final menu = find.byWidgetPredicate(
-    (w) =>
-        w is DropdownButtonFormField<String> && '${w.key}'.contains('todo-ha'),
+    (w) => w is WeftDropdownField<String> && '${w.key}'.contains('todo-ha'),
   );
 
   Future<void> choose(WidgetTester tester, String name) async {

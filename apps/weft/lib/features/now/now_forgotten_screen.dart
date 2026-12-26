@@ -356,19 +356,28 @@ class _Row extends ConsumerWidget {
 
   Future<void> _menu(BuildContext context, WidgetRef ref, Offset at) async {
     final l10n = context.l10n;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final choice = await showMenu<_Choice>(
-      context: context,
-      position: RelativeRect.fromRect(
-        at & Size.zero,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        PopupMenuItem(value: _Choice.open, child: Text(l10n.todoOpenChat)),
-        if (row.todo != null)
-          PopupMenuItem(value: _Choice.done, child: Text(l10n.commonDone)),
-        PopupMenuItem(value: _Choice.leaveOut, child: Text(l10n.nowLeaveOut)),
+    final choice = await showWeftMenu<_Choice>(
+      context,
+      at: at,
+      groups: [
+        [
+          WeftMenuEntry(
+            value: _Choice.open,
+            icon: Icons.chat_bubble_outline_rounded,
+            label: l10n.todoOpenChat,
+          ),
+          if (row.todo != null)
+            WeftMenuEntry(
+              value: _Choice.done,
+              icon: Icons.check_rounded,
+              label: l10n.commonDone,
+            ),
+          WeftMenuEntry(
+            value: _Choice.leaveOut,
+            icon: Icons.visibility_off_outlined,
+            label: l10n.nowLeaveOut,
+          ),
+        ],
       ],
     );
     if (choice == null || !context.mounted) return;

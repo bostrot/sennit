@@ -31,6 +31,7 @@ Future<T?> showWeftPanel<T>({
   bool showDragHandle = false,
   Color? backgroundColor,
   double? maxHeightFactor,
+  AnimationStyle? sheetAnimationStyle,
 }) {
   if (!context.isMac) {
     // Kept below the status bar. A scroll-controlled sheet whose content is
@@ -50,6 +51,7 @@ Future<T?> showWeftPanel<T>({
             ),
       showDragHandle: showDragHandle,
       backgroundColor: backgroundColor,
+      sheetAnimationStyle: sheetAnimationStyle,
       builder: builder,
     );
   }

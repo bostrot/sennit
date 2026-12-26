@@ -5395,70 +5395,53 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required Set<ChatBarVerb> folded,
     required bool canBlock,
   }) async {
-    final box = button.findRenderObject()! as RenderBox;
-    final overlay = Overlay.of(button).context.findRenderObject()! as RenderBox;
-    final origin = box.localToGlobal(
-      box.size.bottomLeft(Offset.zero),
-      ancestor: overlay,
-    );
-    final error = Theme.of(button).colorScheme.error;
     // Read when the menu opens, from both places a mute can live, so a chat
     // muted for an hour from a notification offers Unmute here too.
     final muted = isChatMuted(ref, chat);
-    PopupMenuItem<String> item(
+    WeftMenuEntry<String> item(
       String value,
       IconData icon,
       String label, {
-      Color? color,
-    }) => PopupMenuItem(
+      bool destructive = false,
+    }) => WeftMenuEntry(
       key: ValueKey('chat-menu-$value'),
       value: value,
-      child: Row(
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(width: WeftSpace.sm),
-          Flexible(
-            child: Text(
-              label,
-              style: color == null ? null : TextStyle(color: color),
-            ),
-          ),
-        ],
-      ),
+      icon: icon,
+      label: label,
+      destructive: destructive,
     );
-    final choice = await showMenu<String>(
-      context: button,
-      position: RelativeRect.fromRect(
-        origin & box.size,
-        Offset.zero & overlay.size,
-      ),
-      items: [
-        if (folded.contains(ChatBarVerb.search) && onSearch != null)
-          item('search', Icons.search_rounded, button.l10n.chatSearch),
-        if (folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
-          item('merge', Icons.merge_rounded, _mergeLabel(button)),
-        // The inbox and the profile could mute a chat; the chat itself, where
-        // the noise is, could not.
-        if (muted)
-          item(
-            'unmute',
-            Icons.notifications_active_outlined,
-            button.l10n.commonUnmute,
-          )
-        else
-          // "Mute…": the ellipsis says a choice of how long follows.
-          item(
-            'mute',
-            Icons.notifications_off_outlined,
-            button.l10n.inboxMenuMuteFor,
-          ),
-        if (canBlock)
-          item(
-            'block',
-            Icons.block_rounded,
-            button.l10n.blockAction,
-            color: error,
-          ),
+    final choice = await showWeftMenu<String>(
+      button,
+      anchor: weftMenuAnchor(button),
+      groups: [
+        [
+          if (folded.contains(ChatBarVerb.search) && onSearch != null)
+            item('search', Icons.search_rounded, button.l10n.chatSearch),
+          if (folded.contains(ChatBarVerb.merge) && !chat.isNoteToSelf)
+            item('merge', Icons.merge_rounded, _mergeLabel(button)),
+          // The inbox and the profile could mute a chat; the chat itself,
+          // where the noise is, could not.
+          if (muted)
+            item(
+              'unmute',
+              Icons.notifications_active_outlined,
+              button.l10n.commonUnmute,
+            )
+          else
+            // "Mute…": the ellipsis says a choice of how long follows.
+            item(
+              'mute',
+              Icons.notifications_off_outlined,
+              button.l10n.inboxMenuMuteFor,
+            ),
+          if (canBlock)
+            item(
+              'block',
+              Icons.block_rounded,
+              button.l10n.blockAction,
+              destructive: true,
+            ),
+        ],
       ],
     );
     if (!button.mounted) return;

@@ -339,7 +339,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(PopupMenuItem<MessageActionChoice>), findsWidgets);
+      expect(find.byType(WeftMenuItem<MessageActionChoice>), findsWidgets);
       expect(
         find.byType(AdaptiveTextSelectionToolbar),
         findsNothing,

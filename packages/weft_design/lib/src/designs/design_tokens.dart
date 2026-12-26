@@ -191,6 +191,42 @@ class WeftCardStyle {
   final BorderRadius radius;
 }
 
+/// How the groups of a menu are kept apart.
+enum WeftMenuBreak {
+  /// A hairline.
+  line,
+
+  /// Room.
+  space,
+}
+
+/// Menus, in both their shapes: the popup at what opened it, and on a phone
+/// the sheet from below. Touch surfaces only for the corners: a Mac's menu has
+/// the system's.
+@immutable
+class WeftMenuStyle {
+  const WeftMenuStyle({
+    this.radius = WeftRadius.lg,
+    this.groups = WeftMenuBreak.line,
+    this.accentIcons = false,
+    this.weight,
+    this.longAsSheet = true,
+  });
+
+  /// The popup's corners, those of the design's cards.
+  final Radius radius;
+  final WeftMenuBreak groups;
+
+  /// Whether the icons are in the accent rather than the quiet ink.
+  final bool accentIcons;
+
+  /// The weight of an entry's name, or null for the body text's.
+  final FontWeight? weight;
+
+  /// Whether a phone shows a long menu from below, in reach of the thumb.
+  final bool longAsSheet;
+}
+
 /// Suggested replies in a chat.
 @immutable
 class WeftReplyStyle {
@@ -327,6 +363,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
     this.message = const WeftMessageStyle(),
     this.hero = const WeftHeroStyle(),
     this.card = const WeftCardStyle(),
+    this.menu = const WeftMenuStyle(),
     this.section = const WeftSectionStyle(),
     this.nav = const WeftNavStyle(),
     this.suggestion = const WeftSuggestionStyle(),
@@ -343,6 +380,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
   final WeftMessageStyle message;
   final WeftHeroStyle hero;
   final WeftCardStyle card;
+  final WeftMenuStyle menu;
   final WeftSectionStyle section;
   final WeftNavStyle nav;
   final WeftSuggestionStyle suggestion;
@@ -363,6 +401,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
     WeftMessageStyle? message,
     WeftHeroStyle? hero,
     WeftCardStyle? card,
+    WeftMenuStyle? menu,
     WeftSectionStyle? section,
     WeftNavStyle? nav,
     WeftSuggestionStyle? suggestion,
@@ -378,6 +417,7 @@ class WeftDesignTokens extends ThemeExtension<WeftDesignTokens> {
     message: message ?? this.message,
     hero: hero ?? this.hero,
     card: card ?? this.card,
+    menu: menu ?? this.menu,
     section: section ?? this.section,
     nav: nav ?? this.nav,
     suggestion: suggestion ?? this.suggestion,

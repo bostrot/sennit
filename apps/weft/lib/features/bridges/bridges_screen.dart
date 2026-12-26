@@ -667,13 +667,17 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
                 : const Icon(Icons.refresh_rounded),
             onPressed: _refreshing ? null : _refresh,
           ),
-          PopupMenuButton<void>(
+          WeftMenuButton<VoidCallback>(
             tooltip: context.l10n.bridgesAdvanced,
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                onTap: _addBridge,
-                child: Text(context.l10n.bridgesAddManually),
-              ),
+            onSelected: (run) => run(),
+            groups: (_) => [
+              [
+                WeftMenuEntry(
+                  value: _addBridge,
+                  icon: Icons.add_link_rounded,
+                  label: context.l10n.bridgesAddManually,
+                ),
+              ],
             ],
           ),
         ],
@@ -1107,27 +1111,29 @@ class _NetworkRow extends StatelessWidget {
       primary = null;
     }
 
-    final menu = <PopupMenuEntry<void>>[
-      if (canConnect && logins.isNotEmpty)
-        PopupMenuItem(
-          onTap: onConnect,
-          child: Text(l10n.bridgesAddAnotherAccount),
-        ),
-      for (final login in logins)
-        PopupMenuItem(
-          onTap: () => onDisconnect(login),
-          child: Text(
-            logins.length == 1
+    final menu = <WeftMenuGroup<VoidCallback>>[
+      [
+        if (canConnect && logins.isNotEmpty)
+          WeftMenuEntry(
+            value: onConnect,
+            icon: Icons.person_add_alt_rounded,
+            label: l10n.bridgesAddAnotherAccount,
+          ),
+        if (onOpenChat case final open?)
+          WeftMenuEntry(
+            value: open,
+            icon: Icons.chat_bubble_outline_rounded,
+            label: l10n.bridgesAdvancedOpenChat(name),
+          ),
+        for (final login in logins)
+          WeftMenuEntry(
+            value: () => onDisconnect(login),
+            icon: Icons.link_off_rounded,
+            label: logins.length == 1
                 ? l10n.bridgesDisconnect
                 : l10n.bridgesDisconnectAccount(login.label),
+            destructive: true,
           ),
-        ),
-      if (onOpenChat != null) ...[
-        if (logins.isNotEmpty || canConnect) const PopupMenuDivider(),
-        PopupMenuItem(
-          onTap: onOpenChat,
-          child: Text(l10n.bridgesAdvancedOpenChat(name)),
-        ),
       ],
     ];
 
@@ -1262,11 +1268,12 @@ class _NetworkRow extends StatelessWidget {
               ),
             ),
           ?primary,
-          if (menu.isNotEmpty)
-            PopupMenuButton<void>(
+          if (menu.single.isNotEmpty)
+            WeftMenuButton<VoidCallback>(
               tooltip: l10n.bridgesMoreActions(name),
               icon: const Icon(Icons.more_vert_rounded, size: 20),
-              itemBuilder: (_) => menu,
+              onSelected: (run) => run(),
+              groups: (_) => menu,
             ),
         ],
       ),
@@ -1347,7 +1354,7 @@ class _BridgeCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                PopupMenuButton<String>(
+                WeftMenuButton<String>(
                   // Material's default is "Show menu", which on a screen with
                   // four bridge cards is four identical buttons for four
                   // different bridges — and the one action behind it deletes.
@@ -1357,11 +1364,15 @@ class _BridgeCard extends StatelessWidget {
                   onSelected: (choice) {
                     if (choice == 'remove') onRemove();
                   },
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'remove',
-                      child: Text(context.l10n.bridgesRemove),
-                    ),
+                  groups: (_) => [
+                    [
+                      WeftMenuEntry(
+                        value: 'remove',
+                        icon: Icons.delete_outline_rounded,
+                        label: context.l10n.bridgesRemove,
+                        destructive: true,
+                      ),
+                    ],
                   ],
                 ),
               ],

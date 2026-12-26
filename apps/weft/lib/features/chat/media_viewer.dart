@@ -487,20 +487,24 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
             onPressed: _openInWindow,
           ),
         if (canAskAi)
-          PopupMenuButton<ImageTask>(
+          WeftMenuButton<ImageTask>(
             key: const ValueKey('media-ask-ai'),
             tooltip: context.l10n.imageAiMenu,
             icon: const Icon(Icons.auto_awesome_outlined),
             onSelected: (task) => unawaited(_askAi(task)),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: ImageTask.describe,
-                child: Text(context.l10n.imageAiDescribe),
-              ),
-              PopupMenuItem(
-                value: ImageTask.readText,
-                child: Text(context.l10n.imageAiReadText),
-              ),
+            groups: (context) => [
+              [
+                WeftMenuEntry(
+                  value: ImageTask.describe,
+                  icon: Icons.image_search_rounded,
+                  label: context.l10n.imageAiDescribe,
+                ),
+                WeftMenuEntry(
+                  value: ImageTask.readText,
+                  icon: Icons.document_scanner_outlined,
+                  label: context.l10n.imageAiReadText,
+                ),
+              ],
             ],
           ),
         if (exporter.canSave)

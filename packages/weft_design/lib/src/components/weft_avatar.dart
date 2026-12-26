@@ -11,6 +11,7 @@ import '../motion_gate.dart';
 import '../semantics.dart';
 import '../strings.dart';
 import '../theme.dart';
+import '../todo_colors.dart';
 import 'network_glyph.dart';
 
 /// The corner of a squircle avatar, as a share of its size.
@@ -320,7 +321,7 @@ class WeftAvatar extends StatelessWidget {
   LinearGradient _noteGradient(BuildContext context) => LinearGradient(
     begin: AlignmentDirectional.topStart,
     end: AlignmentDirectional.bottomEnd,
-    colors: [context.colors.primary, context.colors.tertiary],
+    colors: context.todoColors.markGradient,
   );
 
   LinearGradient _initialsGradient(BuildContext context) {

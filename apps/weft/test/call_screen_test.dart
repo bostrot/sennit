@@ -9,6 +9,7 @@ import 'package:weft/features/call/call_video_view.dart';
 import 'package:weft/services/call/call_audio.dart';
 import 'package:weft/services/call/call_service.dart';
 import 'package:weft_call/weft_call.dart';
+import 'package:weft_design/weft_design.dart';
 
 import 'support/call_fixtures.dart';
 import 'support/semantics_probe.dart';
@@ -314,7 +315,7 @@ void main() {
         controls: controls,
       );
 
-      await tester.tap(find.byType(PopupMenuButton<CallAudioRoute>));
+      await tester.tap(find.byType(WeftMenuButton<CallAudioRoute>));
       await tester.pumpAndSettle();
       expect(find.text('Receiver'), findsOneWidget);
       expect(find.text('Bluetooth'), findsOneWidget);

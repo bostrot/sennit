@@ -11,6 +11,7 @@ import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/inbox_shortcut_bar.dart';
 import 'package:weft/features/settings/main_screen_settings_screen.dart';
 import 'package:weft/features/todo/todo_screen.dart';
+import 'package:weft_design/weft_design.dart';
 
 import 'support/golden_harness.dart';
 
@@ -145,7 +146,7 @@ void main() {
         } else {
           expect(
             find.descendant(
-              of: find.byType(PopupMenuItem<String>),
+              of: find.byType(WeftMenuItem<String>),
               matching: find.text(_englishLabel[s]!),
             ),
             findsOneWidget,

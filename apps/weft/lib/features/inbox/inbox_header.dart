@@ -259,79 +259,11 @@ class _InboxHeader extends ConsumerWidget {
                   icon: const Icon(Icons.search_rounded),
                   onPressed: () => InboxShortcut.search.open(context, ref),
                 ),
-              PopupMenuButton<String>(
-                tooltip: context.l10n.commonMore,
-                iconColor: hero.ink,
-                icon: InboxMenuIcon(pending: pending, dot: hero.ink),
-                onOpened: () => unawaited(
-                  ref.read(signedOutNetworksProvider.notifier).checkAll(),
-                ),
-                onSelected: (choice) {
-                  switch (choice) {
-                    case 'select':
-                      ref.read(chatSelectionProvider.notifier).begin();
-                    case 'read_all':
-                      final repository = ref.read(chatRepositoryProvider);
-                      final unread = ref
-                          .read(visibleChatsProvider)
-                          .where((c) => c.unreadCount > 0);
-                      for (final chat in unread) {
-                        unawaited(repository.markRead(chat.id));
-                      }
-                      if (ref.read(companionShownProvider)) {
-                        ref.read(companionServiceProvider).markRead();
-                      }
-                    case 'archived':
-                      ref.read(showArchivedProvider.notifier).toggle();
-                    default:
-                      InboxShortcut.byId(choice)?.open(context, ref);
-                  }
-                },
-                // The things you do *to the inbox*, then the doors not
-                // pinned to the header — every one of them, so a shortcut
-                // the row has no room for is still one tap behind "More".
-                // Configuration has a screen of its own.
-                itemBuilder: (_) => [
-                  PopupMenuItem(
-                    value: 'select',
-                    child: Text(context.l10n.inboxMenuSelect),
-                  ),
-                  PopupMenuItem(
-                    value: 'read_all',
-                    child: Text(context.l10n.inboxMenuMarkAllRead),
-                  ),
-                  if (archiveInMenu)
-                    PopupMenuItem(
-                      value: 'archived',
-                      // The one entry in this menu that is a *state* rather
-                      // than a destination. Its label changes between two
-                      // sentences and nothing said which of them was
-                      // currently true, so a reader could not tell "you are
-                      // looking at archived chats" from "you can look at
-                      // archived chats".
-                      child: Semantics(
-                        checked: ref.watch(showArchivedProvider),
-                        child: InboxMenuLabel(
-                          label: ref.watch(showArchivedProvider)
-                              ? context.l10n.inboxMenuShowActive
-                              : context.l10n.inboxMenuShowArchived,
-                          // Looking at the archive already shows its unread.
-                          count: ref.watch(showArchivedProvider)
-                              ? 0
-                              : badges['archived']!,
-                        ),
-                      ),
-                    ),
-                  for (final s in menuDoors)
-                    PopupMenuItem(
-                      value: s.id,
-                      child: InboxMenuLabel(
-                        label: s.label(context),
-                        count: s.badgeKey == null ? 0 : badges[s.badgeKey]!,
-                        urgent: s == InboxShortcut.bridges,
-                      ),
-                    ),
-                ],
+              InboxMoreMenu(
+                doors: menuDoors,
+                archive: archiveInMenu,
+                pending: pending,
+                color: hero.ink,
               ),
               if (largeType != null) ...[
                 const SizedBox(width: WeftSpace.xs),

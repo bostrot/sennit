@@ -679,7 +679,7 @@ class _TodoSettingsSheetState extends ConsumerState<TodoSettingsSheet> {
             if (game.enabled)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
-                child: DropdownButtonFormField<int>(
+                child: WeftDropdownField<int>(
                   key: const ValueKey('todo-weekly-goal'),
                   isExpanded: true,
                   initialValue: kTodoWeeklyGoals.contains(game.weeklyGoal)
