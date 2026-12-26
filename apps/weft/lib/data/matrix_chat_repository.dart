@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
+import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_attachments/weft_attachments.dart';
@@ -14,7 +15,10 @@ import 'package:weft_notify/weft_notify.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import 'package:weft_store/weft_store.dart';
 
+import '../services/attachments/attachment_picker.dart'
+    show attachmentSourceForFile;
 import '../services/attachments/background_upload.dart';
+import '../services/attachments/media_shrinker.dart';
 import '../services/attachments/video_poster.dart';
 import 'archive_returns.dart';
 import 'attachment_preparer.dart';
@@ -27,6 +31,7 @@ import 'chat_nicknames.dart';
 import 'chat_repository.dart';
 import 'direct_peer.dart';
 import 'group_photo_editor.dart';
+import 'media_sender.dart';
 import 'mention_content.dart';
 import 'note_to_self.dart';
 import 'once_sender.dart';
@@ -60,10 +65,6 @@ typedef AttachmentBytesLoader =
 typedef BridgeCommandPrefixLookup =
     Future<String?> Function(ChatNetwork network);
 
-/// Scales a photo down for sending — `shrinkImage`, or a stand-in in tests.
-typedef ImageShrinker =
-    Future<ShrunkImage?> Function(Uint8List bytes, ShrinkPlan plan);
-
 /// Reads the file [AttachmentSource.filename] names.
 ///
 /// The pickers Sennit uses hand over a real path, and Android's share-in copies a
@@ -84,6 +85,7 @@ class MatrixChatRepository
         ChatRepository,
         AutoReplyTransport,
         AttachmentPreparer,
+        MediaSender,
         StoryReplyTransport,
         SendQueueSource,
         OnceSender,
@@ -106,7 +108,7 @@ class MatrixChatRepository
     MatrixAttachmentTransport? transport,
     AttachmentBytesLoader readBytes = readAttachmentFile,
     VideoPosterLoader videoPoster = extractVideoPoster,
-    ImageShrinker imageShrinker = shrinkImage,
+    MediaShrinker? shrinker,
     SmsChatRepository? sms,
     void Function(List<UploadTask> tasks)? onUploads,
     BridgeCommandPrefixLookup? commandPrefixFor,
@@ -121,7 +123,7 @@ class MatrixChatRepository
        _transportOverride = transport,
        _readBytes = readBytes,
        _videoPoster = videoPoster,
-       _shrinkImage = imageShrinker,
+       _shrinker = shrinker ?? MediaShrinker(),
        _sms = sms,
        _onUploads = onUploads,
        _commandPrefixFor = commandPrefixFor,
@@ -212,7 +214,7 @@ class MatrixChatRepository
   /// One frame of a video being sent, for its preview.
   final VideoPosterLoader _videoPoster;
 
-  final ImageShrinker _shrinkImage;
+  final MediaShrinker _shrinker;
 
   /// The bytes of each photo scaled down for sending, held against the source
   /// that stands for them until the upload — and any retry of it — is over.
@@ -3946,7 +3948,11 @@ class MatrixChatRepository
     if (existing != null) return existing;
 
     final queue = UploadQueue(
-      transport: _PreUploadedTransport(_transport, _preUploaded),
+      transport: _PreUploadedTransport(
+        _transport,
+        _preUploaded,
+        onCancel: _shrinker.cancel,
+      ),
     );
     _uploadSub = queue.updates.listen(_onUploadsChanged);
     return _queue = queue;
@@ -4003,24 +4009,25 @@ class MatrixChatRepository
     // loader needs it before `enqueue` returns: it is what the thumbnail's own
     // upload is keyed to, and therefore what one `cancel` has to reach.
     final taskId = 'upload-${_nextUploadId++}';
-    Future<_ReadyUpload>? readying;
+    _pickedPaths[taskId] = source.filename;
     _uploads.enqueue(
       provisional as UploadPlan,
       roomId: room.id,
       id: taskId,
       loadPayload: () async {
-        // Once per task: a retry reuses the scaled-down copy and its plan.
-        final ready = await (readying ??=
+        // Once per task: a retry reuses the smaller copy and its plan.
+        final ready = await (_readying[taskId] ??=
             _readyUpload(
               source,
+              room: room,
               network: target.network,
-              encrypted: room.encrypted,
+              taskId: taskId,
               prepared: usable ? prepared : null,
               isVoiceNote: isVoiceNote,
               durationMs: durationMs,
               caption: caption,
             ).catchError((Object error) {
-              readying = null;
+              _readying.remove(taskId);
               throw error;
             }));
         _uploads.replacePlan(taskId, ready.plan);
@@ -4034,52 +4041,182 @@ class MatrixChatRepository
     // a twenty-photo share through the picker one file at a time.
   }
 
-  /// The file as it will go: scaled down, planned against the server's
-  /// limit, and with the upload the preview sheet started, when one did and
-  /// it is still good for this plan. Throws [UploadRejectedException] for a
-  /// file that cannot go at all.
+  /// Files got ready for their uploads, by task id. Taken away by a cancel,
+  /// which deletes the smaller video this may point at.
+  final Map<String, Future<_ReadyUpload>> _readying = {};
+
+  /// Uploads the user sent again another way after they failed: true for
+  /// smaller, false for full size. See [resendUpload].
+  final Map<String, bool> _resendSmaller = {};
+
+  /// The file as it will go: made smaller, planned against what the server
+  /// and the messenger take, and with the upload the preview sheet started,
+  /// when one did and it is still good for this plan. Throws
+  /// [UploadRejectedException] for a file that cannot go at all, and
+  /// [MediaShrinkException] for a video that could not be made smaller.
   Future<_ReadyUpload> _readyUpload(
     AttachmentSource source, {
+    required sdk.Room room,
     required ChatNetwork network,
-    required bool encrypted,
+    required String taskId,
     required _PreparedUpload? prepared,
     required bool isVoiceNote,
     required int? durationMs,
     required String? caption,
   }) async {
-    final planned = prepared == null ? null : await prepared.planned;
+    final again = _resendSmaller[taskId];
+    final early = again == null ? prepared : null;
+    final planned = early == null ? null : await early.planned;
     if (prepared != null && planned == null) _dropPrepared(prepared);
-    final maxUploadBytes =
-        planned?.maxUploadBytes ?? await _transport.maxUploadBytes();
-    final ready =
-        planned?.source ??
-        await _shrinkForSending(
-          source,
-          network: network,
-          maxUploadBytes: maxUploadBytes,
-        );
+    final _MediaRoute route;
+    final AttachmentSource ready;
+    if (planned != null) {
+      route = planned.route;
+      ready = planned.source;
+    } else {
+      // Sent again because it was too large: at the standard quality, which
+      // goes as far below it as the limit asks.
+      final chosen = again == true
+          ? source.sentAs(quality: MediaQuality.standard)
+          : source;
+      route = await _routeFor(chosen, room, network, isVoiceNote: isVoiceNote);
+      ready = await _shrinkForSending(
+        chosen,
+        route,
+        taskId: taskId,
+        fullSize: again == false,
+      );
+    }
 
     // Every branch of the decision belongs to `weft_attachments`; this
     // supplies only the two things it cannot know — whether the destination
-    // room is encrypted, and what the homeserver will accept.
+    // room is encrypted, and what is accepted there.
     final decision = planUpload(
       ready,
-      encrypted: encrypted,
-      maxUploadBytes: maxUploadBytes,
+      encrypted: room.encrypted,
+      maxUploadBytes: route.limitBytes ?? 0,
       isVoiceNote: isVoiceNote,
       durationMs: durationMs,
       caption: caption,
     );
     if (decision is UploadRejection) {
       if (planned != null) _dropPrepared(prepared!);
-      throw UploadRejectedException(decision);
+      throw UploadRejectedException(
+        decision.reason != UploadRejectionReason.tooLarge
+            ? decision
+            : UploadRejection(
+                reason: decision.reason,
+                message: decision.message,
+                sizeBytes: decision.sizeBytes,
+                limitBytes: decision.limitBytes,
+                network: route.limitingNetwork,
+                // Only when nothing was tried yet.
+                canShrink:
+                    again == null &&
+                    _keepsMetadata(source) &&
+                    _canShrink(source),
+              ),
+      );
     }
     final plan = decision as UploadPlan;
-    final early = planned != null && plan.encrypted == planned.encrypted
+    final uploaded = planned != null && plan.encrypted == planned.plan.encrypted
         ? prepared!.uploaded
         : null;
-    if (planned != null && early == null) _dropPrepared(prepared!);
-    return _ReadyUpload(plan: plan, early: early);
+    if (planned != null && uploaded == null) _dropPrepared(prepared!);
+    return _ReadyUpload(plan: plan, early: uploaded);
+  }
+
+  /// What applies to [source] on its way to [room].
+  Future<_MediaRoute> _routeFor(
+    AttachmentSource source,
+    sdk.Room room,
+    ChatNetwork network, {
+    bool isVoiceNote = false,
+  }) async => _MediaRoute(
+    network: network,
+    quality: _qualityOf(source),
+    limit: mediaLimitFor(
+      network,
+      source.asFile
+          ? MessageKind.file
+          : messageKindFor(sniffMimeType(source), isVoiceNote: isVoiceNote),
+      features: [
+        for (final state
+            in room.states[roomFeaturesStateType]?.values ??
+                const <sdk.Event>[])
+          state.content,
+      ],
+    ),
+    maxUploadBytes: await _transport.maxUploadBytes(),
+  );
+
+  /// The quality [source] goes at: the one chosen for it, else the setting.
+  MediaQuality _qualityOf(AttachmentSource source) =>
+      source.quality ??
+      MediaQuality.fromId(_settings?.getString(WeftSettings.mediaQuality));
+
+  /// Whether [source] goes out in its own bytes, everything the camera wrote
+  /// about it included.
+  bool _keepsMetadata(AttachmentSource source) =>
+      source.asFile || _qualityOf(source) == MediaQuality.original;
+
+  /// Whether there is a smaller version of [source] to be had.
+  bool _canShrink(AttachmentSource source) =>
+      isShrinkablePhoto(source) ||
+      (shrinksVideos &&
+          messageKindFor(sniffMimeType(source)) == MessageKind.video);
+
+  @override
+  bool get shrinksVideos => _shrinker.shrinksVideos;
+
+  @override
+  Future<MediaForecast> forecastAttachment(
+    String chatId,
+    AttachmentSource source,
+  ) async {
+    final target = _sendSource(chatId);
+    final route = await _routeFor(source, _roomFor(target), target.network);
+    MediaForecast forecast(int sizeBytes, {bool estimated = false}) =>
+        MediaForecast(
+          sizeBytes: sizeBytes,
+          estimated: estimated,
+          limitBytes: route.limitBytes,
+          network: route.limitingNetwork,
+          canShrink:
+              _canShrink(source) &&
+              (source.asFile || route.quality == MediaQuality.original),
+        );
+
+    if (!source.asFile &&
+        messageKindFor(sniffMimeType(source)) == MessageKind.video) {
+      final plan = await _planVideo(source, route);
+      return plan == null
+          ? forecast(source.sizeBytes)
+          : forecast(
+              math.min(plan.estimatedBytes, source.sizeBytes),
+              estimated: true,
+            );
+    }
+    final ready = await _shrinkForSending(source, route);
+    return forecast(ready.sizeBytes);
+  }
+
+  @override
+  Future<void> resendUpload(String taskId, {required bool smaller}) async {
+    _resendSmaller[taskId] = smaller;
+    _uploads.retry(taskId);
+  }
+
+  @override
+  void releaseAttachments(Iterable<AttachmentSource> sources) {
+    for (final source in sources) {
+      final path = source.filename;
+      if (_pickedPaths.containsValue(path)) {
+        _releasable.add(path);
+      } else {
+        unawaited(_shrinker.release(path));
+      }
+    }
   }
 
   /// Uploads started from the preview sheet, by the source the user picked.
@@ -4141,32 +4278,31 @@ class MatrixChatRepository
     _measured.remove(prepared.uploadId);
   }
 
-  /// The scaled-down copy and its plan, without a caption: the caption is
+  /// The smaller copy and its plan, without a caption: the caption is
   /// only in the event, never in what is uploaded. Null when the file would
-  /// be refused, which the send then reports in the usual way.
+  /// be refused, which the send then reports in the usual way, and for a video
+  /// that has to be made smaller first: that is minutes of work for a hot
+  /// phone, and it waits until the user has decided.
   Future<_PreparedPlan?> _planPrepared(
     AttachmentSource source,
     sdk.Room room,
     ChatNetwork network,
   ) async {
     try {
-      final maxUploadBytes = await _transport.maxUploadBytes();
-      final shrunk = await _shrinkForSending(
-        source,
-        network: network,
-        maxUploadBytes: maxUploadBytes,
-      );
+      final route = await _routeFor(source, room, network);
+      if (!source.asFile &&
+          messageKindFor(sniffMimeType(source)) == MessageKind.video &&
+          await _planVideo(source, route) != null) {
+        return null;
+      }
+      final shrunk = await _shrinkForSending(source, route);
       final decision = planUpload(
         shrunk,
         encrypted: room.encrypted,
-        maxUploadBytes: maxUploadBytes,
+        maxUploadBytes: route.limitBytes ?? 0,
       );
       if (decision is! UploadPlan) return null;
-      return _PreparedPlan(
-        source: shrunk,
-        plan: decision,
-        maxUploadBytes: maxUploadBytes,
-      );
+      return _PreparedPlan(source: shrunk, plan: decision, route: route);
     } on Object catch (error) {
       debugPrint(
         'weft: ${describeFileForLog(source.basename)} could not be prepared: '
@@ -4226,50 +4362,220 @@ class MatrixChatRepository
     return UploadPayload(bytes: const <int>[], file: result.file);
   }
 
-  /// [source] scaled down to the photo quality the user chose and to what
-  /// [network] and the homeserver take, or [source] itself when it already
-  /// fits, is not a photo, or cannot be made smaller.
+  /// [source] as it goes out: at the chosen quality and within what [route]
+  /// takes, or [source] itself when it already is, or the original was asked
+  /// for.
+  ///
+  /// [taskId] is the upload a video's progress is shown on. [fullSize] sends
+  /// the video at its own size after it could not be made smaller.
   Future<AttachmentSource> _shrinkForSending(
-    AttachmentSource source, {
-    required ChatNetwork network,
-    required int maxUploadBytes,
+    AttachmentSource source,
+    _MediaRoute route, {
+    String? taskId,
+    bool fullSize = false,
   }) async {
+    if (source.asFile) return source;
+    return switch (messageKindFor(sniffMimeType(source))) {
+      MessageKind.image => _shrinkPhoto(source, route),
+      MessageKind.video when !fullSize && taskId != null => _shrinkVideo(
+        source,
+        route,
+        taskId,
+      ),
+      _ => source,
+    };
+  }
+
+  /// Photos already made ready, by the source they came from: the preview
+  /// sheet asks first, for the size, and the send reuses what it made.
+  final Expando<({ShrinkPlan? plan, Future<AttachmentSource> photo})>
+  _readyPhotos = Expando('ready photo');
+
+  Future<AttachmentSource> _shrinkPhoto(
+    AttachmentSource source,
+    _MediaRoute route,
+  ) {
     final plan = planShrink(
       source,
-      quality: MediaQuality.fromId(
-        _settings?.getString(WeftSettings.mediaQuality),
-      ),
-      network: network,
-      maxUploadBytes: maxUploadBytes,
+      quality: route.quality,
+      limit: route.limit,
+      maxUploadBytes: route.maxUploadBytes,
     );
-    if (plan == null) return source;
+    if (plan == null && _keepsMetadata(source)) return Future.value(source);
+    final made = _readyPhotos[source];
+    if (made != null && made.plan == plan) return made.photo;
+    final photo = _makePhoto(source, plan);
+    _readyPhotos[source] = (plan: plan, photo: photo);
+    return photo;
+  }
+
+  /// The photo made smaller, or, when there is nothing to gain by that, in
+  /// its own pixels without the location and the rest of its metadata.
+  Future<AttachmentSource> _makePhoto(
+    AttachmentSource source,
+    ShrinkPlan? plan,
+  ) async {
+    // Nothing in a GIF says where it was made, and it can be large.
+    if (plan == null && sniffMimeType(source) == 'image/gif') return source;
+    final Uint8List bytes;
     try {
-      final shrunk = await _shrinkImage(await _readBytes(source), plan);
-      if (shrunk == null || shrunk.bytes.length >= source.sizeBytes) {
-        return source;
+      bytes = await _readBytes(source);
+    } on Object {
+      // Gone since it was picked. The upload reads it again, and says so.
+      return source;
+    }
+    try {
+      if (plan != null) {
+        final shrunk = await _shrinker.photo(bytes, plan);
+        if (shrunk != null &&
+            isWorthShrinking(
+              oldBytes: source.sizeBytes,
+              newBytes: shrunk.bytes.length,
+              plan: plan,
+            )) {
+          final name = source.basename;
+          final dot = name.lastIndexOf('.');
+          final stem = dot > 0 ? name.substring(0, dot) : name;
+          return _sourceOf(
+            shrunk.bytes,
+            filename: '$stem.${shrunk.mimeType == 'image/png' ? 'png' : 'jpg'}',
+            mimeType: shrunk.mimeType,
+          );
+        }
       }
-      final name = source.basename;
-      final dot = name.lastIndexOf('.');
-      final stem = dot > 0 ? name.substring(0, dot) : name;
-      final smaller = AttachmentSource(
-        filename: '$stem.${shrunk.mimeType == 'image/png' ? 'png' : 'jpg'}',
-        sizeBytes: shrunk.bytes.length,
-        header: Uint8List.sublistView(
-          shrunk.bytes,
-          0,
-          math.min(shrunk.bytes.length, 64 * 1024),
-        ),
-        declaredMimeType: shrunk.mimeType,
-      );
-      _shrunkBytes[smaller] = shrunk.bytes;
-      return smaller;
     } on Object catch (error) {
-      // The original still goes, and is refused there if it is too large.
+      // Its own bytes still go, and are refused later if they are too many.
       debugPrint(
         'weft: ${describeFileForLog(source.basename)} could not be scaled '
-        'down: $error',
+        'down: ${error.runtimeType}',
       );
+    }
+    final clean = await compute(stripImageMetadata, bytes);
+    if (listEquals(clean, bytes)) return source;
+    return _sourceOf(
+      clean,
+      filename: source.filename,
+      mimeType: source.declaredMimeType,
+    );
+  }
+
+  /// A source that stands for [bytes] rather than for a file on disk.
+  AttachmentSource _sourceOf(
+    Uint8List bytes, {
+    required String filename,
+    required String? mimeType,
+  }) {
+    final source = AttachmentSource(
+      filename: filename,
+      sizeBytes: bytes.length,
+      header: Uint8List.sublistView(
+        bytes,
+        0,
+        math.min(bytes.length, 64 * 1024),
+      ),
+      declaredMimeType: mimeType,
+    );
+    _shrunkBytes[source] = bytes;
+    return source;
+  }
+
+  /// How to make the video [source] smaller, or null when it goes as it is.
+  Future<VideoShrinkPlan?> _planVideo(
+    AttachmentSource source,
+    _MediaRoute route,
+  ) async {
+    if (!shrinksVideos || route.quality == MediaQuality.original) return null;
+    final info = await _shrinker.videoInfo(source.filename);
+    if (info == null) return null;
+    return planVideoShrink(
+      info,
+      sizeBytes: source.sizeBytes,
+      quality: route.quality,
+      maxBytes: route.limitBytes,
+    );
+  }
+
+  /// Smaller videos on disk, by the upload they were made for.
+  final Map<String, String> _smallerVideos = {};
+
+  Future<AttachmentSource> _shrinkVideo(
+    AttachmentSource source,
+    _MediaRoute route,
+    String taskId,
+  ) async {
+    final limit = route.limitBytes;
+    final wasTooLarge = limit != null && source.sizeBytes > limit;
+    var plan = await _planVideo(source, route);
+    if (plan == null) return source;
+    // An hour does not fit, and finding that out by encoding it takes one.
+    if (limit != null && plan.estimatedBytes > limit) return source;
+    // Shown from the first moment, before the encoder has said anything.
+    _uploads.reportShrinking(taskId, 0);
+    var smaller = await _encodeVideo(source, plan, taskId);
+    if (limit != null && smaller.sizeBytes > limit) {
+      // The encoder overshot. Once more, by as much lower.
+      unawaited(_shrinker.release(smaller.filename));
+      plan = plan.scaled(limit / smaller.sizeBytes * 0.9);
+      smaller = await _encodeVideo(source, plan, taskId);
+    }
+    if (smaller.sizeBytes >= source.sizeBytes && !wasTooLarge) {
+      unawaited(_shrinker.release(smaller.filename));
       return source;
+    }
+    _smallerVideos[taskId] = smaller.filename;
+    return smaller;
+  }
+
+  Future<AttachmentSource> _encodeVideo(
+    AttachmentSource source,
+    VideoShrinkPlan plan,
+    String taskId,
+  ) async {
+    final String path;
+    try {
+      path = await _shrinker.video(
+        source,
+        plan,
+        id: taskId,
+        onProgress: (fraction) => _uploads.reportShrinking(taskId, fraction),
+      );
+    } on MediaShrinkException catch (error) {
+      debugPrint(
+        'weft: ${describeFileForLog(source.basename)} could not be made '
+        'smaller: $error',
+      );
+      rethrow;
+    }
+    if (_uploads.task(taskId)?.isTerminal ?? true) {
+      // Cancelled as it finished.
+      unawaited(_shrinker.release(path));
+      throw const MediaShrinkException('cancelled');
+    }
+    return attachmentSourceForFile(XFile(path));
+  }
+
+  /// Deletes the smaller video made for an upload that is over.
+  void _releaseSmaller(String taskId) {
+    _readying.remove(taskId);
+    final video = _smallerVideos.remove(taskId);
+    if (video != null) unawaited(_shrinker.release(video));
+  }
+
+  /// The file each upload was asked to send, by task id.
+  final Map<String, String> _pickedPaths = {};
+
+  /// Sennit's own copies of picked files, to delete once nothing sends them.
+  final Set<String> _releasable = {};
+
+  /// Forgets everything kept for an upload nobody can ask for again.
+  void _releaseUpload(String taskId) {
+    _releaseSmaller(taskId);
+    _resendSmaller.remove(taskId);
+    final path = _pickedPaths.remove(taskId);
+    if (path != null &&
+        !_pickedPaths.containsValue(path) &&
+        _releasable.remove(path)) {
+      unawaited(_shrinker.release(path));
     }
   }
 
@@ -4277,6 +4583,10 @@ class MatrixChatRepository
   /// wire. Runs per attempt, inside [UploadState.hashing].
   Future<UploadPayload> _loadPayload(UploadPlan plan, String taskId) async {
     final bytes = _shrunkBytes[plan.source] ?? await _readBytes(plan.source);
+    if (plan.kind == MessageKind.video && !_keepsMetadata(plan.source)) {
+      // Where it was filmed. The length stays, so the plan still holds.
+      blankVideoMetadata(bytes);
+    }
 
     if (plan.kind == MessageKind.video && !_measured.containsKey(taskId)) {
       _measured[taskId] = (
@@ -4424,6 +4734,7 @@ class MatrixChatRepository
 
   void _forgetUpload(String taskId) {
     _uploads.remove(taskId);
+    _releaseUpload(taskId);
     _thumbnails.remove(taskId);
     _measured.remove(taskId);
     _undispatchable.remove(taskId);
@@ -4464,7 +4775,11 @@ class MatrixChatRepository
   @override
   Future<void> cancelUpload(String taskId) async {
     // One that has already failed or been cancelled is cleared off the chat.
-    if (!_uploads.cancel(taskId)) _uploads.remove(taskId);
+    if (_uploads.cancel(taskId)) {
+      _releaseSmaller(taskId);
+    } else if (_uploads.remove(taskId)) {
+      _releaseUpload(taskId);
+    }
     _thumbnails.remove(taskId);
     _measured.remove(taskId);
     _undispatchable.remove(taskId);
@@ -5173,6 +5488,7 @@ class MatrixChatRepository
     // Cancels everything outstanding: an upload with no repository left to send
     // its event would push bytes nobody will ever reference.
     await _queue?.dispose();
+    _smallerVideos.keys.toList().forEach(_releaseSmaller);
     _transportOverride?.dispose();
     for (final chatId in _sources.keys.toList()) {
       closeTimeline(chatId);
@@ -6697,15 +7013,38 @@ class _PreparedPlan {
   const _PreparedPlan({
     required this.source,
     required this.plan,
-    required this.maxUploadBytes,
+    required this.route,
   });
 
   /// The file as it goes out: scaled down, when it was a large photo.
   final AttachmentSource source;
   final UploadPlan plan;
+  final _MediaRoute route;
+}
+
+/// What an attachment meets on its way: the quality it was to go at, and what
+/// the messenger and the server take.
+class _MediaRoute {
+  const _MediaRoute({
+    required this.network,
+    required this.quality,
+    required this.limit,
+    required this.maxUploadBytes,
+  });
+
+  final ChatNetwork network;
+  final MediaQuality quality;
+  final MediaLimit limit;
+
+  /// The server's own limit, 0 when it did not say.
   final int maxUploadBytes;
 
-  bool get encrypted => plan.encrypted;
+  /// The lower of the two limits, or null when neither is known.
+  int? get limitBytes => lowerLimit(limit.maxBytes, maxUploadBytes);
+
+  /// The messenger, when [limitBytes] is its limit and not the server's.
+  ChatNetwork? get limitingNetwork =>
+      limitBytes != null && limitBytes == limit.maxBytes ? network : null;
 }
 
 class _PreparedResult {
@@ -6739,7 +7078,14 @@ class _ReadyUpload {
 }
 
 class _PreUploadedTransport implements AttachmentTransport {
-  _PreUploadedTransport(this._inner, this._preUploaded);
+  _PreUploadedTransport(
+    this._inner,
+    this._preUploaded, {
+    required this.onCancel,
+  });
+
+  /// Told first: a video may still be on its way to being smaller.
+  final void Function(String uploadId) onCancel;
 
   final MatrixAttachmentTransport _inner;
   final Map<String, String> _preUploaded;
@@ -6772,6 +7118,7 @@ class _PreUploadedTransport implements AttachmentTransport {
 
   @override
   void cancel(String uploadId) {
+    onCancel(uploadId);
     _preUploaded.remove(uploadId);
     _inner.cancel(uploadId);
   }

@@ -25,12 +25,15 @@ sit behind an injected interface, and Phase 02 filled every one of them in:
 emit the events, and the UI renders the result. The encryption half of that is
 [Encrypted media](#encrypted-media) below.
 
-The package is three files and a barrel:
+The package is a few files and a barrel:
 
 | File | Responsibility |
 |---|---|
 | `lib/src/detect.dart` | What is this file? Mime sniffing, `MessageKind`, header-only dimension probes |
 | `lib/src/plan.dart` | What will we send? `UploadPlan`, `ThumbnailSpec`, the `m.room.message` content map |
+| `lib/src/quality.dart` | How much of a photo goes out? The three qualities, limits per messenger, `ShrinkPlan` |
+| `lib/src/video.dart` | The same for a video: `VideoShrinkPlan` |
+| `lib/src/metadata.dart` | Takes the location and the rest out of a file without re-encoding it |
 | `lib/src/queue.dart` | How does it get there? `UploadQueue`, retry, cancellation, progress |
 | `bin/plan.dart` | The one place allowed to touch `dart:io` — a CLI that prints the plan for a real file |
 
@@ -227,6 +230,53 @@ doubles the upload for no gain) and for every non-visual kind. Null dimensions
 still generate, falling back to an 800x800 bounding box, because that is the
 normal case for video and treating it as "no preview" would silently drop
 thumbnails for nearly every video sent.
+
+## Made smaller before it is sent
+
+Photos and videos go out at the quality the user chose: **Standard** (the
+default), **Smaller** or **Original**, a synced setting
+(`composer.media_quality`) that the preview sheet can change for one message.
+"As a file" sends the original as an `m.file`.
+
+What to do is decided in `weft_attachments`, without touching a pixel:
+
+| | Standard | Smaller |
+| --- | --- | --- |
+| Photo, longest edge | 2560 px, JPEG 85 | 1280 px, JPEG 72 |
+| Video | 1080p, 5 Mbit/s, 30 fps | 720p, 2 Mbit/s, 30 fps |
+
+- `planShrink` and `planVideoShrink` answer null for a file that is small
+  already. `isWorthShrinking` throws away a result that saves less than a tenth.
+- `mediaLimitFor` knows what the messenger takes: what its bridge wrote into the
+  room's feature state, else a table. The server's limit is on top.
+- A screenshot or drawing (flat areas, where a photo has noise) keeps its pixels and its
+  format, unless it is over a limit. GIFs and other animations are never touched.
+- HEIC, AVIF and TIFF become JPEG, since most messengers cannot show them. At
+  Original only when the messenger refuses the format outright.
+
+`MediaShrinker` does it. On Android, iOS and macOS that is the system's own
+codec, over `com.bostrot.weft/media_shrink`: `ImageDecoder` and Media3's
+`Transformer`, or ImageIO and `AVAssetWriter`. Both turn pictures upright and
+bring HDR down to the ordinary range. Windows and Linux have no such channel:
+photos go through `package:image`, videos go as they are.
+
+Order matters in an encrypted room: smaller first, then the thumbnail and the
+measurements from the smaller file, then the cipher.
+
+**Metadata.** Whatever is re-encoded carries none. A photo that keeps its pixels
+loses its metadata without being re-encoded (`stripImageMetadata`: all but the
+colour profile and the orientation), and a video has its location blanked in
+place (`blankVideoMetadata`). Original and "as a file" keep everything. A GPS
+track that an action camera records alongside the film is not looked for.
+
+**Failing.** A video that will not encode ends as `UploadTask.shrinkFailed`, and
+a file over a limit as an `UploadRejection` with `canShrink`. The bubble offers
+the full size for the one and the smaller version for the other
+(`MediaSender.resendUpload`).
+
+**Temporary files** live in one folder, `outgoing-media`: picker copies, pasted
+pictures and smaller videos. Each is deleted once it is sent, cancelled or
+removed from the sheet, and what a crash leaves is swept at the next start.
 
 ## The queue bounds concurrency on purpose
 
@@ -445,9 +495,10 @@ than fetching the same video three times.
 
 156 tests in the package — `detect` 68, `plan` 46, `queue` 32, `plan_cli` 10 —
 part of the workspace's 592. Every fixture is built programmatically from byte
-literals in `test/support/fixtures.dart`; **no binaries are checked into the
-repo**, which is why a new format can be added to the sniff table without
-sourcing a sample file.
+literals in `test/support/fixtures.dart`, which is why a new format can be added
+to the sniff table without sourcing a sample file. The exception is
+`test/samples/`: a few small generated pictures and one video, with a made-up
+location in them, for the tests that need a real decoder.
 
 The pipeline above it is covered where it lives: `weft_matrix`'s `upload_test`
 and `mapping_test` for the transport and the incoming events, `apps/weft`'s

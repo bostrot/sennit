@@ -60,7 +60,7 @@ session provider rather than by tapping, which is why they are listed apart.
 | Splash | `features/auth/auth_gate.dart:101` | screen | Launch, while stores or the session bootstrap | both | no — a frame of loading, asserted by `auth_gate_test.dart` |
 | Startup error | `features/auth/auth_gate.dart:130` | screen | Launch with a store that fails to open | both | no — needs an injected failure, not a tap |
 | Sign in | `features/auth/login_screen.dart:19` | screen | Launch signed out; its welcome leads to *Create account* and to *I already have an account* | both | no — pre-session; covered by the Patrol `login_test` and `login_screen_test.dart` |
-| Verify this device | `features/auth/verification_screen.dart:18` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
+| Unlock older messages | `features/auth/verification_screen.dart:28` | screen | Launch with `WeftSessionState.unverified`; also Settings ▸ Devices ▸ a device ▸ *Verify*; also pushed by `main.dart:317` when another client asks | both | yes, via the devices screen |
 | First start | `features/auth/first_start_screen.dart:31` | screen | After the first sign-in on an install, and after creating an account | both | no — one-shot onboarding, covered by `first_start_test.dart` |
 | Feature tour | `features/auth/walkthrough_screen.dart:20` | screen | Settings ▸ About ▸ *Feature tour* | both | no — covered by `walkthrough_screen_test.dart` |
 
@@ -147,6 +147,10 @@ macOS. Every row below is a push from it unless said otherwise.
 | Bridges | `features/bridges/bridges_screen.dart:54` | screen | Settings ▸ *Bridges* · ⋮ ▸ *Bridges* · sidebar ▸ *Bridges* | both | yes |
 | Add a bridge by domain | `features/bridges/bridges_screen.dart:191` | dialog | Bridges ▸ *Add* | both | yes |
 | Bridge sign-in | `features/bridges/bridge_login_flow.dart:30` | screen | Bridges ▸ a detected bridge ▸ *Sign in* | both | yes |
+| The way in the messenger's app | `features/bridges/sign_in_way_screen.dart:12` | screen | Bridge sign-in ▸ a code ▸ *No notification? Show the way* | both | no — covered by `bridge_login_flow_test.dart` |
+| Messenger connected | `features/bridges/connected_page.dart:9` | page | Bridge sign-in, once it went through | both | no — covered by `after_connecting_test.dart` |
+| Quiet the messenger's own app | `features/notifications/quiet_app_screen.dart:21` | screen | Messenger connected ▸ *Set it up* · First steps ▸ *No double alerts* | phones | no — covered by `after_connecting_test.dart` |
+| First steps | `features/inbox/first_steps.dart:43` | screen | Inbox ▸ First steps ▸ *Show the steps*, after the first messenger | both | no — covered by `after_connecting_test.dart` |
 | Bridge bot login | `features/bridges/bot_login_screen.dart:23` | screen | Bridges ▸ a bridge whose flow is a bot conversation | both | yes |
 | SMS | `features/settings/sms_screen.dart:30` | screen | Settings ▸ *SMS* | Android only (`settings_screen.dart:111`) | yes on Android |
 | Give up the SMS role | `features/settings/sms_screen.dart:248` | dialog | SMS ▸ *Stop being the SMS app* | Android only | yes on Android |
@@ -164,7 +168,7 @@ macOS. Every row below is a push from it unless said otherwise.
 | Rename this device | `features/settings/devices_screen.dart:129` | dialog | Devices ▸ a device ▸ *Rename* | both | yes |
 | Confirm sign-out | `features/settings/devices_screen.dart:189` | dialog | Devices ▸ a device ▸ *Sign out* | both | yes |
 | Re-authenticate | `features/settings/devices_screen.dart:115` | dialog | Confirm sign-out, when the homeserver asks | both | no — needs a homeserver that demands it |
-| Verify a device | `features/auth/verification_screen.dart:18` | screen | Devices ▸ a device ▸ *Verify* | both | yes |
+| Verify a device | `features/auth/verification_screen.dart:28` | screen | Devices ▸ a device ▸ *Verify* | both | yes |
 | Encryption | `features/settings/security_screen.dart:21` | screen | Settings ▸ *Encryption* | both | yes |
 | Set a passphrase | `features/settings/security_screen.dart:137` | dialog | Encryption ▸ *Set up backup* | both | yes |
 | Replace the backup | `features/settings/security_screen.dart:178` | dialog | Encryption ▸ *Set up backup* with one already there | both | yes |

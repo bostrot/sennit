@@ -443,40 +443,10 @@
   "@settingsSendOnEnterHardwareTitle": {
     "description": "Title of the switch row on phones and tablets about what Return does on an attached hardware (physical) keyboard. Keep under ~36 chars."
   },
-  "settingsMediaQualityTitle": "Photo quality",
+  "settingsMediaQualityTitle": "Photo and video quality",
   "@settingsMediaQualityTitle": {
     "description": "Settings row that opens the choice of how large sent photos are. Keep under ~24 chars.",
     "maxLength": 32
-  },
-  "mediaQualityOriginal": "Original",
-  "@mediaQualityOriginal": {
-    "description": "Photo quality choice: send the file as it is. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityOriginalHint": "Full size, scaled only to fit a network",
-  "@mediaQualityOriginalHint": {
-    "description": "One line under the 'Original' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
-  },
-  "mediaQualityHigh": "High",
-  "@mediaQualityHigh": {
-    "description": "Photo quality choice: scaled to a large but smaller size. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityHighHint": "Up to 2560 px, much smaller files",
-  "@mediaQualityHighHint": {
-    "description": "One line under the 'High' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
-  },
-  "mediaQualityDataSaver": "Data saver",
-  "@mediaQualityDataSaver": {
-    "description": "Photo quality choice: smallest files, for a metered connection. Keep under ~16 chars.",
-    "maxLength": 20
-  },
-  "mediaQualityDataSaverHint": "Up to 1280 px, uses the least data",
-  "@mediaQualityDataSaverHint": {
-    "description": "One line under the 'Data saver' photo quality choice. Keep under ~50 chars.",
-    "maxLength": 60
   },
   "settingsAgendaTitle": "Detect appointments",
   "@settingsAgendaTitle": {
@@ -6504,10 +6474,6 @@
     "description": "The confirming button of the address-book step. Keep under ~24 chars.",
     "maxLength": 44
   },
-  "verifyThisDeviceTitle": "Verify this device",
-  "@verifyThisDeviceTitle": {
-    "description": "Heading of the verification screen when it is about the device in the reader's hand. Keep under ~26 chars."
-  },
   "verifyNamedDeviceTitle": "Verify {device}",
   "@verifyNamedDeviceTitle": {
     "description": "Heading of the verification screen when it is about a named session from the devices list.",
@@ -6519,7 +6485,7 @@
       }
     }
   },
-  "verifyOtherDeviceBody": "Compare the emoji below on both devices. Once they match, each trusts the other and your encrypted chats stop warning about it.",
+  "verifyOtherDeviceBody": "Compare a few emoji on both devices. If they match, the two trust each other, and your encrypted chats stop warning about it.",
   "@verifyOtherDeviceBody": {
     "description": "The explanation when verifying somebody else's session from the devices list: comparing emoji makes each trust the other."
   },
@@ -6532,15 +6498,15 @@
   "@verifyWaitingAccept": {
     "description": "Shown while the other device has been asked to start verifying and has not answered."
   },
-  "verifyAskAccept": "Your other device wants to verify this one.",
+  "verifyAskAccept": "Another device wants to be confirmed with this one. Only accept if you just started this yourself.",
   "@verifyAskAccept": {
     "description": "Shown when the other device started the verification and this one has to agree."
   },
-  "verifyQrSuccess": "That code checked out. Tell your other device you scanned it successfully.",
+  "verifyQrSuccess": "The code is right. Now confirm it on your other device.",
   "@verifyQrSuccess": {
     "description": "Shown after this device scanned the other's code and it checked out. The other side still has to confirm, which is what stops a code photographed over somebody's shoulder from verifying itself."
   },
-  "verifyConfirmQrScan": "Your other device says it scanned this code. Is it now showing that this device is verified?",
+  "verifyConfirmQrScan": "Does your other device say that the code is right?",
   "@verifyConfirmQrScan": {
     "description": "Shown after the other device scanned this one's code. Names what to look at rather than asking for a bare yes, because the answer is a statement about the physical world."
   },
@@ -6549,11 +6515,11 @@
     "description": "The confirming answer to 'Is it now showing that this device is verified?'. Keep under ~18 chars.",
     "maxLength": 36
   },
-  "verifyDone": "This device is verified. Your history is unlocking now.",
+  "verifyDone": "This device is confirmed. Your older messages are loading now.",
   "@verifyDone": {
     "description": "Shown when verification succeeded. The second sentence explains why history is about to appear."
   },
-  "verifyFailed": "Verification failed or was cancelled.",
+  "verifyFailed": "Something went wrong on the way. Nothing was confirmed.",
   "@verifyFailed": {
     "description": "Shown when verification ended without succeeding — either side may have cancelled. Keep it neutral: cancelling is a normal outcome."
   },
@@ -6610,11 +6576,11 @@
     "description": "The refusing answer to 'Is it now showing that this device is verified?', next to `verifyYesItIs`. Cancels the verification. Keep under ~18 chars.",
     "maxLength": 36
   },
-  "verifyCancelled": "Verification was cancelled on one of the devices.",
+  "verifyCancelled": "It was cancelled on one of the devices.",
   "@verifyCancelled": {
     "description": "Shown when the verification was cancelled by the user on either device, or another device answered the request first."
   },
-  "verifyTimedOut": "The other device did not answer in time.",
+  "verifyTimedOut": "Open the app on your other device, then try again.",
   "@verifyTimedOut": {
     "description": "Shown when the verification request expired without an answer. A Retry button sits below it."
   },
@@ -6622,7 +6588,7 @@
   "@verifyMismatch": {
     "description": "Shown when the emoji or the scanned code did not match. Says plainly that nothing was verified and what to check, since it can mean someone else's device answered."
   },
-  "verifyUnlockBody": "Enter your recovery key to unlock this account''s signing keys. Without them this device can be checked but not vouched for.",
+  "verifyUnlockBody": "Your recovery key completes this. Without it, only these two devices trust each other, and other people may still see one as unconfirmed.",
   "@verifyUnlockBody": {
     "description": "Shown when cross-signing exists but its secrets are not on this device yet. 'Vouched for' means signed into the account's chain of trust."
   },
@@ -6709,25 +6675,10 @@
   "@bridgeFlowConfirmOnOther": {
     "description": "The fallback instruction for a pairing step when the bridge sent none of its own. Keep under ~40 chars."
   },
-  "bridgeFlowCodeCopied": "Pairing code copied.",
-  "@bridgeFlowCodeCopied": {
-    "description": "Toast confirming the pairing code is on the clipboard."
-  },
   "bridgeFlowCopyCode": "Copy code",
   "@bridgeFlowCopyCode": {
     "description": "Button that copies the pairing code. Keep under ~20 chars.",
     "maxLength": 40
-  },
-  "bridgeFlowCopyAndOpen": "Copy code & open {network}",
-  "@bridgeFlowCopyAndOpen": {
-    "description": "Button under a pairing code that copies it and opens the network's app on this phone, where the code is typed in. {network} is the network's name, e.g. WhatsApp. Keep short.",
-    "maxLength": 48,
-    "placeholders": {
-      "network": {
-        "type": "String",
-        "example": "WhatsApp"
-      }
-    }
   },
   "bridgeFlowStartOver": "Start over",
   "@bridgeFlowStartOver": {
@@ -7128,10 +7079,6 @@
   "@bridgeStepWhatsappScan": {
     "description": "Numbered instruction. Use WhatsApp's own wording for 'Link a device'."
   },
-  "bridgeStepWhatsappLinkWithPhone": "Tap Link a device, then Link with phone number instead",
-  "@bridgeStepWhatsappLinkWithPhone": {
-    "description": "Numbered instruction for the pairing-code method. Use WhatsApp's own wording."
-  },
   "bridgeStepTypeCode": "Type in the code shown here",
   "@bridgeStepTypeCode": {
     "description": "Numbered instruction: type the code shown on this screen into the phone."
@@ -7333,10 +7280,6 @@
   "bridgeFlowEmojiTitle": "Tap this emoji on your phone",
   "@bridgeFlowEmojiTitle": {
     "description": "Heading above an emoji the user must tap on their phone."
-  },
-  "bridgeFlowOnYourPhone": "On your phone",
-  "@bridgeFlowOnYourPhone": {
-    "description": "Small label above the numbered phone instructions. Under ~24 chars."
   },
   "bridgeFlowRefreshes": "The code renews itself — just keep this screen open.",
   "@bridgeFlowRefreshes": {
@@ -7571,10 +7514,6 @@
       }
     }
   },
-  "bridgesIntro": "Connect your other messengers to read and answer everything here.",
-  "@bridgesIntro": {
-    "description": "Intro line at the top of the screen listing messengers to connect."
-  },
   "bridgesStatusConnectedAs": "Connected as {account}",
   "@bridgesStatusConnectedAs": {
     "description": "Status line of a connected messenger. {account} is the phone number or name of the connected account.",
@@ -7732,10 +7671,6 @@
   "bridgesNoneOffered": "Your server doesn’t offer any other messengers to connect yet.",
   "@bridgesNoneOffered": {
     "description": "Empty state when the user's server offers no messengers to connect."
-  },
-  "bridgeInputPhoneHeading": "What’s your phone number?",
-  "@bridgeInputPhoneHeading": {
-    "description": "Heading of the sign-in step asking for a phone number."
   },
   "bridgeInputCodeHeading": "Enter the code you were sent",
   "@bridgeInputCodeHeading": {
@@ -19102,7 +19037,7 @@
   "@keyProblemNoKey": {
     "description": "Error: the account has no recovery key."
   },
-  "keyProblemWrongKey": "That is not the recovery key or passphrase for this account. Check it for a typing mistake; capital letters matter.",
+  "keyProblemWrongKey": "This recovery key or passphrase doesn’t fit. Check for typing mistakes; capital letters matter.",
   "@keyProblemWrongKey": {
     "description": "Error: the typed recovery key or passphrase is wrong."
   },
@@ -19114,7 +19049,7 @@
   "@unlockTitle": {
     "description": "Heading after signing in to an account that is already used on another device: older encrypted messages cannot be read here yet."
   },
-  "unlockBody": "You already use this account on another device. Your messages from before are encrypted, and this device cannot open them yet. Show that it is really you, and they appear here.",
+  "unlockBody": "Show that it’s you, and they open on this device too.",
   "@unlockBody": {
     "description": "Under unlockTitle: why the user is asked for another device or a recovery key."
   },
@@ -19122,7 +19057,7 @@
   "@unlockWithDevice": {
     "description": "Main button of the unlock screen: confirm this sign-in on another device. Short."
   },
-  "unlockWithDeviceHint": "Have it at hand and open the app you use there. It will ask you to confirm.",
+  "unlockWithDeviceHint": "Open the app you use there. It will ask you to confirm.",
   "@unlockWithDeviceHint": {
     "description": "Under unlockWithDevice: what is needed."
   },
@@ -19189,6 +19124,62 @@
   "unlockWaitingBody": "Open the app on your other device for a moment. Older messages and shared settings then appear here by themselves. New messages arrive as usual.",
   "@unlockWaitingBody": {
     "description": "Under unlockWaitingTitle: what to do and what happens by itself."
+  },
+  "unlockKeyTitle": "Enter your recovery key",
+  "@unlockKeyTitle": {
+    "description": "Heading of the page where the recovery key is typed. Short."
+  },
+  "unlockLaterTitle": "Do this later?",
+  "@unlockLaterTitle": {
+    "description": "Heading of the sheet after the Later button; unlockLaterHint under it says what stays closed."
+  },
+  "unlockLaterAction": "Go on without them",
+  "@unlockLaterAction": {
+    "description": "Main button of the sheet after the Later button: go on without the older messages for now."
+  },
+  "verifyWaitingTitle": "Look at your other device",
+  "@verifyWaitingTitle": {
+    "description": "Heading while the other device has been asked to confirm this one: that is where to look now."
+  },
+  "verifyQuiet": "No answer yet. Is the app open there, online and signed in to the same account?",
+  "@verifyQuiet": {
+    "description": "Shown instead of unlockWithDeviceHint after half a minute without an answer from the other device."
+  },
+  "verifyAskTitle": "Is that you?",
+  "@verifyAskTitle": {
+    "description": "Heading when another device asks to be confirmed: was it the user who started it? Short."
+  },
+  "verifyEmojiLead": "Both devices show the same few emoji if everything is right.",
+  "@verifyEmojiLead": {
+    "description": "Above the button that starts comparing emoji."
+  },
+  "verifyNowOther": "Now confirm it on your other device too.",
+  "@verifyNowOther": {
+    "description": "Shown above the emoji once they were confirmed here and the other device has still to answer."
+  },
+  "verifyAlmostTitle": "Almost done",
+  "@verifyAlmostTitle": {
+    "description": "Heading of the last step after a QR code was scanned. Short."
+  },
+  "verifyDoneTitle": "That worked",
+  "@verifyDoneTitle": {
+    "description": "Heading when a device was confirmed or encryption was set up. Short."
+  },
+  "verifyDoneBoth": "Your two devices trust each other now.",
+  "@verifyDoneBoth": {
+    "description": "Shown when the user confirmed another device of theirs with this one."
+  },
+  "verifyNotYetTitle": "Not confirmed yet",
+  "@verifyNotYetTitle": {
+    "description": "Heading when a device could not be confirmed; the reason stands under it."
+  },
+  "verifyNoAnswerTitle": "No answer",
+  "@verifyNoAnswerTitle": {
+    "description": "Heading when the other device did not answer in time. Short."
+  },
+  "verifyMismatchTitle": "No match",
+  "@verifyMismatchTitle": {
+    "description": "Heading when the emoji or codes on the two devices differ. Short."
   },
   "verifyChooseHow": "Choose how to verify.",
   "@verifyChooseHow": {
@@ -19619,5 +19610,555 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "bridgesPick": "Pick one. It takes about a minute.",
+  "@bridgesPick": {
+    "description": "Line under the title Messengers, above the list of messengers to connect."
+  },
+  "bridgesPickNext": "Connect another one",
+  "@bridgesPickNext": {
+    "description": "Heading above the messengers that can still be connected, under the connected ones."
+  },
+  "bridgesServerReadsCommunity": "Sennit’s server passes these chats on, so it could read them.",
+  "@bridgesServerReadsCommunity": {
+    "description": "Small print under the list of messengers, on Sennit's own server. A link \"Learn more\" follows."
+  },
+  "bridgesServerReadsOwn": "Your server passes these chats on, so whoever runs it could read them.",
+  "@bridgesServerReadsOwn": {
+    "description": "Small print under the list of messengers, on any other server. A link \"Learn more\" follows."
+  },
+  "connectNeedsSennitCode": "Needs a code from Sennit",
+  "@connectNeedsSennitCode": {
+    "description": "Under a messenger that is not connected: connecting it takes a code Sennit shows. Short."
+  },
+  "connectNeedsNetworkCode": "Needs a code from {network}",
+  "@connectNeedsNetworkCode": {
+    "description": "Under a messenger that is not connected: connecting it takes a code the messenger sends. Short.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNeedsSecondScreen": "Needs a second screen",
+  "@connectNeedsSecondScreen": {
+    "description": "Under a messenger that is not connected, on a phone: its app has to scan a code from another screen. Short."
+  },
+  "connectNeedsScan": "Scan a code with your phone",
+  "@connectNeedsScan": {
+    "description": "Under a messenger that is not connected, on a computer: the phone scans a code. Short."
+  },
+  "connectNeedsPage": "Sign in on its page",
+  "@connectNeedsPage": {
+    "description": "Under a messenger that is not connected: the sign-in is on the messenger's own web page. Short."
+  },
+  "connectNeedsPassword": "Needs your username and password",
+  "@connectNeedsPassword": {
+    "description": "Under a messenger that is not connected: it takes the username and password of that messenger. Short."
+  },
+  "connectNeedsProfile": "Creates a new profile",
+  "@connectNeedsProfile": {
+    "description": "Under a messenger that is not connected: connecting makes a new profile. Short."
+  },
+  "connectNumberTitle": "Your {network} number",
+  "@connectNumberTitle": {
+    "description": "Title of the page that asks for the phone number of a messenger account.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNumberLead": "{network} then gives Sennit a code for you.",
+  "@connectNumberLead": {
+    "description": "Under the title of the page that asks for the phone number: the messenger answers with a code that Sennit then shows.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectNumberField": "Phone number",
+  "@connectNumberField": {
+    "description": "Label of the field for the phone number a messenger is used with."
+  },
+  "connectGetCode": "Get the code",
+  "@connectGetCode": {
+    "description": "Button under the phone number: asks for the sign-in code."
+  },
+  "connectOnOtherPhone": "{network} is on another phone",
+  "@connectOnOtherPhone": {
+    "description": "Quiet button under \"Get the code\": leads to a QR code instead.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectCodeCopied": "Copied",
+  "@connectCodeCopied": {
+    "description": "Small label under a sign-in code that is on the clipboard."
+  },
+  "connectCodeNotification": "Tap its notification “Enter code”",
+  "@connectCodeNotification": {
+    "description": "Second step under a sign-in code: the messenger shows a notification that leads to its code field. The quoted words are the notification's own."
+  },
+  "connectCodeNotificationHint": "Pull down from the top if you missed it",
+  "@connectCodeNotificationHint": {
+    "description": "Under the step about the notification."
+  },
+  "connectCodePaste": "Paste the code",
+  "@connectCodePaste": {
+    "description": "Third step under a sign-in code that is on the clipboard."
+  },
+  "connectCodePasteHint": "Hold the field, then Paste",
+  "@connectCodePasteHint": {
+    "description": "Under the step \"Paste the code\"."
+  },
+  "connectNoNotification": "No notification? Show the way",
+  "@connectNoNotification": {
+    "description": "Link under the steps: opens drawn pictures of the way through the other app's menu."
+  },
+  "connectShowWay": "Show the way in pictures",
+  "@connectShowWay": {
+    "description": "Link under the steps for scanning a QR code: opens drawn pictures of the way through the other app's menu."
+  },
+  "connectWayTitle": "The way in {network}",
+  "@connectWayTitle": {
+    "description": "Title of the page with pictures of where to tap in another app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectWayAndroid": "For Android.",
+  "@connectWayAndroid": {
+    "description": "Says which phone the pictures are for. The link \"I have an iPhone\" follows."
+  },
+  "connectWayIphone": "For iPhone.",
+  "@connectWayIphone": {
+    "description": "Says which phone the pictures are for. The link \"I have an Android phone\" follows."
+  },
+  "connectWayToIphone": "I have an iPhone",
+  "@connectWayToIphone": {
+    "description": "Link that switches the pictures to those for an iPhone."
+  },
+  "connectWayToAndroid": "I have an Android phone",
+  "@connectWayToAndroid": {
+    "description": "Link that switches the pictures to those for an Android phone."
+  },
+  "connectWayMenu": "Tap the three dots at the top right",
+  "@connectWayMenu": {
+    "description": "A step in WhatsApp on Android, beside a picture."
+  },
+  "connectWaySettings": "Tap Settings at the bottom",
+  "@connectWaySettings": {
+    "description": "A step in WhatsApp on an iPhone, beside a picture."
+  },
+  "connectWayTap": "Tap “{label}”",
+  "@connectWayTap": {
+    "description": "A step in another app, beside a picture. {label} is the button's own words there.",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "Linked devices"
+      }
+    }
+  },
+  "connectLabelWhatsappDevices": "Linked devices",
+  "@connectLabelWhatsappDevices": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelWhatsappLink": "Link a device",
+  "@connectLabelWhatsappLink": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelWhatsappNumber": "Link with phone number instead",
+  "@connectLabelWhatsappNumber": {
+    "description": "What WhatsApp calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelSignalDevices": "Linked devices",
+  "@connectLabelSignalDevices": {
+    "description": "What Signal calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelSignalLink": "Link new device",
+  "@connectLabelSignalLink": {
+    "description": "What Signal calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelTelegramDevices": "Devices",
+  "@connectLabelTelegramDevices": {
+    "description": "What Telegram calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelTelegramLink": "Link Desktop Device",
+  "@connectLabelTelegramLink": {
+    "description": "What Telegram calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelGmessagesPairing": "Device pairing",
+  "@connectLabelGmessagesPairing": {
+    "description": "What Google Messages calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelGmessagesScanner": "QR code scanner",
+  "@connectLabelGmessagesScanner": {
+    "description": "What Google Messages calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectLabelDiscordScan": "Scan QR Code",
+  "@connectLabelDiscordScan": {
+    "description": "What Discord calls this button in its own menu; drawn in a small picture. Short."
+  },
+  "connectComing": "Your chats are coming in.",
+  "@connectComing": {
+    "description": "Under \"WhatsApp is connected\": the chats are on their way, none has arrived yet."
+  },
+  "connectComingSome": "{count, plural, =1{Your chats are coming in. One is here already.} other{Your chats are coming in. {count} are here already.}}",
+  "@connectComingSome": {
+    "description": "Under \"WhatsApp is connected\": the chats are on their way, and how many have arrived.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "connectQuietTitle": "One more thing: no double alerts",
+  "@connectQuietTitle": {
+    "description": "Card after connecting a messenger, title: its own app still notifies about the same messages."
+  },
+  "connectQuietBody": "Sennit now tells you about messages. {network} can be quiet and still ring for calls.",
+  "@connectQuietBody": {
+    "description": "Card after connecting a messenger, text.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectQuietAction": "Set it up",
+  "@connectQuietAction": {
+    "description": "Main button on the page after connecting a messenger: opens the steps against double alerts."
+  },
+  "connectGoToChats": "Go to my chats",
+  "@connectGoToChats": {
+    "description": "Button on the page after connecting a messenger: back to the chat list."
+  },
+  "connectLateTitle": "That code ran out",
+  "@connectLateTitle": {
+    "description": "Title when a sign-in code was not used in time."
+  },
+  "connectLateBody": "{network} codes last only a few minutes. Nothing is lost: your number is still here.",
+  "@connectLateBody": {
+    "description": "Under \"That code ran out\", when the phone number is kept.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "connectWelcomeBack": "Welcome back",
+  "@connectWelcomeBack": {
+    "description": "Title over the sign-in code when an account that was connected before signs in again."
+  },
+  "connectKeepsChats": "Your chats and settings stay.",
+  "@connectKeepsChats": {
+    "description": "Under the steps when an account that was connected before signs in again."
+  },
+  "commonSkip": "Skip",
+  "@commonSkip": {
+    "description": "Quiet button that passes a page."
+  },
+  "quietAppTitle": "Messages here, calls there",
+  "@quietAppTitle": {
+    "description": "Title of the steps that silence another messenger's app but keep its calls."
+  },
+  "quietAppLead": "Keep {network} installed. It rings for calls and is there if you ever need it.",
+  "@quietAppLead": {
+    "description": "Under \"Messages here, calls there\".",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppTapBelow": "Tap the button below",
+  "@quietAppTapBelow": {
+    "description": "First step on Android."
+  },
+  "quietAppTapBelowHint": "Android opens {network}’s notifications",
+  "@quietAppTapBelowHint": {
+    "description": "Under the first step on Android.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppOffAndroid": "Switch off “Message” and “Group” notifications",
+  "@quietAppOffAndroid": {
+    "description": "Second step on Android. The quoted words are the names of notification kinds there."
+  },
+  "quietAppOffAndroidHint": "Names can differ a little",
+  "@quietAppOffAndroidHint": {
+    "description": "Under the second step on Android."
+  },
+  "quietAppCallsAndroid": "Leave everything with “Call” on",
+  "@quietAppCallsAndroid": {
+    "description": "Third step on Android."
+  },
+  "quietAppCallsAndroidHint": "So calls keep ringing",
+  "@quietAppCallsAndroidHint": {
+    "description": "Under the third step on Android."
+  },
+  "quietAppOpenHint": "iPhone apps can’t open its settings for you",
+  "@quietAppOpenHint": {
+    "description": "Under the first step on an iPhone, \"Open WhatsApp\"."
+  },
+  "quietAppOffIphone": "Switch off the alerts for messages and groups",
+  "@quietAppOffIphone": {
+    "description": "Second step on an iPhone; the exact path follows under it."
+  },
+  "quietAppCallsIphone": "Leave the call settings as they are",
+  "@quietAppCallsIphone": {
+    "description": "Third step on an iPhone."
+  },
+  "quietAppCallsIphoneHint": "Don’t switch off {network} in the iPhone’s own settings: calls would go quiet too",
+  "@quietAppCallsIphoneHint": {
+    "description": "Under the third step on an iPhone.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppCallNote": "Tap the call button in a chat and Sennit opens {network} for you.",
+  "@quietAppCallNote": {
+    "description": "Small print under the steps: calling from a chat in Sennit.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "quietAppOpenAndroid": "Open {network}’s notifications",
+  "@quietAppOpenAndroid": {
+    "description": "Main button on Android: opens the system page with the notification switches of that app.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstStepsTitle": "First steps",
+  "@firstStepsTitle": {
+    "description": "Title of a short list of things to do after connecting the first messenger, and of the card above the chats that leads to it."
+  },
+  "firstStepsLead": "A few things worth doing. Skip any of them.",
+  "@firstStepsLead": {
+    "description": "Under the title \"First steps\"."
+  },
+  "firstStepsProgress": "{done} of {total} done",
+  "@firstStepsProgress": {
+    "description": "On the card above the chats.",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "firstStepsAction": "Show the steps",
+  "@firstStepsAction": {
+    "description": "Button on the card above the chats: opens the list."
+  },
+  "firstStepsConnect": "Connect a messenger",
+  "@firstStepsConnect": {
+    "description": "In the list of first steps, always done already."
+  },
+  "firstStepsQuiet": "No double alerts",
+  "@firstStepsQuiet": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsQuietBody": "Quiet {network}, keep its calls",
+  "@firstStepsQuietBody": {
+    "description": "Under \"No double alerts\".",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "example": "WhatsApp"
+      }
+    }
+  },
+  "firstStepsKey": "Save your recovery key",
+  "@firstStepsKey": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsKeyBody": "Brings your messages back on a new phone",
+  "@firstStepsKeyBody": {
+    "description": "Under \"Save your recovery key\"."
+  },
+  "firstStepsNext": "Connect the next messenger",
+  "@firstStepsNext": {
+    "description": "In the list of first steps."
+  },
+  "firstStepsNextBody": "All chats in one place",
+  "@firstStepsNextBody": {
+    "description": "Under \"Connect the next messenger\"."
+  },
+  "mediaQualityStandard": "Standard",
+  "@mediaQualityStandard": {
+    "description": "One of the photo and video qualities, in the settings and on the attachment preview: smaller files that look the same on a phone. One word."
+  },
+  "mediaQualityStandardHint": "Looks the same on a phone, much smaller",
+  "@mediaQualityStandardHint": {
+    "description": "What the Standard quality does, one short line under its name."
+  },
+  "mediaQualitySmaller": "Smaller",
+  "@mediaQualitySmaller": {
+    "description": "One of the photo and video qualities: the smallest files. One word."
+  },
+  "mediaQualitySmallerHint": "Saves data, fine details get lost",
+  "@mediaQualitySmallerHint": {
+    "description": "What the Smaller quality does, one short line under its name."
+  },
+  "mediaQualityOriginal": "Original",
+  "@mediaQualityOriginal": {
+    "description": "One of the photo and video qualities: the file is not changed. One word."
+  },
+  "mediaQualityOriginalHint": "The unchanged file, location included",
+  "@mediaQualityOriginalHint": {
+    "description": "What the Original quality does, one short line under its name. 'Location' is the place the photo was taken, stored inside the file."
+  },
+  "mediaQualityAsFile": "As a file",
+  "@mediaQualityAsFile": {
+    "description": "Entry in the quality menu on the attachment preview: send the photo or video as a document instead of as a picture."
+  },
+  "mediaQualityAsFileHint": "The unchanged file, sent as a document",
+  "@mediaQualityAsFileHint": {
+    "description": "What sending as a file does, one short line under its name."
+  },
+  "mediaQualityLocationNote": "Standard and Smaller remove the location.",
+  "@mediaQualityLocationNote": {
+    "description": "One short line under the quality choices in the settings: what happens to the place stored inside photos and videos. Uses the names of the two qualities."
+  },
+  "attachmentQualityTooltip": "Quality: {quality}",
+  "@attachmentQualityTooltip": {
+    "description": "Tooltip and screen reader label of the small button on the attachment preview that changes the quality for this one message.",
+    "placeholders": {
+      "quality": {
+        "type": "String",
+        "description": "The quality chosen now.",
+        "example": "Standard"
+      }
+    }
+  },
+  "attachmentSizeChange": "{after} instead of {before}",
+  "@attachmentSizeChange": {
+    "description": "The size of a file before and after it is made smaller, on the attachment preview, under the name of the file.",
+    "placeholders": {
+      "before": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      },
+      "after": {
+        "type": "String",
+        "description": "The size it is sent at, already formatted; may be an estimate.",
+        "example": "820 KB"
+      }
+    }
+  },
+  "attachmentSizeEstimate": "about {size}",
+  "@attachmentSizeEstimate": {
+    "description": "An estimated file size, for a video that has not been made smaller yet.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      }
+    }
+  },
+  "attachmentTooLargeForNetwork": "Too large for {network}, which takes at most {limit}.",
+  "@attachmentTooLargeForNetwork": {
+    "description": "Warning on the attachment preview: a picked file is over the messenger's limit. A button beside it offers a smaller version when there is one.",
+    "placeholders": {
+      "network": {
+        "type": "String",
+        "description": "The messenger's name. Never translated.",
+        "example": "WhatsApp"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "attachmentTooLargeForServer": "Too large for the server, which takes at most {limit}.",
+  "@attachmentTooLargeForServer": {
+    "description": "Warning on the attachment preview: a picked file is over the server's limit.",
+    "placeholders": {
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "attachmentSendSmaller": "Send smaller",
+  "@attachmentSendSmaller": {
+    "description": "Button on a photo or video that is too large to go: send a smaller version instead."
+  },
+  "attachmentSendFullSize": "Send full size",
+  "@attachmentSendFullSize": {
+    "description": "Button on a video that could not be made smaller: send it at its full size."
+  },
+  "attachmentRejectedTooLargeNetwork": "This file is {size}, and {network} accepts at most {limit}.",
+  "@attachmentRejectedTooLargeNetwork": {
+    "description": "Why a file was not sent: it is bigger than the connected messenger takes. Both sizes are already formatted.",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "description": "A file size, already formatted.",
+        "example": "4.2 MB"
+      },
+      "network": {
+        "type": "String",
+        "description": "The messenger's name. Never translated.",
+        "example": "WhatsApp"
+      },
+      "limit": {
+        "type": "String",
+        "description": "The most that is accepted, already formatted.",
+        "example": "16 MB"
+      }
+    }
+  },
+  "uploadShrinking": "Making it smaller · {percent}",
+  "@uploadShrinking": {
+    "description": "Status line while a video is being made smaller, before its upload starts. The percentage is already formatted.",
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "description": "How far it is, already formatted.",
+        "example": "42%"
+      }
+    }
+  },
+  "uploadShrinkFailed": "This video could not be made smaller.",
+  "@uploadShrinkFailed": {
+    "description": "Status line when a video could not be made smaller. A button below offers to send it at full size."
   }
 }

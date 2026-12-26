@@ -103,6 +103,10 @@ const Set<String> kSettingsExcludedFromBackup = {
   'onboarding.page',
   'onboarding.ended_on',
   'onboarding.offer_contacts',
+  // What was offered after connecting a messenger, and done, on this phone.
+  'onboarding.first_steps',
+  'onboarding.quiet_offered',
+  'onboarding.quiet_done',
 };
 
 /// Scheduled messages out of an archive, marked as nobody's here: since it was

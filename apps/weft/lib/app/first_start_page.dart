@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
-import '../../app/localisation.dart';
+import 'localisation.dart';
 
-/// One page of the first start: a way back and where it is at the top, then
-/// words that scroll, then the buttons, which never leave the screen.
+/// One page of the first start, and of connecting a messenger: a way back and
+/// where it is at the top, then words that scroll, then the buttons, which
+/// never leave the screen.
 ///
 /// On a tablet or a computer the page keeps the width of a phone and stands in
 /// the middle, with its buttons right under it.
@@ -15,7 +16,11 @@ class FirstStartPage extends StatelessWidget {
     required this.actions,
     this.title,
     this.lead,
+    this.leadWidget,
+    this.mark,
+    this.markBeside = false,
     this.onBack,
+    this.onSkip,
     this.step,
     this.steps = 0,
   });
@@ -25,6 +30,15 @@ class FirstStartPage extends StatelessWidget {
   /// Under the title, in one or two sentences.
   final String? lead;
 
+  /// Instead of [lead], for text with a link in it.
+  final Widget? leadWidget;
+
+  /// What the page is about, over the title: a messenger's sign.
+  final Widget? mark;
+
+  /// Puts [mark] in one line with the title, where the text is not large.
+  final bool markBeside;
+
   final List<Widget> children;
 
   /// The one main button first.
@@ -32,6 +46,9 @@ class FirstStartPage extends StatelessWidget {
 
   /// To the page before; the system's back does the same. Null on the first.
   final VoidCallback? onBack;
+
+  /// Past the page, at the top. Null shows no such button.
+  final VoidCallback? onSkip;
 
   /// This page, from zero, out of [steps]. Null draws no dots.
   final int? step;
@@ -43,20 +60,38 @@ class FirstStartPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final wide = size.width >= 600 && size.height >= 600;
+    final beside =
+        markBeside && MediaQuery.textScalerOf(context).scale(10) <= 14;
+    final heading = switch (title) {
+      final title? => Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: context.text.headlineSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      null => null,
+    };
     final words = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (title case final title?)
-          Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: context.text.headlineSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+        if (mark case final mark? when !beside) ...[
+          Align(alignment: AlignmentDirectional.centerStart, child: mark),
+          const SizedBox(height: WeftSpace.lg),
+        ],
+        if (heading != null && mark != null && beside)
+          Row(
+            children: [
+              mark!,
+              const SizedBox(width: WeftSpace.md),
+              Expanded(child: heading),
+            ],
+          )
+        else
+          ?heading,
         if (lead case final lead?) ...[
           const SizedBox(height: WeftSpace.sm),
           Text(
@@ -66,6 +101,9 @@ class FirstStartPage extends StatelessWidget {
               height: 1.4,
             ),
           ),
+        ] else if (leadWidget case final lead?) ...[
+          const SizedBox(height: WeftSpace.sm),
+          lead,
         ],
         if (title != null) const SizedBox(height: WeftSpace.xl),
         ...children,
@@ -81,7 +119,7 @@ class FirstStartPage extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
-              _TopBar(onBack: onBack, step: step, steps: steps),
+              _TopBar(onBack: onBack, onSkip: onSkip, step: step, steps: steps),
               Expanded(
                 child: Center(
                   child: ConstrainedBox(
@@ -166,11 +204,13 @@ class _Buttons extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   const _TopBar({
     required this.onBack,
+    required this.onSkip,
     required this.step,
     required this.steps,
   });
 
   final VoidCallback? onBack;
+  final VoidCallback? onSkip;
   final int? step;
   final int steps;
 
@@ -187,6 +227,15 @@ class _TopBar extends StatelessWidget {
             start: WeftSpace.xs + WeftAppBar.insetFor(context),
             top: 4,
             child: BackButton(onPressed: onBack),
+          ),
+        if (onSkip != null)
+          PositionedDirectional(
+            end: WeftSpace.md,
+            top: 4,
+            child: TextButton(
+              onPressed: onSkip,
+              child: Text(context.l10n.commonSkip),
+            ),
           ),
         if (step case final step? when steps > 1)
           Semantics(
@@ -231,6 +280,157 @@ class FirstStartLink extends StatelessWidget {
     ),
     onPressed: onPressed,
     child: Text(label),
+  );
+}
+
+/// Small print with a way to the whole of it.
+class FirstStartNote extends StatelessWidget {
+  const FirstStartNote({
+    super.key,
+    required this.icon,
+    required this.text,
+    this.link,
+    this.onLink,
+  });
+
+  final IconData icon;
+  final String text;
+
+  /// Null for a note with nothing more to say.
+  final String? link;
+  final VoidCallback? onLink;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 18, color: context.colors.onSurfaceVariant),
+      const SizedBox(width: WeftSpace.sm),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              text,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+                height: 1.4,
+              ),
+            ),
+            if (link case final link?) FirstStartLink(link, onPressed: onLink),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// One thing to do, with what helps to do it.
+typedef GuideStep = ({String title, String? hint});
+
+/// What to do one after the other, numbered, in one card.
+class GuideSteps extends StatelessWidget {
+  const GuideSteps(this.steps, {super.key});
+
+  final List<GuideStep> steps;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: WeftSpace.lg,
+      vertical: WeftSpace.sm,
+    ),
+    decoration: BoxDecoration(
+      color: context.colors.surfaceContainerLow,
+      borderRadius: WeftRadius.allLg,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, step) in steps.indexed)
+          MergeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: WeftSpace.sm),
+              child: Row(
+                children: [
+                  GuideNumber(index + 1),
+                  const SizedBox(width: WeftSpace.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          step.title,
+                          style: context.text.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (step.hint case final hint?)
+                          Text(
+                            hint,
+                            style: context.text.bodyMedium?.copyWith(
+                              color: context.colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The number of a step in its small tinted square.
+class GuideNumber extends StatelessWidget {
+  const GuideNumber(this.number, {super.key});
+
+  final int number;
+
+  @override
+  Widget build(BuildContext context) => GuideTile(
+    // l10n-ignore: a step number, the same in every language.
+    child: Text(
+      '$number',
+      style: context.text.titleSmall?.copyWith(
+        color: context.colors.primary,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}
+
+/// A small tinted square for a number or an icon.
+class GuideTile extends StatelessWidget {
+  const GuideTile({super.key, required this.child, this.size = 36});
+
+  GuideTile.icon(IconData icon, {Key? key, double size = 36})
+    : this(
+        key: key,
+        size: size,
+        child: Builder(
+          builder: (context) =>
+              Icon(icon, size: size * 0.55, color: context.colors.primary),
+        ),
+      );
+
+  final Widget child;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    alignment: Alignment.center,
+    // Grows with large text, up to a point.
+    width: MediaQuery.textScalerOf(context).scale(size).clamp(size, 56),
+    height: MediaQuery.textScalerOf(context).scale(size).clamp(size, 56),
+    decoration: BoxDecoration(
+      color: context.colors.primary.withValues(alpha: 0.12),
+      borderRadius: WeftRadius.allSm,
+    ),
+    child: child,
   );
 }
 

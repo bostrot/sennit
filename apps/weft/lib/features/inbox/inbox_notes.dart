@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart';
 import '../../app/a11y.dart' show showWeftMessage;
 import '../../app/device_unlock_providers.dart';
 import '../../app/first_start.dart';
+import '../../app/first_steps.dart';
 import '../../app/localisation.dart';
 import '../../app/lost_sign_in_providers.dart';
 import '../../app/providers.dart';
@@ -19,6 +20,7 @@ import '../../app/usage_stats_providers.dart';
 import '../../services/bridges/lost_sign_ins.dart';
 import '../../services/contacts/device_contacts.dart';
 import 'archive_note.dart';
+import 'first_steps.dart';
 import 'inbox_note.dart';
 import 'inbox_shortcut_bar.dart';
 import 'sign_in_note.dart';
@@ -26,7 +28,8 @@ import 'sign_in_note.dart';
 /// What the chat list has to say, one at a time: a messenger that is signed out
 /// or about to be, another device that still has to hand over the keys, and
 /// once each, settings the other devices share, chats that moved to the
-/// archive, the names out of the phone's address book, the other designs.
+/// archive, the first steps, the names out of the phone's address book, the
+/// other designs.
 class InboxNotes extends ConsumerWidget {
   const InboxNotes({super.key, required this.onSignIn, this.openerOf});
 
@@ -44,6 +47,7 @@ class InboxNotes extends ConsumerWidget {
     if (ref.watch(unlockNoteProvider)) return const UnlockWaitingNote();
     if (ref.watch(settingsOfferProvider)) return const SettingsOfferNote();
     if (ref.watch(archiveNoteCountProvider) > 0) return const ArchiveNote();
+    if (ref.watch(firstStepsProvider) != null) return const FirstStepsNote();
     if (ref.watch(contactsNoteProvider)) return const ContactsNote();
     if (ref.watch(designNoteProvider)) return const DesignNote();
     return const SizedBox.shrink();

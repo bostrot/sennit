@@ -54,6 +54,9 @@ class MainFlutterWindow: NSWindow {
     // cannot see.
     WeftTextRecognitionChannel.register(
       with: flutterViewController.registrar(forPlugin: "WeftTextRecognition"))
+    // Making photos and videos smaller before they are sent.
+    WeftMediaShrinkChannel.register(
+      with: flutterViewController.registrar(forPlugin: "WeftMediaShrink"))
 
     // Apple Reminders for the to-do list. Asks nothing until its switch is on.
     WeftRemindersChannel.register(

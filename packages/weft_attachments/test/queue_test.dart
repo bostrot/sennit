@@ -667,6 +667,62 @@ void main() {
     });
   });
 
+  group('making a file smaller', () {
+    test('reports how far it is, then uploads from the middle on', () async {
+      final transport = FakeTransport(autoComplete: true);
+      final queue = UploadQueue(transport: transport);
+      addTearDown(queue.dispose);
+      final seen = <double>[];
+      queue.updates.listen((t) => seen.add(t.single.overallProgress));
+      final done = queue.updates.firstWhere(
+        (t) => t.single.state == UploadState.sent,
+      );
+      queue.enqueue(
+        planFor(),
+        roomId: '!a:example.org',
+        id: 'video',
+        loadPayload: () async {
+          queue
+            ..reportShrinking('video', 0.4)
+            ..reportShrinking('video', 0.401)
+            ..reportShrinking('video', 7);
+          return const UploadPayload(bytes: [1, 2, 3, 4]);
+        },
+      );
+      await done;
+      expect(seen, contains(0.2));
+      expect(seen.where((p) => p == 0.2), hasLength(1));
+      for (var i = 1; i < seen.length; i++) {
+        expect(seen[i], greaterThanOrEqualTo(seen[i - 1]), reason: '$seen');
+      }
+      expect(seen.last, 1);
+      // Too late to say anything about it now.
+      queue.reportShrinking('video', 0.1);
+      expect(queue.task('video')!.progress, 1);
+    });
+
+    test('a failure is not tried again, and can go full size', () async {
+      final queue = UploadQueue(transport: FakeTransport());
+      addTearDown(queue.dispose);
+      var attempts = 0;
+      final failed = queue.updates.firstWhere(
+        (t) => t.single.state == UploadState.failed,
+      );
+      queue.enqueue(
+        planFor(),
+        roomId: '!a:example.org',
+        loadPayload: () async {
+          attempts++;
+          throw const MediaShrinkException('codec');
+        },
+      );
+      final task = (await failed).single;
+      expect(attempts, 1);
+      expect(task.shrinkFailed, isTrue);
+      expect(task.canRetry, isTrue);
+    });
+  });
+
   group('a failure the server answered', () {
     test('keeps its status code for the app to word', () async {
       final transport = FakeTransport();

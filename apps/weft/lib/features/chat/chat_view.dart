@@ -66,6 +66,7 @@ import '../../app/transcription_service.dart';
 import '../../app/unverified_devices.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
+import '../../data/media_sender.dart';
 import '../../data/chat_repository.dart';
 import '../../data/first_sync.dart';
 import '../../data/link_preview_sender.dart';
@@ -3549,6 +3550,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         own: true,
         onCancel: () => repository.cancelUpload(task.id),
         onRetry: () => repository.retryUpload(task.id),
+        onResend: switch (repository) {
+          final MediaSender sender => ({required bool smaller}) => unawaited(
+            sender.resendUpload(task.id, smaller: smaller),
+          ),
+          _ => null,
+        },
       ),
       showNetwork: chat.isMerged,
       groupedWithPrevious: false,
@@ -4561,13 +4568,17 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         : null;
     final prefetcher = ref.read(chatPrefetcherProvider);
     final chatId = _chatId;
+    // As the sheet holds them now: another quality makes new ones of them.
+    var current = sources;
+    var early = false;
     var open = true;
     if (preparer != null && prefetcher != null) {
       unawaited(() async {
         // Asked after the sheet is up: the network and the battery take a
         // moment, and the sheet must not wait for them.
         if (await prefetcher.allowed() && open) {
-          preparer.prepareAttachments(chatId, sources);
+          early = true;
+          preparer.prepareAttachments(chatId, current);
         }
       }());
     }
@@ -4576,25 +4587,41 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       chat: chat,
       sources: sources,
       onPickNetwork: _pickNetwork,
+      onSourcesChanged: (before, after) {
+        final next = Map<AttachmentSource, AttachmentSource>.identity()
+          ..addAll(Map.fromIterables(before, after));
+        current = [for (final source in current) next[source] ?? source];
+        preparer?.discardPreparedAttachments(before);
+        if (early) preparer?.prepareAttachments(chatId, after);
+      },
     );
     open = false;
     final kept = confirmed?.sources ?? const <AttachmentSource>[];
-    preparer?.discardPreparedAttachments([
-      for (final source in sources)
+    final dropped = [
+      for (final source in current)
         if (!kept.any((k) => identical(k, source))) source,
-    ]);
+    ];
+    preparer?.discardPreparedAttachments(dropped);
+    if (repository case final MediaSender sender) {
+      sender.releaseAttachments(dropped);
+    }
     return confirmed;
   }
 
   Future<void> _sendAttachments(ConfirmedAttachments confirmed) async {
     final sources = confirmed.sources;
+    final repository = ref.read(chatRepositoryProvider);
     final problems = await sendAttachments(
       context.l10n,
-      ref.read(chatRepositoryProvider),
+      repository,
       _chatId,
       sources,
       caption: confirmed.caption,
     );
+    // Deleted once their uploads are over.
+    if (repository case final MediaSender sender) {
+      sender.releaseAttachments(sources);
+    }
     if (problems.length < sources.length) _noteSend();
     if (problems.isNotEmpty) showMessage(problems.join('\n'));
   }

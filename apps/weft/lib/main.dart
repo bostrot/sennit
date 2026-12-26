@@ -20,6 +20,7 @@ import 'app/apple_reminders_providers.dart';
 import 'app/auto_reply_providers.dart';
 import 'app/chat_arrival.dart';
 import 'app/companion_providers.dart';
+import 'app/first_steps.dart';
 import 'app/home_assistant_todo_providers.dart';
 import 'app/sennit_web_providers.dart' show sennitWebPairingPromptProvider;
 import 'app/billing_providers.dart';
@@ -60,6 +61,8 @@ import 'app/todo_providers.dart';
 import 'app/transcription_service.dart';
 import 'app/usage_stats_providers.dart';
 import 'app/settings.dart';
+import 'features/notifications/quiet_app_screen.dart';
+import 'features/settings/security_screen.dart';
 import 'features/settings/sennit_web_pairing_dialog.dart';
 import 'sennit_features.dart';
 import 'features/auth/auth_gate.dart';
@@ -203,6 +206,13 @@ void main(List<String> args) async {
             callApps: (_) => const CallAppsScreen(),
             notificationSettings: (_) => const NotificationsScreen(),
             explainPush: showPushExplanation,
+          ),
+        ),
+        afterConnectingPartsProvider.overrideWithValue(
+          AfterConnectingParts(
+            quietApp: (app) => QuietAppScreen(app: app),
+            recoveryKey: (_) => const SecurityScreen(),
+            messengers: (_) => const BridgesScreen(),
           ),
         ),
         // The AI companion's conversation, in the parts of a normal chat.

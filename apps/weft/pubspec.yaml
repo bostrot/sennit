@@ -214,6 +214,9 @@ dev_dependencies:
   # For zipping fake Sennit Web releases in tests. Already in the lock through
   # the matrix SDK.
   archive: ^4.0.9
+  # For the photos the send tests make. Already in the lock through
+  # weft_matrix.
+  image: ^4.5.4
   build_runner: ^2.15.1
   flutter_launcher_icons: ^0.14.4
   flutter_lints: ^6.0.0

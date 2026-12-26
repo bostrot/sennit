@@ -372,7 +372,8 @@ abstract final class WeftSettings {
   /// [sendOnEnter], whatever this says.
   static const String sendWithReturn = 'composer.send_with_return';
 
-  /// How large a photo goes out — a `MediaQuality` id. Unset is the original.
+  /// How large photos and videos go out — a `MediaQuality` id. Unset is
+  /// the standard one.
   static const String mediaQuality = 'composer.media_quality';
   static const String seedColor = 'appearance.seed_color';
   static const String density = 'appearance.density';
@@ -672,6 +673,17 @@ abstract final class WeftSettings {
   /// offered, once a messenger with phone numbers is connected. Kept on this
   /// device.
   static const String contactsOffered = 'onboarding.offer_contacts';
+
+  /// The day the first messenger was connected here, as `yyyy-mm-dd`, while
+  /// the card with the first steps may still show. Kept on this device.
+  static const String firstStepsSince = 'onboarding.first_steps';
+
+  /// Whether the steps against double alerts have led a page here already;
+  /// after that they are one line. Kept on this device.
+  static const String quietAppsOffered = 'onboarding.quiet_offered';
+
+  /// Whether somebody went through those steps to the end on this device.
+  static const String quietAppsDone = 'onboarding.quiet_done';
 
   /// Whether the note about the other designs was closed, or never needed.
   static const String designNoteClosed = 'inbox.design_note_closed';

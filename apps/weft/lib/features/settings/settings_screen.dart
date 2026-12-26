@@ -13,6 +13,7 @@ import '../../app/account_keys_setup.dart';
 import '../../app/archive_settings.dart';
 import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
+import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../auth/walkthrough_screen.dart';
 import '../contact/block_flow.dart';
@@ -1070,14 +1071,31 @@ class _MediaQualityTile extends ConsumerWidget {
             children: [
               for (final quality in MediaQuality.values)
                 ListTile(
-                  title: Text(mediaQualityLabel(l10n, quality)),
-                  subtitle: Text(mediaQualityHint(l10n, quality)),
+                  title: Text(l10n.mediaQualityLabel(quality)),
+                  subtitle: Text(l10n.mediaQualityHint(quality)),
                   trailing: quality == current
                       ? const Icon(Icons.check_rounded)
                       : null,
                   selected: quality == current,
                   onTap: () => Navigator.of(context).pop(quality),
                 ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  WeftSpace.lg,
+                  WeftSpace.xs,
+                  WeftSpace.lg,
+                  WeftSpace.lg,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    l10n.mediaQualityLocationNote,
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1090,27 +1108,11 @@ class _MediaQualityTile extends ConsumerWidget {
     return ListTile(
       leading: const Icon(Icons.photo_size_select_large_rounded),
       title: Text(l10n.settingsMediaQualityTitle),
-      subtitle: Text(mediaQualityLabel(l10n, current)),
+      subtitle: Text(l10n.mediaQualityLabel(current)),
       onTap: choose,
     );
   }
 }
-
-/// The name of [quality], as the settings row and its sheet show it.
-String mediaQualityLabel(AppL10n l10n, MediaQuality quality) =>
-    switch (quality) {
-      MediaQuality.original => l10n.mediaQualityOriginal,
-      MediaQuality.high => l10n.mediaQualityHigh,
-      MediaQuality.dataSaver => l10n.mediaQualityDataSaver,
-    };
-
-/// What [quality] does, in a line.
-String mediaQualityHint(AppL10n l10n, MediaQuality quality) =>
-    switch (quality) {
-      MediaQuality.original => l10n.mediaQualityOriginalHint,
-      MediaQuality.high => l10n.mediaQualityHighHint,
-      MediaQuality.dataSaver => l10n.mediaQualityDataSaverHint,
-    };
 
 /// Its own widget because it is the one row on this screen with state. Fully
 /// on-device — rules plus, when installed, the local embedding model — which

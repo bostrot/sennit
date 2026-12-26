@@ -4,6 +4,7 @@ import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
 import 'plan.dart';
+import 'video.dart';
 
 /// How many uploads run at once by default.
 ///
@@ -217,6 +218,8 @@ class UploadTask {
     this.file,
     this.failureStatusCode,
     this.rejection,
+    this.shrinking = false,
+    this.shrinkFailed = false,
   });
 
   /// Unique within one queue, and the handle [UploadQueue.cancel],
@@ -259,6 +262,24 @@ class UploadTask {
   /// Why the file cannot be sent at all, when that is why it failed.
   final UploadRejection? rejection;
 
+  /// Whether this file is, or was, made smaller before its upload — work long
+  /// enough to show, which only a video is. While [UploadState.hashing],
+  /// [progress] is then how far that has got.
+  final bool shrinking;
+
+  /// Whether it failed because it could not be made smaller. The full-size
+  /// file can still go.
+  final bool shrinkFailed;
+
+  /// [progress] over the whole job, for one bar that never runs backwards:
+  /// making a video smaller is the first half, uploading it the second.
+  double get overallProgress => switch (state) {
+    _ when !shrinking => progress,
+    UploadState.hashing => progress / 2,
+    UploadState.uploading => 0.5 + progress / 2,
+    _ => progress,
+  };
+
   /// Whether nothing further will happen without a new instruction.
   bool get isTerminal => state.isTerminal;
 
@@ -281,6 +302,8 @@ class UploadTask {
     EncryptedFileInfo? file,
     int? failureStatusCode,
     UploadRejection? rejection,
+    bool? shrinking,
+    bool? shrinkFailed,
   }) {
     return UploadTask(
       id: id,
@@ -294,6 +317,8 @@ class UploadTask {
       file: file ?? this.file,
       failureStatusCode: failureStatusCode ?? this.failureStatusCode,
       rejection: rejection ?? this.rejection,
+      shrinking: shrinking ?? this.shrinking,
+      shrinkFailed: shrinkFailed ?? this.shrinkFailed,
     );
   }
 
@@ -310,6 +335,8 @@ class UploadTask {
       other.progress == progress &&
       other.attempts == attempts &&
       other.failure == failure &&
+      other.shrinking == shrinking &&
+      other.shrinkFailed == shrinkFailed &&
       other.uri == uri;
 
   @override
@@ -450,6 +477,19 @@ class UploadQueue {
     _tasks[index] = _tasks[index].copyWith(plan: plan);
     _emit();
     return true;
+  }
+
+  /// Notes that a task's loader is making its file smaller, and is
+  /// [fraction] (0 to 1) of the way there. Ignored outside the loader.
+  void reportShrinking(String taskId, double fraction) {
+    final current = task(taskId);
+    if (current == null || current.state != UploadState.hashing) return;
+    final value = fraction.clamp(0.0, 1.0);
+    if (current.shrinking &&
+        (value - current.progress).abs() < _progressEpsilon) {
+      return;
+    }
+    _update(taskId, (t) => t.copyWith(shrinking: true, progress: value));
   }
 
   /// Marks an uploaded task failed because what was to follow it — the
@@ -623,7 +663,11 @@ class UploadQueue {
 
         _update(
           taskId,
-          (t) => t.copyWith(state: UploadState.uploading, file: payload.file),
+          (t) => t.copyWith(
+            state: UploadState.uploading,
+            file: payload.file,
+            progress: 0,
+          ),
         );
 
         // Read after the loader, which may have replaced the plan.
@@ -656,6 +700,14 @@ class UploadQueue {
               failure: error.rejection.message,
               rejection: error.rejection,
             ),
+          );
+          return;
+        }
+
+        if (error is MediaShrinkException) {
+          _update(
+            taskId,
+            (t) => t.copyWith(state: UploadState.failed, shrinkFailed: true),
           );
           return;
         }

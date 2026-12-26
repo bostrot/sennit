@@ -188,9 +188,9 @@ void main() {
       // the guide knows WhatsApp, so the steps name its menus.
       expect(showing(find.text('Open WhatsApp on your phone')), isTrue);
 
-      // Cancel rather than completing: what happens after the other device
+      // Back out rather than completing: what happens after the other device
       // scans is the bridge's story, and there is no bridge.
-      await $.tap(find.text('Cancel'));
+      await $.tap(find.byType(BackButton));
       await pumpUntil(
         $,
         () => showing(find.byTooltip('Advanced')),

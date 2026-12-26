@@ -8,10 +8,12 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import '../../app/billing_providers.dart';
+import '../../app/first_steps.dart' show runsOnPhone;
 import '../../app/localisation.dart';
-import '../../app/usage_stats_providers.dart';
-import 'bridge_login_flow.dart';
+import 'bridge_browser_sign_in.dart' show browserSignInAvailable;
+import 'bridge_guides.dart' show connectNeeds;
 import 'bridges_screen.dart';
+import 'connect_flow.dart';
 import 'network_connection.dart';
 
 /// A messenger the server can connect, and its API where it publishes one.
@@ -127,18 +129,14 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
   Future<void> _connect(MessengerOffer offer) async {
     final backend = _backend(offer);
     if (backend == null) return;
-    final network = offer.bridge.network;
-    final connected = await Navigator.of(context).push(
-      MaterialPageRoute<bool>(
-        builder: (_) =>
-            BridgeLoginFlowScreen(client: backend, network: network),
-      ),
+    final connected = await connectMessenger(
+      context,
+      ref,
+      backend: backend,
+      network: offer.bridge.network,
     );
     backend.dispose();
-    if (connected ?? false) {
-      ref.read(usageStatsProvider).bridgeConnected(network);
-      if (mounted) widget.onConnected();
-    }
+    if (connected && mounted) widget.onConnected();
     if (mounted) await _check(offer);
   }
 
@@ -238,6 +236,12 @@ class _OfferRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final needs = connectNeeds(
+      l10n,
+      network,
+      onPhone: runsOnPhone,
+      browser: browserSignInAvailable,
+    );
     final state = connected
         ? _Connected(l10n.firstMessengersConnected)
         : Semantics(
@@ -261,13 +265,20 @@ class _OfferRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          NetworkGlyph(network: network, size: 28, semanticsLabel: ''),
+          NetworkGlyph(network: network, size: 36, semanticsLabel: ''),
           const SizedBox(width: WeftSpace.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(network.label, style: context.text.bodyLarge),
+                if (needs != null && !connected)
+                  Text(
+                    needs,
+                    style: context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+                  ),
                 // Under the name once the two do not fit beside each other.
                 if (large) state,
               ],
