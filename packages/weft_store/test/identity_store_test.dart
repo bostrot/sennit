@@ -32,6 +32,25 @@ void main() {
   }
 
   group('handles', () {
+    test('drops a number an older version made from an account id', () {
+      NetworkHandle hidden(String phone) => NetworkHandle(
+        id: phone,
+        network: ChatNetwork.whatsapp,
+        remoteId: 'lid-184320151555123',
+        matrixUserId: '@whatsapp_lid-184320151555123:example.org',
+        phoneE164: phone,
+        unifiedContactId: 'c1',
+      );
+      store
+        ..upsertHandle(hidden('+184320151555123'))
+        ..upsertHandle(hidden('+4915100012345'));
+
+      final loaded = {for (final h in store.loadHandles()) h.id: h};
+      expect(loaded['+184320151555123']!.phoneE164, isNull);
+      expect(loaded['+184320151555123']!.unifiedContactId, 'c1');
+      expect(loaded['+4915100012345']!.phoneE164, '+4915100012345');
+    });
+
     test('round-trips an unassigned handle', () {
       store.upsertHandle(handle('a'));
 

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/data/matrix_chat_repository.dart';
+import 'package:weft_domain/weft_domain.dart' show bridgeIdentifiersKey;
 import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart' show IdentityStore;
 
@@ -71,6 +72,9 @@ class BridgedGroup {
   /// Display names of accounts' global profiles.
   final Map<String, String> profiles = {};
 
+  /// What else the bridge lists accounts by in their profiles.
+  final Map<String, List<String>> identifiers = {};
+
   /// Requests for [memberHistory].
   int historyReads = 0;
 
@@ -117,7 +121,10 @@ class BridgedGroup {
     if (request.url.path.contains('/profile/')) {
       final id = Uri.decodeComponent(request.url.pathSegments.last);
       return http.Response(
-        jsonEncode({'displayname': ?profiles[id]}),
+        jsonEncode({
+          'displayname': ?profiles[id],
+          bridgeIdentifiersKey: ?identifiers[id],
+        }),
         200,
         headers: {'content-type': 'application/json; charset=utf-8'},
       );
@@ -128,20 +135,22 @@ class BridgedGroup {
         request.url.pathSegments[request.url.pathSegments.length - 2],
       ),
     );
+    final only = request.url.queryParameters['membership'];
     return http.Response(
       jsonEncode({
         'chunk': [
           for (final event
               in room?.states[sdk.EventTypes.RoomMember]?.values ??
                   const <sdk.StrippedStateEvent>[])
-            {
-              'type': 'm.room.member',
-              'state_key': event.stateKey,
-              'sender': event.stateKey,
-              'event_id': '\$member-${event.stateKey}',
-              'origin_server_ts': 1764000000000,
-              'content': event.content,
-            },
+            if (only == null || event.content['membership'] == only)
+              {
+                'type': 'm.room.member',
+                'state_key': event.stateKey,
+                'sender': event.stateKey,
+                'event_id': '\$member-${event.stateKey}',
+                'origin_server_ts': 1764000000000,
+                'content': event.content,
+              },
         ],
       }),
       200,
@@ -172,6 +181,22 @@ class BridgedGroup {
           'avatar_url': ?picture,
         }),
       );
+
+  /// The bridge filing [room] under [id] on its own network.
+  void portal(sdk.Room room, String network, String id) => room.setState(
+    _state(room, 'm.bridge', network, {
+      'protocol': {'id': network},
+      'channel': {'id': id},
+    }),
+  );
+
+  /// The bridge taking [userId] out of [room], and why.
+  void left(sdk.Room room, String userId, {String? reason}) => room.setState(
+    _state(room, sdk.EventTypes.RoomMember, userId, {
+      'membership': 'leave',
+      'reason': ?reason,
+    }),
+  );
 
   /// A chat with [peer] alone, called [name] by their network.
   sdk.Room direct(String roomId, String peer, String? name, {String? picture}) {

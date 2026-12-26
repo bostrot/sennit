@@ -87,7 +87,9 @@ ExternalCallRoute? _routeFor(
         label: l10n.callExternalInNetwork(ChatNetwork.telegram.label),
       );
     case ChatNetwork.sms || ChatNetwork.gmessages:
-      final number = phone ?? remoteId;
+      final number =
+          phone ??
+          (remoteId == null ? null : phoneFromRemoteId(network, remoteId));
       if (number == null || number.isEmpty) return null;
       return ExternalCallRoute(
         uri: Uri.parse('tel:$number'),

@@ -29,15 +29,10 @@ void main() {
       }
     });
 
-    test('reads a number back out of a bridge ghost user id', () {
-      // smsGhostUserId mints this shape on purpose. Anything that treats an SMS
-      // handle like a bridged one — and the merge scorer does, it normalises
-      // `phoneE164 ?? remoteId` — has to get the number back out.
-      expect(nowhere.parse('@sms_+441234567890:local')?.value, '+441234567890');
-      expect(
-        nowhere.parse('@whatsapp_441234567890:example.org')?.value,
-        '+441234567890',
-      );
+    test('takes no account id for a number', () {
+      const parser = PhoneNumberParser(defaultCountryCode: '49');
+      expect(parser.parse('@whatsapp_4915112345678:example.org'), isNull);
+      expect(parser.parse('lid-184320151555123'), isNull);
     });
 
     test('keeps an international number regardless of the region', () {

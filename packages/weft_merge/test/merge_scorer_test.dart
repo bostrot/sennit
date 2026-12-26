@@ -32,6 +32,26 @@ void main() {
       expect(candidate.hasIdentitySignal, isTrue);
     });
 
+    test('takes no account number for a phone number', () {
+      const german = MergeScorer(
+        config: MergeScoringConfig(defaultCountryCode: '49'),
+      );
+      for (final (network, id) in [
+        (ChatNetwork.telegram, '1511234567'),
+        (ChatNetwork.messenger, '491511234567'),
+        (ChatNetwork.whatsapp, 'lid-491511234567'),
+      ]) {
+        expect(
+          german.score(
+            handle('a', network, remoteId: id),
+            handle('b', ChatNetwork.sms, phone: '+491511234567'),
+          ),
+          isNull,
+          reason: '${network.id} $id',
+        );
+      }
+    });
+
     test('reads the phone number out of a bridge ghost user id', () {
       final candidate = scorer.score(
         handle('a', ChatNetwork.whatsapp, remoteId: '4915112345678'),
