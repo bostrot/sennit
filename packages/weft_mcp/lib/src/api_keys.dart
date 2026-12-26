@@ -18,8 +18,12 @@ enum McpScope {
   /// Send messages and mark things read.
   send,
 
-  /// Merge contacts, manage bridges, change settings.
-  admin;
+  /// Merge contacts.
+  admin,
+
+  /// Look up and change the app's settings. Never part of another scope: a
+  /// key made before it existed does not have it.
+  settings;
 
   static McpScope? fromName(String name) {
     for (final scope in McpScope.values) {

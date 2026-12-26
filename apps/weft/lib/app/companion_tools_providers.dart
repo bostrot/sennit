@@ -21,6 +21,9 @@ import '../services/companion/companion_tools.dart';
 import '../services/companion/companion_visible_chats.dart';
 import '../services/companion/outgoing_tools.dart';
 import '../services/status/status_feed.dart' show statusChatIdsProvider;
+import 'ai_settings/setting_changes.dart';
+import 'ai_settings/setting_request.dart';
+import 'ai_settings/setting_tools.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
 import 'companion_providers.dart';
 import 'hidden_messages.dart';
@@ -74,6 +77,7 @@ Future<void> companionToolsSignedIn(Ref ref, String account) async {
   if (before == account) return;
   stores.settings.setString(_kToolsAccountKey, account);
   if (before == null) return;
+  ref.read(settingChangesProvider.notifier).forget();
   final servers = readCompanionToolSettings(stores.settings).servers;
   stores.settings
     ..remove(kCompanionToolsKey)
@@ -240,6 +244,27 @@ final companionOutboxProvider = Provider<CompanionOutbox>(
     chats: () => companionChats(ref),
   ),
 );
+
+/// The settings tools for one answer to what the user said in `request`. A
+/// provider of its own: the answer is written inside the companion's, which
+/// cannot read itself.
+final companionSettingToolsProvider =
+    Provider<
+      SettingTools Function({
+        required SettingRequest request,
+        required bool Function() readOthers,
+      })
+    >(
+      (ref) =>
+          ({required request, required readOthers}) => SettingTools(
+            ref,
+            request: request,
+            readOthers: readOthers,
+            chats: () => companionChats(ref),
+            show: (change) =>
+                ref.read(companionServiceProvider).addSettingCard(change.id),
+          ),
+    );
 
 // ---- the user's servers -----------------------------------------------------------
 
@@ -413,7 +438,8 @@ Future<CompanionResult> _answerWithTools(
   // Held for the whole answer: the inbox may not be there to do it.
   final chats = ref.listen(chatsProvider, (_, _) {});
   final allowance = OutgoingAllowance();
-  final kit = CompanionToolKit(
+  late final CompanionToolKit kit;
+  kit = CompanionToolKit(
     registry: ref
         .read(companionToolRegistryProvider)
         .withOutgoing(
@@ -423,6 +449,14 @@ Future<CompanionResult> _answerWithTools(
             chats: () => companionChats(ref),
             // One answer, one allowance.
             allowance: (_) => allowance,
+          ),
+        )
+        .withSettings(
+          ref.read(companionSettingToolsProvider)(
+            // The user's own words, from the conversation and not from the
+            // model.
+            request: SettingRequest.of(conversation),
+            readOthers: () => kit.readOthers,
           ),
         ),
     settings: () => readCompanionToolSettings(stores.settings),

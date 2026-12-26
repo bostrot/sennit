@@ -80,6 +80,7 @@ const Set<String> kSettingsExcludedFromBackup = {
   // servers: said on this device, for this device. A restore starts with
   // every tool off. (The servers' addresses and tokens are in the keychain.)
   'companion.tools',
+  'companion.setting_changes',
   'companion.tools_account',
   'companion.tool_sends',
   'companion.tool_support',

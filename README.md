@@ -110,8 +110,8 @@ are optional.
   scheduled sending, reminders, and Home&nbsp;Assistant / paperless-ngx
   integrations.
 - 🛠️ An embedded [MCP](https://modelcontextprotocol.io) server, so your own
-  agents can search, send and schedule through Sennit — guarded by scoped API
-  keys, and by default nothing is sent without your OK.
+  agents can search, send, schedule and change settings through Sennit —
+  guarded by scoped API keys, and by default nothing is sent without your OK.
 
 ## Screenshots
 

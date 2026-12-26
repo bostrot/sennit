@@ -5073,7 +5073,7 @@
   "@mcpScopeSend": {
     "description": "What the 'send' scope grants an MCP key. 'As you' is the part that matters: messages go out under the reader's own account. Keep under ~30 chars."
   },
-  "mcpScopeAdmin": "Merge contacts, manage settings",
+  "mcpScopeAdmin": "Merge contacts",
   "@mcpScopeAdmin": {
     "description": "What the 'admin' scope grants an MCP key. Keep under ~36 chars."
   },
@@ -19539,5 +19539,263 @@
         "example": "@ada:example.org"
       }
     }
+  },
+  "aiSettingTheme": "Light or dark",
+  "@aiSettingTheme": {
+    "description": "On the AI's setting cards. Name of the light/dark setting. Keep under ~28 chars."
+  },
+  "aiSettingThemeSystem": "Like the phone",
+  "@aiSettingThemeSystem": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\": follow the phone. Keep under ~20 chars."
+  },
+  "aiSettingThemeLight": "Light",
+  "@aiSettingThemeLight": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\". One word."
+  },
+  "aiSettingThemeDark": "Dark",
+  "@aiSettingThemeDark": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\". One word."
+  },
+  "aiSettingThemeBlack": "Black",
+  "@aiSettingThemeBlack": {
+    "description": "On the AI's setting cards. Value of \"Light or dark\": pure black for OLED screens. One word."
+  },
+  "aiSettingAccent": "Accent color",
+  "@aiSettingAccent": {
+    "description": "On the AI's setting cards. Name of the colour setting. Keep under ~24 chars."
+  },
+  "aiSettingAccentViolet": "Violet",
+  "@aiSettingAccentViolet": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentEmber": "Ember",
+  "@aiSettingAccentEmber": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentTeal": "Teal",
+  "@aiSettingAccentTeal": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentRose": "Rose",
+  "@aiSettingAccentRose": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentSlate": "Slate",
+  "@aiSettingAccentSlate": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentAmber": "Amber",
+  "@aiSettingAccentAmber": {
+    "description": "On the AI's setting cards. An accent color by name. One or two words."
+  },
+  "aiSettingAccentOwn": "Your own color",
+  "@aiSettingAccentOwn": {
+    "description": "On the AI's setting cards. Value of the accent color when it is one the user mixed. Keep under ~20 chars."
+  },
+  "aiSettingDensity": "Space between things",
+  "@aiSettingDensity": {
+    "description": "On the AI's setting cards. Name of the setting for how close things stand. Keep under ~28 chars."
+  },
+  "aiSettingDensityTightest": "Tightest",
+  "@aiSettingDensityTightest": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityTight": "Tight",
+  "@aiSettingDensityTight": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityNormal": "Normal",
+  "@aiSettingDensityNormal": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityRoomy": "Roomy",
+  "@aiSettingDensityRoomy": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingDensityRoomiest": "Roomiest",
+  "@aiSettingDensityRoomiest": {
+    "description": "On the AI's setting cards. A step of \"Space between things\". One or two words."
+  },
+  "aiSettingHours": "{from} to {to}",
+  "@aiSettingHours": {
+    "description": "On the AI's setting cards. Hours as a value, such as quiet hours: 22:00 to 07:00.",
+    "placeholders": {
+      "from": {
+        "type": "String",
+        "example": "22:00"
+      },
+      "to": {
+        "type": "String",
+        "example": "07:00"
+      }
+    }
+  },
+  "aiSettingNotMuted": "Not muted",
+  "@aiSettingNotMuted": {
+    "description": "On the AI's setting cards. Value of a chat that is not muted. Keep under ~20 chars."
+  },
+  "aiSettingChatMuted": "Mute chat",
+  "@aiSettingChatMuted": {
+    "description": "On the AI's setting cards. Name of the setting that mutes one chat. Keep under ~28 chars."
+  },
+  "aiSettingChatSilent": "Chat without sound",
+  "@aiSettingChatSilent": {
+    "description": "On the AI's setting cards. Name of the setting for one chat: notify, but without sound. Keep under ~34 chars."
+  },
+  "aiSettingChatMentions": "Only mentions in this chat",
+  "@aiSettingChatMentions": {
+    "description": "On the AI's setting cards. Name of the setting for one chat: notify only for mentions. Keep under ~34 chars."
+  },
+  "aiSettingChatPassesQuiet": "This chat ignores quiet hours",
+  "@aiSettingChatPassesQuiet": {
+    "description": "On the AI's setting cards. Name of the setting for one chat: it notifies in quiet hours too. Keep under ~34 chars."
+  },
+  "aiSettingGreetingTime": "Time for greetings",
+  "@aiSettingGreetingTime": {
+    "description": "On the AI's setting cards. Name of the setting for the time of day at which birthday greetings are prepared. Keep under ~30 chars."
+  },
+  "aiSettingCompanionQuiet": "Quiet hours of the AI chat",
+  "@aiSettingCompanionQuiet": {
+    "description": "On the AI's setting cards. Name of the setting for hours in which the AI companion does not write first. Keep under ~34 chars."
+  },
+  "aiSettingUndo": "Undo",
+  "@aiSettingUndo": {
+    "description": "On the AI's setting cards. Button that puts a setting back to what it was. One word."
+  },
+  "aiSettingChange": "Change",
+  "@aiSettingChange": {
+    "description": "On the AI's setting cards. Button that agrees to the change on the card. One word."
+  },
+  "aiSettingOpenPage": "Open page",
+  "@aiSettingOpenPage": {
+    "description": "On the AI's setting cards. Button that opens the page of a setting only the user can change. Keep under ~18 chars."
+  },
+  "aiSettingFromTo": "From {before} to {after}",
+  "@aiSettingFromTo": {
+    "description": "On the AI's setting cards. Read out by a screen reader for \"old value, arrow, new value\".",
+    "placeholders": {
+      "before": {
+        "type": "String",
+        "example": "Light"
+      },
+      "after": {
+        "type": "String",
+        "example": "Dark"
+      }
+    }
+  },
+  "aiSettingStateChanged": "Changed, {time}",
+  "@aiSettingStateChanged": {
+    "description": "On the AI's setting cards. State line of a card whose setting was changed. {time} is a clock time, or a date and time. Keep short.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:05"
+      }
+    }
+  },
+  "aiSettingStateUndone": "Undone",
+  "@aiSettingStateUndone": {
+    "description": "On the AI's setting cards. State line of a card whose change was taken back. Keep under ~34 chars."
+  },
+  "aiSettingStateExpired": "No answer in time, nothing changed",
+  "@aiSettingStateExpired": {
+    "description": "On the AI's setting cards. State line of a card that nobody answered in time. Keep under ~44 chars."
+  },
+  "aiSettingStateFailed": "That didn’t work, nothing changed",
+  "@aiSettingStateFailed": {
+    "description": "On the AI's setting cards. State line of a card whose change did not work. Keep under ~44 chars."
+  },
+  "aiSettingStateAgain": "Changed again since then",
+  "@aiSettingStateAgain": {
+    "description": "On the AI's setting cards. Stands where Undo would be when the setting was changed once more since. Keep under ~36 chars."
+  },
+  "aiSettingStatePage": "Only you can change this",
+  "@aiSettingStatePage": {
+    "description": "On the AI's setting cards. State line of a card for a setting that no AI may change. Keep under ~44 chars."
+  },
+  "aiSettingHistoryTitle": "Changed by AI",
+  "@aiSettingHistoryTitle": {
+    "description": "AI settings: row and page title of the list of settings that the assistant or a connected program changed. Keep under ~24 chars."
+  },
+  "aiSettingHistorySubtitle": "Settings your assistant or a connected program changed",
+  "@aiSettingHistorySubtitle": {
+    "description": "Under \"Changed by AI\" in the AI settings. Keep under ~70 chars."
+  },
+  "aiSettingHistoryEmpty": "No AI has changed a setting yet. When one does, you see it here and can undo it.",
+  "@aiSettingHistoryEmpty": {
+    "description": "The page \"Changed by AI\" when there is nothing on it yet. Up to two sentences."
+  },
+  "aiSettingByProgram": "“{client}” over MCP",
+  "@aiSettingByProgram": {
+    "description": "\"Changed by AI\": who made a change, when it was a program connected over the MCP server. {client} is the name the user gave it.",
+    "placeholders": {
+      "client": {
+        "type": "String",
+        "example": "Notes app"
+      }
+    }
+  },
+  "aiSettingProgramAsks": "“{client}” wants to change a setting",
+  "@aiSettingProgramAsks": {
+    "description": "Title of the card over the app when a program connected over MCP wants to change a setting and waits for the tap. {client} is the name the user gave it.",
+    "placeholders": {
+      "client": {
+        "type": "String",
+        "example": "Notes app"
+      }
+    }
+  },
+  "aiSettingProgramChanged": "“{client}” changed a setting",
+  "@aiSettingProgramChanged": {
+    "description": "Title of the note over the app when a program connected over MCP changed a harmless setting. {client} is the name the user gave it.",
+    "placeholders": {
+      "client": {
+        "type": "String",
+        "example": "Notes app"
+      }
+    }
+  },
+  "aiSettingNoticeBody": "It wants to change a setting. Open Sennit to check.",
+  "@aiSettingNoticeBody": {
+    "description": "Body of the notification when a program connected over MCP wants to change a setting. It says neither which one nor its values. Keep under ~70 chars."
+  },
+  "companionToolsSettingsTitle": "Use Sennit: change settings",
+  "@companionToolsSettingsTitle": {
+    "description": "The AI companion’s settings, a switch under Tools: it may change Sennit’s settings when asked. Same form as \"Use Sennit: read\"."
+  },
+  "companionToolsSettingsBody": "Look and sounds change when you ask, with Undo. What others notice or what touches privacy waits for your tap. Lock, backups, accounts and deleting stay with you.",
+  "@companionToolsSettingsBody": {
+    "description": "Under \"Use Sennit: change settings\". Three things: looks and sounds at once, privacy after a tap, the rest never. Up to three short sentences."
+  },
+  "companionPrivacySettings": "Settings {name} looks up or changes for you are sent to this AI with their values.",
+  "@companionPrivacySettings": {
+    "description": "A sentence of the companion’s privacy text, shown while it may change settings. {name} is the companion’s name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Sennit AI"
+      }
+    }
+  },
+  "companionToolFindSettings": "Settings",
+  "@companionToolFindSettings": {
+    "description": "Name of the tool that looks up settings, in \"Using …\" and on cards. Keep under ~24 chars."
+  },
+  "companionToolChangeSetting": "Change setting",
+  "@companionToolChangeSetting": {
+    "description": "Name of the tool that changes a setting, in \"Using …\". Keep under ~24 chars."
+  },
+  "companionToolUndoSetting": "Undo change",
+  "@companionToolUndoSetting": {
+    "description": "Name of the tool that takes the last change of a setting back, in \"Using …\". Keep under ~24 chars."
+  },
+  "mcpScopeSettings": "Change settings",
+  "@mcpScopeSettings": {
+    "description": "What the \"settings\" scope grants an MCP key; off unless ticked. Keep under ~30 chars."
+  },
+  "mcpScopeSettingsBody": "Look and sounds at once, with a note you can undo. Privacy only after your tap in Sennit; lock, accounts and access never.",
+  "@mcpScopeSettingsBody": {
+    "description": "Under \"Change settings\" when a key is made: what a program with it can do. Up to two sentences."
   }
 }

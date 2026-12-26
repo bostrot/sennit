@@ -12,6 +12,7 @@ const String kScheduledLink = 'weft://scheduled';
 
 const int _askId = 0x3c0de002;
 const int _notSentId = 0x3c0de003;
+const int _settingId = 0x3c0de004;
 
 /// Tells the user that something waits for them. Neither says to whom or
 /// what: a notification is read by whoever picks up the phone.
@@ -24,6 +25,12 @@ abstract interface class OutgoingNotices {
 
   /// A scheduled message did not go out.
   Future<void> notSent();
+
+  /// The program called [client] wants to change a setting.
+  Future<void> asksSetting(String client);
+
+  /// No change of a setting waits any more.
+  Future<void> settingAnswered();
 }
 
 /// [OutgoingNotices] over `flutter_local_notifications`.
@@ -56,13 +63,34 @@ class LocalOutgoingNotices implements OutgoingNotices {
     );
   }
 
-  Future<void> _show(int id, String title, String body) => _quietly(
+  @override
+  Future<void> asksSetting(String client) {
+    final l10n = weftPlatformL10n();
+    return _show(
+      _settingId,
+      l10n.outgoingAskNoticeTitle(client),
+      l10n.aiSettingNoticeBody,
+      // The question is over whatever page Sennit opens on.
+      payload: null,
+    );
+  }
+
+  @override
+  Future<void> settingAnswered() =>
+      _quietly(() => _plugin.cancel(id: _settingId));
+
+  Future<void> _show(
+    int id,
+    String title,
+    String body, {
+    String? payload = kScheduledLink,
+  }) => _quietly(
     () => _plugin.show(
       id: id,
       title: title,
       body: body,
       notificationDetails: _details(),
-      payload: kScheduledLink,
+      payload: payload,
     ),
   );
 
