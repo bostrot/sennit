@@ -490,7 +490,9 @@ jobs:
         # test harness ever connects ("log reader never started").
         run: |
           export "$(dbus-launch)"
-          echo -n "" | gnome-keyring-daemon --unlock --replace --components=secrets || true
+          # The newline is the empty password. Without it the daemon makes no
+          # keyring and nothing can be stored.
+          echo "" | gnome-keyring-daemon --unlock --replace --components=secrets || true
           pulseaudio --start --exit-idle-time=-1 || true
           # One flutter test invocation per file, each with its own XDG tree
           # and no survivor processes: a leftover app from the previous file
