@@ -67,6 +67,7 @@ import '../../app/unverified_devices.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../data/attachment_preparer.dart';
 import '../../data/chat_repository.dart';
+import '../../data/first_sync.dart';
 import '../../data/link_preview_sender.dart';
 import '../../data/people_directory.dart';
 import '../../data/thread_reader.dart';
@@ -311,6 +312,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   /// Set when the chat cannot be opened at all; rendered instead of a timeline.
   String? _unavailable;
+
+  /// The line under [_unavailable]; the usual two reasons when null.
+  String? _unavailableHint;
 
   /// The link preview card above the composer, and what it will send.
   late final _linkPreview = ComposerLinkPreviewController(
@@ -661,6 +665,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   void _syncRefresh() {
     if (!mounted) return;
+    if (_awaitsRooms || (_timeline == null && _unavailable != null)) {
+      // Whatever kept it from opening may be over: this is what makes a chat
+      // called unavailable a moment too early open by itself.
+      if (!_opening && _isListed(_chatId)) unawaited(_open());
+      return;
+    }
     // The conversation was merged (or unmerged) underneath this view: its id
     // moved, and the open timeline covers the wrong set of rooms. Reopen on
     // the new id — this is what turned the back-from-merge spinner into a
@@ -752,6 +762,8 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // its spinner, and not its keys, which would otherwise pile up for every
     // bubble of every chat clicked through.
     _timeline = null;
+    _unavailable = null;
+    _stopAwaitingRooms();
     _view = const MergedTimelineView(
       messages: [],
       watermark: null,
@@ -799,6 +811,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     unawaited(_mediaWindows.closeFor(this));
     // A conversation left before it arrived.
     _stopWaitingForChat();
+    _stopAwaitingRooms();
     _saveDraft(leaving: true);
     _linkPreview.dispose();
     _presence.dispose();
@@ -808,8 +821,23 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     super.dispose();
   }
 
+  /// Whether an [_open] is under way, so the heartbeat does not start over
+  /// one that is only slow.
+  bool get _opening => _opensRunning > 0;
+  int _opensRunning = 0;
+
   Future<void> _open() async {
+    _opensRunning++;
+    try {
+      await _openNow();
+    } finally {
+      _opensRunning--;
+    }
+  }
+
+  Future<void> _openNow() async {
     final generation = ++_openGeneration;
+    _roomsRetry?.cancel();
     // The user is here now: loading other chats ahead of time stops, and the
     // network is this one's. What it already fetched for this chat stays.
     if (!widget.preview) ref.read(chatPrefetcherProvider)?.cancel();
@@ -855,6 +883,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         timeline = await repository.timelineFor(chatId);
         if (overtaken()) return;
       }
+      _stopAwaitingRooms();
       setState(() {
         _timeline = timeline;
         _unavailable = null;
@@ -911,12 +940,71 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         await _open();
         return;
       }
-      setState(() => _unavailable = context.l10n.chatUnavailableNotInInbox);
-    } on StateError catch (e) {
+      _stopAwaitingRooms();
+      setState(() {
+        _unavailable = context.l10n.chatUnavailableNotInInbox;
+        _unavailableHint = null;
+      });
+    } on StateError catch (error) {
+      // Listed, but none of its rooms opened. Its words are for the log: they
+      // are English and name the chat by its id.
+      debugPrint('weft: a chat did not open: ${error.runtimeType}');
       if (overtaken()) return;
-      setState(() => _unavailable = e.message);
+      _awaitRooms();
     }
   }
+
+  /// Whether the chat is in the inbox while none of its rooms opens. The
+  /// screen says it is loading, and tries again on its own.
+  bool _awaitsRooms = false;
+  Timer? _roomsRetry;
+  Timer? _roomsGrace;
+
+  void _awaitRooms() {
+    if (_unavailable == null && !_awaitsRooms) {
+      setState(() => _awaitsRooms = true);
+      _startRoomsGrace();
+    }
+    _roomsRetry?.cancel();
+    _roomsRetry = Timer(
+      _unavailable == null
+          ? const Duration(seconds: 2)
+          : const Duration(seconds: 15),
+      () => unawaited(_open()),
+    );
+  }
+
+  void _startRoomsGrace() {
+    _roomsGrace?.cancel();
+    _roomsGrace = Timer(_chatArrivalGrace, () {
+      if (!mounted || !_awaitsRooms) return;
+      if (_receivingFirstSync) return _startRoomsGrace();
+      setState(() {
+        _awaitsRooms = false;
+        _unavailable = context.l10n.chatUnavailableNoRooms;
+        _unavailableHint = context.l10n.chatUnavailableNoRoomsHint;
+      });
+    });
+  }
+
+  void _stopAwaitingRooms() {
+    _roomsRetry?.cancel();
+    _roomsGrace?.cancel();
+    _awaitsRooms = false;
+  }
+
+  bool get _receivingFirstSync => switch (ref.read(chatRepositoryProvider)) {
+    final FirstSyncState state => state.receivingFirstSync,
+    _ => false,
+  };
+
+  /// Whether the inbox has [chatId]: by its id, as one of a chat's rooms, or
+  /// by an id a merged chat had before.
+  bool _isListed(String chatId, [List<Chat>? chats]) =>
+      (chats ?? ref.read(chatsProvider).value ?? const <Chat>[]).any(
+        (c) => c.id == chatId || c.roomIds.contains(chatId),
+      ) ||
+      ref.read(chatRepositoryProvider).chatForRoom(chatId) != null;
 
   /// How long a conversation has to appear before the screen calls it missing.
   ///
@@ -971,10 +1059,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // The inbox already holds it, so its absence is not what the open
     // stumbled on and waiting would wait for something that is here. Answer
     // rather than retry.
-    final known = ref.read(chatsProvider).value ?? const <Chat>[];
-    if (known.any((c) => c.id == chatId || c.roomIds.contains(chatId))) {
-      return Future.value(false);
-    }
+    if (_isListed(chatId)) return Future.value(false);
     _stopWaitingForChat();
     _awaitedChatId = chatId;
 
@@ -984,10 +1069,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         .watchChats()
         .listen(
           (chats) {
-            final held = chats.any(
-              (c) => c.id == chatId || c.roomIds.contains(chatId),
-            );
-            if (held) _stopWaitingForChat(arrived: true);
+            if (_isListed(chatId, chats)) _stopWaitingForChat(arrived: true);
           },
           // A chat list that ends or fails is never going to produce it, and
           // sitting out the grace period for a stream that has stopped
@@ -995,8 +1077,16 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
           onDone: _stopWaitingForChat,
           onError: (Object _) => _stopWaitingForChat(),
         );
-    _arrivalTimer = Timer(_chatArrivalGrace, _stopWaitingForChat);
+    _startArrivalGrace();
     return arrival.future;
+  }
+
+  void _startArrivalGrace() {
+    _arrivalTimer = Timer(_chatArrivalGrace, () {
+      // On a device that has only just signed in, everything is on its way.
+      if (mounted && _receivingFirstSync) return _startArrivalGrace();
+      _stopWaitingForChat();
+    });
   }
 
   /// Pages back until the open thread's root is loaded, or gives up and says so.
@@ -1027,7 +1117,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
     if (!mounted || !identical(timeline, _timeline)) return;
     if (_view.messages.any((m) => m.eventId == rootId)) return;
-    setState(() => _unavailable = context.l10n.threadUnavailable);
+    setState(() {
+      _unavailable = context.l10n.threadUnavailable;
+      _unavailableHint = null;
+    });
   }
 
   /// Marks the open conversation read and takes it down everywhere else.
@@ -2661,6 +2754,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   Widget build(BuildContext context) {
     final unavailable = _unavailable;
     if (unavailable != null) return _unavailableScaffold(context, unavailable);
+    if (_awaitsRooms) return _loadingScaffold(context);
 
     // This conversation, and only when something about it has changed. The
     // inbox re-emits after every sync of every room, and watching it whole
@@ -2691,10 +2785,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       // that has not arrived holds this screen for as long as
       // [_chatArrivalGrace], and a full-screen spinner with no way off it is
       // not somewhere to leave someone who tapped the wrong notification.
-      return Scaffold(
-        appBar: const WeftAppBar(),
-        body: const Center(child: CircularProgressIndicator()),
-      );
+      return _loadingScaffold(context);
     }
     // What the composer sends on: the chat's own leg, or the open reply's.
     final sending = composerChat(chat, _replyNetwork);
@@ -3486,6 +3577,29 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     );
   }
 
+  Widget _loadingScaffold(BuildContext context) => Scaffold(
+    appBar: const WeftAppBar(),
+    body: Center(
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: WeftSpace.lg),
+            Text(
+              context.l10n.chatOpening,
+              textAlign: TextAlign.center,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _unavailableScaffold(BuildContext context, String message) {
     return Scaffold(
       appBar: const WeftAppBar(),
@@ -3504,7 +3618,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: WeftSpace.sm),
               Text(
-                context.l10n.chatUnavailableHint,
+                _unavailableHint ?? context.l10n.chatUnavailableHint,
                 textAlign: TextAlign.center,
                 style: context.text.bodySmall?.copyWith(
                   color: context.colors.onSurfaceVariant,

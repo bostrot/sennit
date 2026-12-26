@@ -109,8 +109,8 @@ Future<void> openMediaWindow(
     final file = await store.stage(message, repository: repository);
     if (!context.mounted) return;
     await windows.open(mediaWindowRequest(l10n, message, file), owner: owner);
-  } on MediaUnavailableException catch (e) {
-    if (context.mounted) showWeftMessage(context, e.message);
+  } on MediaUnavailableException {
+    if (context.mounted) showWeftMessage(context, l10n.mediaDownloadFailed);
   } on Object catch (error) {
     debugPrint('weft: media window for ${message.eventId} failed: $error');
     if (context.mounted) showWeftMessage(context, l10n.mediaWindowFailed);
@@ -298,8 +298,12 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
       if (_disposed) return null;
       setState(() => _staged[message.eventId] = file);
       return file;
-    } on MediaUnavailableException catch (e) {
-      if (!_disposed) setState(() => _failures[message.eventId] = e.message);
+    } on MediaUnavailableException {
+      if (!_disposed) {
+        setState(
+          () => _failures[message.eventId] = context.l10n.mediaDownloadFailed,
+        );
+      }
       return null;
     } on Object catch (error) {
       // Deliberately Object: a cancelled download throws, and so does a full

@@ -597,6 +597,38 @@ void main() {
       expect(rebuilt.contactIdOf('a'), isNot(rebuilt.contactIdOf('b')));
     });
 
+    test('a merge made elsewhere waits for handles that are not here yet', () {
+      final early = IdentityGraph(
+        handles: [handle('a', ChatNetwork.whatsapp, displayName: 'Anna')],
+        decisions: [
+          for (final pair in [pairKey('a', 'b'), pairKey('b', 'c')])
+            MergeDecision(
+              pair: pair,
+              verdict: MergeVerdict.merged,
+              source: MergeDecisionSource.user,
+              decidedAt: DateTime.utc(2026),
+            ),
+          MergeDecision(
+            pair: pairKey('a', 'd'),
+            verdict: MergeVerdict.rejected,
+            source: MergeDecisionSource.user,
+            decidedAt: DateTime.utc(2026),
+          ),
+        ],
+        idFactory: counterIds(),
+      );
+      final anna = early.contactIdOf('a');
+      // `c` before the handle that links it to `a`.
+      early
+        ..upsertHandle(handle('c', ChatNetwork.telegram, displayName: 'A.'))
+        ..upsertHandle(handle('d', ChatNetwork.discord, displayName: 'Dan'))
+        ..upsertHandle(handle('b', ChatNetwork.signal, displayName: 'Ann'));
+
+      expect(early.contactIdOf('b'), early.contactIdOf('a'));
+      expect(early.contactIdOf('c'), early.contactIdOf('a'));
+      expect(early.contactIdOf('d'), isNot(anna));
+    });
+
     test('a merge made elsewhere joins two stored contacts', () {
       final rebuilt = IdentityGraph(
         handles: [

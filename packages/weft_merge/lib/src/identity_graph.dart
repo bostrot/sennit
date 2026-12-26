@@ -58,6 +58,9 @@ class IdentityGraph {
         final ids = d.pair.split('|');
         if (_handles.containsKey(ids[0]) && _handles.containsKey(ids[1])) {
           _union(ids[0], ids[1]);
+        } else {
+          _awaited.putIfAbsent(ids[0], () => {}).add(ids[1]);
+          _awaited.putIfAbsent(ids[1], () => {}).add(ids[0]);
         }
       }
     }
@@ -128,6 +131,11 @@ class IdentityGraph {
   final Map<String, NetworkHandle> _handles = {};
   final Map<String, String> _contactOf = {};
   final Map<String, MergeDecision> _decisions = {};
+
+  /// Who a handle is merged with, for the verdicts that came before one of
+  /// their two handles. Another device's verdicts arrive with the settings,
+  /// which on a fresh sign-in can be well before the rooms.
+  final Map<String, Set<String>> _awaited = {};
 
   /// Handle id by [NetworkHandle.matrixUserId], maintained alongside the
   /// handles themselves. See [handleFor] for who asks.
@@ -391,6 +399,7 @@ class IdentityGraph {
   }
 
   /// Adds or refreshes a handle, preserving its current contact assignment.
+  /// A new one joins the contacts it was already merged with.
   void upsertHandle(NetworkHandle handle) {
     _handles[handle.id] = handle;
     _byMatrixUserId[handle.matrixUserId] = handle.id;
@@ -398,6 +407,14 @@ class IdentityGraph {
       handle.id,
       () => handle.unifiedContactId ?? _freshId(),
     );
+    for (final other in _awaited.remove(handle.id) ?? const <String>{}) {
+      if (_handles.containsKey(other) &&
+          _decisions[pairKey(handle.id, other)]?.verdict ==
+              MergeVerdict.merged) {
+        // Into the other's contact, which may have a chat open under its id.
+        _union(other, handle.id);
+      }
+    }
   }
 
   String _union(String a, String b) {
