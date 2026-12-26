@@ -2348,6 +2348,28 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     await _saveInvite(invite);
   }
 
+  /// Hands the invitation to a calendar app the user picks, whether or not
+  /// the device calendar has it already.
+  Future<void> _openInviteInApp(WeftMessage message, Rect? origin) async {
+    final invite = message.calendarInvite;
+    if (invite == null) return;
+    final l10n = context.l10n;
+    try {
+      await ref.read(openInCalendarAppProvider)(
+        title: invite.title,
+        start: invite.start,
+        end: invite.end,
+        uid: invite.uid,
+        chooserTitle: l10n.eventSheetOpenApp,
+        origin: origin,
+      );
+    } on Object catch (error) {
+      // The kind of failure only: the message may name the event's file.
+      debugPrint('weft: calendar app not opened: ${error.runtimeType}');
+      showMessage(l10n.chatCalendarOpenFailed);
+    }
+  }
+
   bool _inviteSaved(CalendarInvite? invite) =>
       invite != null &&
       (ref.read(inviteCalendarProvider)?.isSaved(invite.uid) ?? false);
@@ -3307,6 +3329,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                       message.calendarInvite == null
                                       ? null
                                       : () => _addInviteToCalendar(message),
+                                  onOpenInviteInApp:
+                                      message.calendarInvite == null ||
+                                          !canOpenInCalendarApp
+                                      ? null
+                                      : (origin) =>
+                                            _openInviteInApp(message, origin),
                                   onEditInvite: message.calendarInvite == null
                                       ? null
                                       : () => _editInvite(message),

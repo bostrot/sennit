@@ -108,6 +108,25 @@ void main() {
     });
   });
 
+  test('place and description go in, and stay out when there are none', () {
+    final full = buildIcsEvent(
+      uid: 'u',
+      title: 'Dinner',
+      start: DateTime.utc(2026),
+      location: 'Main St 1, Springfield',
+      description: 'Bring salad;\nand bread',
+    );
+    expect(full, contains(r'LOCATION:Main St 1\, Springfield'));
+    expect(full, contains(r'DESCRIPTION:Bring salad\;\nand bread'));
+    final bare = buildIcsEvent(
+      uid: 'u',
+      title: 'Dinner',
+      start: DateTime.utc(2026),
+    );
+    expect(bare, isNot(contains('LOCATION')));
+    expect(bare, isNot(contains('DESCRIPTION')));
+  });
+
   group('stableIcsUid', () {
     test('the same event gets the same uid', () {
       final start = DateTime.utc(2026, 8, 22, 17, 30);

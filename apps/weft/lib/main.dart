@@ -94,6 +94,7 @@ import 'features/todo/todo_screen.dart' show TodoScreen;
 import 'services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'services/web/tab_title.dart';
 import 'services/agenda/calendar_mirror_background.dart';
+import 'services/agenda/device_calendar.dart' show removeOldEventFiles;
 import 'services/analytics/usage_stats.dart';
 import 'services/attachments/chat_prefetch.dart';
 import 'services/attachments/local_media_storage.dart';
@@ -322,6 +323,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     unawaited(ref.read(proControllerProvider.notifier).checkAccountIfDue());
     // Answers and moves made while away, into Sennit's calendar on the phone.
     unawaited(_syncCalendarMirror());
+    // Event files handed to a calendar app an hour or more ago.
+    unawaited(removeOldEventFiles());
     // To-dos ticked in Apple Reminders while away.
     ref.read(reminderSyncProvider)?.resumed();
     // And in the Home Assistant list.
@@ -1471,6 +1474,7 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
           // Invitations saved to the device calendar move and go with the
           // chat: a reschedule or a cancellation updates that same event.
           ref.read(inviteCalendarFollowerProvider)?.start();
+          unawaited(removeOldEventFiles());
           // Sennit's own calendar on the phone, when the user turned it on:
           // invitations as they come, and a sync now for what changed since.
           ref.read(calendarMirrorFollowerProvider)?.start();

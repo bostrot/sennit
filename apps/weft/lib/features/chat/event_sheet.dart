@@ -283,6 +283,7 @@ class _EventSheetState extends ConsumerState<EventSheet> {
         allDay: _allDay,
         uid: messageEventUid(widget.message),
         location: _placeText,
+        chooserTitle: l10n.eventSheetOpenApp,
       );
       if (mounted) Navigator.of(context).pop(true);
     } on Object catch (error) {

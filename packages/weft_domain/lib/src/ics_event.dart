@@ -41,6 +41,8 @@ String buildIcsEvent({
   List<IcsPerson> attendees = const [],
   int sequence = 0,
   DateTime? stamp,
+  String? location,
+  String? description,
 }) {
   if (method == 'REQUEST' && organizer == null) {
     throw ArgumentError.value(method, 'method', 'REQUEST needs an organizer');
@@ -69,6 +71,9 @@ String buildIcsEvent({
     ],
     if (sequence > 0) 'SEQUENCE:$sequence',
     'SUMMARY:${_text(title)}',
+    if (location != null && location.isNotEmpty) 'LOCATION:${_text(location)}',
+    if (description != null && description.isNotEmpty)
+      'DESCRIPTION:${_text(description)}',
     if (organizer != null) 'ORGANIZER${_cn(organizer)}:${organizer.uri}',
     for (final attendee in attendees)
       'ATTENDEE${_cn(attendee)};ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;'

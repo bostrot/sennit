@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What CalendarFileProvider may hand out: the event files written by
+     device_calendar.dart, nothing else. -->
+<paths>
+    <cache-path name="events" path="calendar-events/"/>
+</paths>
