@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
@@ -223,10 +224,12 @@ class _MergePicker extends ConsumerStatefulWidget {
 }
 
 class _MergePickerState extends ConsumerState<_MergePicker> {
-  /// Every chat weighed against the anchor, kept while neither changes: that
-  /// is a comparison of names per chat, and this builds on every key typed.
+  /// Every chat weighed against the anchor, kept for as long as the inbox has
+  /// the same ones: that is a comparison of names per chat, this builds on
+  /// every key typed, and a message coming in must not move the row under a
+  /// finger.
   ({List<MergeOffer> likely, List<MergeOffer> others})? _offers;
-  List<Chat>? _offersOf;
+  Set<String>? _offersOf;
 
   @override
   Widget build(BuildContext context) {
@@ -234,8 +237,9 @@ class _MergePickerState extends ConsumerState<_MergePicker> {
     final repository = ref.watch(chatRepositoryProvider);
     final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
     final anchor = widget.anchor;
-    if (!identical(chats, _offersOf)) {
-      _offersOf = chats;
+    final ids = {for (final chat in chats) chat.id};
+    if (!setEquals(ids, _offersOf)) {
+      _offersOf = ids;
       _offers = mergeOffers(repository, chats, anchor: anchor);
     }
     final offers = _offers!;
@@ -413,7 +417,13 @@ class _ChatRow extends ConsumerWidget {
     title: Text(chat.title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: detail.isEmpty
         ? null
-        : Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
+        : Text(
+            detail,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            // Why it cannot be picked is there to be read.
+            style: TextStyle(color: context.colors.onSurfaceVariant),
+          ),
   );
 }
 
