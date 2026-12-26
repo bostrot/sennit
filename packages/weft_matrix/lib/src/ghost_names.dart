@@ -43,8 +43,6 @@ String ghostRemoteId(String matrixUserId, ChatNetwork network) {
   return underscore >= 0 ? localpart.substring(underscore + 1) : localpart;
 }
 
-final RegExp _phoneDigits = RegExp(r'^\d{6,15}$');
-
 /// What the user calls [user]: the merged contact they belong to, by the rule
 /// of [PeopleLookup], and otherwise their [ghostDisplayName].
 String memberName(sdk.User user, ChatNetwork network, PeopleLookup people) =>
@@ -66,8 +64,8 @@ String ghostDisplayName(sdk.User user, ChatNetwork network) {
         : stripNetworkTag(name);
   }
   if (network != ChatNetwork.matrix) {
-    final remote = ghostRemoteId(user.id, network);
-    if (_phoneDigits.hasMatch(remote)) return '+$remote';
+    final phone = phoneFromRemoteId(network, ghostRemoteId(user.id, network));
+    if (phone != null) return phone;
   }
   return user.calcDisplayname();
 }

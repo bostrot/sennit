@@ -340,7 +340,7 @@ class _Features {
       _Features._(
         h,
         normalizePhone(
-          h.phoneE164 ?? h.remoteId,
+          h.phoneE164 ?? phoneFromRemoteId(h.network, h.remoteId),
           defaultCountryCode: config.defaultCountryCode,
         ),
         normalizeEmail(h.email),

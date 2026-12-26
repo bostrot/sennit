@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
-import 'package:weft_merge/weft_merge.dart' show KnownPhone;
+import 'package:weft_merge/weft_merge.dart' show KnownPhone, normalizePhone;
+import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
@@ -307,7 +308,20 @@ class _NewChatScreenState extends ConsumerState<NewChatScreen> {
           );
     if (network == null || !mounted) return;
 
-    final sent = await repository.startBridgeChat(network, '+$phone');
+    // A plus in front of a number saved without its country would make it
+    // somebody else's; the network reads it in the user's own country.
+    final set = ref
+        .read(storesProvider)
+        .settings
+        .getString(WeftSettings.defaultCountryCode)
+        ?.trim();
+    final country = set == null || set.isEmpty ? null : set;
+    final sent = await repository.startBridgeChat(
+      network,
+      country == null && phone.length < 12
+          ? phone
+          : normalizePhone(phone, defaultCountryCode: country) ?? phone,
+    );
     if (!mounted) return;
     showWeftMessage(
       context,

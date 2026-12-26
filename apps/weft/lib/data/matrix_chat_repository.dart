@@ -2219,10 +2219,7 @@ class MatrixChatRepository
       if (room == null) continue;
       final peerId = _peerOf(room);
       if (peerId == null) continue;
-      final contact = _contacts.lookupAny([
-        _graph.handleFor(peerId)?.phoneE164,
-        _remoteIdFor(peerId, _networkOf(room)),
-      ]);
+      final contact = _contacts.lookup(_graph.handleFor(peerId)?.phoneE164);
       if (contact != null) return contact;
     }
     return null;
@@ -2230,9 +2227,8 @@ class MatrixChatRepository
 
   /// The address-book name for any of [phones], or null.
   ///
-  /// The matching rules — E.164, as written, then the last nine digits — are
-  /// [ContactBook]'s, so an SMS thread and a bridged chat with the same person
-  /// resolve to the same name.
+  /// The matching rules are [ContactBook]'s, so an SMS thread and a bridged
+  /// chat with the same person resolve to the same name.
   String? _contactNameForPhones(Iterable<String?> phones) =>
       _contacts.lookupAny(phones)?.name;
 
@@ -5763,12 +5759,7 @@ class MatrixChatRepository
             // profile landed — two SQLite writes and two merge passes per
             // contact, per launch, for a row that ended where it began.
             _remembered(room, peerId).avatarUrl,
-        // The localpart of a bridged ghost is often the phone number. Storing
-        // the normalised form means the strongest merge signal is actually
-        // persisted, rather than left for the scorer to re-derive each pass —
-        // and `normalizePhone` returns null for anything implausible, so a
-        // Signal account id or a Discord snowflake simply doesn't set it.
-        phoneE164: _phoneOf(peerId, network),
+        phoneE164: _phoneOf(peerId, network, room: room),
       );
       handles[peerId] = handle;
     }
@@ -5837,17 +5828,68 @@ class MatrixChatRepository
       a.avatarDHash == b.avatarDHash &&
       a.unifiedContactId == b.unifiedContactId;
 
-  /// The phone number a ghost's localpart carries, if it carries one.
+  /// The phone number of [peerId], or null when nobody says.
   ///
-  /// A pure function of the user id and the network, so it is worked out once
-  /// per peer rather than once per peer per sync.
-  String? _phoneOf(String peerId, ChatNetwork network) {
-    final key = (peerId, network);
-    if (_phones.containsKey(key)) return _phones[key];
-    return _phones[key] = normalizePhone(_remoteIdFor(peerId, network));
+  /// On most networks the account id is no number, however it looks; see
+  /// [phoneFromRemoteId]. For somebody whose number WhatsApp hides, it is what
+  /// the bridge says it is: in the chat's own id, in their profile or in the
+  /// history of [room], and until that is read, what was stored before.
+  String? _phoneOf(String peerId, ChatNetwork network, {sdk.Room? room}) {
+    final remoteId = _remoteIdFor(peerId, network);
+    if (!isHiddenPhoneId(network, remoteId)) {
+      return phoneFromRemoteId(network, remoteId);
+    }
+    if (room != null) {
+      if (phoneOfPortal(room) case final phone?) return phone;
+      _askForPhone(peerId, room);
+    }
+    return _statedPhones[peerId] ?? _graph.handleFor(peerId)?.phoneE164;
   }
 
-  final Map<(String, ChatNetwork), String?> _phones = {};
+  /// The numbers bridges gave for hidden ids on this run.
+  final Map<String, String> _statedPhones = {};
+  final Set<String> _phonesAsked = {};
+
+  /// Asks once per run whose number the hidden id [peerId] stands for, while
+  /// there is an address book to find it in.
+  void _askForPhone(String peerId, sdk.Room room) {
+    if (_contacts.isEmpty || !_phonesAsked.add(peerId)) return;
+    _profileLane.add(() async {
+      final known = _graph.handleFor(peerId)?.phoneE164;
+      var failed = false;
+      try {
+        final profile = await _client.getUserProfile(peerId);
+        final stated = profile.additionalProperties[bridgeIdentifiersKey];
+        if (stated is List) {
+          final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+          // Several numbers do not say which one is WhatsApp's.
+          if (phones.length == 1) _statedPhones[peerId] = phones.single;
+        }
+      } on Object catch (error) {
+        failed = error is! sdk.MatrixException;
+        debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+      }
+      if (!_statedPhones.containsKey(peerId) && known == null) {
+        try {
+          final left = await _client.getMembersByRoom(
+            room.id,
+            membership: sdk.Membership.leave,
+          );
+          final phone = phoneBeforeHiding(room, peerId, left ?? const []);
+          if (phone != null) _statedPhones[peerId] = phone;
+        } on Object catch (error) {
+          failed |= error is! sdk.MatrixException;
+          debugPrint('weft: member history failed: ${error.runtimeType}');
+        }
+      }
+      if (_statedPhones[peerId] case final phone?) {
+        if (phone != known) _scheduleRebuild();
+      } else if (failed) {
+        // Without a connection nobody has answered yet.
+        Timer(const Duration(seconds: 45), () => _phonesAsked.remove(peerId));
+      }
+    });
+  }
 
   /// Bridge ghosts encode the remote identifier in their localpart.
   static String _remoteIdFor(String matrixUserId, ChatNetwork network) =>
@@ -6021,7 +6063,6 @@ class MatrixChatRepository
     if (peerId != null) {
       final fromContacts = _contactNameForPhones([
         _graph.handleFor(peerId)?.phoneE164,
-        _remoteIdFor(peerId, _networkOf(room)),
       ]);
       if (fromContacts != null) return fromContacts;
     }

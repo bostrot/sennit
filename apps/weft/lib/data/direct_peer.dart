@@ -1,5 +1,7 @@
 import 'package:matrix/matrix.dart' as sdk;
-import 'package:weft_matrix/weft_matrix.dart' show bridgeStateEventTypes;
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_matrix/weft_matrix.dart'
+    show bridgeStateEventTypes, ghostRemoteId;
 
 /// The other person in a room, read from its member events: the one member
 /// besides the user (and the bridge bot) who has joined or been invited.
@@ -34,17 +36,63 @@ String? peerFromMembers(
 /// was titled and merged as them, and a reply sent there was refused by the
 /// bridge.
 bool isStatusBroadcastRoom(sdk.Room room) {
-  for (final type in bridgeStateEventTypes) {
-    for (final event
-        in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
-      final channel = event.content['channel'];
-      if (channel is Map && channel['id'] == 'status@broadcast') return true;
-    }
-  }
+  if (_portalIds(room).contains('status@broadcast')) return true;
   // The name, as `isStatusBroadcastChat` matches it, for a bridge that writes
   // no `m.bridge` state.
   final name = room.getState(sdk.EventTypes.RoomName)?.content['name'];
   return name is String && name.toLowerCase().contains('status broadcast');
+}
+
+/// What the bridge calls [room] on its own network.
+Iterable<String> _portalIds(sdk.Room room) sync* {
+  for (final type in bridgeStateEventTypes) {
+    for (final event
+        in room.states[type]?.values ?? const <sdk.StrippedStateEvent>[]) {
+      final channel = event.content['channel'];
+      if (channel is Map) {
+        if (channel['id'] case final String id) yield id;
+      }
+    }
+  }
+}
+
+/// The phone number a WhatsApp chat with one person is filed under, or null:
+/// `4915112345678@s.whatsapp.net`, but not a hidden id (`…@lid`) or a group.
+String? phoneOfPortal(sdk.Room room) {
+  for (final id in _portalIds(room)) {
+    final [user, ...server] = id.split('@');
+    if (server.length == 1 && server.single == 's.whatsapp.net') {
+      return phoneFromRemoteId(ChatNetwork.whatsapp, user);
+    }
+  }
+  return null;
+}
+
+/// The phone number the hidden id [peerId] had in [room] before the bridge
+/// moved the chat over to it, read from those who [left].
+///
+/// The bridge then takes the account named after the number out itself and
+/// says why. Only in a chat that is filed under this very id, so nobody who
+/// left a group is taken for somebody else in it.
+String? phoneBeforeHiding(
+  sdk.Room room,
+  String peerId,
+  Iterable<sdk.MatrixEvent> left,
+) {
+  final hidden = ghostRemoteId(peerId, ChatNetwork.whatsapp);
+  final portal = '${hidden.replaceFirst('lid-', '')}@lid';
+  if (!_portalIds(room).contains(portal)) return null;
+  final phones = {
+    for (final event in left)
+      if (event.content['membership'] == 'leave' &&
+          event.content['reason'] == 'Migrating to LIDs' &&
+          event.senderId == event.stateKey)
+        ?phoneFromRemoteId(
+          ChatNetwork.whatsapp,
+          ghostRemoteId(event.stateKey!, ChatNetwork.whatsapp),
+        ),
+  };
+  return phones.length == 1 ? phones.single : null;
 }
 
 /// The rooms whose peer [update] may have changed, or null for all of them.
