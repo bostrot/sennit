@@ -7,12 +7,14 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/features/settings/notifications_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/settings/settings_search.dart';
+import 'package:weft/services/audio/voice_earpiece.dart';
 
 import 'support/golden_harness.dart';
 
@@ -85,6 +87,30 @@ void main() {
         stores: WeftStores.inMemory(),
       );
       expect(find.text(en.settingsShortcutsTitle), findsOneWidget);
+    });
+
+    testWidgets('finds raise to listen only on a device with the sensor', (
+      tester,
+    ) async {
+      const channel = MethodChannel(kVoiceEarpieceChannelName);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      for (final sensor in [true, false]) {
+        messenger.setMockMethodCallHandler(channel, (_) async => sensor);
+        await tester.pumpWidget(const SizedBox());
+        await pumpWeft(
+          tester,
+          const SettingsScreen(),
+          size: tall,
+          stores: WeftStores.inMemory(),
+        );
+        await type(tester, en.raiseToListenTitle);
+        expect(
+          find.text(en.raiseToListenTitle),
+          // The search field itself holds the words, too.
+          sensor ? findsNWidgets(2) : findsOneWidget,
+        );
+      }
     });
 
     testWidgets('finds a row on a deeper screen and opens it', (tester) async {

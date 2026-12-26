@@ -13,6 +13,7 @@ import '../../services/attachments/attachment_byte_cache.dart';
 import '../../services/attachments/chat_prefetch.dart';
 import '../../services/attachments/local_media_storage.dart';
 import 'keep_photos_tile.dart';
+import 'raise_to_listen_toggle.dart';
 import 'settings_section.dart';
 
 /// Whether pictures download by themselves, whether recent chats load before
@@ -70,6 +71,7 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
               contentPadding: EdgeInsets.zero,
             ),
             const KeepPhotosTile(),
+            const RaiseToListenToggle(contentPadding: EdgeInsets.zero),
 
             const Divider(height: WeftSpace.xl),
             SettingsSectionHeader(

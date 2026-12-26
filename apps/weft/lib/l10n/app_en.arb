@@ -114,6 +114,16 @@
     "description": "One-line subtitle under 'Storage and media'. Keep under ~60 chars.",
     "maxLength": 80
   },
+  "raiseToListenTitle": "Raise to listen",
+  "@raiseToListenTitle": {
+    "description": "Switch on the storage and media screen: a playing voice message moves from the loudspeaker to the phone's earpiece when the phone is held to the ear. Keep under ~36 chars.",
+    "maxLength": 48
+  },
+  "raiseToListenSubtitle": "Voice messages play quietly when you hold the phone to your ear",
+  "@raiseToListenSubtitle": {
+    "description": "Subtitle under the raise-to-listen switch, saying what it does when on. Keep under ~70 chars.",
+    "maxLength": 90
+  },
   "storageAutoDownloadTitle": "Download media automatically",
   "@storageAutoDownloadTitle": {
     "description": "Switch on the storage screen: photos, video previews and stickers in chats download by themselves. Keep under ~36 chars.",

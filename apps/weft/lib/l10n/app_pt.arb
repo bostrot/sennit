@@ -27,6 +27,8 @@
   "settingsSmsSubtitle": "As mensagens de texto deste celular, na caixa de entrada",
   "settingsStorageTitle": "Armazenamento e mídia",
   "settingsStorageSubtitle": "Download automático e espaço usado",
+  "raiseToListenTitle": "Ouvir no ouvido",
+  "raiseToListenSubtitle": "Com o telefone no ouvido, as mensagens de voz tocam baixinho",
   "storageAutoDownloadTitle": "Baixar mídia automaticamente",
   "storageAutoDownloadSubtitle": "Desligado: fotos e vídeos carregam quando você toca",
   "keepPhotosTitle": "Salvar as fotos que você tira",
