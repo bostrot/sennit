@@ -22,7 +22,7 @@ import '../../services/notifications/call_apps.dart';
 /// app's notification settings; iOS only ever opens Sennit's own, so there
 /// the line is all there is.
 ///
-/// Reached from the walkthrough and from notification settings.
+/// Reached from the first start and from notification settings.
 class CallAppsScreen extends ConsumerStatefulWidget {
   const CallAppsScreen({super.key});
 

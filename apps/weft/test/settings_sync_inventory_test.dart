@@ -17,6 +17,8 @@ void main() {
     'onboarding.': 'the first start of this install',
     'auth.': 'the last sign-in on this device',
     'whats_new.': 'the version of this install',
+    'attention.': 'whose turn it is in the chat list of this device',
+    'tip_signs.': 'what this device has noticed; only the answers travel',
     'review.': 'the store’s rating prompt on this device',
     'update.': 'updates of this install',
     'call.': 'a call rings where it rings',

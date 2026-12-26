@@ -24,6 +24,7 @@ import '../../app/session_providers.dart';
 import '../../app/shortcuts.dart';
 import '../../app/chat_pins.dart';
 import '../../app/snooze.dart';
+import '../../app/tip_providers.dart';
 import '../../app/todo_providers.dart' show todoListProvider;
 import '../bridges/network_connection.dart';
 import '../chat/chat_preview.dart';
@@ -168,6 +169,7 @@ Future<void> showChatContextMenu(
     case 'read':
       await repository.markRead(chat.id);
     case 'unread':
+      ref.read(tipSignsProvider)?.markedUnread(chat.id);
       await repository.markUnread(chat.id);
     case 'mute':
       await chooseAndMute(context, ref, [chat.id]);
@@ -186,6 +188,7 @@ Future<void> showChatContextMenu(
     case 'pinDown':
       await ref.movePin(chat.id, ref.read(visibleChatsProvider), by: 1);
     case 'archive':
+      ref.read(tipSignsProvider)?.archived(chat.id);
       await repository.setArchived(chat.id, archived: true);
     case 'unarchive':
       await repository.setArchived(chat.id, archived: false);
@@ -911,7 +914,10 @@ class InboxSelectionBar extends ConsumerWidget {
                       IconButton(
                         tooltip: l10n.inboxMarkUnread,
                         icon: const Icon(Icons.mark_email_unread_outlined),
-                        onPressed: () => _apply(ref, repository.markUnread),
+                        onPressed: () => _apply(ref, (id) {
+                          ref.read(tipSignsProvider)?.markedUnread(id);
+                          return repository.markUnread(id);
+                        }),
                       ),
                       // One toggle, read off the selection: with every
                       // selected chat already muted the same button unmutes —
@@ -1007,11 +1013,15 @@ class InboxSelectionBar extends ConsumerWidget {
                               ? Icons.unarchive_outlined
                               : Icons.archive_outlined,
                         ),
-                        onPressed: () => _apply(
-                          ref,
-                          (id) =>
-                              repository.setArchived(id, archived: !archived),
-                        ),
+                        onPressed: () => _apply(ref, (id) {
+                          if (!archived) {
+                            ref.read(tipSignsProvider)?.archived(id);
+                          }
+                          return repository.setArchived(
+                            id,
+                            archived: !archived,
+                          );
+                        }),
                       ),
                       IconButton(
                         tooltip: l10n.inboxLeaveAndDelete,

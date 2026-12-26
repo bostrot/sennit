@@ -14,6 +14,7 @@ import 'features/companion/companion_feature.dart';
 import 'features/greetings/greetings_feature.dart';
 import 'features/now/now_feature.dart';
 import 'features/reply_reminders/reply_reminders_feature.dart';
+import 'features/tips/tips_feature.dart';
 import 'features/todo/todo_feature.dart';
 
 /// In the order the shell shows their settings and calls their hooks.
@@ -23,6 +24,7 @@ const List<SennitFeature> sennitFeatures = [
   GreetingsFeature(),
   CompanionFeature(),
   NowFeature(),
+  TipsFeature(),
 ];
 
 /// The registry of [sennitFeatures]. A test overrides it with a registry of

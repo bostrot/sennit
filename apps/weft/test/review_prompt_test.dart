@@ -7,8 +7,8 @@ void main() {
   final now = DateTime(2026, 11, 25, 12);
 
   ReviewCounters happy({
-    Duration installed = const Duration(days: 10),
-    int activeDays = 5,
+    Duration installed = const Duration(days: 20),
+    int activeDays = 9,
     int messagesSent = 40,
     DateTime? lastPrompt,
     String? lastPromptVersion,
@@ -23,18 +23,16 @@ void main() {
   bool ask({
     ReviewStore store = ReviewStore.play,
     ReviewCounters? counters,
-    ReviewMoment moment = const ReviewMoment(),
     String version = '1.0.27',
   }) => shouldRequestReview(
     store: store,
     counters: counters ?? happy(),
-    moment: moment,
     now: now,
     version: version,
   );
 
   group('shouldRequestReview', () {
-    test('asks a settled, active user at a quiet moment', () {
+    test('asks a settled, active user', () {
       expect(ask(), isTrue);
       expect(ask(store: ReviewStore.appStore), isTrue);
     });
@@ -44,30 +42,21 @@ void main() {
     });
 
     test('waits until the install is old enough', () {
-      expect(ask(counters: happy(installed: const Duration(days: 4))), isFalse);
-      expect(ask(counters: happy(installed: const Duration(days: 5))), isTrue);
+      expect(
+        ask(counters: happy(installed: const Duration(days: 13))),
+        isFalse,
+      );
+      expect(ask(counters: happy(installed: const Duration(days: 14))), isTrue);
     });
 
     test('waits for enough active days', () {
-      expect(ask(counters: happy(activeDays: 2)), isFalse);
-      expect(ask(counters: happy(activeDays: 3)), isTrue);
+      expect(ask(counters: happy(activeDays: 6)), isFalse);
+      expect(ask(counters: happy(activeDays: 7)), isTrue);
     });
 
     test('waits for enough sent messages', () {
       expect(ask(counters: happy(messagesSent: 19)), isFalse);
       expect(ask(counters: happy(messagesSent: 20)), isTrue);
-    });
-
-    test('never in a session that hit an error, a call, onboarding or a '
-        'half-typed message', () {
-      for (final moment in const [
-        ReviewMoment(crashedThisSession: true),
-        ReviewMoment(onboarding: true),
-        ReviewMoment(inCall: true),
-        ReviewMoment(composing: true),
-      ]) {
-        expect(ask(moment: moment), isFalse);
-      }
     });
 
     test('at most once per version', () {
@@ -79,11 +68,11 @@ void main() {
       expect(ask(counters: counters, version: '1.0.28'), isTrue);
     });
 
-    test('no more often than every 90 days, even across versions', () {
+    test('three times a year at most, even across versions', () {
       expect(
         ask(
           counters: happy(
-            lastPrompt: now.subtract(const Duration(days: 89)),
+            lastPrompt: now.subtract(const Duration(days: 121)),
             lastPromptVersion: '1.0.20',
           ),
         ),
@@ -92,7 +81,7 @@ void main() {
       expect(
         ask(
           counters: happy(
-            lastPrompt: now.subtract(const Duration(days: 90)),
+            lastPrompt: now.subtract(const Duration(days: 122)),
             lastPromptVersion: '1.0.20',
           ),
         ),
@@ -152,12 +141,13 @@ void main() {
     });
     tearDown(() => stores.dispose());
 
-    test('counts each day once and every send', () async {
+    test('counts each day once and every send', () {
       final p = prompter()..recordActive();
       p.recordActive();
       clock = clock.add(const Duration(hours: 3));
-      await p.noteMessageSent(const ReviewMoment());
-      await p.noteMessageSent(const ReviewMoment());
+      p
+        ..noteMessageSent()
+        ..noteMessageSent();
       clock = clock.add(const Duration(days: 1));
       p.recordActive();
 
@@ -167,34 +157,38 @@ void main() {
       expect(counters.firstSeen, DateTime(2026, 11, 1, 9));
     });
 
-    test('asks once after a send that meets every condition, then not '
-        'again this version', () async {
-      final p = prompter();
-      for (var day = 0; day < 5; day++) {
-        p.recordActive();
-        for (var i = 0; i < 4; i++) {
-          await p.noteMessageSent(const ReviewMoment());
-        }
+    /// Two weeks of use, two messages on each day.
+    void settle(ReviewPrompter p) {
+      for (var day = 0; day < 14; day++) {
+        p
+          ..noteMessageSent()
+          ..noteMessageSent();
+        expect(p.due, isFalse, reason: 'not on day $day');
         clock = clock.add(const Duration(days: 1));
       }
-      expect(requests, 0, reason: 'not before day five');
+    }
 
-      expect(await p.noteMessageSent(const ReviewMoment()), isTrue);
+    test('a send never asks, it only makes it due', () {
+      final p = prompter();
+      settle(p);
+      expect(p.due, isTrue);
+      p.noteMessageSent();
+      expect(requests, 0);
+    });
+
+    test('once asked, not again this version, and not for 122 days', () async {
+      final p = prompter();
+      settle(p);
+      await p.ask();
       expect(requests, 1);
-      expect(await p.noteMessageSent(const ReviewMoment()), isFalse);
+      expect(p.due, isFalse);
 
-      clock = clock.add(const Duration(days: 30));
-      expect(
-        await prompter(version: '1.0.28').maybeAsk(const ReviewMoment()),
-        isFalse,
-        reason: 'a new version still waits out the 90 days',
-      );
-      clock = clock.add(const Duration(days: 60));
-      expect(
-        await prompter(version: '1.0.28').maybeAsk(const ReviewMoment()),
-        isTrue,
-      );
-      expect(requests, 2);
+      final next = prompter(version: '1.0.28');
+      clock = clock.add(const Duration(days: 121));
+      expect(next.due, isFalse);
+      clock = clock.add(const Duration(days: 1));
+      expect(p.due, isFalse, reason: 'the same version');
+      expect(next.due, isTrue);
     });
 
     test('a store that throws still counts as asked', () async {
@@ -204,16 +198,10 @@ void main() {
         version: '1.0.27',
         clock: () => clock,
         request: () async => throw StateError('no Play services'),
-      )..recordActive();
-      for (var day = 0; day < 5; day++) {
-        clock = clock.add(const Duration(days: 1));
-        p.recordActive();
-      }
-      for (var i = 0; i < 19; i++) {
-        await p.noteMessageSent(const ReviewMoment());
-      }
-      expect(await p.noteMessageSent(const ReviewMoment()), isTrue);
-      expect(await p.maybeAsk(const ReviewMoment()), isFalse);
+      );
+      settle(p);
+      await p.ask();
+      expect(p.due, isFalse);
     });
   });
 }

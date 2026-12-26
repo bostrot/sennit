@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_core/weft_core.dart' show SettingsSection;
 import 'package:weft_design/weft_design.dart';
 
 import 'package:weft_attachments/weft_attachments.dart' show MediaQuality;
@@ -15,8 +18,8 @@ import '../../app/billing_providers.dart';
 import '../../app/build_info.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
-import '../auth/walkthrough_screen.dart';
 import '../contact/block_flow.dart';
+import '../../app/praise.dart';
 import '../../app/providers.dart';
 import '../../app/shortcuts.dart' show composerHasSoftKeyboard;
 import '../../app/reply_draft_providers.dart' show aiComposerButtonWanted;
@@ -32,6 +35,7 @@ import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
 import '../../services/contacts/device_contacts.dart';
+import '../../services/review/review_prompt.dart' show ReviewStore;
 import '../../services/status/status_feed.dart';
 import '../../services/update/app_update.dart';
 import '../lock/screen_shield.dart';
@@ -132,6 +136,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final userId = ref.watch(ownUserIdProvider);
     final update = ref.watch(updateControllerProvider);
     final installSource = ref.watch(installSourceProvider).value;
+    final praiseStore = ref.watch(praiseStoreProvider);
     // The new version, when one was found: the row says so, as a banner.
     final newVersion = switch (update) {
       UpdateAvailable(:final release) ||
@@ -590,19 +595,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               subtitle: l10n.debugLogSubtitle,
               onTap: () => push(const DebugLogScreen()),
             ),
+          // Discover.
+          for (final entry
+              in ref
+                  .read(featureRegistryProvider)
+                  .settingsEntries(
+                    featureContext(ref.read),
+                    section: SettingsSection.about,
+                  ))
+            if (entry.tile case final tile?)
+              row(tile(context), entry.title(context)),
           if (!kRemoteClient)
-            tile(
-              icon: Icons.explore_outlined,
-              title: l10n.settingsTourTitle,
-              subtitle: l10n.settingsTourSubtitle,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (route) => WalkthroughScreen(
-                    onDone: () => Navigator.of(route).pop(),
-                  ),
-                ),
+            if (praiseStore == ReviewStore.none)
+              tile(
+                icon: Icons.star_outline_rounded,
+                title: l10n.settingsStarTitle,
+                subtitle: l10n.settingsStarSubtitle,
+                onTap: () => unawaited(openPraisePage(context, ref)),
+              )
+            else
+              tile(
+                icon: Icons.star_outline_rounded,
+                title: l10n.settingsRateTitle,
+                subtitle: l10n.settingsRateSubtitle,
+                onTap: () => unawaited(openPraisePage(context, ref)),
               ),
-            ),
         ],
       ),
     ];

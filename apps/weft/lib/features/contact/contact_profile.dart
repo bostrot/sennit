@@ -12,6 +12,7 @@ import '../../app/providers.dart';
 import '../../app/reply_reminder_providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/saved_messages.dart';
+import '../../app/tip_providers.dart' show tipSignsProvider;
 import '../../app/todo_providers.dart'
     show todoPreferencesProvider, writeTodoChatExcluded;
 import '../../data/chat_repository.dart';
@@ -304,8 +305,10 @@ class ContactProfileScreen extends ConsumerWidget {
               secondary: const Icon(Icons.archive_outlined),
               title: Text(l10n.inboxArchive),
               value: chat.archived,
-              onChanged: (archived) =>
-                  repository.setArchived(chat.id, archived: archived),
+              onChanged: (archived) {
+                if (archived) ref.read(tipSignsProvider)?.archived(chat.id);
+                repository.setArchived(chat.id, archived: archived);
+              },
             ),
             if (chat.isGroup) LeaveGroupTile(chat: chat),
           ],

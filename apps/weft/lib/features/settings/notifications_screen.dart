@@ -20,6 +20,7 @@ import '../../app/notification_providers.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
+import '../../app/tip_providers.dart' show defaultQuietHours;
 import '../../sennit_features.dart';
 import '../../services/notifications/chat_sound_settings.dart';
 import '../../services/notifications/notification_sounds.dart'
@@ -160,7 +161,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _pickQuietHour({required bool start}) async {
     final current = ref.read(notificationPolicyProvider).quietHours;
-    final from = current ?? _defaultQuietHours();
+    final from = current ?? defaultQuietHours();
     final minute = start ? from.startMinute : from.endMinute;
 
     final picked = await showTimePicker(
@@ -287,7 +288,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     color: context.colors.onSurfaceVariant,
                   ),
                 ),
-              // The walkthrough's tip, for whoever skipped it: the other
+              // For whoever skipped it in the first start: the other
               // apps keep their calls, Sennit takes their messages.
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -384,8 +385,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 title: Text(context.l10n.notificationsQuietHoursTitle),
                 value: quiet != null,
                 onChanged: (v) => _update(
-                  (p) =>
-                      p.copyWith(quietHours: v ? _defaultQuietHours() : null),
+                  (p) => p.copyWith(quietHours: v ? defaultQuietHours() : null),
                 ),
                 contentPadding: EdgeInsets.zero,
               ),
@@ -792,14 +792,6 @@ _NetworkMode _modeFor(NotificationPolicy policy, ChatNetwork network) {
   if (policy.isNetworkMuted(network)) return _NetworkMode.muted;
   return _NetworkMode.on;
 }
-
-/// 22:00 to 07:00 — the window people mean when they say "quiet hours", and a
-/// starting point they can edit rather than an empty pair of pickers.
-QuietHours _defaultQuietHours() => QuietHours(
-  startMinute: 22 * 60,
-  endMinute: 7 * 60,
-  offsetMinutes: clock.now().timeZoneOffset.inMinutes,
-);
 
 String _formatMinute(BuildContext context, int minute) =>
     TimeOfDay(hour: minute ~/ 60, minute: minute % 60).format(context);

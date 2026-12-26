@@ -51,4 +51,13 @@ void main() {
     // The offer to switch "Good to know" on, answered either way.
     expect(SyncPolicy.syncsSetting('ai.feature.good_to_know'), isTrue);
   });
+
+  test('answers to tips travel, what they are chosen by does not', () {
+    expect(SyncPolicy.syncsSetting('tips.enabled'), isTrue);
+    expect(SyncPolicy.syncsSetting('tips.tip.quietHours'), isTrue);
+    expect(SyncPolicy.syncsSetting('tips.star'), isTrue);
+    expect(SyncPolicy.syncsSetting('tip_signs.archived'), isFalse);
+    expect(SyncPolicy.syncsSetting('attention.last_ms'), isFalse);
+    expect(SyncPolicy.syncsSetting('attention.card'), isFalse);
+  });
 }
