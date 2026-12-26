@@ -167,7 +167,9 @@ void main() {
           ),
         ),
       );
-      sennitAiLimitHit.value = (limit: SennitAiLimit.free, at: DateTime.now());
+      // Not the real clock: a minute later may be the next day.
+      final at = DateTime(2026, 12, 15, 9);
+      sennitAiLimitHit.value = (limit: SennitAiLimit.free, at: at);
       await tester.pump();
       await tester.pump();
       expect(find.text(en.sennitAiFreeUsedUpTrial), findsOneWidget);
@@ -184,7 +186,7 @@ void main() {
       await tester.pumpAndSettle();
       sennitAiLimitHit.value = (
         limit: SennitAiLimit.free,
-        at: DateTime.now().add(const Duration(minutes: 1)),
+        at: at.add(const Duration(minutes: 1)),
       );
       await tester.pump();
       await tester.pump();
