@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../services/agenda/calendar_mirror.dart';
+import '../services/agenda/device_calendar.dart';
 import '../services/agenda/ics_calendar.dart'
     show SharedCalendarRead, readSharedCalendars;
 import '../services/agenda/invite_calendar.dart';
@@ -23,6 +24,11 @@ final nativeCalendarProvider = Provider<NativeCalendar>((ref) {
     () => mirrorCalendarIdOf(storesOrNull(ref)?.settings),
   );
 });
+
+/// Hands an event to a calendar app the user picks. Overridden in tests.
+final openInCalendarAppProvider = Provider<OpenInCalendarApp>(
+  (_) => openInCalendarApp,
+);
 
 /// The "Sennit" calendar's id in [settings], once made.
 String? mirrorCalendarIdOf(SettingsStore? settings) =>

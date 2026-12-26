@@ -103,7 +103,8 @@ abstract class ChatRepository {
   /// Proposes a calendar entry to the conversation.
   ///
   /// Weft peers get the negotiation UI; everyone else sees the readable text
-  /// and, in unencrypted rooms, the `.ics` file the entry rides in on.
+  /// and, where the network takes files, the `.ics` to add it with. An SMS
+  /// carries the text alone.
   Future<void> sendCalendarInvite(
     String chatId, {
     required String title,

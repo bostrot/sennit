@@ -313,6 +313,10 @@ WeftMessage? mapEvent(
     return null;
   }
 
+  // An invitation's `.ics`, sent next to its card for people on a network:
+  // the card already shows everything in it.
+  if (isCalendarFileCompanion(event.content)) return null;
+
   // MSC3381 polls, both the unstable prefix every bridge sends today and the
   // stable one they will. The start event is the bubble; responses and the
   // end event are folded in from its reference relations, so the tally is
@@ -430,7 +434,9 @@ WeftMessage? mapEvent(
   // line. Rebuilt here so the receiving Weft gets the same card the sender
   // rendered, answers folding in from the local room's relations. Notice too:
   // some bridges echo relayed messages as m.notice.
-  if (msgtype == sdk.MessageTypes.Text || msgtype == sdk.MessageTypes.Notice) {
+  if (msgtype == sdk.MessageTypes.Text ||
+      msgtype == sdk.MessageTypes.Notice ||
+      isCalendarFile(content)) {
     final bridgedInvite = _bridgedCalendarInviteFrom(
       display,
       relationsOf: event,
@@ -1021,6 +1027,7 @@ RoomActivityKind? roomActivityOf(sdk.Event event) {
     case sdk.EventTypes.Message:
       if (relType == sdk.RelationshipTypes.edit) return null;
       if (isBridgeCommand(content)) return null;
+      if (isCalendarFileCompanion(content)) return null;
       final msgtype = content['msgtype'];
       if (msgtype == 'm.server_notice') return null;
       if (msgtype == sdk.MessageTypes.Notice &&
@@ -1385,6 +1392,30 @@ PollData? _pollFrom(
 /// The content key a Weft calendar invitation rides under.
 const String kCalendarInviteKey = 'com.bostrot.weft.calendar';
 
+/// Marks an `.ics` file sent next to an invitation's card: where the network
+/// takes no caption, and again whenever the event is moved or called off. Its
+/// value is the invitation's uid. Sennit does not draw such a message; the
+/// invitation's block rides along, so a Sennit from before this key shows the
+/// card rather than a loose file.
+const String kCalendarFileKey = 'com.bostrot.weft.calendar.file';
+
+/// Whether [content] is a file that only accompanies an invitation's card.
+bool isCalendarFileCompanion(Map<String, Object?> content) =>
+    content[kCalendarFileKey] != null;
+
+/// Whether [content] is a calendar file, by its type or its name: bridges
+/// keep one or the other.
+bool isCalendarFile(Map<String, Object?> content) {
+  if (content['msgtype'] != sdk.MessageTypes.File) return false;
+  final info = content['info'];
+  final type = info is Map ? info['mimetype'] : null;
+  if (type is String && type.toLowerCase().startsWith('text/calendar')) {
+    return true;
+  }
+  final name = content['filename'] ?? content['body'];
+  return name is String && name.toLowerCase().endsWith('.ics');
+}
+
 /// The relation type its answers use.
 const String kCalendarResponseType = 'com.bostrot.weft.calendar.response';
 
@@ -1691,6 +1722,8 @@ List<CalendarResponse> _bridgedRepliesTo(
 CalendarInvite? calendarInviteUpdateFrom(sdk.Event event) {
   if (event.type != sdk.EventTypes.Message) return null;
   final content = event.content;
+  // The card's own event, or its edit, says the same.
+  if (isCalendarFileCompanion(content)) return null;
   final target = editTargetEventId(content);
   final source = target == null ? content : content['m.new_content'];
   if (source is! Map) return null;

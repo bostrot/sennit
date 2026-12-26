@@ -207,4 +207,102 @@ void main() {
     final source = sourceOver([message(r'$a:example.org', 'first')]);
     expect(identical(source.loaded, source.loaded), isTrue);
   });
+
+  group('calendar files next to an invitation', () {
+    final start = DateTime.utc(2027, 1, 9, 17).toLocal();
+    final line = bridgedCalendarInviteLine('Board games', start);
+    var minute = 0;
+
+    sdk.Event sent(
+      String id,
+      Map<String, Object?> content, {
+      String sender = '@sam:example.org',
+    }) => sdk.Event(
+      type: sdk.EventTypes.Message,
+      content: content,
+      eventId: id,
+      senderId: sender,
+      originServerTs: DateTime(2027, 1, 2, 10, minute++),
+      room: room,
+    );
+    Map<String, Object?> text(String body) => {
+      'msgtype': 'm.text',
+      'body': body,
+    };
+    Map<String, Object?> file(String name, {String? caption}) => {
+      'msgtype': 'm.file',
+      'body': caption ?? name,
+      'filename': name,
+      'url': 'mxc://example.org/ics',
+      'info': {'mimetype': 'text/calendar', 'size': 200},
+    };
+    // Newest first, as the SDK keeps them.
+    List<WeftMessage> loaded(List<sdk.Event> events) =>
+        sourceOver(events.reversed.toList()).loaded;
+
+    test('a captioned file from across a bridge is one card', () {
+      final message = loaded([
+        sent('a', file('Board games.ics', caption: line)),
+      ]).single;
+      expect(message.calendarInvite?.title, 'Board games');
+      expect(message.calendarInvite?.start, start);
+    });
+
+    test('a file after the text belongs to the card', () {
+      expect(
+        loaded([
+          sent('a', text(line)),
+          sent('b', file('Board games.ics')),
+        ]).map((m) => m.eventId),
+        ['a'],
+      );
+    });
+
+    test('other calendar files stay', () {
+      expect(
+        loaded([
+          sent('a', text(line)),
+          sent('b', file('Holidays.ics')),
+          sent('c', file('Board games.ics'), sender: '@kim:example.org'),
+        ]),
+        hasLength(3),
+      );
+    });
+
+    test('an update shows only when the edit did not come along', () {
+      final moved = bridgedCalendarInviteLine(
+        'Board games',
+        start.add(const Duration(hours: 1)),
+      );
+      expect(
+        loaded([
+          sent('a', file('Board games.ics', caption: line)),
+          sent('b', file('Board games.ics', caption: moved)),
+        ]).map((m) => m.eventId),
+        ['b', 'a'],
+      );
+      expect(
+        loaded([
+          sent('a', file('Board games.ics', caption: moved)),
+          sent('b', file('Board games.ics', caption: moved)),
+        ]).map((m) => m.eventId),
+        ['a'],
+      );
+    });
+
+    test('a marked file is never drawn, and is not news', () {
+      final marked = sent('b', {
+        ...file('Board games.ics', caption: line),
+        kCalendarInviteKey: {
+          'uid': 'u',
+          'title': 'Board games',
+          'start': start.toUtc().toIso8601String(),
+        },
+        kCalendarFileKey: 'u',
+      });
+      expect(loaded([sent('a', text('hi')), marked]), hasLength(1));
+      expect(roomActivityOf(marked), isNull);
+      expect(calendarInviteUpdateFrom(marked), isNull);
+    });
+  });
 }

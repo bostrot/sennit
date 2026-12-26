@@ -19,6 +19,7 @@ import '../services/attachments/video_poster.dart';
 import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
+import 'calendar_file_sender.dart';
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
@@ -1255,76 +1256,55 @@ class MatrixChatRepository
     ChatNetwork? via,
   }) async {
     final target = _sendSource(chatId, via: via);
-    if (target.network == ChatNetwork.sms) {
-      throw StateError('SMS cannot carry a calendar invitation');
-    }
-    final room = _roomFor(target);
-    final uid =
-        'weft-${DateTime.now().millisecondsSinceEpoch}@weft.bostrot.com';
     final when = start.toUtc();
     final until = (end ?? start.add(const Duration(hours: 1))).toUtc();
-
-    // METHOD:REQUEST is an invitation, and an invitation without an
-    // ORGANIZER is one strict clients reject or demote to a plain publish.
-    // Matrix ids are the only addresses chat people have; see [IcsPerson].
-    final own = _client.userID;
-    final ics = own == null
-        ? buildIcsEvent(uid: uid, title: title, start: when, end: until)
-        : buildIcsEvent(
-            uid: uid,
-            title: title,
-            start: when,
-            end: until,
-            method: 'REQUEST',
-            organizer: IcsPerson.matrix(
-              own,
-              name: room
-                  .unsafeGetUserFromMemoryOrFallback(own)
-                  .calcDisplayname(),
-            ),
-            attendees: [
-              for (final user in room.getParticipants(const [
-                sdk.Membership.join,
-                sdk.Membership.invite,
-              ]))
-                if (user.id != own)
-                  IcsPerson.matrix(user.id, name: user.calcDisplayname()),
-            ],
-          );
-
+    final readable = bridgedCalendarInviteLine(title, start, end: until);
+    if (target.network == ChatNetwork.sms) {
+      // A text message has no room for more, and the line says it all.
+      await _requireSms().send(target.roomId, readable);
+      return;
+    }
+    final room = _roomFor(target);
     final calendarBlock = {
-      'uid': uid,
+      'uid': _newInviteUid(),
       'title': title,
       'start': when.toIso8601String(),
       'end': until.toIso8601String(),
     };
-    final readable = bridgedCalendarInviteLine(title, start, end: until);
 
-    if (room.encrypted) {
-      // No plain-media upload in an encrypted room; the custom key carries
-      // everything a Sennit peer needs and the body carries it for humans.
-      await room.sendEvent({
-        'msgtype': sdk.MessageTypes.Text,
-        'body': readable,
-        kCalendarInviteKey: calendarBlock,
-      });
-      return;
-    }
-
-    final mxc = await _client.uploadContent(
-      Uint8List.fromList(utf8.encode(ics)),
-      filename: '$title.ics',
-      contentType: 'text/calendar',
-    );
-    await room.sendEvent({
-      'msgtype': sdk.MessageTypes.File,
-      'body': readable,
-      'filename': '$title.ics',
-      'url': mxc.toString(),
-      'info': {'mimetype': 'text/calendar', 'size': utf8.encode(ics).length},
+    final route = calendarFileRouteOf(target.network);
+    final file = route == CalendarFileRoute.captioned
+        ? await _calendarFiles.fileContent(
+            room,
+            calendarBlock,
+            caption: readable,
+          )
+        : null;
+    final eventId = await room.sendEvent({
+      // Without a file, the text: the custom key carries everything a Sennit
+      // peer needs and the body carries it for everyone else.
+      ...file ?? {'msgtype': sdk.MessageTypes.Text, 'body': readable},
       kCalendarInviteKey: calendarBlock,
     });
+    if (route == CalendarFileRoute.after && eventId != null) {
+      await _calendarFiles.sendCompanion(room, eventId, calendarBlock);
+    }
   }
+
+  /// A uid that says nothing: it travels in the file other people get.
+  static String _newInviteUid() {
+    final random = math.Random.secure();
+    final hex = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    return 'weft-$hex@weft.bostrot.com';
+  }
+
+  late final CalendarFileSender _calendarFiles = CalendarFileSender(
+    _client,
+    _transport.preparePayload,
+  );
 
   @override
   Future<void> respondCalendarInvite(
@@ -1409,6 +1389,31 @@ class MatrixChatRepository
         ? line
         : bridgedText ?? '$kBridgedCancelledMark Cancelled: $line';
 
+    // The updated file takes the old one's place in a calendar when it has
+    // the same uid and a higher SEQUENCE. The seconds since the invitation
+    // went out only ever grow, on whichever device the user changes it.
+    final network = _networkOf(room);
+    final hasUid = oldBlock is Map && oldBlock['uid'] is String;
+    final sequence = original == null
+        ? 1
+        : math.max(
+            1,
+            clock.now().difference(original.originServerTs).inSeconds,
+          );
+    // Matrix clients replace the file with the message. A bridge edits the
+    // words only, so on a network the new file is a message of its own.
+    final file =
+        hasUid &&
+            network == ChatNetwork.matrix &&
+            original?.content['msgtype'] == sdk.MessageTypes.File
+        ? await _calendarFiles.fileContent(
+            room,
+            calendarBlock,
+            caption: readable,
+            sequence: sequence,
+          )
+        : null;
+
     // A standard m.replace: Weft peers re-read the block from the newest
     // version, everyone else — bridges included — shows an edited message.
     await room.sendEvent({
@@ -1416,8 +1421,7 @@ class MatrixChatRepository
       'body': '* $readable',
       kCalendarInviteKey: calendarBlock,
       'm.new_content': {
-        'msgtype': sdk.MessageTypes.Text,
-        'body': readable,
+        ...file ?? {'msgtype': sdk.MessageTypes.Text, 'body': readable},
         kCalendarInviteKey: calendarBlock,
       },
       'm.relates_to': {
@@ -1425,6 +1429,20 @@ class MatrixChatRepository
         'event_id': inviteEventId,
       },
     });
+    final route = calendarFileRouteOf(network);
+    if (hasUid &&
+        network != ChatNetwork.matrix &&
+        route != CalendarFileRoute.none) {
+      await _calendarFiles.sendCompanion(
+        room,
+        inviteEventId,
+        calendarBlock,
+        // Says what changed where the network no longer lets a message be
+        // edited.
+        caption: route == CalendarFileRoute.captioned ? readable : null,
+        sequence: sequence,
+      );
+    }
   }
 
   @override
@@ -3021,7 +3039,13 @@ class MatrixChatRepository
     // Edits are separate events carrying the same words; redacting only the
     // original would leave every version of a deleted message readable to
     // anyone who looks at the relations.
+    final files = target.event.content[kCalendarInviteKey] is Map
+        ? await _calendarFiles.companionsOf(target.room, eventId)
+        : const <String>[];
     await target.room.redactEvent(eventId, redactAllEdits: true);
+    for (final file in files) {
+      await target.room.redactEvent(file);
+    }
   }
 
   @override
