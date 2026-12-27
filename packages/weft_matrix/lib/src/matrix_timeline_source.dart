@@ -37,26 +37,22 @@ class MatrixTimelineSource extends TimelineSource {
        _purgedEventIds = purgedEventIds {
     openTimelinesOf(timeline.room.client).add(timeline);
     if (timeline.room.client.database case final WeftMatrixStore store) {
-      _cuts = store.cuts
-          .where((cut) => cut.roomId == roomId)
-          .listen(_startOver);
+      _gaps = store.gaps
+          .where((gapped) => gapped == roomId)
+          .listen((_) => _startOver());
     }
     _requestMissingKeys();
   }
 
-  StreamSubscription<HistoryCut>? _cuts;
+  StreamSubscription<String>? _gaps;
 
   /// A gap: what lies below it is out of reach until the rest is loaded, and
   /// how far back the room is read is counted anew.
-  void _startOver(HistoryCut cut) {
-    _timeline.events.removeWhere(
-      (e) => e.status.isSynced && !cut.keep.contains(e.eventId),
-    );
+  void _startOver() {
+    _timeline.events.removeWhere((e) => e.status.isSynced);
     _reached = null;
     _reachedCount = -1;
     _reachedAt = null;
-    // After a sync's gap its messages follow, and redraw the chat.
-    if (cut.keep.isNotEmpty) _timeline.onUpdate?.call();
   }
 
   final sdk.Timeline _timeline;
@@ -290,15 +286,10 @@ class MatrixTimelineSource extends TimelineSource {
   Future<int>? _loading;
 
   @override
-  Future<int> loadMore({int count = 30}) {
-    final client = _timeline.room.client;
-    if (client is HistoryPaging) {
-      unawaited(client.checkStored(_timeline.room, gone: _purgedEventIds));
-    }
-    // One page at a time: the SDK answers a second request at once with
-    // nothing, which reads as a room with nothing older.
-    return _loading ??= _loadPage(count).whenComplete(() => _loading = null);
-  }
+  Future<int> loadMore({int count = 30}) =>
+      // One page at a time: the SDK answers a second request at once with
+      // nothing, which reads as a room with nothing older.
+      _loading ??= _loadPage(count).whenComplete(() => _loading = null);
 
   /// Pages in a row without any event.
   int _barren = 0;
@@ -358,8 +349,10 @@ class MatrixTimelineSource extends TimelineSource {
         throw const HistoryFailed('empty pages');
       }
     } else if (room.prev_batch != null && !_placed) {
-      await _findPlace();
+      // Once, whatever comes of it: a server in trouble would otherwise be
+      // asked again with every page.
       _placed = true;
+      await _findPlace();
     }
     return 0;
   }
@@ -381,8 +374,9 @@ class MatrixTimelineSource extends TimelineSource {
         oldest.eventId,
         limit: 1,
       );
-    } on sdk.MatrixException {
-      // Then the long way, page by page.
+    } on Exception {
+      // Then the long way, page by page. When it is the connection, the next
+      // page says so.
       return;
     }
     // The token after the event and not the one before: what else the answer
@@ -411,7 +405,7 @@ class MatrixTimelineSource extends TimelineSource {
   /// Releases the underlying timeline's subscriptions.
   void dispose() {
     openTimelinesOf(_timeline.room.client).remove(_timeline);
-    unawaited(_cuts?.cancel());
+    unawaited(_gaps?.cancel());
     _timeline.cancelSubscriptions();
   }
 }
