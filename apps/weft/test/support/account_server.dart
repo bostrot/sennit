@@ -62,6 +62,19 @@ class AccountServer {
   /// Rooms whose older messages the server refuses to hand out.
   final Set<String> refusing = {};
 
+  /// How many requests for a room's older messages fail with a passing error.
+  final Map<String, int> failing = {};
+
+  /// Requests for older messages, and for the place of an event.
+  int historyAsked = 0;
+  int contextAsked = 0;
+
+  /// Whether the server knows no event's place any more.
+  bool forgetsPlaces = false;
+
+  /// Whether no request arrives, and no answer.
+  bool offline = false;
+
   /// Holds every answer about older messages until it completes.
   Completer<void>? historyHeld;
 
@@ -84,7 +97,11 @@ class AccountServer {
     await historyHeld?.future;
     if (historyDelay > Duration.zero) await Future<void>.delayed(historyDelay);
     if (refusing.contains(room.id)) {
-      return ({'errcode': 'M_UNKNOWN', 'error': 'no'}, 500);
+      return ({'errcode': 'M_FORBIDDEN', 'error': 'no'}, 403);
+    }
+    if (failing[room.id] case final times? when times > 0) {
+      failing[room.id] = times - 1;
+      return ({'errcode': 'M_UNKNOWN', 'error': 'busy'}, 500);
     }
     final from = query['from'];
     final end = from == null
@@ -121,7 +138,7 @@ class AccountServer {
     },
     'state': {'events': room.state},
     'timeline': room.window != null
-        ? room.latest(from: gap ? null : from, few: gap ? 2 : null)
+        ? room.latest(from: gap ? null : from, few: gap ? room.gapWindow : null)
         : {
             // What a server sends for a gap: the newest few, not what came between.
             'events': gap && room.timeline.length > 2
@@ -196,6 +213,13 @@ class AccountServer {
   }
 
   Future<http.Response> answer(http.Request request) async {
+    if (offline) throw const SocketException('offline');
+    final response = await _answer(request);
+    if (offline) throw const SocketException('offline');
+    return response;
+  }
+
+  Future<http.Response> _answer(http.Request request) async {
     http.Response ok(Object body, [int status = 200]) => http.Response(
       jsonEncode(body),
       status,
@@ -224,6 +248,7 @@ class AccountServer {
           : ok(held);
     }
     if (path.last == 'messages') {
+      historyAsked++;
       if (rooms[path[path.length - 2]] case final room?
           when room.window != null) {
         final (body, status) = await _messages(
@@ -236,8 +261,11 @@ class AccountServer {
     }
     if (path.contains('context')) {
       final room = rooms[path[path.length - 3]]!;
+      contextAsked++;
       final at = room.timeline.indexWhere((e) => e['event_id'] == path.last);
-      if (at < 0) return ok({'errcode': 'M_NOT_FOUND', 'error': 'none'}, 404);
+      if (at < 0 || forgetsPlaces) {
+        return ok({'errcode': 'M_NOT_FOUND', 'error': 'none'}, 404);
+      }
       return ok({
         'start': 't$at',
         'end': 't${at + 1}',
@@ -298,6 +326,7 @@ class FakeRoom {
     required this.name,
     this.encrypted = true,
     this.window,
+    this.gapWindow = 2,
     this.network,
     int messages = 3,
   }) {
@@ -315,6 +344,9 @@ class FakeRoom {
   /// How many of its newest events the first sync brings; the rest is history
   /// to be asked for. Null for a room without any.
   final int? window;
+
+  /// How many of its newest events come with a gap.
+  final int gapWindow;
 
   /// The network the bridge stamps on the room; null for a native one.
   final String? network;

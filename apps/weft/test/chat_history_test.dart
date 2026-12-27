@@ -231,6 +231,104 @@ void main() {
     expect(footer(tester), HistoryState.bridgedBeginning);
   });
 
+  testWidgets('a hole is said where it is, and filled from there', (
+    tester,
+  ) async {
+    final failing = PagedSource(ChatNetwork.signal, [
+      page(ChatNetwork.signal, 1, 5),
+      page(ChatNetwork.signal, 6, 5),
+      page(ChatNetwork.signal, 11, 70),
+    ], delay: const Duration(milliseconds: 50));
+    final fine = PagedSource(ChatNetwork.whatsapp, [
+      for (var p = 0; p < 4; p++) page(ChatNetwork.whatsapp, 1 + p * 20, 20),
+    ]);
+    failing.error = const HistoryFailed('M_UNKNOWN');
+    final chat = await open(tester, [failing, fine], settle: false);
+    // Asked again after 1, 2 and 4 seconds, and the rest waits for it.
+    await tester.pump(const Duration(seconds: 1));
+    await toTop(tester);
+    await tester.pump(const Duration(seconds: 3));
+    expect(fine.loaded, hasLength(20));
+    expect(find.byType(HistoryHoleLine), findsNothing);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pumpAndSettle();
+    expect(failing.requests, 4);
+    for (var i = 0; i < 6; i++) {
+      await toTop(tester);
+      await tester.pumpAndSettle();
+    }
+    expect(fine.loaded, hasLength(80));
+    expect(footer(tester), HistoryState.failed);
+
+    // Under the message that follows it, over the last one before.
+    final hole = find.byType(HistoryHoleLine, skipOffstage: false);
+    for (var i = 0; i < 40 && hole.evaluate().isEmpty; i++) {
+      thread(tester).jumpTo(thread(tester).pixels - 400);
+      await tester.pump();
+    }
+    await tester.ensureVisible(hole);
+    await tester.pumpAndSettle();
+    expect(find.text('Some Signal messages are missing here.'), findsOneWidget);
+    double top(WeftMessage m) => tester
+        .getTopLeft(
+          find.byWidgetPredicate(
+            (w) => w is MessageBubble && w.message.eventId == m.eventId,
+            skipOffstage: false,
+          ),
+        )
+        .dy;
+    final line = tester.getTopLeft(hole).dy;
+    expect(top(pagedMessage(ChatNetwork.signal, 5)), greaterThan(line));
+    expect(
+      top(
+        chat.timeline.view().messages.firstWhere(
+          (m) => m.timestamp.isBefore(
+            pagedMessage(ChatNetwork.signal, 5).timestamp,
+          ),
+        ),
+      ),
+      lessThan(line),
+    );
+
+    failing.error = null;
+    final button = find.descendant(of: hole, matching: find.text('Try again'));
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.widget<HistoryHoleLine>(hole).loading, isTrue);
+    expect(tester.getTopLeft(hole).dy, line, reason: 'nothing moves');
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryHoleLine, skipOffstage: false), findsNothing);
+    expect(chat.timeline.view().messages, hasLength(160));
+    await toTop(tester);
+    await tester.pumpAndSettle();
+    expect(footer(tester), HistoryState.bridgedBeginning);
+  });
+
+  testWidgets('a room of which nothing came is said under the newest', (
+    tester,
+  ) async {
+    final failing = PagedSource(ChatNetwork.signal, [
+      <WeftMessage>[],
+      page(ChatNetwork.signal, 1, 5),
+    ])..error = const HistoryRefused('M_FORBIDDEN');
+    await open(tester, [
+      failing,
+      PagedSource(ChatNetwork.whatsapp, [page(ChatNetwork.whatsapp, 1, 20)]),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Some Signal messages are missing here.'), findsOneWidget);
+    failing.error = null;
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HistoryHoleLine),
+        matching: find.text('Try again'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryHoleLine), findsNothing);
+    expect(text('Signal 1'), findsOneWidget);
+  });
+
   testWidgets('the beginning is said, and what a bridge cannot bring', (
     tester,
   ) async {
