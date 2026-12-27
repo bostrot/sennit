@@ -3577,6 +3577,8 @@
   "indexStartNew": "Começar do zero",
   "indexStartNewConfirmTitle": "Começar com dados vazios?",
   "indexStartNewConfirmBody": "O arquivo antigo fica neste dispositivo por 30 dias e depois é apagado. O Sennit não consegue abri-lo.",
+  "storageNotEncryptedNoKeyStoreMac": "Os dados das mensagens neste Mac não estão criptografados, pois o macOS não permite que esta cópia do Sennit use as chaves do sistema. Instale a versão mais recente do Sennit e reinicie o app.",
+  "storageNotEncryptedNoKeyStoreOther": "Os dados das mensagens neste dispositivo não estão criptografados, pois o Sennit não encontrou um armazenamento seguro para a chave.",
   "storageNotEncryptedNoKeyStore": "Os dados das mensagens neste dispositivo não estão criptografados, pois o Sennit não encontrou um armazenamento seguro para a chave. No Linux, configure um chaveiro como GNOME Keyring ou KWallet e reinicie o Sennit.",
   "storageNotEncryptedYet": "Os dados das mensagens neste dispositivo ainda não estão criptografados. O Sennit precisa de espaço livre para isso e tenta de novo ao iniciar.",
   "backupNewIphoneTitle": "Mudar para um novo iPhone",

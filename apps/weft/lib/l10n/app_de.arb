@@ -3576,6 +3576,8 @@
   "indexStartNew": "Neu beginnen",
   "indexStartNewConfirmTitle": "Mit leeren Nachrichtendaten beginnen?",
   "indexStartNewConfirmBody": "Die alte Datei bleibt 30 Tage auf diesem Gerät und wird dann gelöscht. Sennit kann sie nicht öffnen.",
+  "storageNotEncryptedNoKeyStoreMac": "Die Nachrichtendaten auf diesem Mac sind nicht verschlüsselt, weil macOS dieser Sennit-App den Schlüsselbund nicht freigibt. Installiere die neueste Sennit-Version und starte Sennit neu.",
+  "storageNotEncryptedNoKeyStoreOther": "Die Nachrichtendaten auf diesem Gerät sind nicht verschlüsselt, weil Sennit keinen sicheren Speicher für den Schlüssel gefunden hat.",
   "storageNotEncryptedNoKeyStore": "Die Nachrichtendaten auf diesem Gerät sind nicht verschlüsselt, weil Sennit keinen sicheren Speicher für den Schlüssel gefunden hat. Richte unter Linux einen Schlüsselbund wie GNOME Keyring oder KWallet ein und starte Sennit neu.",
   "storageNotEncryptedYet": "Die Nachrichtendaten auf diesem Gerät sind noch nicht verschlüsselt. Sennit braucht dafür freien Speicherplatz und versucht es beim Start erneut.",
   "backupNewIphoneTitle": "Umzug auf ein neues iPhone",

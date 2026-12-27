@@ -3577,6 +3577,8 @@
   "indexStartNew": "重新开始",
   "indexStartNewConfirmTitle": "要从空的消息数据开始吗？",
   "indexStartNewConfirmBody": "旧文件会在此设备上保留 30 天，然后删除。Sennit 无法打开它。",
+  "storageNotEncryptedNoKeyStoreMac": "此 Mac 上的消息数据未加密，因为 macOS 不允许此 Sennit 应用使用钥匙串。请安装最新版 Sennit，然后重启 Sennit。",
+  "storageNotEncryptedNoKeyStoreOther": "此设备上的消息数据未加密，因为 Sennit 没有找到可保存密钥的安全存储。",
   "storageNotEncryptedNoKeyStore": "此设备上的消息数据未加密，因为 Sennit 没有找到可保存密钥的安全存储。在 Linux 上，请设置 GNOME Keyring 或 KWallet 等密钥环，然后重启 Sennit。",
   "storageNotEncryptedYet": "此设备上的消息数据尚未加密。Sennit 需要可用空间才能加密，并会在启动时重试。",
   "backupNewIphoneTitle": "换到新 iPhone",

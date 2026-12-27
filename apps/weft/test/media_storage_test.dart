@@ -59,6 +59,25 @@ class _Session extends Fake implements WeftMatrixSession {
 void main() {
   final en = lookupAppL10n(const Locale('en'));
 
+  test('only Linux is told to set up a keyring', () {
+    String? note(TargetPlatform platform) =>
+        indexEncryptionNote(en, IndexEncryption.noKeyStore, platform);
+    for (final platform in TargetPlatform.values) {
+      expect(
+        note(platform),
+        platform == TargetPlatform.linux
+            ? contains('GNOME Keyring')
+            : isNot(contains('Linux')),
+        reason: '$platform',
+      );
+    }
+    expect(note(TargetPlatform.macOS), contains('keychain'));
+    expect(
+      indexEncryptionNote(en, IndexEncryption.on, TargetPlatform.macOS),
+      isNull,
+    );
+  });
+
   group('automatic download off', () {
     WeftMessage message(MessageKind kind) => WeftMessage(
       eventId: '\$event',
