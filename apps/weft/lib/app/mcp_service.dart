@@ -61,8 +61,9 @@ class AppMcpDataSource implements WeftMcpDataSource {
     var view = timeline.view();
     // Pull enough history to honour the requested window.
     while (view.messages.length < limit && timeline.hasMoreHistory) {
+      final before = view.messages.length;
       view = await timeline.loadMoreUntilVisibleGrowth();
-      if (view.messages.isEmpty) break;
+      if (view.messages.length <= before) break;
     }
     return [for (final m in view.messages.take(limit)) _toMcp(m, chatId)];
   }

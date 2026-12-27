@@ -193,6 +193,77 @@ void main() {
     );
   });
 
+  group('MergedTimeline with a room that is no help', () {
+    InMemoryTimelineSource room(String id, ChatNetwork network, int count) =>
+        InMemoryTimelineSource(
+          roomId: id,
+          network: network,
+          history: [for (var t = 0; t < count; t++) msg(id, network, t * 10)],
+        );
+
+    test('pages without a message do not end it', () async {
+      final quiet = _Awkward(room('!sg', ChatNetwork.signal, 30), barren: 20);
+      final timeline = MergedTimeline(
+        sources: [room('!wa', ChatNetwork.whatsapp, 30), quiet],
+      );
+      while (timeline.hasMoreHistory) {
+        final before = timeline.view().messages.length;
+        final after = await timeline.loadMoreUntilVisibleGrowth();
+        expect(after.messages.length, greaterThan(before));
+      }
+      expect(timeline.view().messages, hasLength(60));
+    });
+
+    test('one that refuses lets the others go on, and catches up', () async {
+      final refusing = _Awkward(room('!sg', ChatNetwork.signal, 30));
+      final timeline = MergedTimeline(
+        sources: [room('!wa', ChatNetwork.whatsapp, 30), refusing],
+      );
+      await timeline.loadMoreUntilVisibleGrowth();
+      refusing.error = const HistoryRefused('M_FORBIDDEN');
+      while (timeline.hasMoreHistory) {
+        await timeline.loadMoreUntilVisibleGrowth();
+      }
+      expect(timeline.view().incomplete, isTrue);
+      expect(timeline.view().messages, hasLength(40));
+
+      refusing.error = null;
+      do {
+        await timeline.loadMoreUntilVisibleGrowth(retry: true);
+      } while (timeline.hasMoreHistory);
+      expect(timeline.view().incomplete, isFalse);
+      expect(
+        timeline.view().messages.map((m) => m.eventId),
+        _referenceMerge([
+          for (final s in timeline.sources) s.loaded,
+        ]).map((m) => m.eventId),
+      );
+      expect(timeline.view().messages, hasLength(60));
+    });
+
+    test('no connection is an error, and nothing is skipped for it', () async {
+      final offline = _Awkward(room('!sg', ChatNetwork.signal, 30));
+      final timeline = MergedTimeline(
+        sources: [room('!wa', ChatNetwork.whatsapp, 30), offline],
+      );
+      await timeline.loadMoreUntilVisibleGrowth();
+      offline.error = StateError('offline');
+      await expectLater(() async {
+        while (true) {
+          await timeline.loadMoreUntilVisibleGrowth();
+        }
+      }(), throwsStateError);
+      expect(timeline.view().incomplete, isFalse);
+      expect(timeline.hasMoreHistory, isTrue);
+      expect(
+        timeline.view().messages.every(
+          (m) => m.timestamp.isAfter(offline.oldestLoadedTimestamp!),
+        ),
+        isTrue,
+      );
+    });
+  });
+
   group('MergedTimeline ordering', () {
     test('breaks timestamp ties deterministically', () async {
       final a = InMemoryTimelineSource(
@@ -322,4 +393,32 @@ void main() {
       }
     });
   });
+}
+
+/// [inner] with pages that hold nothing first, or an error in place of them.
+class _Awkward extends TimelineSource {
+  _Awkward(this.inner, {this.barren = 0});
+
+  final InMemoryTimelineSource inner;
+  int barren;
+  Object? error;
+
+  @override
+  String get roomId => inner.roomId;
+
+  @override
+  ChatNetwork get network => inner.network;
+
+  @override
+  List<WeftMessage> get loaded => inner.loaded;
+
+  @override
+  bool get hasMore => inner.hasMore;
+
+  @override
+  Future<int> loadMore({int count = 30}) async {
+    if (error case final error?) throw error;
+    if (barren-- > 0) return 0;
+    return inner.loadMore(count: count);
+  }
 }

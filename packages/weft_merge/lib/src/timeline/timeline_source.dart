@@ -1,5 +1,16 @@
 import 'package:weft_domain/weft_domain.dart';
 
+/// The server will not hand out this room's older messages, whatever the
+/// connection is like. The other rooms of the chat go on without it.
+class HistoryRefused implements Exception {
+  const HistoryRefused(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => 'HistoryRefused($reason)';
+}
+
 /// One room's history, paginated backwards from the newest message.
 ///
 /// Implemented over a Matrix `Timeline` in the app and over a plain list in
@@ -24,15 +35,19 @@ abstract class TimelineSource {
 
   /// Loads up to [count] older messages. Returns how many were actually added.
   ///
-  /// Returning 0 while [hasMore] stays true would stall pagination, so
-  /// implementations must either add messages or clear [hasMore].
+  /// 0 with [hasMore] still true means that this page held nothing to show;
+  /// the next may. A source must not do that for ever.
+  ///
+  /// Throws [HistoryRefused] when this room is the reason there is nothing,
+  /// and anything else when no room could be read now.
   Future<int> loadMore({int count = 30});
 
   /// Effective timestamp of [message] from this source, skew-corrected.
   DateTime effectiveTimestamp(WeftMessage message) =>
       message.timestamp.add(clockOffset);
 
-  /// Skew-corrected timestamp of the oldest loaded message, or null if none.
+  /// How far back this source is read, skew-corrected, or null when nothing
+  /// is loaded. Nothing still to come may be newer.
   DateTime? get oldestLoadedTimestamp {
     if (loaded.isEmpty) return null;
     return effectiveTimestamp(loaded.last);

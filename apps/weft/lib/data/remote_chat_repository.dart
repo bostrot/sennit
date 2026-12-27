@@ -826,6 +826,10 @@ class _RemoteTimeline {
       );
       source
         .._hasMore = j['more'] == true
+        .._reached = switch (j['reached']) {
+          final int at => DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
+          _ => null,
+        }
         .._loaded = [
           for (final m in j['loaded']! as List)
             DomainCodec.messageFrom((m! as Map).cast<String, Object?>()),
@@ -836,6 +840,9 @@ class _RemoteTimeline {
   Future<int> loadMore(String room, int count) async {
     final result = (await _repo._more(id, room, count))! as Map;
     apply((result['timeline']! as Map).cast<String, Object?>());
+    if (result['refused'] case final String reason) {
+      throw HistoryRefused(reason);
+    }
     return result['added']! as int;
   }
 }
@@ -860,6 +867,12 @@ class _RemoteSource extends TimelineSource {
 
   List<WeftMessage> _loaded = const [];
   bool _hasMore = false;
+  DateTime? _reached;
+
+  /// As the phone has it; an older one does not say.
+  @override
+  DateTime? get oldestLoadedTimestamp =>
+      _reached ?? super.oldestLoadedTimestamp;
 
   @override
   Duration get clockOffset => _clockOffset;

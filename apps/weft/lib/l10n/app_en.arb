@@ -3364,6 +3364,14 @@
   "@chatBeginningOfConversation": {
     "description": "Shown at the top of the timeline once there is no more history to fetch. Keep under ~34 chars."
   },
+  "chatBeginningBridged": "The messages in Sennit begin here. Older ones may still be in the other app.",
+  "@chatBeginningBridged": {
+    "description": "At the top of a chat from another network (WhatsApp, Signal...) once there is no more history to fetch. That network's own app can hold older messages, which Sennit cannot get. Up to three short lines."
+  },
+  "chatOlderFailed": "Older messages could not be loaded.",
+  "@chatOlderFailed": {
+    "description": "One plain line at the top of the timeline when older messages did not load, over a 'Try again' button (settingsTryAgain)."
+  },
   "chatTranscriptionFailed": "Transcription failed: {error}",
   "@chatTranscriptionFailed": {
     "description": "Toast shown when speech-to-text on a voice message threw. The error text is the backend's and is not translated.",

@@ -1,9 +1,11 @@
+import 'package:collection/collection.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 
 import 'device_unlock.dart';
+import 'history.dart';
 import 'mapping.dart';
 
 /// Adapts a Matrix [sdk.Timeline] to the [TimelineSource] contract that
@@ -113,7 +115,10 @@ class MatrixTimelineSource extends TimelineSource {
 
     final mapped = <WeftMessage>[];
     final calendarFiles = <String>{};
+    final seen = <String>{};
     for (final event in events) {
+      // Two pages from the store can overlap: see [WeftMatrixStore].
+      if (!seen.add(event.eventId)) continue;
       if (_purgedEventIds.contains(event.eventId)) continue;
       final message =
           mapEvent(
@@ -214,15 +219,130 @@ class MatrixTimelineSource extends TimelineSource {
     return mapped;
   }
 
-  @override
-  bool get hasMore => _timeline.canRequestHistory;
+  /// The token behind which the server had nothing, once it said so.
+  ///
+  /// The SDK goes by the token alone, and by nothing at all in a room without
+  /// events: a server that answers a page with no messages and the same token
+  /// would be asked for ever, and an empty room held its whole merged chat
+  /// back for good.
+  String? _endToken;
+  bool _ended = false;
 
   @override
-  Future<int> loadMore({int count = 30}) async {
+  bool get hasMore =>
+      _timeline.canRequestHistory &&
+      !(_ended && _timeline.room.prev_batch == _endToken);
+
+  /// How far back this room is read, by anything that happened in it and not
+  /// only by what is shown: a page of reactions moves it on as well.
+  ///
+  /// The lowest a page ended on. A bridge writes the room's first events on
+  /// the day it is connected and older messages after them, so the last event
+  /// of a page can be newer than the page before it.
+  @override
+  DateTime? get oldestLoadedTimestamp {
+    final events = _timeline.events;
+    // A gap in the sync empties the timeline, and reading starts again.
+    final last = events.lastOrNull?.eventId;
+    if (events.length <= _reachedCount && last != _reachedAt) _reached = null;
+    if (events.length != _reachedCount || last != _reachedAt) {
+      _reachedCount = events.length;
+      _reachedAt = last;
+      for (final at in [
+        events.lastOrNull?.originServerTs,
+        loaded.lastOrNull?.timestamp,
+      ]) {
+        final reached = _reached;
+        if (at != null && (reached == null || at.isBefore(reached))) {
+          _reached = at;
+        }
+      }
+    }
+    return _reached?.add(_clockOffset);
+  }
+
+  DateTime? _reached;
+  int _reachedCount = 0;
+  String? _reachedAt;
+
+  Future<int>? _loading;
+
+  @override
+  Future<int> loadMore({int count = 30}) =>
+      // One page at a time: the SDK answers a second request at once with
+      // nothing, which reads as a room with nothing older.
+      _loading ??= _loadPage(count).whenComplete(() => _loading = null);
+
+  /// Pages in a row that brought no event the timeline did not have.
+  int _barren = 0;
+  static const int _barrenLimit = 50;
+
+  /// Whether [_findPlace] has been tried.
+  bool _placed = false;
+
+  Future<int> _loadPage(int count) async {
+    final room = _timeline.room;
     final before = _timeline.events.length;
-    await _timeline.requestHistory(historyCount: count);
+    final token = room.prev_batch;
+    try {
+      await _timeline.requestHistory(historyCount: count);
+    } on HistoryMoved {
+      // Reading goes on from the new place.
+      return 0;
+    } on sdk.MatrixException catch (error) {
+      if (_passing.contains(error.error)) rethrow;
+      throw HistoryRefused(error.errcode);
+    }
     _requestMissingKeys();
-    return _timeline.events.length - before;
+    final added = _timeline.events.length - before;
+    if (added != 0) {
+      _barren = 0;
+      return added > 0 ? added : 0;
+    }
+    if (room.prev_batch == token || ++_barren >= _barrenLimit) {
+      _ended = true;
+      _endToken = room.prev_batch;
+    } else if (room.prev_batch != null && !_placed) {
+      await _findPlace();
+      _placed = true;
+    }
+    return 0;
+  }
+
+  /// Errors that pass by themselves, or are about the account and not about
+  /// this room.
+  static const _passing = {
+    sdk.MatrixError.M_LIMIT_EXCEEDED,
+    sdk.MatrixError.M_UNKNOWN_TOKEN,
+  };
+
+  /// Goes to the oldest event the device has.
+  ///
+  /// A page of nothing new is what a room gives whose place was lost, as it
+  /// was on every install before [WeftMatrixStore]. Without this the server
+  /// would hand out again, page after page, everything the device holds.
+  Future<void> _findPlace() async {
+    final room = _timeline.room;
+    final oldest = _timeline.events.lastWhereOrNull((e) => e.status.isSynced);
+    if (oldest == null) return;
+    final token = room.prev_batch;
+    final sdk.EventContext around;
+    try {
+      around = await room.client.getEventContext(
+        room.id,
+        oldest.eventId,
+        limit: 1,
+      );
+    } on sdk.MatrixException {
+      // Then the long way, page by page.
+      return;
+    }
+    // The token after the event and not the one before: what else the answer
+    // holds lies between them, and must not be left out.
+    final place = around.end;
+    if (place == null || room.prev_batch != token) return;
+    room.prev_batch = place;
+    await room.client.database.setRoomPrevBatch(place, room.id, room.client);
   }
 
   /// Asks for the keys of the events here this device cannot read yet.

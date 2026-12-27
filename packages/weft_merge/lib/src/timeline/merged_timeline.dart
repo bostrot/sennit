@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:meta/meta.dart';
 import 'package:weft_domain/weft_domain.dart';
 
@@ -10,6 +12,7 @@ class MergedTimelineView {
     required this.messages,
     required this.watermark,
     required this.hasMoreHistory,
+    this.incomplete = false,
   });
 
   /// Safely orderable messages, **newest first**.
@@ -23,8 +26,12 @@ class MergedTimelineView {
   /// null when every source is fully loaded.
   final DateTime? watermark;
 
-  /// Whether any source still has history on the server.
+  /// Whether older messages can still be loaded.
   final bool hasMoreHistory;
+
+  /// Whether the server refused a room's older messages, and the chat goes on
+  /// without them. Trying again is up to the user.
+  final bool incomplete;
 
   bool get isEmpty => messages.isEmpty;
 
@@ -65,6 +72,14 @@ class MergedTimelineView {
 /// [loadMore] then pulls only from the sources actually holding `W` up —
 /// paginating any other source cannot lower the watermark and would just waste
 /// a round trip.
+///
+/// ## A room that refuses
+///
+/// A room whose server will not hand out its history must not end the others.
+/// It stops counting for `W`, and the view says it is [MergedTimelineView
+/// .incomplete]. If the room answers after all, on a retry, it catches up
+/// first, and only then do its messages appear between others: that is the one
+/// case where the rule above is given up, because the user asked for it.
 class MergedTimeline {
   MergedTimeline({required List<TimelineSource> sources})
     : assert(sources.isNotEmpty, 'A merged timeline needs at least one source'),
@@ -84,7 +99,7 @@ class MergedTimeline {
   DateTime? get watermark {
     DateTime? highest;
     for (final source in _sources) {
-      if (!source.hasMore) continue;
+      if (!source.hasMore || _behind.contains(source)) continue;
 
       final oldest = source.oldestLoadedTimestamp;
       if (oldest == null) {
@@ -102,7 +117,17 @@ class MergedTimeline {
     isUtc: true,
   );
 
-  bool get hasMoreHistory => _sources.any((s) => s.hasMore);
+  /// Sources that refused, and did so again when last asked.
+  final Set<TimelineSource> _refused = {};
+
+  /// Sources the others went on without, until they have caught up.
+  final Set<TimelineSource> _behind = {};
+
+  bool get hasMoreHistory =>
+      _sources.any((s) => s.hasMore && !_refused.contains(s));
+
+  /// See [MergedTimelineView.incomplete].
+  bool get incomplete => _refused.any((s) => s.hasMore);
 
   /// Builds the current safe view.
   MergedTimelineView view() {
@@ -119,28 +144,67 @@ class MergedTimeline {
       messages: visible,
       watermark: w == _distantFuture ? null : w,
       hasMoreHistory: hasMoreHistory,
+      incomplete: incomplete,
     );
   }
 
   /// Loads history from whichever sources are pinning the watermark.
   ///
-  /// Returns true when at least one message was added, so a caller can loop
-  /// until the view actually grows.
+  /// Returns true when at least one message was added. False does not mean the
+  /// end, which is what [hasMoreHistory] is for: a room at its beginning, or a
+  /// page of nothing but reactions, adds none either.
   Future<bool> loadMore({int count = 30}) async {
-    final pending = _sources.where((s) => s.hasMore).toList();
-    if (pending.isEmpty) return false;
+    final targets = _next();
+    if (targets.isEmpty) return false;
+
+    // One room's error waits until the others have what they asked for.
+    Object? error;
+    StackTrace? trace;
+    final added = await Future.wait([
+      for (final source in targets)
+        () async {
+          try {
+            final n = await source.loadMore(count: count);
+            _refused.remove(source);
+            return n;
+          } on HistoryRefused {
+            _refused.add(source);
+            _behind.add(source);
+          } on Object catch (e, s) {
+            error = e;
+            trace = s;
+          }
+          return 0;
+        }(),
+    ]);
+    final reached = watermark;
+    _behind.removeWhere((source) {
+      if (!source.hasMore) return true;
+      final oldest = source.oldestLoadedTimestamp;
+      return !_refused.contains(source) &&
+          oldest != null &&
+          reached != null &&
+          !oldest.isAfter(reached);
+    });
+    if (error case final error?) Error.throwWithStackTrace(error, trace!);
+    return added.any((n) => n > 0);
+  }
+
+  /// The sources to load from next.
+  List<TimelineSource> _next() {
+    final pending = _sources
+        .where((s) => s.hasMore && !_refused.contains(s))
+        .toList();
+    // What is behind comes first, so that its gap is there only briefly.
+    final behind = pending.where(_behind.contains).toList();
+    if (behind.isNotEmpty) return behind;
 
     // Sources that have loaded nothing yet must be primed first: until they
     // have a newest message we cannot bound them at all.
     final unprimed = pending
         .where((s) => s.oldestLoadedTimestamp == null)
         .toList();
-    if (unprimed.isNotEmpty) {
-      final added = await Future.wait(
-        unprimed.map((s) => s.loadMore(count: count)),
-      );
-      return added.any((n) => n > 0);
-    }
+    if (unprimed.isNotEmpty) return unprimed;
 
     // Otherwise pull only from the sources holding the watermark up.
     DateTime? highest;
@@ -148,35 +212,48 @@ class MergedTimeline {
       final oldest = s.oldestLoadedTimestamp!;
       if (highest == null || oldest.isAfter(highest)) highest = oldest;
     }
-    final blocking = pending
+    return pending
         .where((s) => s.oldestLoadedTimestamp!.isAtSameMomentAs(highest!))
         .toList();
-
-    final added = await Future.wait(
-      blocking.map((s) => s.loadMore(count: count)),
-    );
-    return added.any((n) => n > 0);
   }
 
   /// Loads until the view gains messages or history runs out.
   ///
   /// One [loadMore] can legitimately add messages without revealing any — it
-  /// may only have lowered the watermark part of the way — so a UI "load older"
-  /// action wants this rather than a bare [loadMore].
+  /// may only have lowered the watermark part of the way, or found a page of
+  /// reactions — so a UI "load older" action wants this rather than a bare
+  /// [loadMore]. The pages grow while nothing shows.
+  ///
+  /// [retry] asks the rooms again that refused. [stop] ends it between two
+  /// pages, for a screen that is gone.
   Future<MergedTimelineView> loadMoreUntilVisibleGrowth({
     int count = 30,
-    int maxRounds = 8,
+    bool retry = false,
+    bool Function()? stop,
   }) async {
-    final before = view().messages.length;
-    for (var round = 0; round < maxRounds; round++) {
-      if (!hasMoreHistory) break;
-      final progressed = await loadMore(count: count);
-      if (!progressed) break;
+    if (retry) _refused.clear();
+    var shown = view().messages.length;
+    var size = count;
+    var barren = 0;
+    while (hasMoreHistory && !(stop?.call() ?? false)) {
+      final progressed = await loadMore(count: size);
       final current = view();
-      if (current.messages.length > before) return current;
+      if (current.messages.length > shown) return current;
+      // Fewer: a gap in the sync emptied a room, and it starts over.
+      shown = current.messages.length;
+      if (size < _largestPage) size = min(size * 2, _largestPage);
+      // Every source ends by itself. This is for one that does not.
+      if (progressed) {
+        barren = 0;
+      } else if (++barren >= _barrenLimit) {
+        break;
+      }
     }
     return view();
   }
+
+  static const int _largestPage = 100;
+  static const int _barrenLimit = 400;
 
   DateTime _effectiveTs(WeftMessage m) {
     for (final s in _sources) {

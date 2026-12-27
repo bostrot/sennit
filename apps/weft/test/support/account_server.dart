@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -53,8 +54,52 @@ class AccountServer {
   }
 
   void write(String roomId, String eventId, {bool limited = false}) {
+    final from = rooms[roomId]!.timeline.length;
     rooms[roomId]!.write(eventId);
-    _changed(_Change(room: roomId, limited: limited));
+    _changed(_Change(room: roomId, limited: limited, from: from));
+  }
+
+  /// Rooms whose older messages the server refuses to hand out.
+  final Set<String> refusing = {};
+
+  /// Holds every answer about older messages until it completes.
+  Completer<void>? historyHeld;
+
+  /// How many events of each room went out as older messages.
+  final Map<String, int> historySent = {};
+
+  /// How long an answer about older messages takes.
+  Duration historyDelay = Duration.zero;
+
+  /// Leaves the token out of a room's last page, as the spec allows, rather
+  /// than answering once more with an empty one.
+  bool endsWithoutToken = false;
+
+  /// A page of older messages, the way Synapse answers: tokens are positions,
+  /// and past the first event comes an empty page without a token.
+  Future<(Map<String, Object?>, int)> _messages(
+    FakeRoom room,
+    Map<String, String> query,
+  ) async {
+    await historyHeld?.future;
+    if (historyDelay > Duration.zero) await Future<void>.delayed(historyDelay);
+    if (refusing.contains(room.id)) {
+      return ({'errcode': 'M_UNKNOWN', 'error': 'no'}, 500);
+    }
+    final from = query['from'];
+    final end = from == null
+        ? room.timeline.length
+        : int.parse(from.substring(1));
+    final start = max(0, end - int.parse(query['limit'] ?? '10'));
+    historySent[room.id] = (historySent[room.id] ?? 0) + end - start;
+    return (
+      {
+        'start': 't$end',
+        'chunk': room.timeline.sublist(start, end).reversed.toList(),
+        if (start < end && !(start == 0 && endsWithoutToken)) 'end': 't$start',
+      },
+      200,
+    );
   }
 
   /// The account leaves the room, as when a bridge moves the chat to another.
@@ -67,6 +112,7 @@ class AccountServer {
     FakeRoom room, {
     bool limited = false,
     bool gap = false,
+    int? from,
   }) => {
     'summary': {
       'm.heroes': [room.peer],
@@ -74,14 +120,16 @@ class AccountServer {
       'm.invited_member_count': 0,
     },
     'state': {'events': room.state},
-    'timeline': {
-      // What a server sends for a gap: the newest few, not what came between.
-      'events': gap && room.timeline.length > 2
-          ? room.timeline.sublist(room.timeline.length - 2)
-          : room.timeline,
-      'limited': limited || gap,
-      'prev_batch': 'before',
-    },
+    'timeline': room.window != null
+        ? room.latest(from: gap ? null : from, few: gap ? 2 : null)
+        : {
+            // What a server sends for a gap: the newest few, not what came between.
+            'events': gap && room.timeline.length > 2
+                ? room.timeline.sublist(room.timeline.length - 2)
+                : room.timeline,
+            'limited': limited || gap,
+            'prev_batch': 'before',
+          },
   };
 
   Future<Map<String, Object?>> _sync(http.Request request) async {
@@ -124,7 +172,15 @@ class AccountServer {
           'timeline': {'events': <Object?>[]},
         };
       } else if (rooms[id] case final room?) {
-        join[id] = _joined(room, limited: change.whole, gap: change.limited);
+        // The first of several is where the news starts.
+        final earlier = join.containsKey(id);
+        if (earlier && room.window != null && !change.limited) continue;
+        join[id] = _joined(
+          room,
+          limited: change.whole,
+          gap: change.limited,
+          from: change.from,
+        );
       }
     }
     return {
@@ -168,7 +224,28 @@ class AccountServer {
           : ok(held);
     }
     if (path.last == 'messages') {
+      if (rooms[path[path.length - 2]] case final room?
+          when room.window != null) {
+        final (body, status) = await _messages(
+          room,
+          request.url.queryParameters,
+        );
+        return ok(body, status);
+      }
       return ok({'start': 'before', 'chunk': <Object?>[]});
+    }
+    if (path.contains('context')) {
+      final room = rooms[path[path.length - 3]]!;
+      final at = room.timeline.indexWhere((e) => e['event_id'] == path.last);
+      if (at < 0) return ok({'errcode': 'M_NOT_FOUND', 'error': 'none'}, 404);
+      return ok({
+        'start': 't$at',
+        'end': 't${at + 1}',
+        'event': room.timeline[at],
+        'events_before': <Object?>[],
+        'events_after': <Object?>[],
+        'state': <Object?>[],
+      });
     }
     if (path.last == 'upload' && path.contains('keys')) {
       final keys = (jsonDecode(request.body) as Map)['one_time_keys'];
@@ -199,7 +276,11 @@ class _Change {
     this.whole = false,
     this.limited = false,
     this.left = false,
+    this.from,
   });
+
+  /// How many events the room had before.
+  final int? from;
 
   final String? room;
   final String? accountData;
@@ -216,6 +297,7 @@ class FakeRoom {
     required this.peer,
     required this.name,
     this.encrypted = true,
+    this.window,
     int messages = 3,
   }) {
     for (var i = 0; i < messages; i++) {
@@ -228,6 +310,21 @@ class FakeRoom {
   final String name;
   final bool encrypted;
   final List<Map<String, Object?>> timeline = [];
+
+  /// How many of its newest events the first sync brings; the rest is history
+  /// to be asked for. Null for a room without any.
+  final int? window;
+
+  /// The newest events with the token of where they start: those since [from],
+  /// or as many as fit. Any answer has the token, limited or not.
+  Map<String, Object?> latest({int? from, int? few}) {
+    final start = from ?? max(0, timeline.length - (few ?? window!));
+    return {
+      'events': timeline.sublist(start),
+      'limited': from == null && start > 0,
+      'prev_batch': 't$start',
+    };
+  }
 
   List<Map<String, Object?>> get state => [
     for (final (user, called) in [(accountUser, 'Robin'), (peer, name)])
@@ -277,7 +374,10 @@ class FakeRoom {
 
 /// One signed-in device of the account, with its own database and settings.
 class FakeDevice {
-  FakeDevice._(this._server, this.name, this.client, this.stores);
+  FakeDevice._(this._server, this.name, this.client, this.stores, this._path);
+
+  /// Where its Matrix database is, for [restart].
+  final String _path;
 
   final AccountServer _server;
 
@@ -310,20 +410,23 @@ class FakeDevice {
     AccountServer server,
     String name, {
     bool verified = false,
+    bool oldStore = false,
   }) async {
-    final db = '$name-${_count++}';
-    final client = sdk.Client(
-      db,
-      database: await sdk.MatrixSdkDatabase.init(
-        db,
-        database: await openWeftSqfliteDatabase(
-          '${Directory.systemTemp.createTempSync('account').path}/sdk.sqlite',
-        ),
-      ),
-      httpClient: MockClient(server.answer),
+    final path =
+        '${Directory.systemTemp.createTempSync('account').path}/sdk.sqlite';
+    final client = await _client(
+      server,
+      '$name-${_count++}',
+      path,
+      oldStore: oldStore,
     );
-    final device = FakeDevice._(server, name, client, WeftStores.inMemory())
-      ..verified = verified;
+    final device = FakeDevice._(
+      server,
+      name,
+      client,
+      WeftStores.inMemory(),
+      path,
+    )..verified = verified;
     await client.init(
       newToken: 'token',
       newHomeserver: Uri.parse('https://example.org'),
@@ -332,6 +435,36 @@ class FakeDevice {
       newDeviceID: name.toUpperCase(),
       waitForFirstSync: false,
     );
+    device.repository;
+    return device;
+  }
+
+  /// The client as the app has it. With [oldStore] it keeps its data the way
+  /// Sennit did up to 1.0.51.
+  static Future<sdk.Client> _client(
+    AccountServer server,
+    String name,
+    String path, {
+    bool oldStore = false,
+  }) async {
+    final database = await openWeftSqfliteDatabase(path);
+    return _Client(
+      name,
+      database: oldStore
+          ? await sdk.MatrixSdkDatabase.init(name, database: database)
+          : await WeftMatrixStore.create(name, database: database),
+      httpClient: MockClient(server.answer),
+    );
+  }
+
+  /// Ends the app and starts it again on what it had stored.
+  Future<FakeDevice> restart() async {
+    await repository.dispose();
+    await client.dispose();
+    final next = await _client(_server, client.clientName, _path);
+    final device = FakeDevice._(_server, name, next, stores, _path)
+      ..verified = verified;
+    await next.init(waitForFirstSync: false);
     device.repository;
     return device;
   }
@@ -356,6 +489,10 @@ class FakeDevice {
     await client.dispose();
     stores.dispose();
   }
+}
+
+class _Client extends sdk.Client with HistoryPaging {
+  _Client(super.clientName, {required super.database, super.httpClient});
 }
 
 class _Channel extends MatrixSyncChannel {
