@@ -30,9 +30,18 @@ enum HistoryState {
 /// Older messages load by themselves as the reader nears them, so the button
 /// is only for when that did not happen.
 class HistoryFooter extends StatelessWidget {
-  const HistoryFooter({super.key, required this.state, required this.onLoad});
+  const HistoryFooter({
+    super.key,
+    required this.state,
+    required this.onLoad,
+    this.retrying = false,
+  });
 
   final HistoryState state;
+
+  /// Whether what loads is what failed before. The top then keeps its height,
+  /// and the messages under it their place.
+  final bool retrying;
   final VoidCallback onLoad;
 
   @override
@@ -42,6 +51,11 @@ class HistoryFooter extends StatelessWidget {
       padding: const EdgeInsets.all(WeftSpace.md),
       child: Center(
         child: switch (state) {
+          HistoryState.loading when retrying => _TryAgain(
+            l10n.chatOlderFailed,
+            loading: true,
+            onLoad: onLoad,
+          ),
           // A live region: the spinner replaces the button the reader just
           // pressed, and without it the button simply disappears from under
           // them with nothing said.
@@ -63,16 +77,9 @@ class HistoryFooter extends StatelessWidget {
             icon: const Icon(Icons.history_rounded, size: 16),
             label: Text(l10n.chatLoadOlder),
           ),
-          HistoryState.failed => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _HistoryLine(l10n.chatOlderFailed),
-              TextButton.icon(
-                onPressed: onLoad,
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                label: Text(l10n.settingsTryAgain),
-              ),
-            ],
+          HistoryState.failed => _TryAgain(
+            l10n.chatOlderFailed,
+            onLoad: onLoad,
           ),
           HistoryState.beginning => _HistoryLine(
             l10n.chatBeginningOfConversation,
@@ -128,25 +135,50 @@ class HistoryHoleLine extends StatelessWidget {
     return SelectionContainer.disabled(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: WeftSpace.xs),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _HistoryLine(l10n.chatMessagesMissing(network.label)),
-            // The same button, so that nothing moves while it works.
-            TextButton.icon(
-              onPressed: loading ? null : onLoad,
-              icon: loading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded, size: 16),
-              label: Text(l10n.settingsTryAgain),
-            ),
-          ],
+        child: _TryAgain(
+          l10n.chatMessagesMissing(network.label),
+          loading: loading,
+          onLoad: onLoad,
         ),
       ),
+    );
+  }
+}
+
+/// What is wrong, over the button that tries again.
+class _TryAgain extends StatelessWidget {
+  const _TryAgain(this.text, {required this.onLoad, this.loading = false});
+
+  final String text;
+  final bool loading;
+  final VoidCallback onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _HistoryLine(text),
+        // The same button, so that nothing moves while it works, but said as
+        // what it is then.
+        Semantics(
+          liveRegion: loading,
+          label: loading ? l10n.chatLoadingOlder : null,
+          excludeSemantics: loading,
+          child: TextButton.icon(
+            onPressed: loading ? null : onLoad,
+            icon: loading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh_rounded, size: 16),
+            label: Text(l10n.settingsTryAgain),
+          ),
+        ),
+      ],
     );
   }
 }

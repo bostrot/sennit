@@ -730,6 +730,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // A gap in the sync empties a room but for its newest messages, and
     // nobody has to scroll for the rest of the screen.
     final fewer = next.messages.length < _view.messages.length;
+    if (_loading && _askedFor) holdReader();
     setState(() => _view = next);
     if (fewer) _topUpHistory();
     _indexNewMessages(next.messages);
@@ -1391,6 +1392,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
 
   /// Whether the user pressed for the page being loaded, or for the next.
   bool _askedFor = false;
+
+  /// Whether that is after the last page did not come.
+  bool _retrying = false;
   DateTime _historyFailedAt = DateTime.fromMillisecondsSinceEpoch(0);
   static const _historyRetryAfter = Duration(seconds: 10);
 
@@ -1462,6 +1466,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     bool gone() => !mounted || !identical(timeline, _timeline);
     setState(() {
       _loadingFor = timeline;
+      _retrying = asked && _historyFailed;
       _historyFailed = false;
       _askedFor = asked;
     });
@@ -1475,6 +1480,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         );
         if (gone()) break;
         final grown = next.messages.length > _view.messages.length;
+        if (asked) holdReader();
         setState(() => _view = next);
         _indexNewMessages(next.messages);
         // Nothing more although there should be: not for ever.
@@ -1499,6 +1505,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     }
     if (gone()) return;
     final again = !asked && _askedFor;
+    if (asked) holdReader();
     setState(() {
       _view = timeline.view();
       _historyFailed = failed;
@@ -3729,6 +3736,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     return ValueListenableBuilder(
       valueListenable: _toppingUp,
       builder: (context, toppingUp, _) => HistoryFooter(
+        retrying: _askedFor && (_retrying || _view.incomplete),
         state: _loading || toppingUp || _timeline == null
             ? HistoryState.loading
             : _historyFailed || _view.incomplete

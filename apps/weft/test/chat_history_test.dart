@@ -304,6 +304,67 @@ void main() {
     expect(footer(tester), HistoryState.bridgedBeginning);
   });
 
+  testWidgets('Try again at the top fills a hole further down and leaves the '
+      'reader where they are', (tester) async {
+    final failing = PagedSource(ChatNetwork.signal, [
+      page(ChatNetwork.signal, 1, 5),
+      page(ChatNetwork.signal, 6, 40),
+      page(ChatNetwork.signal, 46, 35),
+    ], delay: const Duration(milliseconds: 300));
+    final fine = PagedSource(ChatNetwork.whatsapp, [
+      for (var p = 0; p < 4; p++) page(ChatNetwork.whatsapp, 1 + p * 20, 20),
+    ]);
+    failing.error = const HistoryRefused('M_FORBIDDEN');
+    await open(tester, [failing, fine], settle: false);
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 6; i++) {
+      await toTop(tester);
+      await tester.pumpAndSettle();
+    }
+    // A little below the top, so that no edge hides a jump.
+    await tester.drag(find.byType(ListView), const Offset(0, -60));
+    await tester.pumpAndSettle();
+    Map<String, double> places() => {
+      for (final e in find.byType(MessageBubble).evaluate())
+        if (tester.getRect(find.byWidget(e.widget)) case final place
+            // Above the composer.
+            when place.bottom > 100 && place.bottom < 840)
+          (e.widget as MessageBubble).message.eventId: place.bottom,
+    };
+    final before = places();
+    // Between those shown, rows come in above the lowest one: that is the one
+    // to stay.
+    final lowest = before.entries.reduce((a, b) => a.value > b.value ? a : b);
+    failing.error = null;
+    await tester.tap(
+      find.descendant(
+        of: find.byType(HistoryFooter),
+        matching: find.text('Try again'),
+      ),
+    );
+    var frames = 0;
+    do {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(
+        places()[lowest.key],
+        moreOrLessEquals(lowest.value, epsilon: 1),
+        reason: 'frame $frames',
+      );
+    } while (++frames < 40);
+    await tester.pumpAndSettle();
+    expect(failing.loaded, hasLength(80));
+    expect(places()[lowest.key], moreOrLessEquals(lowest.value, epsilon: 1));
+
+    // And the way down is still whole.
+    for (var i = 0; i < 200 && thread(tester).pixels > 0; i++) {
+      final at = thread(tester);
+      at.jumpTo((at.pixels - 600).clamp(0, double.infinity));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(text('WhatsApp 1'), findsOneWidget);
+  });
+
   testWidgets('a room of which nothing came is said under the newest', (
     tester,
   ) async {
