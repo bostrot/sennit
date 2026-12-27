@@ -80,6 +80,8 @@ import 'data/people_directory.dart';
 import 'features/chat/chat_view.dart';
 import 'features/companion/companion_chat_screen.dart';
 import 'features/chat/media_window.dart';
+import 'features/chat/missing_media.dart' show showMediaRecoveryNote;
+import 'app/media_recovery.dart' show mediaRecoveryNoteProvider;
 import 'features/chat/room_link.dart';
 import 'features/chat/target_chat_view.dart';
 import 'features/inbox/inbox_notes.dart'
@@ -300,6 +302,12 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // closed is the same sheet, the same resolver and the same send as one
     // shared into it while it was open.
     ref.read(stagedShareReaderProvider).onShare = _handleShare;
+    ref.read(mediaRecoveryNoteProvider).show = () async {
+      final context = _navigatorKey.currentContext;
+      return context != null &&
+          context.mounted &&
+          await showMediaRecoveryNote(context);
+    };
     // Resume is the one refresh the chat stream cannot provide. A phone that
     // sat in a pocket overnight comes back with a ranking whose recency terms
     // have all decayed, and nothing has to have arrived for the order to be

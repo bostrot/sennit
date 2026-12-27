@@ -596,7 +596,14 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         if (_onDemand)
           context.l10n.attachmentTapToLoad
         else if (missing != null) ...[
-          missingMediaText(context.l10n, missing, widget.message.network),
+          missingMediaText(
+            context.l10n,
+            missing,
+            widget.message.network,
+            retryAt: ref
+                .read(mediaRecoveryProvider.notifier)
+                .retryAtOf(widget.message),
+          ),
           missingMediaAction(context.l10n, missing, widget.message.network),
         ] else if (heldStill)
           context.l10n.attachmentTapToPlay
@@ -774,6 +781,9 @@ class _MediaAttachmentState extends ConsumerState<MediaAttachment> {
         _ when missing != null => MissingMediaView(
           phase: missing,
           network: widget.message.network,
+          retryAt: ref
+              .read(mediaRecoveryProvider.notifier)
+              .retryAtOf(widget.message),
         ),
         // Nothing at all: the caller draws a play control over this, dead
         // centre, and a film glyph behind it is two symbols stacked on the
@@ -1576,10 +1586,14 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
         l10n,
         missing,
         message.network,
+        retryAt: ref.read(mediaRecoveryProvider.notifier).retryAtOf(message),
       ),
       _FileStatus.failed => l10n.fileDownloadFailed,
-      _FileStatus.downloading when missing == MediaRecoveryPhase.loading =>
-        l10n.attachmentLoadingFrom(message.network.label),
+      _FileStatus.downloading when missing?.asking ?? false => missingMediaText(
+        l10n,
+        missing!,
+        message.network,
+      ),
       _FileStatus.downloading when progress != null && size != null =>
         l10n.uploadProgress(l10n.uploadPercent((progress * 100).round()), size),
       _FileStatus.downloading when _received > 0 => l10n.fileSize(_received),
@@ -1650,7 +1664,8 @@ class _FileAttachmentState extends ConsumerState<_FileAttachment> {
                             if (detail != null)
                               Text(
                                 detail,
-                                maxLines: 1,
+                                // The time to try again is at the end.
+                                maxLines: _status == _FileStatus.failed ? 3 : 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: context.text.labelSmall?.copyWith(
                                   color: _status == _FileStatus.failed

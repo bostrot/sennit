@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,10 +13,16 @@ import 'package:weft/app/bridge_endpoints.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/media_recovery.dart';
 import 'package:weft/app/providers.dart';
+import 'package:weft/app/stores.dart';
+import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/missing_media_source.dart';
 import 'package:weft/features/chat/attachment_bubble.dart';
 import 'package:weft/features/chat/media_gallery.dart';
+import 'package:weft/features/chat/media_viewer.dart';
+import 'package:weft/features/chat/missing_media.dart';
 import 'package:weft/services/attachments/local_media_storage.dart';
+import 'package:weft/services/attachments/media_store.dart';
+import 'package:weft/services/attachments/media_windows.dart';
 import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -67,6 +74,7 @@ class _Bridge {
   int open = 0;
   int mostOpen = 0;
   Completer<void>? hold;
+  void Function()? onAnswer;
 
   http.Client get client => MockClient((request) async {
     if (offline) throw http.ClientException('offline');
@@ -79,6 +87,7 @@ class _Bridge {
     if (open > mostOpen) mostOpen = open;
     await hold?.future;
     open--;
+    onAnswer?.call();
     final answer = answers.length > 1 ? answers.removeAt(0) : answers.first;
     return answer is int
         ? _json(answer, {'errcode': 'M_UNKNOWN', 'error': 'broken'})
@@ -96,6 +105,7 @@ WeftMessage _photo(
   ChatNetwork network, {
   String id = r'$photo',
   MessageKind kind = MessageKind.image,
+  bool encrypted = false,
 }) => WeftMessage(
   eventId: id,
   roomId: '!room:example.org',
@@ -106,7 +116,35 @@ WeftMessage _photo(
   body: 'photo.jpg',
   kind: kind,
   isOwn: false,
+  encrypted: encrypted,
 );
+
+/// Files that are only there once the messenger has brought them back.
+class _Store implements MediaFileStore {
+  _Store(this.server, this.file);
+
+  final _Server server;
+  final File file;
+
+  @override
+  Future<File> stage(
+    WeftMessage message, {
+    required ChatRepository repository,
+    void Function(int received)? onBytes,
+    Future<bool> Function()? shouldContinue,
+    bool viaRepository = false,
+  }) async => server.recovered.containsKey(message.eventId)
+      ? file
+      : throw const MediaUnavailableException('gone');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _NoWindows implements MediaWindowLauncher {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
 
 void main() {
   late _Server server;
@@ -290,7 +328,15 @@ void main() {
         ..clear()
         ..add({'status': 'waiting', 'retry_after_ms': 20000});
       unawaited(recovery.recover(other));
-      for (var i = 0; i < 12; i++) {
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(seconds: 20));
+        expect(
+          recovery.phaseOf(other),
+          MediaRecoveryPhase.waitingForPhone,
+          reason: 'it may be uploading for the five minutes a bridge allows',
+        );
+      }
+      for (var i = 0; i < 4; i++) {
         await tester.pump(const Duration(seconds: 20));
       }
       expect(recovery.phaseOf(other), MediaRecoveryPhase.noAnswer);
@@ -314,12 +360,50 @@ void main() {
       expect(bridge.failedUrls, [null, _new], reason: 'asked twice, no loop');
     });
 
-    test('a few at a time', () async {
+    test('a phone that is still sending is not called silent', () async {
+      // The file is slow to come back, at the address it always had.
+      final recovery = container().read(mediaRecoveryProvider.notifier);
+      final photo = _photo(ChatNetwork.whatsapp);
+      bridge.answers
+        ..clear()
+        ..addAll([
+          _ready,
+          {'status': 'waiting', 'retry_after_ms': 1},
+          _ready,
+        ]);
+      bridge.onAnswer = () {
+        if (bridge.asked.length == 3) {
+          server.found[_new] = MediaAvailability.available;
+        }
+      };
+      expect(await recovery.recover(photo), isTrue);
+      expect(bridge.failedUrls, [null, _new, _new]);
+    });
+
+    test('one slow upload does not hold up the other taps', () async {
       server.found[_new] = MediaAvailability.available;
       bridge.hold = Completer();
       final recovery = container().read(mediaRecoveryProvider.notifier);
+      final all = [
+        for (var i = 0; i < 4; i++)
+          recovery.recover(_photo(ChatNetwork.signal, id: '\$photo$i')),
+      ];
+      await pumpEventQueue();
+      expect(bridge.asked, hasLength(4));
+      bridge.hold!.complete();
+      expect(await Future.wait(all), everyElement(isTrue));
+      expect(bridge.asked, hasLength(4));
+    });
+
+    test('a few at a time', () async {
+      server.found[_new] = MediaAvailability.available;
+      bridge.hold = Completer();
+      final recovery = container(
+        autoDownload: false,
+      ).read(mediaRecoveryProvider.notifier);
       final photos = [
-        for (var i = 0; i < 6; i++) _photo(ChatNetwork.signal, id: '\$photo$i'),
+        for (var i = 0; i < 6; i++)
+          _photo(ChatNetwork.telegram, id: '\$photo$i'),
       ];
       final all = [for (final photo in photos) recovery.recover(photo)];
       // A second tap on one of them does not ask twice.
@@ -357,6 +441,181 @@ void main() {
     });
   });
 
+  group('in an encrypted chat', () {
+    late WeftStores stores;
+    setUp(() {
+      stores = WeftStores.inMemory();
+      addTearDown(stores.dispose);
+      server.found[_new] = MediaAvailability.available;
+    });
+
+    Future<ProviderContainer> encryptedContainer() async {
+      final container = ProviderContainer(
+        overrides: [
+          ...overrides(),
+          storesBootstrapProvider.overrideWith((ref) async => stores),
+        ].cast(),
+      );
+      addTearDown(container.dispose);
+      await container.read(storesBootstrapProvider.future);
+      return container;
+    }
+
+    test('nothing is asked for before the note was agreed to', () async {
+      final first = await encryptedContainer();
+      final recovery = first.read(mediaRecoveryProvider.notifier);
+      final signal = _photo(ChatNetwork.signal, encrypted: true);
+      final telegram = _photo(
+        ChatNetwork.telegram,
+        id: r'$telegram',
+        encrypted: true,
+      );
+      var shown = 0;
+      var answer = false;
+      first.read(mediaRecoveryNoteProvider).show = () async {
+        shown++;
+        return answer;
+      };
+
+      await recovery.check(telegram);
+      await pumpEventQueue();
+      expect(recovery.phaseOf(telegram), MediaRecoveryPhase.offered);
+      expect(shown, 0, reason: 'nobody tapped');
+
+      expect(await recovery.recover(signal), isFalse);
+      expect(recovery.phaseOf(signal), MediaRecoveryPhase.offered);
+      expect(shown, 1);
+      expect(bridge.asked, isEmpty);
+
+      answer = true;
+      expect(
+        await Future.wait([
+          recovery.recover(signal),
+          recovery.recover(telegram),
+        ]),
+        everyElement(isTrue),
+      );
+      expect(shown, 2, reason: 'one note for two taps');
+
+      // Agreed to once, also for the next start and for files that load by
+      // themselves.
+      final second = await encryptedContainer();
+      second.read(mediaRecoveryNoteProvider).show = () async => fail('again');
+      server.recovered.clear();
+      final next = second.read(mediaRecoveryProvider.notifier);
+      await next.check(telegram);
+      await pumpEventQueue();
+      expect(next.phaseOf(telegram), MediaRecoveryPhase.ready);
+    });
+
+    test('without the note, other chats are not affected', () async {
+      final container = await encryptedContainer();
+      container.read(mediaRecoveryNoteProvider).show = () async =>
+          fail('not encrypted');
+      expect(
+        await container
+            .read(mediaRecoveryProvider.notifier)
+            .recover(_photo(ChatNetwork.signal)),
+        isTrue,
+      );
+    });
+
+    testWidgets('the note says it in every language', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final locale in AppL10n.supportedLocales) {
+        bool? agreed;
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(locale),
+            theme: WeftTheme.build(),
+            locale: locale,
+            localizationsDelegates: weftLocalizationsDelegates,
+            supportedLocales: AppL10n.supportedLocales,
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async =>
+                    agreed = await showMediaRecoveryNote(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+        expect(agreed, isTrue, reason: '$locale');
+        expect(tester.takeException(), isNull, reason: '$locale');
+      }
+    });
+  });
+
+  group('in the full-screen viewer', () {
+    late File picture;
+    setUp(() {
+      final directory = Directory.systemTemp.createTempSync('sennit-test');
+      addTearDown(() => directory.deleteSync(recursive: true));
+      picture = File('${directory.path}/photo.jpg')..writeAsBytesSync(kPhoto);
+    });
+
+    Future<void> openViewer(WidgetTester tester, List<WeftMessage> items) =>
+        tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              ...overrides(),
+              mediaFileStoreProvider.overrideWithValue(_Store(server, picture)),
+              mediaWindowsProvider.overrideWithValue(
+                MediaWindows(_NoWindows(), supported: false),
+              ),
+            ].cast(),
+            child: MaterialApp(
+              theme: WeftTheme.build(),
+              localizationsDelegates: weftLocalizationsDelegates,
+              supportedLocales: AppL10n.supportedLocales,
+              home: MediaViewer(items: items, initialIndex: 0),
+            ),
+          ),
+        );
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    for (final network in kPhoneKeepsMedia) {
+      testWidgets('swiping never asks the phone (${network.name})', (
+        tester,
+      ) async {
+        server.found[_new] = MediaAvailability.available;
+        await openViewer(tester, [
+          for (var i = 0; i < 6; i++) _photo(network, id: '\$page$i'),
+        ]);
+        await settle(tester);
+        for (var i = 0; i < 5; i++) {
+          await tester.fling(
+            find.byType(PageView),
+            const Offset(-400, 0),
+            1000,
+          );
+          await settle(tester);
+        }
+        expect(bridge.asked, isEmpty);
+        expect(find.text('No longer on the server'), findsOneWidget);
+
+        await tester.tap(find.text('Load from ${network.label}'));
+        await settle(tester);
+        expect(bridge.asked, [r'$page5'], reason: 'one tap, one request');
+        expect(find.text('No longer on the server'), findsNothing);
+        expect(find.byType(Image), findsOneWidget);
+      });
+    }
+  });
+
   group('on screen', () {
     Future<void> show(
       WidgetTester tester,
@@ -380,6 +639,55 @@ void main() {
         await tester.pump(const Duration(milliseconds: 20));
       }
     }
+
+    testWidgets('a pause says when to try again', (tester) async {
+      applyClockFormat(use24Hour: true);
+      Future<void> tap(Map<String, Object> answer, String id) async {
+        bridge.answers
+          ..clear()
+          ..add(answer);
+        await show(
+          tester,
+          MediaAttachment(
+            key: ValueKey(id),
+            message: _photo(ChatNetwork.signal, id: id),
+            own: false,
+          ),
+        );
+        await tester.tap(find.text('Load from Signal'));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+      }
+
+      await withClock(
+        Clock.fixed(DateTime(2026, 12, 27, 14, 20, 30)),
+        () async {
+          const minutes = 60000;
+          await tap({
+            'status': 'no_answer',
+            'retry_after_ms': 15 * minutes,
+          }, r'$offline');
+          // 14:35:30 is not over yet at 14:35.
+          expect(
+            find.textContaining(
+              RegExp(r'didn’t answer. Try again after 14:36$'),
+            ),
+            findsOneWidget,
+          );
+          await tap({
+            'status': 'later',
+            'retry_after_ms': 20 * 60 * minutes,
+          }, r'$limit');
+          expect(
+            find.textContaining(
+              RegExp(r'Too many at once. Try again after Mon.* 10:21$'),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    });
 
     testWidgets('a tap loads the picture from the messenger', (tester) async {
       final semantics = tester.ensureSemantics();

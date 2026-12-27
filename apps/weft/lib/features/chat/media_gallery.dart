@@ -336,7 +336,14 @@ class _MediaTileState extends ConsumerState<MediaTile> {
         widget.label,
         if (widget.more > 0) l10n.chatGalleryMore(widget.more),
         if (missing != null) ...[
-          missingMediaText(l10n, missing, widget.message.network),
+          missingMediaText(
+            l10n,
+            missing,
+            widget.message.network,
+            retryAt: ref
+                .read(mediaRecoveryProvider.notifier)
+                .retryAtOf(widget.message),
+          ),
           missingMediaAction(l10n, missing, widget.message.network),
         ] else if (_failed && !isVideo)
           l10n.attachmentCouldNotLoad
@@ -369,6 +376,9 @@ class _MediaTileState extends ConsumerState<MediaTile> {
                   child: Center(
                     child: MissingMediaView(
                       phase: missing,
+                      retryAt: ref
+                          .read(mediaRecoveryProvider.notifier)
+                          .retryAtOf(widget.message),
                       network: widget.message.network,
                       compact: size < 180,
                     ),
