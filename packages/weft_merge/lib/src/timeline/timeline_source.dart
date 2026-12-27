@@ -11,6 +11,20 @@ class HistoryRefused implements Exception {
   String toString() => 'HistoryRefused($reason)';
 }
 
+/// The server answered with an error that can pass. Worth asking again soon.
+class HistoryFailed implements Exception {
+  const HistoryFailed(this.reason, {this.everyRoom = false});
+
+  final String reason;
+
+  /// Whether it says nothing about this room in particular, so that the
+  /// others would fare no better.
+  final bool everyRoom;
+
+  @override
+  String toString() => 'HistoryFailed($reason)';
+}
+
 /// One room's history, paginated backwards from the newest message.
 ///
 /// Implemented over a Matrix `Timeline` in the app and over a plain list in
@@ -38,8 +52,9 @@ abstract class TimelineSource {
   /// 0 with [hasMore] still true means that this page held nothing to show;
   /// the next may. A source must not do that for ever.
   ///
-  /// Throws [HistoryRefused] when this room is the reason there is nothing,
-  /// and anything else when no room could be read now.
+  /// Throws [HistoryRefused] when the server will not hand this room out,
+  /// [HistoryFailed] when it could not just now, and anything else when no
+  /// room can be read, as without a connection.
   Future<int> loadMore({int count = 30});
 
   /// Effective timestamp of [message] from this source, skew-corrected.

@@ -583,6 +583,7 @@
   "chatBeginningOfConversation": "对话的开始",
   "chatBeginningBridged": "Sennit 中的消息从这里开始。更早的消息可能仍在另一个应用中。",
   "chatOlderFailed": "无法加载更早的消息。",
+  "chatMessagesMissing": "此处缺少部分 {network} 消息。",
   "chatTranscriptionFailed": "转写失败：{error}",
   "chatTranscriptionLanguageUnsupported": "Cohere Nano 无法转写{language}。请在「本地模型」中下载一个 Whisper 模型。",
   "chatWriteBeforeSchedule": "请先写好消息，然后选择「稍后发送」。",

@@ -5,6 +5,10 @@ import 'package:weft_domain/weft_domain.dart';
 
 import 'timeline_source.dart';
 
+/// Where a room's messages stop although it has older ones, and the other
+/// rooms go on: at [at] and before, [network]'s are missing.
+typedef TimelineHole = ({String roomId, ChatNetwork network, DateTime? at});
+
 /// An immutable snapshot of a merged conversation.
 @immutable
 class MergedTimelineView {
@@ -13,6 +17,7 @@ class MergedTimelineView {
     required this.watermark,
     required this.hasMoreHistory,
     this.incomplete = false,
+    this.holes = const [],
   });
 
   /// Safely orderable messages, **newest first**.
@@ -32,6 +37,10 @@ class MergedTimelineView {
   /// Whether the server refused a room's older messages, and the chat goes on
   /// without them. Trying again is up to the user.
   final bool incomplete;
+
+  /// The holes between [messages], newest first. An `at` of null is a room of
+  /// which there is nothing yet.
+  final List<TimelineHole> holes;
 
   bool get isEmpty => messages.isEmpty;
 
@@ -73,19 +82,34 @@ class MergedTimelineView {
 /// paginating any other source cannot lower the watermark and would just waste
 /// a round trip.
 ///
-/// ## A room that refuses
+/// ## A room that gives nothing
 ///
-/// A room whose server will not hand out its history must not end the others.
-/// It stops counting for `W`, and the view says it is [MergedTimelineView
-/// .incomplete]. If the room answers after all, on a retry, it catches up
-/// first, and only then do its messages appear between others: that is the one
-/// case where the rule above is given up, because the user asked for it.
+/// An error that can pass is waited out: the room is asked again after each of
+/// [pauses], and the others wait with it. A room whose server will not hand
+/// out its history, or still cannot after that, must not end the others. It
+/// stops counting for `W`, and the view says that it is incomplete
+/// ([MergedTimelineView.incomplete]) and where ([MergedTimelineView.holes]).
+/// If the room answers after all, on a retry, it catches up first, and only
+/// then do its messages appear between others: that is the one case where the
+/// rule above is given up, because the user asked for it.
 class MergedTimeline {
-  MergedTimeline({required List<TimelineSource> sources})
-    : assert(sources.isNotEmpty, 'A merged timeline needs at least one source'),
-      _sources = List.unmodifiable(sources);
+  MergedTimeline({
+    required List<TimelineSource> sources,
+    this.pauses = const [
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+    ],
+  }) : assert(
+         sources.isNotEmpty,
+         'A merged timeline needs at least one source',
+       ),
+       _sources = List.unmodifiable(sources);
 
   final List<TimelineSource> _sources;
+
+  /// How long to wait before each new try after a passing error.
+  final List<Duration> pauses;
 
   List<TimelineSource> get sources => _sources;
 
@@ -145,7 +169,19 @@ class MergedTimeline {
       watermark: w == _distantFuture ? null : w,
       hasMoreHistory: hasMoreHistory,
       incomplete: incomplete,
+      holes: _holes(),
     );
+  }
+
+  List<TimelineHole> _holes() {
+    if (_behind.isEmpty) return const [];
+    final holes = [
+      for (final s in _behind)
+        if (s.hasMore)
+          (roomId: s.roomId, network: s.network, at: s.oldestLoadedTimestamp),
+    ];
+    final now = _distantFuture;
+    return holes..sort((a, b) => (b.at ?? now).compareTo(a.at ?? now));
   }
 
   /// Loads history from whichever sources are pinning the watermark.
@@ -153,7 +189,9 @@ class MergedTimeline {
   /// Returns true when at least one message was added. False does not mean the
   /// end, which is what [hasMoreHistory] is for: a room at its beginning, or a
   /// page of nothing but reactions, adds none either.
-  Future<bool> loadMore({int count = 30}) async {
+  ///
+  /// [stop] ends the waiting after an error, for a screen that is gone.
+  Future<bool> loadMore({int count = 30, bool Function()? stop}) async {
     final targets = _next();
     if (targets.isEmpty) return false;
 
@@ -164,7 +202,7 @@ class MergedTimeline {
       for (final source in targets)
         () async {
           try {
-            final n = await source.loadMore(count: count);
+            final n = await _patiently(source, count, stop);
             _refused.remove(source);
             return n;
           } on HistoryRefused {
@@ -177,17 +215,50 @@ class MergedTimeline {
           return 0;
         }(),
     ]);
-    final reached = watermark;
+    final reached = watermark ?? _oldestOfTheOthers();
     _behind.removeWhere((source) {
       if (!source.hasMore) return true;
+      if (_refused.contains(source)) return false;
       final oldest = source.oldestLoadedTimestamp;
-      return !_refused.contains(source) &&
-          oldest != null &&
-          reached != null &&
-          !oldest.isAfter(reached);
+      return reached == null || oldest != null && !oldest.isAfter(reached);
     });
     if (error case final error?) Error.throwWithStackTrace(error, trace!);
     return added.any((n) => n > 0);
+  }
+
+  /// How far the rooms go back that are not [_behind]: with nothing older in
+  /// any of them, nothing below that is a hole.
+  DateTime? _oldestOfTheOthers() {
+    DateTime? lowest;
+    for (final source in _sources) {
+      if (_behind.contains(source)) continue;
+      final oldest = source.oldestLoadedTimestamp;
+      if (oldest == null) continue;
+      if (lowest == null || oldest.isBefore(lowest)) lowest = oldest;
+    }
+    return lowest;
+  }
+
+  /// A page of [source], asked for again after each of [pauses] while the
+  /// server has a passing trouble.
+  Future<int> _patiently(
+    TimelineSource source,
+    int count,
+    bool Function()? stop,
+  ) async {
+    for (var tries = 0; ; tries++) {
+      try {
+        return await source.loadMore(count: count);
+      } on HistoryFailed catch (error) {
+        if (tries >= pauses.length) {
+          if (error.everyRoom) rethrow;
+          throw HistoryRefused(error.reason);
+        }
+        await Future<void>.delayed(pauses[tries]);
+        // Nobody waits any more, and this says nothing about the room.
+        if (stop?.call() ?? false) return 0;
+      }
+    }
   }
 
   /// The sources to load from next.
@@ -224,8 +295,9 @@ class MergedTimeline {
   /// reactions — so a UI "load older" action wants this rather than a bare
   /// [loadMore]. The pages grow while nothing shows.
   ///
-  /// [retry] asks the rooms again that refused. [stop] ends it between two
-  /// pages, for a screen that is gone.
+  /// [retry] asks the rooms again that gave nothing, and goes on until their
+  /// holes are filled. [stop] ends it between two pages, for a screen that is
+  /// gone.
   Future<MergedTimelineView> loadMoreUntilVisibleGrowth({
     int count = 30,
     bool retry = false,
@@ -236,11 +308,12 @@ class MergedTimeline {
     var size = count;
     var barren = 0;
     while (hasMoreHistory && !(stop?.call() ?? false)) {
-      final progressed = await loadMore(count: size);
+      final progressed = await loadMore(count: size, stop: stop);
       final current = view();
-      if (current.messages.length > shown) return current;
+      final filling = _behind.any((s) => s.hasMore && !_refused.contains(s));
+      if (current.messages.length > shown && !filling) return current;
       // Fewer: a gap in the sync emptied a room, and it starts over.
-      shown = current.messages.length;
+      if (!filling) shown = current.messages.length;
       if (size < _largestPage) size = min(size * 2, _largestPage);
       // Every source ends by itself. This is for one that does not.
       if (progressed) {

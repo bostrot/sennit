@@ -309,15 +309,20 @@ class RemoteChatHost {
         );
         var added = 0;
         String? refused;
+        HistoryFailed? failed;
         try {
           added = await source.loadMore(count: (p['count'] as int?) ?? 30);
         } on HistoryRefused catch (error) {
           refused = error.reason;
+        } on HistoryFailed catch (error) {
+          failed = error;
         }
         open.sent = open.encode();
         return {
           'added': added,
-          'refused': ?refused,
+          // A page that knows nothing of the second goes on without the room.
+          'refused': ?(refused ?? failed?.reason),
+          'failed': ?failed?.everyRoom,
           'timeline': jsonDecode(open.sent!),
         };
       }),

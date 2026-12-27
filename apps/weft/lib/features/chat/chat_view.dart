@@ -662,6 +662,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       own,
       names,
       view.hasMoreHistory,
+      Object.hashAll(view.holes),
     );
   }
 
@@ -1387,6 +1388,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// Whether the last page of history did not come, and when. Scrolling asks
   /// again after a while; the button does at once.
   bool _historyFailed = false;
+
+  /// Whether the user pressed for the page being loaded, or for the next.
+  bool _askedFor = false;
   DateTime _historyFailedAt = DateTime.fromMillisecondsSinceEpoch(0);
   static const _historyRetryAfter = Duration(seconds: 10);
 
@@ -1432,6 +1436,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   @override
   Future<void> loadOlder({bool asked = false}) async {
     final timeline = _timeline;
+    if (asked && _loading) {
+      // A page is on its way by itself; this is for when it is there.
+      if (!_askedFor) setState(() => _askedFor = true);
+      return;
+    }
     if (timeline == null || _loading || _threadBegun) return;
     if (!asked &&
         _historyFailed &&
@@ -1454,6 +1463,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     setState(() {
       _loadingFor = timeline;
       _historyFailed = false;
+      _askedFor = asked;
     });
     var failed = false;
     try {
@@ -1488,14 +1498,17 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       if (identical(_loadingFor, timeline)) _loadingFor = null;
     }
     if (gone()) return;
+    final again = !asked && _askedFor;
     setState(() {
       _view = timeline.view();
       _historyFailed = failed;
       if (failed) _historyFailedAt = DateTime.now();
+      _askedFor = false;
     });
     // A chat opened before anything of it was loaded: its first page was there
     // when it was marked read, and is not an arrival.
     _readTo ??= _newestFromOthers;
+    if (again) return loadOlder(asked: true);
     // Still short of a screen above, so ask again.
     if (!failed && _rowsOf(_view) != before) {
       _toppingUp.value = _view.hasMoreHistory;
@@ -3255,6 +3268,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   older,
                                 ))
                               NetworkChangeLine(network: message.network),
+                            for (final hole in HistoryHoleLine.between(
+                              _view.holes,
+                              message,
+                              older,
+                            ))
+                              _holeLine(hole),
                             // The network narrating the chat, not
                             // anybody in it: a line, not a bubble.
                             if (message.membershipChange case final change?)
@@ -3536,6 +3555,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
                                   ),
                                 ),
                               ),
+                            if (i == 0)
+                              for (final hole in HistoryHoleLine.below(
+                                _view.holes,
+                                message,
+                              ))
+                                _holeLine(hole),
                           ],
                         ),
                       );
@@ -3691,6 +3716,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       groupedWithPrevious: false,
     );
   }
+
+  Widget _holeLine(TimelineHole hole) => HistoryHoleLine(
+    network: hole.network,
+    loading: _loading && _askedFor,
+    onLoad: () => unawaited(loadOlder(asked: true)),
+  );
 
   /// What stands above the oldest message.
   Widget _historyFooter(Chat chat) {

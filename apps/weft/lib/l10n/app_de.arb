@@ -582,6 +582,7 @@
   "chatBeginningOfConversation": "Anfang der Unterhaltung",
   "chatBeginningBridged": "Hier beginnen die Nachrichten in Sennit. Ältere stehen vielleicht noch in der anderen App.",
   "chatOlderFailed": "Ältere Nachrichten konnten nicht geladen werden.",
+  "chatMessagesMissing": "Hier fehlen Nachrichten aus {network}.",
   "chatTranscriptionFailed": "Transkription fehlgeschlagen: {error}",
   "chatTranscriptionLanguageUnsupported": "Cohere Nano kann {language} nicht transkribieren. Lade dafür unter „Lokale Modelle“ ein Whisper-Modell herunter.",
   "chatWriteBeforeSchedule": "Erst die Nachricht schreiben, dann „Später senden“ wählen.",

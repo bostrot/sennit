@@ -264,6 +264,108 @@ void main() {
     });
   });
 
+  group('MergedTimeline when the server stumbles', () {
+    // Newest at the same time; Signal goes on only after a while.
+    InMemoryTimelineSource room(String id, ChatNetwork network) =>
+        InMemoryTimelineSource(
+          roomId: id,
+          network: network,
+          history: [for (var t = 0; t < 60; t++) msg(id, network, t * 10)],
+        );
+    const pauses = [
+      Duration(milliseconds: 5),
+      Duration(milliseconds: 10),
+      Duration(milliseconds: 20),
+    ];
+
+    Future<(MergedTimeline, _Awkward)> open() async {
+      final awkward = _Awkward(room('!sg', ChatNetwork.signal));
+      final timeline = MergedTimeline(
+        pauses: pauses,
+        sources: [room('!wa', ChatNetwork.whatsapp), awkward],
+      );
+      await timeline.loadMoreUntilVisibleGrowth();
+      return (timeline, awkward);
+    }
+
+    List<String> reference(MergedTimeline timeline) => [
+      for (final m in _referenceMerge([
+        for (final s in timeline.sources) s.loaded,
+      ]))
+        m.eventId,
+    ];
+
+    test('it asks again by itself, a little later each time', () async {
+      final (timeline, awkward) = await open();
+      awkward
+        ..error = const HistoryFailed('M_UNKNOWN')
+        ..errors = 3
+        ..asked.clear();
+      await timeline.loadMoreUntilVisibleGrowth();
+      expect(awkward.asked.length, greaterThanOrEqualTo(4));
+      for (var i = 0; i < 3; i++) {
+        expect(
+          awkward.asked[i + 1] - awkward.asked[i],
+          greaterThanOrEqualTo(pauses[i] - const Duration(milliseconds: 1)),
+        );
+      }
+      expect(timeline.view().incomplete, isFalse);
+      expect(timeline.view().holes, isEmpty);
+    });
+
+    test('then says where the hole is, and fills it when asked', () async {
+      final (timeline, awkward) = await open();
+      awkward.error = const HistoryFailed('M_UNKNOWN');
+      final oldest = awkward.oldestLoadedTimestamp;
+      while (timeline.hasMoreHistory) {
+        await timeline.loadMoreUntilVisibleGrowth();
+      }
+      expect(timeline.view().holes, [
+        (roomId: '!sg', network: ChatNetwork.signal, at: oldest),
+      ]);
+      // It fails again after one page: the hole is still there, further up.
+      awkward
+        ..error = const HistoryFailed('M_UNKNOWN')
+        ..good = 1;
+      await timeline.loadMoreUntilVisibleGrowth(retry: true);
+      expect(timeline.view().holes.single.at!.isBefore(oldest!), isTrue);
+
+      awkward.error = null;
+      await timeline.loadMoreUntilVisibleGrowth(retry: true);
+      expect(timeline.view().holes, isEmpty);
+      expect(timeline.view().messages, hasLength(120));
+      expect([
+        for (final m in timeline.view().messages) m.eventId,
+      ], reference(timeline));
+    });
+
+    test('and skips no room when all would fare the same', () async {
+      final (timeline, awkward) = await open();
+      awkward.error = const HistoryFailed('M_LIMIT_EXCEEDED', everyRoom: true);
+      await expectLater(() async {
+        while (true) {
+          await timeline.loadMoreUntilVisibleGrowth();
+        }
+      }(), throwsA(isA<HistoryFailed>()));
+      expect(timeline.view().holes, isEmpty);
+      expect(timeline.view().incomplete, isFalse);
+      expect(timeline.hasMoreHistory, isTrue);
+    });
+
+    test('and nobody is waited for who is gone', () async {
+      final (timeline, awkward) = await open();
+      awkward
+        ..error = const HistoryFailed('M_UNKNOWN')
+        ..asked.clear();
+      var gone = false;
+      final loading = timeline.loadMore(stop: () => gone);
+      gone = true;
+      await loading;
+      expect(awkward.asked, hasLength(1));
+      expect(timeline.view().incomplete, isFalse);
+    });
+  });
+
   group('MergedTimeline ordering', () {
     test('breaks timestamp ties deterministically', () async {
       final a = InMemoryTimelineSource(
@@ -403,6 +505,13 @@ class _Awkward extends TimelineSource {
   int barren;
   Object? error;
 
+  /// How often [error] is thrown, and after how many good pages.
+  int? errors;
+  int good = 0;
+
+  final List<Duration> asked = [];
+  final _clock = Stopwatch()..start();
+
   @override
   String get roomId => inner.roomId;
 
@@ -417,7 +526,14 @@ class _Awkward extends TimelineSource {
 
   @override
   Future<int> loadMore({int count = 30}) async {
-    if (error case final error?) throw error;
+    asked.add(_clock.elapsed);
+    if (error case final error? when good-- <= 0) {
+      if (errors case final left?) {
+        errors = left - 1;
+        if (left <= 1) this.error = errors = null;
+      }
+      throw error;
+    }
     if (barren-- > 0) return 0;
     return inner.loadMore(count: count);
   }

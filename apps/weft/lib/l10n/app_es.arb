@@ -582,6 +582,7 @@
   "chatBeginningOfConversation": "Inicio de la conversación",
   "chatBeginningBridged": "Los mensajes en Sennit empiezan aquí. Puede que haya otros más antiguos en la otra aplicación.",
   "chatOlderFailed": "No se pudieron cargar los mensajes anteriores.",
+  "chatMessagesMissing": "Aquí faltan mensajes de {network}.",
   "chatTranscriptionFailed": "La transcripción ha fallado: {error}",
   "chatTranscriptionLanguageUnsupported": "Cohere Nano no puede transcribir {language}. Descarga un modelo Whisper en Modelos locales para ese idioma.",
   "chatWriteBeforeSchedule": "Escribe primero el mensaje y luego elige «Enviar más tarde».",

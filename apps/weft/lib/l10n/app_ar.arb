@@ -582,6 +582,7 @@
   "chatBeginningOfConversation": "بداية المحادثة",
   "chatBeginningBridged": "تبدأ الرسائل في Sennit من هنا. قد تكون هناك رسائل أقدم في التطبيق الآخر.",
   "chatOlderFailed": "تعذّر تحميل الرسائل الأقدم.",
+  "chatMessagesMissing": "بعض رسائل {network} مفقودة هنا.",
   "chatTranscriptionFailed": "فشل التفريغ: {error}",
   "chatTranscriptionLanguageUnsupported": "لا يستطيع Cohere Nano تفريغ {language}. نزّل نموذج Whisper من النماذج المحلية لهذه اللغة.",
   "chatWriteBeforeSchedule": "اكتب الرسالة أولًا، ثم اختر \"إرسال لاحقًا\".",

@@ -841,7 +841,10 @@ class _RemoteTimeline {
     final result = (await _repo._more(id, room, count))! as Map;
     apply((result['timeline']! as Map).cast<String, Object?>());
     if (result['refused'] case final String reason) {
-      throw HistoryRefused(reason);
+      throw switch (result['failed']) {
+        final bool everyRoom => HistoryFailed(reason, everyRoom: everyRoom),
+        _ => HistoryRefused(reason),
+      };
     }
     return result['added']! as int;
   }
