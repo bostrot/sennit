@@ -132,6 +132,10 @@ class _Serving extends ConsumerWidget {
               color: context.colors.onSurfaceVariant,
             ),
           ),
+          if (serving.heldUp) ...[
+            const SizedBox(height: WeftSpace.sm),
+            Text(l10n.sennitWebHeldUp, style: context.text.bodyMedium),
+          ],
           const SizedBox(height: WeftSpace.md),
           FilledButton.icon(
             icon: const Icon(Icons.qr_code_2_rounded, size: 18),
@@ -153,7 +157,11 @@ class _Serving extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.web_rounded),
-            title: Text(browser.name),
+            title: Text(
+              browser.name.isEmpty
+                  ? l10n.sennitWebPairPromptUnknown
+                  : browser.name,
+            ),
             subtitle: Text(
               l10n.sennitWebPairedSeen(
                 MaterialLocalizations.of(

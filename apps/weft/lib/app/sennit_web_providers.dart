@@ -77,6 +77,7 @@ class SennitWebServing {
     this.connected = 0,
     this.phoneKey,
     this.failed = false,
+    this.heldUp = false,
     this.relay = RelayStatus.off,
     this.relayAddress,
   });
@@ -97,6 +98,9 @@ class SennitWebServing {
   /// The last start failed — the port is taken, usually.
   final bool failed;
 
+  /// Browsers were lately told to wait because of many requests.
+  final bool heldUp;
+
   /// The line out to the relay, when one is set up.
   final RelayStatus relay;
 
@@ -115,6 +119,7 @@ class SennitWebServing {
     int? connected,
     String? phoneKey,
     bool? failed,
+    bool? heldUp,
     RelayStatus? relay,
     Uri? relayAddress,
   }) => SennitWebServing(
@@ -124,6 +129,7 @@ class SennitWebServing {
     connected: connected ?? this.connected,
     phoneKey: phoneKey ?? this.phoneKey,
     failed: failed ?? this.failed,
+    heldUp: heldUp ?? this.heldUp,
     relay: relay ?? this.relay,
     relayAddress: relayAddress ?? this.relayAddress,
   );
@@ -314,6 +320,7 @@ class SennitWebController extends Notifier<SennitWebServing> {
       phoneKey: state.phoneKey,
       connected: state.connected,
       failed: state.failed,
+      heldUp: state.heldUp,
     );
     await _shutDownIfIdle();
   }
@@ -370,7 +377,10 @@ class SennitWebController extends Notifier<SennitWebServing> {
   void _publish() {
     final server = _server;
     if (server == null) return;
-    state = state.copyWith(connected: server.sessions.length);
+    state = state.copyWith(
+      connected: server.sessions.length,
+      heldUp: server.isHeldUp,
+    );
   }
 
   Future<StaticKey> _staticKey(WeftStores stores) async {

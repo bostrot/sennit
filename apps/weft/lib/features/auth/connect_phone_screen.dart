@@ -43,6 +43,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   _Step _step = _Step.idle;
   String? _code;
   PairingFailure? _failure;
+  Duration? _wait;
   bool _unreachable = false;
 
   Future<void> _connect() async {
@@ -50,6 +51,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
       _step = _Step.asking;
       _code = null;
       _failure = null;
+      _wait = null;
       _unreachable = false;
     });
     try {
@@ -69,6 +71,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
         setState(() {
           _step = _Step.idle;
           _failure = e.failure;
+          _wait = e.wait;
         });
       }
     } on PhoneConnectionException {
@@ -94,6 +97,9 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
         ? l10n.sennitWebConnectUnreachable
         : switch (_failure) {
             null => null,
+            PairingFailure.busy when _wait != null => l10n.sennitWebPairWait(
+              (_wait!.inSeconds / 60).ceil().clamp(1, 60),
+            ),
             PairingFailure.mismatch => l10n.sennitWebPairMismatch,
             PairingFailure.declined => l10n.sennitWebPairDeclined,
             PairingFailure.timeout => l10n.sennitWebPairTimeout,

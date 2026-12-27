@@ -62,6 +62,12 @@ void main() {
     bundle.deleteSync(recursive: true);
   });
 
+  /// As a browser on the served page does, naming that page.
+  Future<WebSocket> openSocket() => WebSocket.connect(
+    'ws://127.0.0.1:${server.boundPort}/ws',
+    headers: {'Origin': 'http://127.0.0.1:${server.boundPort}'},
+  );
+
   Uri at(String path) => Uri.parse('http://127.0.0.1:${server.boundPort}$path');
 
   Future<HttpClientResponse> get(String path) async {
@@ -90,13 +96,11 @@ void main() {
     StaticKey browser, {
     String? token,
   }) async {
-    final socket = _ClientSocket(
-      await WebSocket.connect('ws://127.0.0.1:${server.boundPort}/ws'),
-    );
+    final socket = _ClientSocket(await openSocket());
     final initiator = HandshakeInitiator(
       self: browser,
       phonePublicKey: phoneKey.publicKey,
-      name: 'Test browser',
+      name: 'Chrome · macOS',
       pairingToken: token,
     );
     socket.add(await initiator.start());
@@ -166,12 +170,10 @@ void main() {
     StaticKey browser, {
     void Function(int code)? onCode,
   }) async {
-    final socket = _ClientSocket(
-      await WebSocket.connect('ws://127.0.0.1:${server.boundPort}/ws'),
-    );
+    final socket = _ClientSocket(await openSocket());
     final frames = StreamIterator(socket.incoming);
     try {
-      final initiator = PairingInitiator(self: browser, name: 'Test browser');
+      final initiator = PairingInitiator(self: browser, name: 'Chrome · macOS');
       socket.add(await initiator.start());
       await frames.moveNext();
       socket.add(await initiator.answer(frames.current! as String));
@@ -195,7 +197,7 @@ void main() {
     test('picking the number the browser shows pairs it', () async {
       final shown = Completer<int>();
       onPrompt = (prompt) {
-        expect(prompt.browserName, 'Test browser');
+        expect(prompt.browserName, 'Chrome · macOS');
         expect(prompt.address, '127.0.0.1');
         expect(prompt.choices, hasLength(NumberPairing.choiceCount));
         unawaited(shown.future.then(prompt.choose));
@@ -265,13 +267,11 @@ void main() {
     test('the prompt closes when the browser leaves', () async {
       final asked = Completer<PairingPrompt>();
       onPrompt = asked.complete;
-      final socket = _ClientSocket(
-        await WebSocket.connect('ws://127.0.0.1:${server.boundPort}/ws'),
-      );
+      final socket = _ClientSocket(await openSocket());
       final frames = StreamIterator(socket.incoming);
       final initiator = PairingInitiator(
         self: await StaticKey.generate(),
-        name: 'Test browser',
+        name: 'Chrome · macOS',
       );
       socket.add(await initiator.start());
       await frames.moveNext();
@@ -288,7 +288,7 @@ void main() {
       final relayed = _ListSocket(toPhone.stream, fromPhone);
       final initiator = PairingInitiator(
         self: await StaticKey.generate(),
-        name: 'Test browser',
+        name: 'Chrome · macOS',
       );
       toPhone.add(await initiator.start());
       await server.serveSocket(relayed, relayed: true);
