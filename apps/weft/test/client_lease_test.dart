@@ -113,4 +113,20 @@ void main() {
     old.close();
     expect(await appClientAlive(name: app), isTrue);
   });
+
+  test('the app has a background start close the message index', () async {
+    const stores = 'weft.stores.headless.test';
+    addTearDown(() => IsolateNameServer.removePortNameMapping(stores));
+    // Nobody there is no reason to wait.
+    await releaseHeadlessStores(name: stores);
+
+    var closed = false;
+    final lease = serveHeadlessStores(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      closed = true;
+    }, name: stores);
+    addTearDown(lease.close);
+    await releaseHeadlessStores(name: stores);
+    expect(closed, isTrue);
+  });
 }

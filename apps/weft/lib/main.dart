@@ -64,6 +64,7 @@ import 'app/transcription_service.dart';
 import 'app/usage_stats_providers.dart';
 import 'app/settings.dart';
 import 'features/notifications/quiet_app_screen.dart';
+import 'features/settings/debug_log_screen.dart';
 import 'features/settings/security_screen.dart';
 import 'features/settings/sennit_web_pairing_dialog.dart';
 import 'sennit_features.dart';
@@ -252,6 +253,10 @@ void main(List<String> args) async {
         ),
         tipBiometricsProvider.overrideWith(
           (ref) => ref.watch(appLockBiometricsProvider).available(),
+        ),
+        // The browser has no log of its own to send.
+        debugLogPageProvider.overrideWithValue(
+          kIsWeb ? null : () => const DebugLogScreen(),
         ),
         // The AI companion's conversation, in the parts of a normal chat.
         chatTargetViewProvider.overrideWithValue(
@@ -951,10 +956,14 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     // And pokes from Sennit's gateway that FCM delivers to its own isolate
     // while this one is in the background. A call they name rings here, on
     // Android: the paused sync loop would bring it only once Sennit is open.
+    final waitingPushes = ref.read(waitingPushesProvider);
     servePushes(
       (data) => handlePushAndRing(
         data,
-        handle: service.handlePush,
+        handle: (push) async {
+          await service.handlePush(push);
+          await waitingPushes.settle(service.handlePush);
+        },
         load: NotificationPlatform.isAndroid
             ? (roomId, eventId) async => ref
                   .read(matrixSessionProvider)
@@ -997,6 +1006,8 @@ class _WeftAppState extends ConsumerState<WeftApp> with WidgetsBindingObserver {
     _sweepRedacted = service.sweepRedacted;
 
     await service.start();
+    // Pushes that came while the message index did not open.
+    unawaited(waitingPushes.settle(service.handlePush));
     // Messages deleted while Sennit was closed, whose notifications the iOS
     // service extension posted; again on every return to the app.
     unawaited(service.sweepRedacted());

@@ -39,6 +39,8 @@ class UnifiedPushService {
   static const String _endpointKey = 'push.up_endpoint';
   static const String _gatewayKey = 'push.up_gateway';
 
+  bool get _storesOpen => _ref.read(storesBootstrapProvider).hasValue;
+
   String? get endpoint => storesOrNull(_ref)?.settings.getString(_endpointKey);
 
   bool get isConfigured => (endpoint ?? '').isNotEmpty;
@@ -154,11 +156,15 @@ class UnifiedPushService {
   /// (A poke that arrives with the app *dead* never reaches this instance —
   /// the plugin cold-starts the process with `--unifiedpush-bg` and
   /// `background_push.dart` answers it.)
-  Future<void> _onMessage(PushMessage message, String _) async {
+  Future<void> _onMessage(PushMessage message, String _) =>
+      handle(message.content);
+
+  @visibleForTesting
+  Future<void> handle(List<int> content) async {
     Map<String, Object?>? data;
     Map<String, Object?>? notification;
     try {
-      final decoded = jsonDecode(utf8.decode(message.content));
+      final decoded = jsonDecode(utf8.decode(content));
       if (decoded is Map) {
         data = decoded.cast<String, Object?>();
         final inner = decoded['notification'];
@@ -166,6 +172,19 @@ class UnifiedPushService {
       }
     } on Object {
       // An undecodable poke still means "something happened".
+    }
+
+    // The app waits for the key of the message index. Nothing can say yet who
+    // wrote or whether that chat is muted, so the push waits with the others.
+    if (data != null && !_storesOpen) {
+      final waiting = _ref.read(waitingPushesProvider);
+      await waiting.add(data);
+      if (!_storesOpen) return;
+      // Opened while it was written down, perhaps after the others were seen
+      // to.
+      final service = await _ref.read(notificationServiceProvider.future);
+      if (service != null) await waiting.settle(service.handlePush);
+      return;
     }
 
     // The full pipeline whenever the session is up: fetch the event by id,

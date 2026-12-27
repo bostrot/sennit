@@ -27,6 +27,7 @@ import '../services/notifications/open_chats.dart';
 import '../services/notifications/notification_permission.dart';
 import '../services/notifications/push_registration.dart';
 import '../services/notifications/reply_suggester.dart';
+import '../services/notifications/waiting_pushes.dart';
 import '../services/sms/sms_notification_rules.dart';
 import 'archive_settings.dart';
 import 'image_reader_providers.dart';
@@ -329,6 +330,12 @@ final pushTransportProvider = FutureProvider<PushTransport?>((ref) async {
   if (kNoMatrix) return null;
   return initializePushTransport();
 });
+
+/// Pushes that came while the message index did not open; see [WaitingPushes].
+final waitingPushesProvider = Provider<WaitingPushes>(
+  (ref) =>
+      WaitingPushes(words: () => weftPlatformL10n().notificationHiddenPreview),
+);
 
 /// Everything the notification path needs, assembled.
 ///

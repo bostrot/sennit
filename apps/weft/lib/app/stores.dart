@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
+import 'package:flutter/widgets.dart' show Widget;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../features/whats_new/whats_new.dart' show recordLaunchVersion;
 import '../services/backup/backup_service.dart' show kSennitVersion;
+import '../services/notifications/client_lease.dart' show releaseHeadlessStores;
 import '../services/review/review_prompt.dart';
 import 'session_providers.dart';
 
@@ -119,15 +123,26 @@ class WeftStores {
 
   /// [secretStore] exists for tests: the real one talks to the platform
   /// keychain over a method channel, which never answers under `flutter_test`.
+  ///
+  /// [encryptOld] and [onProgress] are for the app: see [WeftDatabase.open].
+  /// A background start opens the database as it finds it.
   static Future<WeftStores> open({
     String? directoryOverride,
     SecretStore? secretStore,
+    bool encryptOld = false,
+    void Function(double progress)? onProgress,
+    Duration patience = const Duration(seconds: 20),
   }) async {
     await WeftDatabase.loadEngine();
+    final secrets = secretStore ?? SecretStore();
     final db = directoryOverride != null
         ? WeftDatabase.openAt(directoryOverride)
-        : await WeftDatabase.open();
-    final secrets = secretStore ?? SecretStore();
+        : await WeftDatabase.open(
+            keys: secrets.indexKeys,
+            convert: encryptOld,
+            beforeConverting: releaseHeadlessStores,
+            onProgress: onProgress,
+          );
     final settings = SettingsStore(db);
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.
@@ -165,7 +180,14 @@ class WeftStores {
     try {
       secretValues = kNoMatrix
           ? List<String?>.filled(_secretNames.length, null)
-          : await Future.wait<String?>(_secretNames.map(read));
+          : await Future.wait<String?>(
+              _secretNames.map(read),
+            ).timeout(patience);
+    } on TimeoutException {
+      // Silence is not a refusal, and must never count towards starting the
+      // keychain over.
+      db.dispose();
+      throw const IndexKeyUnavailableException();
     } on Object {
       if (_failedOpenIsFinal(settings)) {
         debugPrint('weft: keychain: does not open any more; starting it over');
@@ -339,12 +361,65 @@ class WeftStores {
   void dispose() => db.dispose();
 }
 
+/// How far encrypting an index from before encryption is, from 0 to 1; null
+/// when that is not going on or is quick enough not to mention.
+class IndexEncryptionProgress extends Notifier<double?> {
+  @override
+  double? build() => null;
+
+  void report(double progress) => state = progress;
+}
+
+final indexEncryptionProgressProvider =
+    NotifierProvider<IndexEncryptionProgress, double?>(
+      IndexEncryptionProgress.new,
+    );
+
+/// An index that does not open has a screen of its own, which knows when
+/// trying again makes sense.
+Duration? _retryIndex(int count, Object error) => switch (error) {
+  IndexKeyUnavailableException() || IndexUnreadableException() => null,
+  _ => ProviderContainer.defaultRetry(count, error),
+};
+
+/// Opens the stores again after they did not, unless that is going on: an
+/// attempt that waits for a slow key store has to be let finish.
+void openStoresAgain(WidgetRef ref) {
+  if (ref.read(storesBootstrapProvider).isLoading) return;
+  ref.invalidate(storesBootstrapProvider);
+}
+
+/// The page with the log to send, for a start that got no further than the
+/// index. Bound in `main.dart`.
+final debugLogPageProvider = Provider<Widget Function()?>((ref) => null);
+
+/// Moves an index that cannot be opened out of the way; opening the stores
+/// again then starts a new one. A provider so a test needs no files.
+final setIndexAsideProvider = Provider<Future<void> Function()>(
+  (ref) => WeftDatabase.setAside,
+);
+
 /// Opened before the first frame that needs data; the auth gate waits on this
 /// alongside the session, so everything below may read it synchronously.
-final storesBootstrapProvider = FutureProvider<WeftStores>((ref) async {
+final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
+  ref,
+) async {
+  final waited = Stopwatch();
   final stores = await WeftStores.open(
     directoryOverride: kDemoMode ? ':memory:' : null,
+    encryptOld: true,
+    onProgress: (progress) {
+      waited.start();
+      // A short one is over before a screen about it could be read.
+      if (waited.elapsed < const Duration(seconds: 2) || !ref.mounted) return;
+      ref.read(indexEncryptionProgressProvider.notifier).report(progress);
+    },
   );
+  if (!ref.mounted) {
+    // Nobody is left to close it later.
+    stores.dispose();
+    throw StateError('The stores are no longer wanted');
+  }
   ref.onDispose(stores.dispose);
   // Before anything is drawn, so a fresh install has recorded its version
   // by the time it reaches the inbox; see [recordLaunchVersion].
@@ -359,6 +434,19 @@ final storesBootstrapProvider = FutureProvider<WeftStores>((ref) async {
   }
   return stores;
 });
+
+/// The stores once they have opened, however many attempts that takes. A
+/// listener rather than `.future`, which throws with the first failed attempt
+/// and leaves whoever waited for it off until the next start.
+Future<WeftStores> storesOpened(Ref ref) {
+  final opened = Completer<WeftStores>();
+  final subscription = ref.listen(storesBootstrapProvider, (_, next) {
+    if (next.value case final stores? when !next.isLoading) {
+      if (!opened.isCompleted) opened.complete(stores);
+    }
+  }, fireImmediately: true);
+  return opened.future.whenComplete(subscription.close);
+}
 
 /// Synchronous access, valid once the gate has passed.
 final storesProvider = Provider<WeftStores>((ref) {

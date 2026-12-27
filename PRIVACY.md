@@ -277,7 +277,13 @@ then Sennit cannot read or send text messages at all.
 
 ## What stays on your device
 
-- Message history, search indexes and media caches, stored locally.
+- Message history, search indexes and media caches, stored locally. The
+  message history and the search index are encrypted, with a key made on the
+  device and held in the platform keystore/keychain. A Linux desktop without a
+  secret service has nowhere to keep that key; there they are not encrypted,
+  and Settings → Storage says so. On an iPhone where Sennit is your carrier
+  messaging app, texts are kept in separate files, protected by iOS's own file
+  encryption; their text in the search index is encrypted like the rest.
 - Encryption keys, held in the platform keystore/keychain.
 - Notes about chats and people (personal memory), held in the same keychain.
 - Contact names, if you enable address-book matching. Matching happens

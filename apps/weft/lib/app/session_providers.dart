@@ -149,7 +149,10 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     // widget has by its first frame. A build with no stores at all (a widget
     // test) must not have this start a real keychain open it never finishes.
     if (ref.exists(storesBootstrapProvider) && !_storesOpen(ref)) {
-      await _storesSettled(ref);
+      // A failure is the auth gate's to show, and no reason to go on: a
+      // session that begins without the stores starts notifications, sync and
+      // everything else that reads them, once, for nothing.
+      await storesOpened(ref);
     }
     final session = ref.watch(matrixSessionProvider);
     // Before the first sync, which would otherwise mark the user online.
@@ -163,17 +166,6 @@ final sessionBootstrapProvider = FutureProvider<WeftSessionState>(
     return session.initialize();
   },
 );
-
-/// Completes once the stores have opened or failed to; a failure is the auth
-/// gate's to show. A listener rather than `.future`, which throws if the
-/// container goes away first.
-Future<void> _storesSettled(Ref ref) {
-  final settled = Completer<void>();
-  final subscription = ref.listen(storesBootstrapProvider, (_, next) {
-    if (!next.isLoading && !settled.isCompleted) settled.complete();
-  }, fireImmediately: true);
-  return settled.future.whenComplete(subscription.close);
-}
 
 /// Whether the stores can be read now: opened, or handed in by a test.
 bool _storesOpen(Ref ref) {

@@ -60,9 +60,9 @@ dev_dependencies:
 hooks:
   user_defines:
     # SQLite3MultipleCiphers instead of plain SQLite, on every native target:
-    # the Matrix database is encrypted with a key from the platform keychain
-    # (see `openWeftMatrixDatabase`). Without a key it reads and writes plain
-    # files exactly as SQLite does, so the other databases are unaffected. MIT.
+    # the Matrix database and the message index are encrypted with keys from
+    # the platform keychain (see `openWeftMatrixDatabase` and `openIndexFile`).
+    # Without a key it reads and writes plain files exactly as SQLite does. MIT.
     sqlite3:
       source: sqlite3mc
     llamadart:
