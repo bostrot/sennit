@@ -298,6 +298,7 @@ class FakeRoom {
     required this.name,
     this.encrypted = true,
     this.window,
+    this.network,
     int messages = 3,
   }) {
     for (var i = 0; i < messages; i++) {
@@ -314,6 +315,9 @@ class FakeRoom {
   /// How many of its newest events the first sync brings; the rest is history
   /// to be asked for. Null for a room without any.
   final int? window;
+
+  /// The network the bridge stamps on the room; null for a native one.
+  final String? network;
 
   /// The newest events with the token of where they start: those since [from],
   /// or as many as fit. Any answer has the token, limited or not.
@@ -344,6 +348,17 @@ class FakeRoom {
         'event_id': '\$encryption_${id.hashCode}',
         'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
         'content': {'algorithm': 'm.megolm.v1.aes-sha2'},
+      },
+    if (network != null)
+      {
+        'type': 'm.bridge',
+        'state_key': 'org.example.$network',
+        'sender': peer,
+        'event_id': '\$bridge_${id.hashCode}',
+        'origin_server_ts': DateTime(2026, 12).millisecondsSinceEpoch,
+        'content': {
+          'protocol': {'id': network},
+        },
       },
   ];
 
@@ -492,7 +507,9 @@ class FakeDevice {
 }
 
 class _Client extends sdk.Client with HistoryPaging {
-  _Client(super.clientName, {required super.database, super.httpClient});
+  // The room's network has to survive a restart, as it does in the app.
+  _Client(super.clientName, {required super.database, super.httpClient})
+    : super(importantStateEvents: {'m.bridge'});
 }
 
 class _Channel extends MatrixSyncChannel {
