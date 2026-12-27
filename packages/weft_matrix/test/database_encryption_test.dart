@@ -167,6 +167,48 @@ void main() {
     expect(keys.value, 'ab' * 32);
   });
 
+  test('stopped before the encrypted copy is in place, the next start '
+      'encrypts, nothing lost', () async {
+    await plainInstall();
+    final keys = _MemoryKeys();
+    // What a kill leaves: the finished copy beside the plain file.
+    var stopped = false;
+    debugBeforeMatrixDatabaseSwap = () {
+      stopped = true;
+      for (final name in [path, '$path.new']) {
+        File(name).copySync('$name.kept');
+      }
+      throw StateError('stopped');
+    };
+    addTearDown(() => debugBeforeMatrixDatabaseSwap = null);
+    final plain = await openWeftMatrixDatabase(path, keys: keys);
+    expect(await secrets(plain), ['syt_secret_token']);
+    await plain.close();
+    expect(stopped, isTrue);
+    expect(isPlain(), isTrue);
+    expect(File('$path.new').existsSync(), isFalse);
+
+    debugBeforeMatrixDatabaseSwap = null;
+    for (final name in [path, '$path.new']) {
+      File('$name.kept').renameSync(name);
+    }
+    final db = await openWeftMatrixDatabase(path, keys: keys);
+    expect(await secrets(db), ['syt_secret_token']);
+    await db.close();
+    expect(isPlain(), isFalse);
+    expect(File('$path.new').existsSync(), isFalse);
+  });
+
+  test('a half-written copy is thrown away, not used', () async {
+    await plainInstall();
+    File('$path.new').writeAsStringSync('half of a copy');
+
+    final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+    expect(await secrets(db), ['syt_secret_token']);
+    await db.close();
+    expect(isPlain(), isFalse);
+  });
+
   test('without a key the encrypted file cannot be opened', () async {
     final keys = _MemoryKeys();
     final db = await openWeftMatrixDatabase(path, keys: keys);
@@ -245,6 +287,30 @@ void main() {
 
     // Back again, it opens what was there.
     keys.broken = false;
+    final again = await openWeftMatrixDatabase(path, keys: keys);
+    expect(await secrets(again), ['syt_secret_token']);
+    await again.close();
+  });
+
+  // A Mac app without its keychain entitlement: reading says there is no such
+  // key, and only writing says that there is no keychain.
+  test('a keychain that keeps nothing never deletes an encrypted '
+      'file', () async {
+    final keys = _MemoryKeys();
+    final db = await openWeftMatrixDatabase(path, keys: keys);
+    await writeSecret(db);
+    await db.close();
+    final key = keys.value;
+
+    keys
+      ..value = null
+      ..forgetful = true;
+    await expectLater(
+      openWeftMatrixDatabase(path, keys: keys),
+      throwsA(isA<StateError>()),
+    );
+
+    keys.value = key;
     final again = await openWeftMatrixDatabase(path, keys: keys);
     expect(await secrets(again), ['syt_secret_token']);
     await again.close();

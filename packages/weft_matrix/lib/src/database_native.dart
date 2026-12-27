@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import 'database_key.dart';
 import 'shared_database.dart';
@@ -73,9 +75,9 @@ Future<Database> _connect(String path, String? hexKey) async {
 ///
 /// The file holds the access token, this device's encryption keys and the
 /// synced messages, so it is kept encrypted wherever a keychain can hold its
-/// key. An install from before encryption has a plain file; it is encrypted in
-/// place on the first start that has a key for it, so nobody is signed out
-/// and nothing is lost.
+/// key. An install from before encryption has a plain file; it is replaced by
+/// an encrypted copy on the first start that has a key for it, so nobody is
+/// signed out and nothing is lost.
 ///
 /// What the keychain answers decides the rest:
 ///
@@ -83,6 +85,9 @@ Future<Database> _connect(String path, String? hexKey) async {
 ///   file stays plain and opens as it always did. An encrypted one is left
 ///   untouched and the error goes up — a keychain that answers again later
 ///   still opens it.
+/// * It has no key and keeps none either (a Mac app signed without its
+///   keychain entitlement is told "no such key" and not "no keychain"): as if
+///   it could not be asked.
 /// * It has no key, or one that does not open the file: the file cannot be
 ///   read by anyone any more. It is removed and a new, empty one made, which
 ///   leaves the device signed out — the same as a fresh install.
@@ -103,6 +108,8 @@ Future<Database> openWeftMatrixDatabase(
 
 Future<Database> _openWithKey(String path, MatrixDatabaseKeyStore keys) async {
   final file = File(path);
+  // An encrypted copy a stop left unfinished; the plain file is still whole.
+  await _deleteDatabaseFiles('$path$_copySuffix');
   final encrypted = file.existsSync() && !_isPlainSqlite(file);
 
   String? key;
@@ -115,10 +122,6 @@ Future<Database> _openWithKey(String path, MatrixDatabaseKeyStore keys) async {
   }
 
   if (key == null || !_isHexKey(key)) {
-    if (encrypted) {
-      debugPrint('weft: the Matrix database key is gone; starting over');
-      await _deleteDatabaseFiles(path);
-    }
     final fresh = _newHexKey();
     try {
       await keys.write(fresh);
@@ -126,24 +129,34 @@ Future<Database> _openWithKey(String path, MatrixDatabaseKeyStore keys) async {
       // file for good on the next start; only a key read back is used.
       if (await keys.read() != fresh) throw StateError('key not kept');
     } on Object {
+      // A keychain that keeps nothing cannot say that the key is gone, so
+      // the file it opens is left alone.
+      if (encrypted) rethrow;
       debugPrint(
         'weft: the keychain kept no key; the Matrix database stays '
         'plain',
       );
       return openWeftSqfliteDatabase(path);
     }
+    if (encrypted) {
+      debugPrint('weft: the Matrix database key is gone; starting over');
+      await _deleteDatabaseFiles(path);
+    }
     key = fresh;
   }
 
-  if (file.existsSync() && _isPlainSqlite(file)) {
+  if (file.existsSync() && file.lengthSync() > 0 && _isPlainSqlite(file)) {
     try {
-      await _encryptInPlace(path, key);
-    } on DatabaseException catch (error) {
+      await _encrypt(path, key);
+    } on Object catch (error) {
       // Another connection still has the plain file open (one from a start
-      // whose keychain did not answer), so it cannot be rewritten now. It
+      // whose keychain did not answer), or there is no room for a copy. It
       // opens plain this time; the key is kept and a later start encrypts it.
       if (!_isPlainSqlite(file)) rethrow;
-      debugPrint('weft: the Matrix database stays plain for now: $error');
+      debugPrint(
+        'weft: the Matrix database stays plain for now: ${_describe(error)}',
+      );
+      await _deleteDatabaseFiles('$path$_copySuffix');
       return openWeftSqfliteDatabase(path);
     }
   }
@@ -226,28 +239,131 @@ bool _isStaleLock(File lock, String owner) {
   }
 }
 
-/// Encrypts a plain database where it lies.
+/// The encrypted copy while it is written and checked.
+const _copySuffix = '.new';
+
+/// Called just before the encrypted copy replaces the plain file, on the
+/// isolate that writes it. A test stops there.
+@visibleForTesting
+void Function()? debugBeforeMatrixDatabaseSwap;
+
+/// Replaces a plain database by an encrypted copy of itself.
 ///
-/// SQLite3MultipleCiphers rewrites every page in one transaction, so a crash
-/// part way leaves the plain file as it was, and the next start tries again
-/// with the key already in the keychain. It cannot do this to a database in
-/// WAL mode, so the log is folded in and the mode set back first; opening
-/// with the key turns WAL on again.
-Future<void> _encryptInPlace(String path, String hexKey) async {
-  sqfliteFfiInit();
-  final db = await databaseFactoryFfi.openDatabase(
-    path,
-    options: OpenDatabaseOptions(singleInstance: false),
-  );
+/// The copy is written beside it, checked, flushed to the disk and then
+/// renamed over the original, so whenever the app stops there is one whole
+/// file: the plain one until the rename, the encrypted one from then on.
+/// SQLite3MultipleCiphers can also encrypt where the file lies, and Sennit
+/// did that before: a stop after the first page was rewritten and before the
+/// rollback journal was gone left a file that looked encrypted and could only
+/// be read without the key. The next start took it for one whose key does not
+/// fit and deleted it, which signed the user out.
+Future<void> _encrypt(String path, String hexKey) async {
+  final hook = debugBeforeMatrixDatabaseSwap;
+  await (hook == null
+      ? _encryptOnIsolate(path, hexKey)
+      : Future.sync(() => _writeEncryptedCopy(path, hexKey, hook)));
+}
+
+/// Apart from [_encrypt], whose test hook cannot be sent along.
+Future<void> _encryptOnIsolate(String path, String hexKey) =>
+    Isolate.run(() => _writeEncryptedCopy(path, hexKey, null));
+
+void _writeEncryptedCopy(
+  String path,
+  String hexKey,
+  void Function()? beforeSwap,
+) {
+  final target = '$path$_copySuffix';
+  final source = sqlite.sqlite3.open(path, uri: true);
+  sqlite.Database? copy;
   try {
-    await db.execute('PRAGMA busy_timeout = 15000');
-    await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
-    await db.rawQuery('PRAGMA journal_mode = DELETE');
-    await db.rawQuery("PRAGMA hexrekey = '$hexKey'");
+    // The log is folded in, and leaving WAL mode needs the file to itself:
+    // this fails while any other connection could still write to a file that
+    // is about to be replaced.
+    source.execute('PRAGMA busy_timeout = 2000');
+    source.execute('PRAGMA locking_mode = EXCLUSIVE');
+    source.select('PRAGMA wal_checkpoint(TRUNCATE)');
+    final mode = source.select('PRAGMA journal_mode = DELETE');
+    if (mode.first.values.first != 'delete') {
+      throw const _NotEncrypted('it is in use');
+    }
+    source.execute('BEGIN EXCLUSIVE');
+    source.execute('COMMIT');
+
+    // Written through to the disk, not left in the system's cache.
+    source.execute('PRAGMA synchronous = FULL');
+    source.execute('PRAGMA fullfsync = ON');
+    final uri = Uri.file(target).replace(queryParameters: {'hexkey': hexKey});
+    source.execute('VACUUM INTO ?', ['$uri']);
+
+    copy = sqlite.sqlite3.open(target);
+    // As [_connect] gives it, so a copy only it could not open is noticed.
+    copy.execute("PRAGMA hexkey = '$hexKey'");
+    _compare(source, copy);
+    copy.close();
+    copy = null;
+    final file = File(target).openSync(mode: FileMode.append);
+    try {
+      file.flushSync();
+    } finally {
+      file.closeSync();
+    }
+    beforeSwap?.call();
   } finally {
-    await db.close();
+    copy?.close();
+    source.close();
+  }
+  File(target).renameSync(path);
+}
+
+/// Throws unless [copy] is sound and has every table and row of [source].
+void _compare(sqlite.Database source, sqlite.Database copy) {
+  if (copy.select('PRAGMA integrity_check').first.values.first != 'ok') {
+    throw const _NotEncrypted('the copy is damaged');
+  }
+  if (source.userVersion != copy.userVersion) {
+    throw const _NotEncrypted('the copy has another version');
+  }
+  List<String> schema(sqlite.Database db) => [
+    for (final row in db.select(
+      'SELECT type, name, sql FROM sqlite_master ORDER BY type, name',
+    ))
+      row.values.join('\n'),
+  ];
+  if (!listEquals(schema(source), schema(copy))) {
+    throw const _NotEncrypted('the copy has other tables');
+  }
+  final tables = source.select(
+    "SELECT name FROM sqlite_master WHERE type = 'table'",
+  );
+  for (final row in tables) {
+    final name = '"${'${row['name']}'.replaceAll('"', '""')}"';
+    Object? count(sqlite.Database db) =>
+        db.select('SELECT count(*) FROM $name').first.values.first;
+    if (count(source) != count(copy)) {
+      throw const _NotEncrypted('the copy lacks rows');
+    }
   }
 }
+
+class _NotEncrypted implements Exception {
+  const _NotEncrypted(this.why);
+
+  final String why;
+
+  @override
+  String toString() => why;
+}
+
+/// [error] for the log. A [sqlite.SqliteException] prints the statement that
+/// caused it, and here that can hold the key.
+String _describe(Object error) => switch (error) {
+  sqlite.SqliteException(:final extendedResultCode) =>
+    'SQLite $extendedResultCode',
+  FileSystemException(:final osError) => 'file system, ${osError?.message}',
+  _NotEncrypted() => '$error',
+  _ => '${error.runtimeType}',
+};
 
 /// Whether [file] starts with SQLite's plain-text header. An encrypted file
 /// starts with noise instead; an empty one is treated as plain, which it is.
