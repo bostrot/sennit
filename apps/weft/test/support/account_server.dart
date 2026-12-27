@@ -72,6 +72,9 @@ class AccountServer {
   /// Whether the server knows no event's place any more.
   bool forgetsPlaces = false;
 
+  /// Whether a proxy answers those questions, its server being away.
+  bool contextTrouble = false;
+
   /// Whether no request arrives, and no answer.
   bool offline = false;
 
@@ -107,13 +110,15 @@ class AccountServer {
     final end = from == null
         ? room.timeline.length
         : int.parse(from.substring(1));
-    final start = max(0, end - int.parse(query['limit'] ?? '10'));
+    final kept = min(room.forgotten, end);
+    final start = max(kept, end - int.parse(query['limit'] ?? '10'));
     historySent[room.id] = (historySent[room.id] ?? 0) + end - start;
     return (
       {
         'start': 't$end',
         'chunk': room.timeline.sublist(start, end).reversed.toList(),
-        if (start < end && !(start == 0 && endsWithoutToken)) 'end': 't$start',
+        if (start < end && !(start == kept && endsWithoutToken))
+          'end': 't$start',
       },
       200,
     );
@@ -262,8 +267,9 @@ class AccountServer {
     if (path.contains('context')) {
       final room = rooms[path[path.length - 3]]!;
       contextAsked++;
+      if (contextTrouble) return http.Response('<html>', 502);
       final at = room.timeline.indexWhere((e) => e['event_id'] == path.last);
-      if (at < 0 || forgetsPlaces) {
+      if (at < room.forgotten || forgetsPlaces) {
         return ok({'errcode': 'M_NOT_FOUND', 'error': 'none'}, 404);
       }
       return ok({
@@ -347,6 +353,9 @@ class FakeRoom {
 
   /// How many of its newest events come with a gap.
   final int gapWindow;
+
+  /// How many of its oldest events the server has thrown away.
+  int forgotten = 0;
 
   /// The network the bridge stamps on the room; null for a native one.
   final String? network;

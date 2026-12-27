@@ -276,64 +276,144 @@ void main() {
     expect(await reading, isEmpty);
   });
 
-  group('what an earlier version lost', () {
-    // 1.0.51 stored such a page above the gap and never asked for the rest.
-    for (final more in [false, true]) {
-      test(
-        more ? 'and put in the wrong place' : 'and never asked for',
-        () async {
-          final room = oneOfMany();
-          phone = await FakeDevice.signIn(server, 'phone', oldStore: true);
-          await phone.catchUp();
-          final before = await open(room);
-          await before.loadMoreUntilVisibleGrowth();
-          await pageDuringCatchUp(room, before);
-          live(room, 'later', const Duration(hours: 60));
-          await phone.catchUp();
-          if (more) {
-            // The lost place at work: the page after next is the one missed.
-            for (var i = 0; i < 3; i++) {
-              await before.sources.single.loadMore();
-            }
-          }
+  group('nothing stored is taken away', () {
+    sdk.Room sdkRoom(FakeRoom room) => phone.client.getRoomById(room.id)!;
 
-          phone = await phone.restart();
-          server.historyAsked = 0;
-          await phone.catchUp();
-          expect(server.historyAsked, 0, reason: 'starting compares nothing');
-          await expectAllOf(room, await open(room));
+    Future<Set<String>> held(FakeRoom room) async =>
+        (await phone.client.database.getEventIdList(sdkRoom(room))).toSet();
 
-          phone = await phone.restart();
-          await phone.catchUp();
-          server.historyAsked = 0;
-          await expectAllOf(room, await open(room));
-          expect(server.historyAsked, lessThan(2), reason: 'compared once');
-        },
-      );
+    /// Of [ids], those whose event is not on the device any more.
+    Future<List<String>> gone(FakeRoom room, Set<String> ids) async => [
+      for (final id in ids)
+        if (await phone.client.database.getEventById(id, sdkRoom(room)) == null)
+          id,
+    ];
+
+    void cross(FakeRoom room, int fromNewest) {
+      final at = room.timeline.length - fromNewest;
+      final event = room.timeline.removeAt(at);
+      room.timeline.insert(at - 1, event);
     }
 
-    test('is looked for again when there was no connection', () async {
-      final room = oneOfMany();
-      phone = await FakeDevice.signIn(server, 'phone', oldStore: true);
+    /// 400 messages of which the device read about 300.
+    Future<FakeRoom> readBack({required bool oldStore}) async {
+      final room = chat('signal', 400);
+      phone = await FakeDevice.signIn(server, 'phone', oldStore: oldStore);
       await phone.catchUp();
-      final before = await open(room);
-      await before.loadMoreUntilVisibleGrowth();
-      await pageDuringCatchUp(room, before);
+      final timeline = await open(room);
+      while (shown(timeline).length < 300) {
+        await timeline.loadMoreUntilVisibleGrowth();
+      }
+      for (var i = 0; i < 6; i++) {
+        live(room, 'live$i', Duration(minutes: i));
+        await phone.catchUp();
+      }
+      return room;
+    }
+
+    // With the store of 1.0.51 the lost place is found again on the way.
+    for (final oldStore in [true, false]) {
+      final store = oldStore ? 'stored by 1.0.51' : 'stored now';
+      test('$store, by an order that differs, a server that forgot or one in '
+          'trouble', () async {
+        final room = await readBack(oldStore: oldStore);
+        // Sent while another came in: the two have it the other way round.
+        for (final at in [2, 5, 40, 150, 299]) {
+          cross(room, at);
+        }
+        // Everything but the newest 60.
+        room.forgotten = room.timeline.length - 60;
+        phone = await phone.restart();
+        await phone.catchUp();
+        final before = await held(room);
+        expect(before.length, greaterThan(300));
+
+        var timeline = await open(room);
+        server.failing[room.id] = 2;
+        for (var i = 0; i < 100 && timeline.hasMoreHistory; i++) {
+          await timeline.loadMoreUntilVisibleGrowth(retry: true);
+          expect(before.difference(await held(room)), isEmpty);
+        }
+        expect(timeline.hasMoreHistory, isFalse);
+        expect(before.difference(shown(timeline).toSet()), isEmpty);
+
+        phone = await phone.restart();
+        await phone.catchUp();
+        timeline = await open(room);
+        await timeline.loadMoreUntilVisibleGrowth();
+        expect(before.difference(await held(room)), isEmpty);
+        expect(await gone(room, before), isEmpty);
+      });
+
+      test('$store, by a gap', () async {
+        final room = await readBack(oldStore: oldStore);
+        cross(room, 5);
+        phone = await phone.restart();
+        await phone.catchUp();
+        final before = await held(room);
+        final timeline = await open(room);
+        await timeline.loadMoreUntilVisibleGrowth();
+        gap(room, 'gap', 40);
+        await phone.catchUp();
+        expect(await gone(room, before), isEmpty);
+        await expectAllOf(room, timeline);
+        expect(before.difference(await held(room)), isEmpty);
+      });
+    }
+
+    test('by a page that comes too late', () async {
+      final room = oneOfMany();
+      phone = await FakeDevice.signIn(server, 'phone');
+      await phone.catchUp();
+      final timeline = await open(room);
+      await timeline.loadMoreUntilVisibleGrowth();
+      final before = await held(room);
+      await pageDuringCatchUp(room, timeline);
+      expect(await gone(room, before), isEmpty);
+      await expectAllOf(room, timeline);
+      expect(before.difference(await held(room)), isEmpty);
+    });
+
+    test('but what the sender deleted for everyone stays deleted', () async {
+      final room = await readBack(oldStore: false);
+      const id = r'$signal_live2';
+      final from = room.timeline.length;
+      server.write(room.id, r'$signal_redaction');
+      room.timeline[from]
+        ..['type'] = 'm.room.redaction'
+        ..['redacts'] = id
+        ..['content'] = {'redacts': id};
+      await phone.catchUp();
       phone = await phone.restart();
       await phone.catchUp();
-      server.offline = true;
       final timeline = await open(room);
-      final held = shown(timeline).length;
-      await expectLater(() async {
-        while (true) {
-          await timeline.loadMoreUntilVisibleGrowth();
-        }
-      }(), throwsA(isNot(isA<HistoryRefused>())));
-      expect(shown(timeline).length, greaterThanOrEqualTo(held));
-      server.offline = false;
-      await phone.catchUp();
-      await expectAllOf(room, timeline);
+      while (timeline.hasMoreHistory) {
+        await timeline.loadMoreUntilVisibleGrowth();
+      }
+      expect(
+        timeline.view().messages.singleWhere((m) => m.eventId == id).redacted,
+        isTrue,
+      );
     });
+  });
+
+  test('a server in trouble is asked for a lost place once', () async {
+    final room = chat('signal', 900);
+    server.forgetsPlaces = true;
+    phone = await FakeDevice.signIn(server, 'phone', oldStore: true);
+    await phone.catchUp();
+    final first = await open(room);
+    while (shown(first).length < 400) {
+      await first.sources.single.loadMore(count: 100);
+    }
+    live(room, 'new', const Duration(hours: 1));
+    await phone.catchUp();
+    phone = await phone.restart();
+    await phone.catchUp();
+    server.contextAsked = 0;
+    server.contextTrouble = true;
+    await toTheBeginning(await open(room), 'the long way');
+    expect(server.contextAsked, 1);
   });
 
   group('a passing error of the server', () {

@@ -207,9 +207,8 @@ void main() {
         for (final e in room.timeline.reversed) e['event_id'],
       ]);
       // 301 messages, 160 or more of them on the device: but for the page
-      // that shows the place is lost, those are not fetched again. What 1.0.51
-      // stored is compared with the server's once, which is two pages here.
-      expect(server.historySent[room.id], lessThan(oldStore ? 400 : 200));
+      // that shows the place is lost, those are not fetched again.
+      expect(server.historySent[room.id], lessThan(200));
     });
   }
 
