@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io' show IOException;
+
 import 'package:collection/collection.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
@@ -32,7 +36,27 @@ class MatrixTimelineSource extends TimelineSource {
        _peopleRevision = peopleRevision,
        _purgedEventIds = purgedEventIds {
     openTimelinesOf(timeline.room.client).add(timeline);
+    if (timeline.room.client.database case final WeftMatrixStore store) {
+      _cuts = store.cuts
+          .where((cut) => cut.roomId == roomId)
+          .listen(_startOver);
+    }
     _requestMissingKeys();
+  }
+
+  StreamSubscription<HistoryCut>? _cuts;
+
+  /// A gap: what lies below it is out of reach until the rest is loaded, and
+  /// how far back the room is read is counted anew.
+  void _startOver(HistoryCut cut) {
+    _timeline.events.removeWhere(
+      (e) => e.status.isSynced && !cut.keep.contains(e.eventId),
+    );
+    _reached = null;
+    _reachedCount = -1;
+    _reachedAt = null;
+    // After a sync's gap its messages follow, and redraw the chat.
+    if (cut.keep.isNotEmpty) _timeline.onUpdate?.call();
   }
 
   final sdk.Timeline _timeline;
@@ -242,9 +266,7 @@ class MatrixTimelineSource extends TimelineSource {
   @override
   DateTime? get oldestLoadedTimestamp {
     final events = _timeline.events;
-    // A gap in the sync empties the timeline, and reading starts again.
     final last = events.lastOrNull?.eventId;
-    if (events.length <= _reachedCount && last != _reachedAt) _reached = null;
     if (events.length != _reachedCount || last != _reachedAt) {
       _reachedCount = events.length;
       _reachedAt = last;
@@ -268,12 +290,17 @@ class MatrixTimelineSource extends TimelineSource {
   Future<int>? _loading;
 
   @override
-  Future<int> loadMore({int count = 30}) =>
-      // One page at a time: the SDK answers a second request at once with
-      // nothing, which reads as a room with nothing older.
-      _loading ??= _loadPage(count).whenComplete(() => _loading = null);
+  Future<int> loadMore({int count = 30}) {
+    final client = _timeline.room.client;
+    if (client is HistoryPaging) {
+      unawaited(client.checkStored(_timeline.room, gone: _purgedEventIds));
+    }
+    // One page at a time: the SDK answers a second request at once with
+    // nothing, which reads as a room with nothing older.
+    return _loading ??= _loadPage(count).whenComplete(() => _loading = null);
+  }
 
-  /// Pages in a row that brought no event the timeline did not have.
+  /// Pages in a row without any event.
   int _barren = 0;
   static const int _barrenLimit = 50;
 
@@ -284,37 +311,58 @@ class MatrixTimelineSource extends TimelineSource {
     final room = _timeline.room;
     final before = _timeline.events.length;
     final token = room.prev_batch;
+    final page = HistoryPage();
     try {
-      await _timeline.requestHistory(historyCount: count);
+      await page.run(() => _timeline.requestHistory(historyCount: count));
     } on HistoryMoved {
       // Reading goes on from the new place.
       return 0;
     } on sdk.MatrixException catch (error) {
-      if (_passing.contains(error.error)) rethrow;
-      throw HistoryRefused(error.errcode);
+      switch (error.error) {
+        case sdk.MatrixError.M_FORBIDDEN ||
+            sdk.MatrixError.M_GUEST_ACCESS_FORBIDDEN ||
+            sdk.MatrixError.M_NOT_FOUND:
+          throw HistoryRefused(error.errcode);
+        // About the account, and signing in is what helps.
+        case sdk.MatrixError.M_UNKNOWN_TOKEN:
+          rethrow;
+        case sdk.MatrixError.M_LIMIT_EXCEEDED:
+          throw HistoryFailed(error.errcode, everyRoom: true);
+        default:
+          throw HistoryFailed(error.errcode);
+      }
+    } on ClientException {
+      rethrow;
+    } on IOException {
+      rethrow;
+    } on TimeoutException {
+      rethrow;
+    } on Exception catch (error) {
+      // An answer that is not the homeserver's: a proxy whose server is away.
+      throw HistoryFailed('${error.runtimeType}', everyRoom: true);
     }
+    if (page.moved) return 0;
     _requestMissingKeys();
     final added = _timeline.events.length - before;
     if (added != 0) {
       _barren = 0;
       return added > 0 ? added : 0;
     }
-    if (room.prev_batch == token || ++_barren >= _barrenLimit) {
+    if (room.prev_batch == token) {
       _ended = true;
-      _endToken = room.prev_batch;
+      _endToken = token;
+    } else if (page.received == 0 && room.prev_batch != null) {
+      // Not the beginning, but no server should do that for ever.
+      if (++_barren >= _barrenLimit) {
+        _barren = 0;
+        throw const HistoryFailed('empty pages');
+      }
     } else if (room.prev_batch != null && !_placed) {
       await _findPlace();
       _placed = true;
     }
     return 0;
   }
-
-  /// Errors that pass by themselves, or are about the account and not about
-  /// this room.
-  static const _passing = {
-    sdk.MatrixError.M_LIMIT_EXCEEDED,
-    sdk.MatrixError.M_UNKNOWN_TOKEN,
-  };
 
   /// Goes to the oldest event the device has.
   ///
@@ -363,6 +411,7 @@ class MatrixTimelineSource extends TimelineSource {
   /// Releases the underlying timeline's subscriptions.
   void dispose() {
     openTimelinesOf(_timeline.room.client).remove(_timeline);
+    unawaited(_cuts?.cancel());
     _timeline.cancelSubscriptions();
   }
 }
