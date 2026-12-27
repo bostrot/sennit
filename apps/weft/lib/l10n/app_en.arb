@@ -2492,6 +2492,54 @@
   "@attachmentLoading": {
     "description": "Screen-reader-only clause appended to a picture bubble's label while the image is still downloading. Lower case, no full stop — one clause in a comma-joined sentence."
   },
+  "attachmentMissing": "No longer on the server",
+  "@attachmentMissing": {
+    "description": "Short line in place of a picture, video or file that the server deleted. Also shown as the final state when the messenger cannot be asked for it. Up to two short lines in a box about 220 px wide. No full stop."
+  },
+  "attachmentLoadFrom": "Load from {network}",
+  "@attachmentLoadFrom": {
+    "description": "Action under \"No longer on the server\": asks the messenger, or the user's phone, for the picture or file again. {network} is a messenger's name. Keep short.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentLoadingFrom": "Loading from {network}…",
+  "@attachmentLoadingFrom": {
+    "description": "Shown with a spinner while the messenger or the user's phone is asked for an old picture or file. Can take a minute. {network} is a messenger's name.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentGoneFrom": "{network} no longer has it",
+  "@attachmentGoneFrom": {
+    "description": "Final line in place of a picture or file that neither the server nor the messenger has any more. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentPhoneNoAnswer": "Your phone didn’t answer",
+  "@attachmentPhoneNoAnswer": {
+    "description": "Line in place of an old picture or file when the user's phone, which still has it, did not answer. A retry action is shown under it. No full stop."
+  },
+  "attachmentRecoverLater": "Too many at once, try later",
+  "@attachmentRecoverLater": {
+    "description": "Line in place of an old picture or file when too many were asked for in a short time. A retry action is shown under it. No full stop."
+  },
+  "attachmentRecoverFailed": "Couldn’t load from {network}",
+  "@attachmentRecoverFailed": {
+    "description": "Line in place of an old picture or file when asking the messenger for it failed. A retry action is shown under it. {network} is a messenger's name. No full stop.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
   "attachmentTapToLoad": "not downloaded, tap to load",
   "@attachmentTapToLoad": {
     "description": "Screen-reader-only clause appended to a picture bubble's label when automatic media download is off and the picture waits for a tap. Lower case, no full stop — one clause in a comma-joined sentence."

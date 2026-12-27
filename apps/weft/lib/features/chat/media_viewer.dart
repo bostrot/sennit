@@ -33,6 +33,7 @@ import '../../services/attachments/video_surface.dart';
 import 'attachment_bubble.dart';
 import 'image_ai_sheet.dart';
 import 'media_save_failure.dart';
+import 'missing_media.dart';
 
 /// Kinds the viewer can actually show a picture of.
 ///
@@ -106,7 +107,9 @@ Future<void> openMediaWindow(
   final repository = ref.read(chatRepositoryProvider);
   final windows = ref.read(mediaWindowsProvider);
   try {
-    final file = await store.stage(message, repository: repository);
+    final file = await ref
+        .read(mediaRecoveryProvider.notifier)
+        .staged(message, () => store.stage(message, repository: repository));
     if (!context.mounted) return;
     await windows.open(mediaWindowRequest(l10n, message, file), owner: owner);
   } on MediaUnavailableException {
@@ -285,15 +288,20 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
 
   Future<File?> _fetch(WeftMessage message) async {
     try {
+      final store = ref.read(mediaFileStoreProvider);
+      final repository = ref.read(chatRepositoryProvider);
       final file = await ref
-          .read(mediaFileStoreProvider)
-          .stage(
+          .read(mediaRecoveryProvider.notifier)
+          .staged(
             message,
-            repository: ref.read(chatRepositoryProvider),
-            // Leaving the viewer abandons the download. A user who backs out of
-            // a 200 MB video has said what they want, and finishing it anyway
-            // spends their data on a file nothing will open.
-            shouldContinue: () async => !_disposed,
+            () => store.stage(
+              message,
+              repository: repository,
+              // Leaving the viewer abandons the download. A user who backs out of
+              // a 200 MB video has said what they want, and finishing it anyway
+              // spends their data on a file nothing will open.
+              shouldContinue: () async => !_disposed,
+            ),
           );
       if (_disposed) return null;
       setState(() => _staged[message.eventId] = file);
@@ -301,7 +309,8 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
     } on MediaUnavailableException {
       if (!_disposed) {
         setState(
-          () => _failures[message.eventId] = context.l10n.mediaDownloadFailed,
+          () => _failures[message.eventId] =
+              _missingText(message) ?? context.l10n.mediaDownloadFailed,
         );
       }
       return null;
@@ -315,6 +324,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
         // disk — into the same unreportable sentence.
         setState(
           () => _failures[message.eventId] =
+              _missingText(message) ??
               '${context.l10n.mediaDownloadFailed}\n$error',
         );
       }
@@ -324,6 +334,14 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
       // is nothing to wait for — only the key needed clearing.
       _fetching.remove(message.eventId)?.ignore();
     }
+  }
+
+  /// Why there is no file, when the server said it no longer has it.
+  String? _missingText(WeftMessage message) {
+    final phase = ref.read(mediaRecoveryProvider.notifier).phaseOf(message);
+    return phase == null
+        ? null
+        : missingMediaText(context.l10n, phase, message.network);
   }
 
   Future<void> _save() async {

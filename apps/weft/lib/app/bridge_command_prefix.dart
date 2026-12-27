@@ -3,7 +3,7 @@ import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import '../data/matrix_chat_repository.dart';
-import '../features/bridges/bridges_screen.dart' show bridgeEndpointsProvider;
+import 'bridge_endpoints.dart';
 import 'session_providers.dart';
 
 /// Learns each bridge's command prefix from its provisioning API, once per

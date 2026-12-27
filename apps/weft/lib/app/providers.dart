@@ -37,6 +37,8 @@ import 'snooze.dart';
 import 'stores.dart';
 import 'thread_attention.dart';
 
+export 'media_recovery.dart' show MediaRecovery, mediaRecoveryProvider;
+
 /// The active data source.
 ///
 /// Demo mode short-circuits to fixtures; otherwise this is the live Matrix
