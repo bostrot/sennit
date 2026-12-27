@@ -183,8 +183,17 @@ class RoomActivityLog {
   /// Written at most every few seconds: the initial sync can record an event
   /// per room per tick, and one JSON row rewritten that often is pure waste.
   void _persistSoon() {
-    if (_settings == null) return;
+    if (_settings == null || _closed) return;
     _persistTimer ??= Timer(const Duration(seconds: 3), flush);
+  }
+
+  bool _closed = false;
+
+  /// Writes what is known now, and nothing after it: a scan still running
+  /// may find more when the settings are closed already.
+  void close() {
+    flush();
+    _closed = true;
   }
 
   /// Writes what is known now.
