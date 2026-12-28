@@ -307,9 +307,24 @@ class RemoteChatHost {
         final source = open.timeline.sources.firstWhere(
           (src) => src.roomId == room,
         );
-        final added = await source.loadMore(count: (p['count'] as int?) ?? 30);
+        var added = 0;
+        String? refused;
+        HistoryFailed? failed;
+        try {
+          added = await source.loadMore(count: (p['count'] as int?) ?? 30);
+        } on HistoryRefused catch (error) {
+          refused = error.reason;
+        } on HistoryFailed catch (error) {
+          failed = error;
+        }
         open.sent = open.encode();
-        return {'added': added, 'timeline': jsonDecode(open.sent!)};
+        return {
+          'added': added,
+          // A page that knows nothing of the second goes on without the room.
+          'refused': ?(refused ?? failed?.reason),
+          'failed': ?failed?.everyRoom,
+          'timeline': jsonDecode(open.sent!),
+        };
       }),
       RemoteMethods.timelineClose: (p) async {
         _timelines.remove(p['id']);
@@ -569,6 +584,7 @@ class _OpenTimeline {
         'net': source.network.id,
         'offset': source.clockOffset.inMilliseconds,
         'more': source.hasMore,
+        'reached': ?source.oldestLoadedTimestamp?.millisecondsSinceEpoch,
         'loaded': [for (final m in source.loaded) messageJson(m)],
       },
   });
