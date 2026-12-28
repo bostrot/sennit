@@ -22,6 +22,7 @@ export 'src/database.dart';
 export 'src/device_unlock.dart';
 export 'src/devices.dart';
 export 'src/ghost_names.dart';
+export 'src/held_sends.dart';
 export 'src/history.dart';
 export 'src/homeserver.dart';
 export 'src/key_backup.dart';

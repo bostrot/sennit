@@ -1,0 +1,296 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/encryption.dart';
+import 'package:matrix/encryption/olm_manager.dart';
+import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft_matrix/weft_matrix.dart';
+
+const _roomId = '!club:example.org';
+
+class _Olm extends Fake implements OlmManager {
+  @override
+  int get maxNumberOfOneTimeKeys => 100;
+}
+
+class _Encryption extends Fake implements Encryption {
+  @override
+  OlmManager get olmManager => _Olm();
+
+  @override
+  bool get enabled => true;
+
+  @override
+  Future<Map<String, dynamic>> encryptGroupMessagePayload(
+    String roomId,
+    Map<String, dynamic> payload, {
+    String type = 'm.room.message',
+  }) async {
+    // As the SDK does it: a relation alone stays as it is.
+    if (payload.keys.every((key) => key == 'm.relates_to')) return payload;
+    return {'algorithm': 'm.megolm.v1.aes-sha2', 'ciphertext': 'xxx'};
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
+}
+
+class _Wire extends sdk.Client {
+  _Wire(sdk.DatabaseApi database)
+    : super(
+        'held',
+        database: database,
+        sendTimelineEventTimeout: const Duration(milliseconds: 1500),
+      );
+
+  bool ready = true;
+  final sent = <String>[];
+
+  @override
+  String? get userID => '@me:example.org';
+
+  @override
+  Encryption? get encryption => ready ? _Encryption() : null;
+
+  @override
+  Future<String> sendMessage(
+    String roomId,
+    String eventType,
+    String txnId,
+    Map<String, Object?> body,
+  ) async {
+    sent.add(eventType);
+    return '\$sent${sent.length}';
+  }
+
+  @override
+  Future<void> dispose({bool closeDatabase = true}) async => ready = false;
+}
+
+class _Client extends _Wire with HeldSends {
+  _Client(super.database);
+}
+
+void main() {
+  late _Client client;
+  late sdk.Room room;
+
+  Future<sdk.Room> addRoom({required bool encrypted}) async {
+    client = _Client(
+      await sdk.MatrixSdkDatabase.init(
+        'held',
+        database: await openWeftSqfliteDatabase(inMemoryDatabasePath),
+      ),
+    );
+    final room = sdk.Room(id: _roomId, client: client);
+    if (encrypted) {
+      room.setState(
+        sdk.Event(
+          type: 'm.room.encryption',
+          stateKey: '',
+          content: {'algorithm': 'm.megolm.v1.aes-sha2'},
+          eventId: r'$encryption',
+          senderId: '@me:example.org',
+          originServerTs: DateTime(2026),
+          room: room,
+        ),
+      );
+    }
+    client.rooms.add(room);
+    return room;
+  }
+
+  group('in an encrypted room', () {
+    setUp(() async => room = await addRoom(encrypted: true));
+
+    final sends = <String, Future<String?> Function(sdk.Room)>{
+      'a message': (room) => room.sendTextEvent('hello'),
+      'an edit': (room) => room.sendTextEvent('hello', editEventId: r'$old'),
+      'a reaction': (room) => room.sendReaction(r'$old', '👍'),
+      'a file': (room) => room.sendEvent({
+        'msgtype': 'm.file',
+        'body': 'a.txt',
+        'file': {'url': 'mxc://example.org/a'},
+      }),
+      'a poll': (room) => room.sendEvent(
+        pollStartContent(question: 'When?', options: ['Now', 'Later']),
+        type: kPollStartUnstable,
+      ),
+    };
+    for (final MapEntry(key: name, value: send) in sends.entries) {
+      test('$name waits while encryption is missing', () async {
+        client.ready = false;
+        expect(await send(room), isNull);
+        expect(client.sent, isEmpty);
+        expect(holdsSends(room), isTrue);
+      });
+
+      test('$name is not taken once the client closes', () async {
+        unawaited(client.dispose());
+        client.ready = true;
+        expect(await send(room), isNull);
+        expect(client.sent, isEmpty);
+        expect(isClosing(client), isTrue);
+      });
+
+      test('$name goes out when encryption is there', () async {
+        expect(await send(room), isNotNull);
+        expect(client.sent, [
+          name == 'a reaction' ? 'm.reaction' : 'm.room.encrypted',
+        ]);
+      });
+    }
+
+    test('a message goes out by itself when encryption is ready', () async {
+      client.ready = false;
+      final sending = room.sendTextEvent('hello');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(client.sent, isEmpty);
+      client.ready = true;
+      expect(await sending, isNotNull);
+      expect(client.sent, ['m.room.encrypted']);
+    });
+
+    test('a call event waits while encryption is missing', () async {
+      client.ready = false;
+      await expectLater(
+        MatrixCallEventSink.forClient(client).send(
+          roomId: _roomId,
+          type: 'm.call.hangup',
+          content: {'call_id': 'c'},
+        ),
+        throwsA(isA<CallSignallingException>()),
+      );
+      expect(client.sent, isEmpty);
+    });
+
+    test('files are encrypted whatever the client can do', () {
+      client.ready = false;
+      expect(client.fileEncryptionEnabled, isTrue);
+    });
+  });
+
+  test('a room not known here holds messages', () async {
+    room = await addRoom(encrypted: false);
+    client.rooms.clear();
+    await expectLater(
+      client.sendMessage(_roomId, 'm.room.message', 't', {'body': 'hello'}),
+      throwsA(isA<EncryptionNotReadyException>()),
+    );
+    expect(client.sent, isEmpty);
+  });
+
+  test('a room without encryption is as before', () async {
+    room = await addRoom(encrypted: false);
+    client.ready = false;
+    expect(await room.sendTextEvent('hello'), isNotNull);
+    expect(await room.sendReaction(r'$old', '👍'), isNotNull);
+    expect(client.sent, ['m.room.message', 'm.reaction']);
+    expect(holdsSends(room), isFalse);
+  });
+
+  test("the session's own client holds messages", () async {
+    final server = await HttpServer.bind('127.0.0.1', 0);
+    addTearDown(() => server.close(force: true));
+    final sent = <String>[];
+    server.listen((request) async {
+      final path = request.uri.path;
+      if (path.contains('/send/')) sent.add(path);
+      if (path.endsWith('/sync')) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode(
+          path.contains('/send/') ? {'event_id': r'$sent'} : _answer(path),
+        ),
+      );
+      await request.response.close();
+    });
+    final session = WeftMatrixSession(
+      withEncryption: false,
+      accountCheckTimeout: const Duration(milliseconds: 200),
+      databaseOverride: () async => sdk.MatrixSdkDatabase.init(
+        'session',
+        database: await openWeftSqfliteDatabase(inMemoryDatabasePath),
+      ),
+    );
+    addTearDown(session.dispose);
+    await session.initialize();
+    await session.checkHomeserver('http://127.0.0.1:${server.port}');
+    await session.loginWithPassword(username: 'ada', password: 'invented');
+    final client = session.client;
+    expect(client.rooms, hasLength(2));
+
+    await expectLater(
+      client.sendMessage('!locked:hs.example', 'm.room.message', 't1', {
+        'msgtype': 'm.text',
+        'body': 'hello',
+      }),
+      throwsA(isA<EncryptionNotReadyException>()),
+    );
+    expect(sent, isEmpty);
+    Future<String> open(String txid) => client.sendMessage(
+      '!open:hs.example',
+      'm.room.message',
+      txid,
+      {'msgtype': 'm.text', 'body': 'hello'},
+    );
+    await open('t2');
+    expect(sent, hasLength(1));
+
+    final closing = client.dispose();
+    await expectLater(open('t3'), throwsA(isA<sdk.MatrixException>()));
+    await closing;
+    expect(sent, hasLength(1));
+  });
+}
+
+Map<String, Object?> _answer(String path) {
+  if (path.endsWith('/versions')) {
+    return {
+      'versions': ['v1.11'],
+    };
+  }
+  if (path.endsWith('/login')) {
+    return {
+      'flows': [
+        {'type': 'm.login.password'},
+      ],
+      'user_id': '@ada:hs.example',
+      'access_token': 'token',
+      'device_id': 'DEVICE',
+    };
+  }
+  if (path.endsWith('/filter')) return {'filter_id': 'f'};
+  if (path.endsWith('/sync')) {
+    Map<String, Object?> room({required bool encrypted}) => {
+      'state': {
+        'events': [
+          if (encrypted)
+            {
+              'type': 'm.room.encryption',
+              'state_key': '',
+              'content': {'algorithm': 'm.megolm.v1.aes-sha2'},
+              'event_id': r'$encryption',
+              'sender': '@ada:hs.example',
+              'origin_server_ts': 1,
+            },
+        ],
+      },
+      'timeline': {'events': <Object?>[]},
+    };
+    return {
+      'next_batch': 'b',
+      'rooms': {
+        'join': {
+          '!locked:hs.example': room(encrypted: true),
+          '!open:hs.example': room(encrypted: false),
+        },
+      },
+    };
+  }
+  return {};
+}
