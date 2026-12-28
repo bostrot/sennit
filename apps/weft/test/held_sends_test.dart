@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,9 @@ class _Encryption extends Fake implements Encryption {
 /// What reached the server, whichever client sent it.
 class _Server {
   bool online = true;
+
+  /// Holds the answer to a message back.
+  Completer<void>? answering;
   final sent = <(String type, String txid, Object? text)>[];
 }
 
@@ -74,6 +78,17 @@ class _Wire extends sdk.Client {
     ready = false;
   }
 
+  /// What the server says of the room's encryption.
+  Map<String, Object?> Function() onServer = () => {};
+
+  @override
+  Future<Map<String, Object?>> getRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey, {
+    sdk.Format? format,
+  }) async => onServer();
+
   @override
   Future<String> sendMessage(
     String roomId,
@@ -83,7 +98,11 @@ class _Wire extends sdk.Client {
   ) async {
     attempts++;
     if (!server.online) throw const SocketException('offline');
-    server.sent.add((eventType, txnId, body['ciphertext'] ?? body['body']));
+    // As a server does: one id is one message.
+    if (server.sent.every((message) => message.$2 != txnId)) {
+      server.sent.add((eventType, txnId, body['ciphertext'] ?? body['body']));
+    }
+    await server.answering?.future;
     return '\$sent${server.sent.length}';
   }
 }
@@ -130,8 +149,29 @@ void main() {
     settings = SettingsStore(db);
   });
 
+  void setState(sdk.Room room, String type, Map<String, Object?> content) =>
+      room.setState(
+        sdk.Event(
+          type: type,
+          stateKey: '',
+          content: content,
+          eventId: '\$$type',
+          senderId: '@me:example.org',
+          originServerTs: DateTime(2026),
+          room: room,
+        ),
+      );
+
+  void encrypt(sdk.Room room) => setState(room, 'm.room.encryption', {
+    'algorithm': 'm.megolm.v1.aes-sha2',
+  });
+
   /// A client on the one database, with the chats over it.
-  Future<(_Client, MatrixChatRepository)> open({bool ready = true}) async {
+  Future<(_Client, MatrixChatRepository)> open({
+    bool ready = true,
+    bool encrypted = true,
+    String? protocol,
+  }) async {
     final client = _Client(
       'held',
       server,
@@ -142,17 +182,12 @@ void main() {
       ready,
     );
     final room = sdk.Room(id: _roomId, client: client);
-    room.setState(
-      sdk.Event(
-        type: 'm.room.encryption',
-        stateKey: '',
-        content: {'algorithm': 'm.megolm.v1.aes-sha2'},
-        eventId: r'$encryption',
-        senderId: '@me:example.org',
-        originServerTs: DateTime(2026),
-        room: room,
-      ),
-    );
+    if (encrypted) encrypt(room);
+    if (protocol != null) {
+      setState(room, 'm.bridge', {
+        'protocol': {'id': protocol},
+      });
+    }
     client.rooms.add(room);
     final repository = MatrixChatRepository(
       _Session(client),
@@ -196,7 +231,8 @@ void main() {
     // The app opens, and the connection is back.
     expect(await releaseHeadlessClient(), isTrue);
     server.online = true;
-    await handled;
+    // Nobody has to type it again.
+    expect(await handled, NotificationActionResult.replied);
     expect(server.sent, isEmpty);
 
     final (app, appChats) = await open();
@@ -250,6 +286,82 @@ void main() {
       await handler(chats).handle(_reply),
       NotificationActionResult.failed,
     );
+  });
+
+  test('a message on its way when the client closes goes out once', () async {
+    server.answering = Completer();
+    final (background, chats) = await open();
+    final handled = handler(chats).handle(_reply);
+    await until(() => server.sent.isNotEmpty);
+    await background.dispose();
+    server.answering!.complete();
+    server.answering = null;
+    expect(await handled, NotificationActionResult.replied);
+
+    final (app, appChats) = await open();
+    synced(app);
+    await until(() => appChats.sendFailures.isEmpty);
+    expect(server.sent, hasLength(1));
+  });
+
+  test('the rest of a long reply is passed on', () async {
+    server.online = false;
+    final (background, chats) = await open(protocol: 'instagram');
+    final first = 'a' * 900, second = 'b' * 900;
+    final passedOn = <String?>[];
+    final handled =
+        handler(
+          chats,
+          handOver: (activation) async => passedOn.add(activation.input),
+        ).handle(
+          NotificationActivation(
+            payload: _reply.payload,
+            actionId: _reply.actionId,
+            input: '$first $second',
+          ),
+        );
+    await until(() => background.attempts > 0);
+    await background.dispose();
+    server.online = true;
+    expect(await handled, NotificationActionResult.handedOver);
+    expect(passedOn, [second]);
+
+    // And the first part is in the queue.
+    final (app, appChats) = await open(protocol: 'instagram');
+    synced(app);
+    await until(() => appChats.sendFailures.isEmpty);
+    expect(server.sent.map((s) => s.$3), ['m.room.message $first']);
+  });
+
+  test('a message waits for a room that is not synced yet', () async {
+    final (client, chats) = await open(encrypted: false);
+    client.onServer = () => {'algorithm': 'm.megolm.v1.aes-sha2'};
+    await chats.send(_roomId, 'on my way');
+    expect(chats.sendFailures.values, [SendFailure.offline]);
+    synced(client);
+    await pumpEventQueue();
+    expect(server.sent, isEmpty);
+
+    encrypt(client.rooms.single);
+    synced(client);
+    await until(() => chats.sendFailures.isEmpty);
+    expect(server.sent.single.$1, 'm.room.encrypted');
+  });
+
+  test('a message waits for an invitation to be joined', () async {
+    final (client, chats) = await open(encrypted: false);
+    client.onServer = () => throw sdk.MatrixException.fromJson({
+      'errcode': 'M_FORBIDDEN',
+      'error': 'not joined',
+    });
+    await chats.send(_roomId, 'on my way');
+    expect(server.sent, isEmpty);
+    expect(chats.sendFailures.values, [SendFailure.offline]);
+
+    client.onServer = () => {};
+    synced(client);
+    await until(() => chats.sendFailures.isEmpty);
+    expect(server.sent.single.$1, 'm.room.message');
   });
 
   test('messages wait for encryption and go out as they were', () async {

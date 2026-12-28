@@ -932,19 +932,33 @@ class MatrixChatRepository
     var taken = 0;
     for (final (i, piece) in pieces.indexed) {
       // Nothing can be written down here any more, so the caller has to know.
-      if (isClosing(_client)) {
-        throw ClientClosedException(unsent: body.substring(taken).trimLeft());
-      }
+      final unsent = body.substring(taken).trimLeft();
+      if (_closes) throw ClientClosedException(unsent: unsent);
       taken = body.indexOf(piece, taken) + piece.length;
-      await _trackSend(
-        room.id,
-        (txid) => _sendPiece(
-          room,
-          piece,
-          txid: txid,
-          linkPreview: i == carrier ? linkPreview : null,
-        ),
-      );
+      final id = _client.generateUniqueTransactionId();
+      try {
+        await _trackSend(
+          room.id,
+          (txid) => _sendPiece(
+            room,
+            piece,
+            txid: txid,
+            linkPreview: i == carrier ? linkPreview : null,
+          ),
+          txid: id,
+        );
+      } on sdk.EventTooLarge {
+        rethrow;
+      } on sdk.MatrixException {
+        rethrow;
+      } on Object {
+        if (!_closes) rethrow;
+        // The database closed under it. What it has by then is in the queue
+        // and the next client's to send, under the same id; the rest is not.
+        if (!hasTaken(_client, id)) {
+          throw ClientClosedException(unsent: unsent);
+        }
+      }
     }
   }
 
@@ -4736,7 +4750,7 @@ class MatrixChatRepository
       while (true) {
         // Kept as they are; [_onSyncStatus] looks again.
         final room = _client.getRoomById(roomId);
-        if (room != null && holdsSends(room)) return;
+        if (room != null && await stillHoldsSends(room)) return;
         final next = dispatchableUploads(
           _uploads.tasksFor(roomId),
           blocked: _undispatchable,
@@ -5036,6 +5050,9 @@ class MatrixChatRepository
     }
   }
 
+  /// Whether nothing can be written down here any more.
+  bool get _closes => isClosing(_client) || _chatsController.isClosed;
+
   /// The sends [_trackSend] is busy with.
   final _goingOut = <String>{};
 
@@ -5117,7 +5134,7 @@ class MatrixChatRepository
       _forgetSend(eventId);
       return;
     }
-    if (holdsSends(room)) return;
+    if (await stillHoldsSends(room)) return;
     sdk.Event? event;
     try {
       event = await room.getEventById(eventId);
