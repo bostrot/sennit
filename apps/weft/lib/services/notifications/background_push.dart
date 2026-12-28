@@ -108,14 +108,47 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
 }
 
 Future<void> _handlePushHere(Map<String, Object?> data) async {
-  final service = await _serviceForPush(data);
+  // Another process has the client, and waiting for it can outlast this one.
+  final noted =
+      headlessClientElsewhere(_headlessLease) &&
+      await _keepForLater(data, quietly: true);
+  // That process, or one after it, took it off the list and showed it.
+  Future<bool> shownElsewhere() async =>
+      noted && !_settledHere.contains(_eventOf(data)) && !await _waits(data);
+
+  final service = await bootWhenKeyAnswers(
+    _service,
+    silent: () => _indexSilent,
+    within: const Duration(seconds: 15),
+    // Asked again for as long as a wake-up lasts, with the push written down
+    // and announced without a name in the meantime.
+    onSilence: () async {
+      if (!await shownElsewhere()) await _keepForLater(data);
+    },
+  );
   if (service == null) {
-    // The app may have come up and opened the index in the meantime.
-    if (!_indexSilent && !await forwardPush(data)) await _keepForLater(data);
+    if (_indexSilent || await shownElsewhere()) return;
+    // Whoever has the client may take it by now.
+    final taken = await forwardPush(
+      data,
+      acceptWithin: const Duration(seconds: 10),
+    );
+    // Without a failure this device is signed out.
+    if (taken || _bootFailure == null) {
+      if (noted) await _forget(data);
+    } else if (!await shownElsewhere()) {
+      await _keepForLater(data);
+    }
     return;
   }
+  if (await shownElsewhere()) return;
   await _handleBootedPush(service, data);
+  // Posting runs through the service's queue and several plugin calls; give
+  // it a beat before the platform decides the wake-up is over.
   await Future<void>.delayed(const Duration(seconds: 3));
+  // Then the chips: the notification is already up, and this process is
+  // reaped once the handler returns. The service gives up on them after its
+  // own cap, so this is bounded by it.
   await service.chipsSettled();
 }
 
@@ -136,7 +169,10 @@ Future<void> _handleBootedPush(
   final signIns = _bootedSignIns;
   await handlePushAndRing(
     data,
-    handle: service.handlePush,
+    handle: (push) async {
+      await service.handlePush(push);
+      await _settleWaiting(service);
+    },
     load: client == null
         ? null
         : (roomId, eventId) async =>
@@ -261,8 +297,8 @@ Future<void> runSyncDaemon({
   final booting = KeepTrying(
     () async => (await _tryBoot()).up,
     first: firstPause,
-    // Most often a phone nobody has unlocked since it started: the messages
-    // are wanted soon after.
+    // A slow key store, not a phone that is still locked: the service only
+    // starts after the first unlock. It answers soon, as a rule.
     most: () =>
         _indexSilent ? const Duration(minutes: 1) : const Duration(minutes: 5),
   );
@@ -486,26 +522,47 @@ final _waitingPushes = WaitingPushes(
   words: () => weftPlatformL10n().notificationHiddenPreview,
 );
 
-/// [_service] for a push: while the key store is silent it is asked again for
-/// as long as a wake-up lasts, with [data] written down and announced without
-/// a name in the meantime.
-Future<WeftNotificationService?> _serviceForPush(Map<String, Object?> data) =>
-    bootWhenKeyAnswers(
-      _service,
-      silent: () => _indexSilent,
-      within: const Duration(seconds: 15),
-      onSilence: () => _keepForLater(data),
-    );
+/// The events of the waiting pushes this process has shown.
+final _settledHere = <String?>{};
 
-/// Writes [data] down after a boot that failed, for the next that does not.
-Future<void> _keepForLater(Map<String, Object?> data) async {
-  if (_bootFailure == null) return;
+String? _eventOf(Map<String, Object?> data) =>
+    MatrixPushPayload.fromJson(data)?.eventId;
+
+/// Writes [data] down for the next boot that comes up; true when it is.
+Future<bool> _keepForLater(
+  Map<String, Object?> data, {
+  bool quietly = false,
+}) async {
   try {
-    await _waitingPushes.add(data);
+    return await _waitingPushes.add(data, quietly: quietly);
   } on Object catch (error) {
     debugPrint('weft: a push was not kept: ${error.runtimeType}');
+    return false;
   }
 }
+
+Future<bool> _waits(Map<String, Object?> data) async {
+  try {
+    return await _waitingPushes.holds(data);
+  } on Object {
+    // Better shown twice than not at all.
+    return true;
+  }
+}
+
+Future<void> _forget(Map<String, Object?> data) async {
+  try {
+    await _waitingPushes.remove(data);
+  } on Object catch (error) {
+    debugPrint('weft: a push was not taken off: ${error.runtimeType}');
+  }
+}
+
+Future<void> _settleWaiting(WeftNotificationService service) =>
+    _waitingPushes.settle((push) {
+      _settledHere.add(_eventOf(push));
+      return service.handlePush(push);
+    });
 
 /// Closes the stores, and the client that reads them, for the app that needs
 /// the message index to itself (see [releaseHeadlessStores]). The next poke
@@ -525,8 +582,8 @@ Future<({bool up, WeftNotificationService? service})> _tryBoot() async {
     final service = await _boot();
     _bootFailure = null;
     return (up: true, service: service);
-  } on _ClientElsewhere {
-    _bootFailure = null;
+  } on _ClientElsewhere catch (error) {
+    _bootFailure = error;
   } on Object catch (error) {
     _bootFailure = error;
     // Its kind only: a database error can quote what was being written.
@@ -746,7 +803,7 @@ final _boot = SharedOpening<WeftNotificationService?>(
         .listen((_) => unawaited(lost.sessionEnded()));
     unawaited(lost.resume());
     await service.start();
-    await _waitingPushes.settle(service.handlePush);
+    await _settleWaiting(service);
     return service;
   },
   close: (_) => _closeBooted(),
@@ -815,21 +872,5 @@ Future<void> _onMessage(PushMessage message, String _) async {
   } on Object {
     // Not JSON. Nothing below can act on it.
   }
-  if (data case final data?) await _busyWith(() => _handleMessage(data));
-}
-
-Future<void> _handleMessage(Map<String, Object?> data) async {
-  final service = await _serviceForPush(data);
-  if (service == null) {
-    if (!_indexSilent) await _keepForLater(data);
-    return;
-  }
-  await _handleBootedPush(service, data);
-  // Posting runs through the service's queue and several plugin calls; give
-  // it a beat before the platform decides the wake-up is over.
-  await Future<void>.delayed(const Duration(seconds: 3));
-  // Then the chips: the notification is already up, and this process is
-  // reaped once the handler returns. The service gives up on them after its
-  // own cap, so this is bounded by it.
-  await service.chipsSettled();
+  if (data case final data?) await _busyWith(() => _handlePushHere(data));
 }

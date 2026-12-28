@@ -144,7 +144,9 @@ seconds after the last try at the earliest (`SharedOpening`). The built-in
 connection gets no pushes, so it tries again by itself (`KeepTrying`): after 15
 seconds, then after twice as long each time, up to every five minutes, or
 every minute while the key store is silent, until it is open or the app takes
-over. No background start sets an
+over. A push that meets another process with the Matrix client is written down
+before it waits for that one, and joins the notification above if nobody takes
+it. No background start sets an
 index aside or starts the keychain over: a keychain that refuses is one that
 does not answer. When the index opens, in the
 app or in a later background start, that notification goes and each push is

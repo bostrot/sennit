@@ -173,13 +173,27 @@ Future<bool> Function(String) _headless(
   return true;
 };
 
+/// Whether a headless client other than [own] has the name, so that a boot
+/// would have to wait for it.
+bool headlessClientElsewhere(
+  ClientLease? own, {
+  String name = kHeadlessClientPortName,
+}) {
+  final holder = IsolateNameServer.lookupPortByName(name);
+  return holder != null && holder != own?._port.sendPort;
+}
+
 /// [serveHeadlessClient] once no other headless client is open. Null when one
 /// stays, or has not closed [within] the limit: then none may be opened here.
+///
+/// [acceptWithin] is longer than a live holder can be deaf: opening an index
+/// another process has locked blocks its isolate for about five seconds. One
+/// that has not answered by then counts as dead.
 Future<ClientLease?> claimHeadlessClient(
   Future<void> Function() release, {
   Future<bool> Function()? giveWay,
   String name = kHeadlessClientPortName,
-  Duration acceptWithin = const Duration(seconds: 2),
+  Duration acceptWithin = const Duration(seconds: 10),
   Duration within = const Duration(seconds: 60),
 }) async {
   final waited = Stopwatch()..start();
