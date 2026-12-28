@@ -2308,9 +2308,9 @@
   "appLockResetTitle": "¿Restablecer Sennit en este dispositivo?",
   "appLockResetBody": "Se cerrará tu sesión y se borrarán de este dispositivo tus chats, claves y ajustes. Tus mensajes siguen en el servidor; para los cifrados necesitas tu clave de recuperación.",
   "settingsUsageStatsTitle": "Compartir estadísticas de uso anónimas",
-  "settingsUsageStatsSubtitle": "Pantallas abiertas y algunas funciones usadas, mediante Plausible. Sin datos personales ni contenido de mensajes.",
+  "settingsUsageStatsSubtitle": "Pantallas abiertas, algunas funciones usadas y tu respuesta si Sennit pregunta qué te impidió conectar una mensajería. Mediante Plausible. Sin datos personales ni contenido de mensajes.",
   "usageStatsConsentTitle": "¿Ayudar a mejorar Sennit?",
-  "usageStatsConsentBody": "Sennit puede enviar estadísticas de uso anónimas a Plausible Analytics en nuestro propio servidor: qué pantallas se abren, algunas funciones usadas (como conectar una mensajería o usar la IA), la versión de la app y la plataforma. Plausible deduce el país a partir de la conexión y no guarda la dirección IP. Sin cookies.",
+  "usageStatsConsentBody": "Sennit puede enviar estadísticas de uso anónimas a Plausible Analytics en nuestro propio servidor: qué pantallas se abren, algunas funciones usadas (como conectar una mensajería o usar la IA), la versión de la app y la plataforma. Si dejas a medias la conexión de una mensajería, Sennit puede preguntarte qué te detuvo; también se envían la respuesta que elijas y el nombre de la mensajería. Plausible deduce el país a partir de la conexión y no guarda la dirección IP. Sin cookies.",
   "usageStatsConsentNever": "Nunca se envían datos personales, contenido de mensajes, contactos ni ID de Matrix. Puedes cambiarlo cuando quieras en Ajustes → Privacidad y seguridad.",
   "usageStatsConsentPolicy": "Política de privacidad",
   "usageStatsConsentAllow": "Permitir",
@@ -3579,5 +3579,12 @@
   "storageNotEncryptedNoKeyStore": "Los datos de los mensajes en este dispositivo no están cifrados porque Sennit no encontró un almacenamiento seguro para la clave. En Linux, configura un llavero como GNOME Keyring o KWallet y reinicia Sennit.",
   "storageNotEncryptedYet": "Los datos de los mensajes en este dispositivo aún no están cifrados. Sennit necesita espacio libre para ello y lo intentará de nuevo al iniciarse.",
   "backupNewIphoneTitle": "Pasar a un iPhone nuevo",
-  "backupNewIphoneBody": "Una copia de iCloud no lleva los chats combinados, los mensajes guardados ni los ajustes a un iPhone nuevo. Activa «{setting}» antes del cambio, o crea aquí una copia y restáurala allí."
+  "backupNewIphoneBody": "Una copia de iCloud no lleva los chats combinados, los mensajes guardados ni los ajustes a un iPhone nuevo. Activa «{setting}» antes del cambio, o crea aquí una copia y restáurala allí.",
+  "connectStoppedTitle": "¿Qué te detuvo?",
+  "connectStoppedMissing": "Me pedía algo que no tengo",
+  "connectStoppedCode": "El código o la contraseña no funcionó",
+  "connectStoppedError": "Se quedó parado o dio un error",
+  "connectStoppedTrust": "No sabía quién puede leer mis chats",
+  "connectStoppedNote": "Se envía de forma anónima: tu respuesta y «{network}».",
+  "connectStoppedThanks": "Gracias por contárnoslo"
 }

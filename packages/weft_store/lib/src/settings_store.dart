@@ -779,6 +779,10 @@ abstract final class WeftSettings {
   static const String attentionWhatsNewMs = 'attention.whats_new_ms';
   static const String attentionCard = 'attention.card';
 
+  /// When somebody was last asked what stopped them from connecting a
+  /// messenger, and about which ones; see `ConnectQuestionLog`.
+  static const String attentionConnectQuestion = 'attention.connect_question';
+
   /// Whether features not used yet are pointed out now and then, and one row
   /// per tip that was, see `TipLog`. Synced, so a tip answered on one device
   /// does not come on the next.
