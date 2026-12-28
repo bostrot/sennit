@@ -8,6 +8,7 @@ import 'package:weft_store/weft_store.dart';
 
 import '../../app/a11y.dart';
 import '../../app/localisation.dart';
+import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../../services/attachments/attachment_byte_cache.dart';
 import '../../services/attachments/chat_prefetch.dart';
@@ -136,6 +137,11 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                   IndexEncryption.noKeyStore =>
                     l10n.storageNotEncryptedNoKeyStore,
                   IndexEncryption.pending => l10n.storageNotEncryptedYet,
+                  IndexEncryption.on || IndexEncryption.noFile
+                      when ref
+                          .watch(matrixSessionProvider)
+                          .databaseUnencrypted =>
+                    l10n.storageNotEncryptedYet,
                   IndexEncryption.on || IndexEncryption.noFile => null,
                 }
                 case final note?) ...[
