@@ -127,9 +127,16 @@ Future<Database> openWeftMatrixDatabase(
     log('weft: no lock for the Matrix database: ${_describe(error)}');
     return _openAsItIs(path, keys, openPlain);
   }
+  _OldLock? oldLock;
   try {
+    oldLock = await _OldLock.take(path);
+    if (oldLock == null) {
+      log('weft: no lock against older versions for the Matrix database');
+      return await _openAsItIs(path, keys, openPlain);
+    }
     return await _openWithKey(path, keys, log, openPlain);
   } finally {
+    oldLock?.release();
     lock.close();
   }
 }
@@ -153,7 +160,11 @@ Future<Database> _openWithKey(
     // Opening it with the key plays the journal into the file.
     if (!repaired) {
       damaged = true;
-      _setAside(path, (file, to) => file.copySync(to));
+      final aside = _freeAsideName(path);
+      for (final suffix in const [..._sidecars, '']) {
+        final file = File('$path$suffix');
+        if (file.existsSync()) file.copySync('$aside$suffix');
+      }
     }
   }
   final encrypted = form == _Form.encrypted;
@@ -169,6 +180,9 @@ Future<Database> _openWithKey(
 
   if (key == null || !_isHexKey(key)) {
     final fresh = _newHexKey();
+    // Moved before the new key takes the place of the old one: a file that
+    // another program holds cannot be moved, and may still open with that key.
+    final aside = encrypted ? _moveAside(path) : null;
     try {
       await keys.write(fresh);
       // A keychain that takes a key and gives back nothing would lock the
@@ -177,7 +191,10 @@ Future<Database> _openWithKey(
     } on Object {
       // A keychain that keeps nothing cannot say that the key is gone, so
       // the file it opens is left alone.
-      if (encrypted) rethrow;
+      if (aside != null) {
+        _move(aside, path);
+        rethrow;
+      }
       log(
         'weft: the keychain kept no key; the Matrix database stays '
         'plain',
@@ -186,7 +203,6 @@ Future<Database> _openWithKey(
     }
     if (encrypted) {
       log('weft: the Matrix database key is gone; starting over');
-      _setAside(path, (file, to) => file.renameSync(to));
     }
     key = fresh;
   }
@@ -214,7 +230,7 @@ Future<Database> _openWithKey(
       'weft: the Matrix database does not open with its key; '
       'starting over',
     );
-    _setAside(path, (file, to) => file.renameSync(to));
+    _moveAside(path);
     return openWeftSqfliteDatabase(path, hexKey: key);
   }
 }
@@ -275,6 +291,96 @@ Future<sqlite.Database> _lockOpening(String path) async {
   } on Object {
     lock.close();
     rethrow;
+  }
+}
+
+/// The lock of 1.0.41 to 1.0.52, which know nothing of [_lockOpening]: one of
+/// them, started while this version converts, would convert the same file.
+///
+/// Theirs is a file named after its holder's process, touched every ten
+/// seconds, and they take one that names another process for one left by the
+/// dead. An empty one they cannot tell from one just being made, so they wait
+/// for it until it has not been touched for a minute. Taken only by whoever
+/// has the lock of this version.
+class _OldLock {
+  _OldLock._(this._file)
+    : _touching = Timer.periodic(const Duration(seconds: 10), (_) {
+        try {
+          if (_isOurs(_file)) _file.setLastModifiedSync(DateTime.now());
+        } on FileSystemException {
+          // Gone; [isHeld] says so before it matters.
+        }
+      });
+
+  final File _file;
+  final Timer _touching;
+
+  /// Null when it cannot be made.
+  static Future<_OldLock?> take(String path) async {
+    final file = File('$path$_suffix');
+    final waited = Stopwatch()..start();
+    final emptyFor = Stopwatch();
+    var seen = false;
+    var failures = 0;
+    while (true) {
+      try {
+        file.createSync(exclusive: true);
+        // One of them that found the file before it dead might be about to
+        // delete this one instead.
+        if (seen) await Future<void>.delayed(_moment);
+        if (!seen || _isOurs(file)) return _OldLock._(file);
+        continue;
+      } on FileSystemException {
+        if (!file.existsSync()) {
+          // Let go of between the two looks, or there is no way to make it.
+          if (++failures == 5) return null;
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          continue;
+        }
+      }
+      seen = true;
+      failures = 0;
+      try {
+        final age = DateTime.now().difference(file.lastModifiedSync()).abs();
+        if (!_isOurs(file)) {
+          emptyFor
+            ..stop()
+            ..reset();
+        } else {
+          emptyFor.start();
+        }
+        // They write their name at once. One that stays empty is from this
+        // version, killed while it had the lock.
+        if (age > const Duration(minutes: 1) || emptyFor.elapsed > _moment) {
+          file.deleteSync();
+          continue;
+        }
+      } on FileSystemException {
+        if (file.existsSync()) return null;
+        continue;
+      }
+      if (waited.elapsed > matrixDatabaseLockPatience) {
+        throw TimeoutException('An older version is opening the database');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+  }
+
+  static const _suffix = '.lock';
+  static const _moment = Duration(milliseconds: 250);
+
+  /// Whether the lock beside [path] is still the one [take] made.
+  static bool isHeld(String path) => _isOurs(File('$path$_suffix'));
+
+  static bool _isOurs(File file) => file.existsSync() && file.lengthSync() == 0;
+
+  void release() {
+    _touching.cancel();
+    try {
+      if (_isOurs(_file)) _file.deleteSync();
+    } on FileSystemException {
+      // The next start takes it for the one it is.
+    }
   }
 }
 
@@ -458,6 +564,8 @@ void _writeEncryptedCopy(
   if (!_same(_fingerprint(target), checked)) {
     throw const _NotEncrypted('the copy is not the one that was compared');
   }
+  // Suspended for more than a minute, it can have been lost to 1.0.52.
+  if (!_OldLock.isHeld(path)) throw const _NotEncrypted('it is in use');
   File(target).renameSync(path);
 }
 
@@ -600,9 +708,6 @@ const _repairSuffix = '.repair';
 
 const _lockSuffix = '.opening';
 
-/// The lock of 1.0.52 and before, which a process that died left behind.
-const _oldLockSuffix = '.lock';
-
 /// A database that could not be opened, kept for [_keepAside].
 const _asideMark = '.unreadable-';
 const _keepAside = Duration(days: 30);
@@ -619,16 +724,6 @@ void _tidy(String path) {
     path,
     (at) => now.millisecondsSinceEpoch - at > _keepAside.inMilliseconds,
   );
-  try {
-    // One in use is touched every ten seconds.
-    final old = File('$path$_oldLockSuffix');
-    if (old.existsSync() &&
-        now.difference(old.lastModifiedSync()) > const Duration(minutes: 1)) {
-      old.deleteSync();
-    }
-  } on FileSystemException {
-    // Tried again on the next start.
-  }
 }
 
 void _deleteQuietly(
@@ -645,21 +740,43 @@ void _deleteQuietly(
   }
 }
 
-/// Gets a database nobody can open out of the way with [move]. Not deleted:
-/// what was taken for unreadable has been readable before.
-void _setAside(String path, void Function(File file, String to) move) {
+/// Moves a database nobody can open out of the way, and says where to. Not
+/// deleted: what was taken for unreadable has been readable before.
+String _moveAside(String path) {
+  final aside = _freeAsideName(path);
+  _move(path, aside);
+  return aside;
+}
+
+String _freeAsideName(String path) {
   var at = DateTime.now().millisecondsSinceEpoch;
   while (File('$path$_asideMark$at').existsSync()) {
     at++;
   }
-  // The log first: left beside a new database it would be taken for its own.
-  for (final suffix in const [..._sidecars, '']) {
-    final file = File('$path$suffix');
-    if (file.existsSync()) move(file, '$path$_asideMark$at$suffix');
+  return '$path$_asideMark$at';
+}
+
+/// Moves a database with what lies beside it: all of it, or nothing. Without
+/// its log it would lack what was written last.
+void _move(String from, String to) {
+  final moved = <String>[];
+  try {
+    // The log first: left beside a new database it would be taken for its own.
+    for (final suffix in const [..._sidecars, '']) {
+      final file = File('$from$suffix');
+      if (!file.existsSync()) continue;
+      file.renameSync('$to$suffix');
+      moved.add(suffix);
+    }
+  } on Object {
+    for (final suffix in moved) {
+      File('$to$suffix').renameSync('$from$suffix');
+    }
+    rethrow;
   }
 }
 
-/// Deletes what [_setAside] kept beside [path], for a user erasing
+/// Deletes what [_moveAside] kept beside [path], for a user erasing
 /// everything.
 Future<void> deleteUnreadableMatrixDatabases(String path) async =>
     _deleteAside(path, (_) => true);

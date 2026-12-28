@@ -132,7 +132,7 @@ void main() {
   });
 
   test('elsewhere a write is over when the keychain says so', () async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     await secrets.writeMatrixDatabaseKey('ab' * 32);
     expect(android.memory, hasLength(1));
   });

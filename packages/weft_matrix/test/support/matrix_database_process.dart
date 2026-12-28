@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:weft_matrix/src/database_key.dart';
 import 'package:weft_matrix/src/database_native.dart';
 
+import 'database_1_0_52.dart' as released;
+
 /// A key several processes share, as they share the keychain.
 class FileKeys implements MatrixDatabaseKeyStore {
   FileKeys(this.path, {this.writeDelay = Duration.zero});
@@ -31,7 +33,12 @@ class FileKeys implements MatrixDatabaseKeyStore {
 class MatrixDatabaseProcess {
   MatrixDatabaseProcess._(this._process)
     : _lines = StreamIterator(
-        _process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+        _process.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            // 1.0.52 prints lines of its own.
+            .where((line) => line.startsWith('#'))
+            .map((line) => line.substring(1)),
       );
 
   final Process _process;
@@ -59,8 +66,12 @@ class MatrixDatabaseProcess {
     return p.join(folder, 'bundle', 'bin', 'matrix_database_process');
   }
 
-  static Future<MatrixDatabaseProcess> start(String program) async {
-    final process = await Process.start(program, const []);
+  /// With [released], the process opens databases as Sennit 1.0.52 does.
+  static Future<MatrixDatabaseProcess> start(
+    String program, {
+    bool released = false,
+  }) async {
+    final process = await Process.start(program, [if (released) '1.0.52']);
     unawaited(process.stderr.drain<void>());
     return MatrixDatabaseProcess._(process);
   }
@@ -80,23 +91,26 @@ class MatrixDatabaseProcess {
   void kill() => _process.kill(ProcessSignal.sigkill);
 }
 
-Future<void> main() async {
+Future<void> main(List<String> arguments) async {
   await for (final line
       in stdin.transform(utf8.decoder).transform(const LineSplitter())) {
     final [path, keyPath, value] = jsonDecode(line) as List;
     var plain = false;
     try {
-      final db = await openWeftMatrixDatabase(
-        path as String,
-        keys: FileKeys(keyPath as String),
-        log: (line) => plain |= line.contains('not encrypted'),
-      );
+      final keys = FileKeys(keyPath as String);
+      final db = arguments.isEmpty
+          ? await openWeftMatrixDatabase(
+              path as String,
+              keys: keys,
+              log: (line) => plain |= line.contains('not encrypted'),
+            )
+          : await released.openWeftMatrixDatabase(path as String, keys: keys);
       if (value != null) await db.insert('t', {'v': value as String});
       final rows = await db.rawQuery('SELECT count(*) AS n FROM t');
       await db.close();
-      stdout.writeln('rows ${rows.first['n']}${plain ? ', plain' : ''}');
+      stdout.writeln('#rows ${rows.first['n']}${plain ? ', plain' : ''}');
     } on Object catch (error) {
-      stdout.writeln('error ${error.runtimeType}');
+      stdout.writeln('#error ${error.runtimeType}');
     }
   }
 }

@@ -139,6 +139,81 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  // Those versions know nothing of today's lock, and encrypt the file where it
+  // lies.
+  group('beside 1.0.52', () {
+    late MatrixDatabaseProcess old;
+
+    setUp(() async {
+      old = await MatrixDatabaseProcess.start(program, released: true);
+    });
+    tearDown(() => old.kill());
+
+    /// Makes the lock as old as a minute without a touch would.
+    void ageLock() => File(
+      '$path.lock',
+    ).setLastModifiedSync(DateTime.now().subtract(const Duration(minutes: 2)));
+
+    test('started during the conversion, it waits', () async {
+      await plainInstall(path, many);
+      final first = one.open(path, keyPath, value: 'from today');
+      await copying(1);
+      final second = old.open(path, keyPath, value: 'from 1.0.52');
+      expect(await first, 'rows ${many + 1}');
+      expect(await second, 'rows ${many + 2}');
+      expect(await two.open(path, keyPath), 'rows ${many + 2}');
+      expect(isPlain(path), isFalse);
+    });
+
+    test(
+      'no write is lost, whichever starts first',
+      () async {
+        for (var round = 0; round < 30; round++) {
+          final path = p.join(dir.path, '$round.sqlite');
+          final keyPath = p.join(dir.path, '$round.key');
+          await plainInstall(path, 3000);
+          final (first, second) = round.isEven ? (one, old) : (old, one);
+          final answers = [first.open(path, keyPath, value: 'from the first')];
+          await Future<void>.delayed(Duration(milliseconds: round));
+          answers.add(second.open(path, keyPath, value: 'from the second'));
+          expect(
+            await Future.wait(answers),
+            everyElement(startsWith('rows 300')),
+            reason: '$round',
+          );
+          expect(await two.open(path, keyPath), 'rows 3002', reason: '$round');
+        }
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test('a conversion that was killed costs neither anything', () async {
+      await plainInstall(path, many);
+      final first = one.open(path, keyPath);
+      await copying(1);
+      one.kill();
+      expect(await first, 'gone');
+      ageLock();
+      expect(await old.open(path, keyPath, value: 'a'), 'rows ${many + 1}');
+      expect(await two.open(path, keyPath), 'rows ${many + 1}');
+      expect(isPlain(path), isFalse);
+    });
+
+    test('a conversion suspended past its minute replaces nothing', () async {
+      await plainInstall(path, many);
+      final first = one.open(path, keyPath);
+      await copying(1);
+      one.freeze();
+      ageLock();
+      final second = old.open(path, keyPath, value: 'from 1.0.52');
+      await Future<void>.delayed(const Duration(seconds: 2));
+      one.thaw();
+      await first;
+      expect(await second, startsWith('rows'));
+      expect(await two.open(path, keyPath), 'rows ${many + 1}');
+    });
+  });
+
   // Closing a file drops this process's locks on it, whoever took them. Seen
   // to open the file and look, the app lost the lock of its open connection,
   // and the other process replaced the file under it.

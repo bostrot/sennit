@@ -92,13 +92,12 @@ final class _HeldFile extends IOOverrides {
   final String held;
 
   @override
-  File createFile(String path) => path == held
-      ? _Undeletable(super.createFile(path))
-      : super.createFile(path);
+  File createFile(String path) =>
+      path == held ? _Held(super.createFile(path)) : super.createFile(path);
 }
 
-class _Undeletable extends Fake implements File {
-  _Undeletable(this._file);
+class _Held extends Fake implements File {
+  _Held(this._file);
 
   final File _file;
 
@@ -107,6 +106,16 @@ class _Undeletable extends Fake implements File {
 
   @override
   bool existsSync() => _file.existsSync();
+
+  @override
+  Directory get parent => _file.parent;
+
+  @override
+  int lengthSync() => _file.lengthSync();
+
+  @override
+  File renameSync(String newPath) =>
+      throw FileSystemException('Cannot rename file', path);
 
   @override
   void deleteSync({bool recursive = false}) =>
@@ -424,6 +433,77 @@ void main() {
     expect(File('$path.lock').existsSync(), isFalse);
   });
 
+  group('the lock of earlier versions', () {
+    File lock() => File('$path.lock');
+
+    test('is waited for while it is fresh', () async {
+      await plainInstall();
+      lock().writeAsStringSync('4711');
+      var over = false;
+      final open = openWeftMatrixDatabase(path, keys: _MemoryKeys()).then((db) {
+        over = true;
+        return db;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      expect(over, isFalse);
+      lock().deleteSync();
+      final db = await open;
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+      expect(isPlain(), isFalse);
+      expect(lock().existsSync(), isFalse);
+    });
+
+    test('left empty by a start that was killed costs no minute', () async {
+      await plainInstall();
+      lock().createSync();
+      final clock = Stopwatch()..start();
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      expect(clock.elapsed, lessThan(const Duration(seconds: 10)));
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+      expect(isPlain(), isFalse);
+      expect(lock().existsSync(), isFalse);
+    });
+
+    test('taken over by one of them, the plain file stays', () async {
+      await plainInstall();
+      debugOnMatrixConversionStep = (step) {
+        if (step == MatrixConversionStep.closed) {
+          File('$path.lock').writeAsStringSync('4711');
+        }
+      };
+      addTearDown(() => debugOnMatrixConversionStep = null);
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+      expect(isPlain(), isTrue);
+      expect(lock().readAsStringSync(), '4711');
+    });
+
+    test('that cannot be made means no conversion', () async {
+      await plainInstall();
+      final keys = _MemoryKeys();
+      Directory(lock().path).createSync();
+      var begun = false;
+      debugOnMatrixConversionStep = (_) => begun = true;
+      addTearDown(() => debugOnMatrixConversionStep = null);
+      final plain = await openWeftMatrixDatabase(path, keys: keys);
+      expect(begun, isFalse);
+      expect(await secrets(plain), ['syt_secret_token']);
+      await plain.close();
+      expect(isPlain(), isTrue);
+
+      Directory(lock().path).deleteSync();
+      await (await openWeftMatrixDatabase(path, keys: keys)).close();
+      expect(isPlain(), isFalse);
+      Directory(lock().path).createSync();
+      final db = await openWeftMatrixDatabase(path, keys: keys);
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+    });
+  });
+
   test('an isolate that dies holding the lock gives it back', () async {
     await plainInstall();
     final asked = ReceivePort();
@@ -612,6 +692,24 @@ void main() {
       );
       expect(await secrets(db), ['syt_secret_token']);
       await db.close();
+    });
+
+    test('and cannot be moved keeps its key and its log', () async {
+      final keys = await lost();
+      final log = File('$path-wal')..writeAsStringSync('what came last');
+      final before = keys.writes;
+      keys.value = null;
+      await IOOverrides.runWithIOOverrides(
+        () => expectLater(
+          openWeftMatrixDatabase(path, keys: keys),
+          throwsA(isA<FileSystemException>()),
+        ),
+        _HeldFile(path),
+      );
+      expect(keys.writes, before);
+      expect(log.readAsStringSync(), 'what came last');
+      expect(File(path).existsSync(), isTrue);
+      expect(filesBeside().where((name) => name.contains('unread')), isEmpty);
     });
 
     test('goes after thirty days, or when everything is erased', () async {
