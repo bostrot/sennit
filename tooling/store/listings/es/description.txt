@@ -6,7 +6,8 @@ UNA PERSONA, UNA CONVERSACIÓN
 La misma persona en tres redes se convierte en una sola conversación. Las respuestas salen por la red de la que llegó su último mensaje, o por la que elijas. Solo las coincidencias exactas se combinan solas; todo lo demás es una sugerencia que decides tú.
 
 PRIVACIDAD DESDE EL DISEÑO
-• Cifrado de extremo a extremo con Matrix, con verificación de dispositivos, firma cruzada y copia de claves
+• Cifrado de extremo a extremo en los chats de Matrix, con verificación de dispositivos, firma cruzada y copia de claves
+• Los chats por puentes no van cifrados de extremo a extremo: el puente tiene que leer los mensajes para entregarlos, así que quien gestiona el servidor podría leerlos
 • Mensajes temporales, configurables por conversación
 • Confirmaciones de lectura, indicador de escritura y estado en línea, cada uno con su propio interruptor
 • Sin rastreo ni anuncios; estadísticas de uso anónimas solo si las aceptas

@@ -18,7 +18,8 @@ ONE PERSON, ONE THREAD
 The same person on three networks becomes one conversation. Replies go out on the network their last message came from, or the one you pick. Only exact matches merge on their own; everything else is a suggestion you decide on.
 
 PRIVATE BY DESIGN
-• End-to-end encryption via Matrix, with device verification, cross-signing and key backup
+• End-to-end encryption for Matrix chats, with device verification, cross-signing and key backup
+• Bridged chats are not end to end: a bridge has to read messages to pass them on, so whoever runs the server could read them
 • Disappearing messages, set per conversation
 • Read receipts, typing indicators and online status, each with its own switch
 • No tracking, no ads; anonymous usage statistics only if you opt in

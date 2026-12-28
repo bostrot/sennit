@@ -6,7 +6,8 @@ UMA PESSOA, UMA CONVERSA
 A mesma pessoa em três redes vira uma única conversa. As respostas saem pela rede de onde veio a última mensagem dela, ou pela que você escolher. Só correspondências exatas são mescladas sozinhas; o resto é uma sugestão que você decide.
 
 PRIVACIDADE DESDE A ORIGEM
-• Criptografia de ponta a ponta via Matrix, com verificação de dispositivos, assinatura cruzada e backup de chaves
+• Criptografia de ponta a ponta nas conversas do Matrix, com verificação de dispositivos, assinatura cruzada e backup de chaves
+• Conversas por pontes não são de ponta a ponta: a ponte precisa ler as mensagens para repassá-las, então quem opera o servidor poderia lê-las
 • Mensagens temporárias, ajustáveis por conversa
 • Confirmações de leitura, indicador de digitação e status online, cada um com seu próprio botão
 • Sem rastreamento nem anúncios; estatísticas de uso anônimas só se você aceitar

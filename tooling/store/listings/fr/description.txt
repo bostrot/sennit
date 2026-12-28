@@ -6,7 +6,8 @@ UNE PERSONNE, UNE CONVERSATION
 La même personne sur trois réseaux devient une seule conversation. Vos réponses partent par le réseau d’où vient son dernier message, ou par celui que vous choisissez. Seules les correspondances exactes fusionnent d’elles-mêmes ; le reste est une suggestion que vous validez.
 
 PRIVÉ PAR CONCEPTION
-• Chiffrement de bout en bout via Matrix, avec vérification des appareils, signature croisée et sauvegarde des clés
+• Chiffrement de bout en bout des chats Matrix, avec vérification des appareils, signature croisée et sauvegarde des clés
+• Pas les discussions relayées : la passerelle doit les lire
 • Messages éphémères, réglables par conversation
 • Accusés de lecture, indicateur de saisie et statut en ligne, chacun avec son propre interrupteur
 • Aucun pistage, aucune publicité ; statistiques d’usage anonymes seulement si vous les acceptez

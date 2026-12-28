@@ -4,14 +4,23 @@
 
 <h1 align="center">Sennit</h1>
 
-<p align="center"><b>Every conversation, one thread.</b></p>
+<p align="center"><b>All your chats in one app, with an assistant that keeps track.</b></p>
 
-<p align="center">
-  A self-hosted, privacy-first messenger that weaves WhatsApp, Signal,
-  Telegram, Google&nbsp;Messages, Mattermost, SMS and Matrix into a single
-  inbox — on <i>your</i> homeserver, through <i>your</i> bridges, with
-  nothing proxied through anyone else.
-</p>
+Sennit is an open-source Matrix client made for bridges. WhatsApp, Signal,
+Telegram and more land in one inbox, and one person on three networks can be
+one chat. If you want, an assistant keeps a to-do list from your chats, turns
+voice messages into text and suggests replies.
+
+- **You run Matrix with bridges?** Sign in with your account. Sennit looks for
+  your bridges; you can also add one by its address.
+- **You have no server?** Start on our free community server, or
+  [set up your own](tooling/selfhost/) with Docker.
+- **You want the assistant?** It works with a model on your device, your own
+  server (Ollama, llama.cpp and others) or Sennit AI, our optional service in
+  the EU.
+
+Chatting is free. The assistant is part of Sennit Pro, a one-time purchase. A
+build from source has everything switched on.
 
 <p align="center">
   <a href="https://sennit.app"><b>sennit.app</b></a> ·
@@ -51,11 +60,12 @@
 
 ---
 
-Sennit is a [Matrix](https://matrix.org) client built from the ground up
-around **bridged messaging**: pair it with a homeserver you run and
-[mautrix](https://github.com/mautrix) bridges you control, and every network
-your contacts live on becomes one conversation list — end-to-end encrypted
-where the network allows it, and never routed through a third party.
+Sennit is built on [Matrix](https://matrix.org). Pair it with a homeserver
+and [mautrix](https://github.com/mautrix) bridges, and every network your
+contacts live on becomes one conversation list.
+
+Chats between Matrix users can be end-to-end encrypted. A bridge to another
+messenger has to read messages to pass them on.
 
 **Private by design.** No ads, no tracking. No account with us required:
 bring your own Matrix server and local AI. Our community server and Sennit AI
@@ -76,8 +86,8 @@ are optional.
   (right-click menus, hover actions).
 
 **Private by architecture**
-- 🔒 End-to-end encryption via Matrix (vodozemac), with device verification,
-  cross-signing and key backup.
+- 🔒 End-to-end encryption for Matrix chats (vodozemac), with device
+  verification, cross-signing and key backup.
 - 🎙️ **On-device voice transcription** (Whisper or Cohere Transcribe) and
   **on-device semantic search** (embeddings + FTS5 + vector index) — or point
   both at endpoints you host. Nothing leaves your machines either way.
@@ -256,7 +266,7 @@ missing. To do it by hand, download
 
 ## Getting started
 
-Sennit is the *client*. You bring:
+Sennit is the *client*. With your own server, you bring:
 
 1. **A Matrix homeserver** — [Synapse](https://element-hq.github.io/synapse/)
    or any spec-compliant server you run.
@@ -280,7 +290,7 @@ template for running your server.
 
 > **A note on third-party networks:** bridges automate your own accounts on
 > networks whose terms of service may not allow it. That is your call to
-> make, on your infrastructure — Sennit never touches those networks itself.
+> make. The connection runs through a bridge on a server, not through the app.
 > Use a dedicated number where you can, and know that bans, while rare, are
 > possible.
 

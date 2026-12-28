@@ -1,1 +1,1 @@
-Todas as conversas numa caixa privada, no seu servidor Matrix. Código aberto.
+Todos os chats em um app, com um assistente que fica de olho. Código aberto.

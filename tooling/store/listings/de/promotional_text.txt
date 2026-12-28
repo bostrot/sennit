@@ -1,1 +1,1 @@
-Deine Chats führen deine To-do-Liste: Sennit merkt sich, worum man dich bittet, macht Sprachnachrichten auf dem Handy zu Text, schlägt Antworten vor und erinnert dich.
+Alle Chats in einer App. Der Assistent führt deine To-do-Liste, macht Sprachnachrichten zu Text und schlägt Antworten vor. Auf Wunsch auf deinem eigenen Server.
