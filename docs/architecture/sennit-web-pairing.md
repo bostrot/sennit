@@ -109,7 +109,8 @@ Why each part:
   (`PairingGuard`): `{error: busy, wait: seconds}`.
   It also answers 5 requests a minute from one address, 12 in all. The
   prompt shows the browser and system (`browserNameOf`), and when many
-  requests make others wait, Settings → Sennit Web says so.
+  requests make others wait, Settings → Sennit Web says so. Wrong picks on
+  the phone also lead to the pause, but do not count as many requests.
 - **Only from the page the phone serves**, opened under an IP address or a
   name of the local network; under any other name the answer is
   "unavailable" and the QR code is the way. Browsers already paired connect
@@ -145,7 +146,9 @@ from the address with the most (`Places`). The one the phone is asking about
 does not count.
 
 Web requests are limited the same way (`LimitedListener`): 16 KB each, 15 to
-30 s to arrive, 256 connections, 64 from one address. Nothing is compressed.
+30 s to arrive and 15 s more for a body, 256 connections, 64 from one address.
+The page only asks for files this way: what a paired browser sends goes over
+the encrypted connection, however long that takes. Nothing is compressed.
 Switching off, or removing a browser, ends its connections.
 
 ## Crypto in the browser

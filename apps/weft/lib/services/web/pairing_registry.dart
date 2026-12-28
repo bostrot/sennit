@@ -181,6 +181,7 @@ class PairingGuard {
   final DateTime Function() _now;
   final Map<String, ({int times, DateTime until})> _waiting = {};
   int _inARow = 0;
+  int _wrongPicks = 0;
   DateTime? _last;
   List<({String address, DateTime at})> _starts = [];
 
@@ -220,7 +221,11 @@ class PairingGuard {
     if (_inARow >= mostInARow) {
       final all = last.add(pauseForAll);
       if (all.isAfter(until)) until = all;
-      _forAll(all.isAfter(now) ? all.difference(now) : null);
+      // Wrong picks on this phone make browsers wait too, but they are not
+      // many requests.
+      if (_inARow - _wrongPicks >= mostInARow) {
+        _forAll(all.isAfter(now) ? all.difference(now) : null);
+      }
     }
     return until.isAfter(now) ? until.difference(now) : null;
   }
@@ -238,7 +243,9 @@ class PairingGuard {
     return pause;
   }
 
-  void failed(String address) {
+  /// A question came to nothing; [wrongPick] when the user picked a number,
+  /// just not the right one.
+  void failed(String address, {bool wrongPick = false}) {
     final now = _now();
     final times = (_waiting[address]?.times ?? 0) + 1;
     _waiting[address] = (
@@ -246,6 +253,7 @@ class PairingGuard {
       until: now.add(pauses[min(times, pauses.length) - 1]),
     );
     _inARow++;
+    if (wrongPick) _wrongPicks++;
     _last = now;
   }
 
@@ -253,6 +261,7 @@ class PairingGuard {
     _waiting.clear();
     _starts.clear();
     _inARow = 0;
+    _wrongPicks = 0;
     _last = null;
     _heldUp = null;
   }

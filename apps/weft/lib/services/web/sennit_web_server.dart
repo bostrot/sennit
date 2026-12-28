@@ -161,7 +161,7 @@ class SennitWebServer {
     _server = server;
     _listener = listener;
     guard.allow();
-    _changes.add(null);
+    _changed();
   }
 
   /// Closes the LAN listener and ends the sessions that came through it.
@@ -172,8 +172,9 @@ class SennitWebServer {
       if (!s.relayed) s.host.dispose();
     }
     _hangUp((relayed) => !relayed);
+    guard.allow();
     await _closeListener(server);
-    _changes.add(null);
+    _changed();
   }
 
   /// Closes everything: the listener and every session, relayed or not.
@@ -187,7 +188,7 @@ class SennitWebServer {
     _hangUp((_) => true);
     _heldUpTimer?.cancel();
     await _closeListener(server);
-    _changes.add(null);
+    _changed();
   }
 
   Future<void> _closeListener(HttpServer? server) async {
@@ -200,17 +201,23 @@ class SennitWebServer {
   /// Whether browsers were lately told to wait because of many others.
   bool get isHeldUp => guard.isHeldUp;
 
+  /// What [isHeldUp] was when the screen last heard from here.
+  bool _saidHeldUp = false;
+
+  void _changed() {
+    _saidHeldUp = isHeldUp;
+    if (!isHeldUp) _heldUpTimer?.cancel();
+    _changes.add(null);
+  }
+
   /// Lets the screen say so, and take it back when it is over.
   void _noteHeldUp() {
+    if (isHeldUp != _saidHeldUp) _changed();
     if (!isHeldUp || (_heldUpTimer?.isActive ?? false)) return;
     _heldUpTimer = Timer(
       PairingGuard.heldUpFor + const Duration(seconds: 1),
-      () {
-        _changes.add(null);
-        _noteHeldUp();
-      },
+      _noteHeldUp,
     );
-    _changes.add(null);
   }
 
   /// Ends the connections of one kind, whatever they are in the middle of.
@@ -266,6 +273,15 @@ class SennitWebServer {
         // Switched off in the meantime.
         if (!isRunning) return socket.connection.destroy();
         await serveSocket(socket, address: address, mayAsk: mayAsk);
+        return;
+      }
+      // Answered once all of it is here. The page only asks for files this way;
+      // whatever a browser sends goes over its encrypted connection, however
+      // long that takes.
+      try {
+        await request.drain<void>().timeout(patience);
+      } on Object {
+        listener.connectionOf(request)?.destroy();
         return;
       }
       final response = request.response;
@@ -481,7 +497,7 @@ extension on SennitWebServer {
       }
       _known(socket);
       if (socket is LimitedWebSocket) socket.connection.lift();
-      _changes.add(null);
+      _changed();
       return true;
     }
 
@@ -504,7 +520,7 @@ extension on SennitWebServer {
     );
     final session = WebSession(browser, host, relayed: relayed);
     _sessions.add(session);
-    _changes.add(null);
+    _changed();
     final silent = Timer(patience, () {
       if (_knocking.has(socket) || _knockingOnRelay.has(socket)) host.dispose();
     });
@@ -513,7 +529,7 @@ extension on SennitWebServer {
         silent.cancel();
         _forget(socket);
         _sessions.remove(session);
-        _changes.add(null);
+        _changed();
       }),
     );
     return true;
@@ -595,7 +611,10 @@ extension on SennitWebServer {
         socket.add(await responder.accept(code, token));
         return;
       }
-      guard.failed(from);
+      guard.failed(
+        from,
+        wrongPick: chosen != code && prompt.choices.contains(chosen),
+      );
       if (gone.isCompleted) return;
       socket.add(
         NumberPairing.refusal(

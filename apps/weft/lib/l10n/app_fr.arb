@@ -2208,7 +2208,7 @@
   "sennitWebServeFailed": "Démarrage impossible. Une autre app utilise peut-être le port {port}.",
   "sennitWebAddressTitle": "Ouvrir dans un navigateur",
   "sennitWebConnected": "{count, plural, =0{Aucun navigateur connecté} =1{1 navigateur connecté} other{{count} navigateurs connectés}}",
-  "sennitWebHeldUp": "De nombreuses demandes de connexion arrivent, la connexion par numéro doit donc attendre. Le code QR fonctionne toujours.",
+  "sennitWebHeldUp": "De nombreuses demandes de connexion arrivent, la connexion par nombre doit donc attendre. Le code QR fonctionne toujours.",
   "sennitWebPair": "Associer un navigateur",
   "sennitWebPairTitle": "Associer un navigateur",
   "sennitWebPairBody": "Ouvrez cette adresse dans le navigateur : scannez le code avec la caméra de cet ordinateur, ou copiez ou partagez le lien vers lui. Il associe un navigateur, une fois, dans les 5 minutes ; quiconque l’a peut s’associer, gardez-le pour vous.",

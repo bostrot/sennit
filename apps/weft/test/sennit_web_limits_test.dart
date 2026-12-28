@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/data/demo_repository.dart';
@@ -580,5 +582,231 @@ void main() {
     expect(guard.isHeldUp, isTrue);
     now = now.add(PairingGuard.heldUpFor);
     expect(guard.isHeldUp, isFalse);
+  });
+
+  test('the notice comes again, and goes with a pairing', () async {
+    final said = <bool>[];
+    final listening = server.changes.listen((_) => said.add(server.isHeldUp));
+    addTearDown(listening.cancel);
+
+    /// Browsers wait because of many requests; what the screen heard.
+    Future<List<bool>> hold() async {
+      said.clear();
+      for (var i = 0; i < PairingGuard.mostStartsInAll; i++) {
+        server.guard.start('10.0.0.$i');
+      }
+      for (var i = 0; i < 2; i++) {
+        await expectLater(ask(), refused(PairingFailure.busy));
+      }
+      await pumpEventQueue();
+      return [...said];
+    }
+
+    expect(await hold(), [true]);
+    said.clear();
+    expect(
+      await getsIn(await StaticKey.generate(), token: registry.issueToken()),
+      isTrue,
+    );
+    await pumpEventQueue();
+    expect(said.last, isFalse);
+    expect(await hold(), [true]);
+    // Off and on again.
+    await server.stopListening();
+    await server.start();
+    await pumpEventQueue();
+    expect(said.last, isFalse);
+    expect(await hold(), [true]);
+  });
+
+  test('a wrong pick is not one of many requests', () async {
+    final guard = PairingGuard();
+    for (var i = 0; i < PairingGuard.mostInARow; i++) {
+      guard.failed('a', wrongPick: true);
+    }
+    expect(guard.pauseOf('b'), isNotNull);
+    expect(guard.isHeldUp, isFalse);
+    for (var i = 0; i < PairingGuard.mostInARow; i++) {
+      guard.failed('c$i');
+    }
+    expect(guard.pauseOf('b'), isNotNull);
+    expect(guard.isHeldUp, isTrue);
+
+    // The number of another browser is a wrong pick, "None of these" is not.
+    for (final (pick, isWrongPick) in [
+      (
+        (PairingPrompt p, int code) => p.choices.firstWhere((c) => c != code),
+        true,
+      ),
+      ((PairingPrompt p, int code) => -1, false),
+    ]) {
+      server.guard.allow();
+      for (var i = 1; i < PairingGuard.mostInARow; i++) {
+        server.guard.failed('10.0.0.$i');
+      }
+      prompts.clear();
+      final (client, pairing) = await ask();
+      while (prompts.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      prompts.single.choose(pick(prompts.single, pairing.code));
+      await expectLater(
+        pairing.finish((await client.next())!),
+        refused(PairingFailure.mismatch),
+      );
+      await expectLater(ask(), refused(PairingFailure.busy));
+      expect(server.isHeldUp, !isWrongPick);
+    }
+  });
+
+  test('the time limit for the body of a request', () async {
+    await server.stop();
+    server = SennitWebServer(
+      bundle: bundle,
+      key: phoneKey,
+      registry: registry,
+      repository: () => DemoChatRepository(uploadTick: Duration.zero),
+      deviceName: 'Test phone',
+      lan: false,
+      patience: const Duration(milliseconds: 400),
+    );
+    await server.start();
+
+    Future<String> send(String head, [String body = '']) async {
+      final socket = await Socket.connect('127.0.0.1', server.boundPort!);
+      final answer = StringBuffer();
+      socket.write('$head HTTP/1.1\r\nHost: ${home()}\r\n');
+      final all = socket
+          .listen((data) => answer.write(latin1.decode(data)))
+          .asFuture<void>()
+          .catchError((Object _) {});
+      socket.write(body);
+      await all.timeout(soon, onTimeout: () => fail('still open: $head'));
+      socket.destroy();
+      return '$answer';
+    }
+
+    final answers = await Future.wait([
+      for (final method in ['GET', 'HEAD', 'POST', 'PUT'])
+        for (final body in [
+          'Content-Length: 100\r\n\r\n',
+          'Content-Length: 100\r\n\r\nhalf',
+          'Transfer-Encoding: chunked\r\n\r\n5\r\nhe',
+        ])
+          send('$method /', body),
+    ]);
+    expect(answers, everyElement(isEmpty));
+    // One that arrives is answered as before.
+    expect(
+      await send(
+        'POST /',
+        'Connection: close\r\nContent-Length: 4\r\n\r\nhere',
+      ),
+      contains('405'),
+    );
+  });
+
+  test('a paired browser may take its time', () async {
+    await server.stop();
+    server = SennitWebServer(
+      bundle: bundle,
+      key: phoneKey,
+      registry: registry,
+      repository: () => DemoChatRepository(uploadTick: Duration.zero),
+      deviceName: 'Test phone',
+      lan: false,
+      patience: const Duration(milliseconds: 400),
+      extraHandlers: {'size': (p) async => (p['data']! as String).length},
+    );
+    await server.start();
+    // A slow line in front of the server.
+    final line = await ServerSocket.bind('127.0.0.1', 0);
+    addTearDown(line.close);
+    line.listen((near) async {
+      final far = await Socket.connect('127.0.0.1', server.boundPort!);
+      unawaited(near.addStream(far).catchError((Object _) {}));
+      try {
+        await for (final data in near) {
+          for (var at = 0; at < data.length; at += 16 * 1024) {
+            far.add(data.skip(at).take(16 * 1024).toList());
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+        }
+      } on Object {
+        // Over.
+      }
+      far.destroy();
+    });
+    final browser = await StaticKey.generate();
+    registry.pair(browser.publicId, 'Chrome · macOS');
+    final client = _Client(
+      await WebSocket.connect('ws://127.0.0.1:${line.port}/ws'),
+    );
+    final first = await hello(browser);
+    client.add(await first.start());
+    final peer = RpcPeer(
+      SecureLink(
+        client,
+        await first.finish((await client.next())!),
+        incoming: client.incoming,
+      ),
+    );
+    await peer.call('hello');
+    final watch = Stopwatch()..start();
+    const size = 2 * 1024 * 1024;
+    expect(await peer.call('size', {'data': 'x' * size}), size);
+    // Several times what an unknown browser gets.
+    expect(watch.elapsed, greaterThan(const Duration(milliseconds: 1200)));
+    await peer.close();
+  });
+
+  test('connections that end at once leave nothing behind', () async {
+    final listener = await LimitedListener.bind(
+      '127.0.0.1',
+      0,
+      limit: 1024,
+      places: Places(most: 256, mostFrom: 256),
+    );
+    final web = HttpServer.listenOn(listener);
+    final errors = <Object>[];
+    web.listen((request) async {
+      await request.response.close();
+    }, onError: errors.add);
+
+    final port = web.port;
+    final ready = ReceivePort();
+    final tell = ready.sendPort;
+    final all = Isolate.run(() async {
+      tell.send(null);
+      for (var i = 0; i < 40; i++) {
+        final socket = await Socket.connect('127.0.0.1', port);
+        // Ends without a goodbye.
+        final (level, option) = Platform.isLinux || Platform.isAndroid
+            ? (1, 13)
+            : (0xffff, 0x80);
+        socket
+          ..setRawOption(
+            RawSocketOption(
+              level,
+              option,
+              Uint8List.sublistView(Int32List.fromList([1, 0])),
+            ),
+          )
+          ..destroy();
+      }
+    });
+    await ready.first;
+    // The server gets to them only after they have ended.
+    sleep(const Duration(milliseconds: 500));
+    await all;
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(errors, isEmpty);
+    expect(web.connectionsInfo().total, 0);
+
+    final client = HttpClient();
+    final request = await client.getUrl(Uri.parse('http://127.0.0.1:$port/'));
+    expect((await request.close()).statusCode, 200);
+    client.close(force: true);
+    await web.close(force: true);
   });
 }

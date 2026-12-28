@@ -61,29 +61,26 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
     final server = await ServerSocket.bind(address, port);
     final open = <String, LimitedSocket>{};
     final connections = server.expand<Socket>((socket) {
-      final String from;
-      final String id;
-      try {
-        from = socket.remoteAddress.address;
-        id = '$from:${socket.remotePort}';
-      } on SocketException {
-        // Gone already.
-        socket.destroy();
-        return const [];
-      }
       // Closed by the web server.
       // ignore: close_sinks
       late final LimitedSocket limited;
-      limited = LimitedSocket(
-        socket,
-        limit,
-        onEnd: () {
-          places.leave(limited);
-          if (identical(open[id], limited)) open.remove(id);
-        },
-      );
-      open[id] = limited;
-      places.take(limited, from)?.destroy();
+      try {
+        limited = LimitedSocket(
+          socket,
+          limit,
+          onEnd: () {
+            places.leave(limited);
+            if (identical(open[limited._id], limited)) open.remove(limited._id);
+          },
+        );
+      } on Object {
+        // Gone already. Some systems say so with an OSError, which is no
+        // SocketException.
+        socket.destroy();
+        return const [];
+      }
+      open[limited._id] = limited;
+      places.take(limited, limited.remoteAddress.address)?.destroy();
       return [limited];
     });
     return LimitedListener._(server, connections, open).._places = places;
@@ -93,12 +90,18 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
   final Map<String, LimitedSocket> _open;
   late final Places<LimitedSocket> _places;
 
+  /// The connection [request] came over, or null when it has ended.
+  LimitedSocket? connectionOf(HttpRequest request) {
+    final info = request.connectionInfo;
+    return info == null
+        ? null
+        : _open['${info.remoteAddress.address}:${info.remotePort}'];
+  }
+
   /// The connection [request] came over, which becomes a WebSocket: it gives
   /// its place back and is counted as a whole from here on.
   LimitedSocket upgrade(HttpRequest request) {
-    final info = request.connectionInfo!;
-    final connection =
-        _open['${info.remoteAddress.address}:${info.remotePort}']!;
+    final connection = connectionOf(request)!;
     _places.leave(connection);
     return connection.._isCountedAsWhole = true;
   }
@@ -114,7 +117,14 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
 /// A connection that ends once more than [limit] bytes came in: for one
 /// request, or once it is a WebSocket in all, until [lift] is called.
 class LimitedSocket extends StreamView<Uint8List> implements Socket {
+  /// Throws when [socket] has ended already.
   factory LimitedSocket(Socket socket, int limit, {void Function()? onEnd}) {
+    final ends = (
+      address: socket.address,
+      port: socket.port,
+      remoteAddress: socket.remoteAddress,
+      remotePort: socket.remotePort,
+    );
     // Closed by whoever uses the connection.
     // ignore: close_sinks
     late final LimitedSocket limited;
@@ -131,7 +141,7 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
         },
       ),
     );
-    limited = LimitedSocket._(socket, incoming, onEnd);
+    limited = LimitedSocket._(socket, incoming, ends, onEnd);
     unawaited(
       socket.done.then<void>(
         (_) => onEnd?.call(),
@@ -141,9 +151,20 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
     return limited;
   }
 
-  LimitedSocket._(this._socket, super.incoming, this._onEnd);
+  LimitedSocket._(this._socket, super.incoming, this._ends, this._onEnd);
 
   final Socket _socket;
+
+  /// Read once: a connection that has ended has no addresses any more.
+  final ({
+    InternetAddress address,
+    int port,
+    InternetAddress remoteAddress,
+    int remotePort,
+  })
+  _ends;
+  String get _id => '${remoteAddress.address}:$remotePort';
+
   final void Function()? _onEnd;
   int _seen = 0;
   bool _isCountedAsWhole = false;
@@ -162,13 +183,13 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   @override
   set encoding(Encoding value) => _socket.encoding = value;
   @override
-  InternetAddress get address => _socket.address;
+  InternetAddress get address => _ends.address;
   @override
-  InternetAddress get remoteAddress => _socket.remoteAddress;
+  InternetAddress get remoteAddress => _ends.remoteAddress;
   @override
-  int get port => _socket.port;
+  int get port => _ends.port;
   @override
-  int get remotePort => _socket.remotePort;
+  int get remotePort => _ends.remotePort;
   @override
   Future<void> get done => _socket.done;
   @override
@@ -206,8 +227,15 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   }
 
   @override
-  bool setOption(SocketOption option, bool enabled) =>
-      _socket.setOption(option, enabled);
+  bool setOption(SocketOption option, bool enabled) {
+    try {
+      return _socket.setOption(option, enabled);
+    } on Object {
+      // Ended in the meantime; whoever reads from it finds out.
+      return false;
+    }
+  }
+
   @override
   Uint8List getRawOption(RawSocketOption option) =>
       _socket.getRawOption(option);
