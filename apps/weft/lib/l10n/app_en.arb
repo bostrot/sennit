@@ -6498,6 +6498,10 @@
   "@matrixInfoSelfHostBody": {
     "description": "Under matrixInfoSelfHostTitle, followed by a list of links."
   },
+  "matrixInfoLinkSennit": "Sennit’s server setup, bridges included (Docker)",
+  "@matrixInfoLinkSennit": {
+    "description": "First link under matrixInfoSelfHostBody: Sennit's own guide for setting up a server with its bridges in Docker. 'Sennit' and 'Docker' are product names."
+  },
   "matrixInfoLinkServers": "Overview of Matrix server software",
   "@matrixInfoLinkServers": {
     "description": "Link to matrix.org/ecosystem/servers."

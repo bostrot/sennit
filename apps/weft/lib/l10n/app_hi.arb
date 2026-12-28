@@ -1133,6 +1133,7 @@
   "matrixInfoUseServer": "{server} इस्तेमाल करें",
   "matrixInfoSelfHostTitle": "अपना खुद का होस्ट करें",
   "matrixInfoSelfHostBody": "अपना होमसर्वर चलाने से आपका खाता और डेटा आपके नियंत्रण में रहता है। शुरुआत के लिए अच्छी जगहें:",
+  "matrixInfoLinkSennit": "Sennit का सर्वर सेटअप, ब्रिज के साथ (Docker)",
   "matrixInfoLinkServers": "Matrix सर्वर सॉफ़्टवेयर का परिचय",
   "matrixInfoLinkSynapse": "Synapse इंस्टॉलेशन गाइड",
   "matrixInfoLinkContinuwuity": "Continuwuity, एक हल्का सर्वर (conduwuit का उत्तराधिकारी)",

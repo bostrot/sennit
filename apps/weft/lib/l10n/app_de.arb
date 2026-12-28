@@ -1133,6 +1133,7 @@
   "matrixInfoUseServer": "{server} verwenden",
   "matrixInfoSelfHostTitle": "Selbst hosten",
   "matrixInfoSelfHostBody": "Mit einem eigenen Homeserver bleiben dein Konto und deine Daten unter deiner Kontrolle. Gute Startpunkte:",
+  "matrixInfoLinkSennit": "Sennits Server-Einrichtung, mit Bridges (Docker)",
   "matrixInfoLinkServers": "Überblick über Matrix-Server-Software",
   "matrixInfoLinkSynapse": "Installationsanleitung für Synapse",
   "matrixInfoLinkContinuwuity": "Continuwuity, ein schlanker Server (Nachfolger von conduwuit)",

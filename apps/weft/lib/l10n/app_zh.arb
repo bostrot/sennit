@@ -1134,6 +1134,7 @@
   "matrixInfoUseServer": "使用 {server}",
   "matrixInfoSelfHostTitle": "自行托管",
   "matrixInfoSelfHostBody": "运行自己的主服务器，你的账号和数据都由你掌控。可以从这里开始：",
+  "matrixInfoLinkSennit": "Sennit 的服务器部署指南，含桥接（Docker）",
   "matrixInfoLinkServers": "Matrix 服务器软件一览",
   "matrixInfoLinkSynapse": "Synapse 安装指南",
   "matrixInfoLinkContinuwuity": "Continuwuity，一款轻量级服务器（conduwuit 的后继者）",

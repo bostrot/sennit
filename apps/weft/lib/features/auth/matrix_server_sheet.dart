@@ -8,6 +8,10 @@ import 'login_screen.dart' show kDefaultHomeserver;
 
 /// Where the explainer sends someone who wants to run a server of their own.
 abstract final class MatrixServerLinks {
+  /// Sennit's own server, bridges included, in one Docker Compose file.
+  static final sennit = Uri.parse(
+    'https://github.com/bostrot/sennit/blob/main/tooling/selfhost/README.md',
+  );
   static final servers = Uri.parse('https://matrix.org/ecosystem/servers/');
   static final synapse = Uri.parse(
     'https://element-hq.github.io/synapse/latest/setup/installation.html',
@@ -297,6 +301,7 @@ class MatrixServerSheet extends StatelessWidget {
             Text(l10n.matrixInfoSelfHostTitle, style: heading),
             const SizedBox(height: WeftSpace.xs),
             Text(l10n.matrixInfoSelfHostBody, style: body),
+            link(l10n.matrixInfoLinkSennit, MatrixServerLinks.sennit),
             link(l10n.matrixInfoLinkServers, MatrixServerLinks.servers),
             link(l10n.matrixInfoLinkSynapse, MatrixServerLinks.synapse),
             link(

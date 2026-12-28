@@ -1134,6 +1134,7 @@
   "matrixInfoUseServer": "Usar {server}",
   "matrixInfoSelfHostTitle": "Hospede o seu",
   "matrixInfoSelfHostBody": "Com seu próprio servidor, sua conta e seus dados ficam sob seu controle. Bons pontos de partida:",
+  "matrixInfoLinkSennit": "Instalação do servidor do Sennit, com pontes (Docker)",
   "matrixInfoLinkServers": "Visão geral de softwares de servidor Matrix",
   "matrixInfoLinkSynapse": "Guia de instalação do Synapse",
   "matrixInfoLinkContinuwuity": "Continuwuity, um servidor leve (sucessor do conduwuit)",
