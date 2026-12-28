@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_search/weft_search.dart';
 import 'package:weft_store/weft_store.dart';
@@ -55,6 +56,59 @@ void main() {
       final version = db.schemaVersion;
       expect(migrate(db.raw), version);
     });
+  });
+
+  test("texts already indexed lose Google Messages' mark", () async {
+    final old = sqlite3.openInMemory();
+    addTearDown(old.close);
+    migrate(old, migrations: weftMigrations.sublist(0, 7));
+    const mark =
+        'proto:CjoKImNvbS5nb29nbGUuYW5kcm9pZC5hcHBzLm1lc3NhZ2luZy4SFCIAKhAB';
+    void add(String id, String room, String body) => old.execute(
+      'INSERT INTO search_message (event_id, room_id, chat_id, network, '
+      "sender_id, timestamp, kind, body) VALUES (?, ?, 'c', 'sms', 's', 1, "
+      "'text', ?)",
+      [id, room, body],
+    );
+    add('marked', 'sms:thread:7', '$mark\nComing on Friday?\nNora');
+    add('only', 'sms:thread:7', '$mark\n');
+    add('subject', 'sms:thread:7', 'Weekend\nproto:CjoKImNvbS5nb29nbGUu');
+    add('typed', 'sms:thread:7', 'proto: the first drawings\nsee below');
+    add('matrix', '!room:example.org', '$mark\nquoted');
+    old.execute(
+      'INSERT INTO search_embedding (message_rowid, model, dimensions, vector) '
+      "VALUES (1, 'm', 1, x'00000000'), (4, 'm', 1, x'00000000')",
+    );
+
+    migrate(old);
+
+    expect(
+      {
+        for (final row in old.select(
+          'SELECT event_id, body FROM search_message',
+        ))
+          row['event_id']: row['body'],
+      },
+      {
+        'marked': 'Coming on Friday?\nNora',
+        'subject': 'Weekend\nproto:CjoKImNvbS5nb29nbGUu',
+        'typed': 'proto: the first drawings\nsee below',
+        'matrix': '$mark\nquoted',
+      },
+    );
+    List<Object?> column(String sql) => [
+      for (final row in old.select(sql)) row.values.first,
+    ];
+    expect(
+      column("SELECT rowid FROM search_fts WHERE search_fts MATCH 'proto'"),
+      [3, 4, 5],
+    );
+    expect(
+      column("SELECT rowid FROM search_fts WHERE search_fts MATCH 'friday'"),
+      [1],
+    );
+    expect(column('SELECT message_rowid FROM search_embedding'), [4]);
+    expect(column('SELECT message_rowid FROM embedding_queue'), [1]);
   });
 
   group('indexing', () {

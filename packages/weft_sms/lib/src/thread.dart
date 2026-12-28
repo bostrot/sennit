@@ -114,6 +114,19 @@ DeliveryState? smsDeliveryState({
   }
 }
 
+final RegExp _googleMessagesMark = RegExp(r'^proto:[A-Za-z0-9+/_-]{16,}=*$');
+
+/// [text] from a subject or snippet column, or null when nobody wrote it.
+///
+/// Google Messages keeps a note of its own in the subject of the texts it
+/// receives: `proto:` and a base64 blob. No sender typed that, so it is
+/// nothing to show, read out or search.
+String? smsWrittenText(String? text) {
+  final trimmed = text?.trim() ?? '';
+  if (trimmed.isEmpty || _googleMessagesMark.hasMatch(trimmed)) return null;
+  return text;
+}
+
 /// One SMS or MMS as the system provider holds it, before it becomes a
 /// [WeftMessage].
 ///
@@ -180,6 +193,7 @@ class SmsMessage {
   /// one, and it is what every other SMS app shows.
   WeftMessage toWeftMessage({String? senderName}) {
     final mime = attachmentMimeType;
+    final subject = smsWrittenText(this.subject);
     return WeftMessage(
       eventId: smsEventId(id),
       roomId: smsRoomId(threadId),
@@ -189,7 +203,7 @@ class SmsMessage {
       timestamp: timestamp,
       kind: mime == null ? MessageKind.text : messageKindFor(mime),
       isOwn: isOutgoing,
-      body: subject == null || subject!.isEmpty ? body : '$subject\n$body',
+      body: subject == null ? body : '$subject\n$body',
       deliveryState: deliveryState,
       attachmentUrl: attachmentUri,
       mediaSizeBytes: attachmentSizeBytes,

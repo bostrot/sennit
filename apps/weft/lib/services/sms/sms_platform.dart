@@ -565,9 +565,7 @@ SmsMessage? smsMessageFromPlatform(Map<Object?, Object?> map) {
     // belongs on their side of the thread.
     isOutgoing: type != SmsProviderType.inbox,
     body: (map['body'] as String?) ?? '',
-    subject: (map['subject'] as String?)?.trim().isEmpty ?? true
-        ? null
-        : map['subject'] as String?,
+    subject: smsWrittenText(map['subject'] as String?),
     // The mapping itself is `weft_sms`'s, not this file's — a second switch on
     // provider integers here is exactly the duplicate that would drift.
     deliveryState: smsDeliveryState(type: type, status: status),
@@ -596,7 +594,8 @@ SmsThread? smsThreadFromPlatform(Map<Object?, Object?> map) {
     title: (map['title'] as String?)?.trim().isEmpty ?? true
         ? null
         : (map['title'] as String?)?.trim(),
-    snippet: map['snippet'] as String?,
+    // For a picture message the provider's snippet is its subject.
+    snippet: smsWrittenText(map['snippet'] as String?),
     unreadCount: switch (map['unreadCount']) {
       final int count when count >= 0 => count,
       _ => 0,
