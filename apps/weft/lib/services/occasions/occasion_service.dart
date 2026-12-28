@@ -18,7 +18,8 @@ const String kOccasionLedgerKey = 'notify.occasions_done';
 const String kOccasionQueuedKey = 'notify.occasions_queued';
 
 /// How many days a ledger entry is kept: long enough for every time zone and
-/// a device that syncs late, short enough to stay a handful of rows.
+/// a device that syncs late, short enough to stay a handful of rows. A
+/// birthday's stays for [kBirthdayGreetedDays].
 const int kOccasionLedgerDays = 3;
 
 /// The words on an occasion notification, supplied by the app's catalogue.
@@ -65,6 +66,7 @@ class OccasionService {
     Future<String?> Function(DueOccasion due, Chat chat)? write,
     bool Function()? mayAutoSend,
     bool Function()? showNames,
+    bool Function()? ready,
     this.enabled = true,
   }) : _store = store,
        _settings = settings,
@@ -77,7 +79,8 @@ class OccasionService {
        _nameOf = nameOf,
        _write = write,
        _mayAutoSend = mayAutoSend ?? (() => false),
-       _showNames = showNames ?? (() => true);
+       _showNames = showNames ?? (() => true),
+       _ready = ready ?? (() => true);
 
   final SettingsStore? _store;
   final OccasionSettings Function() _settings;
@@ -91,6 +94,14 @@ class OccasionService {
   final Future<String?> Function(DueOccasion due, Chat chat)? _write;
   final bool Function() _mayAutoSend;
   final bool Function() _showNames;
+
+  /// False while it is not yet known who is who: nothing is planned then, and
+  /// whoever knows calls [replan].
+  final bool Function() _ready;
+
+  /// How often everything was planned.
+  @visibleForTesting
+  int plannings = 0;
 
   /// False where another device prepares the greetings: Sennit Web, whose
   /// phone does.
@@ -132,7 +143,8 @@ class OccasionService {
   Future<void> _run() async {
     if (_disposed || !enabled) return;
     final chats = _chats;
-    if (chats == null) return;
+    if (chats == null || !_ready()) return;
+    plannings++;
     _lastRun = clock.now();
     final settings = _settings();
     final targets = _targets(chats);
@@ -313,7 +325,10 @@ class OccasionService {
     final kept = [
       for (final entry in _ledger())
         if (occasionKeyDay(entry) case final day?
-            when day.daysUntil(today).abs() < kOccasionLedgerDays)
+            when day.daysUntil(today).abs() <
+                (entry.startsWith('${OccasionKind.birthday.name}|')
+                    ? kBirthdayGreetedDays
+                    : kOccasionLedgerDays))
           entry,
       key,
     ];

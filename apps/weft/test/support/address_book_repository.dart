@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:weft/data/demo_repository.dart';
 import 'package:weft/data/device_contact_finder.dart';
 import 'package:weft/services/contacts/contact_book.dart';
+import 'package:weft/services/occasions/occasions.dart' show YearlyDate;
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_merge/weft_merge.dart';
 
@@ -18,6 +19,9 @@ class AddressBookRepository extends DemoChatRepository
 
   /// The chats the address book can find, by number.
   final Map<String, String> numbers = {anna: annaNumber};
+
+  /// When a chat was used last, where a test says so, by chat id.
+  final Map<String, DateTime> used = {};
 
   /// What was sent, by chat id. Goes nowhere.
   final List<(String, String)> sent = [];
@@ -43,6 +47,36 @@ class AddressBookRepository extends DemoChatRepository
     final number? => _book.birthdayOf(phones: [number], name: chat.title),
     null => null,
   };
+
+  @override
+  Set<String> contactsOf(Chat chat, {YearlyDate? birthday}) => _book.contactsOf(
+    phones: [?numbers[chat.id]],
+    name: chat.title,
+    birthday: birthday,
+  );
+
+  @override
+  Stream<List<Chat>> watchChats() => super.watchChats().map(
+    (chats) => [
+      for (final chat in chats)
+        if (used[chat.id] case final at?)
+          chat.copyWith(
+            lastMessage: WeftMessage(
+              eventId: '\$used_${chat.id}',
+              roomId: chat.roomIds.first,
+              network: chat.sources.first.network,
+              senderId: '@somebody:example.org',
+              senderName: 'Somebody',
+              timestamp: at,
+              kind: MessageKind.text,
+              isOwn: false,
+              body: 'Hello',
+            ),
+          )
+        else
+          chat,
+    ],
+  );
 
   @override
   Future<void> send(String chatId, String body, {ChatNetwork? via}) async =>

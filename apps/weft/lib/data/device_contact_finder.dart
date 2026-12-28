@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show Listenable;
 import 'package:weft_domain/weft_domain.dart';
 
 import '../services/contacts/contact_book.dart';
+import '../services/occasions/occasions.dart' show YearlyDate;
 
 /// Asks the address book about whoever a conversation is with.
 ///
@@ -18,6 +19,11 @@ abstract interface class DeviceContactFinder {
   /// A number the networks have not said yet is asked for; [contactChanges]
   /// tells when it is there.
   ContactBirthday? contactBirthdayFor(Chat chat);
+
+  /// Which contacts ([DeviceContact.key]) the person [chat] is with is; see
+  /// [ContactBook.contactsOf]. Two chats with one of them in common are with
+  /// the same person.
+  Set<String> contactsOf(Chat chat, {YearlyDate? birthday});
 
   /// Fires when an answer given here may be another one now.
   Listenable get contactChanges;

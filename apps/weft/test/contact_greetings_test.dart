@@ -1,4 +1,5 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/settings/occasions_screen.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/contacts/contact_book.dart';
+import 'package:weft/services/contacts/device_contacts.dart';
 import 'package:weft/services/occasions/occasion_notices.dart';
 import 'package:weft/services/occasions/occasions.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -36,12 +38,23 @@ void main() {
   late WeftStores stores;
   late _Notices notices;
 
-  ContactEntry entry(String chat, {String birthday = '1994-12-21'}) =>
-      ContactEntry(
-        name: 'Contact of $chat',
-        numbers: [repository.numbers[chat]!],
-        birthday: birthday,
-      );
+  /// What reading the address book says, once the user turned it on.
+  late (ContactBook?, ContactsAccess) Function() read;
+
+  ContactEntry entry(
+    String chat, {
+    String birthday = '1994-12-21',
+    String? name,
+    String? id,
+    List<String> also = const [],
+  }) => ContactEntry(
+    id: id ?? 'id $chat',
+    name: name ?? 'Contact of $chat',
+    numbers: [
+      for (final chat in [chat, ...also]) repository.numbers[chat]!,
+    ],
+    birthday: birthday,
+  );
 
   void contacts(Iterable<String> chats) => repository.setDeviceContacts(
     ContactBook.fromEntries([for (final chat in chats) entry(chat)]),
@@ -55,6 +68,7 @@ void main() {
     });
     stores = WeftStores.inMemory();
     notices = _Notices();
+    read = () => (null, ContactsAccess.denied);
   });
   tearDown(() async {
     await repository.dispose();
@@ -79,6 +93,8 @@ void main() {
           chatRepositoryProvider.overrideWithValue(repository),
           sennitEditionProvider.overrideWithValue(SennitEdition.community),
           occasionNoticesProvider.overrideWithValue(notices),
+          deviceContactsReaderProvider.overrideWithValue((_) async => read()),
+          deviceContactChangesProvider.overrideWithValue(null),
         ],
       );
       addTearDown(container.dispose);
@@ -106,8 +122,21 @@ void main() {
           notice.chatId,
     };
     Set<String> asked() => {
-      for (final chat in container.read(contactGreetingsToAskProvider)) chat.id,
+      for (final person in container.read(contactGreetingsToAskProvider))
+        person.chat.id,
     };
+
+    /// Who the chat [id] is with.
+    Future<BirthdayPerson> person(String id) async {
+      final chats = await chatsNow();
+      return container
+          .read(Provider((ref) => birthdayPeople(ref, chats)))
+          .firstWhere((p) => p.chats.any((chat) => chat.id == id));
+    }
+
+    Future<List<BirthdayPerson>> people() async => [
+      for (final id in everyone) await person(id),
+    ];
     ContactGreetingsNotifier answers() =>
         container.read(contactGreetingsProvider.notifier);
 
@@ -141,8 +170,8 @@ void main() {
       saved(const OccasionSettings(autoSend: true));
       contacts(everyone);
       answers().answer(
-        yes: [await chat(anna), await chat(konrad)],
-        no: [await chat(michael)],
+        yes: [await person(anna), await person(konrad)],
+        no: [await person(michael)],
       );
       expect(asked(), isEmpty);
       container = launch();
@@ -156,7 +185,7 @@ void main() {
       saved(const OccasionSettings(autoSend: true));
       contacts({anna});
       await run(DateTime(2026, 12, 20, 9, 5));
-      answers().answer(yes: [await chat(anna)]);
+      answers().answer(yes: [await person(anna)]);
       contacts({anna, konrad});
       await run();
       expect(sentTo(), {anna});
@@ -172,7 +201,9 @@ void main() {
       expect(asked(), isEmpty);
     });
 
-    test('one taken over from the contacts is asked about', () async {
+    test('one taken over on the phone is asked about on a computer', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
       saved(const OccasionSettings(autoSend: true));
       stores.settings.setString(
         '${ChatBirthdays.prefix}$anna',
@@ -189,10 +220,10 @@ void main() {
 
     test('a yes switches nothing on, and off asks nobody', () async {
       contacts(everyone);
-      answers().answer(yes: await chatsNow());
+      answers().answer(yes: await people());
       await run();
       expect(repository.sent, isEmpty);
-      answers().answer(forget: await chatsNow());
+      answers().answer(forget: await people());
       expect(asked(), isEmpty);
       saved(const OccasionSettings(enabled: false, autoSend: true));
       container.read(settingsRevisionProvider.notifier).bump();
@@ -201,35 +232,241 @@ void main() {
       container.read(settingsRevisionProvider.notifier).bump();
       expect(asked(), isEmpty);
     });
+
+    group('one contact in two chats', () {
+      /// Both the same person's, one used more recently than the other.
+      void one({required String last}) {
+        repository.used
+          ..[anna] = DateTime(2026, 12, 19)
+          ..[konrad] = DateTime(2026, 12, 19)
+          ..[last] = DateTime(2026, 12, 20);
+        repository.setDeviceContacts(
+          ContactBook.fromEntries([
+            entry(anna, also: [konrad]),
+          ]),
+        );
+      }
+
+      for (final last in [anna, konrad]) {
+        test('is asked about once and greeted once, in $last', () async {
+          saved(const OccasionSettings(autoSend: true));
+          one(last: last);
+          await run(DateTime(2026, 12, 20, 9, 5));
+          expect(asked(), {last});
+          answers().answer(yes: [await person(anna)]);
+          expect(asked(), isEmpty);
+          await run();
+          expect(repository.sent, hasLength(1));
+          expect(sentTo(), {last});
+        });
+      }
+
+      test('nor again when the other chat is used after that', () async {
+        saved(const OccasionSettings(autoSend: true));
+        one(last: anna);
+        answers().answer(yes: [await person(anna)]);
+        await run();
+        one(last: konrad);
+        repository.used[konrad] = DateTime(2026, 12, 21, 9, 10);
+        container = launch();
+        await run(DateTime(2026, 12, 21, 9, 20));
+        expect(repository.sent, hasLength(1));
+        expect(notices.shown, hasLength(1));
+      });
+
+      test('one birthday typed, the other the contact’s', () async {
+        saved(const OccasionSettings(autoSend: true));
+        // A day off from what the contact says: what was typed goes.
+        stores.settings.setString('${ChatBirthdays.prefix}$anna', '--12-20');
+        one(last: konrad);
+        await run(DateTime(2026, 12, 20, 9, 5));
+        expect(asked(), isEmpty);
+        expect(sentTo(), {konrad});
+        container = launch();
+        await run();
+        expect(repository.sent, hasLength(1));
+        expect(notices.shown, hasLength(1));
+      });
+
+      test('a no for them holds in both', () async {
+        saved(const OccasionSettings(autoSend: true));
+        one(last: anna);
+        answers().answer(no: [await person(anna)]);
+        one(last: konrad);
+        await run();
+        expect(repository.sent, isEmpty);
+        expect(asked(), isEmpty);
+        expect(drafted(), {konrad});
+      });
+
+      test('turned off in one of them, nothing is sent in the other', () async {
+        saved(const OccasionSettings(autoSend: true, manualOnlyChats: {anna}));
+        one(last: konrad);
+        answers().answer(yes: [await person(anna)]);
+        await run();
+        expect(repository.sent, isEmpty);
+      });
+    });
+
+    group('a yes is for one contact and one date:', () {
+      for (final (what, now) in [
+        (
+          'another contact with another date',
+          () => entry(anna, id: '7', name: 'Ben', birthday: '1980-12-21'),
+        ),
+        (
+          'another contact with the same date',
+          () => entry(anna, id: '7', name: 'Ben'),
+        ),
+        ('the contact got another name', () => entry(anna, name: 'Ben')),
+        (
+          'the contact got another date',
+          () => entry(anna, birthday: '1995-12-21'),
+        ),
+      ]) {
+        test(what, () async {
+          saved(const OccasionSettings(autoSend: true));
+          contacts({anna});
+          await run(DateTime(2026, 12, 20, 9, 5));
+          answers().answer(yes: [await person(anna)]);
+          expect(asked(), isEmpty);
+          repository.setDeviceContacts(ContactBook.fromEntries([now()]));
+          await run();
+          expect(repository.sent, isEmpty);
+          expect(drafted(), {anna});
+          expect(asked(), {anna});
+        });
+      }
+
+      test('and keeps neither the name nor the date', () async {
+        saved(const OccasionSettings(autoSend: true));
+        contacts({anna});
+        answers().answer(yes: [await person(anna)]);
+        final kept = stores.settings.getJson(WeftSettings.contactGreetings)!;
+        expect(kept['yes'], hasLength(1));
+        for (final word in ['Contact', '12-21', 'id ', anna, annaNumber]) {
+          expect('$kept', isNot(contains(word)));
+        }
+      });
+    });
+
+    group('planning', () {
+      test('happens when the address book has something new, once', () async {
+        saved(const OccasionSettings(autoSend: true));
+        await run();
+        final service = container.read(occasionServiceProvider);
+        final before = service.plannings;
+        // By the listener alone: nobody comes with the chat list here.
+        await withClock(Clock.fixed(morning), () async {
+          for (var i = 0; i < 100; i++) {
+            contacts(i.isEven ? {anna} : {anna, konrad});
+          }
+          await pumpEventQueue();
+          await service.settle();
+        });
+        expect(service.plannings, before + 1);
+        expect(drafted(), {anna, konrad});
+      });
+    });
+
+    group('with the address book in use', () {
+      void inUse() {
+        stores.settings.setBool(
+          WeftSettings.useDeviceContactNames,
+          value: true,
+        );
+        saved(const OccasionSettings(autoSend: true));
+      }
+
+      /// Anna's birthday, taken over with a tap and agreed to.
+      Future<void> takenOver() async {
+        inUse();
+        for (final room in {anna, ...(await chat(anna)).roomIds}) {
+          stores.settings.setString(
+            '${ChatBirthdays.prefix}$room',
+            ChatBirthdays.encode(
+              const YearlyDate(12, 21, year: 1994),
+              fromContacts: true,
+            ),
+          );
+        }
+        contacts({anna});
+        answers().answer(yes: [await person(anna)]);
+      }
+
+      Future<void> readNow() async {
+        await withClock(Clock.fixed(morning), () async {
+          container.listen(contactNamesSyncProvider, (_, _) {});
+          await pumpEventQueue();
+          await container.read(occasionServiceProvider).settle();
+        });
+      }
+
+      test('nobody is greeted before it is read', () async {
+        inUse();
+        stores.settings.setString('${ChatBirthdays.prefix}$anna', '1994-12-21');
+        repository.used
+          ..[anna] = DateTime(2026, 12, 19)
+          ..[konrad] = DateTime(2026, 12, 20);
+        read = () => (
+          ContactBook.fromEntries([
+            entry(anna, also: [konrad]),
+          ]),
+          ContactsAccess.granted,
+        );
+        await run();
+        expect(repository.sent, isEmpty);
+        expect(notices.shown, isEmpty);
+        await readNow();
+        expect(repository.sent, hasLength(1));
+        expect(sentTo(), {konrad});
+      });
+
+      test('a birthday taken over is sent while it may be read', () async {
+        await takenOver();
+        read = () =>
+            (ContactBook.fromEntries([entry(anna)]), ContactsAccess.granted);
+        await run();
+        await readNow();
+        expect(sentTo(), {anna});
+      });
+
+      test('and not once that was taken away', () async {
+        await takenOver();
+        await run();
+        await readNow();
+        expect(repository.sent, isEmpty);
+        expect(drafted(), {anna});
+        expect(asked(), isEmpty);
+      });
+    });
   });
 
   group('the answers', () {
-    Chat merged(List<String> rooms) => Chat(
-      id: 'merged:${rooms.join()}',
-      title: 'Person',
-      sources: [
-        for (final room in rooms)
-          ChatSource(roomId: room, network: ChatNetwork.signal),
-      ],
+    BirthdayPerson known(Set<String> keys) => BirthdayPerson(
+      chats: const [],
+      date: const YearlyDate(12, 21),
+      source: BirthdaySource.contacts,
+      answerKeys: keys,
     );
 
-    test('go with the rooms, and a no wins when chats are merged', () {
+    test('of a contact entered twice: a no wins', () {
       final answers = const ContactGreetings()
           .answered([
-            merged(['a']),
+            known({'a'}),
           ], answer: true)
           .answered([
-            merged(['b']),
+            known({'b'}),
           ], answer: false);
-      expect(answers.of(merged(['a', 'c'])), isTrue);
-      expect(answers.of(merged(['a', 'b'])), isFalse);
-      expect(answers.of(merged(['c'])), isNull);
+      expect(answers.of(known({'a', 'c'})), isTrue);
+      expect(answers.of(known({'a', 'b'})), isFalse);
+      expect(answers.of(known({'c'})), isNull);
       expect(
         answers
             .answered([
-              merged(['a']),
+              known({'a'}),
             ], answer: null)
-            .of(merged(['a'])),
+            .of(known({'a'})),
         isNull,
       );
     });
@@ -243,7 +480,7 @@ void main() {
           'yes': [1, null],
         },
       ]) {
-        expect(ContactGreetings.fromJson(json).of(merged(['a'])), isNull);
+        expect(ContactGreetings.fromJson(json).of(known({'a'})), isNull);
       }
     });
 
@@ -270,9 +507,11 @@ void main() {
       stores.settings.getJson(WeftSettings.contactGreetings),
     );
 
-    Future<Map<String, bool?>> given() async => {
-      for (final chat in await chatsNow())
-        if (everyone.contains(chat.id)) chat.id: answers().of(chat),
+    Map<String, bool?> given(WidgetTester tester) => {
+      for (final person in ProviderScope.containerOf(
+        tester.element(find.byType(Navigator).first),
+      ).read(birthdayPeopleProvider))
+        person.chat.id: answers().of(person),
     };
 
     testWidgets('comes with the switch, says who, and takes a yes', (
@@ -301,7 +540,7 @@ void main() {
       await tester.tap(yes);
       await tester.pumpAndSettle();
       expect(question, findsNothing);
-      expect((await tester.runAsync(given))!.values, everyElement(isTrue));
+      expect(given(tester).values, everyElement(isTrue));
     });
 
     testWidgets('lets the people be chosen; closing it answers nothing', (
@@ -325,11 +564,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('contact-greetings-save')));
       await tester.pumpAndSettle();
       expect(question, findsNothing);
-      expect(await tester.runAsync(given), {
-        anna: false,
-        michael: false,
-        konrad: true,
-      });
+      expect(given(tester), {anna: false, michael: false, konrad: true});
     });
 
     testWidgets('is asked in the chat list, once', (tester) async {
@@ -342,7 +577,7 @@ void main() {
       await tester.tap(no);
       await tester.pumpAndSettle();
       expect(question, findsNothing);
-      expect((await tester.runAsync(given))![anna], isFalse);
+      expect(given(tester)[anna], isFalse);
       await tester.pumpWidget(const SizedBox());
       await pump(tester, Material(child: InboxNotes(onSignIn: (_) {})));
       expect(question, findsNothing);
@@ -367,17 +602,17 @@ void main() {
       expect(birthday, findsNothing);
       await tester.tap(auto);
       await tester.pumpAndSettle();
-      expect(answers().of(person), isTrue);
+      expect(given(tester)[anna], isTrue);
       expect(tester.widget<SwitchListTile>(birthday).value, isTrue);
       await tester.tap(birthday);
       await tester.pumpAndSettle();
-      expect(answers().of(person), isFalse);
+      expect(given(tester)[anna], isFalse);
       await tester.tap(birthday);
       await tester.pumpAndSettle();
-      expect(answers().of(person), isTrue);
+      expect(given(tester)[anna], isTrue);
       await tester.tap(auto);
       await tester.pumpAndSettle();
-      expect(answers().of(person), isNull);
+      expect(given(tester)[anna], isNull);
       expect(birthday, findsNothing);
     });
   });

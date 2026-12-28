@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/occasion_providers.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/data/direct_peer.dart' show signalPhoneOf;
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/features/contact/birthday_tiles.dart';
 import 'package:weft/services/contacts/contact_book.dart';
@@ -145,7 +146,11 @@ void main() {
           final entries = [
             entry('Mia Sample', birthday: '1990-03-14', numbers: [saved]),
           ];
-          expect(certain(found(entries, country: country)), '1990-03-14');
+          final asked = found(entries, country: country)!;
+          // Without any country it may be a number in the next one.
+          final sure = country != null || !saved.startsWith('0151');
+          expect(certain(asked), sure ? '1990-03-14' : null);
+          expect(asked.options.single.name, 'Mia Sample');
         });
       }
     }
@@ -159,7 +164,7 @@ void main() {
     test('a contact entered twice is one person', () {
       for (final entries in [
         [entry('Mia Sample'), entry('Mia Sample', birthday: '1990-03-14')],
-        [entry('Mia', birthday: '1990-03-14'), entry('Mia Sample')],
+        [entry('Sample, Mia', birthday: '1990-03-14'), entry('Mia Sample')],
         [
           entry('Mia Sample', birthday: '--03-14'),
           entry('Mia Sample', birthday: '1990-03-14'),
@@ -184,10 +189,88 @@ void main() {
         entry('Mia S.', birthday: '1990-03-15'),
       ])!;
       expect(asked.date, isNull);
-      expect(asked.options, const [
-        (name: 'Mia Sample', date: YearlyDate(3, 14, year: 1990)),
-        (name: 'Mia S.', date: YearlyDate(3, 15, year: 1990)),
-      ]);
+      expect(
+        [for (final option in asked.options) (option.name, option.date)],
+        const [
+          ('Mia Sample', YearlyDate(3, 14, year: 1990)),
+          ('Mia S.', YearlyDate(3, 15, year: 1990)),
+        ],
+      );
+    });
+
+    test('a family’s line and one of the family are a choice', () {
+      for (final entries in [
+        [entry('Sample', birthday: '1990-03-14'), entry('Mia Sample')],
+        [entry('Sample'), entry('Mia Sample', birthday: '1990-03-14')],
+        [entry('Sample', birthday: '1990-03-14'), entry('Sample Mia')],
+      ]) {
+        final asked = found(entries)!;
+        expect(asked.certain, isFalse, reason: '$entries');
+        expect(asked.options, hasLength(1));
+      }
+    });
+
+    test('the same digits in another country are not certain', () {
+      final entries = [
+        entry('Mia Sample', birthday: '1990-03-14', numbers: ['0664 00012345']),
+      ];
+      for (final phone in ['+4366400012345', '+4966400012345']) {
+        expect(found(entries, phones: [phone])!.certain, isFalse);
+      }
+      expect(
+        certain(found(entries, phones: ['+4366400012345'], country: '43')),
+        '1990-03-14',
+      );
+      expect(found(entries, phones: ['+4966400012345'], country: '43'), isNull);
+      // The other way around: the contact says its country, the chat not.
+      expect(
+        found(
+          [entry('Mia Sample', birthday: '1990-03-14')],
+          phones: ['0151 00012345'],
+        )!.certain,
+        isFalse,
+      );
+    });
+
+    test('which contact it is, is known only without a doubt', () {
+      Set<String> who(
+        List<ContactEntry> entries, {
+        List<String> phones = const [number],
+        String? name,
+        String? birthday,
+      }) => ContactBook.fromEntries(entries).contactsOf(
+        phones: phones,
+        name: name,
+        birthday: YearlyDate.parse(birthday),
+      );
+      ContactEntry card(String id, String name, {String? birthday}) =>
+          ContactEntry(
+            id: id,
+            name: name,
+            numbers: const [number],
+            birthday: birthday,
+          );
+
+      expect(who([card('1', 'Mia Sample')]), hasLength(1));
+      expect(
+        who([card('1', 'Mia Sample'), card('2', 'Mia Sample')]),
+        hasLength(2),
+      );
+      // Twins on their parents' line.
+      expect(
+        who([
+          card('1', 'Mia Sample', birthday: '1990-03-14'),
+          card('2', 'Ben Sample', birthday: '1990-03-14'),
+        ]),
+        isEmpty,
+      );
+      // By the name only along with the birthday.
+      final mia = [card('1', 'Mia Sample', birthday: '1990-03-14')];
+      Set<String> named(String? birthday) =>
+          who(mia, phones: const [], name: 'Mia Sample', birthday: birthday);
+      expect(named('--03-14'), hasLength(1));
+      expect(named('--03-15'), isEmpty);
+      expect(named(null), isEmpty);
     });
 
     test('a number two people share says nothing for certain', () {
@@ -230,30 +313,14 @@ void main() {
       );
     });
 
-    test('the cache keeps only what is certain', () {
-      ContactBook cached(List<ContactEntry> entries) {
-        final cache = ContactBook.fromEntries(entries).toCache();
-        return ContactBook.fromCache(
-          cache.names,
-          cache.photos,
-          birthdays: cache.birthdays,
-        );
-      }
-
-      expect(
-        cached([
-          entry('Mia Sample', birthday: '1990-03-14'),
-          entry('Mia S.', birthday: '1990-03-15'),
-        ]).birthdayOf(phones: [number]),
-        isNull,
-      );
-      expect(
-        cached([
-          entry('Mia Sample'),
-          entry('Mia Sample', birthday: '1990-03-14'),
-        ]).birthdayOf(phones: [number])?.date?.encode(),
-        '1990-03-14',
-      );
+    test('the cache keeps no birthday', () {
+      final cache = ContactBook.fromEntries([
+        entry('Mia Sample', birthday: '1990-03-14'),
+      ]).toCache();
+      expect('$cache', isNot(contains('03-14')));
+      final cached = ContactBook.fromCache(cache.names, cache.photos);
+      expect(cached.lookup(number)?.name, 'Mia Sample');
+      expect(cached.birthdayOf(phones: [number], name: 'Mia Sample'), isNull);
     });
   });
 
@@ -293,6 +360,10 @@ void main() {
 
     final mia = [entry('Mia Sample', birthday: '1990-03-14')];
 
+    /// Numbers that were found are collected before anybody is told.
+    Future<void> collected() =>
+        Future<void>.delayed(const Duration(milliseconds: 1200));
+
     test('WhatsApp, by the number that is the account', () async {
       account.direct(
         maraWhatsAppRoom,
@@ -323,7 +394,78 @@ void main() {
       repository.contactChanges.addListener(() => told++);
       expect(repository.contactBirthdayFor(chat(maraSignalRoom)), isNull);
       expect(await birthday(maraSignalRoom), '1990-03-14');
+      await collected();
       expect(told, 1);
+    });
+
+    test('Signal, by the profile’s number before the topic’s', () async {
+      final room = account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      account
+        ..topic(room, 'Signal private chat with $number')
+        ..identifiers[maraSignal] = ['tel:+4915100099999'];
+      await start([
+        ...mia,
+        entry('Ben', birthday: '--04-01', numbers: ['+4915100099999']),
+      ]);
+      // Loaded already, as after the chat was opened.
+      expect(signalPhoneOf(room), number);
+      expect(await birthday(maraSignalRoom), '--04-01');
+    });
+
+    test('many numbers found are told once', () async {
+      final people = [
+        for (var i = 0; i < 40; i++)
+          (
+            room: '!many$i:example.org',
+            id:
+                '@signal_00000000-0000-4000-8000-0000000000${10 + i}'
+                ':example.org',
+            number: '+49151000200${10 + i}',
+          ),
+      ];
+      for (final person in people) {
+        account
+          ..direct(person.room, person.id, 'M (Signal)')
+          ..identifiers[person.id] = ['tel:${person.number}'];
+      }
+      await start([
+        for (final person in people)
+          entry(
+            'Contact ${person.number}',
+            birthday: '--03-14',
+            numbers: [person.number],
+          ),
+      ]);
+      var told = 0;
+      repository.contactChanges.addListener(() => told++);
+      String? birthdayIn(String room) =>
+          repository.contactBirthdayFor(chat(room))?.date?.encode();
+      for (final person in people) {
+        birthdayIn(person.room);
+      }
+      for (var i = 0; i < 200 && told == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect({for (final p in people) birthdayIn(p.room)}, {'--03-14'});
+      expect(told, 1);
+    });
+
+    test('separate chats with one contact stay apart but are known', () async {
+      account
+        ..direct(maraSignalRoom, maraSignal, 'M (Signal)')
+        ..direct(
+          maraWhatsAppRoom,
+          '@whatsapp_4915100012345:example.org',
+          'M (WA)',
+        )
+        ..identifiers[maraSignal] = ['tel:$number'];
+      await start(mia);
+      await birthday(maraSignalRoom);
+      final signal = chat(maraSignalRoom);
+      final whatsApp = chat(maraWhatsAppRoom);
+      expect(signal.id, isNot(whatsApp.id));
+      expect(repository.contactsOf(signal), hasLength(1));
+      expect(repository.contactsOf(signal), repository.contactsOf(whatsApp));
     });
 
     test('Signal without any number has none', () async {
@@ -414,7 +556,7 @@ void main() {
         account.identifiers[maraSignal] = ['tel:+4915100099999'];
         await merged([
           entry('Mia Sample'),
-          entry('Mia', birthday: '--04-01', numbers: ['+4915100099999']),
+          entry('Sample Mia', birthday: '--04-01', numbers: ['+4915100099999']),
           entry('Mia Sample', birthday: '1990-03-14', numbers: const []),
         ]);
         // The number without a birthday leaves the one of the other network.
@@ -423,7 +565,11 @@ void main() {
         repository.setDeviceContacts(
           ContactBook.fromEntries([
             ...mia,
-            entry('Mia', birthday: '--04-01', numbers: ['+4915100099999']),
+            entry(
+              'Sample Mia',
+              birthday: '--04-01',
+              numbers: ['+4915100099999'],
+            ),
           ]),
         );
         // Certain on its own, so nobody was asked for the other number; here
@@ -545,6 +691,43 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    onPhone('a permission taken back ends it, also at the next start', (
+      tester,
+    ) async {
+      stores.settings.setJson(kContactBirthdaysCacheKey, {
+        number: '1994-12-21',
+      });
+      phone.contacts = [entry('Anna Maven', birthday: '1994-12-21')];
+      container.listen(contactNamesSyncProvider, (_, _) {});
+      use(on: true);
+      await tester.pump();
+      expect(birthday(), '1994-12-21');
+      expect(stores.settings.getJson(kContactBirthdaysCacheKey), isNull);
+      expect('${stores.settings.all()}', isNot(contains('12-21')));
+
+      phone.access = ContactsAccess.denied;
+      phone.changes.add(null);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(birthday(), isNull);
+      // The names stay as they were read.
+      expect(stores.settings.getJson(kContactNamesCacheKey), isNotEmpty);
+    });
+
+    onPhone('what an older version saved is not used before it is read', (
+      tester,
+    ) async {
+      stores.settings
+        ..setJson(kContactNamesCacheKey, {number: 'Anna Maven'})
+        ..setJson(kContactBirthdaysCacheKey, {number: '1994-12-21'});
+      phone.access = ContactsAccess.denied;
+      container.listen(contactNamesSyncProvider, (_, _) {});
+      use(on: true);
+      expect(birthday(), isNull);
+      await tester.pump();
+      expect(birthday(), isNull);
+    });
+
     onPhone('turned off while it is read, nothing comes back', (tester) async {
       phone
         ..contacts = [entry('Anna Maven', birthday: '1994-12-21')]
@@ -657,6 +840,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('May 1'), findsOneWidget);
       expect(stored(), {'--05-01'});
+    });
+
+    testWidgets('saved without a change it stays the contact’s', (
+      tester,
+    ) async {
+      await pump(tester, [entry('Anna Maven', birthday: '1994-12-21')]);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('birthday-save')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('December 21, 1994 · from your contacts'),
+        findsOneWidget,
+      );
+      expect(stored(), isEmpty);
+
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('birthday-year')),
+        '1995',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('birthday-save')));
+      await tester.pumpAndSettle();
+      expect(stored(), {'1995-12-21'});
     });
 
     testWidgets('a removed one does not come back', (tester) async {

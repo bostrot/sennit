@@ -24,8 +24,12 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
   final settings = ref.watch(occasionSettingsProvider);
   final unlocked = ref.watch(occasionAutoSendUnlockedProvider);
   final notifier = ref.read(occasionSettingsProvider.notifier);
+  final person = ref.watch(birthdayPersonProvider(chat));
   final fromContacts =
-      ref.watch(chatBirthdayProvider(chat))?.source == BirthdaySource.contacts;
+      person?.source == BirthdaySource.contacts && person!.contactsReadable;
+  final sends =
+      person?.sendsAutomatically(settings) ??
+      settings.sendsAutomatically(chat.id);
   return [
     if (!chat.isGroup) BirthdayTile(chat: chat),
     if (settings.enabled && settings.holidays.isNotEmpty)
@@ -49,7 +53,7 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
           ],
         ),
         subtitle: Text(l10n.contactGreetingsAutoSendSubtitle),
-        value: unlocked && settings.sendsAutomatically(chat.id),
+        value: unlocked && sends,
         onChanged: (on) {
           if (!unlocked) {
             pushProScreen(context);
@@ -59,27 +63,30 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
           // the birthday above. Turned off, that yes is gone again.
           final answers = ref.read(contactGreetingsProvider.notifier);
           if (on && fromContacts) {
-            answers.answer(yes: [chat]);
+            answers.answer(yes: [person]);
           } else if (!on &&
-              ref.read(contactGreetingsProvider).of(chat) == true) {
-            answers.answer(forget: [chat]);
+              person != null &&
+              ref.read(contactGreetingsProvider).of(person) == true) {
+            answers.answer(forget: [person]);
           }
-          notifier.edit((s) => s.withChatAutoSend(chat.id, on: on));
+          notifier.edit(
+            (s) => (person?.chats ?? [chat]).fold(
+              s,
+              (s, chat) => s.withChatAutoSend(chat.id, on: on),
+            ),
+          );
         },
       ),
-    if (settings.enabled &&
-        unlocked &&
-        fromContacts &&
-        settings.sendsAutomatically(chat.id))
+    if (settings.enabled && unlocked && fromContacts && sends)
       SwitchListTile(
         key: const ValueKey('contact-greetings-birthday'),
         secondary: const SizedBox.shrink(),
         title: Text(l10n.contactGreetingsBirthdayTitle),
         subtitle: Text(l10n.contactGreetingsBirthdaySubtitle),
-        value: ref.watch(contactGreetingsProvider).of(chat) ?? false,
+        value: ref.watch(contactGreetingsProvider).of(person) ?? false,
         onChanged: (on) => ref
             .read(contactGreetingsProvider.notifier)
-            .answer(yes: [if (on) chat], no: [if (!on) chat]),
+            .answer(yes: [if (on) person], no: [if (!on) person]),
       ),
   ];
 }
@@ -106,6 +113,8 @@ class BirthdayTile extends ConsumerWidget {
           BirthdayDialog(initial: initial, canRemove: initial != null),
     );
     if (result == null || !context.mounted) return;
+    // Saved as it was: a contact's birthday is still the contact's.
+    if (result.date != null && result.date == initial) return;
     setChatBirthday(ref, chat, result.date);
   }
 

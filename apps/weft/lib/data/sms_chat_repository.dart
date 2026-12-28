@@ -166,8 +166,9 @@ class SmsChatRepository {
   /// thread loaded before contacts were allowed — every thread, on the run the
   /// permission is granted — is renamed by the same rebuild as a new one.
   void setContacts(ContactBook contacts) {
-    if (contacts == _contacts) return;
+    final sameNames = contacts.namesLike(_contacts);
     _contacts = contacts;
+    if (sameNames) return;
     // A snippet preview was named when it was built; build it again.
     for (final entry in _previews.entries.toList()) {
       final thread = _threads[entry.key];

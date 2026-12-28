@@ -248,7 +248,7 @@ void main() {
           birthday: const YearlyDate(12, 25),
           holidays: true,
           autoSend: true,
-          birthdayConfirmed: confirmed,
+          sendBirthday: confirmed,
         ),
       ],
     );
@@ -263,6 +263,33 @@ void main() {
       OccasionKind.birthday: true,
       OccasionKind.holiday: true,
     });
+  });
+
+  test('one person is greeted once a year, in whichever chat', () {
+    OccasionPlan plan(CalendarDay greeted, {String chat = 'b'}) =>
+        planOccasions(
+          now: DateTime(2026, 12, 21, 9, 5),
+          settings: const OccasionSettings(),
+          targets: const [
+            OccasionTarget(
+              chatId: 'a',
+              birthday: YearlyDate(12, 21),
+              autoSend: true,
+              samePerson: {'a', 'b'},
+            ),
+          ],
+          handled: {occasionKey(chat, OccasionKind.birthday, greeted)},
+        );
+    // Today, in the other chat: done.
+    expect(plan(const CalendarDay(2026, 12, 21)).due, isEmpty);
+    // Yesterday, before the date was corrected: not by itself again.
+    expect(plan(const CalendarDay(2026, 12, 20)).due.single.send, isFalse);
+    // Last year's, and somebody else's, do not count.
+    expect(plan(const CalendarDay(2025, 12, 21)).due.single.send, isTrue);
+    expect(
+      plan(const CalendarDay(2026, 12, 21), chat: 'c').due.single.send,
+      isTrue,
+    );
   });
 
   group('settings', () {

@@ -7,9 +7,22 @@ import '../occasions/occasions.dart' show YearlyDate;
 /// One address-book person as the inbox needs them: a name and maybe a face.
 @immutable
 class DeviceContact {
-  const DeviceContact({required this.name, this.photoPath, this.birthday});
+  const DeviceContact({
+    required this.name,
+    this.photoPath,
+    this.birthday,
+    this.id,
+  });
 
   final String name;
+
+  /// What this device's address book knows them by; null when read from the
+  /// cache, which does not keep it.
+  final String? id;
+
+  /// Says which contact this is, for as long as it is that person: not after
+  /// it was renamed, nor when another one got its [id].
+  String? get key => id == null ? null : '$id\n$name';
 
   /// The birthday the address book holds, as `YYYY-MM-DD` or `--MM-DD`
   /// (see `YearlyDate`), or null.
@@ -27,10 +40,11 @@ class DeviceContact {
       other is DeviceContact &&
       other.name == name &&
       other.photoPath == photoPath &&
-      other.birthday == birthday;
+      other.birthday == birthday &&
+      other.id == id;
 
   @override
-  int get hashCode => Object.hash(name, photoPath, birthday);
+  int get hashCode => Object.hash(name, photoPath, birthday, id);
 }
 
 /// One row of the address book as it was read.
@@ -38,6 +52,7 @@ class DeviceContact {
 class ContactEntry {
   const ContactEntry({
     required this.name,
+    this.id,
     this.photoPath,
     this.numbers = const [],
     this.birthday,
@@ -45,6 +60,9 @@ class ContactEntry {
   });
 
   final String name;
+
+  /// See [DeviceContact.id]. Without one the name has to do.
+  final String? id;
   final String? photoPath;
   final List<String> numbers;
 
@@ -80,8 +98,13 @@ final RegExp _writtenDay = RegExp(
   r'^(?:(\d{4})[-/]?|--)(\d{2}|\d(?=[-/]))[-/]?(\d{1,2})(?:[T ].*)?$',
 );
 
-/// A birthday the address book has for somebody, and the name it is under.
-typedef ContactBirthdayOption = ({String name, YearlyDate date});
+/// A birthday the address book has for somebody, the name it is under and
+/// which contact that is ([DeviceContact.key]).
+typedef ContactBirthdayOption = ({
+  String name,
+  YearlyDate date,
+  String contact,
+});
 
 /// What the address book says about somebody's birthday.
 @immutable
@@ -149,7 +172,7 @@ class ContactBook {
           // The same national number in two countries is two people.
           if (other != null &&
               fullOf[national] != canonical &&
-              other.first != contacts.first) {
+              !_looksSame(other.first, contacts.first)) {
             ambiguous.add(national);
           }
           fullOf.putIfAbsent(national, () => canonical);
@@ -182,6 +205,7 @@ class ContactBook {
         name: name,
         photoPath: entry.photoPath,
         birthday: entry.birthday,
+        id: entry.id ?? 'name:$name',
       );
       for (final number in entry.numbers) {
         final read = _read(number, defaultCountryCode);
@@ -252,28 +276,97 @@ class ContactBook {
   bool get hasBirthdays => _birthdaysByName.isNotEmpty;
 
   /// The contact [phone] belongs to, or null.
-  DeviceContact? lookup(String? phone) => _lookupAll(phone).firstOrNull;
+  DeviceContact? lookup(String? phone) => _lookupAll(phone).firstOrNull?.$1;
 
-  /// Everybody [phone] belongs to, likeliest first, some more than once.
-  Iterable<DeviceContact> _lookupAll(String? phone) sync* {
+  /// Everybody [phone] belongs to, likeliest first, some more than once, and
+  /// whether that is sure. It is not where only one of the two numbers says
+  /// its country and nobody named the other's: the same digits are somebody
+  /// else in the next country.
+  Iterable<(DeviceContact, bool sure)> _lookupAll(String? phone) sync* {
+    Iterable<(DeviceContact, bool)> all(
+      List<DeviceContact>? contacts, {
+      bool sure = true,
+    }) => [for (final contact in contacts ?? const []) (contact, sure)];
+
     if (phone == null || _byNumber.isEmpty) return;
     final (:full, :national) = _read(phone, defaultCountryCode);
     for (final number in full) {
-      yield* _full[_canonical(number)] ?? const [];
+      yield* all(_full[_canonical(number)]);
     }
     for (final number in full) {
       for (final form in _nationalForms(number)) {
-        yield* _national[form] ?? const [];
+        yield* all(_national[form], sure: false);
       }
     }
     if (national == null) return;
-    yield* _national[national] ?? const [];
+    yield* all(_national[national]);
     if (national.length <= _maxShortCodeDigits) return;
-    yield* _nationalOfFull[national] ??
-        _national[national.startsWith('0')
-            ? national.substring(1)
-            : '0$national'] ??
-        const [];
+    yield* all(
+      _nationalOfFull[national] ??
+          _national[national.startsWith('0')
+              ? national.substring(1)
+              : '0$national'],
+      sure: false,
+    );
+  }
+
+  /// Everybody any of [phones] or [accounts] belongs to: for sure, and
+  /// perhaps. Somebody perhaps meant who is called the same as somebody meant
+  /// for sure is the same person, entered twice.
+  ({Set<DeviceContact> sure, Set<DeviceContact> perhaps}) _known(
+    Iterable<String?> phones,
+    Iterable<String> accounts,
+  ) {
+    final sure = <DeviceContact>{};
+    final perhaps = <DeviceContact>{};
+    for (final phone in phones) {
+      for (final (contact, isSure) in _lookupAll(phone)) {
+        (isSure ? sure : perhaps).add(contact);
+      }
+    }
+    for (final account in accounts) {
+      sure.addAll(_byAccount[account] ?? const []);
+    }
+    perhaps.removeAll(sure);
+    final again = [
+      for (final contact in perhaps)
+        if (sure.any((c) => _sameName(c.name, contact.name))) contact,
+    ];
+    return (sure: sure..addAll(again), perhaps: perhaps..removeAll(again));
+  }
+
+  /// Which contacts ([DeviceContact.key]) are the person with [phones] and
+  /// [accounts]: one, or the same one entered twice. Empty when nobody is, or
+  /// when it could be several people.
+  ///
+  /// Without a sure number, a contact that fits by its name or perhaps by its
+  /// number is meant when it also has the [birthday] the person has.
+  Set<String> contactsOf({
+    Iterable<String?> phones = const [],
+    Iterable<String> accounts = const [],
+    String? name,
+    YearlyDate? birthday,
+  }) {
+    final (:sure, :perhaps) = _known(phones, accounts);
+    if (sure.isNotEmpty) {
+      final first = sure.first;
+      return sure.every(
+            (c) => c.id == first.id || _sameName(c.name, first.name),
+          )
+          ? {for (final contact in sure) ?contact.key}
+          : const {};
+    }
+    if (birthday == null) return const {};
+    final day = birthday.withYear(null);
+    final fitting = {
+      for (final contact in [
+        ...perhaps,
+        if (name != null) ...?_birthdaysByName[_words(name).join(' ')],
+      ])
+        if (YearlyDate.parse(contact.birthday)?.withYear(null) == day)
+          ?contact.key,
+    };
+    return fitting.length == 1 ? fitting : const {};
   }
 
   /// The first contact any of [phones] belongs to, or null.
@@ -290,20 +383,19 @@ class ContactBook {
   ///
   /// A number or an account says who somebody is; a name does not, so what is
   /// only found under [name] is never [ContactBirthday.certain]. Neither is a
-  /// number two people share, when only one of them has a birthday.
+  /// number two people share, when only one of them has a birthday, nor one
+  /// that fits only if it is in the right country.
   ContactBirthday? birthdayOf({
     Iterable<String?> phones = const [],
     Iterable<String> accounts = const [],
     String? name,
   }) {
     if (!hasBirthdays) return null;
-    final known = {
-      for (final phone in phones) ..._lookupAll(phone),
-      for (final account in accounts) ...?_byAccount[account],
-    };
-    if (_birthdayAmong(known) case final found?) return found;
+    final (:sure, :perhaps) = _known(phones, accounts);
+    if (_birthdayAmong(sure) case final found?) return found;
     final namesakes = {
-      for (final called in {...known.map((c) => c.name), ?name})
+      if (sure.isEmpty) ...perhaps,
+      for (final called in {...sure.map((c) => c.name), ?name})
         ...?_birthdaysByName[_words(called).join(' ')],
     };
     final offered = _birthdayAmong(namesakes);
@@ -317,7 +409,11 @@ class ContactBook {
     for (final contact in contacts) {
       final date = YearlyDate.parse(contact.birthday);
       if (date == null || all.any((o) => o.date == date)) continue;
-      all.add((name: contact.name, date: date));
+      all.add((
+        name: contact.name,
+        date: date,
+        contact: contact.key ?? contact.name,
+      ));
     }
     // The same day without its year says nothing else.
     final options = [
@@ -335,41 +431,33 @@ class ContactBook {
       certain:
           options.length == 1 &&
           contacts.every(
-            (c) =>
-                c.birthday != null || _mayBeSame(c.name, options.single.name),
+            (c) => c.birthday != null || _sameName(c.name, options.single.name),
           ),
     );
   }
 
-  /// Whether two contacts look like one person entered twice: "Mia" and "Mia
-  /// Sample", not "Mia Sample" and "Ben Sample".
-  static bool _mayBeSame(String a, String b) {
-    final (one, other) = (_words(a).toSet(), _words(b).toSet());
-    return one.containsAll(other) || other.containsAll(one);
-  }
+  /// Whether two contacts with one number are one person entered twice: "Mia
+  /// Sample" and "Sample, Mia". Not "Sample" and "Mia Sample", which is a
+  /// family's line and one of the family.
+  static bool _sameName(String a, String b) =>
+      setEquals(_words(a).toSet(), _words(b).toSet());
+
+  static bool _looksSame(DeviceContact a, DeviceContact b) =>
+      a.name == b.name && a.photoPath == b.photoPath;
 
   static List<String> _words(String name) => [
     for (final word in name.toLowerCase().split(_space))
       if (word.isNotEmpty) word,
   ];
 
-  static final RegExp _space = RegExp(r'\s+');
+  static final RegExp _space = RegExp(r'[\s,]+');
 
-  /// The cache form: number → name, number → photo path, and number →
-  /// birthday, where the number leaves no doubt about it.
-  ({
-    Map<String, String> names,
-    Map<String, String> photos,
-    Map<String, String> birthdays,
-  })
-  toCache() => (
+  /// The cache form: number → name and number → photo path. No birthdays:
+  /// those are used only while the address book may be read.
+  ({Map<String, String> names, Map<String, String> photos}) toCache() => (
     names: {for (final e in _byNumber.entries) e.key: e.value.first.name},
     photos: {
       for (final e in _byNumber.entries) e.key: ?e.value.first.photoPath,
-    },
-    birthdays: {
-      for (final e in _byNumber.entries)
-        e.key: ?_birthdayAmong(e.value)?.date?.encode(),
     },
   );
 
@@ -377,31 +465,38 @@ class ContactBook {
   factory ContactBook.fromCache(
     Map<String, Object?>? names,
     Map<String, Object?>? photos, {
-    Map<String, Object?>? birthdays,
     String? defaultCountryCode,
   }) {
     final byNumber = <String, List<DeviceContact>>{};
-    final birthdaysByName = <String, List<DeviceContact>>{};
     for (final entry in (names ?? const <String, Object?>{}).entries) {
       final name = entry.value;
       if (name is! String || name.trim().isEmpty) continue;
       final photo = photos?[entry.key];
-      final birthday = birthdays?[entry.key];
-      final contact = DeviceContact(
-        name: name,
-        photoPath: photo is String && photo.isNotEmpty ? photo : null,
-        birthday: birthday is String && birthday.isNotEmpty ? birthday : null,
-      );
-      byNumber[entry.key] = [contact];
-      if (contact.birthday != null) {
-        _addAll(birthdaysByName, _words(name).join(' '), [contact]);
+      byNumber[entry.key] = [
+        DeviceContact(
+          name: name,
+          photoPath: photo is String && photo.isNotEmpty ? photo : null,
+        ),
+      ];
+    }
+    return ContactBook._(byNumber, defaultCountryCode: defaultCountryCode);
+  }
+
+  /// Whether [other] names and pictures every number the same: then nothing
+  /// that is shown changes, whatever else it knows about people.
+  bool namesLike(ContactBook other) {
+    if (identical(this, other)) return true;
+    if (other.defaultCountryCode != defaultCountryCode ||
+        other._byNumber.length != _byNumber.length) {
+      return false;
+    }
+    for (final MapEntry(:key, value: contacts) in _byNumber.entries) {
+      final others = other._byNumber[key];
+      if (others == null || !_looksSame(others.first, contacts.first)) {
+        return false;
       }
     }
-    return ContactBook._(
-      byNumber,
-      defaultCountryCode: defaultCountryCode,
-      birthdaysByName: birthdaysByName,
-    );
+    return true;
   }
 
   @override

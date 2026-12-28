@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
-import 'package:weft_domain/weft_domain.dart';
 
 import 'localisation.dart';
 import 'occasion_providers.dart';
@@ -21,7 +20,7 @@ class ContactGreetingsQuestion extends ConsumerWidget {
   Future<void> _choose(
     BuildContext context,
     WidgetRef ref,
-    List<Chat> people,
+    List<BirthdayPerson> people,
   ) async {
     final answers = ref.read(contactGreetingsProvider.notifier);
     final chosen = await showDialog<Set<String>>(
@@ -30,8 +29,8 @@ class ContactGreetingsQuestion extends ConsumerWidget {
     );
     if (chosen == null) return;
     answers.answer(
-      yes: people.where((chat) => chosen.contains(chat.id)),
-      no: people.where((chat) => !chosen.contains(chat.id)),
+      yes: people.where((person) => chosen.contains(person.chat.id)),
+      no: people.where((person) => !chosen.contains(person.chat.id)),
     );
   }
 
@@ -41,7 +40,7 @@ class ContactGreetingsQuestion extends ConsumerWidget {
     if (people.isEmpty) return const SizedBox.shrink();
     final l10n = context.l10n;
     final answers = ref.read(contactGreetingsProvider.notifier);
-    final names = people.take(_named).map((chat) => chat.title).join(', ');
+    final names = people.take(_named).map((person) => person.title).join(', ');
     final more = people.length - _named;
     final quiet = context.text.bodySmall?.copyWith(
       color: context.colors.onSurfaceVariant,
@@ -136,7 +135,7 @@ class ContactGreetingsQuestion extends ConsumerWidget {
 class _ChoosePeople extends StatefulWidget {
   const _ChoosePeople({required this.people});
 
-  final List<Chat> people;
+  final List<BirthdayPerson> people;
 
   @override
   State<_ChoosePeople> createState() => _ChoosePeopleState();
@@ -154,7 +153,7 @@ class _ChoosePeopleState extends State<_ChoosePeople> {
       child: ListView(
         shrinkWrap: true,
         children: [
-          for (final chat in widget.people)
+          for (final chat in widget.people.map((person) => person.chat))
             CheckboxListTile(
               key: ValueKey('contact-greetings-person-${chat.id}'),
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),

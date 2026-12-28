@@ -108,6 +108,7 @@ List<ContactEntry> contactEntries(
     for (final String? birthday in birthdays.isEmpty ? const [null] : birthdays)
       ContactEntry(
         name: contact.displayName ?? '',
+        id: contact.id,
         photoPath: photoPath,
         numbers: [
           for (final phone in contact.phones) ...[
@@ -202,7 +203,8 @@ Future<Map<String, String>> _writePhotos(List<Contact> contacts) async {
 /// The settings key of the cached number→name map.
 const String kContactNamesCacheKey = 'contacts.device_names_cache';
 
-/// The settings key of the cached number→birthday map.
+/// Where versions before 1.0.54 cached number→birthday. Only removed now: a
+/// copy would outlive the permission to read the address book.
 const String kContactBirthdaysCacheKey = 'contacts.device_birthdays_cache';
 
 /// The settings key of the cached number→photo-path map.
@@ -242,8 +244,15 @@ void _writeCache(SettingsStore settings, ContactBook book) {
   settings
     ..setJson(kContactNamesCacheKey, cache.names)
     ..setJson(kContactPhotosCacheKey, cache.photos)
-    ..setJson(kContactBirthdaysCacheKey, cache.birthdays);
+    ..remove(kContactBirthdaysCacheKey);
 }
+
+/// The names and photos of the last read, without anything else.
+ContactBook _cached(SettingsStore settings) => ContactBook.fromCache(
+  settings.getJson(kContactNamesCacheKey),
+  settings.getJson(kContactPhotosCacheKey),
+  defaultCountryCode: _countryCode(settings),
+);
 
 /// Reads the address book without asking for it. Replaced in tests.
 final deviceContactsReaderProvider =
@@ -284,8 +293,8 @@ class _ContactsWatch {
 
   final Ref _ref;
 
-  /// The book as last read on this run. The cache holds less: only what a
-  /// number says for certain.
+  /// The book as last read on this run, or null once it may not be read any
+  /// more. The cache holds less: names and photos.
   ContactBook? fresh;
 
   /// Where the book goes: the account shown now.
@@ -367,12 +376,14 @@ class _ContactsWatch {
     );
     // Turned off, or signed out, while it was being read.
     if (!_on || !_ref.mounted) return;
-    _ref.read(deviceContactsAccessProvider.notifier)._ended(access);
-    if (book == null) return;
-    _listen();
+    if (book != null) {
+      _listen();
+      _writeCache(settings, book);
+    }
     fresh = book;
-    _writeCache(settings, book);
-    repository?.setDeviceContacts(book);
+    repository?.setDeviceContacts(book ?? _cached(settings));
+    // Last: greetings wait for this, and go by what was read.
+    _ref.read(deviceContactsAccessProvider.notifier)._ended(access);
   }
 }
 
@@ -396,6 +407,9 @@ final contactNamesSyncProvider = Provider<void>((ref) {
   final stores = storesOrNull(ref);
   if (stores == null) return;
   final settings = stores.settings;
+  if (settings.getString(kContactBirthdaysCacheKey) != null) {
+    settings.remove(kContactBirthdaysCacheKey);
+  }
   final watch = ref.read(_contactsWatchProvider)..repository = repository;
 
   if (!settings.getBool(WeftSettings.useDeviceContactNames)) {
@@ -406,15 +420,7 @@ final contactNamesSyncProvider = Provider<void>((ref) {
 
   final countryCode = _countryCode(settings);
   final fresh = watch.fresh;
-  repository.setDeviceContacts(
-    fresh ??
-        ContactBook.fromCache(
-          settings.getJson(kContactNamesCacheKey),
-          settings.getJson(kContactPhotosCacheKey),
-          birthdays: settings.getJson(kContactBirthdaysCacheKey),
-          defaultCountryCode: countryCode,
-        ),
-  );
+  repository.setDeviceContacts(fresh ?? _cached(settings));
   watch.start();
   // The numbers are read against another country now, or the permission may
   // have come since the last read.
