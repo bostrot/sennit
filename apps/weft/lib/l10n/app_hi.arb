@@ -3576,6 +3576,8 @@
   "indexStartNew": "नए सिरे से शुरू करें",
   "indexStartNewConfirmTitle": "खाली संदेश डेटा से शुरू करें?",
   "indexStartNewConfirmBody": "पुरानी फ़ाइल इस डिवाइस पर 30 दिन रहेगी, फिर हटा दी जाएगी। Sennit उसे नहीं खोल सकता।",
+  "storageNotEncryptedNoKeyStoreMac": "इस Mac पर संदेशों का डेटा एन्क्रिप्टेड नहीं है, क्योंकि macOS इस Sennit ऐप को कीचेन इस्तेमाल नहीं करने देता। Sennit का नया वर्शन इंस्टॉल करें, फिर Sennit रीस्टार्ट करें।",
+  "storageNotEncryptedNoKeyStoreOther": "इस डिवाइस पर संदेशों का डेटा एन्क्रिप्टेड नहीं है, क्योंकि Sennit को कुंजी के लिए सुरक्षित स्टोरेज नहीं मिला।",
   "storageNotEncryptedNoKeyStore": "इस डिवाइस पर संदेशों का डेटा एन्क्रिप्टेड नहीं है, क्योंकि Sennit को कुंजी के लिए सुरक्षित स्टोरेज नहीं मिला। Linux पर GNOME Keyring या KWallet जैसा कीरिंग सेट अप करें, फिर Sennit रीस्टार्ट करें।",
   "storageNotEncryptedYet": "इस डिवाइस पर संदेशों का डेटा अभी एन्क्रिप्टेड नहीं है। इसके लिए Sennit को खाली जगह चाहिए और वह शुरू होने पर फिर कोशिश करेगा।",
   "backupNewIphoneTitle": "नए iPhone पर जाना",

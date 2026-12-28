@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_attachments/weft_attachments.dart';
@@ -133,17 +134,14 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
                 onPressed: _clearing || used == 0 ? null : _clear,
               ),
             ),
-            if (switch (ref.watch(storesProvider).db.encryption) {
-                  IndexEncryption.noKeyStore =>
-                    l10n.storageNotEncryptedNoKeyStore,
-                  IndexEncryption.pending => l10n.storageNotEncryptedYet,
-                  IndexEncryption.on || IndexEncryption.noFile
-                      when ref
-                          .watch(matrixSessionProvider)
-                          .databaseUnencrypted =>
-                    l10n.storageNotEncryptedYet,
-                  IndexEncryption.on || IndexEncryption.noFile => null,
-                }
+            if (indexEncryptionNote(
+                      l10n,
+                      ref.watch(storesProvider).db.encryption,
+                      defaultTargetPlatform,
+                    ) ??
+                    (ref.watch(matrixSessionProvider).databaseUnencrypted
+                        ? l10n.storageNotEncryptedYet
+                        : null)
                 case final note?) ...[
               const Divider(height: WeftSpace.xl),
               Text(
@@ -203,3 +201,20 @@ class _StorageScreenState extends ConsumerState<StorageScreen> {
     await _measure();
   }
 }
+
+/// Why the message data on this device is not encrypted and what helps, or
+/// null when it is.
+@visibleForTesting
+String? indexEncryptionNote(
+  AppL10n l10n,
+  IndexEncryption encryption,
+  TargetPlatform platform,
+) => switch (encryption) {
+  IndexEncryption.noKeyStore => switch (platform) {
+    TargetPlatform.linux => l10n.storageNotEncryptedNoKeyStore,
+    TargetPlatform.macOS => l10n.storageNotEncryptedNoKeyStoreMac,
+    _ => l10n.storageNotEncryptedNoKeyStoreOther,
+  },
+  IndexEncryption.pending => l10n.storageNotEncryptedYet,
+  IndexEncryption.on || IndexEncryption.noFile => null,
+};

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'device_storage.dart';
@@ -38,6 +39,8 @@ const Duration kKeyStorePatience = Duration(seconds: 10);
 ///   cut short or lose an entry to an older version of the app. A copy of it,
 ///   as encrypted as the original, is kept beside the index and gives back
 ///   what the original lacks; see [DeviceStorage.align].
+/// * On a Mac an app without the right entitlement is told that a key does not
+///   exist; see [checkMacKeychain].
 class KeychainIndexKeys implements IndexKeyStore {
   KeychainIndexKeys({FlutterSecureStorage? storage})
     : _storage = DeviceStorage.over(storage ?? const FlutterSecureStorage());
@@ -84,11 +87,11 @@ class KeychainIndexKeys implements IndexKeyStore {
   }
 
   Future<String?> _ask() async {
-    if (!_windows) return _read();
     final key = await _read();
+    if (key == null) await checkMacKeychain(_storage);
     // Not needed for the answer: a Matrix key the file lacks is looked for
     // again when it is asked for.
-    if (key != null) await _storage.tryAlign();
+    if (key != null && _windows) await _storage.tryAlign();
     return key;
   }
 
@@ -118,6 +121,29 @@ class KeychainIndexKeys implements IndexKeyStore {
     if (defaultTargetPlatform == TargetPlatform.android) {
       await Future<void>.delayed(const Duration(milliseconds: 500));
     }
+  }
+}
+
+/// Throws where a Mac app may not use the keychain.
+///
+/// Signed without its keychain entitlement or the profile that allows it, an
+/// app that asks for a key is told there is none — the same words as for a
+/// key that is really gone, and data encrypted with it would be given up for
+/// lost. Only writing says what is wrong (-34018). So this writes, and is
+/// called only when a key was not found.
+Future<void> checkMacKeychain(FlutterSecureStorage storage) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.macOS) return;
+  const probe = 'keychain_check';
+  try {
+    await storage.write(
+      key: probe,
+      value: '1',
+      mOptions: KeychainIndexKeys._mac,
+    );
+    await storage.delete(key: probe, mOptions: KeychainIndexKeys._mac);
+  } on PlatformException catch (error) {
+    // errSecMissingEntitlement. Anything else says nothing about the read.
+    if (error.details == -34018) rethrow;
   }
 }
 

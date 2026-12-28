@@ -179,6 +179,25 @@ void main() {
     expect(storage.databaseKeyPresentAfterEachChange, everyElement(isTrue));
   });
 
+  test('deleteAll on a Mac is over at once, and keeps the database keys, '
+      'which the next databases take', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final storage = _RecordingStorage({
+      SecretStore.matrixDatabaseKey: 'database-key',
+      KeychainIndexKeys.entry: 'index-key',
+      SecretStore.llmApiKey: 'llm',
+    });
+    final secrets = SecretStore(storage: storage);
+
+    await secrets.deleteAll();
+
+    expect(await secrets.read(SecretStore.llmApiKey), isNull);
+    expect(await secrets.readMatrixDatabaseKey(), 'database-key');
+    expect(await secrets.indexKeys.read(), 'index-key');
+    expect(storage.databaseKeyPresentAfterEachChange, everyElement(isTrue));
+  });
+
   test('deleteAll without a database key empties the store', () async {
     final storage = _RecordingStorage({SecretStore.llmApiKey: 'llm'});
 

@@ -190,6 +190,28 @@ below (`APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`,
 The app is signed with `macos/Runner/Release.entitlements`, so the release
 runs in the same sandbox as a debug build.
 
+**The keychain.** The app keeps the keys of its encrypted databases in the
+data protection keychain, which macOS opens only to an app signed with
+`keychain-access-groups` (or an application identifier), and an app may only
+claim those with a provisioning profile that allows them inside it
+(`Contents/embedded.provisionprofile`; Apple's TN3125 and TN3137). So
+release.yml fetches the Developer ID profile `Sennit CI Developer ID
+com.bostrot.weft` by name, embeds it, adds the entitlements while signing, and
+fails when the signed app could not use the keychain
+(`tooling/store/mac_signing.py`). They are not in `Release.entitlements`,
+because a build without the profile would then not start at all: a local or ad
+hoc build runs without the keychain and says on its Storage page that the data
+is not encrypted.
+
+The profile is made once, by `ios_signing.yml` with `action: mac-profile`, which
+refuses when there is one already. It needs no new capability and no secret. It lasts 18 years; the app
+stops launching when it runs out, so a release fails with less than five years
+left. A new Developer ID certificate needs a new profile, which is a
+change to `mac_signing.py`; do not delete the old one.
+
+**Never publish a Mac build without it again**: once the databases are
+encrypted, such a build cannot open them.
+
 Without the certificate, the app is ad-hoc signed: it runs, but Gatekeeper
 makes the user right-click → Open on first launch, and the Homebrew cask in
 `bostrot/homebrew-tap` is not bumped to it.

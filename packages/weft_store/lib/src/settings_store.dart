@@ -183,7 +183,7 @@ class SecretStore {
   /// anyone any more, and the answer to that is a new one.
   Future<String?> readMatrixDatabaseKey() async {
     try {
-      return await _tellDamaged(
+      final key = await _tellDamaged(
         matrixDatabaseKey,
         () => _storage.read(
           key: matrixDatabaseKey,
@@ -191,6 +191,8 @@ class SecretStore {
           mOptions: _afterFirstUnlockMac,
         ),
       );
+      if (key == null) await checkMacKeychain(_storage);
+      return key;
     } on SecretDamaged {
       return null;
     }

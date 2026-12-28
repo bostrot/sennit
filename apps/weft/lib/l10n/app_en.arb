@@ -20467,9 +20467,17 @@
   "@indexStartNewConfirmBody": {
     "description": "Body of the confirmation for indexStartNew."
   },
+  "storageNotEncryptedNoKeyStoreMac": "Message data on this Mac isn’t encrypted, because macOS doesn’t let this copy of Sennit use the keychain. Install the latest Sennit release, then restart Sennit.",
+  "@storageNotEncryptedNoKeyStoreMac": {
+    "description": "Note in the storage settings on a Mac whose Sennit may not use the keychain, because the app was built or signed without the permission for it."
+  },
+  "storageNotEncryptedNoKeyStoreOther": "Message data on this device isn’t encrypted, because Sennit found no secure storage for the key.",
+  "@storageNotEncryptedNoKeyStoreOther": {
+    "description": "Note in the storage settings on a device other than Linux or a Mac that has no place to keep the key. The first sentence of storageNotEncryptedNoKeyStore."
+  },
   "storageNotEncryptedNoKeyStore": "Message data on this device isn’t encrypted, because Sennit found no secure storage for the key. On Linux, set up a keyring such as GNOME Keyring or KWallet, then restart Sennit.",
   "@storageNotEncryptedNoKeyStore": {
-    "description": "Note in the storage settings on a device without a keychain, mostly Linux without a secret service. GNOME Keyring and KWallet are product names."
+    "description": "Note in the storage settings on a Linux device without a secret service. GNOME Keyring and KWallet are product names."
   },
   "storageNotEncryptedYet": "Message data on this device isn’t encrypted yet. Sennit needs free space for that and tries again when it starts.",
   "@storageNotEncryptedYet": {
