@@ -109,8 +109,12 @@ typedef ContactBirthdayOption = ({
 /// Whom a conversation is with: the contacts ([DeviceContact.key]) that are
 /// this one person, the names of those and of the conversation
 /// ([ContactBook.nameKey]), and the numbers, written so that they compare.
+///
+/// The candidates are those contacts and, where one number or account belongs
+/// to several people, all of theirs: then there are no contacts.
 typedef ContactIdentity = ({
   Set<String> contacts,
+  Set<String> candidates,
   Set<String> names,
   Set<String> numbers,
 });
@@ -382,6 +386,12 @@ class ContactBook {
     }
     return (
       contacts: {for (final contact in contacts) ?contact.key},
+      candidates: {
+        for (final contact in contacts.followedBy(
+          _known(phones, accounts).sure,
+        ))
+          ?contact.key,
+      },
       names: {
         for (final called in {?name, ...contacts.map((c) => c.name)})
           ?nameKey(called),

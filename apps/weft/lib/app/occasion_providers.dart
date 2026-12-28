@@ -241,9 +241,11 @@ DeviceContactFinder? _finder(Ref ref) =>
   for (final chat in chats) {
     if (!_mayGreet(chat) || chat.isGroup) continue;
     final own = stored.of(chat);
-    final date = own?.date ?? contactBirthdayOf(ref, chat)?.date;
+    final contact = own == null ? contactBirthdayOf(ref, chat) : null;
+    final date = own?.date ?? contact?.options.first.date;
     if (date == null) continue;
-    final who = finder?.whoIs(chat, birthday: date);
+    final undecided = contact != null && !contact.certain;
+    final who = finder?.whoIs(chat, birthday: undecided ? null : date);
     found.add(
       BirthdayChat(
         chat: chat,
@@ -251,9 +253,11 @@ DeviceContactFinder? _finder(Ref ref) =>
         origin: switch (own?.source) {
           BirthdaySource.manual => BirthdayOrigin.typed,
           BirthdaySource.contacts => BirthdayOrigin.takenOver,
+          null when undecided => BirthdayOrigin.undecided,
           null => BirthdayOrigin.contact,
         },
         contacts: who?.contacts ?? const {},
+        candidates: who?.candidates ?? const {},
         names: who?.names ?? {?ContactBook.nameKey(chat.title)},
         numbers: who?.numbers ?? const {},
       ),

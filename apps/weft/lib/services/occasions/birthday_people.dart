@@ -21,7 +21,8 @@ import 'occasions.dart';
 ///    name — is one birthday: one greeting, in the chat used last.
 /// 3. **A birthday out of the address book** is sent by itself only after the
 ///    user said yes to this contact with this date, and only if
-///    - the contact clearly is one person: all its chats have one number;
+///    - the contact clearly is one person: all its chats whose number is known
+///      have the same one;
 ///    - nothing was typed in any chat of that contact, nor of another contact
 ///      of that name;
 ///    - the address book is being read on this device, now;
@@ -33,7 +34,11 @@ import 'occasions.dart';
 /// 4. A contact with several numbers in several chats may be several people,
 ///    "Mum and Dad". Its birthday is only offered in those chats: nothing
 ///    happens before the user takes it over in one, and then it is prepared,
-///    never sent.
+///    never sent. A chat counts here also when its number is another
+///    contact's too, "Mum", and nobody can say which of the two it is with.
+///    A chat found by its account, without a number, that may be with somebody
+///    else than the contact's other chats is only offered it as well, but
+///    leaves those as they are.
 /// 5. Where a chat with the same person has a typed birthday, the contact's is
 ///    left alone.
 /// 6. An archived chat is passed over for the next one used; if all are
@@ -49,9 +54,14 @@ import 'occasions.dart';
 }) {
   final typed = <BirthdayChat>[];
   final others = <BirthdayChat>[];
+  final undecided = <BirthdayChat>[];
   final byDay = <String, List<BirthdayChat>>{};
   final typedBy = <String, List<BirthdayChat>>{};
   for (final chat in chats) {
+    if (chat.origin == BirthdayOrigin.undecided) {
+      undecided.add(chat);
+      continue;
+    }
     (chat.origin == BirthdayOrigin.typed ? typed : others).add(chat);
     (byDay[chat.day] ??= []).add(chat);
     if (chat.origin != BirthdayOrigin.typed) continue;
@@ -105,18 +115,36 @@ import 'occasions.dart';
     );
   }
 
-  for (final group in _together(free, (chat) => chat.keys)) {
-    if (_severalPeople(group)) {
-      offered.addAll([
-        for (final chat in group)
-          if (chat.origin == BirthdayOrigin.contact) chat.chat.id,
-      ]);
-      for (final taken in _together(
-        group.where((chat) => chat.origin == BirthdayOrigin.takenOver),
-        (chat) => chat.numbers,
-      )) {
-        people.add(_person(taken, maySend: false));
-      }
+  void onlyOffer(Iterable<BirthdayChat> chats) {
+    offered.addAll([
+      for (final chat in chats)
+        if (chat.origin == BirthdayOrigin.contact) chat.chat.id,
+    ]);
+    for (final taken in _together(
+      chats.where((chat) => chat.origin == BirthdayOrigin.takenOver),
+      (chat) => chat.numbers,
+    )) {
+      people.add(_person(taken, maySend: false));
+    }
+  }
+
+  // Without a number a chat says nothing about whom the others are with.
+  final numbered = <BirthdayChat>[];
+  final unclear = <BirthdayChat>[];
+  for (final chat in free) {
+    final mayBeAnother =
+        chat.numbers.isEmpty &&
+        free
+            .followedBy(undecided)
+            .any((other) => other != chat && _mayDiffer(other, chat));
+    (mayBeAnother ? unclear : numbered).add(chat);
+  }
+  onlyOffer(unclear);
+  undecided.removeWhere((chat) => chat.numbers.isEmpty);
+
+  for (final group in _together(numbered, (chat) => chat.keys)) {
+    if (_severalPeople(group, undecided)) {
+      onlyOffer(group);
       continue;
     }
     final day = group.first.day;
@@ -145,11 +173,14 @@ import 'occasions.dart';
 /// Whether two chats have a contact in common and yet may be with two people:
 /// it was not one number that led to it.
 bool _mayDiffer(BirthdayChat a, BirthdayChat b) =>
-    a.contacts.any(b.contacts.contains) && !a.numbers.any(b.numbers.contains);
+    a.candidates.any(b.candidates.contains) &&
+    !a.numbers.any(b.numbers.contains);
 
-bool _severalPeople(List<BirthdayChat> group) {
+/// Whether [group] may be several people, by itself or going by the
+/// [undecided] chats.
+bool _severalPeople(List<BirthdayChat> group, List<BirthdayChat> undecided) {
   for (final (index, a) in group.indexed) {
-    for (final b in group.skip(index + 1)) {
+    for (final b in group.skip(index + 1).followedBy(undecided)) {
       if (_mayDiffer(a, b)) return true;
     }
   }
@@ -231,6 +262,10 @@ enum BirthdayOrigin {
 
   /// What the address book says by itself.
   contact,
+
+  /// What the address book says, but perhaps about somebody else. Nothing
+  /// happens in this chat; it only counts for whom the others are with.
+  undecided,
 }
 
 /// A chat with a birthday, and what is known about whom it is with.
@@ -240,6 +275,7 @@ class BirthdayChat {
     required this.date,
     required this.origin,
     this.contacts = const {},
+    this.candidates = const {},
     this.names = const {},
     this.numbers = const {},
   });
@@ -248,9 +284,11 @@ class BirthdayChat {
   final YearlyDate date;
   final BirthdayOrigin origin;
 
-  /// The contacts it is with, their names and the chat's, and its numbers;
-  /// see `ContactBook.whoIs`. Without [numbers] nobody knows them.
+  /// The contacts it is with, those it may be with, their names and the
+  /// chat's, and its numbers; see `ContactBook.whoIs`. Without [numbers]
+  /// nobody knows them.
   final Set<String> contacts;
+  final Set<String> candidates;
   final Set<String> names;
   final Set<String> numbers;
 
@@ -259,7 +297,7 @@ class BirthdayChat {
 
   /// What it has in common with another chat with the same person.
   late final List<String> keys = [
-    for (final contact in contacts) 'contact|$contact',
+    for (final contact in candidates) 'contact|$contact',
     for (final number in numbers) 'number|$number',
     for (final name in names) 'name|$name|$day',
   ];

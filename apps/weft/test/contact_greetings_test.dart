@@ -234,24 +234,35 @@ void main() {
     });
 
     group('the rule:', () {
-      // Anna's chat is `a`, Konrad's `b`, and `b` was used last. Today is the
-      // contacts' day. What is typed in the two: `d` this day, `o` the day
-      // before, `-` nothing.
+      // Anna's chat is `a`, Konrad's `b`, Michael's `c`. `b` was used last,
+      // `c` first. Today is the contacts' day. What is typed in the chats: `d`
+      // this day, `o` the day before, `-` nothing. A chat without a number is
+      // found by its account, if a card has it.
       const a = anna;
       const b = konrad;
+      const c = michael;
       const none = <String>{};
 
-      ContactEntry card(String id, String name, List<String> numbers) =>
-          ContactEntry(
-            id: id,
-            name: name,
-            numbers: numbers,
-            birthday: '1994-12-21',
-          );
+      const account = 'telegram:55501';
+
+      ContactEntry card(
+        String id,
+        String name,
+        List<String> numbers, {
+        String? birthday = '1994-12-21',
+        String? account,
+      }) => ContactEntry(
+        id: id,
+        name: name,
+        numbers: numbers,
+        accounts: [?account],
+        birthday: birthday,
+      );
       const one = '+4915100055501';
       const two = '+4915100055502';
 
-      // Per kind of contact: the two chats' numbers, the cards, and for what
+      // Per kind of contact: the number of `b` (that of `a` is `one`, `c` has
+      // none and is there only where something is said of it), the cards, and for what
       // is typed where a greeting goes by itself (`typed`), where it goes
       // after a yes and is a draft before (`contact`), where it is always a
       // draft, and where the contact's birthday is only offered.
@@ -380,6 +391,109 @@ void main() {
                 'oo': (typed: none, contact: none, draft: none, offered: none),
               },
             ),
+            'a contact with two numbers, one chat found by its account': (
+              numberB: null,
+              cards: [
+                card('1', 'Mia', [one, two], account: account),
+              ],
+              cases: const {
+                '--': (typed: none, contact: {a}, draft: none, offered: {b}),
+                'd-': (typed: {a}, contact: none, draft: none, offered: {b}),
+                '-d': (typed: {b}, contact: none, draft: none, offered: {a}),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: {b}),
+                '-o': (typed: none, contact: none, draft: none, offered: {a}),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            'the same with two chats on one number': (
+              numberB: one,
+              cards: [
+                card('1', 'Mia', [one, two], account: account),
+              ],
+              cases: const {
+                '---': (typed: none, contact: {b}, draft: none, offered: {c}),
+                '--d': (
+                  typed: {c},
+                  contact: none,
+                  draft: none,
+                  offered: {a, b},
+                ),
+                '--o': (
+                  typed: none,
+                  contact: none,
+                  draft: none,
+                  offered: {a, b},
+                ),
+                '-d-': (typed: {b}, contact: none, draft: none, offered: {c}),
+                '-dd': (typed: {b}, contact: none, draft: none, offered: none),
+                '-do': (typed: {b}, contact: none, draft: none, offered: none),
+                '-o-': (typed: none, contact: none, draft: none, offered: {c}),
+                '-od': (typed: {c}, contact: none, draft: none, offered: none),
+                '-oo': (typed: none, contact: none, draft: none, offered: none),
+                'd--': (typed: {a}, contact: none, draft: none, offered: {c}),
+                'd-d': (typed: {a}, contact: none, draft: none, offered: none),
+                'd-o': (typed: {a}, contact: none, draft: none, offered: none),
+                'dd-': (typed: {b}, contact: none, draft: none, offered: {c}),
+                'ddd': (typed: {b}, contact: none, draft: none, offered: none),
+                'ddo': (typed: {b}, contact: none, draft: none, offered: none),
+                'do-': (typed: {a}, contact: none, draft: none, offered: {c}),
+                'dod': (typed: {a}, contact: none, draft: none, offered: none),
+                'doo': (typed: {a}, contact: none, draft: none, offered: none),
+                'o--': (typed: none, contact: none, draft: none, offered: {c}),
+                'o-d': (typed: {c}, contact: none, draft: none, offered: none),
+                'o-o': (typed: none, contact: none, draft: none, offered: none),
+                'od-': (typed: {b}, contact: none, draft: none, offered: {c}),
+                'odd': (typed: {b}, contact: none, draft: none, offered: none),
+                'odo': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo-': (typed: none, contact: none, draft: none, offered: {c}),
+                'ood': (typed: {c}, contact: none, draft: none, offered: none),
+                'ooo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            'a contact with two numbers, one chat with an account two have': (
+              numberB: null,
+              cards: [
+                card('1', 'Mum', [two], birthday: null, account: account),
+                card('2', 'Mum and Dad', [one, two], account: account),
+              ],
+              cases: const {
+                '--': (typed: none, contact: {a}, draft: none, offered: {b}),
+                'd-': (typed: {a}, contact: none, draft: none, offered: {b}),
+                '-d': (typed: {b}, contact: none, draft: none, offered: {a}),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: {b}),
+                '-o': (typed: none, contact: none, draft: none, offered: {a}),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            "one of two people, whose number is another contact's too": (
+              numberB: two,
+              cards: [
+                card('1', 'Mum', [one], birthday: null),
+                card('2', 'Mum and Dad', [one, two]),
+              ],
+              cases: const {
+                '--': (
+                  typed: none,
+                  contact: none,
+                  draft: none,
+                  offered: {a, b},
+                ),
+                'd-': (typed: {a}, contact: none, draft: none, offered: {b}),
+                '-d': (typed: {b}, contact: none, draft: none, offered: {a}),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: {b}),
+                '-o': (typed: none, contact: none, draft: none, offered: {a}),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
           };
 
       void set(String typed, String? numberB, List<ContactEntry> cards) {
@@ -387,11 +501,18 @@ void main() {
         repository.numbers
           ..clear()
           ..[a] = one;
-        if (numberB != null) repository.numbers[b] = numberB;
+        repository.accounts.clear();
+        if (numberB != null) {
+          repository.numbers[b] = numberB;
+        } else {
+          repository.accounts[b] = account;
+        }
+        if (typed.length > 2) repository.accounts[c] = account;
         repository.used
           ..[a] = DateTime(2026, 12, 18)
-          ..[b] = DateTime(2026, 12, 19);
-        for (final (index, chat) in [a, b].indexed) {
+          ..[b] = DateTime(2026, 12, 19)
+          ..[c] = DateTime(2026, 12, 17);
+        for (final (index, chat) in [a, b, c].take(typed.length).indexed) {
           final date = switch (typed[index]) {
             'd' => '--12-21',
             'o' => '--12-20',
@@ -429,15 +550,14 @@ void main() {
                 ...expected.draft,
                 if (!yes) ...expected.contact,
               });
-              final shown = container.read(birthdayPeopleProvider);
-              expect(shown.offered, expected.offered);
               for (final chat in await chatsNow()) {
-                if (!expected.offered.contains(chat.id)) continue;
+                final offer = container.read(chatBirthdayOfferProvider(chat));
+                if (!expected.offered.contains(chat.id)) {
+                  expect(offer, isNull);
+                  continue;
+                }
+                expect(offer, hasLength(1));
                 expect(container.read(chatBirthdayProvider(chat)), isNull);
-                expect(
-                  container.read(chatBirthdayOfferProvider(chat)),
-                  hasLength(1),
-                );
               }
             });
           }
@@ -458,6 +578,23 @@ void main() {
         expect(repository.sent, isEmpty);
         expect(drafted(), {a});
         expect(asked(), isEmpty);
+      });
+
+      test('taken over where it was found by its account', () async {
+        set('---', one, [
+          card('1', 'Mia', [one, two], account: account),
+        ]);
+        stores.settings.setString(
+          '${ChatBirthdays.prefix}$c',
+          ChatBirthdays.encode(
+            const YearlyDate(12, 21, year: 1994),
+            fromContacts: true,
+          ),
+        );
+        await run();
+        expect(repository.sent, isEmpty);
+        expect(drafted(), {b, c});
+        expect(asked(), {b});
       });
 
       for (final (archived, sent, draft) in [

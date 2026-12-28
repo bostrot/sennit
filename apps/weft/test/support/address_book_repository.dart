@@ -20,6 +20,9 @@ class AddressBookRepository extends DemoChatRepository
   /// The chats the address book can find, by number.
   final Map<String, String> numbers = {anna: annaNumber};
 
+  /// The chats the address book finds by an account instead, by chat id.
+  final Map<String, String> accounts = {};
+
   /// When a chat was used last, where a test says so, by chat id.
   final Map<String, DateTime> used = {};
 
@@ -57,14 +60,19 @@ class AddressBookRepository extends DemoChatRepository
   Listenable get contactChanges => _changes;
 
   @override
-  ContactBirthday? contactBirthdayFor(Chat chat) => switch (numbers[chat.id]) {
-    final number? => _book.birthdayOf(phones: [number], name: chat.title),
-    null => null,
-  };
+  ContactBirthday? contactBirthdayFor(Chat chat) =>
+      numbers.containsKey(chat.id) || accounts.containsKey(chat.id)
+      ? _book.birthdayOf(
+          phones: [?numbers[chat.id]],
+          accounts: [?accounts[chat.id]],
+          name: chat.title,
+        )
+      : null;
 
   @override
   ContactIdentity whoIs(Chat chat, {YearlyDate? birthday}) => _book.whoIs(
     phones: [?numbers[chat.id]],
+    accounts: [?accounts[chat.id]],
     name: chat.title,
     birthday: birthday,
   );
