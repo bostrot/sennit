@@ -18,6 +18,7 @@
     "See docs/TRANSLATING.md."
   ],
   "de": {
+    "todoSendHeading": "Sennit's German says 'To-dos' too.",
     "mediaQualityStandard": "'Standard' is the German word too.",
     "aiSourceServerStatus": "'Server' is the German word; only the host varies.",
     "autoReplyAudienceLabel": "Same word as contactLabels: Sennit's German keeps 'Label'.",

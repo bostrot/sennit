@@ -24,6 +24,7 @@ import 'todo_card.dart';
 import 'todo_home_assistant_settings.dart';
 import 'todo_points_card.dart';
 import 'todo_reminders_settings.dart';
+import 'todo_share_sheet.dart';
 import 'todo_stats_screen.dart';
 
 /// The to-do list: what is open on top, grouped by when it is due, what is
@@ -324,6 +325,9 @@ class _TodoTile extends ConsumerWidget {
           due: result.due,
           difficulty: result.difficulty,
         );
+    if (result.share && context.mounted) {
+      await showTodoShareSheet(context, item.id);
+    }
   }
 }
 
@@ -333,12 +337,16 @@ class _Edit {
     this.due,
     this.difficulty,
     this.delete = false,
+    this.share = false,
   });
 
   final String title;
   final DateTime? due;
   final int? difficulty;
   final bool delete;
+
+  /// Saved to be shared: what was just typed goes out, not what it replaced.
+  final bool share;
 }
 
 /// Opens the chat [item] came from at [source], or at its latest source
@@ -387,6 +395,10 @@ class _EditDialogState extends State<_EditDialog> {
     super.dispose();
   }
 
+  void _close({bool share = false}) => Navigator.of(context).pop(
+    _Edit(title: _title.text, due: _due, difficulty: _difficulty, share: share),
+  );
+
   Future<void> _pickDue() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -403,6 +415,7 @@ class _EditDialogState extends State<_EditDialog> {
     final l10n = context.l10n;
     return AlertDialog(
       title: Text(l10n.todoEditTitle),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,6 +464,13 @@ class _EditDialogState extends State<_EditDialog> {
             const SizedBox(height: WeftSpace.md),
             _Sources(item: widget.item, onOpen: open),
           ],
+          const SizedBox(height: WeftSpace.sm),
+          TextButton.icon(
+            key: const ValueKey('todo-share'),
+            icon: const Icon(Icons.share_outlined, size: 18),
+            label: Text(l10n.commonShare),
+            onPressed: () => _close(share: true),
+          ),
         ],
       ),
       actions: [
@@ -464,12 +484,7 @@ class _EditDialogState extends State<_EditDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.commonCancel),
         ),
-        FilledButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).pop(_Edit(title: _title.text, due: _due, difficulty: _difficulty)),
-          child: Text(l10n.commonSave),
-        ),
+        FilledButton(onPressed: _close, child: Text(l10n.commonSave)),
       ],
     );
   }

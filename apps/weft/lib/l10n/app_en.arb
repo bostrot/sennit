@@ -703,6 +703,58 @@
   "@todoEditTitle": {
     "description": "Tooltip of a to-do's edit button, and title of the edit dialog."
   },
+  "todoSendTitle": "Share to-dos",
+  "@todoSendTitle": {
+    "description": "Title of the sheet that sends one or several to-dos to a chat or another app."
+  },
+  "todoSendHeading": "To-dos:",
+  "@todoSendHeading": {
+    "description": "First line of the message sent when several to-dos are shared; the to-dos follow, one per line. The other person reads it."
+  },
+  "todoSendDue": "{title} (by {date})",
+  "@todoSendDue": {
+    "description": "One to-do in a shared message with the day it is due, such as 'Return the books (by Fri, Jan 1)'. The other person reads it.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Return the books"
+      },
+      "date": {
+        "type": "String",
+        "example": "Fri, Jan 1"
+      }
+    }
+  },
+  "todoSendOnlyThis": "Only this text is sent.",
+  "@todoSendOnlyThis": {
+    "description": "Under the preview of the message with the shared to-dos: nothing else is sent, such as the chat a to-do came from."
+  },
+  "todoSendFromChat": "The assistant wrote this from a chat. Check it for names.",
+  "@todoSendFromChat": {
+    "description": "Note under the preview when a shared to-do was written by the assistant from a chat, so it may mention somebody."
+  },
+  "todoSendMore": "Add to-dos",
+  "@todoSendMore": {
+    "description": "Button that unfolds the other open to-dos, to put them into the same message."
+  },
+  "todoSendShowMore": "Show {count} more",
+  "@todoSendShowMore": {
+    "description": "Button under the first to-dos offered: shows the others, with how many there are.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "todoSendChooseChat": "Choose chat",
+  "@todoSendChooseChat": {
+    "description": "Main button: goes on to the list of chats the to-dos can be sent to."
+  },
+  "todoSendOtherApp": "Other app",
+  "@todoSendOtherApp": {
+    "description": "Button that opens the phone's own share sheet with the to-dos."
+  },
   "todoTitleField": "To-do",
   "@todoTitleField": {
     "description": "Label of the text field holding a to-do's text in the edit dialog."

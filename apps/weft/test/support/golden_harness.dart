@@ -30,9 +30,11 @@ import 'package:weft/app/chat_target.dart';
 import 'package:weft/app/native_calendar_providers.dart';
 import 'package:weft/features/bridges/bridges_screen.dart';
 import 'package:weft/features/chat/target_chat_view.dart';
+import 'package:weft/features/todo/todo_share_sheet.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
+import 'package:weft/app/share_opener.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/data/chat_repository.dart';
 import 'package:weft/data/demo_repository.dart';
@@ -322,6 +324,11 @@ Future<void> pumpWeft(
   /// installer, which finds nothing installed in a test.
   ModelInstaller? modelInstaller,
 
+  /// Where a feature's text goes to choose chats, and to another app. Null
+  /// leaves the real ones, which need the app around them.
+  ShareOpener? shareOpener,
+  TodoSystemShare? todoSystemShare,
+
   /// The phone's calendar store. Null leaves the real provider, which has
   /// none in a test host (it is not Android or iOS).
   NativeCalendar? nativeCalendar,
@@ -431,6 +438,10 @@ Future<void> pumpWeft(
         if (ownUserId != null) ownUserIdProvider.overrideWithValue(ownUserId),
         if (modelInstaller != null)
           modelInstallerProvider.overrideWithValue(modelInstaller),
+        if (shareOpener != null)
+          shareOpenerProvider.overrideWithValue(shareOpener),
+        if (todoSystemShare != null)
+          todoSystemShareProvider.overrideWithValue(todoSystemShare),
         if (nativeCalendar != null)
           nativeCalendarProvider.overrideWithValue(nativeCalendar),
         if (sharedCalendar != null)
