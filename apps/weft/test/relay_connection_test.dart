@@ -223,6 +223,58 @@ void main() {
     expect(server.sessions.single.relayed, isTrue);
     await repository.dispose();
   });
+
+  test('many connections at once, and who makes room', () async {
+    final (socket, frames) = await phone();
+    final closed = <int>{};
+    final replies = <int, Completer<String>>{};
+    unawaited(() async {
+      while (await frames.moveNext()) {
+        if (frames.current case final String text when text != 'ping') {
+          final m = jsonDecode(text) as Map;
+          if (m['t'] == 'close') closed.add(m['c'] as int);
+          if (m['t'] == 'text') replies[m['c']]?.complete(m['d'] as String);
+        }
+      }
+    }());
+    void open(int channel) =>
+        socket.add(jsonEncode({'t': 'open', 'c': channel}));
+    Future<bool> isAnswered(
+      int channel,
+      StaticKey browser, [
+      String? token,
+    ]) async {
+      final first = HandshakeInitiator(
+        self: browser,
+        phonePublicKey: phoneKey.publicKey,
+        name: 'Chrome · macOS',
+        pairingToken: token,
+      );
+      final reply = replies[channel] = Completer<String>();
+      open(channel);
+      socket.add(
+        jsonEncode({'t': 'text', 'c': channel, 'd': await first.start()}),
+      );
+      await first.finish(
+        await reply.future.timeout(const Duration(seconds: 3)),
+      );
+      return true;
+    }
+
+    for (var channel = 1; channel <= 120; channel++) {
+      open(channel);
+    }
+    final browser = await StaticKey.generate();
+    registry.pair(browser.publicId, 'Chrome · macOS');
+    expect(await isAnswered(1001, browser), isTrue);
+    expect(
+      await isAnswered(1002, await StaticKey.generate(), registry.issueToken()),
+      isTrue,
+    );
+    // The relay hears at once about those that made room.
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(closed, {for (var channel = 1; channel <= 26; channel++) channel});
+  });
 }
 
 /// The browser's frames, wrapped the way the Worker wraps them.

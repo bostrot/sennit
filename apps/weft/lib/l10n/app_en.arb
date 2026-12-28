@@ -12846,6 +12846,15 @@
   "@sennitWebPairBusy": {
     "description": "Sennit Web connect screen: the phone is already asking about another browser."
   },
+  "sennitWebPairWait": "Your phone is taking a break from connection requests. Try again in {minutes, plural, =1{a minute} other{{minutes} minutes}}.",
+  "@sennitWebPairWait": {
+    "description": "Sennit Web connect screen: after a request that was refused or not answered, or after many in a row, the phone takes no new pairing request for the given number of minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "sennitWebPairUnavailable": "This address cannot connect by number. Scan the QR code in Settings → Sennit Web on your phone instead.",
   "@sennitWebPairUnavailable": {
     "description": "Sennit Web connect screen: this address (the relay) cannot pair by number; use the QR code."
@@ -12919,6 +12928,10 @@
         "example": "1"
       }
     }
+  },
+  "sennitWebHeldUp": "Many connection requests are coming in, so connecting by number has to wait. The QR code still works.",
+  "@sennitWebHeldUp": {
+    "description": "Sennit Web settings on the phone, one line under the address: so many pairing requests came in that browsers were lately told to wait."
   },
   "sennitWebPair": "Pair a browser",
   "@sennitWebPair": {

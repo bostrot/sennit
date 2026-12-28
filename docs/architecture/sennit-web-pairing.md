@@ -102,9 +102,18 @@ Why each part:
   confirm without looking at both screens.
 - **The token under `ee` and `ss`**: forward secrecy from the ephemeral keys,
   and only the browser holding `s_b` can read it.
-- **One request at a time**, a 15 s limit per step and 2 minutes for the
-  user; a second Connect while one is open gets "busy". The prompt closes
-  when the browser leaves.
+- **One question at a time**, a 15 s limit per step and 2 minutes for the
+  user; a second Connect while the phone is asking gets "busy". The prompt
+  closes when the browser leaves, and its numbers can be selected only after
+  0.7 s. After a request that came to nothing the phone pauses
+  (`PairingGuard`): `{error: busy, wait: seconds}`.
+  It also answers 5 requests a minute from one address, 12 in all. The
+  prompt shows the browser and system (`browserNameOf`), and when many
+  requests make others wait, Settings → Sennit Web says so.
+- **Only from the page the phone serves**, opened under an IP address or a
+  name of the local network; under any other name the answer is
+  "unavailable" and the QR code is the way. Browsers already paired connect
+  under any name.
 - **Not over the relay**: on the relay anyone who knows the address could
   make the phone ask. Pairing there stays with the QR code, which carries
   the phone's key directly.
@@ -125,6 +134,19 @@ closes the connection, so frames cannot be replayed, reordered, dropped
 without notice or moved between directions. A browser paired once reconnects
 with this handshake alone; revoking it on the phone ends its sessions and
 refuses its key from then on.
+
+### Limits
+
+Until a browser has proved its key, the phone takes 16 KB from it and waits
+15 s for each step. It holds 96 such connections, 32 of them from one address,
+and another 96 over the relay, where all browsers look like one address. When
+the places are taken, the connection that has waited longest makes room, first
+from the address with the most (`Places`). The one the phone is asking about
+does not count.
+
+Web requests are limited the same way (`LimitedListener`): 16 KB each, 15 to
+30 s to arrive, 256 connections, 64 from one address. Nothing is compressed.
+Switching off, or removing a browser, ends its connections.
 
 ## Crypto in the browser
 
@@ -160,11 +182,13 @@ shows them.
 - `apps/weft/test/sennit_web_server_test.dart`: the same over a real
   socket, plus a token used with another key, two requests at once, a
   browser leaving mid-prompt and the relay refusing.
+- `apps/weft/test/sennit_web_limits_test.dart`: sizes, times, pauses, and
+  switching off in the middle of an exchange.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
   phone's dialog.
 - `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served
-  by the real server on the LAN address: wrong number, right number, reload
-  without pairing. Run by hand (it needs a web build and Chrome):
+  by the real server on the LAN address: wrong number, the pause after it,
+  right number, reload without pairing. Run by hand (it needs a web build and Chrome):
 
   ```sh
   cd apps/weft && flutter build web --release --no-web-resources-cdn && cd ../..

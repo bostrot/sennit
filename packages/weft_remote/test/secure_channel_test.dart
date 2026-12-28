@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:test/test.dart';
 import 'package:weft_remote/weft_remote.dart';
@@ -156,5 +157,42 @@ void main() {
     unawaited(client.call('anything').catchError((_) => null));
     await server.done.timeout(const Duration(seconds: 2));
     expect(server.isClosed, isTrue);
+  });
+
+  test('a key that is not valid is refused', () async {
+    final blank = List<int>.filled(32, 0);
+    await expectLater(
+      handshake(admit: (_, _, _) async => true, phoneKeyInQr: blank),
+      throwsA(isA<HandshakeException>()),
+    );
+    // A pairing request, before anybody is asked.
+    final browser = PairingInitiator(
+      self: await StaticKey.generate(),
+      name: 'Firefox',
+    );
+    final request = jsonDecode(await browser.start()) as Map
+      ..['e'] = base64Url.encode(blank).replaceAll('=', '');
+    final answer = PairingResponder(
+      self: phone,
+      name: 'Pixel',
+    ).answer(jsonEncode(request));
+    await expectLater(answer, throwsA(isA<PairingException>()));
+  });
+
+  test('a first message that is not one of ours is refused as such', () async {
+    for (final first in [
+      '{"v":1,"e":"!","c":"!"}',
+      '{"v":1,"e":"AAAA","c":"AAAA"}',
+      '{"v":1,"e":"${phone.publicId}","c":"AAAA"}',
+    ]) {
+      await expectLater(
+        HandshakeResponder(
+          self: phone,
+          name: 'Pixel',
+        ).respond(first, admit: (_, _, _) async => true),
+        throwsA(isA<HandshakeException>()),
+        reason: first,
+      );
+    }
   });
 }

@@ -60,9 +60,11 @@ abstract final class NumberPairing {
     return out.toList()..shuffle(r);
   }
 
-  /// The reply that ends a request, and why.
-  static String refusal(PairingFailure reason) =>
-      jsonEncode({'error': reason.name});
+  /// The reply that ends a request, and why. With [wait], how long the phone
+  /// takes no requests; a page that does not know the field still knows
+  /// [PairingFailure.busy].
+  static String refusal(PairingFailure reason, {Duration? wait}) =>
+      jsonEncode({'error': reason.name, 'wait': ?wait?.inSeconds});
 }
 
 /// Why number pairing did not complete.
@@ -93,8 +95,11 @@ enum PairingFailure {
 }
 
 class PairingException implements Exception {
-  const PairingException(this.failure);
+  const PairingException(this.failure, {this.wait});
   final PairingFailure failure;
+
+  /// How long the phone takes no requests, when it said so.
+  final Duration? wait;
 
   @override
   String toString() => 'PairingException(${failure.name})';
@@ -109,6 +114,10 @@ Map<String, Object?> _pairingJson(String raw) {
       if (error is String) {
         throw PairingException(
           PairingFailure.values.asNameMap()[error] ?? PairingFailure.protocol,
+          wait: switch (map['wait']) {
+            final int seconds => Duration(seconds: seconds),
+            _ => null,
+          },
         );
       }
       return map;
@@ -195,6 +204,14 @@ Future<List<int>> _pairingKey(
   return k;
 }
 
+Future<List<int>> _pairingDh(SimpleKeyPair mine, List<int> theirs) async {
+  try {
+    return await _dh(mine, theirs);
+  } on HandshakeException {
+    throw const PairingException(PairingFailure.crypto);
+  }
+}
+
 /// The browser's side.
 class PairingInitiator {
   PairingInitiator({required this.self, required this.name});
@@ -270,8 +287,8 @@ class PairingInitiator {
     }
     final key = await _pairingKey(
       transcript,
-      await _dh(_e, _phoneEphemeral!),
-      await _dh(self.pair, _phoneKey!),
+      await _pairingDh(_e, _phoneEphemeral!),
+      await _pairingDh(self.pair, _phoneKey!),
     );
     final Map<String, Object?> plain;
     try {
@@ -281,14 +298,15 @@ class PairingInitiator {
               .cast<String, Object?>();
     } on SecretBoxAuthenticationError {
       throw const PairingException(PairingFailure.crypto);
-    } on FormatException {
+    } on Object {
       throw const PairingException(PairingFailure.protocol);
     }
     final token = plain['token'];
     if (token is! String) {
       throw const PairingException(PairingFailure.protocol);
     }
-    return (token: token, phoneName: (plain['name'] as String?) ?? '');
+    final name = plain['name'];
+    return (token: token, phoneName: name is String ? name : '');
   }
 }
 
@@ -305,6 +323,8 @@ class PairingResponder {
   late final SimpleKeyPair _e;
   late final List<int> _ePub;
   late final List<int> _nonce;
+  late final List<int> _ee;
+  late final List<int> _ss;
   List<int>? _transcript;
   int? _code;
 
@@ -312,7 +332,8 @@ class PairingResponder {
   /// it.
   String get browserKey => _b64(_browserKey);
 
-  /// What the browser calls itself. Unverified: shown, never trusted.
+  /// What the browser calls itself, see [browserNameOf]; empty for a name the
+  /// phone does not know. Unverified: shown, never trusted.
   String browserName = '';
 
   /// The code the browser shows, once [verify] has run.
@@ -327,13 +348,13 @@ class PairingResponder {
     _browserKey = _pairingField(json, 's', 32);
     _browserEphemeral = _pairingField(json, 'e', 32);
     _commit = _pairingField(json, 'h', 32);
-    final name = json['name'];
-    browserName = name is String
-        ? name.substring(0, name.length.clamp(0, 64))
-        : '';
+    browserName = browserNameOf(json['name']);
     _e = await _x25519.newKeyPair();
     _ePub = (await _e.extractPublicKey()).bytes;
     _nonce = _randomBytes(32);
+    // Worked out before anybody is asked.
+    _ee = await _pairingDh(_e, _browserEphemeral);
+    _ss = await _pairingDh(self.pair, _browserKey);
     return jsonEncode({
       's': self.publicId,
       'e': _b64(_ePub),
@@ -373,11 +394,7 @@ class PairingResponder {
       throw const PairingException(PairingFailure.protocol);
     }
     if (chosen != _code) return NumberPairing.refusal(PairingFailure.mismatch);
-    final key = await _pairingKey(
-      transcript,
-      await _dh(_e, _browserEphemeral),
-      await _dh(self.pair, _browserKey),
-    );
+    final key = await _pairingKey(transcript, _ee, _ss);
     final sealed = await _seal(
       key,
       utf8.encode(jsonEncode({'token': token, 'name': name})),

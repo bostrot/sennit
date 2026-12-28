@@ -287,7 +287,8 @@ class _RelayedSocket implements FrameSocket {
   @override
   Future<void> close() async {
     if (_in.isClosed) return;
-    await _in.close();
+    // Not awaited: it completes only once somebody listened.
+    unawaited(_in.close());
     if (_relay.readyState == WebSocket.open) {
       _relay.add(jsonEncode({'t': 'close', 'c': _id}));
     }
