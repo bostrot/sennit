@@ -11,6 +11,12 @@ import 'secrets_unavailable.dart';
 /// The name of the entry with the Matrix database's key.
 const String kMatrixDatabaseKeyEntry = 'matrix_database_key';
 
+/// The name of the entry with the message index's key.
+const String kIndexKeyEntry = 'index_database_key';
+
+/// The entries whose loss costs a database.
+const _databaseKeys = {kIndexKeyEntry, kMatrixDatabaseKeyEntry};
+
 /// The storage plugin, made to say when it could not look.
 ///
 /// On the desktop it does not: on Windows it reports a file it cannot read as
@@ -34,10 +40,13 @@ class DeviceStorage extends FlutterSecureStorage {
   final SecretsFile _file;
   final Future<bool?> Function() _serviceThere;
 
-  Future<T> _guarded<T>(Future<T> Function() call) {
+  bool get _windows =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  Future<T> _guarded<T>(Future<T> Function() call, {bool writes = false}) {
     if (kIsWeb) return call();
     return switch (defaultTargetPlatform) {
-      TargetPlatform.windows => _file.use(call),
+      TargetPlatform.windows => _file.use(call, writes: writes),
       TargetPlatform.linux => _asked(call),
       _ => call(),
     };
@@ -66,54 +75,50 @@ class DeviceStorage extends FlutterSecureStorage {
     }
   }
 
-  /// Windows: puts back what the file lacks and its copy still has, and
-  /// brings the copy up to date.
-  ///
-  /// A file that is gone is replaced as a whole. In one that is there only
-  /// [entries] are looked for, which nothing in Sennit ever removes; another
-  /// entry the copy still has may be one the user deleted. Returns those of
-  /// [entries] that came from the copy.
-  ///
-  /// Throws [SecretsBusy] when the copy cannot be read and an entry is
-  /// [needed] from it.
-  Future<Map<String, String>> recover(
-    Set<String> entries, {
-    required bool needed,
-  }) async {
-    final Map<String, String>? copy;
-    try {
-      copy = await _file.inCopy(_plugin.readAll);
-    } on SecretsBusy {
-      if (needed) rethrow;
-      return const {};
-    }
-    final found = {
-      if (copy != null)
-        for (final name in entries)
-          if (copy[name] case final value? when value.isNotEmpty) name: value,
-    };
-    if (copy != null && await _file.restoreIfMissing()) {
-      debugPrint('weft: keychain: the secrets file is back from its copy');
-      return found;
-    }
-    final there = await readAll();
-    found.removeWhere((name, _) => there[name]?.isNotEmpty ?? false);
-    try {
-      for (final MapEntry(:key, :value) in found.entries) {
-        debugPrint('weft: keychain: $key is back from the copy');
-        await write(key: key, value: value);
-      }
-    } on Object catch (error) {
-      // They are known all the same, and the copy still has them.
-      debugPrint('weft: keychain: not put back: ${error.runtimeType}');
-      return found;
-    }
-    if (there.isNotEmpty || found.isNotEmpty) await _file.refreshCopy();
-    return found;
+  /// Windows: gives the file back what its copy still has of the database
+  /// keys, and brings the copy up to date; see [SecretsFile.align].
+  Future<void> align() async {
+    if (!_windows) return;
+    await _file.align(
+      keep: _databaseKeys,
+      readAll: _plugin.readAll,
+      write: (key, value) => _plugin.write(key: key, value: value),
+    );
   }
 
-  /// Windows: brings the copy up to date with the file.
-  Future<void> refreshCopy() => _file.refreshCopy();
+  /// [align] where the answer is known already, and another time will do.
+  Future<void> tryAlign() async {
+    try {
+      await align();
+    } on Object catch (error) {
+      debugPrint('weft: keychain: the copy waits: ${error.runtimeType}');
+    }
+  }
+
+  /// Windows: removes the damaged file and what the copy has of entries that
+  /// were deleted.
+  Future<void> forgetLeftovers() async {
+    if (_windows) await _file.forgetLeftovers();
+  }
+
+  /// A database key, on Windows. Null only when neither the file nor its copy
+  /// has it, because the database is given up for lost then.
+  Future<String?> _databaseKey(Future<String?> Function() read) async {
+    Object? damage;
+    try {
+      final key = await _file.use(read);
+      if (key != null && key.isNotEmpty) return key;
+    } on SecretsUnavailable {
+      rethrow;
+    } on Object catch (error) {
+      damage = error;
+    }
+    await align();
+    final key = await _file.use(read);
+    if (key != null && key.isNotEmpty) return key;
+    if (damage != null) Error.throwWithStackTrace(damage, StackTrace.current);
+    return null;
+  }
 
   @override
   Future<String?> read({
@@ -124,8 +129,8 @@ class DeviceStorage extends FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) => _guarded(
-    () => _plugin.read(
+  }) {
+    Future<String?> ask() => _plugin.read(
       key: key,
       iOptions: iOptions,
       aOptions: aOptions,
@@ -133,8 +138,11 @@ class DeviceStorage extends FlutterSecureStorage {
       webOptions: webOptions,
       mOptions: mOptions,
       wOptions: wOptions,
-    ),
-  );
+    );
+    return _windows && _databaseKeys.contains(key)
+        ? _databaseKey(ask)
+        : _guarded(ask);
+  }
 
   @override
   Future<void> write({
@@ -146,18 +154,23 @@ class DeviceStorage extends FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) => _guarded(
-    () => _plugin.write(
-      key: key,
-      value: value,
-      iOptions: iOptions,
-      aOptions: aOptions,
-      lOptions: lOptions,
-      webOptions: webOptions,
-      mOptions: mOptions,
-      wOptions: wOptions,
-    ),
-  );
+  }) async {
+    await _guarded(
+      () => _plugin.write(
+        key: key,
+        value: value,
+        iOptions: iOptions,
+        aOptions: aOptions,
+        lOptions: lOptions,
+        webOptions: webOptions,
+        mOptions: mOptions,
+        wOptions: wOptions,
+      ),
+      writes: true,
+    );
+    // At once: until then the file is the only place that has it.
+    if (_databaseKeys.contains(key)) await tryAlign();
+  }
 
   @override
   Future<bool> containsKey({
@@ -199,6 +212,7 @@ class DeviceStorage extends FlutterSecureStorage {
       mOptions: mOptions,
       wOptions: wOptions,
     ),
+    writes: true,
   );
 
   @override
@@ -237,5 +251,6 @@ class DeviceStorage extends FlutterSecureStorage {
       mOptions: mOptions,
       wOptions: wOptions,
     ),
+    writes: true,
   );
 }

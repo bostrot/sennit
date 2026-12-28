@@ -52,10 +52,14 @@ and does not answer, `SecretServiceMissing` when there is none.
   next write would replace every secret with the one it writes. `SecretsFile`
   therefore reads the file itself, lets the plugin work on what it read, and
   replaces the file in one step. A file another program holds is waited for,
-  for three seconds, and then counts as not answering. A copy, encrypted as the
-  original is, sits beside the index. It replaces a file that is gone or
-  damaged, and gives back either database key when the file lacks it. A damaged
-  file is kept as `weft/secrets.damaged`.
+  for three seconds, and then counts as not answering. Changes are made under a
+  lock (`weft/secrets.lock`) that holds between processes too. A copy, encrypted
+  as the original is, sits beside the index. It replaces a file that is gone or
+  damaged, and gives back either database key when the file lacks it; a key
+  counts as missing only when the copy could be read and lacks it as well. It is
+  brought up to date with every database key written and at each start. A
+  damaged file is kept as `weft/secrets.damaged` until a good one is in its
+  place, for seven days at most. Erasing everything removes it at once.
 - **Linux.** The session bus is asked whether `org.freedesktop.secrets` runs or
   would be started on demand. If neither, the app starts without its stored
   secrets and keeps them noted as kept, so device sync does not remove them

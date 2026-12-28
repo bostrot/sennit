@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'device_storage.dart';
-import 'secrets_unavailable.dart';
 
 /// Where the key of the message index is kept.
 ///
@@ -38,7 +37,7 @@ const Duration kKeyStorePatience = Duration(seconds: 10);
 /// * On Windows all entries share one file, which can be damaged by a write
 ///   cut short or lose an entry to an older version of the app. A copy of it,
 ///   as encrypted as the original, is kept beside the index and gives back
-///   what the original lacks; see [DeviceStorage.recover].
+///   what the original lacks; see [DeviceStorage.align].
 class KeychainIndexKeys implements IndexKeyStore {
   KeychainIndexKeys({FlutterSecureStorage? storage})
     : _storage = DeviceStorage.over(storage ?? const FlutterSecureStorage());
@@ -46,7 +45,7 @@ class KeychainIndexKeys implements IndexKeyStore {
   final DeviceStorage _storage;
 
   /// The entry's name. Never synced and never exported.
-  static const String entry = 'index_database_key';
+  static const String entry = kIndexKeyEntry;
 
   /// Readable from the first unlock after a restart on, for the background
   /// starts that open the index while the device is locked. Not "this device
@@ -86,25 +85,11 @@ class KeychainIndexKeys implements IndexKeyStore {
 
   Future<String?> _ask() async {
     if (!_windows) return _read();
-    String? key;
-    Object? failure;
-    try {
-      key = await _read();
-    } on SecretsUnavailable {
-      rethrow;
-    } on Object catch (error) {
-      failure = error;
-    }
-    final recovered = await _storage.recover(const {
-      entry,
-      kMatrixDatabaseKeyEntry,
-    }, needed: key == null);
-    if (key == null && recovered.containsKey(entry)) {
-      key = recovered[entry];
-      failure = null;
-    }
-    if (failure != null) throw failure;
-    return key == null || key.isEmpty ? null : key;
+    final key = await _read();
+    // Not needed for the answer: a Matrix key the file lacks is looked for
+    // again when it is asked for.
+    if (key != null) await _storage.tryAlign();
+    return key;
   }
 
   Future<String?> _read() async {
@@ -127,7 +112,6 @@ class KeychainIndexKeys implements IndexKeyStore {
       aOptions: _android,
     );
     if (kIsWeb) return;
-    if (_windows) await _storage.refreshCopy();
     // The Android plugin writes in the background, about a tenth of a second
     // later, and has no call that waits for it. Data encrypted before then
     // would be lost with the key if the process died.

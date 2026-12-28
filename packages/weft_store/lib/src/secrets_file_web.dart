@@ -1,11 +1,13 @@
 /// Windows only; see `secrets_file_native.dart`.
 class SecretsFile {
-  Future<T> use<T>(Future<T> Function() action) => action();
+  Future<T> use<T>(Future<T> Function() action, {bool writes = false}) =>
+      action();
 
-  Future<T?> inCopy<T extends Object>(Future<T> Function() action) async =>
-      null;
+  Future<void> align({
+    required Set<String> keep,
+    required Future<Map<String, String>> Function() readAll,
+    required Future<void> Function(String key, String value) write,
+  }) async {}
 
-  Future<void> refreshCopy() async {}
-
-  Future<bool> restoreIfMissing() async => false;
+  Future<void> forgetLeftovers() async {}
 }

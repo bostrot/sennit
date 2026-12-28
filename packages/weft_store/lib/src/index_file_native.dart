@@ -13,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/common.dart' show CommonDatabase, SqlError;
 import 'package:sqlite3/sqlite3.dart';
 
+import 'file_lock.dart';
 import 'index_key.dart';
 import 'secrets_unavailable.dart';
 
@@ -64,7 +65,7 @@ Future<(CommonDatabase, IndexEncryption)> openIndexFile(
   Future<void> Function()? beforeConverting,
   void Function(double progress)? onProgress,
   Duration patience = kKeyStorePatience,
-}) => _locked(path, () async {
+}) => withFileLock('$path.lock', () async {
   final (db, encryption) = await _open(
     path,
     keys == null ? null : _Patient(keys, patience),
@@ -129,7 +130,9 @@ Future<(CommonDatabase, IndexEncryption)> _open(
   // outside SQLite drops the locks SQLite holds on it in this process.
   final fresh = !file.existsSync() || file.lengthSync() == 0;
   if (fresh) {
-    key ??= keyStoreAnswers ? await _makeKey(keys!) : null;
+    if (key == null && keyStoreAnswers) {
+      (key, withoutAnswer) = await _makeKey(keys!);
+    }
     return key == null
         ? (_connect(path)!, withoutAnswer)
         : (_connect(path, key: key)!, IndexEncryption.on);
@@ -171,8 +174,8 @@ Future<(CommonDatabase, IndexEncryption)> _open(
   if (!convert || !_mayConvert(path)) return (plain, IndexEncryption.pending);
   plain.close();
 
-  key ??= await _makeKey(keys!);
-  if (key == null) return (_connect(path)!, IndexEncryption.noKeyStore);
+  if (key == null) (key, withoutAnswer) = await _makeKey(keys!);
+  if (key == null) return (_connect(path)!, withoutAnswer);
   try {
     await beforeConverting?.call();
     await _convert(path, key, onProgress);
@@ -194,17 +197,21 @@ Future<(CommonDatabase, IndexEncryption)> _open(
   return _open(path, keys, false, null, null);
 }
 
-/// A key the store has kept and given back, or null when it does not.
-Future<String?> _makeKey(IndexKeyStore keys) async {
+/// A key the store has kept and given back, or null when it does not, with
+/// what the index is without it.
+Future<(String?, IndexEncryption)> _makeKey(IndexKeyStore keys) async {
   final key = newIndexKey();
+  var without = IndexEncryption.noKeyStore;
   try {
     await keys.write(key);
-    if (await keys.read() == key) return key;
+    if (await keys.read() == key) return (key, without);
+  } on SecretsBusy {
+    without = IndexEncryption.pending;
   } on Object {
     // Falls through to the same answer.
   }
-  debugPrint('weft: no place for a key; the index stays unencrypted');
-  return null;
+  debugPrint('weft: the key was not kept; the index stays unencrypted');
+  return (null, without);
 }
 
 /// Whether [path] is an index from before there was a key.
@@ -556,7 +563,7 @@ void _postpone(String path) {
 /// Moves an index nobody can open out of the way, so the next [openIndexFile]
 /// starts a new one. The file is kept for thirty days.
 Future<void> setAsideIndexFile(String path) =>
-    _locked(path, () async => _moveAside(path));
+    withFileLock('$path.lock', () async => _moveAside(path));
 
 void _moveAside(String path) {
   final aside =
@@ -570,7 +577,7 @@ void _moveAside(String path) {
 
 /// Deletes what [setAsideIndexFile] kept, for a user erasing everything.
 Future<void> deleteSetAsideIndexFiles(String path) =>
-    _locked(path, () async => _deleteAside(path, (_) => true));
+    withFileLock('$path.lock', () async => _deleteAside(path, (_) => true));
 
 void _deleteExpiredAside(String path) {
   final now = DateTime.now().millisecondsSinceEpoch;
@@ -595,33 +602,5 @@ void _deleteFiles(String path) {
   for (final suffix in ['', ..._sidecars]) {
     final file = File('$path$suffix');
     if (file.existsSync()) file.deleteSync();
-  }
-}
-
-// ----------------------------------------------------------------- locking
-
-/// Runs [body] while no other isolate or process is opening, converting or
-/// moving the index at [path].
-///
-/// SQLite's own lock on an empty database beside it: it holds between isolates
-/// and between processes on every platform, and the system lets go of it when
-/// its holder dies.
-Future<T> _locked<T>(String path, Future<T> Function() body) async {
-  final lock = sqlite3.open('$path.lock');
-  try {
-    final waited = Stopwatch()..start();
-    while (true) {
-      try {
-        lock.execute('BEGIN EXCLUSIVE');
-        break;
-      } on SqliteException catch (error) {
-        if (error.resultCode != SqlError.SQLITE_BUSY) rethrow;
-        if (waited.elapsed > const Duration(minutes: 5)) rethrow;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 25));
-    }
-    return await body();
-  } finally {
-    lock.close();
   }
 }

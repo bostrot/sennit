@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -105,6 +106,26 @@ class _WindowsPlugin extends FlutterSecureStorage {
   }
 }
 
+SecretStore _inIsolate(String path) {
+  debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+  return SecretStore(
+    storage: DeviceStorage(
+      _WindowsPlugin(Directory(path)),
+      file: SecretsFile(directory: () async => Directory(path)),
+    ),
+  );
+}
+
+Future<void> _writeMany(String path, String who, int count) async {
+  final secrets = _inIsolate(path);
+  for (var i = 0; i < count; i++) {
+    await secrets.write('$who$i', 'value');
+  }
+}
+
+Future<void> _writeMatrixKey(String path, String key) =>
+    _inIsolate(path).writeMatrixDatabaseKey(key);
+
 /// The secrets on Windows, where all of them share one file that other
 /// programs can hold.
 void main() {
@@ -119,13 +140,17 @@ void main() {
   /// Lets go of them after so many refused attempts; null for never.
   int? refusals;
 
+  /// Whether they can still be read, only not replaced.
+  late bool onlyReplacing;
+
   SecretStore start({Duration patience = Duration.zero}) => SecretStore(
     storage: DeviceStorage(
       _WindowsPlugin(directory),
       file: SecretsFile(
         directory: () async => directory,
         patience: patience,
-        beforeAccess: (file) {
+        beforeAccess: (file, {required replacing}) {
+          if (onlyReplacing && !replacing) return;
           if (!held.contains(p.basename(file.path))) return;
           if (refusals case final left?) {
             if (left == 0) return held.clear();
@@ -155,6 +180,7 @@ void main() {
     copy = File(p.join(directory.path, 'weft', 'secrets.copy'));
     held = {};
     refusals = null;
+    onlyReplacing = false;
     secrets = start();
   });
   tearDown(() {
@@ -217,7 +243,6 @@ void main() {
       'a write that finds it held only at the end changes nothing',
       () async {
         held.clear();
-        var asked = 0;
         final late = SecretStore(
           storage: DeviceStorage(
             _WindowsPlugin(directory),
@@ -225,8 +250,8 @@ void main() {
               directory: () async => directory,
               patience: Duration.zero,
               // Read, and held by the time it is to be replaced.
-              beforeAccess: (_) =>
-                  asked++ == 0 ? null : throw const FileSystemException('held'),
+              beforeAccess: (_, {required replacing}) =>
+                  replacing ? throw const FileSystemException('held') : null,
             ),
           ),
         );
@@ -235,9 +260,10 @@ void main() {
           throwsA(isA<SecretsBusy>()),
         );
         expect(file.readAsBytesSync(), before);
-        expect(copy.parent.listSync().map((f) => p.basename(f.path)), [
+        expect(copy.parent.listSync().map((f) => p.basename(f.path)).toSet(), {
           'secrets.copy',
-        ]);
+          'secrets.lock',
+        });
       },
     );
 
@@ -269,18 +295,12 @@ void main() {
   });
 
   group('the copy gives back', () {
-    test('a damaged file, which is kept aside', () async {
+    test('a damaged file', () async {
       final key = newIndexKey();
       await secrets.indexKeys.write(key);
       file.writeAsStringSync('torn');
       expect(await secrets.indexKeys.read(), key);
       expect(entries(file), {KeychainIndexKeys.entry: key});
-      expect(
-        File(
-          p.join(directory.path, 'weft', 'secrets.damaged'),
-        ).readAsStringSync(),
-        'torn',
-      );
     });
 
     test('a deleted file', () async {
@@ -377,6 +397,193 @@ void main() {
       await expectLater(open(), lost);
       expect(copy.readAsStringSync(), 'torn');
     });
+  });
+
+  group('the Matrix key', () {
+    late String key;
+
+    setUp(() async {
+      key = newIndexKey();
+      await secrets.indexKeys.write(key);
+      await secrets.writeMatrixDatabaseKey('matrix');
+    });
+
+    test('comes back from the copy without the index having been '
+        'opened', () async {
+      put(file, {'pin': '1'});
+      expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+      expect(entries(file), containsPair('matrix_database_key', 'matrix'));
+      expect(entries(file), containsPair('pin', '1'));
+    });
+
+    test('is not none while the copy that has it is held', () async {
+      put(file, {KeychainIndexKeys.entry: key});
+      held.add('secrets.copy');
+      // The index has its key and opens.
+      expect(await secrets.indexKeys.read(), key);
+      await expectLater(
+        secrets.readMatrixDatabaseKey(),
+        throwsA(isA<SecretsBusy>()),
+      );
+      held.clear();
+      expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+    });
+
+    test('is not none when neither key can be put back', () async {
+      put(file, {'pin': '1'});
+      // Free to be read, held when it is to be replaced.
+      onlyReplacing = true;
+      held.add(SecretsFile.fileName);
+      await expectLater(secrets.indexKeys.read(), throwsA(isA<SecretsBusy>()));
+      await expectLater(
+        secrets.readMatrixDatabaseKey(),
+        throwsA(isA<SecretsBusy>()),
+      );
+      expect(entries(file), {'pin': '1'});
+      held.clear();
+      expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+      expect(await secrets.indexKeys.read(), key);
+    });
+
+    test('is not none when there is no room to put it back', () async {
+      put(file, {'pin': '1'});
+      // Where the new file is written first, before it takes its place.
+      final part = Directory(
+        p.join(directory.path, 'weft', '${SecretsFile.fileName}.part'),
+      )..createSync();
+      await expectLater(
+        secrets.readMatrixDatabaseKey(),
+        throwsA(isA<SecretsBusy>()),
+      );
+      part.deleteSync();
+      expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+    });
+
+    test('is in the copy as soon as it is written', () async {
+      expect(entries(copy), {
+        KeychainIndexKeys.entry: key,
+        'matrix_database_key': 'matrix',
+      });
+      file.writeAsStringSync('torn');
+      expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+      expect(await secrets.indexKeys.read(), key);
+    });
+
+    test('is none when neither the file nor the copy has it', () async {
+      put(file, {KeychainIndexKeys.entry: key});
+      put(copy, {KeychainIndexKeys.entry: key});
+      expect(await secrets.readMatrixDatabaseKey(), isNull);
+    });
+  });
+
+  group('a damaged file', () {
+    late File damaged;
+
+    setUp(() {
+      damaged = File(p.join(directory.path, 'weft', 'secrets.damaged'));
+    });
+
+    test('goes once the copy has taken its place', () async {
+      await secrets.indexKeys.write(newIndexKey());
+      file.writeAsStringSync('torn');
+      await secrets.indexKeys.read();
+      expect(file.existsSync(), isTrue);
+      expect(damaged.existsSync(), isFalse);
+    });
+
+    test('without a copy stays for a week at most', () async {
+      file
+        ..writeAsStringSync('torn')
+        ..setLastModifiedSync(DateTime(2020));
+      await expectLater(secrets.indexKeys.read(), throwsFormatException);
+      await secrets.indexKeys.read();
+      expect(damaged.readAsStringSync(), 'torn');
+      damaged.setLastModifiedSync(
+        DateTime.now().subtract(const Duration(days: 8)),
+      );
+      await secrets.indexKeys.read();
+      expect(damaged.existsSync(), isFalse);
+    });
+  });
+
+  group('erasing everything', () {
+    test('leaves no secret in any file but the database keys', () async {
+      final key = newIndexKey();
+      await secrets.write(SecretStore.llmApiKey, 'a token');
+      await secrets.writeMatrixDatabaseKey('matrix');
+      await secrets.indexKeys.write(key);
+      File(
+        p.join(directory.path, 'weft', 'secrets.damaged'),
+      ).writeAsStringSync('a token');
+      await secrets.deleteAll();
+      for (final left in directory.listSync(recursive: true)) {
+        if (left is! File) continue;
+        expect(
+          String.fromCharCodes(left.readAsBytesSync()),
+          isNot(contains('a token')),
+          reason: left.path,
+        );
+      }
+      expect(await secrets.indexKeys.read(), key);
+      expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+    });
+
+    test('brings nothing back from the copy of a file that is '
+        'gone', () async {
+      final key = newIndexKey();
+      await secrets.write(SecretStore.llmApiKey, 'a token');
+      await secrets.indexKeys.write(key);
+      file.deleteSync();
+      await secrets.deleteAll();
+      expect(await secrets.indexKeys.read(), key);
+      expect(await secrets.read(SecretStore.llmApiKey), isNull);
+    });
+
+    test('changes nothing while the copy is held', () async {
+      await secrets.write(SecretStore.llmApiKey, 'a token');
+      await secrets.writeMatrixDatabaseKey('matrix');
+      final before = file.readAsBytesSync();
+      held.add('secrets.copy');
+      await expectLater(secrets.deleteAll(), throwsA(isA<SecretsBusy>()));
+      expect(file.readAsBytesSync(), before);
+    });
+  });
+
+  test('two processes writing at once lose nothing', () async {
+    const each = 60;
+    final path = directory.path;
+    await Future.wait([
+      for (final who in ['a', 'b', 'c'])
+        Isolate.run(() => _writeMany(path, who, each)),
+    ]);
+    expect(entries(file), {
+      for (final who in ['a', 'b', 'c'])
+        for (var i = 0; i < each; i++) '$who$i': 'value',
+    });
+  });
+
+  test('a key put back does not replace one written meanwhile', () async {
+    await secrets.writeMatrixDatabaseKey('old');
+    put(file, {});
+    final path = directory.path;
+    // Both look, one with a new key and one with what the copy has.
+    await Future.wait([
+      Isolate.run(() => _writeMatrixKey(path, 'new')),
+      secrets.indexKeys.read(),
+    ]);
+    expect(await secrets.readMatrixDatabaseKey(), 'new');
+  });
+
+  test('an index whose key could not be written is not told to need a '
+      'keyring', () async {
+    onlyReplacing = true;
+    held.add(SecretsFile.fileName);
+    final db = await WeftDatabase.open(
+      directoryOverride: p.join(directory.path, 'index'),
+      keys: secrets.indexKeys,
+    );
+    addTearDown(db.dispose);
+    expect(db.encryption, IndexEncryption.pending);
   });
 
   test('a file that never had a key has none', () async {

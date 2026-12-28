@@ -267,6 +267,15 @@ class SecretStore {
   /// back: the push handler may open the database in between, and a key
   /// missing even for that moment makes it start a new, empty database.
   Future<void> deleteAll() async {
+    try {
+      // First: a file put back from its copy later would bring back what was
+      // deleted.
+      await _storage.align();
+    } on SecretsUnavailable {
+      rethrow;
+    } on Object {
+      // Damaged, and dealt with below.
+    }
     Iterable<String> keys;
     try {
       keys = (await _storage.readAll()).keys;
@@ -281,20 +290,24 @@ class SecretStore {
       await _storage.deleteAll();
       if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
       if (indexKey != null) await indexKeys.write(indexKey);
+      await _storage.forgetLeftovers();
       return;
     }
     for (final key in keys) {
       if (key == matrixDatabaseKey || key == KeychainIndexKeys.entry) continue;
       await _storage.delete(key: key);
     }
-    // Brings the Windows copy of the secrets in line with what is left.
-    await _orNull(indexKeys.read);
+    await _storage.forgetLeftovers();
   }
 }
 
+/// Null for an entry that is damaged; one that cannot be asked for now is no
+/// reason to go on without it.
 Future<String?> _orNull(Future<String?> Function() read) async {
   try {
     return await read();
+  } on SecretsUnavailable {
+    rethrow;
   } on Object {
     return null;
   }
