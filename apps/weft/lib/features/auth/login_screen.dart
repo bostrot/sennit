@@ -10,6 +10,7 @@ import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 import '../../app/first_start.dart';
 import '../../app/first_start_page.dart';
 import '../../app/localisation.dart';
+import '../../app/sample_chats.dart';
 import '../../app/session_providers.dart';
 import '../../app/stores.dart';
 import '../../services/account/account_deletion.dart'
@@ -245,9 +246,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (address != null && mounted) _useServer(address);
   }
 
+  /// Looking around in invented chats instead of any page. Kept nowhere, so
+  /// the next start is the welcome page.
+  bool _looking = false;
+
+  void _look() => setState(() => _looking = true);
+
   void _go(LoginPage page) {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
+      _looking = false;
       _page = page;
       _error = null;
       _errorAt = _At.form;
@@ -656,18 +664,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LoginPages(
-    page: _page,
-    onBack: _back,
-    builder: (context) => switch (_page) {
-      LoginPage.welcome => LoginWelcome(
-        onCreate: () => _go(LoginPage.create),
-        onSignIn: () => _go(LoginPage.signIn),
-      ),
-      LoginPage.create => _create(context),
-      LoginPage.signIn => _signInPage(context),
-    },
-  );
+  Widget build(BuildContext context) {
+    final samples = ref.watch(sampleChatsProvider);
+    void create() => _go(LoginPage.create);
+    void signIn() => _go(LoginPage.signIn);
+    if (_looking && samples != null) {
+      return samples((
+        onLeave: () => _go(LoginPage.welcome),
+        onCreate: create,
+        onSignIn: signIn,
+      ));
+    }
+    return LoginPages(
+      page: _page,
+      onBack: _back,
+      builder: (context) => switch (_page) {
+        LoginPage.welcome => LoginWelcome(
+          onCreate: create,
+          onSignIn: signIn,
+          onLook: samples == null ? null : _look,
+        ),
+        LoginPage.create => _create(context),
+        LoginPage.signIn => _signInPage(context),
+      },
+    );
+  }
 
   VoidCallback? get _back =>
       _busy || _page == LoginPage.welcome || widget.start != LoginPage.welcome

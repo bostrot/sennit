@@ -45,6 +45,7 @@ import 'app/person_memory_providers.dart'
 import 'app/providers.dart';
 import 'app/reply_reminder_providers.dart';
 import 'app/retention_providers.dart';
+import 'app/sample_chats.dart';
 import 'app/search_providers.dart';
 import 'app/session_providers.dart';
 import 'app/share_providers.dart';
@@ -87,6 +88,7 @@ import 'features/chat/target_chat_view.dart';
 import 'features/inbox/inbox_notes.dart'
     show contactsNoteProvider, designNoteProvider;
 import 'features/inbox/inbox_preview.dart';
+import 'features/inbox/sample_chats.dart';
 import 'features/lock/app_lock.dart'
     show appLockBiometricsProvider, appLockEnabled;
 import 'features/lock/lock_screen.dart';
@@ -108,6 +110,7 @@ import 'features/search/search_screen.dart';
 import 'features/share/share_target_sheet.dart';
 import 'features/tips/tip_actions.dart';
 import 'features/tips/tip_card.dart';
+import 'features/todo/sample_todo_page.dart';
 import 'features/todo/todo_screen.dart' show TodoScreen;
 import 'services/todo/home_assistant/home_assistant_todo_sync.dart';
 import 'services/web/tab_title.dart';
@@ -221,6 +224,13 @@ void main(List<String> args) async {
             callApps: (_) => const CallAppsScreen(),
             notificationSettings: (_) => const NotificationsScreen(),
             explainPush: showPushExplanation,
+          ),
+        ),
+        sampleChatsProvider.overrideWithValue(
+          (exits) => SampleChats(
+            exits: exits,
+            chatView: (target) => TargetChatView(target: target),
+            todoPage: (onOpenChat) => SampleTodoPage(onOpenChat: onOpenChat),
           ),
         ),
         afterConnectingPartsProvider.overrideWithValue(

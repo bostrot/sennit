@@ -20511,5 +20511,132 @@
         "type": "String"
       }
     }
+  },
+  "sampleChatsOpen": "Look around with sample chats",
+  "@sampleChatsOpen": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Quiet third choice on the welcome page, under \"Create account\" and \"Sign in\"."
+  },
+  "sampleChatsLabel": "Sample chats",
+  "@sampleChatsLabel": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Always on screen in the line at the top, beside \"Create account\" and \"Sign in\". Keep it very short."
+  },
+  "sampleChatsLeave": "Back to the welcome page",
+  "@sampleChatsLeave": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Tooltip of the arrow that leaves them for the welcome page."
+  },
+  "sampleChatsComposer": "Try a reply. It stays here.",
+  "@sampleChatsComposer": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. In the empty message field. What is written is sent to nobody. Little room."
+  },
+  "sampleChatsMerged": "{name} writes on {first} and {second}. Sennit shows it as one chat.",
+  "@sampleChatsMerged": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Above the messages with one person who writes on two messengers. {name} is the person, {first} and {second} are names of messengers.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "sampleChatsWithAccount": "With your own account",
+  "@sampleChatsWithAccount": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Heading under the chat list, over what needs an account: connecting messengers, calls, suggested answers."
+  },
+  "sampleChatsConnectBody": "Create an account and your real chats show up here.",
+  "@sampleChatsConnectBody": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. What a tap on \"Connect your messengers\" says, over the button \"Create account\"."
+  },
+  "sampleChatsCalls": "Make calls",
+  "@sampleChatsCalls": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Row under the chat list. A tap says that calls need an account."
+  },
+  "sampleChatsCallsBody": "With an account you can call other people on Sennit.",
+  "@sampleChatsCallsBody": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. What a tap on \"Make calls\" says, over the button \"Create account\"."
+  },
+  "sampleChatsAi": "Get suggested replies",
+  "@sampleChatsAi": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. Row under the chat list. A tap says that answers suggested by AI need an account."
+  },
+  "sampleChatsAiBody": "AI can suggest replies once you have an account and turn it on.",
+  "@sampleChatsAiBody": {
+    "description": "Sample chats: invented chats somebody can look around in before they have an account. What a tap on \"Get suggested replies\" says, over the button \"Create account\"."
+  },
+  "sampleMiaMarket": "Are you coming to the flea market on Saturday?",
+  "@sampleMiaMarket": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. A friend, about Saturday."
+  },
+  "sampleMiaLamp": "Yes! I still need a lamp.",
+  "@sampleMiaLamp": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. The answer to the question about the flea market."
+  },
+  "sampleMiaBag": "I’ll bring the big bag",
+  "@sampleMiaBag": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it."
+  },
+  "sampleMiaCoffee": "And I’ll bring coffee",
+  "@sampleMiaCoffee": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it."
+  },
+  "sampleMiaSwitch": "I’m over here now, easier on the computer",
+  "@sampleMiaSwitch": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. The friend has just changed from one messenger to another."
+  },
+  "sampleMiaOneChat": "No problem, it’s all in one chat for me",
+  "@sampleMiaOneChat": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. Answer to the change of messenger."
+  },
+  "sampleMiaChair": "Can you bring the folding chair?",
+  "@sampleMiaChair": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. The to-do \"Bring the folding chair\" comes from this."
+  },
+  "sampleMiaDoor": "Sure, it’s already by the door",
+  "@sampleMiaDoor": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it."
+  },
+  "sampleMiaBridge": "Three o’clock at the old bridge?",
+  "@sampleMiaBridge": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. Where and when to meet; \"bridge\" is one over a river."
+  },
+  "sampleChoirSeven": "Rehearsal is at seven this week",
+  "@sampleChoirSeven": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. In the group chat of a choir."
+  },
+  "sampleChoirCake": "I’ll bring cake",
+  "@sampleChoirCake": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. In the group chat of a choir."
+  },
+  "sampleJonasShelf": "Would Tuesday work for putting up the shelf?",
+  "@sampleJonasShelf": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it."
+  },
+  "sampleClaraPhotos": "Did you take any photos?",
+  "@sampleClaraPhotos": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it."
+  },
+  "sampleBooksDone": "I finished it last night!",
+  "@sampleBooksDone": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. In the group chat of a book club."
+  },
+  "sampleNoahPlace": "The new place on the corner is open",
+  "@sampleNoahPlace": {
+    "description": "One invented chat message in the sample chats, shown before somebody has an account. Everyday, natural and short, between friends; neutral about who is male or female where the language allows it. \"Place\" is a restaurant."
+  },
+  "sampleTodoChair": "Bring the folding chair",
+  "@sampleTodoChair": {
+    "description": "Invented to-do in the sample chats. Short."
+  },
+  "sampleTodoTable": "Book a table for Friday",
+  "@sampleTodoTable": {
+    "description": "Invented to-do in the sample chats. Short. For a dinner with a friend."
+  },
+  "sampleTodoBook": "Get “The Winter Garden”",
+  "@sampleTodoBook": {
+    "description": "Invented to-do in the sample chats. Short. The book is the one from previewChatNextBook; use the same title."
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/notification_providers.dart';
+import 'package:weft/app/sample_chats.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
@@ -19,6 +20,7 @@ import 'package:weft_matrix/weft_matrix.dart';
 import 'package:weft_store/weft_store.dart';
 
 import '../support/golden_harness.dart';
+import '../support/sample_chats.dart';
 
 /// The first start, page by page: as images on a phone, and without an
 /// overflow, a small target or faint words everywhere else it is seen.
@@ -60,6 +62,7 @@ void main() {
           storesProvider.overrideWithValue(stores),
           storesBootstrapProvider.overrideWith((ref) => stores),
           matrixSessionProvider.overrideWithValue(_Session()),
+          sampleChatsProvider.overrideWithValue(sampleChats),
           ownUserIdProvider.overrideWithValue('@anna:matrix.aachen.dev'),
           offerSennitPushProvider.overrideWithValue(true),
           pushTransportProvider.overrideWith((ref) async => _Push()),
