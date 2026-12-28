@@ -149,6 +149,26 @@ class WeftStores {
             beforeConverting: releaseHeadlessStores,
             onProgress: onProgress,
           );
+    try {
+      return await _openOn(
+        db,
+        secrets,
+        mayStartOver: mayStartOver,
+        patience: patience,
+      );
+    } on Object {
+      // Whatever it was: whoever tries again opens another connection.
+      db.dispose();
+      rethrow;
+    }
+  }
+
+  static Future<WeftStores> _openOn(
+    WeftDatabase db,
+    SecretStore secrets, {
+    required bool mayStartOver,
+    required Duration patience,
+  }) async {
     final settings = SettingsStore(db);
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.
@@ -193,11 +213,9 @@ class WeftStores {
     } on TimeoutException {
       // Silence is not a refusal, and must never count towards starting the
       // keychain over.
-      db.dispose();
       throw const IndexKeyUnavailableException();
     } on SecretsBusy {
       // Nor is a locked keyring or a file another program holds.
-      db.dispose();
       throw const IndexKeyUnavailableException();
     } on SecretServiceMissing {
       // A Linux desktop without a keyring. Nothing on it would ever answer,
@@ -209,7 +227,6 @@ class WeftStores {
     } on Object catch (error) {
       if (!mayStartOver) {
         debugPrint('weft: keychain: refused: ${error.runtimeType}');
-        db.dispose();
         throw const IndexKeyUnavailableException();
       }
       if (_failedOpenIsFinal(settings)) {
@@ -221,7 +238,6 @@ class WeftStores {
           debugPrint('weft: keychain: not started over: ${error.runtimeType}');
         }
       }
-      db.dispose();
       rethrow;
     }
     final lost = <String>{};

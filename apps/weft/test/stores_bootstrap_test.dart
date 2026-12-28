@@ -267,6 +267,20 @@ void main() {
       expect(stores.lostSecrets, isEmpty);
     });
 
+    test('an index that takes no writes is closed again', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      final other = WeftDatabase.openAt(database);
+      other.raw.execute('BEGIN IMMEDIATE');
+      await expectLater(
+        start(keychain, background: true),
+        throwsA(isA<Exception>()),
+      );
+      other.raw.execute('ROLLBACK');
+      other.dispose();
+      // SQLite takes its log away with the last connection.
+      expect(File('$database-wal').existsSync(), isFalse);
+    });
+
     test('a keychain that refuses is only started over when it keeps refusing '
         'for a while', () async {
       final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
