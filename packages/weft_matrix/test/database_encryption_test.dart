@@ -75,10 +75,15 @@ class _SilentKeys implements MatrixDatabaseKeyStore {
   /// itself, and its lock with it.
   static final _alive = ReceivePort()..listen((_) {});
 
+  /// Kept, so that the open waiting for it is: a future nobody can complete
+  /// any more is garbage, with everything that waits for it, and collecting
+  /// the lock's connection lets go of the lock.
+  static final _answer = Completer<String?>();
+
   @override
   Future<String?> read() {
     asked.send(_alive.sendPort);
-    return Completer<String?>().future;
+    return _answer.future;
   }
 
   @override
@@ -529,13 +534,19 @@ void main() {
     await plainInstall();
     final patience = matrixDatabaseLockPatience;
     matrixDatabaseLockPatience = const Duration(milliseconds: 200);
-    addTearDown(() => matrixDatabaseLockPatience = patience);
     final asked = ReceivePort();
     final stuck = await Isolate.spawn(_openWithSilentKeychain, (
       path,
       asked.sendPort,
     ));
-    addTearDown(() => stuck.kill(priority: Isolate.immediate));
+    addTearDown(() async {
+      matrixDatabaseLockPatience = patience;
+      stuck.kill(priority: Isolate.immediate);
+      // Opens once the isolate has let go of its files, which are deleted
+      // next.
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      await db.close();
+    });
     await asked.first;
     await expectLater(
       openWeftMatrixDatabase(path, keys: _MemoryKeys()),
