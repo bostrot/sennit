@@ -26,6 +26,10 @@ class _Olm extends Fake implements OlmManager {
 }
 
 class _Encryption extends Fake implements Encryption {
+  _Encryption(this.waits);
+
+  final Completer<void>? waits;
+
   @override
   bool get enabled => true;
 
@@ -37,10 +41,13 @@ class _Encryption extends Fake implements Encryption {
     String roomId,
     Map<String, dynamic> payload, {
     String type = 'm.room.message',
-  }) async => {
-    'algorithm': 'm.megolm.v1.aes-sha2',
-    'ciphertext': '$type ${payload['body']}',
-  };
+  }) async {
+    await waits?.future;
+    return {
+      'algorithm': 'm.megolm.v1.aes-sha2',
+      'ciphertext': '$type ${payload['body']}',
+    };
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => Future<void>.value();
@@ -70,7 +77,10 @@ class _Wire extends sdk.Client {
   String? get userID => '@me:example.org';
 
   @override
-  Encryption? get encryption => ready ? _Encryption() : null;
+  Encryption? get encryption => ready ? _Encryption(encrypting) : null;
+
+  /// Holds encryption up, as a key request without an answer does.
+  Completer<void>? encrypting;
 
   @override
   Future<void> dispose({bool closeDatabase = true}) async {
@@ -79,7 +89,13 @@ class _Wire extends sdk.Client {
   }
 
   /// What the server says of the room's encryption.
-  Map<String, Object?> Function() onServer = () => {};
+  Map<String, Object?> Function() onServer = notEncrypted;
+
+  static Map<String, Object?> notEncrypted() =>
+      throw sdk.MatrixException.fromJson({
+        'errcode': 'M_NOT_FOUND',
+        'error': 'none',
+      });
 
   @override
   Future<Map<String, Object?>> getRoomStateWithKey(
@@ -202,11 +218,13 @@ void main() {
   NotificationActionHandler handler(
     MatrixChatRepository repository, {
     ActionHandOver? handOver,
+    ReplyNotSentTeller? notSent,
   }) => NotificationActionHandler(
     repository: repository,
     muteChat: (_, {until}) {},
     dismiss: (_) async {},
     handOver: handOver,
+    notSent: notSent,
   );
 
   void synced(sdk.Client client) => client.onSyncStatus.add(
@@ -304,6 +322,154 @@ void main() {
     expect(server.sent, hasLength(1));
   });
 
+  test('a reply that is still being encrypted goes out once', () async {
+    final (background, chats) = await open();
+    background.encrypting = Completer();
+    final passedOn = <NotificationActivation>[];
+    final handled = handler(
+      chats,
+      handOver: (activation) async => passedOn.add(activation),
+    ).handle(_reply);
+    await until(() => chats.sendFailures.isNotEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final closing = background.dispose();
+    // Past the time the SDK tries for.
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    background.encrypting!.completeError(TimeoutException('no keys'));
+    await closing;
+    final result = await handled;
+
+    final (app, appChats) = await open();
+    for (final activation in passedOn) {
+      await handler(appChats).handle(activation);
+    }
+    synced(app);
+    await until(() => appChats.sendFailures.isEmpty);
+    expect(server.sent, hasLength(1));
+    expect(result, NotificationActionResult.replied);
+    expect(passedOn, isEmpty);
+  });
+
+  test('a reply passed on that was written down goes out once', () async {
+    server.online = false;
+    final (background, chats) = await open();
+    final handled = handler(chats).handle(_reply);
+    await until(() => background.attempts > 0);
+    final id = chats.sendFailures.keys.single;
+    await background.dispose();
+    await handled;
+    server.online = true;
+
+    final (app, appChats) = await open();
+    final passedOn = decodeActivation(
+      encodeActivation(
+        NotificationActivation(
+          payload: _reply.payload,
+          actionId: _reply.actionId,
+          input: _reply.input,
+          sendId: id,
+        ),
+      ),
+    )!;
+    expect(
+      await handler(appChats).handle(passedOn),
+      NotificationActionResult.replied,
+    );
+    synced(app);
+    await until(() => appChats.sendFailures.isEmpty);
+    expect(server.sent.map((s) => s.$2), [id]);
+  });
+
+  test('a long reply behind a waiting message is passed on', () async {
+    server.online = false;
+    final (background, chats) = await open(protocol: 'instagram');
+    unawaited(chats.send(_roomId, 'before').catchError((_) {}));
+    await until(() => background.attempts > 0);
+    final first = 'a' * 900, second = 'b' * 900;
+    final passedOn = <NotificationActivation>[];
+    final handled =
+        handler(
+          chats,
+          handOver: (activation) async => passedOn.add(activation),
+        ).handle(
+          NotificationActivation(
+            payload: _reply.payload,
+            actionId: _reply.actionId,
+            input: '$first $second',
+          ),
+        );
+    await until(() => chats.sendFailures.length == 2);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await background.dispose();
+    server.online = true;
+    expect(
+      await handled.timeout(const Duration(seconds: 8)),
+      NotificationActionResult.handedOver,
+    );
+    expect(passedOn.single.input, second);
+
+    final (app, appChats) = await open(protocol: 'instagram');
+    final sending = handler(appChats).handle(passedOn.single);
+    synced(app);
+    await sending;
+    await until(() => appChats.sendFailures.isEmpty);
+    expect(server.sent.map((s) => s.$3), [
+      'm.room.message before',
+      'm.room.message $first',
+      'm.room.message $second',
+    ]);
+  });
+
+  test('the rest stays behind a part that waits for long', () async {
+    server.online = false;
+    final (background, chats) = await open();
+    final handled = handler(chats).handle(_reply);
+    await until(() => background.attempts > 0);
+    final id = chats.sendFailures.keys.single;
+    await background.dispose();
+    await handled;
+
+    final (app, appChats) = await open();
+    app.onSyncStatus.add(const sdk.SyncStatusUpdate(sdk.SyncStatus.error));
+    appChats.orderWait = const Duration(milliseconds: 100);
+    // The connection is back before a sync says so.
+    server.online = true;
+    await handler(appChats).handle(
+      NotificationActivation(
+        payload: _reply.payload,
+        actionId: _reply.actionId,
+        input: 'and hungry',
+        after: id,
+      ),
+    );
+    expect(server.sent, isEmpty);
+    expect(appChats.sendFailures.values, [
+      SendFailure.offline,
+      SendFailure.offline,
+    ]);
+    synced(app);
+    await until(() => appChats.sendFailures.isEmpty);
+    expect(server.sent.map((s) => s.$3), [
+      'm.room.message on my way',
+      'm.room.message and hungry',
+    ]);
+  });
+
+  test('says so when nobody takes over a reply', () async {
+    final (client, chats) = await open();
+    await client.dispose();
+    final told = <NotificationActivation>[];
+    expect(
+      await handler(
+        chats,
+        notSent: (activation) async => told.add(activation),
+      ).handle(_reply),
+      NotificationActionResult.failed,
+    );
+    expect(told.single.input, 'on my way');
+    expect(told.single.actionId, WeftNotificationActions.reply);
+  });
+
   test('the rest of a long reply is passed on', () async {
     server.online = false;
     final (background, chats) = await open(protocol: 'instagram');
@@ -365,7 +531,7 @@ void main() {
     expect(server.sent, isEmpty);
     expect(chats.sendFailures.values, [SendFailure.offline]);
 
-    client.onServer = () => {};
+    client.onServer = _Wire.notEncrypted;
     synced(client);
     await until(() => chats.sendFailures.isEmpty);
     expect(server.sent.single.$1, 'm.room.message');

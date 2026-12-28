@@ -341,19 +341,22 @@ Future<void> _performAction(NotificationActivation activation) async {
     );
     debugPrint('weft: background notification action: ${result?.name}');
     // Nobody took it, so it is certain that it did not go.
-    if (result == null) {
-      final l10n = weftPlatformL10n();
-      await showReplyNotSent(activation, (
-        title: l10n.replyNotSentNoticeTitle,
-        body: l10n.replyNotSentNoticeBody,
-        channel: l10n.notificationChannelOutgoing,
-        channelDescription: l10n.notificationChannelOutgoingDescription,
-      ));
-    }
+    if (result == null) await tellReplyNotSent(activation);
     return;
   }
   final result = await actions.handle(activation);
   debugPrint('weft: background notification action: ${result.name}');
+}
+
+/// [showReplyNotSent] in the app's language.
+Future<void> tellReplyNotSent(NotificationActivation activation) {
+  final l10n = weftPlatformL10n();
+  return showReplyNotSent(activation, (
+    title: l10n.replyNotSentNoticeTitle,
+    body: l10n.replyNotSentNoticeBody,
+    channel: l10n.notificationChannelOutgoing,
+    channelDescription: l10n.notificationChannelOutgoingDescription,
+  ));
 }
 
 /// The session the current background process opened, for the daemon's

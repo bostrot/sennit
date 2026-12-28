@@ -303,6 +303,61 @@ void main() {
     expect(tasks.single.failure, isNull);
   });
 
+  test('a file waits whatever the room state says', () async {
+    server.encryption = () => http.Response('{}', 200);
+    await chats.sendAttachment(_roomId, pick());
+    await settle();
+    expect(server.uploads, isEmpty);
+    encrypt();
+    synced();
+    await until(() => server.events.isNotEmpty);
+    expectEncrypted(server.uploads);
+  });
+
+  for (final (name, answer) in [
+    ('an error page', () => http.Response('<html></html>', 502)),
+    ('a refusal that is a page', () => http.Response('<html></html>', 403)),
+    ('a page', () => http.Response('<html></html>', 200)),
+  ]) {
+    test('a file does not wait for ever for $name', () async {
+      client.wait = const Duration(milliseconds: 400);
+      server.encryption = answer;
+      await chats.sendAttachment(_roomId, pick());
+      await settle();
+      expect(tasks.single.state, UploadState.queued);
+      // Without a connection the time stands still.
+      client.onSyncStatus.add(const sdk.SyncStatusUpdate(sdk.SyncStatus.error));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      synced();
+      await settle();
+      expect(tasks.single.state, UploadState.queued);
+
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      synced();
+      await until(() => tasks.singleOrNull?.state == UploadState.failed);
+      expect(server.uploads, isEmpty);
+
+      // By hand it has the whole time again.
+      await chats.retryUpload(tasks.single.id);
+      await settle();
+      expect(tasks.single.state, UploadState.queued);
+    });
+  }
+
+  test('a file in a room joined late has the whole time', () async {
+    client.wait = const Duration(milliseconds: 300);
+    server.encryption = () =>
+        http.Response(jsonEncode({'errcode': 'M_FORBIDDEN'}), 403);
+    await chats.sendAttachment(_roomId, pick());
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    synced();
+    await until(() => tasks.singleOrNull?.state == UploadState.failed);
+
+    await chats.sendAttachment(_roomId, pick());
+    await settle();
+    expect(tasks.last.state, UploadState.queued);
+  });
+
   test('a file prepared before the room was encrypted is prepared '
       'again', () async {
     server.answering = Completer();
