@@ -39,6 +39,20 @@ class AddressBookRepository extends DemoChatRepository
     _changes.value++;
   }
 
+  /// Whether numbers are still being looked up.
+  @override
+  bool numbersAwaited = false;
+
+  /// The number of [chat] was looked up; null if it has none.
+  void numberAnswered(String chat, String? number) {
+    numbersAwaited = false;
+    if (number != null) numbers[chat] = number;
+    _changes.value++;
+  }
+
+  /// Chats in the archive.
+  final Set<String> archived = {};
+
   @override
   Listenable get contactChanges => _changes;
 
@@ -49,7 +63,7 @@ class AddressBookRepository extends DemoChatRepository
   };
 
   @override
-  Set<String> contactsOf(Chat chat, {YearlyDate? birthday}) => _book.contactsOf(
+  ContactIdentity whoIs(Chat chat, {YearlyDate? birthday}) => _book.whoIs(
     phones: [?numbers[chat.id]],
     name: chat.title,
     birthday: birthday,
@@ -61,6 +75,7 @@ class AddressBookRepository extends DemoChatRepository
       for (final chat in chats)
         if (used[chat.id] case final at?)
           chat.copyWith(
+            archived: archived.contains(chat.id),
             lastMessage: WeftMessage(
               eventId: '\$used_${chat.id}',
               roomId: chat.roomIds.first,

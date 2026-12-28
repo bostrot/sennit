@@ -238,11 +238,13 @@ void main() {
         List<String> phones = const [number],
         String? name,
         String? birthday,
-      }) => ContactBook.fromEntries(entries).contactsOf(
-        phones: phones,
-        name: name,
-        birthday: YearlyDate.parse(birthday),
-      );
+      }) => ContactBook.fromEntries(entries)
+          .whoIs(
+            phones: phones,
+            name: name,
+            birthday: YearlyDate.parse(birthday),
+          )
+          .contacts;
       ContactEntry card(String id, String name, {String? birthday}) =>
           ContactEntry(
             id: id,
@@ -464,8 +466,26 @@ void main() {
       final signal = chat(maraSignalRoom);
       final whatsApp = chat(maraWhatsAppRoom);
       expect(signal.id, isNot(whatsApp.id));
-      expect(repository.contactsOf(signal), hasLength(1));
-      expect(repository.contactsOf(signal), repository.contactsOf(whatsApp));
+      expect(repository.numbersAwaited, isFalse);
+      final who = repository.whoIs(signal);
+      expect(who.contacts, hasLength(1));
+      expect(who.contacts, repository.whoIs(whatsApp).contacts);
+      expect(who.numbers, {number});
+      expect(who.numbers, repository.whoIs(whatsApp).numbers);
+    });
+
+    test('says when no number is to come any more, also without any', () async {
+      account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      await start(mia);
+      var told = 0;
+      repository.contactChanges.addListener(() => told++);
+      repository.whoIs(chat(maraSignalRoom));
+      expect(repository.numbersAwaited, isTrue);
+      await BridgedGroup.settle();
+      expect(repository.numbersAwaited, isFalse);
+      expect(repository.whoIs(chat(maraSignalRoom)).numbers, isEmpty);
+      await collected();
+      expect(told, 1);
     });
 
     test('Signal without any number has none', () async {

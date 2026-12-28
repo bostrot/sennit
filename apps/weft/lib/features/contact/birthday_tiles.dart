@@ -26,7 +26,7 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
   final notifier = ref.read(occasionSettingsProvider.notifier);
   final person = ref.watch(birthdayPersonProvider(chat));
   final fromContacts =
-      person?.source == BirthdaySource.contacts && person!.contactsReadable;
+      person?.source == BirthdaySource.contacts && person!.maySend;
   final sends =
       person?.sendsAutomatically(settings) ??
       settings.sendsAutomatically(chat.id);
@@ -70,7 +70,7 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
             answers.answer(forget: [person]);
           }
           notifier.edit(
-            (s) => (person?.chats ?? [chat]).fold(
+            (s) => (person?.everyChat ?? [chat]).fold(
               s,
               (s, chat) => s.withChatAutoSend(chat.id, on: on),
             ),

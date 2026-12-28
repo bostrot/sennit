@@ -339,6 +339,7 @@ class OccasionTarget {
     this.autoSend = false,
     bool? sendBirthday,
     this.samePerson = const {},
+    this.wait = false,
   }) : sendBirthday = sendBirthday ?? autoSend;
 
   final String chatId;
@@ -359,6 +360,10 @@ class OccasionTarget {
   /// Ids of other chats, and of rooms, with the same person. Whoever was
   /// greeted on their birthday in one of them was greeted.
   final Set<String> samePerson;
+
+  /// Whether to leave a birthday greeting for later, as long as it could still
+  /// be sent then: it is not certain yet whose it is.
+  final bool wait;
 }
 
 /// A greeting due for one chat on one day.
@@ -489,7 +494,7 @@ OccasionPlan planOccasions({
           (chat) =>
               handled.contains(occasionKey(chat, OccasionKind.birthday, today)),
         );
-        if (!done) due.add(occasion);
+        if (!done && !(onTime && target.wait)) due.add(occasion);
       }
       if (!target.holidays) continue;
       for (final holiday in holidaysToday) {

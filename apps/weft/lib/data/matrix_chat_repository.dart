@@ -25,7 +25,8 @@ import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
 import 'calendar_file_sender.dart';
-import '../services/contacts/contact_book.dart' show contactAccount;
+import '../services/contacts/contact_book.dart'
+    show ContactIdentity, contactAccount;
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
@@ -2233,18 +2234,22 @@ class MatrixChatRepository
   }
 
   @override
-  Set<String> contactsOf(Chat chat, {YearlyDate? birthday}) {
-    if (chat.isGroup || _contacts.isEmpty) return const {};
+  ContactIdentity whoIs(Chat chat, {YearlyDate? birthday}) {
     final person = _reachedAt(chat);
-    final found = _contacts.contactsOf(
+    // Without contacts nothing is asked: numbers are not needed then.
+    if (!_contacts.isEmpty) _askForNumbers(person.unknown);
+    return _contacts.whoIs(
       phones: person.phones,
       accounts: person.accounts,
       name: chat.title,
       birthday: birthday,
     );
-    if (found.isEmpty) _askForNumbers(person.unknown);
-    return found;
   }
+
+  @override
+  bool get numbersAwaited =>
+      !_contacts.isEmpty &&
+      _numbersOpen.any((id) => _graph.handleFor(id)?.phoneE164 == null);
 
   /// The numbers and accounts of the person [chat] is with, over all its
   /// networks, and where a number is still to be asked for.
@@ -2294,6 +2299,10 @@ class MatrixChatRepository
   final Map<String, String> _numbers = {};
   final Set<String> _numbersAsked = {};
 
+  /// Whose number nobody has answered about yet, neither with one nor that
+  /// there is none.
+  final Set<String> _numbersOpen = {};
+
   /// How long after a number was found others are waited for, and for how
   /// long at most: a start finds hundreds, and each word of it has every
   /// greeting planned again.
@@ -2302,8 +2311,7 @@ class MatrixChatRepository
   Timer? _numbersTimer;
   Stopwatch? _numbersWaiting;
 
-  void _numberFound(String peerId, String phone) {
-    _numbers[peerId] = phone;
+  void _tellNumbers() {
     final waiting = _numbersWaiting ??= Stopwatch()..start();
     final left = _numbersPatience - waiting.elapsed;
     _numbersTimer?.cancel();
@@ -2324,8 +2332,10 @@ class MatrixChatRepository
   /// goes first.
   void _askForNumber(String peerId, sdk.Room room, ChatNetwork network) {
     if (!_numbersAsked.add(peerId)) return;
+    _numbersOpen.add(peerId);
     _profileLane.add(() async {
       String? phone;
+      var answered = true;
       try {
         try {
           phone = _statedPhone(await _client.getUserProfile(peerId));
@@ -2341,14 +2351,17 @@ class MatrixChatRepository
         debugPrint('weft: number lookup failed: ${error.runtimeType}');
         if (error is! sdk.MatrixException) {
           // Without a connection nobody has answered yet.
+          answered = false;
           Timer(
             const Duration(seconds: 45),
             () => _numbersAsked.remove(peerId),
           );
         }
       }
-      if (phone == null || _disposed) return;
-      _numberFound(peerId, phone);
+      if (_disposed) return;
+      if (answered) _numbersOpen.remove(peerId);
+      if (phone != null) _numbers[peerId] = phone;
+      if (phone != null || _numbersOpen.isEmpty) _tellNumbers();
     });
   }
 

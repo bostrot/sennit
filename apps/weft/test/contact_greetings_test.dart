@@ -130,7 +130,7 @@ void main() {
     Future<BirthdayPerson> person(String id) async {
       final chats = await chatsNow();
       return container
-          .read(Provider((ref) => birthdayPeople(ref, chats)))
+          .read(Provider((ref) => birthdayPeople(ref, chats).people))
           .firstWhere((p) => p.chats.any((chat) => chat.id == id));
     }
 
@@ -201,7 +201,7 @@ void main() {
       expect(asked(), isEmpty);
     });
 
-    test('one taken over on the phone is asked about on a computer', () async {
+    test('one taken over on the phone is a draft on a computer', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       saved(const OccasionSettings(autoSend: true));
@@ -215,7 +215,7 @@ void main() {
       await run();
       expect(repository.sent, isEmpty);
       expect(drafted(), {anna});
-      expect(asked(), {anna});
+      expect(asked(), isEmpty);
     });
 
     test('a yes switches nothing on, and off asks nobody', () async {
@@ -233,18 +233,354 @@ void main() {
       expect(asked(), isEmpty);
     });
 
+    group('the rule:', () {
+      // Anna's chat is `a`, Konrad's `b`, and `b` was used last. Today is the
+      // contacts' day. What is typed in the two: `d` this day, `o` the day
+      // before, `-` nothing.
+      const a = anna;
+      const b = konrad;
+      const none = <String>{};
+
+      ContactEntry card(String id, String name, List<String> numbers) =>
+          ContactEntry(
+            id: id,
+            name: name,
+            numbers: numbers,
+            birthday: '1994-12-21',
+          );
+      const one = '+4915100055501';
+      const two = '+4915100055502';
+
+      // Per kind of contact: the two chats' numbers, the cards, and for what
+      // is typed where a greeting goes by itself (`typed`), where it goes
+      // after a yes and is a draft before (`contact`), where it is always a
+      // draft, and where the contact's birthday is only offered.
+      final table =
+          <
+            String,
+            ({
+              String? numberB,
+              List<ContactEntry> cards,
+              Map<
+                String,
+                ({
+                  Set<String> typed,
+                  Set<String> contact,
+                  Set<String> draft,
+                  Set<String> offered,
+                })
+              >
+              cases,
+            })
+          >{
+            'one contact, one number': (
+              numberB: one,
+              cards: [
+                card('1', 'Mia', [one]),
+              ],
+              cases: const {
+                '--': (typed: none, contact: {b}, draft: none, offered: none),
+                'd-': (typed: {a}, contact: none, draft: none, offered: none),
+                '-d': (typed: {b}, contact: none, draft: none, offered: none),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: none),
+                '-o': (typed: none, contact: none, draft: none, offered: none),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            'one contact, two numbers': (
+              numberB: two,
+              cards: [
+                card('1', 'Mum and Dad', [one, two]),
+              ],
+              cases: const {
+                '--': (
+                  typed: none,
+                  contact: none,
+                  draft: none,
+                  offered: {a, b},
+                ),
+                'd-': (typed: {a}, contact: none, draft: none, offered: {b}),
+                '-d': (typed: {b}, contact: none, draft: none, offered: {a}),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: none, offered: {b}),
+                '-o': (typed: none, contact: none, draft: none, offered: {a}),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            'one person entered twice': (
+              numberB: two,
+              cards: [
+                card('1', 'Mia Sample', [one]),
+                card('2', 'Sample, Mia', [two]),
+              ],
+              cases: const {
+                '--': (typed: none, contact: {b}, draft: none, offered: none),
+                'd-': (typed: {a}, contact: none, draft: none, offered: none),
+                '-d': (typed: {b}, contact: none, draft: none, offered: none),
+                'dd': (typed: {b}, contact: none, draft: none, offered: none),
+                'o-': (typed: none, contact: none, draft: {b}, offered: none),
+                '-o': (typed: none, contact: none, draft: {a}, offered: none),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            'two people with one birthday': (
+              numberB: two,
+              cards: [
+                card('1', 'Mia', [one]),
+                card('2', 'Ben', [two]),
+              ],
+              cases: const {
+                '--': (
+                  typed: none,
+                  contact: {a, b},
+                  draft: none,
+                  offered: none,
+                ),
+                'd-': (typed: {a}, contact: {b}, draft: none, offered: none),
+                '-d': (typed: {b}, contact: {a}, draft: none, offered: none),
+                'dd': (
+                  typed: {a, b},
+                  contact: none,
+                  draft: none,
+                  offered: none,
+                ),
+                'o-': (typed: none, contact: {b}, draft: none, offered: none),
+                '-o': (typed: none, contact: {a}, draft: none, offered: none),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+            'a contact, and a number nobody knows': (
+              numberB: null,
+              cards: [
+                card('1', 'Mia', [one, two]),
+              ],
+              cases: const {
+                '--': (typed: none, contact: {a}, draft: none, offered: none),
+                'd-': (typed: {a}, contact: none, draft: none, offered: none),
+                '-d': (typed: {b}, contact: none, draft: {a}, offered: none),
+                'dd': (
+                  typed: {a, b},
+                  contact: none,
+                  draft: none,
+                  offered: none,
+                ),
+                'o-': (typed: none, contact: none, draft: none, offered: none),
+                '-o': (typed: none, contact: {a}, draft: none, offered: none),
+                'do': (typed: {a}, contact: none, draft: none, offered: none),
+                'od': (typed: {b}, contact: none, draft: none, offered: none),
+                'oo': (typed: none, contact: none, draft: none, offered: none),
+              },
+            ),
+          };
+
+      void set(String typed, String? numberB, List<ContactEntry> cards) {
+        saved(const OccasionSettings(autoSend: true));
+        repository.numbers
+          ..clear()
+          ..[a] = one;
+        if (numberB != null) repository.numbers[b] = numberB;
+        repository.used
+          ..[a] = DateTime(2026, 12, 18)
+          ..[b] = DateTime(2026, 12, 19);
+        for (final (index, chat) in [a, b].indexed) {
+          final date = switch (typed[index]) {
+            'd' => '--12-21',
+            'o' => '--12-20',
+            _ => null,
+          };
+          if (date == null) continue;
+          stores.settings.setString('${ChatBirthdays.prefix}$chat', date);
+        }
+        repository.setDeviceContacts(ContactBook.fromEntries(cards));
+      }
+
+      for (final MapEntry(key: who, value: kind) in table.entries) {
+        for (final MapEntry(key: typed, value: expected)
+            in kind.cases.entries) {
+          for (final answer in [null, true, false]) {
+            test('$who, typed $typed, answered $answer', () async {
+              set(typed, kind.numberB, kind.cards);
+              // Before the day, so that the answer is there in time.
+              await run(DateTime(2026, 12, 19, 9, 5));
+              expect(asked(), expected.contact);
+              if (answer != null) {
+                final people = container.read(contactGreetingsToAskProvider);
+                answers().answer(
+                  yes: [if (answer) ...people],
+                  no: [if (!answer) ...people],
+                );
+                expect(asked(), isEmpty);
+              }
+              await run();
+              final yes = answer ?? false;
+              final sends = {...expected.typed, if (yes) ...expected.contact};
+              expect(sentTo(), sends);
+              expect(repository.sent, hasLength(sends.length));
+              expect(drafted(), {
+                ...expected.draft,
+                if (!yes) ...expected.contact,
+              });
+              final shown = container.read(birthdayPeopleProvider);
+              expect(shown.offered, expected.offered);
+              for (final chat in await chatsNow()) {
+                if (!expected.offered.contains(chat.id)) continue;
+                expect(container.read(chatBirthdayProvider(chat)), isNull);
+                expect(
+                  container.read(chatBirthdayOfferProvider(chat)),
+                  hasLength(1),
+                );
+              }
+            });
+          }
+        }
+      }
+
+      test('what was offered and taken over is prepared, never sent', () async {
+        final kind = table['one contact, two numbers']!;
+        set('--', kind.numberB, kind.cards);
+        stores.settings.setString(
+          '${ChatBirthdays.prefix}$a',
+          ChatBirthdays.encode(
+            const YearlyDate(12, 21, year: 1994),
+            fromContacts: true,
+          ),
+        );
+        await run();
+        expect(repository.sent, isEmpty);
+        expect(drafted(), {a});
+        expect(asked(), isEmpty);
+      });
+
+      for (final (archived, sent, draft) in [
+        ({b}, {a}, none),
+        ({a, b}, none, {a, b}),
+      ]) {
+        for (final typed in ['dd', '--']) {
+          test('typed $typed, archived ${archived.length}', () async {
+            final kind = table['one contact, one number']!;
+            set(typed, kind.numberB, kind.cards);
+            await run(DateTime(2026, 12, 19, 9, 5));
+            answers().answer(
+              yes: container.read(contactGreetingsToAskProvider),
+            );
+            repository.archived.addAll(archived);
+            container = launch();
+            await run();
+            expect(sentTo(), sent);
+            expect(drafted(), draft.isEmpty ? isEmpty : hasLength(1));
+          });
+        }
+      }
+
+      /// In the test's own time; [body] gets what lets some of it pass.
+      void timed(
+        String what,
+        Future<void> Function(Future<void> Function(Duration) pass) body,
+      ) => testWidgets(what, (tester) async {
+        await withClock(
+          Clock.fixed(morning),
+          () => body((time) async {
+            await tester.pump(time);
+            await tester.pump();
+            await tester.pump();
+          }),
+        );
+        container.dispose();
+        await tester.pump(const Duration(minutes: 5));
+      });
+
+      // One contact in both, a yes for them, and the number of `b` still being
+      // looked up when the day's time comes: then it turns out to be the same
+      // one, to be none, or nobody ever says.
+      for (final (typed, number, now, later) in [
+        ('--', one, none, {b}),
+        ('--', null, none, {a}),
+        ('-d', one, none, {b}),
+        ('-d', null, none, {b}),
+        ('-o', one, none, none),
+        ('d-', one, {a}, {a}),
+        ('dd', one, none, {b}),
+      ]) {
+        timed('typed $typed, the number comes later: $number', (pass) async {
+          set('--', one, [
+            card('1', 'Mia', [one]),
+          ]);
+          answers().answer(yes: [await person(a)]);
+          set(typed, null, [
+            card('1', 'Mia', [one]),
+          ]);
+          repository.numbersAwaited = true;
+          container.dispose();
+          container = launch();
+          await run();
+          expect(sentTo(), now);
+          expect(notices.shown, hasLength(now.length));
+          repository.numberAnswered(b, number);
+          await pass(const Duration(seconds: 1));
+          expect(sentTo(), later);
+          expect(repository.sent, hasLength(later.length));
+        });
+      }
+
+      for (final (typed, sent, draft) in [
+        ('--', none, {a}),
+        ('-d', {b}, {a}),
+        ('dd', {a, b}, none),
+      ]) {
+        timed('typed $typed, the number never comes', (pass) async {
+          set('--', one, [
+            card('1', 'Mia', [one]),
+          ]);
+          answers().answer(yes: [await person(a)]);
+          set(typed, null, [
+            card('1', 'Mia', [one]),
+          ]);
+          repository.numbersAwaited = true;
+          container.dispose();
+          container = launch();
+          await run();
+          await pass(kNumbersPatience - const Duration(seconds: 1));
+          expect(notices.shown, isEmpty);
+          await pass(const Duration(seconds: 2));
+          expect(sentTo(), sent);
+          expect(drafted(), draft);
+        });
+      }
+
+      timed('a reading that hangs holds typed ones up for a minute', (
+        pass,
+      ) async {
+        set('dd', two, const []);
+        stores.settings.setBool(
+          WeftSettings.useDeviceContactNames,
+          value: true,
+        );
+        await run();
+        await pass(kContactsPatience - const Duration(seconds: 1));
+        expect(repository.sent, isEmpty);
+        await pass(const Duration(seconds: 2));
+        expect(sentTo(), {a, b});
+      });
+    });
+
     group('one contact in two chats', () {
       /// Both the same person's, one used more recently than the other.
       void one({required String last}) {
+        repository.numbers[konrad] = repository.numbers[anna]!;
         repository.used
           ..[anna] = DateTime(2026, 12, 19)
           ..[konrad] = DateTime(2026, 12, 19)
           ..[last] = DateTime(2026, 12, 20);
-        repository.setDeviceContacts(
-          ContactBook.fromEntries([
-            entry(anna, also: [konrad]),
-          ]),
-        );
+        repository.setDeviceContacts(ContactBook.fromEntries([entry(anna)]));
       }
 
       for (final last in [anna, konrad]) {
@@ -276,12 +612,12 @@ void main() {
 
       test('one birthday typed, the other the contact’s', () async {
         saved(const OccasionSettings(autoSend: true));
-        // A day off from what the contact says: what was typed goes.
+        // A day off from what the contact says: what was typed goes, there.
         stores.settings.setString('${ChatBirthdays.prefix}$anna', '--12-20');
         one(last: konrad);
         await run(DateTime(2026, 12, 20, 9, 5));
         expect(asked(), isEmpty);
-        expect(sentTo(), {konrad});
+        expect(sentTo(), {anna});
         container = launch();
         await run();
         expect(repository.sent, hasLength(1));
@@ -404,7 +740,9 @@ void main() {
 
       test('nobody is greeted before it is read', () async {
         inUse();
-        stores.settings.setString('${ChatBirthdays.prefix}$anna', '1994-12-21');
+        for (final chat in [anna, konrad]) {
+          stores.settings.setString('${ChatBirthdays.prefix}$chat', '--12-21');
+        }
         repository.used
           ..[anna] = DateTime(2026, 12, 19)
           ..[konrad] = DateTime(2026, 12, 20);
@@ -447,7 +785,7 @@ void main() {
       chats: const [],
       date: const YearlyDate(12, 21),
       source: BirthdaySource.contacts,
-      answerKeys: keys,
+      contacts: keys,
     );
 
     test('of a contact entered twice: a no wins', () {
@@ -510,7 +848,7 @@ void main() {
     Map<String, bool?> given(WidgetTester tester) => {
       for (final person in ProviderScope.containerOf(
         tester.element(find.byType(Navigator).first),
-      ).read(birthdayPeopleProvider))
+      ).read(birthdayPeopleProvider).people)
         person.chat.id: answers().of(person),
     };
 

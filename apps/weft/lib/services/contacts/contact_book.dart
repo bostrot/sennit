@@ -106,6 +106,15 @@ typedef ContactBirthdayOption = ({
   String contact,
 });
 
+/// Whom a conversation is with: the contacts ([DeviceContact.key]) that are
+/// this one person, the names of those and of the conversation
+/// ([ContactBook.nameKey]), and the numbers, written so that they compare.
+typedef ContactIdentity = ({
+  Set<String> contacts,
+  Set<String> names,
+  Set<String> numbers,
+});
+
 /// What the address book says about somebody's birthday.
 @immutable
 class ContactBirthday {
@@ -162,6 +171,11 @@ class ContactBook {
     final fullOf = <String, String>{};
     for (final MapEntry(key: number, value: contacts) in byNumber.entries) {
       final read = _read(number, defaultCountryCode);
+      for (final contact in contacts) {
+        if (contact.key case final key?) {
+          (_numbersOf[key] ??= {}).addAll(_spelled(number));
+        }
+      }
       for (final full in read.full) {
         // The first contact to claim a number keeps it, so a shared office
         // line does not flip between two names from one read to the next.
@@ -260,6 +274,9 @@ class ContactBook {
   /// By number as dialled inside a country nobody named.
   final Map<String, List<DeviceContact>> _national = {};
 
+  /// All numbers of a contact, by [DeviceContact.key].
+  final Map<String, Set<String>> _numbersOf = {};
+
   /// The numbers in [_full] as they would be dialled inside their country.
   final Map<String, List<DeviceContact>> _nationalOfFull = {};
 
@@ -335,13 +352,68 @@ class ContactBook {
     return (sure: sure..addAll(again), perhaps: perhaps..removeAll(again));
   }
 
-  /// Which contacts ([DeviceContact.key]) are the person with [phones] and
+  /// Whom a conversation with [phones], [accounts] and [name] is with, if
+  /// their birthday is [birthday]; see [_contactsOf]. A contact found without
+  /// a number lends its own, if it has only one.
+  ContactIdentity whoIs({
+    Iterable<String?> phones = const [],
+    Iterable<String> accounts = const [],
+    String? name,
+    YearlyDate? birthday,
+  }) {
+    final contacts = _contactsOf(
+      phones: phones,
+      accounts: accounts,
+      name: name,
+      birthday: birthday,
+    );
+    final numbers = {for (final phone in phones) ..._spelled(phone)};
+    if (numbers.isEmpty) {
+      for (final contact in contacts) {
+        final own = _numbersOf[contact.key] ?? const <String>{};
+        // The same number may be there with its country and without.
+        final foreign = {
+          for (final number in own)
+            if (number.startsWith('+')) ..._nationalForms(number.substring(1)),
+        };
+        final distinct = own.where((number) => !foreign.contains(number));
+        if (distinct.length == 1) numbers.add(distinct.single);
+      }
+    }
+    return (
+      contacts: {for (final contact in contacts) ?contact.key},
+      names: {
+        for (final called in {?name, ...contacts.map((c) => c.name)})
+          ?nameKey(called),
+      },
+      numbers: numbers,
+    );
+  }
+
+  /// [name] so that two spellings of it compare: "Sample, Mia" is "mia
+  /// sample". Null for none.
+  static String? nameKey(String name) {
+    final words = _words(name).toSet().toList()..sort();
+    return words.isEmpty ? null : words.join(' ');
+  }
+
+  /// [phone] with a plus where its country is known, else as dialled.
+  Iterable<String> _spelled(String? phone) {
+    if (phone == null) return const [];
+    final read = _read(phone, defaultCountryCode);
+    return [
+      for (final full in read.full) '+${_canonical(full)}',
+      if (read.full.isEmpty) ?read.national,
+    ];
+  }
+
+  /// Which contacts are the person with [phones] and
   /// [accounts]: one, or the same one entered twice. Empty when nobody is, or
   /// when it could be several people.
   ///
   /// Without a sure number, a contact that fits by its name or perhaps by its
   /// number is meant when it also has the [birthday] the person has.
-  Set<String> contactsOf({
+  Set<DeviceContact> _contactsOf({
     Iterable<String?> phones = const [],
     Iterable<String> accounts = const [],
     String? name,
@@ -353,7 +425,7 @@ class ContactBook {
       return sure.every(
             (c) => c.id == first.id || _sameName(c.name, first.name),
           )
-          ? {for (final contact in sure) ?contact.key}
+          ? sure
           : const {};
     }
     if (birthday == null) return const {};
@@ -363,10 +435,11 @@ class ContactBook {
         ...perhaps,
         if (name != null) ...?_birthdaysByName[_words(name).join(' ')],
       ])
-        if (YearlyDate.parse(contact.birthday)?.withYear(null) == day)
-          ?contact.key,
+        if (YearlyDate.parse(contact.birthday)?.withYear(null) == day) contact,
     };
-    return fitting.length == 1 ? fitting : const {};
+    return {for (final contact in fitting) contact.key}.length == 1
+        ? fitting
+        : const {};
   }
 
   /// The first contact any of [phones] belongs to, or null.

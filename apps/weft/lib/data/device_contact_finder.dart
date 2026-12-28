@@ -20,10 +20,13 @@ abstract interface class DeviceContactFinder {
   /// tells when it is there.
   ContactBirthday? contactBirthdayFor(Chat chat);
 
-  /// Which contacts ([DeviceContact.key]) the person [chat] is with is; see
-  /// [ContactBook.contactsOf]. Two chats with one of them in common are with
-  /// the same person.
-  Set<String> contactsOf(Chat chat, {YearlyDate? birthday});
+  /// Whom [chat] is with, by all that is known of them; see
+  /// [ContactBook.whoIs].
+  ContactIdentity whoIs(Chat chat, {YearlyDate? birthday});
+
+  /// Whether a number that was asked for is still to come. [contactChanges]
+  /// tells when none is any more.
+  bool get numbersAwaited;
 
   /// Fires when an answer given here may be another one now.
   Listenable get contactChanges;
