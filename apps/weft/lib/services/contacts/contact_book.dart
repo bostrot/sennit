@@ -2,6 +2,8 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:weft_merge/weft_merge.dart' show callingCodeIn;
 
+import '../occasions/occasions.dart' show YearlyDate;
+
 /// One address-book person as the inbox needs them: a name and maybe a face.
 @immutable
 class DeviceContact {
@@ -31,6 +33,81 @@ class DeviceContact {
   int get hashCode => Object.hash(name, photoPath, birthday);
 }
 
+/// One row of the address book as it was read.
+@immutable
+class ContactEntry {
+  const ContactEntry({
+    required this.name,
+    this.photoPath,
+    this.numbers = const [],
+    this.birthday,
+    this.accounts = const [],
+  });
+
+  final String name;
+  final String? photoPath;
+  final List<String> numbers;
+
+  /// See [DeviceContact.birthday].
+  final String? birthday;
+
+  /// The accounts other apps filed under this person, as [contactAccount]
+  /// writes them.
+  final List<String> accounts;
+}
+
+/// The key of somebody's account [id] on the network called [network].
+String contactAccount(String network, String id) => '$network:$id';
+
+/// The birthday in [raw] as an address book writes it, or null.
+///
+/// Besides `1990-03-14` and `--03-14` there are rows with a time after the
+/// day, without dashes, with slashes and with single digits, depending on the
+/// app that wrote them. The day counts as written, whatever the time says:
+/// that is the day the contacts app shows. A year nobody can be born in is
+/// what some apps write for "no year" (Apple: 1604).
+YearlyDate? contactBirthday(String? raw) {
+  final match = _writtenDay.firstMatch(raw?.trim() ?? '');
+  if (match == null) return null;
+  final day = '${match[2]}-${match[3]}';
+  final year = int.tryParse(match[1] ?? '');
+  return year == null || year < 1800
+      ? YearlyDate.parse('--$day')
+      : YearlyDate.parse('${match[1]}-$day');
+}
+
+final RegExp _writtenDay = RegExp(
+  r'^(?:(\d{4})[-/]?|--)(\d{2}|\d(?=[-/]))[-/]?(\d{1,2})(?:[T ].*)?$',
+);
+
+/// A birthday the address book has for somebody, and the name it is under.
+typedef ContactBirthdayOption = ({String name, YearlyDate date});
+
+/// What the address book says about somebody's birthday.
+@immutable
+class ContactBirthday {
+  const ContactBirthday(this.options, {required this.certain});
+
+  /// Never empty; more than one when contacts disagree.
+  final List<ContactBirthdayOption> options;
+
+  /// Whether it is theirs without asking: found by their number or account,
+  /// with one answer. Otherwise it is only offered.
+  final bool certain;
+
+  /// The birthday, when it is [certain].
+  YearlyDate? get date => certain ? options.single.date : null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ContactBirthday &&
+      other.certain == certain &&
+      listEquals(other.options, options);
+
+  @override
+  int get hashCode => Object.hash(certain, Object.hashAll(options));
+}
+
 /// The address book, looked up by phone number.
 ///
 /// The two sides of a lookup almost never write a number the same way: a
@@ -50,41 +127,54 @@ class DeviceContact {
 class ContactBook {
   /// [byNumber] is keyed by numbers as [fromEntries] files them: with a plus
   /// where the country is known, and as dialled where it is not.
-  ContactBook(Map<String, DeviceContact> byNumber, {this.defaultCountryCode})
-    : _byNumber = Map.unmodifiable(byNumber) {
+  ContactBook._(
+    Map<String, List<DeviceContact>> byNumber, {
+    this.defaultCountryCode,
+    Map<String, List<DeviceContact>> byAccount = const {},
+    Map<String, List<DeviceContact>> birthdaysByName = const {},
+  }) : _byNumber = Map.unmodifiable(byNumber),
+       _byAccount = Map.unmodifiable(byAccount),
+       _birthdaysByName = Map.unmodifiable(birthdaysByName) {
     final ambiguous = <String>{};
-    for (final MapEntry(key: number, value: contact) in byNumber.entries) {
+    final fullOf = <String, String>{};
+    for (final MapEntry(key: number, value: contacts) in byNumber.entries) {
       final read = _read(number, defaultCountryCode);
       for (final full in read.full) {
         // The first contact to claim a number keeps it, so a shared office
         // line does not flip between two names from one read to the next.
-        _full.putIfAbsent(_canonical(full), () => contact);
+        final canonical = _canonical(full);
+        _addAll(_full, canonical, contacts);
         for (final national in _nationalForms(full)) {
-          final other = _nationalOfFull.putIfAbsent(national, () => contact);
+          final other = _nationalOfFull[national];
           // The same national number in two countries is two people.
-          if (other != contact) ambiguous.add(national);
+          if (other != null &&
+              fullOf[national] != canonical &&
+              other.first != contacts.first) {
+            ambiguous.add(national);
+          }
+          fullOf.putIfAbsent(national, () => canonical);
+          _addAll(_nationalOfFull, national, contacts);
         }
       }
       if (read.national case final national?) {
-        _national.putIfAbsent(national, () => contact);
+        _addAll(_national, national, contacts);
       }
     }
     ambiguous.forEach(_nationalOfFull.remove);
   }
 
   /// No contacts: what the inbox uses while the preference is off.
-  static final ContactBook empty = ContactBook(const {});
+  static final ContactBook empty = ContactBook._(const {});
 
-  /// Builds the book from `(name, photo, numbers, birthday)` rows as a contacts provider
-  /// hands them over, reading each number against [defaultCountryCode].
+  /// Builds the book from the rows a contacts provider hands over, reading
+  /// each number against [defaultCountryCode].
   factory ContactBook.fromEntries(
-    Iterable<
-      ({String name, String? photoPath, List<String> numbers, String? birthday})
-    >
-    entries, {
+    Iterable<ContactEntry> entries, {
     String? defaultCountryCode,
   }) {
-    final byNumber = <String, DeviceContact>{};
+    final byNumber = <String, List<DeviceContact>>{};
+    final byAccount = <String, List<DeviceContact>>{};
+    final birthdaysByName = <String, List<DeviceContact>>{};
     for (final entry in entries) {
       final name = entry.name.trim();
       if (name.isEmpty) continue;
@@ -96,29 +186,58 @@ class ContactBook {
       for (final number in entry.numbers) {
         final read = _read(number, defaultCountryCode);
         for (final full in read.full) {
-          byNumber.putIfAbsent('+$full', () => contact);
+          _addAll(byNumber, '+$full', [contact]);
         }
         if (read.national case final national?) {
-          byNumber.putIfAbsent(national, () => contact);
+          _addAll(byNumber, national, [contact]);
         }
       }
+      for (final account in entry.accounts) {
+        _addAll(byAccount, account, [contact]);
+      }
+      if (contact.birthday != null) {
+        _addAll(birthdaysByName, _words(name).join(' '), [contact]);
+      }
     }
-    return ContactBook(byNumber, defaultCountryCode: defaultCountryCode);
+    return ContactBook._(
+      byNumber,
+      defaultCountryCode: defaultCountryCode,
+      byAccount: byAccount,
+      birthdaysByName: birthdaysByName,
+    );
+  }
+
+  static void _addAll(
+    Map<String, List<DeviceContact>> map,
+    String key,
+    List<DeviceContact> contacts,
+  ) {
+    final list = map[key] ??= [];
+    for (final contact in contacts) {
+      if (!list.contains(contact)) list.add(contact);
+    }
   }
 
   /// Country calling code national numbers are read against, if known.
   final String? defaultCountryCode;
 
-  final Map<String, DeviceContact> _byNumber;
+  /// Everybody who has a number, in the order they were read.
+  final Map<String, List<DeviceContact>> _byNumber;
+
+  /// By [contactAccount].
+  final Map<String, List<DeviceContact>> _byAccount;
+
+  /// Everybody with a birthday, by the words of their name.
+  final Map<String, List<DeviceContact>> _birthdaysByName;
 
   /// By number with its country, without the plus.
-  final Map<String, DeviceContact> _full = {};
+  final Map<String, List<DeviceContact>> _full = {};
 
   /// By number as dialled inside a country nobody named.
-  final Map<String, DeviceContact> _national = {};
+  final Map<String, List<DeviceContact>> _national = {};
 
   /// The numbers in [_full] as they would be dialled inside their country.
-  final Map<String, DeviceContact> _nationalOfFull = {};
+  final Map<String, List<DeviceContact>> _nationalOfFull = {};
 
   /// Fewest digits worth filing: a short code.
   static const int _minDigits = 3;
@@ -126,27 +245,35 @@ class ContactBook {
   /// Most digits a short code has; see `kShortCodeMaxDigits`.
   static const int _maxShortCodeDigits = 6;
 
-  bool get isEmpty => _byNumber.isEmpty;
+  bool get isEmpty =>
+      _byNumber.isEmpty && _byAccount.isEmpty && _birthdaysByName.isEmpty;
+
+  /// Whether there is any birthday to find.
+  bool get hasBirthdays => _birthdaysByName.isNotEmpty;
 
   /// The contact [phone] belongs to, or null.
-  DeviceContact? lookup(String? phone) {
-    if (phone == null || _byNumber.isEmpty) return null;
+  DeviceContact? lookup(String? phone) => _lookupAll(phone).firstOrNull;
+
+  /// Everybody [phone] belongs to, likeliest first, some more than once.
+  Iterable<DeviceContact> _lookupAll(String? phone) sync* {
+    if (phone == null || _byNumber.isEmpty) return;
     final (:full, :national) = _read(phone, defaultCountryCode);
     for (final number in full) {
-      if (_full[_canonical(number)] case final contact?) return contact;
+      yield* _full[_canonical(number)] ?? const [];
     }
     for (final number in full) {
       for (final form in _nationalForms(number)) {
-        if (_national[form] case final contact?) return contact;
+        yield* _national[form] ?? const [];
       }
     }
-    if (national == null) return null;
-    if (_national[national] case final contact?) return contact;
-    if (national.length <= _maxShortCodeDigits) return null;
-    return _nationalOfFull[national] ??
+    if (national == null) return;
+    yield* _national[national] ?? const [];
+    if (national.length <= _maxShortCodeDigits) return;
+    yield* _nationalOfFull[national] ??
         _national[national.startsWith('0')
             ? national.substring(1)
-            : '0$national'];
+            : '0$national'] ??
+        const [];
   }
 
   /// The first contact any of [phones] belongs to, or null.
@@ -158,22 +285,91 @@ class ContactBook {
     return null;
   }
 
+  /// What the book says about the birthday of the person with [phones] and
+  /// [accounts] (see [contactAccount]), or null.
+  ///
+  /// A number or an account says who somebody is; a name does not, so what is
+  /// only found under [name] is never [ContactBirthday.certain]. Neither is a
+  /// number two people share, when only one of them has a birthday.
+  ContactBirthday? birthdayOf({
+    Iterable<String?> phones = const [],
+    Iterable<String> accounts = const [],
+    String? name,
+  }) {
+    if (!hasBirthdays) return null;
+    final known = {
+      for (final phone in phones) ..._lookupAll(phone),
+      for (final account in accounts) ...?_byAccount[account],
+    };
+    if (_birthdayAmong(known) case final found?) return found;
+    final namesakes = {
+      for (final called in {...known.map((c) => c.name), ?name})
+        ...?_birthdaysByName[_words(called).join(' ')],
+    };
+    final offered = _birthdayAmong(namesakes);
+    return offered == null
+        ? null
+        : ContactBirthday(offered.options, certain: false);
+  }
+
+  static ContactBirthday? _birthdayAmong(Iterable<DeviceContact> contacts) {
+    final all = <ContactBirthdayOption>[];
+    for (final contact in contacts) {
+      final date = YearlyDate.parse(contact.birthday);
+      if (date == null || all.any((o) => o.date == date)) continue;
+      all.add((name: contact.name, date: date));
+    }
+    // The same day without its year says nothing else.
+    final options = [
+      for (final option in all)
+        if (option.date.year != null ||
+            !all.any(
+              (o) =>
+                  o.date.year != null && o.date.withYear(null) == option.date,
+            ))
+          option,
+    ];
+    if (options.isEmpty) return null;
+    return ContactBirthday(
+      options,
+      certain:
+          options.length == 1 &&
+          contacts.every(
+            (c) =>
+                c.birthday != null || _mayBeSame(c.name, options.single.name),
+          ),
+    );
+  }
+
+  /// Whether two contacts look like one person entered twice: "Mia" and "Mia
+  /// Sample", not "Mia Sample" and "Ben Sample".
+  static bool _mayBeSame(String a, String b) {
+    final (one, other) = (_words(a).toSet(), _words(b).toSet());
+    return one.containsAll(other) || other.containsAll(one);
+  }
+
+  static List<String> _words(String name) => [
+    for (final word in name.toLowerCase().split(_space))
+      if (word.isNotEmpty) word,
+  ];
+
+  static final RegExp _space = RegExp(r'\s+');
+
   /// The cache form: number → name, number → photo path, and number →
-  /// birthday.
+  /// birthday, where the number leaves no doubt about it.
   ({
     Map<String, String> names,
     Map<String, String> photos,
     Map<String, String> birthdays,
   })
   toCache() => (
-    names: {for (final e in _byNumber.entries) e.key: e.value.name},
+    names: {for (final e in _byNumber.entries) e.key: e.value.first.name},
     photos: {
-      for (final e in _byNumber.entries)
-        if (e.value.photoPath != null) e.key: e.value.photoPath!,
+      for (final e in _byNumber.entries) e.key: ?e.value.first.photoPath,
     },
     birthdays: {
       for (final e in _byNumber.entries)
-        if (e.value.birthday != null) e.key: e.value.birthday!,
+        e.key: ?_birthdayAmong(e.value)?.date?.encode(),
     },
   );
 
@@ -184,32 +380,50 @@ class ContactBook {
     Map<String, Object?>? birthdays,
     String? defaultCountryCode,
   }) {
-    final byNumber = <String, DeviceContact>{};
+    final byNumber = <String, List<DeviceContact>>{};
+    final birthdaysByName = <String, List<DeviceContact>>{};
     for (final entry in (names ?? const <String, Object?>{}).entries) {
       final name = entry.value;
       if (name is! String || name.trim().isEmpty) continue;
       final photo = photos?[entry.key];
       final birthday = birthdays?[entry.key];
-      byNumber[entry.key] = DeviceContact(
+      final contact = DeviceContact(
         name: name,
         photoPath: photo is String && photo.isNotEmpty ? photo : null,
         birthday: birthday is String && birthday.isNotEmpty ? birthday : null,
       );
+      byNumber[entry.key] = [contact];
+      if (contact.birthday != null) {
+        _addAll(birthdaysByName, _words(name).join(' '), [contact]);
+      }
     }
-    return ContactBook(byNumber, defaultCountryCode: defaultCountryCode);
+    return ContactBook._(
+      byNumber,
+      defaultCountryCode: defaultCountryCode,
+      birthdaysByName: birthdaysByName,
+    );
   }
 
   @override
   bool operator ==(Object other) =>
+      identical(this, other) ||
       other is ContactBook &&
-      other.defaultCountryCode == defaultCountryCode &&
-      const MapEquality<String, DeviceContact>().equals(
-        other._byNumber,
-        _byNumber,
-      );
+          other.defaultCountryCode == defaultCountryCode &&
+          _same.equals(other._byNumber, _byNumber) &&
+          _same.equals(other._byAccount, _byAccount) &&
+          _same.equals(other._birthdaysByName, _birthdaysByName);
+
+  static const _same = MapEquality<String, List<DeviceContact>>(
+    values: ListEquality<DeviceContact>(),
+  );
 
   @override
-  int get hashCode => Object.hash(defaultCountryCode, _byNumber.length);
+  int get hashCode => Object.hash(
+    defaultCountryCode,
+    _byNumber.length,
+    _byAccount.length,
+    _birthdaysByName.length,
+  );
 
   /// What [raw] can stand for: numbers with their country, likeliest first,
   /// and the digits as dialled when nothing says which country they are in.

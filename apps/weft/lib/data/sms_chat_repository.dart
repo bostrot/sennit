@@ -582,11 +582,13 @@ class SmsChatRepository {
     return title == null || title.isEmpty ? null : title;
   }
 
-  /// The address-book entry the one-person thread in [roomId] is with, or
-  /// null.
-  DeviceContact? contactForRoom(String roomId) {
+  /// The number the one-person thread in [roomId] is with, as Android knows
+  /// it and as it was sent.
+  Iterable<String> numbersOfRoom(String roomId) {
     final thread = _threads[roomId];
-    return thread == null ? null : _contactFor(thread);
+    final address = thread?.addresses.firstOrNull;
+    if (thread == null || thread.isGroup || address == null) return const [];
+    return [?thread.e164[address], address];
   }
 
   /// The address-book entry a one-person [thread] is with, or null.

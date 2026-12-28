@@ -8,7 +8,8 @@ import 'package:weft_merge/weft_merge.dart';
 
 import '../services/contacts/contact_book.dart';
 
-export '../services/contacts/contact_book.dart' show ContactBook, DeviceContact;
+export '../services/contacts/contact_book.dart'
+    show ContactBirthday, ContactBook, ContactEntry, DeviceContact;
 
 /// Everything the inbox and chat UI need from the world below them.
 ///

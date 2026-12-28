@@ -25,6 +25,7 @@ import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
 import 'calendar_file_sender.dart';
+import '../services/contacts/contact_book.dart' show contactAccount;
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
 import 'room_joiner.dart';
@@ -2207,25 +2208,102 @@ class MatrixChatRepository
     if (contacts == _contacts) return;
     _contacts = contacts;
     _scheduleRebuild();
+    _contactChanges.value++;
   }
 
+  final ValueNotifier<int> _contactChanges = ValueNotifier(0);
+  bool _disposed = false;
+
   @override
-  DeviceContact? deviceContactFor(Chat chat) {
-    if (chat.isGroup || _contacts.isEmpty) return null;
+  Listenable get contactChanges => _contactChanges;
+
+  @override
+  ContactBirthday? contactBirthdayFor(Chat chat) {
+    if (chat.isGroup || !_contacts.hasBirthdays) return null;
+    final phones = <String>{};
+    final accounts = <String>{};
+    final unknown = <String, (sdk.Room, ChatNetwork)>{};
     for (final source in chat.sources) {
       if (source.network == ChatNetwork.sms) {
-        final contact = _sms?.contactForRoom(source.roomId);
-        if (contact != null) return contact;
+        phones.addAll(_sms?.numbersOfRoom(source.roomId) ?? const []);
         continue;
       }
       final room = _client.getRoomById(source.roomId);
-      if (room == null) continue;
-      final peerId = _peerOf(room);
-      if (peerId == null) continue;
-      final contact = _contacts.lookup(_graph.handleFor(peerId)?.phoneE164);
-      if (contact != null) return contact;
+      final peerId = room == null ? null : _peerOf(room);
+      if (room == null || peerId == null) continue;
+      final phone =
+          _graph.handleFor(peerId)?.phoneE164 ??
+          (source.network == ChatNetwork.signal ? signalPhoneOf(room) : null) ??
+          _numbers[peerId];
+      if (phone != null) {
+        phones.add(phone);
+      } else if (const {
+        ChatNetwork.signal,
+        ChatNetwork.telegram,
+      }.contains(source.network)) {
+        unknown[peerId] = (room, source.network);
+      }
+      accounts.add(
+        contactAccount(source.network.id, _remoteIdFor(peerId, source.network)),
+      );
     }
-    return null;
+    final found = _contacts.birthdayOf(
+      phones: phones,
+      accounts: accounts,
+      name: chat.title,
+    );
+    if (found == null || !found.certain) {
+      for (final MapEntry(key: peerId, value: (room, network))
+          in unknown.entries) {
+        _askForNumber(peerId, room, network);
+      }
+    }
+    return found;
+  }
+
+  /// The numbers of people whose account id is none, as their bridge gave
+  /// them on this run. Kept from the identity graph: there a number merges
+  /// chats and names them.
+  final Map<String, String> _numbers = {};
+  final Set<String> _numbersAsked = {};
+
+  /// Asks once per run for the number of [peerId], whose network gives
+  /// accounts ids of their own: the bridge writes it into the topic of [room]
+  /// (Signal) and into the profile.
+  void _askForNumber(String peerId, sdk.Room room, ChatNetwork network) {
+    if (!_numbersAsked.add(peerId)) return;
+    _profileLane.add(() async {
+      String? phone;
+      try {
+        if (network == ChatNetwork.signal) {
+          // The topic is not among the state kept in memory.
+          await room.postLoad();
+          phone = signalPhoneOf(room);
+        }
+        phone ??= _statedPhone(await _client.getUserProfile(peerId));
+      } on Object catch (error) {
+        debugPrint('weft: number lookup failed: ${error.runtimeType}');
+        if (error is! sdk.MatrixException) {
+          // Without a connection nobody has answered yet.
+          Timer(
+            const Duration(seconds: 45),
+            () => _numbersAsked.remove(peerId),
+          );
+        }
+      }
+      if (phone == null || _disposed) return;
+      _numbers[peerId] = phone;
+      _contactChanges.value++;
+    });
+  }
+
+  /// The number a bridge lists in [profile]. Several do not say which one is
+  /// the network's own.
+  static String? _statedPhone(sdk.CachedProfileInformation profile) {
+    final stated = profile.additionalProperties[bridgeIdentifiersKey];
+    if (stated is! List) return null;
+    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+    return phones.length == 1 ? phones.single : null;
   }
 
   /// The address-book name for any of [phones], or null.
@@ -5530,6 +5608,7 @@ class MatrixChatRepository
       );
 
   Future<void> dispose() async {
+    _disposed = true;
     _movedTimer?.cancel();
     await _syncSub?.cancel();
     await _ownReactionSub?.cancel();
@@ -5921,11 +6000,8 @@ class MatrixChatRepository
       var failed = false;
       try {
         final profile = await _client.getUserProfile(peerId);
-        final stated = profile.additionalProperties[bridgeIdentifiersKey];
-        if (stated is List) {
-          final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
-          // Several numbers do not say which one is WhatsApp's.
-          if (phones.length == 1) _statedPhones[peerId] = phones.single;
+        if (_statedPhone(profile) case final phone?) {
+          _statedPhones[peerId] = phone;
         }
       } on Object catch (error) {
         failed = error is! sdk.MatrixException;

@@ -3,14 +3,17 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show PaintingBinding;
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_store/weft_store.dart';
 
 import '../../app/providers.dart';
 import '../../app/stores.dart';
-import '../occasions/occasions.dart' show YearlyDate;
+import '../../data/chat_repository.dart' show ChatRepository;
 import 'contact_book.dart';
 
 /// How asking for the address book ended.
@@ -65,40 +68,95 @@ Future<(ContactBook?, ContactsAccess)> loadDeviceContacts({
       },
     );
     final photos = await _writePhotos(contacts);
+    final details = await _readDetails();
     final book = ContactBook.fromEntries([
       for (final contact in contacts)
-        (
-          name: contact.displayName ?? '',
+        ...contactEntries(
+          contact,
           photoPath: photos[contact.id],
-          numbers: [
-            for (final phone in contact.phones) ...[
-              // Android's own E.164 first: it was formatted against the
-              // phone's region, which is the one thing Dart cannot know.
-              ?phone.normalizedNumber,
-              phone.number,
-            ],
-          ],
-          birthday: _birthdayOf(contact),
+          rawBirthdays: details.birthdays[contact.id] ?? const [],
+          telegramIds: details.telegram[contact.id] ?? const [],
         ),
     ], defaultCountryCode: defaultCountryCode);
     return (book, ContactsAccess.granted);
   } on Object catch (error) {
-    debugPrint('weft: could not read device contacts: $error');
+    // The kind of error, never its text: that may quote a contact.
+    debugPrint('weft: could not read device contacts: ${error.runtimeType}');
     return (null, ContactsAccess.denied);
   }
 }
 
-/// The contact's birthday as `YearlyDate` stores it, or null.
-String? _birthdayOf(Contact contact) {
-  for (final event in contact.events) {
-    if (event.label.label != EventLabel.birthday) continue;
-    return YearlyDate.parse(
-      event.year == null
-          ? '--${event.month}-${event.day}'
-          : '${event.year}-${event.month}-${event.day}',
-    )?.encode();
+/// [contact] as the book files it: once, or once per birthday when the
+/// accounts it is put together from disagree about the day.
+@visibleForTesting
+List<ContactEntry> contactEntries(
+  Contact contact, {
+  String? photoPath,
+  List<String> rawBirthdays = const [],
+  List<String> telegramIds = const [],
+}) {
+  final birthdays = <String>{
+    for (final event in contact.events)
+      if (event.label.label == EventLabel.birthday)
+        ?contactBirthday(
+          '${event.year == null ? '-' : event.year.toString().padLeft(4, '0')}'
+          '-${event.month}-${event.day}',
+        )?.encode(),
+    for (final raw in rawBirthdays) ?contactBirthday(raw)?.encode(),
+  };
+  return [
+    for (final String? birthday in birthdays.isEmpty ? const [null] : birthdays)
+      ContactEntry(
+        name: contact.displayName ?? '',
+        photoPath: photoPath,
+        numbers: [
+          for (final phone in contact.phones) ...[
+            // Android's own E.164 first: it was formatted against the
+            // phone's region, which is the one thing Dart cannot know.
+            ?phone.normalizedNumber,
+            phone.number,
+          ],
+        ],
+        birthday: birthday,
+        accounts: [
+          for (final id in telegramIds)
+            contactAccount(ChatNetwork.telegram.id, id),
+        ],
+      ),
+  ];
+}
+
+const MethodChannel _detailsChannel = MethodChannel(
+  'com.bostrot.weft/contact_details',
+);
+
+/// What the contacts plugin leaves out on Android, by contact id: birthdays
+/// as they are written there — it drops those with a time, for one — and the
+/// account ids Telegram files under its contacts.
+Future<
+  ({Map<String, List<String>> birthdays, Map<String, List<String>> telegram})
+>
+_readDetails() async {
+  const none = (
+    birthdays: <String, List<String>>{},
+    telegram: <String, List<String>>{},
+  );
+  if (!Platform.isAndroid) return none;
+  Map<String, List<String>> read(Object? raw) => {
+    if (raw is Map)
+      for (final MapEntry(:key, :value) in raw.entries)
+        if (key is String && value is List) key: [...value.whereType<String>()],
+  };
+  try {
+    final raw = await _detailsChannel.invokeMapMethod<String, Object?>('read');
+    return (
+      birthdays: read(raw?['birthdays']),
+      telegram: read(raw?['telegram']),
+    );
+  } on Object catch (error) {
+    debugPrint('weft: could not read contact rows: ${error.runtimeType}');
+    return none;
   }
-  return null;
 }
 
 /// Writes each contact's thumbnail to disk and returns contact id → path.
@@ -136,7 +194,7 @@ Future<Map<String, String>> _writePhotos(List<Contact> contacts) async {
     // the old face under it.
     if (rewrote) PaintingBinding.instance.imageCache.clear();
   } on Object catch (error) {
-    debugPrint('weft: could not store contact photos: $error');
+    debugPrint('weft: could not store contact photos: ${error.runtimeType}');
   }
   return out;
 }
@@ -187,6 +245,143 @@ void _writeCache(SettingsStore settings, ContactBook book) {
     ..setJson(kContactBirthdaysCacheKey, cache.birthdays);
 }
 
+/// Reads the address book without asking for it. Replaced in tests.
+final deviceContactsReaderProvider =
+    Provider<Future<(ContactBook?, ContactsAccess)> Function(String? country)>(
+      (ref) =>
+          (country) =>
+              loadDeviceContacts(request: false, defaultCountryCode: country),
+    );
+
+/// Every change of the address book, or null where it says nothing. Replaced
+/// in tests.
+final deviceContactChangesProvider = Provider<Stream<void>?>(
+  (ref) => !kIsWeb && (Platform.isAndroid || Platform.isIOS)
+      ? FlutterContacts.onDatabaseChange
+      : null,
+);
+
+/// How the last read of the address book ended, or null before the first.
+class DeviceContactsAccess extends Notifier<ContactsAccess?> {
+  @override
+  ContactsAccess? build() => null;
+
+  void _ended(ContactsAccess access) => state = access;
+}
+
+final deviceContactsAccessProvider =
+    NotifierProvider<DeviceContactsAccess, ContactsAccess?>(
+      DeviceContactsAccess.new,
+    );
+
+/// Reads the address book once per app run and again whenever it changes.
+///
+/// Outside [contactNamesSyncProvider], which runs again with every changed
+/// setting: a change waiting to be read must outlive that, and re-walking a
+/// thousand contacts each time was launch jank nobody ordered.
+class _ContactsWatch {
+  _ContactsWatch(this._ref);
+
+  final Ref _ref;
+
+  /// The book as last read on this run. The cache holds less: only what a
+  /// number says for certain.
+  ContactBook? fresh;
+
+  /// Where the book goes: the account shown now.
+  ChatRepository? repository;
+
+  bool _on = false;
+  Timer? _debounce;
+  StreamSubscription<void>? _changes;
+  AppLifecycleListener? _lifecycle;
+  Future<void>? _reading;
+  bool _again = false;
+
+  void start() {
+    if (_on) return;
+    _on = true;
+    _listen();
+    // Access given in the system settings: nothing else says so.
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (_ref.read(deviceContactsAccessProvider) != ContactsAccess.granted) {
+          refresh();
+        }
+      },
+    );
+    refresh();
+  }
+
+  void stop() {
+    _on = false;
+    _debounce?.cancel();
+    unawaited(_changes?.cancel());
+    _changes = null;
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    fresh = null;
+  }
+
+  void _listen() {
+    // A contact added or renamed while Sennit runs shows up without a
+    // restart. Debounced: one edit in the contacts app is several provider
+    // writes.
+    _changes ??= _ref
+        .read(deviceContactChangesProvider)
+        ?.listen(
+          (_) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(seconds: 2), refresh);
+          },
+          onError: (Object error) {
+            debugPrint(
+              'weft: cannot watch device contacts: ${error.runtimeType}',
+            );
+            unawaited(_changes?.cancel());
+            _changes = null;
+          },
+        );
+  }
+
+  void refresh() {
+    if (_reading != null) {
+      _again = true;
+      return;
+    }
+    _reading = _read().whenComplete(() {
+      _reading = null;
+      if (_again && _on) {
+        _again = false;
+        refresh();
+      }
+    });
+  }
+
+  Future<void> _read() async {
+    final settings = storesOrNull(_ref)?.settings;
+    if (settings == null) return;
+    final country = _countryCode(settings);
+    final (book, access) = await _ref.read(deviceContactsReaderProvider)(
+      country,
+    );
+    // Turned off, or signed out, while it was being read.
+    if (!_on || !_ref.mounted) return;
+    _ref.read(deviceContactsAccessProvider.notifier)._ended(access);
+    if (book == null) return;
+    _listen();
+    fresh = book;
+    _writeCache(settings, book);
+    repository?.setDeviceContacts(book);
+  }
+}
+
+final _contactsWatchProvider = Provider<_ContactsWatch>((ref) {
+  final watch = _ContactsWatch(ref);
+  ref.onDispose(watch.stop);
+  return watch;
+});
+
 /// Keeps the repository's address book in step with the preference.
 ///
 /// Watched from the inbox shell so it lives exactly as long as the app shows
@@ -201,62 +396,31 @@ final contactNamesSyncProvider = Provider<void>((ref) {
   final stores = storesOrNull(ref);
   if (stores == null) return;
   final settings = stores.settings;
+  final watch = ref.read(_contactsWatchProvider)..repository = repository;
 
   if (!settings.getBool(WeftSettings.useDeviceContactNames)) {
+    watch.stop();
     repository.setDeviceContacts(ContactBook.empty);
     return;
   }
 
   final countryCode = _countryCode(settings);
+  final fresh = watch.fresh;
   repository.setDeviceContacts(
-    ContactBook.fromCache(
-      settings.getJson(kContactNamesCacheKey),
-      settings.getJson(kContactPhotosCacheKey),
-      birthdays: settings.getJson(kContactBirthdaysCacheKey),
-      defaultCountryCode: countryCode,
-    ),
+    fresh ??
+        ContactBook.fromCache(
+          settings.getJson(kContactNamesCacheKey),
+          settings.getJson(kContactPhotosCacheKey),
+          birthdays: settings.getJson(kContactBirthdaysCacheKey),
+          defaultCountryCode: countryCode,
+        ),
   );
-
-  Future<void> refresh() async {
-    final (fresh, _) = await loadDeviceContacts(
-      request: false,
-      defaultCountryCode: countryCode,
-    );
-    if (fresh == null) return;
-    _writeCache(settings, fresh);
-    repository.setDeviceContacts(fresh);
+  watch.start();
+  // The numbers are read against another country now, or the permission may
+  // have come since the last read.
+  final access = ref.read(deviceContactsAccessProvider);
+  if ((fresh != null && fresh.defaultCountryCode != countryCode) ||
+      (access != null && access != ContactsAccess.granted)) {
+    watch.refresh();
   }
-
-  // A contact added or renamed while Sennit runs shows up without a restart.
-  // Debounced: one edit in the contacts app is several provider writes.
-  Timer? debounce;
-  StreamSubscription<void>? changes;
-  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-    try {
-      changes = FlutterContacts.onDatabaseChange.listen((_) {
-        debounce?.cancel();
-        debounce = Timer(
-          const Duration(seconds: 2),
-          () => unawaited(refresh()),
-        );
-      });
-    } on Object catch (error) {
-      debugPrint('weft: cannot watch device contacts: $error');
-    }
-  }
-  ref.onDispose(() {
-    debounce?.cancel();
-    unawaited(changes?.cancel());
-  });
-
-  // One fresh read of the address book per app run. The provider recomputes
-  // on every settings bump, and re-walking a thousand contacts over the
-  // platform channel each time was launch jank nobody ordered; the cache
-  // applied above already carries the last run's answer, and the listener
-  // above carries every change after it.
-  if (_refreshedThisRun) return;
-  _refreshedThisRun = true;
-  unawaited(refresh());
 });
-
-bool _refreshedThisRun = false;

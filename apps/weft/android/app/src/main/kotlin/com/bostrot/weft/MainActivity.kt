@@ -78,6 +78,7 @@ class MainActivity : FlutterFragmentActivity() {
         UpdateChannel.register(this, flutterEngine)
         AppIcon.register(this, flutterEngine)
         ContactSaveChannel.register(this, flutterEngine)
+        ContactDetailsChannel.register(this, flutterEngine)
         SaveFileChannel.register(this, flutterEngine)
         PhotoLibraryChannel.register(this, flutterEngine)
         MediaShrinkChannel.register(this, flutterEngine)

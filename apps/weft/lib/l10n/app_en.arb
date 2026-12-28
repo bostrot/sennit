@@ -16503,6 +16503,38 @@
       }
     }
   },
+  "contactBirthdayUseContacts": "Show names and birthdays from your contacts?",
+  "@contactBirthdayUseContacts": {
+    "description": "Under the Birthday row on a person’s page while Sennit does not read the phone's address book. A button 'Use my contacts' follows; it turns on both names and birthdays."
+  },
+  "contactBirthdayOffer": "{name} in your contacts: {date}",
+  "@contactBirthdayOffer": {
+    "description": "Under the Birthday row when a contact has the same name but nothing else in common. A button to take it over follows. {name} is the contact, {date} the birthday.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "The contact's name.",
+        "example": "Mia Sample"
+      },
+      "date": {
+        "type": "String",
+        "description": "The birthday.",
+        "example": "14 March"
+      }
+    }
+  },
+  "contactBirthdayUse": "Use",
+  "@contactBirthdayUse": {
+    "description": "Button that takes over the birthday offered from the contacts. Keep under ~16 chars."
+  },
+  "contactBirthdayChoose": "Your contacts give different birthdays. Tap to choose.",
+  "@contactBirthdayChoose": {
+    "description": "Under the Birthday row when two contacts with this person's number have different birthdays. Tapping opens the choice."
+  },
+  "contactBirthdayChooseOther": "Another date",
+  "@contactBirthdayChooseOther": {
+    "description": "Last entry of the choice between birthdays: enter a date by hand. Keep under ~24 chars."
+  },
   "contactBirthdayMonth": "Month",
   "@contactBirthdayMonth": {
     "description": "Label of the month field in the birthday dialog. Keep under ~16 chars."

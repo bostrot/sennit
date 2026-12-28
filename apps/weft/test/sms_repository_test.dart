@@ -562,19 +562,24 @@ void main() {
   group('contacts', () {
     /// An address book in the formats people actually save numbers in.
     final book = ContactBook.fromEntries([
-      (
+      ContactEntry(
         name: 'Anna',
         photoPath: '/c/anna.jpg',
         numbers: ['07700 900123'],
         birthday: null,
       ),
-      (
+      ContactEntry(
         name: 'Ben',
         photoPath: null,
         numbers: ['+44 7700-900456'],
         birthday: null,
       ),
-      (name: 'Bank', photoPath: null, numbers: ['22020'], birthday: null),
+      ContactEntry(
+        name: 'Bank',
+        photoPath: null,
+        numbers: ['22020'],
+        birthday: null,
+      ),
     ]);
 
     test('threads read before contacts are renamed once they arrive', () async {

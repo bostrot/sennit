@@ -4,6 +4,7 @@ import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
 
 import 'package:weft_sms/weft_sms.dart';
+import '../../app/contacts_access.dart';
 import '../../app/localisation.dart';
 
 import '../../app/providers.dart';
