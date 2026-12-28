@@ -14,6 +14,7 @@ import 'package:sqlite3/common.dart' show CommonDatabase, SqlError;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'index_key.dart';
+import 'secrets_unavailable.dart';
 
 /// The encrypted copy while it is written and checked.
 const _newSuffix = '.new';
@@ -110,12 +111,17 @@ Future<(CommonDatabase, IndexEncryption)> _open(
 
   String? key;
   var keyStoreAnswers = keys != null;
+  // What an unencrypted index is when no key could be asked for.
+  var withoutAnswer = IndexEncryption.noKeyStore;
   if (keys != null) {
     try {
       final stored = await keys.read();
       key = isIndexKey(stored) ? stored : null;
-    } on Object {
+    } on Object catch (error) {
       keyStoreAnswers = false;
+      if (error is SecretsBusy || error is TimeoutException) {
+        withoutAnswer = IndexEncryption.pending;
+      }
     }
   }
 
@@ -125,7 +131,7 @@ Future<(CommonDatabase, IndexEncryption)> _open(
   if (fresh) {
     key ??= keyStoreAnswers ? await _makeKey(keys!) : null;
     return key == null
-        ? (_connect(path)!, IndexEncryption.noKeyStore)
+        ? (_connect(path)!, withoutAnswer)
         : (_connect(path, key: key)!, IndexEncryption.on);
   }
 
@@ -161,7 +167,7 @@ Future<(CommonDatabase, IndexEncryption)> _open(
     throw IndexUnreadableException(keyMissing: key == null);
   }
 
-  if (!keyStoreAnswers) return (plain, IndexEncryption.noKeyStore);
+  if (!keyStoreAnswers) return (plain, withoutAnswer);
   if (!convert || !_mayConvert(path)) return (plain, IndexEncryption.pending);
   plain.close();
 

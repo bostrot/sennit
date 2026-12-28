@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'device_storage.dart';
 import 'index_key.dart';
+import 'secrets_unavailable.dart';
 import 'weft_database.dart';
 
 /// Non-secret preferences, as a typed key/value store.
@@ -97,7 +99,9 @@ class SecretStore {
   SecretStore({FlutterSecureStorage? storage})
     // Defaults are already backed by Keychain on Apple platforms, the
     // Keystore-encrypted store on Android, and libsecret on Linux.
-    : _storage = storage ?? const FlutterSecureStorage(aOptions: _keepOnError);
+    : _storage = DeviceStorage.over(
+        storage ?? const FlutterSecureStorage(aOptions: _keepOnError),
+      );
 
   /// The Android plugin's own default deletes what it fails to read — one
   /// entry, or all of them when the Keystore does not answer at start — and
@@ -106,7 +110,7 @@ class SecretStore {
     resetOnError: false,
   );
 
-  final FlutterSecureStorage _storage;
+  final DeviceStorage _storage;
 
   static const String transcriptionApiKey = 'transcription_api_key';
   static const String embeddingApiKey = 'embedding_api_key';
@@ -148,7 +152,7 @@ class SecretStore {
 
   /// The key the Matrix database is encrypted with. Never synced and never
   /// exported: it opens one file on one device.
-  static const String matrixDatabaseKey = 'matrix_database_key';
+  static const String matrixDatabaseKey = kMatrixDatabaseKeyEntry;
 
   /// The recovery key Sennit made for an account, by the account's id, until
   /// the user has saved it. Never synced and never exported: it opens every
@@ -201,8 +205,9 @@ class SecretStore {
   late final IndexKeyStore indexKeys = KeychainIndexKeys(storage: _storage);
 
   /// The value under [key], or null when there is none. Throws
-  /// [SecretDamaged] when there is one that cannot be decrypted, and the
-  /// platform's own error when the keychain cannot be asked.
+  /// [SecretDamaged] when there is one that cannot be decrypted, and
+  /// [SecretsUnavailable] or the platform's own error when the keychain
+  /// cannot be asked.
   Future<String?> read(String key) =>
       _tellDamaged(key, () => _storage.read(key: key));
 
@@ -265,6 +270,9 @@ class SecretStore {
     Iterable<String> keys;
     try {
       keys = (await _storage.readAll()).keys;
+    } on SecretsUnavailable {
+      // Wiping what cannot be read would take the database keys along.
+      rethrow;
     } on Object {
       // The store does not read back (damaged entries): wipe it as a whole
       // and keep the database key as well as that allows.
