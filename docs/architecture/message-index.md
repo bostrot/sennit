@@ -139,8 +139,11 @@ A background start asks again for as long as its wake-up lasts (`WaitingPushes`
 in `waiting_pushes.dart`). Until then one notification without a sound says
 "New message", with no name or text, however many there are; the pushes are
 written down by their room and event ids only. A start that failed for another
-reason is not repeated by itself; the next push tries again, two seconds after
-the last try at the earliest (`SharedOpening`). No background start sets an
+reason is tried again too. Where pushes start it, the next push does so, two
+seconds after the last try at the earliest (`SharedOpening`). The built-in
+connection gets no pushes, so it tries again by itself (`KeepTrying`): after 15
+seconds, then after twice as long each time, up to every five minutes, until it
+is open or the app takes over. No background start sets an
 index aside or starts the keychain over: a keychain that refuses is one that
 does not answer. When the index opens, in the
 app or in a later background start, that notification goes and each push is

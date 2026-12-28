@@ -121,4 +121,50 @@ void main() {
     await shared.release();
     expect(steps, isEmpty);
   });
+
+  group('nobody asks again', () {
+    testWidgets('so it does by itself, one at a time, with pauses that grow up '
+        'to a limit', (tester) async {
+      final begun = <Duration>[];
+      var running = 0;
+      var most = 0;
+      final trying = KeepTrying(() async {
+        begun.add(tester.binding.clock.now().difference(DateTime(2026)));
+        running++;
+        if (running > most) most = running;
+        await Future<void>.delayed(const Duration(seconds: 10));
+        running--;
+        return begun.length == 9;
+      });
+      var over = false;
+      unawaited(trying.run().then((_) => over = true));
+      for (var i = 0; i < 3600 && !over; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect(over, isTrue);
+      expect(most, 1);
+      final pauses = [
+        for (var i = 1; i < begun.length; i++)
+          (begun[i] - begun[i - 1]).inSeconds - 10,
+      ];
+      expect(pauses, [15, 30, 60, 120, 240, 300, 300, 300]);
+    });
+
+    testWidgets('until it is told to stop, also in a pause', (tester) async {
+      var begun = 0;
+      final trying = KeepTrying(() async {
+        begun++;
+        return false;
+      });
+      var over = false;
+      unawaited(trying.run().then((_) => over = true));
+      await tester.pump(const Duration(seconds: 20));
+      expect(begun, 2);
+      trying.stop();
+      await tester.pump();
+      expect(over, isTrue);
+      await tester.pump(const Duration(hours: 1));
+      expect(begun, 2);
+    });
+  });
 }

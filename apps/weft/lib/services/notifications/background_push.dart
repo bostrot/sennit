@@ -247,20 +247,26 @@ Future<bool> forwardPush(
 /// then on; there is nothing more to do than stay alive. The `stop` method
 /// is the handover: the activity is starting a real client against the same
 /// database, so this one closes first.
-Future<void> runSyncDaemon() async {
+///
+/// No push wakes this one, so a boot that failed is repeated from here, with
+/// growing pauses, until one succeeds or the app takes over. While the app's
+/// client is open an attempt ends before it opens anything.
+Future<void> runSyncDaemon({
+  @visibleForTesting Duration firstPause = const Duration(seconds: 15),
+}) async {
+  final booting = KeepTrying(
+    () async => (await _tryBoot()).up,
+    first: firstPause,
+  );
   const channel = MethodChannel('com.bostrot.weft/daemon');
   channel.setMethodCallHandler((call) async {
     if (call.method != 'stop') return null;
-    await _releaseBootedClient();
+    booting.stop();
+    await _releaseBootedStores();
     return true;
   });
   // Messages that come meanwhile are brought by the first sync.
-  await bootWhenKeyAnswers(
-    _service,
-    silent: () => _indexSilent,
-    within: const Duration(days: 365),
-    pause: const Duration(seconds: 15),
-  );
+  await booting.run();
   // Alive until the platform destroys the engine.
   await Completer<void>().future;
 }
@@ -466,11 +472,15 @@ Future<void> _releaseBootedStores() async {
 }
 
 /// [_boot], with null for one that failed.
-Future<WeftNotificationService?> _service() async {
+Future<WeftNotificationService?> _service() async => (await _tryBoot()).service;
+
+/// [_boot], with whether it is up. A device that is signed out is, without a
+/// service: there is nothing to try again.
+Future<({bool up, WeftNotificationService? service})> _tryBoot() async {
   try {
     final service = await _boot();
     _bootFailure = null;
-    return service;
+    return (up: true, service: service);
   } on _AppHasClient {
     _bootFailure = null;
   } on Object catch (error) {
@@ -482,8 +492,13 @@ Future<WeftNotificationService?> _service() async {
           : 'weft: background push boot failed: ${error.runtimeType}',
     );
   }
-  return null;
+  return (up: false, service: null);
 }
+
+/// Stands in for the Matrix session of a background start, which needs the
+/// native encryption library.
+@visibleForTesting
+WeftMatrixSession Function()? debugBackgroundSession;
 
 /// The app's own client is open, so there is nothing to boot.
 class _AppHasClient implements Exception {
@@ -501,9 +516,11 @@ final _boot = SharedOpening<WeftNotificationService?>(
     // still opening waits for it to close rather than opening beside it.
     _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
     final stores = await _stores();
-    final session = WeftMatrixSession(
-      databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
-    );
+    final session =
+        debugBackgroundSession?.call() ??
+        WeftMatrixSession(
+          databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
+        );
     // A sync to post a notification is not the user opening Sennit.
     session.syncPresence = ownPresenceFor(
       share: stores.settings.getBool(

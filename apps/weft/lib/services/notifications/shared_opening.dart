@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 /// Something a background process opens once and every message shares: the
@@ -6,7 +8,7 @@ import 'package:flutter/foundation.dart';
 /// Only a success is kept. An opening that failed closes what it had open,
 /// and the next one to ask tries again — a phone that was locked or a file
 /// that was busy is a passing thing, and the process can live for hours. It
-/// never tries on its own, and there is never a second one open or opening:
+/// never tries on its own ([KeepTrying] does), and there is never a second one open or opening:
 /// whoever asks meanwhile gets the same answer, and a new opening waits until
 /// the one before it is closed.
 class SharedOpening<T> {
@@ -74,5 +76,44 @@ class SharedOpening<T> {
     } on Object catch (error) {
       debugPrint('weft: background: not closed cleanly: ${error.runtimeType}');
     }
+  }
+}
+
+/// Repeats an attempt until it succeeds, for a process nobody will ask again.
+///
+/// One attempt at a time. The pause after a failure doubles from [first] up to
+/// [most], so that a passing fault costs seconds and a lasting one no battery
+/// worth mentioning.
+class KeepTrying {
+  KeepTrying(
+    this._attempt, {
+    this.first = const Duration(seconds: 15),
+    this.most = const Duration(minutes: 5),
+  });
+
+  /// True when there is nothing left to try.
+  final Future<bool> Function() _attempt;
+  final Duration first;
+  final Duration most;
+
+  final _stopped = Completer<void>();
+
+  /// Comes back when an attempt succeeded, or after [stop].
+  Future<void> run() async {
+    var pause = first;
+    while (!_stopped.isCompleted) {
+      if (await _attempt() || _stopped.isCompleted) return;
+      final over = Completer<void>();
+      final timer = Timer(pause, over.complete);
+      await Future.any([over.future, _stopped.future]);
+      timer.cancel();
+      pause *= 2;
+      if (pause > most) pause = most;
+    }
+  }
+
+  /// No attempt begins after this. One that is going on is let finish.
+  void stop() {
+    if (!_stopped.isCompleted) _stopped.complete();
   }
 }
