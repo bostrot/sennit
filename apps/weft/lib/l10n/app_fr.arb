@@ -850,6 +850,8 @@
   "modelsUseForVoiceTitle": "Utiliser pour les messages vocaux",
   "modelsUseForVoiceSubtitle": "Transcrit sur cet appareil plutôt que sur ton point de terminaison.",
   "modelsCohereNanoDescription": "Transcrit les messages vocaux sur cet appareil. Plus précis que Whisper dans 14 langues ; pour les autres, un modèle Whisper installé prend le relais.",
+  "modelsWhisperSmallDescription": "Transcrit les messages vocaux sur cet appareil dans presque toutes les langues, même celles que Cohere Nano ne connaît pas.",
+  "modelsRecommended": "Recommandé",
   "modelsUseForSearchTitle": "Utiliser pour la recherche",
   "modelsUseForSearchSubtitle": "Calcule les embeddings sur cet appareil plutôt que sur ton point de terminaison. Changer réindexe tous les messages pour ce modèle.",
   "modelsFailedLive": "Échec du téléchargement de {model}. {error}",

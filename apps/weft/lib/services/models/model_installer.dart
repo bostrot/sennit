@@ -60,7 +60,7 @@ class ModelInstaller {
 
   /// Checks the disk and settles each model's state. Call once at screen open.
   Future<void> refresh() async {
-    for (final spec in [...ModelCatalog.all, ...ModelCatalog.chat]) {
+    for (final spec in ModelCatalog.all) {
       if (stateOf(spec).phase == ModelPhase.downloading) continue;
       _set(
         spec.id,
@@ -110,6 +110,8 @@ class ModelInstaller {
       for (final file in spec.files) {
         final target = await fileFor(spec, file.name);
         if (target.existsSync() && target.lengthSync() >= file.sizeBytes) {
+          // All there, but the app may have been closed before the check.
+          await _verify(file, target);
           completedBytes += file.sizeBytes;
           _set(
             spec.id,
@@ -123,7 +125,7 @@ class ModelInstaller {
 
         final base = completedBytes;
         await _transport.download(
-          url: Uri.parse(file.url),
+          url: spec.urlOf(file),
           target: target,
           expectedBytes: file.sizeBytes,
           displayName: spec.displayName,
@@ -162,13 +164,11 @@ class ModelInstaller {
   /// Checks a finished file against its pinned digest. A mismatch deletes
   /// it, so installing again starts over rather than resuming a bad file.
   Future<void> _verify(ModelFile file, File target) async {
-    final expected = file.sha256;
-    if (expected == null) return;
     final path = target.path;
     final actual = await Isolate.run(
       () async => (await sha256.bind(File(path).openRead()).first).toString(),
     );
-    if (actual == expected) return;
+    if (actual == file.sha256) return;
     await target.delete();
     throw const _ChecksumMismatch();
   }

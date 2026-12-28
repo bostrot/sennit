@@ -851,6 +851,8 @@
   "modelsUseForVoiceTitle": "用于语音消息",
   "modelsUseForVoiceSubtitle": "在本设备上转写，而不使用你的端点。",
   "modelsCohereNanoDescription": "在本设备上转写语音消息。在 14 种语言中比 Whisper 更准确；其他语言由已安装的 Whisper 模型处理。",
+  "modelsWhisperSmallDescription": "在本设备上转写语音消息，支持几乎所有语言，包括 Cohere Nano 不支持的语言。",
+  "modelsRecommended": "推荐",
   "modelsUseForSearchTitle": "用于搜索",
   "modelsUseForSearchSubtitle": "在本设备上生成向量，而不使用你的端点。切换后会为该模型重新索引所有消息。",
   "modelsFailedLive": "{model} 下载失败。{error}",

@@ -17,11 +17,11 @@ endif()
 
 # The pins. Change them together: the ggml commit is the submodule CrispASR
 # records at its commit (`git ls-tree <commit> ggml`).
-set(WEFT_CRISPASR_VERSION "0.8.57")
-set(WEFT_CRISPASR_COMMIT "328e046a018610c4ac0354b1cc0d6fe2a9694f8e")
-set(WEFT_CRISPASR_SHA256 "fc15d32714340df465a8e8c61f9fe82a4b16c15f4890a16d8218a638e5ec1a3d")
-set(WEFT_GGML_COMMIT "1c9bc9943061adb75142f0b1385f779c76379539")
-set(WEFT_GGML_SHA256 "fbac858f7c0b331a5bd07d699917df96f5398b5e914256fe9efd1dde0953a0de")
+set(WEFT_CRISPASR_VERSION "0.8.61")
+set(WEFT_CRISPASR_COMMIT "1c8cfaab997d4bec962faa0079798219f3af62b8")
+set(WEFT_CRISPASR_SHA256 "a1179db1720aa09a3e68d35c3922de8e49614f6e1d4c20c215cf25fd82742528")
+set(WEFT_GGML_COMMIT "b2c04a757044b418009c9ec7b36485429f0b714e")
+set(WEFT_GGML_SHA256 "de25b1f87372f4dddde1611425c50f837f435a9dac84a2743569e096168e566f")
 
 # A directory already holding the sources (both archives unpacked, ggml in
 # its `ggml/` folder) skips the download, for offline and cached builds.

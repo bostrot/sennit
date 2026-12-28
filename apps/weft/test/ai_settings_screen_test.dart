@@ -360,6 +360,41 @@ void main() {
       return stores;
     }
 
+    testWidgets('the voice models: one suggested, Whisper Base only where it '
+        'is installed', (tester) async {
+      await pumpModels(
+        tester,
+        setUp: (s) => s.setString(WeftSettings.transcriptionLanguage, 'hi'),
+      );
+      expect(find.text(en.modelsRecommended), findsOneWidget);
+      expect(find.text(en.modelsWhisperSmallDescription), findsOneWidget);
+      expect(find.text('Whisper Base (voice)'), findsNothing);
+      final small = find.ancestor(
+        of: find.text('Whisper Small (voice)'),
+        matching: find.byType(ModelCard),
+      );
+      expect(
+        find.descendant(of: small, matching: find.text(en.modelsRecommended)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Whisper Base stays for whoever uses it', (tester) async {
+      final stores = await pumpModels(
+        tester,
+        installed: {'whisper-base-q5'},
+        setUp: (s) => s.setString(
+          WeftSettings.transcriptionLocalModel,
+          'whisper-base-q5',
+        ),
+      );
+      expect(find.text('Whisper Base (voice)'), findsOneWidget);
+      expect(
+        stores.settings.getString(WeftSettings.transcriptionLocalModel),
+        'whisper-base-q5',
+      );
+    });
+
     testWidgets('the own-server screen is only the server', (tester) async {
       final stores = await pumpEndpointsWith(
         tester,

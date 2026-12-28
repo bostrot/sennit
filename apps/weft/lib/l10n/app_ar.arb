@@ -850,6 +850,8 @@
   "modelsUseForVoiceTitle": "استخدامه للرسائل الصوتية",
   "modelsUseForVoiceSubtitle": "يفرّغ على هذا الجهاز بدل خادمك.",
   "modelsCohereNanoDescription": "يفرّغ الرسائل الصوتية على هذا الجهاز. أدق من Whisper في 14 لغة؛ ويتولى نموذج Whisper مثبّت اللغات الأخرى.",
+  "modelsWhisperSmallDescription": "يفرّغ الرسائل الصوتية على هذا الجهاز بكل اللغات تقريبًا، بما فيها التي لا يعرفها Cohere Nano.",
+  "modelsRecommended": "مُوصى به",
   "modelsUseForSearchTitle": "استخدامه للبحث",
   "modelsUseForSearchSubtitle": "يضمّن على هذا الجهاز بدل خادمك. التبديل يعيد فهرسة كل رسالة لهذا النموذج.",
   "modelsFailedLive": "فشل تنزيل {model}. {error}",

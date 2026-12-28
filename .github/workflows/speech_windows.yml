@@ -1,0 +1,41 @@
+name: Speech runtime on Windows
+
+# The library that runs the voice model is compiled from CrispASR's source on
+# every platform. The unit tests build it on Linux and the release builds
+# everywhere, so a new CrispASR version that Visual Studio refuses would first
+# fail in a release. This builds and loads it there when the source changes.
+on:
+  pull_request:
+    paths:
+      - 'packages/weft_crispasr/**'
+      - '.github/workflows/speech_windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.44.0'
+
+jobs:
+  test:
+    name: Build and load
+    # Never a fork's pull request, like the integration jobs in ci.yaml.
+    if: ${{ !github.event.pull_request.head.repo.fork }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart test --reporter expanded
+        working-directory: packages/weft_crispasr

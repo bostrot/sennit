@@ -57,6 +57,9 @@ const _plan = <String, Map<String, String?>>{
         'a release build of the Linux app, only for Linux or dependency '
         'changes',
   },
+  '.github/workflows/speech_windows.yml': {
+    'test': 'builds the speech runtime with Visual Studio, on Windows',
+  },
   '.github/workflows/perf.yml': {
     'frame-budgets':
         'profile-mode frame timings of the Linux desktop app under xvfb, '

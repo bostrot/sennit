@@ -851,6 +851,8 @@
   "modelsUseForVoiceTitle": "Usar para mensagens de voz",
   "modelsUseForVoiceSubtitle": "Transcreve neste dispositivo em vez de no seu endpoint.",
   "modelsCohereNanoDescription": "Transcreve mensagens de voz neste dispositivo. Mais preciso que o Whisper em 14 idiomas; para os outros, um modelo Whisper instalado assume.",
+  "modelsWhisperSmallDescription": "Transcreve mensagens de voz neste dispositivo em quase todos os idiomas, inclusive os que o Cohere Nano não conhece.",
+  "modelsRecommended": "Recomendado",
   "modelsUseForSearchTitle": "Usar para a busca",
   "modelsUseForSearchSubtitle": "Gera embeddings neste dispositivo em vez de no seu endpoint. Trocar reindexa todas as mensagens para este modelo.",
   "modelsFailedLive": "Falha ao baixar {model}. {error}",
