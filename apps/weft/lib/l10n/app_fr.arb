@@ -2186,6 +2186,7 @@
   "sennitWebConnectTitle": "Connectez-vous à votre téléphone",
   "sennitWebConnectNotPaired": "Activez Sennit Web sur votre téléphone (Réglages → Sennit Web), puis choisissez Connecter et sélectionnez sur le téléphone le nombre affiché ici. Ou scannez le code QR de cet écran.",
   "sennitWebConnectUnreachable": "Votre téléphone n’a pas répondu. Vérifiez que Sennit Web y est activé et que le téléphone est réveillé et joignable.",
+  "sennitWebConnectCrowded": "Votre téléphone a beaucoup de connexions ouvertes en ce moment. Cette page réessaie d’elle-même.",
   "sennitWebConnectVersion": "Votre téléphone utilise une autre version de Sennit. Rechargez cette page pour obtenir celle qu’il sert.",
   "sennitWebConnectButton": "Connecter",
   "sennitWebConnectPickOnPhone": "Sélectionnez ce nombre sur votre téléphone",

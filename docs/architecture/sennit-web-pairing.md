@@ -139,14 +139,27 @@ refuses its key from then on.
 ### Limits
 
 Until a browser has proved its key, the phone takes 16 KB from it and waits
-15 s for each step. It holds 96 such connections, 32 of them from one address,
-and another 96 over the relay, where all browsers look like one address. When
-the places are taken, the connection that has waited longest makes room, first
-from the address with the most (`Places`). The one the phone is asking about
-does not count.
+15 s for each step. Web requests are limited the same way (`LimitedListener`):
+16 KB each, 15 to 30 s to arrive and 15 s more for a body.
 
-Web requests are limited the same way (`LimitedListener`): 16 KB each, 15 to
-30 s to arrive and 15 s more for a body, 256 connections, 64 from one address.
+A connection on the network is an open file, and some systems allow an app 256
+of them. So web requests and browsers share 128 places (`Places`):
+
+- Browsers that are in keep theirs, up to 96: two browsers with 48 tabs each.
+- At least 32 are always there for pages that load and browsers that come back.
+  One address has up to 64 of these: 48 tabs at once, and what they load the
+  page with. When all are taken, the one that has waited longest makes room,
+  first from the address with the most. The browser the phone is asking about
+  keeps its place.
+- When 96 are in, the phone closes the next one with code 4013. Its page says
+  that the phone has many connections open and tries again after 5 to 10 s.
+
+The bundle's files are read in pieces, at most 8 open at once and none while a
+slow browser takes its time. That makes 136, and leaves 120 to the app.
+
+Over the relay, all browsers share the phone's one connection to it. Of those
+that have not proved their key it holds 96.
+
 The page only asks for files this way: what a paired browser sends goes over
 the encrypted connection, however long that takes. Nothing is compressed.
 Switching off, or removing a browser, ends its connections.

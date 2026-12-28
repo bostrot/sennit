@@ -63,9 +63,13 @@ Future<RemoteChatRepository> connectToPhone() async {
   try {
     if (!await frames.moveNext().timeout(const Duration(seconds: 15)) ||
         frames.current is! String) {
-      throw const PhoneConnectionException(PhoneConnectionProblem.unreachable);
+      throw PhoneConnectionException(socket.whyClosed);
     }
     session = await initiator.finish(frames.current! as String);
+  } on PhoneConnectionException {
+    // Not used up: good for the next try.
+    _matchedToken = token;
+    rethrow;
   } on HandshakeException {
     await socket.close();
     throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
@@ -93,9 +97,10 @@ Future<RemoteChatRepository> connectToPhone() async {
       ),
     ]);
   } on RemoteException catch (e) {
+    if (e.code == RemoteException.disconnected) _matchedToken = token;
     throw PhoneConnectionException(
       e.code == RemoteException.disconnected
-          ? PhoneConnectionProblem.unreachable
+          ? socket.whyClosed
           : PhoneConnectionProblem.versionMismatch,
     );
   }
@@ -145,9 +150,7 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
   try {
     Future<String> next(Duration wait) async {
       if (!await frames.moveNext().timeout(wait) || frames.current is! String) {
-        throw const PhoneConnectionException(
-          PhoneConnectionProblem.unreachable,
-        );
+        throw PhoneConnectionException(socket.whyClosed);
       }
       return frames.current! as String;
     }
@@ -232,7 +235,8 @@ class _BrowserSocket implements FrameSocket {
         _in.add((data! as JSArrayBuffer).toDart.asUint8List());
       }
     }).toJS;
-    _socket.onclose = ((web.CloseEvent _) {
+    _socket.onclose = ((web.CloseEvent event) {
+      _closeCode = event.code;
       if (!_open.isCompleted) _open.completeError(StateError('closed'));
       unawaited(_in.close());
     }).toJS;
@@ -241,6 +245,16 @@ class _BrowserSocket implements FrameSocket {
   final web.WebSocket _socket;
   final _open = Completer<void>();
   final _in = StreamController<Object?>();
+
+  int? _closeCode;
+
+  /// Why the phone hung up before this browser was in. Without a goodbye
+  /// (1006), or over the relay with a plain one (1000), its place went to
+  /// another connection.
+  PhoneConnectionProblem get whyClosed => switch (_closeCode) {
+    kTryAgainLater || 1006 || 1000 => PhoneConnectionProblem.crowded,
+    _ => PhoneConnectionProblem.unreachable,
+  };
 
   Future<void> get opened => _open.future;
 

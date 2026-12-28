@@ -7,34 +7,49 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha1;
 import 'package:weft_remote/weft_remote.dart' show FrameSocket;
 
-/// The places for connections that are not known yet.
+/// The places for open connections.
 ///
-/// When they are all taken, the connection that has waited longest makes room
-/// for the new one: among those from the same address when that has its share,
-/// otherwise among those from the address with the most.
+/// Those that are kept stay. When all places are taken, one of the others
+/// makes room for a new connection, the one that has waited longest: among
+/// those from the same address when that has its share, otherwise among those
+/// from the address with the most.
 class Places<T extends Object> {
-  Places({required this.most, required this.mostFrom});
+  Places({required this.most, required this.mostFrom, int? mostKept})
+    : mostKept = mostKept ?? most - 1,
+      assert(mostKept == null || mostKept < most);
 
-  /// In all, and from one address.
+  /// In all.
   final int most;
+
+  /// From one address, without those that are kept.
   final int mostFrom;
 
+  /// So many are kept. The rest is always there for new ones.
+  final int mostKept;
+
   final Map<T, String> _taken = {};
+  final Set<T> _kept = {};
+
+  int get length => _taken.length;
+
+  /// Whether no more can be kept.
+  bool get isFull => _kept.length >= mostKept;
 
   /// Gives [one] a place. Returns the connection that made room, to be ended.
   T? take(T one, String from) {
     final counts = <String, int>{};
-    for (final address in _taken.values) {
-      counts[address] = (counts[address] ?? 0) + 1;
+    for (final MapEntry(key: other, value: address) in _taken.entries) {
+      if (!_kept.contains(other)) counts[address] = (counts[address] ?? 0) + 1;
     }
+    T longest(bool Function(String address) isFrom) => _taken.keys.firstWhere(
+      (other) => !_kept.contains(other) && isFrom(_taken[other]!),
+    );
     T? leaves;
     if ((counts[from] ?? 0) >= mostFrom) {
-      leaves = _taken.keys.firstWhere((other) => _taken[other] == from);
+      leaves = longest((address) => address == from);
     } else if (_taken.length >= most) {
       final fullest = counts.values.reduce(max);
-      leaves = _taken.keys.firstWhere(
-        (other) => counts[_taken[other]] == fullest,
-      );
+      leaves = longest((address) => counts[address] == fullest);
     }
     _taken
       ..remove(leaves)
@@ -42,9 +57,21 @@ class Places<T extends Object> {
     return leaves;
   }
 
-  bool has(T one) => _taken.containsKey(one);
+  /// [one] stays from here on. False when it has no place, or too many are
+  /// kept already.
+  bool keep(T one) {
+    if (_kept.contains(one)) return true;
+    if (isFull || !_taken.containsKey(one)) return false;
+    return _kept.add(one);
+  }
 
-  void leave(T one) => _taken.remove(one);
+  /// [one] is about to end, and makes room before all others.
+  void release(T one) => _kept.remove(one);
+
+  void leave(T one) {
+    _taken.remove(one);
+    _kept.remove(one);
+  }
 }
 
 /// Takes the connections for a web server, and limits them from the start:
@@ -56,7 +83,7 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
     Object address,
     int port, {
     required int limit,
-    required Places<LimitedSocket> places,
+    required Places<Object> places,
   }) async {
     final server = await ServerSocket.bind(address, port);
     final open = <String, LimitedSocket>{};
@@ -80,15 +107,19 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
         return const [];
       }
       open[limited._id] = limited;
-      places.take(limited, limited.remoteAddress.address)?.destroy();
+      switch (places.take(limited, limited.remoteAddress.address)) {
+        case final LimitedSocket other:
+          other.destroy();
+        case final FrameSocket other:
+          unawaited(other.close());
+      }
       return [limited];
     });
-    return LimitedListener._(server, connections, open).._places = places;
+    return LimitedListener._(server, connections, open);
   }
 
   final ServerSocket _server;
   final Map<String, LimitedSocket> _open;
-  late final Places<LimitedSocket> _places;
 
   /// The connection [request] came over, or null when it has ended.
   LimitedSocket? connectionOf(HttpRequest request) {
@@ -98,13 +129,10 @@ class LimitedListener extends StreamView<Socket> implements ServerSocket {
         : _open['${info.remoteAddress.address}:${info.remotePort}'];
   }
 
-  /// The connection [request] came over, which becomes a WebSocket: it gives
-  /// its place back and is counted as a whole from here on.
-  LimitedSocket upgrade(HttpRequest request) {
-    final connection = connectionOf(request)!;
-    _places.leave(connection);
-    return connection.._isCountedAsWhole = true;
-  }
+  /// The connection [request] came over, which becomes a WebSocket: it keeps
+  /// its place, and what it sends is counted as a whole from here on.
+  LimitedSocket upgrade(HttpRequest request) =>
+      connectionOf(request)!.._isCountedAsWhole = true;
 
   @override
   InternetAddress get address => _server.address;
@@ -292,9 +320,9 @@ class LimitedWebSocket implements FrameSocket {
   }
 
   @override
-  Future<void> close() {
+  Future<void> close([int? code]) {
     // The last message has this long to arrive.
     Timer(const Duration(seconds: 2), connection.destroy);
-    return _socket.close();
+    return _socket.close(code);
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
@@ -23,6 +24,7 @@ class ConnectPhoneScreen extends StatefulWidget {
     super.key,
     required this.problem,
     required this.onRetry,
+    this.isTrying = false,
     this.pair = phone.pairWithPhone,
   });
 
@@ -31,7 +33,14 @@ class ConnectPhoneScreen extends StatefulWidget {
   /// Connects again — after pairing, with the token the phone handed over.
   final VoidCallback onRetry;
 
+  /// Whether it is connecting right now.
+  final bool isTrying;
+
   final PairByNumber pair;
+
+  /// How long until a page tries again at a phone with too many connections.
+  /// Up to twice as long, so that many tabs do not all come at once.
+  static const Duration retryAfter = Duration(seconds: 5);
 
   @override
   State<ConnectPhoneScreen> createState() => _ConnectPhoneScreenState();
@@ -44,15 +53,51 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   String? _code;
   PairingFailure? _failure;
   Duration? _wait;
-  bool _unreachable = false;
+  PhoneConnectionProblem? _problem;
+  Timer? _retry;
+
+  @override
+  void initState() {
+    super.initState();
+    _tryAgainLater();
+  }
+
+  @override
+  void didUpdateWidget(ConnectPhoneScreen old) {
+    super.didUpdateWidget(old);
+    if (old.problem != widget.problem || old.isTrying != widget.isTrying) {
+      _tryAgainLater();
+    }
+  }
+
+  @override
+  void dispose() {
+    _retry?.cancel();
+    super.dispose();
+  }
+
+  void _tryAgainLater() {
+    _retry?.cancel();
+    final again = widget.problem == PhoneConnectionProblem.crowded
+        ? widget.onRetry
+        : _problem == PhoneConnectionProblem.crowded
+        ? () => unawaited(_connect())
+        : null;
+    if (again == null || widget.isTrying) return;
+    _retry = Timer(
+      ConnectPhoneScreen.retryAfter * (1 + Random().nextDouble()),
+      again,
+    );
+  }
 
   Future<void> _connect() async {
+    _retry?.cancel();
     setState(() {
       _step = _Step.asking;
       _code = null;
       _failure = null;
       _wait = null;
-      _unreachable = false;
+      _problem = null;
     });
     try {
       await widget.pair(
@@ -74,12 +119,16 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
           _wait = e.wait;
         });
       }
-    } on PhoneConnectionException {
+    } on PhoneConnectionException catch (e) {
       if (mounted) {
         setState(() {
+          // Not by itself once the phone's user was asked.
+          _problem = _step == _Step.showing
+              ? PhoneConnectionProblem.unreachable
+              : e.problem;
           _step = _Step.idle;
-          _unreachable = true;
         });
+        _tryAgainLater();
       }
     }
   }
@@ -91,10 +140,13 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
     final body = switch (widget.problem) {
       PhoneConnectionProblem.notPaired => l10n.sennitWebConnectNotPaired,
       PhoneConnectionProblem.unreachable => l10n.sennitWebConnectUnreachable,
+      PhoneConnectionProblem.crowded => l10n.sennitWebConnectCrowded,
       PhoneConnectionProblem.versionMismatch => l10n.sennitWebConnectVersion,
     };
-    final failure = _unreachable
-        ? l10n.sennitWebConnectUnreachable
+    final failure = _problem != null
+        ? _problem == PhoneConnectionProblem.crowded
+              ? l10n.sennitWebConnectCrowded
+              : l10n.sennitWebConnectUnreachable
         : switch (_failure) {
             null => null,
             PairingFailure.busy when _wait != null => l10n.sennitWebPairWait(
@@ -209,7 +261,7 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
             )
           else
             FilledButton(
-              onPressed: widget.onRetry,
+              onPressed: widget.isTrying ? null : widget.onRetry,
               child: Text(l10n.settingsTryAgain),
             ),
         ],

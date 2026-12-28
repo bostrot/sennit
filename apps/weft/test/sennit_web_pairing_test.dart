@@ -93,6 +93,58 @@ void main() {
       expect(find.textContaining('in 2 minutes'), findsOneWidget);
     });
 
+    testWidgets('a phone with many connections is tried again', (tester) async {
+      var retried = 0;
+      Widget screen({required bool isTrying}) => app(
+        ConnectPhoneScreen(
+          problem: PhoneConnectionProblem.crowded,
+          isTrying: isTrying,
+          onRetry: () => retried++,
+          pair: ({required onCode}) async {},
+        ),
+      );
+      await tester.pumpWidget(screen(isTrying: false));
+      expect(find.textContaining('keeps trying'), findsOneWidget);
+      await tester.pump(ConnectPhoneScreen.retryAfter * 0.9);
+      expect(retried, 0);
+      await tester.pump(ConnectPhoneScreen.retryAfter * 1.2);
+      expect(retried, 1);
+      // One try at a time, and another after it.
+      await tester.pumpWidget(screen(isTrying: true));
+      await tester.pump(ConnectPhoneScreen.retryAfter * 3);
+      expect(retried, 1);
+      await tester.pumpWidget(screen(isTrying: false));
+      await tester.pump(ConnectPhoneScreen.retryAfter * 2.1);
+      expect(retried, 2);
+    });
+
+    testWidgets('pairing at such a phone is tried again too', (tester) async {
+      var asked = 0;
+      await tester.pumpWidget(
+        app(
+          ConnectPhoneScreen(
+            problem: PhoneConnectionProblem.notPaired,
+            onRetry: () {},
+            pair: ({required onCode}) async {
+              if (++asked == 2) onCode('042 917');
+              throw const PhoneConnectionException(
+                PhoneConnectionProblem.crowded,
+              );
+            },
+          ),
+        ),
+      );
+      await tester.tap(find.text('Connect'));
+      await tester.pump();
+      expect(find.textContaining('keeps trying'), findsOneWidget);
+      await tester.pump(ConnectPhoneScreen.retryAfter * 2.1);
+      expect(asked, 2);
+      // Not once the phone showed the question.
+      await tester.pump(ConnectPhoneScreen.retryAfter * 3);
+      expect(asked, 2);
+      expect(find.textContaining('did not answer'), findsOneWidget);
+    });
+
     testWidgets('an unreachable phone keeps "Try again"', (tester) async {
       await tester.pumpWidget(
         app(
