@@ -904,6 +904,7 @@ class MatrixChatRepository
   }
 
   void _ownReactionsChanged() {
+    if (_closed) return;
     _settings?.setJson(WeftSettings.notifyOwnReactions, _ownReactions.toJson());
     _scheduleRebuild();
   }
@@ -3436,6 +3437,7 @@ class MatrixChatRepository
         }
       }
     }
+    if (_closed) return;
     seen.write();
     await Future.wait([
       for (final room in back)
@@ -4995,6 +4997,7 @@ class MatrixChatRepository
   }
 
   void _sendQueueChanged() {
+    if (_closed) return;
     final settings = _settings;
     if (settings != null) {
       if (_sendQueue.isEmpty) {
@@ -5529,6 +5532,10 @@ class MatrixChatRepository
         isOwn: false,
       );
 
+  /// Whether [dispose] is through. What was still reading by then must not
+  /// write what it found: the stores are closed right after.
+  bool get _closed => _chatsController.isClosed;
+
   Future<void> dispose() async {
     _movedTimer?.cancel();
     await _syncSub?.cancel();
@@ -5606,6 +5613,7 @@ class MatrixChatRepository
   }
 
   void _rebuild() {
+    if (_closed) return;
     _mutedRoomIds = null;
     _refreshIdentityGraph();
     _applyAutoMerges();

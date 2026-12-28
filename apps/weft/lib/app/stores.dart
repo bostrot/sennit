@@ -127,10 +127,15 @@ class WeftStores {
   ///
   /// [encryptOld] and [onProgress] are for the app: see [WeftDatabase.open].
   /// A background start opens the database as it finds it.
+  ///
+  /// [mayStartOver] is for the app too: it lets a keychain that has refused
+  /// for long enough be emptied. A background start only waits — it runs
+  /// while the phone is locked, asks far more often, and has nobody to tell.
   static Future<WeftStores> open({
     String? directoryOverride,
     SecretStore? secretStore,
     bool encryptOld = false,
+    bool mayStartOver = false,
     void Function(double progress)? onProgress,
     Duration patience = const Duration(seconds: 20),
   }) async {
@@ -201,7 +206,12 @@ class WeftStores {
       debugPrint('weft: keychain: no secret service; going on without one');
       noService = true;
       secretValues = List<String?>.filled(_secretNames.length, null);
-    } on Object {
+    } on Object catch (error) {
+      if (!mayStartOver) {
+        debugPrint('weft: keychain: refused: ${error.runtimeType}');
+        db.dispose();
+        throw const IndexKeyUnavailableException();
+      }
       if (_failedOpenIsFinal(settings)) {
         debugPrint('weft: keychain: does not open any more; starting it over');
         try {
@@ -425,6 +435,7 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   final stores = await WeftStores.open(
     directoryOverride: kDemoMode ? ':memory:' : null,
     encryptOld: true,
+    mayStartOver: true,
     onProgress: (progress) {
       waited.start();
       // A short one is over before a screen about it could be read.

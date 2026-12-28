@@ -138,7 +138,11 @@ start error and leaves the file alone; updating again opens it.
 A background start asks again for as long as its wake-up lasts (`WaitingPushes`
 in `waiting_pushes.dart`). Until then one notification without a sound says
 "New message", with no name or text, however many there are; the pushes are
-written down by their room and event ids only. When the index opens, in the
+written down by their room and event ids only. A start that failed for another
+reason is not repeated by itself; the next push tries again, two seconds after
+the last try at the earliest (`SharedOpening`). No background start sets an
+index aside or starts the keychain over: a keychain that refuses is one that
+does not answer. When the index opens, in the
 app or in a later background start, that notification goes and each push is
 decided on as usual: shown properly, or not at all when the chat is muted or
 read. A call cannot ring in that time, because reading the call needs the

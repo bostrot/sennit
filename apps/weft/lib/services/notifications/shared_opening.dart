@@ -1,0 +1,78 @@
+import 'package:flutter/foundation.dart';
+
+/// Something a background process opens once and every message shares: the
+/// message index, and the client over it.
+///
+/// Only a success is kept. An opening that failed closes what it had open,
+/// and the next one to ask tries again — a phone that was locked or a file
+/// that was busy is a passing thing, and the process can live for hours. It
+/// never tries on its own, and there is never a second one open or opening:
+/// whoever asks meanwhile gets the same answer, and a new opening waits until
+/// the one before it is closed.
+class SharedOpening<T> {
+  /// [close] closes what an opening gave, or, given null, what a failed one
+  /// left behind.
+  SharedOpening({
+    required Future<T> Function() open,
+    required Future<void> Function(T? opened) close,
+    this.pause = const Duration(seconds: 2),
+  }) : _open = open,
+       _close = close;
+
+  final Future<T> Function() _open;
+  final Future<void> Function(T? opened) _close;
+
+  /// The least time between a failure and the next try. Whoever asks sooner
+  /// waits for the rest of it.
+  final Duration pause;
+
+  Future<T>? _current;
+  Future<void>? _closing;
+  Future<void>? _rest;
+
+  Future<T> call() => _current ??= _start();
+
+  Future<T> _start() {
+    late final Future<T> started;
+    return started = () async {
+      await _closing;
+      await _rest;
+      try {
+        return await _open();
+      } on Object {
+        await _closeQuietly(null);
+        _rest = Future<void>.delayed(pause);
+        // Unless it was released, and another one started, in the meantime.
+        if (identical(_current, started)) _current = null;
+        rethrow;
+      }
+    }();
+  }
+
+  /// Closes what is open, or is opening just now, and returns once it is. The
+  /// next one to ask opens it again.
+  Future<void> release() async {
+    if (_current case final current?) {
+      _current = null;
+      _closing = () async {
+        final T opened;
+        try {
+          opened = await current;
+        } on Object {
+          // It has closed itself.
+          return;
+        }
+        await _closeQuietly(opened);
+      }();
+    }
+    await _closing;
+  }
+
+  Future<void> _closeQuietly(T? opened) async {
+    try {
+      await _close(opened);
+    } on Object catch (error) {
+      debugPrint('weft: background: not closed cleanly: ${error.runtimeType}');
+    }
+  }
+}

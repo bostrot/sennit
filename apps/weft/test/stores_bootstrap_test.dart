@@ -94,7 +94,11 @@ void main() {
     );
 
     await expectLater(
-      WeftStores.open(directoryOverride: ':memory:', secretStore: failing),
+      WeftStores.open(
+        directoryOverride: ':memory:',
+        secretStore: failing,
+        mayStartOver: true,
+      ),
       throwsA(isA<StateError>()),
     );
     // The refusal did not stop the others being asked, which is what makes it
@@ -113,8 +117,14 @@ void main() {
     });
     tearDown(() => directory.deleteSync(recursive: true));
 
-    Future<WeftStores> start(_RecordingSecrets keychain) =>
-        WeftStores.open(directoryOverride: database, secretStore: keychain);
+    Future<WeftStores> start(
+      _RecordingSecrets keychain, {
+      bool background = false,
+    }) => WeftStores.open(
+      directoryOverride: database,
+      secretStore: keychain,
+      mayStartOver: !background,
+    );
 
     test('links stored by an older version are read and noted', () async {
       // As every version since 1.0.6 left them: one entry, no list of names.
@@ -275,6 +285,17 @@ void main() {
         'count': 5,
       });
       db.dispose();
+      // Never by a background start, which counts as nothing either.
+      for (var i = 0; i < 3; i++) {
+        await expectLater(
+          start(keychain, background: true),
+          throwsA(isA<IndexKeyUnavailableException>()),
+        );
+      }
+      expect(keychain.startedOver, 0);
+      final after = WeftDatabase.openAt(database);
+      expect(SettingsStore(after).getJson('secrets.failed_opens')?['count'], 5);
+      after.dispose();
       await expectLater(start(keychain), throwsStateError);
       expect(keychain.startedOver, 1);
     });
