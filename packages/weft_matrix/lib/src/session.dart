@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'account_keys.dart';
 import 'database.dart';
 import 'device_unlock.dart';
+import 'held_sends.dart';
 import 'history.dart';
 import 'homeserver.dart';
 import 'login_identifier.dart';
@@ -1177,7 +1178,7 @@ Future<OAuthServer?> oauthServerOf(sdk.Client client) async {
 /// MSC2965's unstable path is not found at all. Every OAuth call it makes —
 /// registration, sign-in, token refresh, sign-out — goes through
 /// [getAuthMetadata], so it is overridden here once.
-class _WeftClient extends sdk.Client with HistoryPaging {
+class _WeftClient extends sdk.Client with HistoryPaging, HeldSends {
   _WeftClient(
     super.clientName, {
     required super.database,

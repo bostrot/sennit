@@ -612,6 +612,7 @@ Future<WeftNotificationService?> _service() => _boot ??= () async {
         );
         ReminderList.record(stores.settings, reminder);
       },
+      handOver: _performAction,
     );
     _bootedActions = actions;
     _bootedActionServer = NotificationActionServer.serve(actions.handle);

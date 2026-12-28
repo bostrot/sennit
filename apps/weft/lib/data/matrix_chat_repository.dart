@@ -929,7 +929,13 @@ class MatrixChatRepository
     final room = _roomFor(source);
     final pieces = _piecesFor(source.network, body);
     final carrier = previewPieceIndex(pieces, linkPreview);
+    var taken = 0;
     for (final (i, piece) in pieces.indexed) {
+      // Nothing can be written down here any more, so the caller has to know.
+      if (isClosing(_client)) {
+        throw ClientClosedException(unsent: body.substring(taken).trimLeft());
+      }
+      taken = body.indexOf(piece, taken) + piece.length;
       await _trackSend(
         room.id,
         (txid) => _sendPiece(
@@ -2248,15 +2254,20 @@ class MatrixChatRepository
     if (target.network == ChatNetwork.sms) {
       throw StateError('SMS cannot carry a poll');
     }
+    final room = _roomFor(target);
     // The unstable type: it is the only one the mautrix bridges act on.
-    await _roomFor(target).sendEvent(
-      pollStartContent(
-        question: question,
-        options: options,
-        multipleChoice: multipleChoice,
-        undisclosed: undisclosed,
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent(
+        pollStartContent(
+          question: question,
+          options: options,
+          multipleChoice: multipleChoice,
+          undisclosed: undisclosed,
+        ),
+        type: kPollStartUnstable,
+        txid: txid,
       ),
-      type: kPollStartUnstable,
     );
   }
 
@@ -2288,9 +2299,13 @@ class MatrixChatRepository
   ) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError('That poll\'s room is gone');
-    await room.sendEvent(
-      pollResponseContent(startEventId, answerIds),
-      type: kPollResponseUnstable,
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent(
+        pollResponseContent(startEventId, answerIds),
+        type: kPollResponseUnstable,
+        txid: txid,
+      ),
     );
   }
 
@@ -2302,9 +2317,13 @@ class MatrixChatRepository
   }) async {
     final room = _client.getRoomById(roomId);
     if (room == null) throw StateError('That poll\'s room is gone');
-    await room.sendEvent(
-      pollEndContent(startEventId, fallback),
-      type: kPollEndUnstable,
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent(
+        pollEndContent(startEventId, fallback),
+        type: kPollEndUnstable,
+        txid: txid,
+      ),
     );
   }
 
@@ -2320,11 +2339,15 @@ class MatrixChatRepository
       throw StateError('SMS cannot carry a location message');
     }
     final geoUri = 'geo:$latitude,$longitude';
-    await _roomFor(target).sendEvent({
-      'msgtype': sdk.MessageTypes.Location,
-      'body': 'Location: $geoUri',
-      'geo_uri': geoUri,
-    });
+    final room = _roomFor(target);
+    await _queueIfHeld(
+      room,
+      (txid) => room.sendEvent({
+        'msgtype': sdk.MessageTypes.Location,
+        'body': 'Location: $geoUri',
+        'geo_uri': geoUri,
+      }, txid: txid),
+    );
   }
 
   @override
@@ -2919,13 +2942,19 @@ class MatrixChatRepository
     // it the moment the homeserver did.
     final network = _networkOf(room);
     if (network == ChatNetwork.matrix) {
-      await room.sendReaction(eventId, key);
+      await _queueIfHeld(
+        room,
+        (txid) => room.sendReaction(eventId, key, txid: txid),
+      );
       return;
     }
 
     final sent = await _sendAwaitingBridge(
       room,
-      () => room.sendReaction(eventId, key),
+      () => _queueIfHeld(
+        room,
+        (txid) => room.sendReaction(eventId, key, txid: txid),
+      ),
       // No answer is the usual answer: most bridges only speak up when
       // something went wrong, and many not even then.
       window: _bridgeVerdictWindow,
@@ -3023,11 +3052,15 @@ class MatrixChatRepository
     }
     // The preview goes into `m.new_content` with the words, which is where a
     // bridge reads an edit from.
-    await _sendPiece(
+    await _queueIfHeld(
       target.room,
-      newBody,
-      editEventId: eventId,
-      linkPreview: linkPreview,
+      (txid) => _sendPiece(
+        target.room,
+        newBody,
+        txid: txid,
+        editEventId: eventId,
+        linkPreview: linkPreview,
+      ),
     );
   }
 
@@ -4701,6 +4734,9 @@ class MatrixChatRepository
     if (!_dispatching.add(roomId)) return;
     try {
       while (true) {
+        // Kept as they are; [_onSyncStatus] looks again.
+        final room = _client.getRoomById(roomId);
+        if (room != null && holdsSends(room)) return;
         final next = dispatchableUploads(
           _uploads.tasksFor(roomId),
           blocked: _undispatchable,
@@ -4726,16 +4762,20 @@ class MatrixChatRepository
     final thumbnail = _thumbnails[task.id];
     final measured = _measured[task.id];
     try {
-      await room.sendEvent(
-        task.plan.toEventContent(
-          uri: uri,
-          file: task.file,
-          thumbnailUri: thumbnail?.uri,
-          thumbnailFile: thumbnail?.file,
-          thumbnailSizeBytes: thumbnail?.sizeBytes,
-          thumbnailDimensions: thumbnail?.dimensions,
-          measuredDimensions: measured?.dimensions,
-          measuredDurationMs: measured?.durationMs,
+      await _queueIfHeld(
+        room,
+        (txid) => room.sendEvent(
+          task.plan.toEventContent(
+            uri: uri,
+            file: task.file,
+            thumbnailUri: thumbnail?.uri,
+            thumbnailFile: thumbnail?.file,
+            thumbnailSizeBytes: thumbnail?.sizeBytes,
+            thumbnailDimensions: thumbnail?.dimensions,
+            measuredDimensions: measured?.dimensions,
+            measuredDurationMs: measured?.durationMs,
+          ),
+          txid: txid,
         ),
       );
       // The SDK's own local echo takes over from here — the event is in the
@@ -4896,7 +4936,7 @@ class MatrixChatRepository
   Future<void> retryFailedSend(String roomId, String eventId) async {
     final event = await _client.getRoomById(roomId)?.getEventById(eventId);
     if (event == null) return;
-    await _trackSend(roomId, (_) => event.sendAgain(), txid: eventId);
+    await _trackSend(roomId, (_) => _sendAgain(event), txid: eventId);
     _scheduleRebuild();
   }
 
@@ -4936,6 +4976,11 @@ class MatrixChatRepository
       case sdk.SyncStatus.finished:
         _reachable = true;
         if (!_sendQueue.isEmpty) unawaited(_resendQueued());
+        for (final roomId in {
+          for (final task in _queue?.tasks ?? const <UploadTask>[]) task.roomId,
+        }) {
+          unawaited(_dispatchRoom(roomId));
+        }
         // Merging on its own waited for the first sync.
         if (_handlesDirty) _scheduleRebuild();
       default:
@@ -4959,15 +5004,18 @@ class MatrixChatRepository
   }) async {
     final id = txid ?? _client.generateUniqueTransactionId();
     _recordSend(id, roomId, SendFailure.offline);
+    _goingOut.add(id);
     try {
       final eventId = await send(id);
       if (eventId != null) {
         _forgetSend(id);
       } else {
+        final room = _client.getRoomById(roomId);
+        final waits = !_reachable || (room != null && holdsSends(room));
         _recordSend(
           id,
           roomId,
-          _reachable ? SendFailure.rejected : SendFailure.offline,
+          waits ? SendFailure.offline : SendFailure.rejected,
         );
       }
       return eventId;
@@ -4983,7 +5031,44 @@ class MatrixChatRepository
             : SendFailure.rejected,
       );
       rethrow;
+    } finally {
+      _goingOut.remove(id);
     }
+  }
+
+  /// The sends [_trackSend] is busy with.
+  final _goingOut = <String>{};
+
+  /// Sends through [send], and puts it in the queue if [room] held it back.
+  Future<String?> _queueIfHeld(
+    sdk.Room room,
+    Future<String?> Function(String txid) send,
+  ) async {
+    final id = _client.generateUniqueTransactionId();
+    String? eventId;
+    try {
+      return eventId = await send(id);
+    } finally {
+      if (eventId == null && holdsSends(room)) {
+        _recordSend(id, room.id, SendFailure.offline);
+      }
+    }
+  }
+
+  /// [sdk.Event.sendAgain], which makes a message of whatever it is given and
+  /// wants the file of an attachment that is already uploaded.
+  static Future<String?> _sendAgain(sdk.Event event) {
+    final content = event.content;
+    if (event.type == sdk.EventTypes.Message &&
+        content['url'] == null &&
+        content['file'] == null) {
+      return event.sendAgain();
+    }
+    return event.room.sendEvent(
+      {...content},
+      type: event.type,
+      txid: event.transactionId ?? event.eventId,
+    );
   }
 
   void _recordSend(String eventId, String roomId, SendFailure failure) {
@@ -5032,6 +5117,7 @@ class MatrixChatRepository
       _forgetSend(eventId);
       return;
     }
+    if (holdsSends(room)) return;
     sdk.Event? event;
     try {
       event = await room.getEventById(eventId);
@@ -5042,15 +5128,19 @@ class MatrixChatRepository
       _forgetSend(eventId);
       return;
     }
-    // Still going out from this launch's own attempt, which clears it or
-    // records the new reason when it settles.
-    if (event.status.isSending) return;
+    if (event.status.isSending) {
+      // Still going out from this launch's own attempt, which clears it or
+      // records the new reason when it settles.
+      if (_goingOut.contains(eventId)) return;
+      // Left by a client that was closed: nobody is sending it.
+      event.status = sdk.EventStatus.error;
+    }
     if (!event.status.isError) {
       _forgetSend(eventId);
       return;
     }
     try {
-      await _trackSend(roomId, (_) => event!.sendAgain(), txid: eventId);
+      await _trackSend(roomId, (_) => _sendAgain(event!), txid: eventId);
     } on Object catch (error) {
       debugPrint('weft: queued send $eventId failed again: $error');
     }
