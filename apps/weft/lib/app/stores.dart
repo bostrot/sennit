@@ -83,7 +83,8 @@ class WeftStores {
   String? personMemory;
 
   /// The keychain entries this device had and has no more, by name: damaged,
-  /// or gone without anyone here removing them. Empty values that are *not*
+  /// gone without anyone here removing them, or in a keyring that is not
+  /// there this time. Empty values that are *not*
   /// an answer — device sync must not pass them on as a removal, and the
   /// screens say what happened. An entry written again leaves the set.
   final Set<String> lostSecrets;
@@ -176,7 +177,8 @@ class WeftStores {
       }
     }
 
-    final List<String?> secretValues;
+    List<String?> secretValues;
+    var noService = false;
     try {
       secretValues = kNoMatrix
           ? List<String?>.filled(_secretNames.length, null)
@@ -188,6 +190,17 @@ class WeftStores {
       // keychain over.
       db.dispose();
       throw const IndexKeyUnavailableException();
+    } on SecretsBusy {
+      // Nor is a locked keyring or a file another program holds.
+      db.dispose();
+      throw const IndexKeyUnavailableException();
+    } on SecretServiceMissing {
+      // A Linux desktop without a keyring. Nothing on it would ever answer,
+      // so the app works without what it would keep there. An encrypted
+      // index did not get this far: it waits for its key.
+      debugPrint('weft: keychain: no secret service; going on without one');
+      noService = true;
+      secretValues = List<String?>.filled(_secretNames.length, null);
     } on Object {
       if (_failedOpenIsFinal(settings)) {
         debugPrint('weft: keychain: does not open any more; starting it over');
@@ -202,7 +215,11 @@ class WeftStores {
       rethrow;
     }
     final lost = <String>{};
-    if (!kNoMatrix) {
+    if (noService) {
+      // Kept in a keyring that is not running this time. They stay noted as
+      // kept, and nothing passes them on as removed.
+      lost.addAll(KeptSecrets(settings).names.intersection({..._secretNames}));
+    } else if (!kNoMatrix) {
       settings.remove(_failedOpens);
       final kept = KeptSecrets(settings);
       final before = kept.names;

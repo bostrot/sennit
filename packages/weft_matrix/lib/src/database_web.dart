@@ -13,4 +13,8 @@ Future<Database> openWeftSqfliteDatabase(String path) =>
 Future<Database> openWeftMatrixDatabase(
   String path, {
   MatrixDatabaseKeyStore? keys,
+  void Function(String line) log = print,
+  void Function()? onPlain,
 }) => throw UnsupportedError('The browser build has no Matrix database');
+
+Future<void> deleteUnreadableMatrixDatabases(String path) async {}

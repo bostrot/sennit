@@ -12,6 +12,7 @@ export 'src/link_preview_store.dart';
 export 'src/migrations.dart';
 export 'src/retention_store.dart';
 export 'src/search_store.dart';
+export 'src/secrets_unavailable.dart';
 export 'src/settings_store.dart';
 export 'src/sync_state_store.dart';
 export 'src/transcript_store.dart';

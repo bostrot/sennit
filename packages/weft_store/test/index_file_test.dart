@@ -73,12 +73,24 @@ Future<bool> _openWithFileKeys(String directory) async {
 }
 
 /// Opens [path] at [start], so several isolates do it together.
+///
+/// Again while it is locked, as [openIndexFile] does for the app: on Linux
+/// SQLite now and then says so at once, whatever the busy timeout.
 int _openPlainAt(String path, DateTime start) {
   while (DateTime.now().isBefore(start)) {}
-  final db = WeftDatabase.openAt(path);
-  final version = db.schemaVersion;
-  db.dispose();
-  return version;
+  final waited = Stopwatch()..start();
+  while (true) {
+    try {
+      final db = WeftDatabase.openAt(path);
+      final version = db.schemaVersion;
+      db.dispose();
+      return version;
+    } on SqliteException catch (error) {
+      if (error.resultCode != SqlError.SQLITE_BUSY) rethrow;
+      if (waited.elapsed > const Duration(seconds: 5)) rethrow;
+    }
+    sleep(const Duration(milliseconds: 10));
+  }
 }
 
 void _fill(WeftDatabase db, {int messages = 300}) {

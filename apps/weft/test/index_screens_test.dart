@@ -24,7 +24,10 @@ void main() {
     setAside = 0;
   });
 
-  Future<ProviderContainer> pump(WidgetTester tester) async {
+  Future<ProviderContainer> pump(
+    WidgetTester tester, {
+    Stream<WeftSessionState> Function()? session,
+  }) async {
     late ProviderContainer container;
     await tester.pumpWidget(
       ProviderScope(
@@ -39,7 +42,8 @@ void main() {
           ),
           setIndexAsideProvider.overrideWithValue(() async => setAside++),
           sessionStateProvider.overrideWith(
-            (ref) => Stream.value(WeftSessionState.loggedOut),
+            (ref) =>
+                session?.call() ?? Stream.value(WeftSessionState.loggedOut),
           ),
         ],
         child: Consumer(
@@ -123,6 +127,21 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(setAside, 0);
+  });
+
+  testWidgets('a Matrix database whose key cannot be read waits the same '
+      'way', (tester) async {
+    final stores = await working();
+    open = (_) async => stores;
+    await pump(
+      tester,
+      session: () => Stream.error(const SecretServiceMissing()),
+    );
+    await tester.pump();
+    expect(find.byType(IndexLockedScreen), findsOneWidget);
+    await tester.pump(const Duration(seconds: 21));
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('Start fresh'), findsNothing);
   });
 
   testWidgets('an answer that takes longer than the time between two attempts '
