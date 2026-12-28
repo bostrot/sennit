@@ -9,6 +9,7 @@ import 'package:weft_store/weft_store.dart'
     show
         IndexKeyUnavailableException,
         IndexUnreadableException,
+        SecretsUnavailable,
         SettingsStore,
         WeftSettings;
 import '../../app/localisation.dart';
@@ -140,6 +141,16 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         key: const ValueKey('error'),
         error: stores.error!,
         onRetry: () => ref.invalidate(storesBootstrapProvider),
+      );
+    }
+    if (state.error is SecretsUnavailable) {
+      // The Matrix database's key is in the same place. Before the loading
+      // state, as above.
+      return IndexLockedScreen(
+        since: _openingSince,
+        waiting: const _Splash(),
+        debugLog: ref.watch(debugLogPageProvider),
+        onRetry: () => ref.invalidate(sessionBootstrapProvider),
       );
     }
 

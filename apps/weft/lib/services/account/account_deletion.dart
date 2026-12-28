@@ -172,8 +172,10 @@ Future<void> wipeLocalData(Ref ref) async {
   try {
     await stores.secrets.deleteAll();
   } on Object {
-    // A keychain that refuses is reported nowhere useful at this point; the
-    // account the credentials were set up for is already gone.
+    // On Windows and Linux, where another program can hold the store, it is
+    // done as soon as that is over, before anything new is written; until
+    // then nothing in it reads as there. Elsewhere it is reported nowhere
+    // useful: the account the credentials were for is already gone.
   }
   await _deleteDirectories();
   ref.read(settingsRevisionProvider.notifier).bump();
