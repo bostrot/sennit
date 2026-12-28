@@ -209,6 +209,36 @@ void main() {
     expect((sent.body! as Map)['body'], 'login phone');
   });
 
+  test('nothing is written to the bot before it has joined', () async {
+    final room = addManagementRoom();
+    member(room, _bot, 'invite');
+    direct([_management]);
+
+    final channel = MatrixBotChannel(client: client, botUserId: _bot);
+    addTearDown(channel.close);
+    final sending = channel.send('list-logins');
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    expect(messagesTo(_management), isEmpty);
+
+    member(room, _bot, 'join');
+    await sending;
+    expect(messagesTo(_management), hasLength(1));
+  });
+
+  test('a bot that never joins is written to in the end', () async {
+    member(addManagementRoom(), _bot, 'invite');
+    direct([_management]);
+
+    final channel = MatrixBotChannel(
+      client: client,
+      botUserId: _bot,
+      joinTimeout: const Duration(milliseconds: 300),
+    );
+    addTearDown(channel.close);
+    await channel.send('list-logins');
+    expect(messagesTo(_management), hasLength(1));
+  });
+
   test('with only contacts around, the sign-in flow knows there is no bot '
       'chat yet', () async {
     addPortal();

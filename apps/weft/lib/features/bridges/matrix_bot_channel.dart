@@ -12,11 +12,17 @@ import 'package:weft_matrix/weft_matrix.dart' show bridgeStateEventTypes;
 /// `_underscores_` or a leading slash would hand the bot something the person
 /// never typed.
 class MatrixBotChannel implements BridgeBotChannel {
-  MatrixBotChannel({required sdk.Client client, required this.botUserId})
-    : _client = client;
+  MatrixBotChannel({
+    required sdk.Client client,
+    required this.botUserId,
+    this.joinTimeout = const Duration(seconds: 15),
+  }) : _client = client;
 
   final sdk.Client _client;
   final String botUserId;
+
+  /// How long to give the bot to accept the invitation to a new chat.
+  final Duration joinTimeout;
 
   String? _roomId;
   StreamSubscription<sdk.Event>? _subscription;
@@ -41,8 +47,23 @@ class MatrixBotChannel implements BridgeBotChannel {
     for (var i = 0; i < 40 && _client.getRoomById(roomId) == null; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
+    await _botJoined(roomId);
     _roomId = roomId;
     _listen();
+  }
+
+  /// Waits while the bot is invited and has not joined: it never sees what is
+  /// written before that. Gives up after [joinTimeout], and leaves it to the
+  /// missing reply to say that the bot is not there.
+  Future<void> _botJoined(String roomId) async {
+    final waited = Stopwatch()..start();
+    while (waited.elapsed < joinTimeout) {
+      final bot = await _client
+          .getRoomById(roomId)
+          ?.requestUser(botUserId, ignoreErrors: true, requestProfile: false);
+      if (bot?.membership != sdk.Membership.invite) return;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
   }
 
   void _listen() {
