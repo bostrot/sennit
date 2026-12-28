@@ -210,6 +210,53 @@ void main() {
       expect(stores.settings.getJson('secrets.failed_opens'), isNull);
     });
 
+    test('a locked keyring or a held file is a wait as well', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      (await start(keychain)).dispose();
+      keychain.unavailable = const SecretsBusy();
+      for (var i = 0; i < 4; i++) {
+        await expectLater(
+          start(keychain),
+          throwsA(isA<IndexKeyUnavailableException>()),
+        );
+      }
+      expect(keychain.startedOver, 0);
+      keychain.unavailable = null;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.lostSecrets, isEmpty);
+      expect(stores.settings.getJson('secrets.failed_opens'), isNull);
+    });
+
+    test('without a secret service the app opens', () async {
+      final keychain = _RecordingSecrets({})
+        ..unavailable = const SecretServiceMissing();
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.llmApiKey, isNull);
+      expect(stores.lostSecrets, isEmpty);
+    });
+
+    test('what a missing secret service kept is not taken for removed, and is '
+        'there again with it', () async {
+      final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+      (await start(keychain)).dispose();
+      keychain.unavailable = const SecretServiceMissing();
+      for (var i = 0; i < 2; i++) {
+        final without = await start(keychain);
+        expect(without.calendarIcsUrl, isNull);
+        // Which is what keeps device sync from passing on a removal.
+        expect(without.lostSecrets, {SecretStore.calendarIcsUrl});
+        without.dispose();
+      }
+      keychain.unavailable = null;
+      final stores = await start(keychain);
+      addTearDown(stores.dispose);
+      expect(stores.calendarIcsUrl, link);
+      expect(stores.lostSecrets, isEmpty);
+    });
+
     test('a keychain that refuses is only started over when it keeps refusing '
         'for a while', () async {
       final keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link})
@@ -242,6 +289,7 @@ class _RecordingSecrets extends SecretStore {
   final Set<String> damaged = {};
   bool dropWrites = false;
   bool silent = false;
+  SecretsUnavailable? unavailable;
   int startedOver = 0;
 
   /// The key whose read throws, standing in for a locked or broken keychain.
@@ -256,6 +304,7 @@ class _RecordingSecrets extends SecretStore {
   Future<String?> read(String key) async {
     reads.add(key);
     if (silent) return Completer<String?>().future;
+    if (unavailable case final unavailable?) throw unavailable;
     _inFlight++;
     if (_inFlight > peakInFlight) peakInFlight = _inFlight;
     await Future<void>.delayed(const Duration(milliseconds: 20));
