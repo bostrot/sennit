@@ -37,7 +37,7 @@ EVERYDAY MESSAGING, FREE
 • Encrypted backups
 
 YOUR OWN SERVER, IF YOU LIKE
-Use your own Matrix server and bridges instead; Sennit finds them. Connecting a messenger takes a code or a pairing number, and some codes need a second screen.
+Use your own Matrix server and bridges instead; Sennit finds them. Connecting a messenger takes a code or a sign-in, and some codes need a second screen.
 
 Messaging is free. Sennit Pro is a single in-app purchase, not a subscription, and unlocks the AI features, semantic search, transcription, the MCP server and the integrations. It is yours for good and does not include an AI model: you use one you host, or one that runs on your device.
 

@@ -37,7 +37,7 @@ MESSAGING FÜR JEDEN TAG, KOSTENLOS
 • Verschlüsselte Sicherungen
 
 AUF WUNSCH DEIN EIGENER SERVER
-Nutze deinen Matrix-Server mit deinen Bridges; Sennit findet sie. Zum Verbinden dient ein Code oder eine Kopplungsnummer, manche Codes brauchen einen zweiten Bildschirm.
+Nutze deinen Matrix-Server mit deinen Bridges; Sennit findet sie. Zum Verbinden dient ein Code oder eine Anmeldung, manche Codes brauchen einen zweiten Bildschirm.
 
 Chatten ist kostenlos. Sennit Pro ist ein einmaliger In-App-Kauf, kein Abo, und schaltet die KI-Funktionen, die semantische Suche, die Transkription, den MCP-Server und die Integrationen frei. Pro gehört dir für immer und enthält kein KI-Modell: Du nutzt eines, das du selbst betreibst, oder eines, das auf deinem Gerät läuft.
 

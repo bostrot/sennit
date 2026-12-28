@@ -10,7 +10,7 @@ A mesma pessoa em três redes vira uma única conversa. As respostas saem pela r
 
 SUA PRÓPRIA IA (SENNIT PRO)
 • Sugestões de resposta e mensagens rápidas de um modelo de linguagem que você hospeda: qualquer servidor com API compatível com OpenAI, como Ollama ou llama.cpp
-• Transcrição de voz e busca semântica no próprio aparelho, para que áudio e mensagens fiquem no seu hardware, ou em servidores que você administra
+• Transcrição de voz e busca semântica no próprio aparelho ou em servidores que você administra
 • Um servidor MCP embutido, para que seus próprios agentes possam buscar e enviar, limitados por chaves de API com permissões restritas
 • Integrações com Home Assistant, paperless-ngx e agendas compartilhadas
 
@@ -31,7 +31,7 @@ MENSAGENS DO DIA A DIA, DE GRAÇA
 • Backups criptografados
 
 SEU PRÓPRIO SERVIDOR, SE QUISER
-Use seu servidor Matrix e suas pontes; o Sennit os encontra. Para conectar um mensageiro há um código ou um número de pareamento, e alguns códigos exigem uma segunda tela.
+Use seu servidor Matrix e suas pontes; o Sennit os encontra. Para conectar um mensageiro há um código ou um login, e alguns códigos exigem uma segunda tela.
 
 Conversar é grátis. O Sennit Pro é uma compra única no app, sem assinatura, que libera os recursos de IA, a busca semântica, a transcrição, o servidor MCP e as integrações. O Pro fica seu para sempre e não inclui um modelo de IA: você usa um que hospeda ou um que roda no seu aparelho.
 

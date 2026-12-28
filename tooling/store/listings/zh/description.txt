@@ -10,7 +10,7 @@ Sennit 通过 Matrix 桥接，把 WhatsApp、Signal、Telegram、Google Messages
 
 自带 AI（SENNIT PRO）
 • 回复建议和快捷消息来自你自己托管的语言模型：任何提供 OpenAI 兼容 API 的服务器均可，例如 Ollama 或 llama.cpp
-• 语音转写和语义搜索在设备上运行，音频和消息留在你的硬件上，也可以使用你自己运行的服务
+• 语音转写和语义搜索可以在设备上运行，也可以使用你自己运行的服务
 • 内置 MCP 服务器，让你自己的智能体可以搜索和发送消息，权限由受限的 API 密钥控制
 • Home Assistant、paperless-ngx 和共享日历集成
 
@@ -31,7 +31,7 @@ Sennit 通过 Matrix 桥接，把 WhatsApp、Signal、Telegram、Google Messages
 • 加密备份
 
 也可以用你自己的服务器
-换成你自己的 Matrix 服务器和桥接，Sennit 会自动发现它们。连接聊天软件需要扫码或输入配对码，有些二维码需要用第二块屏幕显示。
+换成你自己的 Matrix 服务器和桥接，Sennit 会自动发现它们。连接聊天软件需要一个验证码、二维码或账号登录，有些二维码需要用第二块屏幕显示。
 
 聊天免费。Sennit Pro 是一次性应用内购买，不是订阅，可解锁 AI 功能、语义搜索、语音转写、MCP 服务器和各项集成。购买后永久有效，不包含 AI 模型：你使用自己托管的模型，或在设备上运行的模型。
 
