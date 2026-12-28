@@ -53,6 +53,7 @@ import '../../app/localisation.dart';
 import '../../app/notification_providers.dart';
 import '../../app/person_memory_providers.dart';
 import '../../app/native_calendar_providers.dart';
+import '../../app/open_in_messenger.dart';
 import '../../app/providers.dart';
 import '../../app/retention_providers.dart';
 import '../../app/review_providers.dart';
@@ -148,6 +149,7 @@ import 'media_viewer.dart';
 import 'membership_lines.dart';
 import 'message_actions_sheet.dart';
 import 'message_link.dart';
+import 'missing_media.dart';
 import 'reaction_bar.dart';
 import 'reply_network.dart';
 import 'rich_text_view.dart';
@@ -1955,6 +1957,14 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       message,
       ownUserId: ref.read(ownUserIdProvider),
     );
+    // Known already, because the missing picture looked for it.
+    final messenger =
+        ref
+                .read(mediaRecoveryProvider)[MediaRecovery.keyOf(message)]
+                ?.settled ??
+            false
+        ? ref.read(messengerRouteProvider(messengerRouteKeyOf(message))).value
+        : null;
     final choice = context.hasPointer && at != null
         ? await showDesktopMessageMenu(
             context,
@@ -1981,6 +1991,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             stickerPacksOffered: packsOffered,
             canReply: canReply,
             canCopyLink: link != null,
+            messenger: messenger,
           )
         : await showMessageActionsSheet(
             context,
@@ -2009,6 +2020,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
             stickerPacksOffered: packsOffered,
             canReply: canReply,
             canCopyLink: link != null,
+            messenger: messenger,
           );
     if (choice == null || !mounted) return;
 
@@ -2071,6 +2083,10 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         await _sendToHomeAssistant(message);
       case MessageAction.openInWindow:
         if (mounted) await openMediaWindow(context, ref, message, owner: this);
+      case MessageAction.openInMessenger:
+        if (mounted && messenger != null) {
+          await openInMessenger(context, ref, messenger);
+        }
       case MessageAction.saveSticker:
         await _saveSticker(message);
       case MessageAction.addStickerPack:

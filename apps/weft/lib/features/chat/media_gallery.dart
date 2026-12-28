@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -319,6 +320,7 @@ class _MediaTileState extends ConsumerState<MediaTile> {
       if (phase == MediaRecoveryPhase.ready) _loadRecovered();
     });
     final missing = _failed ? ref.watch(recoveryOf) : null;
+    final route = watchMessengerRoute(ref, widget.message, missing);
     final openable = _bytes != null || (isVideo && _failed && missing == null);
     final tile = WeftFocusable(
       image: true,
@@ -332,6 +334,14 @@ class _MediaTileState extends ConsumerState<MediaTile> {
             )
           : null,
       onLongPress: widget.onActions,
+      customSemanticsActions: route == null
+          ? null
+          : {
+              CustomSemanticsAction(
+                label: l10n.attachmentOpenIn(route.network.label),
+              ): () =>
+                  unawaited(openInMessenger(context, ref, route)),
+            },
       label: semanticsSentence([
         widget.label,
         if (widget.more > 0) l10n.chatGalleryMore(widget.more),
@@ -345,6 +355,8 @@ class _MediaTileState extends ConsumerState<MediaTile> {
                 .retryAtOf(widget.message),
           ),
           missingMediaAction(l10n, missing, widget.message.network),
+          if (route != null)
+            messengerReachNote(l10n, route, widget.message.timestamp),
         ] else if (_failed && !isVideo)
           l10n.attachmentCouldNotLoad
         else if (!_failed && _bytes == null)
@@ -381,6 +393,12 @@ class _MediaTileState extends ConsumerState<MediaTile> {
                           .retryAtOf(widget.message),
                       network: widget.message.network,
                       compact: size < 180,
+                      route: route,
+                      sentAt: widget.message.timestamp,
+                      onOpen: route == null
+                          ? null
+                          : () =>
+                                unawaited(openInMessenger(context, ref, route)),
                     ),
                   ),
                 ),

@@ -4,9 +4,11 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_richtext/weft_richtext.dart';
 import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
+import '../../services/messenger_link/messenger_opener.dart';
 
 import 'attachment_bubble.dart';
 import 'emoji_picker_sheet.dart';
+import 'missing_media.dart';
 
 /// What a long-press on a bubble can lead to.
 enum MessageAction {
@@ -72,6 +74,9 @@ enum MessageAction {
 
   /// A photo, video or PDF in a desktop window of its own, beside the chat.
   openInWindow,
+
+  /// Open the message in the messenger it came from.
+  openInMessenger,
 
   /// Put a received sticker into the user's own pack.
   saveSticker,
@@ -147,6 +152,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool stickerPacksOffered = false,
   bool canReply = true,
   bool canCopyLink = false,
+  MessengerRoute? messenger,
   Set<MessageAction>? only,
 }) {
   return showWeftPanel<MessageActionChoice>(
@@ -172,6 +178,7 @@ Future<MessageActionChoice?> showMessageActionsSheet(
       stickerPacksOffered: stickerPacksOffered,
       canReply: canReply,
       canCopyLink: canCopyLink,
+      messenger: messenger,
       only: only,
     ),
   );
@@ -192,6 +199,7 @@ class _MessageActionsSheet extends StatelessWidget {
     this.stickerPacksOffered = false,
     this.canReply = true,
     this.canCopyLink = false,
+    this.messenger,
     this.only,
   });
 
@@ -230,6 +238,9 @@ class _MessageActionsSheet extends StatelessWidget {
   /// Whether the message has a link of its own to copy: a sent message in a
   /// plain Matrix room. See `messageLinkFor`.
   final bool canCopyLink;
+
+  /// The way to the message in its own messenger, while its file is missing.
+  final MessengerRoute? messenger;
 
   /// The only actions there are, for a conversation that lives on no network;
   /// null for all that fit the message. See [showMessageActionsSheet].
@@ -402,6 +413,22 @@ class _MessageActionsSheet extends StatelessWidget {
                     title: Text(context.l10n.messageActionCopyLink),
                     onTap: () => choose(MessageAction.copyLink),
                   ),
+                if (messenger case final route?)
+                  ListTile(
+                    leading: const Icon(Icons.open_in_new_rounded),
+                    title: Text(
+                      context.l10n.attachmentOpenIn(route.network.label),
+                    ),
+                    subtitle: switch (messengerReachNote(
+                      context.l10n,
+                      route,
+                      message.timestamp,
+                    )) {
+                      final note? => Text(note),
+                      null => null,
+                    },
+                    onTap: () => choose(MessageAction.openInMessenger),
+                  ),
                 if (canOpenInWindow)
                   ListTile(
                     leading: const Icon(Icons.open_in_new_rounded),
@@ -523,6 +550,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   bool stickerPacksOffered = false,
   bool canReply = true,
   bool canCopyLink = false,
+  MessengerRoute? messenger,
   Set<MessageAction>? only,
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -631,6 +659,12 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
             MessageAction.copyLink,
             Icons.link_rounded,
             l10n.messageActionCopyLink,
+          ),
+        if (messenger != null)
+          item(
+            MessageAction.openInMessenger,
+            Icons.open_in_new_rounded,
+            l10n.attachmentOpenIn(messenger.network.label),
           ),
         if (canOpenInWindow)
           item(

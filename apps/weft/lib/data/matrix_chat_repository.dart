@@ -34,6 +34,7 @@ import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'media_sender.dart';
 import 'mention_content.dart';
+import 'messenger_place_source.dart';
 import 'missing_media_source.dart';
 import 'note_to_self.dart';
 import 'once_sender.dart';
@@ -51,6 +52,7 @@ import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
 import 'thread_reader.dart';
 import '../services/diagnostics/log_scrubber.dart';
+import '../services/messenger_link/messenger_link.dart';
 import '../services/sync/accepted_requests.dart';
 
 /// Reads the whole of a picked file.
@@ -101,6 +103,7 @@ class MatrixChatRepository
         DeviceContactFinder,
         PeopleDirectory,
         MissingMediaSource,
+        MessengerPlaceSource,
         NoteToSelfOpener {
   MatrixChatRepository(
     this._session, {
@@ -3962,6 +3965,62 @@ class MatrixChatRepository
     return found;
   }
 
+  @override
+  Future<MessengerPlace?> messengerPlaceOf(
+    String roomId,
+    String eventId,
+  ) async {
+    final room = _client.getRoomById(roomId);
+    if (room == null) return null;
+    final network = _networkOf(room);
+    final portal = portalOf(room, network);
+    Map<String, Object?> content = const {};
+    try {
+      content = (await room.getEventById(eventId))?.content ?? const {};
+    } on Object catch (error) {
+      // The chat can still be opened without the message.
+      debugPrint('weft: could not read message: ${error.runtimeType}');
+    }
+    final url = content['external_url'];
+    final media = content['url'] ?? encryptedAttachmentOf(content)?.mxc;
+    return MessengerPlace(
+      chatId: portal.chatId,
+      spaceId: portal.spaceId,
+      phone: portal.group ? null : await _phoneForPlace(room, network),
+      messageUrl: url is String ? url : null,
+      mediaUri: media is String ? media : null,
+    );
+  }
+
+  /// The number of the person [room] is a chat with, where [network] opens a
+  /// chat by number. Looks in the person's profile on the server if the id
+  /// does not say it.
+  Future<String?> _phoneForPlace(sdk.Room room, ChatNetwork network) async {
+    const byNumber = {
+      ChatNetwork.signal,
+      ChatNetwork.whatsapp,
+      ChatNetwork.telegram,
+      ChatNetwork.gmessages,
+    };
+    if (!byNumber.contains(network)) return null;
+    final peerId = _peerOf(room);
+    if (peerId == null) return null;
+    final known =
+        phoneOfPortal(room) ??
+        phoneFromRemoteId(network, _remoteIdFor(peerId, network)) ??
+        _statedPhones[peerId] ??
+        _graph.handleFor(peerId)?.phoneE164;
+    if (known != null) return known;
+    try {
+      final phone = _statedPhone(await _client.getUserProfile(peerId));
+      if (phone != null) _statedPhones[peerId] = phone;
+      return phone;
+    } on Object catch (error) {
+      debugPrint('weft: profile fetch failed: ${error.runtimeType}');
+      return null;
+    }
+  }
+
   // --------------------------------------------------------------- send path
 
   /// Built on first use, not in the constructor: a session that never sends a
@@ -5912,6 +5971,15 @@ class MatrixChatRepository
   final Map<String, String> _statedPhones = {};
   final Set<String> _phonesAsked = {};
 
+  /// The number a bridge put into somebody's [profile], or null.
+  static String? _statedPhone(sdk.ProfileInformation profile) {
+    final stated = profile.additionalProperties[bridgeIdentifiersKey];
+    if (stated is! List) return null;
+    final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
+    // Several numbers do not say which one is the messenger's.
+    return phones.length == 1 ? phones.single : null;
+  }
+
   /// Asks once per run whose number the hidden id [peerId] stands for, while
   /// there is an address book to find it in.
   void _askForPhone(String peerId, sdk.Room room) {
@@ -5921,11 +5989,8 @@ class MatrixChatRepository
       var failed = false;
       try {
         final profile = await _client.getUserProfile(peerId);
-        final stated = profile.additionalProperties[bridgeIdentifiersKey];
-        if (stated is List) {
-          final phones = {for (final id in stated) ?phoneFromIdentifier(id)};
-          // Several numbers do not say which one is WhatsApp's.
-          if (phones.length == 1) _statedPhones[peerId] = phones.single;
+        if (_statedPhone(profile) case final phone?) {
+          _statedPhones[peerId] = phone;
         }
       } on Object catch (error) {
         failed = error is! sdk.MatrixException;
