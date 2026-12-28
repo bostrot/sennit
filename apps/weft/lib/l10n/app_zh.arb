@@ -3289,6 +3289,8 @@
   "outgoingAskNoticeBody": "它想替你给别人写消息。请打开 Sennit 查看。",
   "scheduledNotSentNoticeTitle": "定时消息未发送",
   "scheduledNotSentNoticeBody": "打开 Sennit 查看并重新发送。",
+  "replyNotSentNoticeTitle": "回复未发送",
+  "replyNotSentNoticeBody": "打开聊天查看，然后重新发送。",
   "notificationChannelOutgoing": "等待你处理的消息",
   "notificationChannelOutgoingDescription": "需要你确认的程序，以及未发送的定时消息",
   "scheduledStuck": "未发送。请重新发送或删除。",

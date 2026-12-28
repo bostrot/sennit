@@ -72,6 +72,13 @@ class NotificationActionServer {
       if (message is! List || message.length != 2) return;
       final reply = message[1];
       if (reply is! SendPort) return;
+      // Too late: the caller has gone on without this isolate, and may have
+      // asked again or said that nothing was sent.
+      if (message[0] case {
+        'until': final int until,
+      } when DateTime.now().millisecondsSinceEpoch > until) {
+        return;
+      }
       // Accepted before the work starts, so the caller can tell "nobody is
       // here" from "somebody is sending, slowly" — the second must not be
       // answered by booting a second client and sending the reply twice.
@@ -148,7 +155,12 @@ Future<NotificationActionResult?> forwardNotificationAction(
   final replies = ReceivePort();
   final answers = StreamIterator<Object?>(replies);
   try {
-    target.send([encodeActivation(activation), replies.sendPort]);
+    // A little before this side stops listening, for the answer's way back.
+    final until = DateTime.now().add(acceptWithin * 0.8);
+    target.send([
+      {...encodeActivation(activation), 'until': until.millisecondsSinceEpoch},
+      replies.sendPort,
+    ]);
     final accepted = await answers.moveNext().timeout(
       acceptWithin,
       onTimeout: () => false,

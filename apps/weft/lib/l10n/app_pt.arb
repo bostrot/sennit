@@ -3289,6 +3289,8 @@
   "outgoingAskNoticeBody": "Ele quer escrever para alguém por você. Abra o Sennit para conferir.",
   "scheduledNotSentNoticeTitle": "Mensagem agendada não enviada",
   "scheduledNotSentNoticeBody": "Abra o Sennit para ver e enviar de novo.",
+  "replyNotSentNoticeTitle": "Resposta não enviada",
+  "replyNotSentNoticeBody": "Abra a conversa para conferir e envie de novo.",
   "notificationChannelOutgoing": "Mensagens esperando você",
   "notificationChannelOutgoingDescription": "Programas que precisam do seu OK e mensagens agendadas não enviadas",
   "scheduledStuck": "Não enviada. Envie de novo ou exclua.",

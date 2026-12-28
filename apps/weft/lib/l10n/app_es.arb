@@ -3288,6 +3288,8 @@
   "outgoingAskNoticeBody": "Quiere escribir a alguien por ti. Abre Sennit para revisarlo.",
   "scheduledNotSentNoticeTitle": "Mensaje programado sin enviar",
   "scheduledNotSentNoticeBody": "Abre Sennit para verlo y enviarlo de nuevo.",
+  "replyNotSentNoticeTitle": "Respuesta sin enviar",
+  "replyNotSentNoticeBody": "Abre el chat para comprobarlo y envíala de nuevo.",
   "notificationChannelOutgoing": "Mensajes que te esperan",
   "notificationChannelOutgoingDescription": "Programas que necesitan tu visto bueno y mensajes programados sin enviar",
   "scheduledStuck": "Sin enviar. Envíalo de nuevo o elimínalo.",

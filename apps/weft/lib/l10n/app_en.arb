@@ -18983,6 +18983,14 @@
   "@scheduledNotSentNoticeBody": {
     "description": "Text of that notification."
   },
+  "replyNotSentNoticeTitle": "Reply not sent",
+  "@replyNotSentNoticeTitle": {
+    "description": "Title of a notification: a reply typed into a notification did not go out."
+  },
+  "replyNotSentNoticeBody": "Open the chat to check it, then send it again.",
+  "@replyNotSentNoticeBody": {
+    "description": "Text of that notification. Part of a long reply may have gone out, hence the look into the chat."
+  },
   "notificationChannelOutgoing": "Messages waiting for you",
   "@notificationChannelOutgoing": {
     "description": "Android notification channel name for messages that wait for the user's yes or were not sent."

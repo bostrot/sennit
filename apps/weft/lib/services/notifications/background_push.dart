@@ -52,6 +52,7 @@ import 'notification_channels.dart' show WeftNotificationActions;
 import 'notification_images.dart';
 import 'notification_service.dart';
 import 'notification_sounds.dart';
+import 'reply_not_sent.dart';
 import 'reply_reminders.dart';
 import 'reply_suggester.dart';
 import 'waiting_pushes.dart';
@@ -339,6 +340,16 @@ Future<void> _performAction(NotificationActivation activation) async {
       acceptWithin: const Duration(seconds: 10),
     );
     debugPrint('weft: background notification action: ${result?.name}');
+    // Nobody took it, so it is certain that it did not go.
+    if (result == null) {
+      final l10n = weftPlatformL10n();
+      await showReplyNotSent(activation, (
+        title: l10n.replyNotSentNoticeTitle,
+        body: l10n.replyNotSentNoticeBody,
+        channel: l10n.notificationChannelOutgoing,
+        channelDescription: l10n.notificationChannelOutgoingDescription,
+      ));
+    }
     return;
   }
   final result = await actions.handle(activation);

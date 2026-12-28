@@ -61,8 +61,9 @@ typedef ActionHandOver =
 /// deserves no complaint, while a send that threw has left a notification
 /// standing on purpose.
 enum NotificationActionResult {
-  /// The reply was sent, the chat marked read, and the notification cleared
-  /// or redrawn with the reply.
+  /// The reply was sent, or is written down and goes out by itself: when the
+  /// connection is back, or from the next client if this one closed. The chat
+  /// was marked read, and the notification cleared or redrawn with the reply.
   replied,
 
   /// The read marker moved and the notification cleared.

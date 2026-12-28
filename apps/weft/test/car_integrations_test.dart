@@ -239,6 +239,26 @@ void main() {
       expect(result, isNull);
     });
 
+    test('an action that was given up is not done later', () async {
+      final busy = ReceivePort();
+      IsolateNameServer.registerPortWithName(busy.sendPort, name);
+      final result = await forwardNotificationAction(
+        _activation(WeftNotificationActions.reply, input: 'hi'),
+        name: name,
+        acceptWithin: const Duration(milliseconds: 100),
+      );
+      expect(result, isNull);
+
+      final received = <NotificationActivation>[];
+      server = NotificationActionServer.serve((activation) async {
+        received.add(activation);
+        return NotificationActionResult.replied;
+      }, name: name);
+      IsolateNameServer.lookupPortByName(name)!.send(await busy.first);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(received, isEmpty);
+    });
+
     test('a slow send is not retried by a second client', () async {
       server = NotificationActionServer.serve(
         (_) => Future.delayed(
