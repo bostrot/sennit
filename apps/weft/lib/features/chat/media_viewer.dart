@@ -33,6 +33,8 @@ import '../../services/attachments/video_surface.dart';
 import 'attachment_bubble.dart';
 import 'image_ai_sheet.dart';
 import 'media_save_failure.dart';
+import '../../app/media_recovery.dart';
+import 'missing_media.dart';
 
 /// Kinds the viewer can actually show a picture of.
 ///
@@ -106,7 +108,9 @@ Future<void> openMediaWindow(
   final repository = ref.read(chatRepositoryProvider);
   final windows = ref.read(mediaWindowsProvider);
   try {
-    final file = await store.stage(message, repository: repository);
+    final file = await ref
+        .read(mediaRecoveryProvider.notifier)
+        .staged(message, () => store.stage(message, repository: repository));
     if (!context.mounted) return;
     await windows.open(mediaWindowRequest(l10n, message, file), owner: owner);
   } on MediaUnavailableException {
@@ -285,21 +289,22 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
 
   Future<File?> _fetch(WeftMessage message) async {
     try {
-      final file = await ref
-          .read(mediaFileStoreProvider)
-          .stage(
-            message,
-            repository: ref.read(chatRepositoryProvider),
-            // Leaving the viewer abandons the download. A user who backs out of
-            // a 200 MB video has said what they want, and finishing it anyway
-            // spends their data on a file nothing will open.
-            shouldContinue: () async => !_disposed,
-          );
+      final store = ref.read(mediaFileStoreProvider);
+      final repository = ref.read(chatRepositoryProvider);
+      final file = await store.stage(
+        message,
+        repository: repository,
+        // Leaving the viewer abandons the download. A user who backs out of
+        // a 200 MB video has said what they want, and finishing it anyway
+        // spends their data on a file nothing will open.
+        shouldContinue: () async => !_disposed,
+      );
       if (_disposed) return null;
       setState(() => _staged[message.eventId] = file);
       return file;
     } on MediaUnavailableException {
       if (!_disposed) {
+        _checkMissing(message);
         setState(
           () => _failures[message.eventId] = context.l10n.mediaDownloadFailed,
         );
@@ -310,6 +315,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
       // disk, and neither should take the viewer down with it.
       debugPrint('weft: staging ${message.eventId} failed: $error');
       if (!_disposed) {
+        _checkMissing(message);
         // The reason rides along. "Could not be downloaded" with nothing after
         // it turns every distinct failure — an expired link, a 401, a full
         // disk — into the same unreportable sentence.
@@ -324,6 +330,19 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
       // is nothing to wait for — only the key needed clearing.
       _fetching.remove(message.eventId)?.ignore();
     }
+  }
+
+  /// Finds out whether the server no longer has the file; the page then offers
+  /// to load it from the messenger. Never asks for it here: a page comes up by
+  /// swiping too, and asking can mean the user's phone.
+  void _checkMissing(WeftMessage message) =>
+      unawaited(ref.read(mediaRecoveryProvider.notifier).check(message));
+
+  /// The file is back: fetch it like any other.
+  void _fetchRecovered(WeftMessage message) {
+    if (_failures.remove(message.eventId) == null) return;
+    setState(() {});
+    unawaited(_stage(message));
   }
 
   Future<void> _save() async {
@@ -579,6 +598,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer>
                 message: item,
                 file: _staged[item.eventId],
                 failure: _failures[item.eventId],
+                onRecovered: () => _fetchRecovered(item),
                 onZoomChanged: (zoomed) {
                   if (index == _index && zoomed != _zoomed) {
                     setState(() => _zoomed = zoomed);
@@ -837,6 +857,7 @@ class _MediaPage extends ConsumerStatefulWidget {
     required this.message,
     this.file,
     this.failure,
+    required this.onRecovered,
     required this.onZoomChanged,
     required this.onEdgeSwipe,
     this.swipe,
@@ -858,6 +879,9 @@ class _MediaPage extends ConsumerStatefulWidget {
 
   /// Why there will never be one.
   final String? failure;
+
+  /// The messenger had a file that the server no longer has.
+  final VoidCallback onRecovered;
 
   @override
   ConsumerState<_MediaPage> createState() => _MediaPageState();
@@ -886,6 +910,35 @@ class _MediaPageState extends ConsumerState<_MediaPage> {
     final failure = widget.failure;
     final file = widget.file;
 
+    final recoveryOf = mediaRecoveryProvider.select(
+      (phases) => phases[MediaRecovery.keyOf(message)],
+    );
+    ref.listen(recoveryOf, (_, phase) {
+      if (phase == MediaRecoveryPhase.ready) widget.onRecovered();
+    });
+    final missing = failure == null ? null : ref.watch(recoveryOf);
+
+    if (missing != null) {
+      final recovery = ref.read(mediaRecoveryProvider.notifier);
+      final action = missingMediaAction(context.l10n, missing, message.network);
+      return Semantics(
+        liveRegion: true,
+        child: _Message(
+          icon: missing.canLoad
+              ? Icons.cloud_download_outlined
+              : Icons.image_not_supported_outlined,
+          busy: missing.busy,
+          text: missingMediaText(
+            context.l10n,
+            missing,
+            message.network,
+            retryAt: recovery.retryAtOf(message),
+          ),
+          action: action,
+          onAction: () => unawaited(recovery.load(message)),
+        ),
+      );
+    }
     if (failure != null) {
       // The picture the user tapped never arrives and the screen stays black.
       // A live region is the only thing that says why.
@@ -1288,7 +1341,21 @@ class StagedMediaView extends ConsumerWidget {
 
 /// A centred glyph and a line of text, for the states with no picture.
 class _Message extends StatelessWidget {
-  const _Message({required this.icon, required this.text, this.detail});
+  const _Message({
+    required this.icon,
+    required this.text,
+    this.detail,
+    this.busy = false,
+    this.action,
+    this.onAction,
+  });
+
+  /// A spinner instead of [icon].
+  final bool busy;
+
+  /// A button under the text.
+  final String? action;
+  final VoidCallback? onAction;
 
   final IconData icon;
   final String text;
@@ -1297,13 +1364,17 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final detail = this.detail;
+    final action = this.action;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(WeftSpace.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 44, color: Colors.white70),
+            if (busy)
+              const CircularProgressIndicator(color: Colors.white)
+            else
+              Icon(icon, size: 44, color: Colors.white70),
             const SizedBox(height: WeftSpace.md),
             Text(
               text,
@@ -1315,6 +1386,17 @@ class _Message extends StatelessWidget {
               Text(
                 detail,
                 style: context.text.bodySmall?.copyWith(color: Colors.white70),
+              ),
+            ],
+            if (action != null) ...[
+              const SizedBox(height: WeftSpace.md),
+              OutlinedButton(
+                onPressed: onAction,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70),
+                ),
+                child: Text(action),
               ),
             ],
           ],

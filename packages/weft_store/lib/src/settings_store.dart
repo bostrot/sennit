@@ -655,6 +655,10 @@ abstract final class WeftSettings {
   /// messages. Kept on this device; see `ArchiveSeen`.
   static const String archiveSeen = 'rooms.archive_seen';
 
+  /// Whether the note was agreed to that the server sees a picture from an
+  /// encrypted chat while passing it on. Kept on this device.
+  static const String mediaRecoveryNoteRead = 'media.recovery_note_read';
+
   /// One row per chat whose notice about unverified devices was put away,
   /// keyed by this prefix and the chat id; the value is a JSON list, under
   /// `ids`, of the devices it was about. Per device: a warning read on one is
