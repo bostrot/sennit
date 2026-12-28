@@ -136,6 +136,11 @@ class WeftMatrixSession {
   /// Available once [initialize] has run.
   late AccountEncryption accountEncryption;
 
+  /// Whether the database is open without encryption, although it was given
+  /// somewhere to keep a key.
+  bool get databaseUnencrypted => _databaseUnencrypted;
+  bool _databaseUnencrypted = false;
+
   /// Whether this start picked up a session that had synced in an earlier
   /// one, as opposed to a sign-in whose rooms are all new to this device.
   bool get resumed => _resumed;
@@ -313,6 +318,7 @@ class WeftMatrixSession {
   }
 
   Future<sdk.DatabaseApi> _openDatabase() async {
+    _databaseUnencrypted = false;
     final support = await getApplicationSupportDirectory();
     final directory = Directory(p.join(support.path, 'matrix'));
     if (!directory.existsSync()) directory.createSync(recursive: true);
@@ -344,6 +350,8 @@ class WeftMatrixSession {
       database: await openWeftMatrixDatabase(
         p.join(directory.path, 'weft.sqlite'),
         keys: _databaseKeys,
+        log: (line) => debugPrint(line),
+        onPlain: () => _databaseUnencrypted = true,
       ),
       // Attachments are cached on disk with a cap, so a chat full of video
       // doesn't grow the database without bound.
