@@ -93,11 +93,16 @@ foreach(plugin ${FLUTTER_PLUGIN_LIST})
     BUILD_WITH_INSTALL_RPATH TRUE
     INSTALL_RPATH "$ORIGIN")
   # The linker follows a plugin to the libraries it needs, which are not next
-  # to it before the install step.
+  # to it before the install step. webcrypto names its library by a
+  # generator expression, which has no directory yet. An empty -rpath-link takes
+  # the linker's next argument as its value: with CMake 3.28 that is the object
+  # file with main().
   foreach(library ${${plugin}_bundled_libraries})
     get_filename_component(directory "${library}" DIRECTORY)
-    target_link_options(${BINARY_NAME} PRIVATE
-      "LINKER:-rpath-link,${directory}")
+    if(NOT "${directory}" STREQUAL "")
+      target_link_options(${BINARY_NAME} PRIVATE
+        "LINKER:-rpath-link,${directory}")
+    endif()
   endforeach(library)
 endforeach(plugin)
 
