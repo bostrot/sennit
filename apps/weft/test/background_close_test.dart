@@ -23,7 +23,8 @@ void main() {
     await database.open();
     final client = BackgroundClient(database);
     client.rooms.add(sdk.Room(id: '!club:example.org', client: client));
-    debugBackgroundSession = () => BackgroundSession(client);
+    debugBackgroundSession = ({required databaseKeys, required mayStartOver}) =>
+        BackgroundSession(client);
     addTearDown(() => debugBackgroundSession = null);
 
     final late = <Object>[];

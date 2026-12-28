@@ -23,7 +23,7 @@ void main() {
       database: await openWeftSqfliteDatabase(inMemoryDatabasePath),
     );
     var sessions = 0;
-    debugBackgroundSession = () {
+    debugBackgroundSession = ({required databaseKeys, required mayStartOver}) {
       sessions++;
       return BackgroundSession(BackgroundClient(database));
     };

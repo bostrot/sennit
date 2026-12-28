@@ -495,10 +495,14 @@ Future<({bool up, WeftNotificationService? service})> _tryBoot() async {
   return (up: false, service: null);
 }
 
-/// Stands in for the Matrix session of a background start, which needs the
-/// native encryption library.
+/// Makes the Matrix session of a background start in a test, which has no
+/// native encryption library, from what the real one is given.
 @visibleForTesting
-WeftMatrixSession Function()? debugBackgroundSession;
+WeftMatrixSession Function({
+  required MatrixDatabaseKeyStore databaseKeys,
+  required bool mayStartOver,
+})?
+debugBackgroundSession;
 
 /// The app's own client is open, so there is nothing to boot.
 class _AppHasClient implements Exception {
@@ -516,12 +520,10 @@ final _boot = SharedOpening<WeftNotificationService?>(
     // still opening waits for it to close rather than opening beside it.
     _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
     final stores = await _stores();
-    final session =
-        debugBackgroundSession?.call() ??
-        WeftMatrixSession(
-          databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
-          mayStartOver: false,
-        );
+    final session = (debugBackgroundSession ?? WeftMatrixSession.new)(
+      databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
+      mayStartOver: false,
+    );
     // A sync to post a notification is not the user opening Sennit.
     session.syncPresence = ownPresenceFor(
       share: stores.settings.getBool(
