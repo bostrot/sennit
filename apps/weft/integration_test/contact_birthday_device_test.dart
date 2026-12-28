@@ -34,6 +34,9 @@ void main() {
   const report = bool.fromEnvironment('REPORT_ONLY');
 
   testWidgets('birthdays from the phone', (tester) async {
+    if (!Platform.isAndroid && !Platform.isIOS) {
+      return markTestSkipped('needs the address book of a phone');
+    }
     final account = await BridgedGroup.open();
     final db = WeftDatabase.openAt(':memory:');
     final identities = IdentityStore(db);
