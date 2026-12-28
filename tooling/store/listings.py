@@ -38,13 +38,19 @@ new localization gets the release notes as "What's New", which Apple wants on
 every language of an update: `docs/release-notes/<version>.play.<locale>.md`
 where it exists, else WHATS_NEW below. Nothing is submitted for review.
 
-Without `--apply` it reads, checks and prints what it would change.
+Without `--apply` it reads, checks and prints what it would change, and how
+the App Store texts differ from the version on sale.
+
+The weekly promote.py puts the version texts (description, keywords,
+promotional text, links) on the version it submits, with the code here; only
+this script touches names, subtitles, screenshots and adds languages.
 
 Credentials as for iap_products.py. For a run from a laptop, PLAY_ACCESS_TOKEN
 stands in for the service-account key (`gcloud auth print-access-token
 --impersonate-service-account=… --scopes=…/auth/androidpublisher`).
 """
 
+import difflib
 import glob
 import hashlib
 import os
@@ -61,6 +67,8 @@ SCREENSHOTS = os.path.join(HERE, 'screenshots')
 NOTES = os.path.join(REPO, 'docs', 'release-notes')
 APP_ID = '6804951341'
 PRIVACY_URL = 'https://erictrenkel.com/apps/sennit/privacy.html'
+SUPPORT_URL = 'https://erictrenkel.com/apps/sennit/'
+MARKETING_URL = 'https://sennit.app/'
 
 LIMITS = {
     'name': 30, 'subtitle': 30, 'title': 30, 'short_description': 80,
@@ -95,6 +103,7 @@ ASC_IMAGES = {
 PLAY_ONLY = '[play] '
 
 EDITABLE = {'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED'}
+ON_SALE = {'READY_FOR_SALE', 'READY_FOR_DISTRIBUTION'}
 
 # "What's New" for a language that has no Play text of its own for the version
 # — a new localization cannot be left without one.
@@ -244,6 +253,62 @@ def asc_upsert(kind, existing, attributes, parent, token, apply, label):
     return existing['id']
 
 
+def version_attributes(fields):
+    """The texts and links an App Store version carries in one language."""
+    return {
+        'description': fields['appstore_description'],
+        'keywords': fields['keywords'],
+        'promotionalText': fields['promotional_text'],
+        'supportUrl': SUPPORT_URL,
+        'marketingUrl': MARKETING_URL,
+    }
+
+
+def language_of(locale):
+    """The listings folder for an App Store locale, or None."""
+    return next((language for language, (_, apple) in LOCALES.items() if locale in apple), None)
+
+
+def version_localizations(version_id, token):
+    return asc_all(f'{ASC}/v1/appStoreVersions/{version_id}'
+                   '/appStoreVersionLocalizations?limit=50', token)
+
+
+def set_version_texts(localizations, listings, token, apply):
+    """Puts the version texts on the localizations a version already has; no
+    language is added. Logs the fields that change."""
+    for localization in localizations:
+        locale = localization['attributes']['locale']
+        language = language_of(locale)
+        if language not in listings:
+            log('appstore', f'{locale} version: no texts in tooling/store/listings, left alone')
+            continue
+        asc_upsert('appStoreVersionLocalizations', localization,
+                   version_attributes(listings[language]), None, token, apply,
+                   f'{locale} version')
+
+
+def report_differences(version_id, label, listings, token):
+    """Logs how the texts here differ from those of the version `label`."""
+    different = False
+    for localization in version_localizations(version_id, token):
+        current = localization['attributes']
+        language = language_of(current['locale'])
+        if language not in listings:
+            continue
+        for field, wanted in version_attributes(listings[language]).items():
+            if current.get(field) == wanted:
+                continue
+            different = True
+            log('appstore', f'{current["locale"]} {field} differs from {label}:')
+            before = (current.get(field) or '').splitlines()
+            for line in difflib.unified_diff(before, wanted.splitlines(), lineterm='', n=0):
+                if not line.startswith(('---', '+++', '@@')):
+                    log('appstore', f'    {line}')
+    if not different:
+        log('appstore', f'no text differs from {label}')
+
+
 def asc_screenshots(localization, language, token, label):
     sets = call('GET', f'{ASC}/v1/appStoreVersionLocalizations/{localization}'
                        '/appScreenshotSets?limit=50', token)['data']
@@ -334,13 +399,7 @@ def appstore(listings, apply, screenshots, create_version):
         live = bool([v for v in versions if v['attributes']['appStoreState'] == 'READY_FOR_SALE'])
         for language, fields in listings.items():
             for locale in LOCALES[language][1]:
-                attributes = {
-                    'locale': locale, 'description': fields['appstore_description'],
-                    'keywords': fields['keywords'],
-                    'promotionalText': fields['promotional_text'],
-                    'supportUrl': 'https://erictrenkel.com/apps/sennit/',
-                    'marketingUrl': 'https://sennit.app/',
-                }
+                attributes = {'locale': locale, **version_attributes(fields)}
                 existing = version_locs.get(locale)
                 if live and (existing is None or not existing['attributes'].get('whatsNew')):
                     attributes['whatsNew'] = whats_new(language, locale, string)
@@ -365,6 +424,12 @@ def appstore(listings, apply, screenshots, create_version):
                            {'promotionalText': listings[language]['promotional_text']},
                            None, token, apply, f'{loc["attributes"]["locale"]} live version')
     if not apply:
+        on_sale = next((v for v in versions
+                        if v['attributes']['appStoreState'] in ON_SALE), None)
+        if on_sale:
+            report_differences(on_sale['id'],
+                               f'{on_sale["attributes"]["versionString"]} on sale',
+                               listings, token)
         log('appstore', 'dry run: nothing changed')
 
 

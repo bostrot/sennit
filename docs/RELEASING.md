@@ -304,6 +304,12 @@ in review waits for next week's run (or a manual run once the review is
 done). The rules, and why: [[adr-005-daily-store-promotion]], made weekly by
 [[adr-007-weekly-store-promotion]].
 
+Before submitting, the run sets the App Store version's description,
+keywords, promotional text and links from `tooling/store/listings`, only in
+the languages the version already has; name, subtitle and screenshots stay.
+The dry run lists the fields that would change and how they differ from the
+version on sale. If setting them fails, nothing is submitted.
+
 #### Play production's staged rollout
 
 Each Saturday, before anything new goes to production:
