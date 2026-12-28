@@ -144,6 +144,22 @@ class WeftStores {
             beforeConverting: releaseHeadlessStores,
             onProgress: onProgress,
           );
+    // Before anything in it is read. A background start leaves that to the
+    // app, which can say so when it does not work.
+    if (db.eraseOwed) {
+      if (!encryptOld) {
+        db.dispose();
+        throw const IndexEraseException();
+      }
+      try {
+        await db.erase(
+          onlyIfOwed: true,
+          also: [() => secrets.eraseAll().timeout(patience)],
+        );
+      } on IndexEraseException {
+        // Still owed; the auth gate asks for it in place of a sign-in.
+      }
+    }
     final settings = SettingsStore(db);
 
     // Secure storage prompts on some platforms; demo mode skips it entirely.

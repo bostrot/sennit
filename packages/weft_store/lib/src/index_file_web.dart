@@ -21,4 +21,16 @@ Future<(CommonDatabase, IndexEncryption)> openIndexFile(
 
 Future<void> setAsideIndexFile(String path) async {}
 
-Future<void> deleteSetAsideIndexFiles(String path) async {}
+bool indexEraseOwed(String path) => false;
+
+Future<void> eraseIndex(
+  String path,
+  List<Future<void> Function()> steps, {
+  bool onlyIfOwed = false,
+  Duration patience = Duration.zero,
+}) async {
+  if (onlyIfOwed) return;
+  for (final step in steps) {
+    await step();
+  }
+}

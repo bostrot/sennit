@@ -580,8 +580,10 @@ void main() {
 
     test('set aside is deleted when everything is erased', () async {
       await WeftDatabase.setAside(directoryOverride: directory.path);
-      await WeftDatabase.deleteSetAside(directoryOverride: directory.path);
-      expect(_names(directory), {'weft.db.lock'});
+      final db = await open();
+      await db.erase();
+      db.dispose();
+      expect(_names(directory), {'weft.db', 'weft.db.lock'});
     });
 
     test('is what an older version refuses, without harming it', () async {
@@ -648,6 +650,132 @@ void main() {
       );
     }
   }
+
+  group('erasing', () {
+    late WeftDatabase db;
+    late List<String> done;
+
+    setUp(() async {
+      db = await open();
+      _fill(db, messages: 10);
+      done = [];
+    });
+    tearDown(() => db.dispose());
+
+    /// As a full disk does: nothing can be deleted from the index.
+    void fillDisk() => db.raw.execute(
+      'CREATE TRIGGER stuck BEFORE DELETE ON settings '
+      "BEGIN SELECT RAISE(ABORT, 'full'); END",
+    );
+    void makeRoom() => db.raw.execute('DROP TRIGGER stuck');
+
+    Future<void> erase({bool onlyIfOwed = false}) => db.erase(
+      onlyIfOwed: onlyIfOwed,
+      patience: const Duration(milliseconds: 300),
+      also: [() async => done.add('secrets')],
+    );
+
+    final owed = throwsA(isA<IndexEraseException>());
+
+    test('that works leaves nothing, and no note', () async {
+      await erase();
+      expect(done, ['secrets']);
+      expect(db.eraseOwed, isFalse);
+      expect(SearchStore(db).indexedCount, 0);
+      expect(_names(directory), isNot(contains('weft.db.erase')));
+    });
+
+    test('carries on past an index that cannot be emptied, and is '
+        'finished later', () async {
+      fillDisk();
+      await expectLater(erase(), owed);
+      expect(done, ['secrets']);
+      expect(db.eraseOwed, isTrue);
+      expect(SearchStore(db).indexedCount, 10);
+
+      // Another start, with the disk as full as before.
+      db.dispose();
+      db = await open();
+      expect(db.eraseOwed, isTrue);
+      await expectLater(erase(onlyIfOwed: true), owed);
+      expect(db.eraseOwed, isTrue);
+
+      makeRoom();
+      await erase(onlyIfOwed: true);
+      expect(db.eraseOwed, isFalse);
+      expect(SearchStore(db).indexedCount, 0);
+      expect(SettingsStore(db).getString('saved.\$event_7'), isNull);
+    });
+
+    test('empties the index although something before it failed', () async {
+      await expectLater(
+        db.erase(also: [() async => throw StateError('held')]),
+        owed,
+      );
+      expect(SearchStore(db).indexedCount, 0);
+      expect(db.eraseOwed, isTrue);
+    });
+
+    test('that another window has finished spares a new sign-in', () async {
+      fillDisk();
+      await expectLater(erase(), owed);
+      makeRoom();
+      final other = await open();
+      addTearDown(other.dispose);
+      await other.erase(onlyIfOwed: true);
+      _fill(other, messages: 10);
+      done.clear();
+      await erase(onlyIfOwed: true);
+      expect(done, isEmpty);
+      _expectFilled(other, messages: 10);
+    });
+
+    test('is noted once there is room, when there was none at first', () async {
+      // A directory in its place that can not be written over.
+      final note = Directory('$path.erase')..createSync();
+      await expectLater(
+        db.erase(
+          also: [
+            () async => note.deleteSync(),
+            () async => throw StateError('held'),
+          ],
+        ),
+        owed,
+      );
+      expect(db.eraseOwed, isTrue);
+    });
+
+    test('that is only owed waits for somebody who holds the lock', () async {
+      fillDisk();
+      await expectLater(erase(), owed);
+      makeRoom();
+      done.clear();
+      final lock = sqlite3.open('$path.lock')..execute('BEGIN EXCLUSIVE');
+      addTearDown(lock.close);
+      await expectLater(erase(onlyIfOwed: true), owed);
+      expect(done, isEmpty);
+      expect(SearchStore(db).indexedCount, 10);
+      // One the user has just asked for does not.
+      await erase();
+      expect(done, ['secrets']);
+      expect(db.eraseOwed, isFalse);
+    });
+
+    test('of an index in memory carries on as well', () async {
+      final memory = WeftDatabase.openAt(':memory:');
+      addTearDown(memory.dispose);
+      await expectLater(
+        memory.erase(
+          also: [
+            () async => throw StateError('held'),
+            () async => done.add('secrets'),
+          ],
+        ),
+        owed,
+      );
+      expect(done, ['secrets']);
+    });
+  });
 
   test('a failed conversion never prints the key', () async {
     writePlain();

@@ -92,6 +92,8 @@ final matrixSessionProvider = Provider<WeftMatrixSession>((ref) {
     databaseKeys: KeychainMatrixDatabaseKeys(),
     recoveryKeys: KeychainRecoveryKeys(),
   );
+  // What is built on the client listens to that client, and is built again.
+  session.onReopened = ref.notifyListeners;
   ref.onDispose(session.dispose);
   return session;
 });

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:matrix/matrix.dart' as sdk;
 
+import 'database_native.dart' if (dart.library.js_interop) 'database_web.dart';
+
 /// One page of older messages on its way, from the question to the store.
 ///
 /// The SDK checks nothing between the two, and its calls have no place to
@@ -63,6 +65,16 @@ class WeftMatrixStore extends sdk.MatrixSdkDatabase {
     );
     await store.open();
     return store;
+  }
+
+  /// The SDK does this when the store cannot be emptied, on a full disk for
+  /// one. Its own way asks for a database factory the app does not set up, and
+  /// the factory's takes a file that stays for deleted.
+  @override
+  Future<void> delete() async {
+    final path = database?.path;
+    await close();
+    if (path != null) await deleteMatrixDatabaseFiles(path);
   }
 
   /// Tells of each gap at the moment the store has it. An open timeline hears

@@ -3581,5 +3581,7 @@
   "storageNotEncryptedNoKeyStore": "Los datos de los mensajes en este dispositivo no están cifrados porque Sennit no encontró un almacenamiento seguro para la clave. En Linux, configura un llavero como GNOME Keyring o KWallet y reinicia Sennit.",
   "storageNotEncryptedYet": "Los datos de los mensajes en este dispositivo aún no están cifrados. Sennit necesita espacio libre para ello y lo intentará de nuevo al iniciarse.",
   "backupNewIphoneTitle": "Pasar a un iPhone nuevo",
-  "backupNewIphoneBody": "Una copia de iCloud no lleva los chats combinados, los mensajes guardados ni los ajustes a un iPhone nuevo. Activa «{setting}» antes del cambio, o crea aquí una copia y restáurala allí."
+  "backupNewIphoneBody": "Una copia de iCloud no lleva los chats combinados, los mensajes guardados ni los ajustes a un iPhone nuevo. Activa «{setting}» antes del cambio, o crea aquí una copia y restáurala allí.",
+  "eraseOwedTitle": "Aún no se ha podido eliminar todo",
+  "eraseOwedBody": "En este dispositivo quedan datos de la cuenta, probablemente porque el almacenamiento está lleno. Libera algo de espacio e inténtalo de nuevo. Hasta entonces, nadie puede iniciar sesión aquí."
 }

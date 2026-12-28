@@ -3581,5 +3581,7 @@
   "storageNotEncryptedNoKeyStore": "Les données des messages sur cet appareil ne sont pas chiffrées, car Sennit n’a trouvé aucun stockage sécurisé pour la clé. Sous Linux, configure un trousseau comme GNOME Keyring ou KWallet, puis redémarre Sennit.",
   "storageNotEncryptedYet": "Les données des messages sur cet appareil ne sont pas encore chiffrées. Sennit a besoin d’espace libre pour cela et réessaiera au démarrage.",
   "backupNewIphoneTitle": "Passer à un nouvel iPhone",
-  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas."
+  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas.",
+  "eraseOwedTitle": "Tout n’a pas encore pu être supprimé",
+  "eraseOwedBody": "Il reste des données du compte sur cet appareil, sans doute parce que son stockage est plein. Libère de l’espace, puis réessaie. D’ici là, personne ne peut se connecter ici."
 }

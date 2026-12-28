@@ -657,6 +657,22 @@ void main() {
       });
     }
 
+    test('for good is done once it is noted, and only then', () async {
+      held.add(SecretsFile.fileName);
+      await secrets.eraseAll();
+      expect(await secrets.read(SecretStore.llmApiKey), isNull);
+      held.clear();
+      await expectKeys(start());
+      expectNoToken();
+
+      await secrets.write(SecretStore.llmApiKey, 'a token');
+      held.add(SecretsFile.fileName);
+      // A directory in its place: the note cannot be made.
+      final note = p.join(directory.path, 'weft', 'secrets.erase');
+      Directory(note).createSync();
+      await expectLater(secrets.eraseAll(), throwsA(anything));
+    });
+
     test('that somebody else has finished is not done again', () async {
       await secrets.deleteAll();
       var again = false;

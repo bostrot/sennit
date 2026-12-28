@@ -27,6 +27,9 @@ const _oldSuffix = '.old';
 /// An index nobody can open, moved out of the way by the user.
 const _asideMark = '.unreadable-';
 
+/// There while the index, and what goes with it, is still to be erased.
+const _eraseSuffix = '.erase';
+
 /// When to try encrypting again after a failure such as a full disk.
 const _retrySuffix = '.retry';
 
@@ -575,9 +578,73 @@ void _moveAside(String path) {
   }
 }
 
-/// Deletes what [setAsideIndexFile] kept, for a user erasing everything.
-Future<void> deleteSetAsideIndexFiles(String path) =>
-    withFileLock('$path.lock', () async => _deleteAside(path, (_) => true));
+// --------------------------------------------------------------- erasing
+
+/// Whether an [eraseIndex] of the index at [path] is still to be finished.
+bool indexEraseOwed(String path) => File('$path$_eraseSuffix').existsSync();
+
+/// Deletes what [setAsideIndexFile] kept and runs every one of [steps], which
+/// empty the index at [path] and what goes with it. One that fails does not
+/// keep the others from running.
+///
+/// Throws [IndexEraseException] with the first failure; the erasing is then
+/// owed, and noted on disk where that is possible.
+///
+/// With [onlyIfOwed] nothing happens when it is not, or no more: somebody else
+/// has finished it, and what is there now may be of a new sign-in.
+Future<void> eraseIndex(
+  String path,
+  List<Future<void> Function()> steps, {
+  bool onlyIfOwed = false,
+  Duration patience = const Duration(seconds: 10),
+}) async {
+  Object? failure;
+  var started = false;
+  Future<void> erase() async {
+    if (onlyIfOwed && !indexEraseOwed(path)) return;
+    started = true;
+    final note = File('$path$_eraseSuffix');
+    void write() {
+      try {
+        note.createSync();
+      } on FileSystemException catch (error) {
+        debugPrint('weft: erasing is not noted: ${_describe(error)}');
+      }
+    }
+
+    write();
+    _deleteAside(path, (_) => true);
+    for (final step in steps) {
+      try {
+        await step();
+      } on Object catch (error) {
+        debugPrint('weft: not everything is erased: ${_describe(error)}');
+        failure ??= error;
+      }
+    }
+    try {
+      if (failure == null && note.existsSync()) note.deleteSync();
+    } on FileSystemException catch (error) {
+      failure = error;
+    }
+    // A step may have made room for it.
+    if (failure != null) write();
+  }
+
+  try {
+    await withFileLock('$path.lock', erase, patience: patience);
+  } on SqliteException catch (error) {
+    // No lock. A wipe that was asked for goes ahead without it; one that is
+    // only owed waits, because nobody can say whose data it would be.
+    if (started) rethrow;
+    if (onlyIfOwed) {
+      failure = error;
+    } else {
+      await erase();
+    }
+  }
+  if (failure case final failure?) throw IndexEraseException(failure);
+}
 
 void _deleteExpiredAside(String path) {
   final now = DateTime.now().millisecondsSinceEpoch;

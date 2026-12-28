@@ -229,6 +229,64 @@ void main() {
       expect(stores.settings.getJson('secrets.failed_opens'), isNull);
     });
 
+    group('with something still to be erased', () {
+      late _RecordingSecrets keychain;
+
+      setUp(() async {
+        keychain = _RecordingSecrets({SecretStore.calendarIcsUrl: link});
+        final stores = await start(keychain);
+        stores.settings.setString('saved', 'before');
+        stores.db.raw.execute(
+          'CREATE TRIGGER stuck BEFORE DELETE ON settings '
+          "BEGIN SELECT RAISE(ABORT, 'full'); END",
+        );
+        await expectLater(
+          stores.db.erase(),
+          throwsA(isA<IndexEraseException>()),
+        );
+        stores.dispose();
+        keychain.reads.clear();
+      });
+
+      Future<WeftStores> startApp() => WeftStores.open(
+        directoryOverride: database,
+        secretStore: keychain,
+        encryptOld: true,
+      );
+
+      void makeRoom() {
+        final db = WeftDatabase.openAt(database);
+        db.raw.execute('DROP TRIGGER stuck');
+        db.dispose();
+      }
+
+      test('the app finishes it before it reads anything', () async {
+        makeRoom();
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(keychain.readsBeforeErase, 0);
+        expect(keychain.values, isEmpty);
+        expect(stores.calendarIcsUrl, isNull);
+        expect(stores.lostSecrets, isEmpty);
+        expect(stores.settings.getString('saved'), isNull);
+        expect(stores.db.eraseOwed, isFalse);
+      });
+
+      test('the secrets go although the index still cannot', () async {
+        final stores = await startApp();
+        addTearDown(stores.dispose);
+        expect(keychain.values, isEmpty);
+        expect(stores.db.eraseOwed, isTrue);
+      });
+
+      test('a background start leaves it to the app', () async {
+        makeRoom();
+        await expectLater(start(keychain), throwsA(isA<IndexEraseException>()));
+        expect(keychain.reads, isEmpty);
+        expect(keychain.values, isNotEmpty);
+      });
+    });
+
     test('without a secret service the app opens', () async {
       final keychain = _RecordingSecrets({})
         ..unavailable = const SecretServiceMissing();
@@ -327,4 +385,12 @@ class _RecordingSecrets extends SecretStore {
 
   @override
   Future<void> startOver() async => startedOver++;
+
+  int? readsBeforeErase;
+
+  @override
+  Future<void> deleteAll() async {
+    readsBeforeErase ??= reads.length;
+    values.clear();
+  }
 }

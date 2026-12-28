@@ -183,6 +183,70 @@ void main() {
     expect(await keys(session), isEmpty);
   });
 
+  group('a database that cannot be emptied, as on a full disk,', () {
+    Future<WeftMatrixSession> stuck({bool held = false}) async {
+      final session = WeftMatrixSession(
+        withEncryption: false,
+        accountCheckTimeout: const Duration(milliseconds: 200),
+        databaseOverride: () async => WeftMatrixStore.create(
+          'ended',
+          database: await openWeftSqfliteDatabase(
+            p.join(root.path, 'a.sqlite'),
+          ),
+        ),
+      );
+      addTearDown(session.dispose);
+      await session.initialize();
+      await session.checkHomeserver(server.address);
+      await session.loginWithPassword(username: 'ada', password: 'invented');
+      final database = session.client.database as WeftMatrixStore;
+      await database.database!.execute(
+        'CREATE TRIGGER stuck BEFORE DELETE ON box_client '
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      );
+      return session;
+    }
+
+    Future<void> expectNewSignIn(WeftMatrixSession session) async {
+      expect(session.state, WeftSessionState.loggedOut);
+      expect(session.client.isLogged(), isFalse);
+      await session.checkHomeserver(server.address);
+      await session.loginWithPassword(username: 'ben', password: 'invented');
+      expect(session.client.userID, '@ben:hs.example');
+      expect(await session.client.database.getClient('weft'), isNotNull);
+    }
+
+    test('is deleted, and the next sign-in works', () async {
+      final session = await stuck();
+      final before = session.client;
+      var reopened = 0;
+      session.onReopened = () => reopened++;
+      await session.clearLocalData();
+      expect(session.client, isNot(same(before)));
+      expect(reopened, 1);
+      await expectNewSignIn(session);
+    });
+
+    test('is deleted by signing out as well', () async {
+      final session = await stuck();
+      await session.logout();
+      await session.clearLocalData();
+      await expectNewSignIn(session);
+    });
+
+    test('and not deleted either is an error, until it can be', () async {
+      final session = await stuck();
+      final path = p.join(root.path, 'a.sqlite');
+      // A directory in the way stands for a file somebody holds.
+      final journal = Directory('$path-journal')..createSync();
+      File(p.join(journal.path, 'x')).createSync();
+      await expectLater(session.clearLocalData(), throwsA(anything));
+      journal.deleteSync(recursive: true);
+      await session.clearLocalData();
+      await expectNewSignIn(session);
+    });
+  });
+
   group('a token that runs out', () {
     setUp(() => server.refreshable = true);
 

@@ -18,3 +18,5 @@ Future<Database> openWeftMatrixDatabase(
 }) => throw UnsupportedError('The browser build has no Matrix database');
 
 Future<void> deleteUnreadableMatrixDatabases(String path) async {}
+
+Future<void> deleteMatrixDatabaseFiles(String path) async {}

@@ -181,6 +181,28 @@ class _IndexUnreadableScreenState extends State<IndexUnreadableScreen> {
   }
 }
 
+/// An account was removed from this device, but something of it is left. In
+/// place of the sign-in, so what is still to be erased is never a new
+/// account's.
+class EraseOwedScreen extends StatelessWidget {
+  const EraseOwedScreen({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return _IndexScreen(
+      icon: Icons.cleaning_services_outlined,
+      title: l10n.eraseOwedTitle,
+      paragraphs: [l10n.eraseOwedBody],
+      actions: [
+        FilledButton(onPressed: onRetry, child: Text(l10n.settingsTryAgain)),
+      ],
+    );
+  }
+}
+
 class _IndexScreen extends StatelessWidget {
   const _IndexScreen({
     required this.icon,

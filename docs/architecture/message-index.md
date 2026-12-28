@@ -66,6 +66,14 @@ and does not answer, `SecretServiceMissing` when there is none.
   every entry but the database keys reads as gone, and whoever writes one
   finishes the erasing first, so it never takes a new sign-in's secrets. The
   next start finishes it too.
+- **When the index itself cannot be emptied,** on a full disk for one, the rest
+  is erased all the same and `weft/weft.db.erase` notes, on every platform, that
+  erasing is owed. While it is there the app asks to try again in place of the
+  sign-in, so what is still to be erased is never a new account's. The next
+  start of the app finishes it, index and secrets, before it reads either; a
+  background start leaves it to the app. Whoever finishes it looks for the note
+  again under the index's lock and does nothing when another window was faster.
+  A Matrix database that cannot be emptied is deleted instead.
 - **Linux.** The session bus is asked whether `org.freedesktop.secrets` runs or
   would be started on demand. If neither, the app starts without its stored
   secrets and keeps them noted as kept, so device sync does not remove them

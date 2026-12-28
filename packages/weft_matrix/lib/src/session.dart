@@ -1044,14 +1044,35 @@ class WeftMatrixSession {
   /// [logout] asks the server first and is no use once the account is gone —
   /// after a deactivation every token is already dead, and the request would
   /// only fail on its way to the same local clear-out.
+  ///
+  /// Asked again after it threw, it goes on from there.
   Future<void> clearLocalData() async {
     try {
-      await (_client as _WeftClient?)?.wipe();
+      final client = _client as _WeftClient?;
+      // A sign-out just before may have closed it already.
+      if (client != null && !client.closed) await client.wipe();
+      if (client?.closed ?? false) {
+        _client = null;
+        _reopen = true;
+      }
+      // The next sign-in needs a client that works.
+      if (_reopen) {
+        await initialize();
+        _reopen = false;
+        onReopened?.call();
+      }
     } finally {
       if (_databaseOverride == null) await _deleteAttachmentCache();
       _emit(WeftSessionState.loggedOut);
     }
   }
+
+  /// Whether [clearLocalData] closed the client and has not opened another.
+  bool _reopen = false;
+
+  /// Called when [clearLocalData] had to put another client in place of the
+  /// one before: whatever holds on to [client] has to start over.
+  void Function()? onReopened;
 
   Future<void> _deleteAttachmentCache() async {
     try {
@@ -1268,6 +1289,16 @@ class _WeftClient extends sdk.Client with HistoryPaging, HeldSends {
 
   @override
   Future<void> logoutAll() => _wipingWhile(super.logoutAll);
+
+  /// Whether it is closed for good. The SDK does that when its database could
+  /// not be emptied and it deleted the file instead.
+  bool closed = false;
+
+  @override
+  Future<void> dispose({bool closeDatabase = true}) {
+    closed = true;
+    return super.dispose(closeDatabase: closeDatabase);
+  }
 
   /// Empties everything this device holds for the account.
   Future<void> wipe() => _wipingWhile(clear);
