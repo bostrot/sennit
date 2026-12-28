@@ -24,6 +24,8 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
   final settings = ref.watch(occasionSettingsProvider);
   final unlocked = ref.watch(occasionAutoSendUnlockedProvider);
   final notifier = ref.read(occasionSettingsProvider.notifier);
+  final fromContacts =
+      ref.watch(chatBirthdayProvider(chat))?.source == BirthdaySource.contacts;
   return [
     if (!chat.isGroup) BirthdayTile(chat: chat),
     if (settings.enabled && settings.holidays.isNotEmpty)
@@ -53,8 +55,31 @@ List<Widget> occasionTiles(BuildContext context, WidgetRef ref, Chat chat) {
             pushProScreen(context);
             return;
           }
+          // Said for this one person, who is on the screen: also a yes to
+          // the birthday above. Turned off, that yes is gone again.
+          final answers = ref.read(contactGreetingsProvider.notifier);
+          if (on && fromContacts) {
+            answers.answer(yes: [chat]);
+          } else if (!on &&
+              ref.read(contactGreetingsProvider).of(chat) == true) {
+            answers.answer(forget: [chat]);
+          }
           notifier.edit((s) => s.withChatAutoSend(chat.id, on: on));
         },
+      ),
+    if (settings.enabled &&
+        unlocked &&
+        fromContacts &&
+        settings.sendsAutomatically(chat.id))
+      SwitchListTile(
+        key: const ValueKey('contact-greetings-birthday'),
+        secondary: const SizedBox.shrink(),
+        title: Text(l10n.contactGreetingsBirthdayTitle),
+        subtitle: Text(l10n.contactGreetingsBirthdaySubtitle),
+        value: ref.watch(contactGreetingsProvider).of(chat) ?? false,
+        onChanged: (on) => ref
+            .read(contactGreetingsProvider.notifier)
+            .answer(yes: [if (on) chat], no: [if (!on) chat]),
       ),
   ];
 }
@@ -113,7 +138,7 @@ class BirthdayTile extends ConsumerWidget {
     );
     if (choice == null || !context.mounted) return;
     if (choice.date case final date?) {
-      setChatBirthday(ref, chat, date);
+      setChatBirthday(ref, chat, date, fromContacts: true);
     } else {
       await _edit(context, ref, null);
     }
@@ -150,7 +175,8 @@ class BirthdayTile extends ConsumerWidget {
           ? const Icon(Icons.chevron_right_rounded)
           : TextButton(
               key: const ValueKey('contact-birthday-use'),
-              onPressed: () => setChatBirthday(ref, chat, single.date),
+              onPressed: () =>
+                  setChatBirthday(ref, chat, single.date, fromContacts: true),
               child: Text(l10n.contactBirthdayUse),
             ),
       onTap: () => offer != null && single == null

@@ -79,7 +79,7 @@ final occasionAutoSendUnlockedProvider = Provider<bool>(
   (ref) => proUnlocked(ref, ProFeature.aiReplies),
 );
 
-/// Birthdays the user entered, by room.
+/// Birthdays the user entered or took over from the address book, by room.
 ///
 /// Kept per room under `inbox.`, as nicknames are (see `ChatNicknames`): a
 /// merged chat's id differs between devices, its rooms do not, and device
@@ -88,22 +88,43 @@ final occasionAutoSendUnlockedProvider = Provider<bool>(
 /// A birthday the user removed is kept as [removed], so that the address
 /// book's does not take its place.
 class ChatBirthdays {
-  const ChatBirthdays([this.byRoom = const {}, this.removedRooms = const {}]);
+  const ChatBirthdays({
+    this.byRoom = const {},
+    this.takenOver = const {},
+    this.removedRooms = const {},
+  });
 
   static const String prefix = 'inbox.birthday.';
 
-  /// What is stored for a removed birthday. Versions up to 1.0.52 read it as
+  /// What is stored for a removed birthday. Versions up to 1.0.53 read it as
   /// none.
   static const String removed = 'none';
 
+  /// After the date of a birthday that was taken over from the address book
+  /// rather than entered. Versions up to 1.0.53 read such a one as none.
+  static const String _takenOver = ' contacts';
+
+  /// What is stored for [date].
+  static String encode(YearlyDate? date, {bool fromContacts = false}) =>
+      date == null
+      ? removed
+      : '${date.encode()}${fromContacts ? _takenOver : ''}';
+
   factory ChatBirthdays.fromSettings(Map<String, String> settings) =>
       ChatBirthdays(
-        {
+        byRoom: {
           for (final MapEntry(:key, :value) in settings.entries)
             if (key.startsWith(prefix))
               key.substring(prefix.length): ?YearlyDate.parse(value),
         },
-        {
+        takenOver: {
+          for (final MapEntry(:key, :value) in settings.entries)
+            if (key.startsWith(prefix) && value.endsWith(_takenOver))
+              key.substring(prefix.length): ?YearlyDate.parse(
+                value.substring(0, value.length - _takenOver.length),
+              ),
+        },
+        removedRooms: {
           for (final MapEntry(:key, :value) in settings.entries)
             if (value == removed && key.startsWith(prefix))
               key.substring(prefix.length),
@@ -111,14 +132,19 @@ class ChatBirthdays {
       );
 
   final Map<String, YearlyDate> byRoom;
+  final Map<String, YearlyDate> takenOver;
   final Set<String> removedRooms;
 
-  /// What the user entered for [chat], from the first of its rooms that has
-  /// one.
-  YearlyDate? of(Chat chat) {
-    for (final room in [chat.id, ...chat.roomIds]) {
-      final date = byRoom[room];
-      if (date != null) return date;
+  /// [chat]'s birthday from the first of its rooms that has one; one the user
+  /// entered goes before one taken over.
+  ({YearlyDate date, BirthdaySource source})? of(Chat chat) {
+    for (final (dates, source) in [
+      (byRoom, BirthdaySource.manual),
+      (takenOver, BirthdaySource.contacts),
+    ]) {
+      for (final room in [chat.id, ...chat.roomIds]) {
+        if (dates[room] case final date?) return (date: date, source: source);
+      }
     }
     return null;
   }
@@ -138,6 +164,109 @@ final chatBirthdaysProvider = Provider<ChatBirthdays>((ref) {
 
 /// Where a person's birthday came from.
 enum BirthdaySource { manual, contacts }
+
+/// Whom the user lets Sennit greet automatically although their birthday is
+/// out of the address book; see [WeftSettings.contactGreetings].
+///
+/// By room, as [ChatBirthdays] is.
+class ContactGreetings {
+  const ContactGreetings({this.yes = const {}, this.no = const {}});
+
+  factory ContactGreetings.fromJson(Map<String, Object?>? json) {
+    Set<String> rooms(String key) => switch (json?[key]) {
+      final List<Object?> raw => {...raw.whereType<String>()},
+      _ => const {},
+    };
+    return ContactGreetings(yes: rooms('yes'), no: rooms('no'));
+  }
+
+  final Set<String> yes;
+  final Set<String> no;
+
+  static Set<String> _rooms(Chat chat) => {chat.id, ...chat.roomIds};
+
+  /// The answer for [chat]: null when nobody asked yet. Two chats that were
+  /// answered differently and then merged are a no.
+  bool? of(Chat chat) {
+    final rooms = _rooms(chat);
+    if (rooms.any(no.contains)) return false;
+    return rooms.any(yes.contains) ? true : null;
+  }
+
+  /// [answer] for [chats]; null forgets theirs.
+  ContactGreetings answered(Iterable<Chat> chats, {required bool? answer}) {
+    final rooms = {for (final chat in chats) ..._rooms(chat)};
+    return ContactGreetings(
+      yes: {...yes.difference(rooms), if (answer ?? false) ...rooms},
+      no: {...no.difference(rooms), if (!(answer ?? true)) ...rooms},
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'yes': [...yes]..sort(),
+    'no': [...no]..sort(),
+  };
+}
+
+class ContactGreetingsNotifier extends Notifier<ContactGreetings> {
+  @override
+  ContactGreetings build() {
+    ref.watch(settingsRevisionProvider);
+    return ContactGreetings.fromJson(
+      storesOrNull(ref)?.settings.getJson(WeftSettings.contactGreetings),
+    );
+  }
+
+  /// Stores the user's answer for the people in [yes] and in [no], and plans
+  /// again.
+  void answer({
+    Iterable<Chat> yes = const [],
+    Iterable<Chat> no = const [],
+    Iterable<Chat> forget = const [],
+  }) {
+    final next = state
+        .answered(yes, answer: true)
+        .answered(no, answer: false)
+        .answered(forget, answer: null);
+    storesOrNull(
+      ref,
+    )?.settings.setJson(WeftSettings.contactGreetings, next.toJson());
+    state = next;
+    ref.read(settingsRevisionProvider.notifier).bump();
+    unawaited(ref.read(occasionServiceProvider).replan());
+  }
+}
+
+final contactGreetingsProvider =
+    NotifierProvider<ContactGreetingsNotifier, ContactGreetings>(
+      ContactGreetingsNotifier.new,
+    );
+
+/// The people to ask about: greeted automatically by the settings, but with
+/// a birthday out of the address book nobody said yes or no to. By name.
+final contactGreetingsToAskProvider = Provider<List<Chat>>((ref) {
+  final settings = ref.watch(occasionSettingsProvider);
+  if (!settings.enabled ||
+      (!settings.autoSend && settings.autoSendChats.isEmpty) ||
+      !ref.watch(occasionAutoSendUnlockedProvider)) {
+    return const [];
+  }
+  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
+  final answers = ref.watch(contactGreetingsProvider);
+  ref
+    ..watch(chatBirthdaysProvider)
+    ..watch(contactBirthdaysRevisionProvider);
+  return [
+    for (final chat in chats)
+      if (_mayGreet(chat) &&
+          settings.sendsAutomatically(chat.id) &&
+          answers.of(chat) == null &&
+          birthdayOf(ref, chat)?.source == BirthdaySource.contacts)
+        chat,
+  ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+});
+
+bool _mayGreet(Chat chat) => !chat.isPendingRequest && !chat.isNoteToSelf;
 
 /// Counts up when the address book, or whom it is matched with, changed.
 class ContactBirthdaysRevision extends Notifier<int> {
@@ -165,15 +294,23 @@ final contactBirthdaysRevisionProvider =
 /// address book's, else null. Groups have none.
 final chatBirthdayProvider = Provider.autoDispose
     .family<({YearlyDate date, BirthdaySource source})?, Chat>((ref, chat) {
-      if (chat.isGroup) return null;
-      final manual = ref.watch(chatBirthdaysProvider).of(chat);
-      if (manual != null) return (date: manual, source: BirthdaySource.manual);
-      ref.watch(contactBirthdaysRevisionProvider);
-      final contact = contactBirthdayOf(ref, chat)?.date;
-      return contact == null
-          ? null
-          : (date: contact, source: BirthdaySource.contacts);
+      ref
+        ..watch(chatBirthdaysProvider)
+        ..watch(contactBirthdaysRevisionProvider);
+      return birthdayOf(ref, chat);
     });
+
+/// What [chatBirthdayProvider] says, read once.
+({YearlyDate date, BirthdaySource source})? birthdayOf(Ref ref, Chat chat) {
+  if (chat.isGroup) return null;
+  if (ref.read(chatBirthdaysProvider).of(chat) case final stored?) {
+    return stored;
+  }
+  final contact = contactBirthdayOf(ref, chat)?.date;
+  return contact == null
+      ? null
+      : (date: contact, source: BirthdaySource.contacts);
+}
 
 /// The birthdays the address book may have for [chat], for the user to
 /// choose: contacts disagree, or only the name fits. Null when there is
@@ -226,13 +363,19 @@ ContactBirthday? contactBirthdayOf(Ref ref, Chat chat) {
 }
 
 /// Sets [chat]'s birthday to [date], or removes it for good when null.
-/// Written under every room the chat has.
-void setChatBirthday(WidgetRef ref, Chat chat, YearlyDate? date) {
+/// Written under every room the chat has. One taken over [fromContacts] stays
+/// known as such: it is not greeted automatically before the user agreed.
+void setChatBirthday(
+  WidgetRef ref,
+  Chat chat,
+  YearlyDate? date, {
+  bool fromContacts = false,
+}) {
   final settings = ref.read(storesProvider).settings;
   for (final room in {chat.id, ...chat.roomIds}) {
     settings.setString(
       '${ChatBirthdays.prefix}$room',
-      date?.encode() ?? ChatBirthdays.removed,
+      ChatBirthdays.encode(date, fromContacts: fromContacts),
     );
   }
   ref.read(settingsRevisionProvider.notifier).bump();
@@ -245,20 +388,27 @@ List<OccasionTarget> occasionTargets(
   List<Chat> chats,
   OccasionSettings settings,
 ) {
-  final manual = ref.read(chatBirthdaysProvider);
+  final answers = ref.read(contactGreetingsProvider);
   return [
     for (final chat in chats)
-      if (!chat.isPendingRequest && !chat.isNoteToSelf)
-        OccasionTarget(
-          chatId: chat.id,
-          birthday: chat.isGroup
-              ? null
-              : manual.of(chat) ?? contactBirthdayOf(ref, chat)?.date,
-          holidays: settings.holidayChats.contains(chat.id),
-          autoSend: settings.sendsAutomatically(chat.id),
-        ),
+      if (_mayGreet(chat))
+        _target(chat, birthdayOf(ref, chat), settings, answers),
   ];
 }
+
+OccasionTarget _target(
+  Chat chat,
+  ({YearlyDate date, BirthdaySource source})? birthday,
+  OccasionSettings settings,
+  ContactGreetings answers,
+) => OccasionTarget(
+  chatId: chat.id,
+  birthday: birthday?.date,
+  holidays: settings.holidayChats.contains(chat.id),
+  autoSend: settings.sendsAutomatically(chat.id),
+  birthdayConfirmed:
+      birthday?.source != BirthdaySource.contacts || answers.of(chat) == true,
+);
 
 /// The birthdays in the next two months, for the settings list.
 final upcomingBirthdaysProvider = Provider<List<UpcomingBirthday>>((ref) {
@@ -309,7 +459,8 @@ Future<String?> writeGreeting(Ref ref, DueOccasion due, Chat chat) async {
   // Nothing out of the address book goes to an AI, and "it is their birthday"
   // is out of it unless the user entered the birthday.
   if (due.kind == OccasionKind.birthday &&
-      ref.read(chatBirthdaysProvider).of(chat) == null) {
+      ref.read(chatBirthdaysProvider).of(chat)?.source !=
+          BirthdaySource.manual) {
     return null;
   }
   final endpoint = ref.read(autoReplyEndpointProvider);

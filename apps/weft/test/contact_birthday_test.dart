@@ -689,8 +689,11 @@ void main() {
       expect(find.text('Another date'), findsOneWidget);
       await tester.tap(find.text('December 20, 1994'));
       await tester.pumpAndSettle();
-      expect(find.text('December 20, 1994'), findsOneWidget);
-      expect(stored(), {'1994-12-20'});
+      expect(
+        find.text('December 20, 1994 · from your contacts'),
+        findsOneWidget,
+      );
+      expect(stored(), {'1994-12-20 contacts'});
     });
 
     testWidgets('a name alone is taken over with one tap', (tester) async {
@@ -704,8 +707,11 @@ void main() {
       expect(stored(), isEmpty);
       await tester.tap(find.text('Use'));
       await tester.pumpAndSettle();
-      expect(find.text('December 21, 1994'), findsOneWidget);
-      expect(stored(), {'1994-12-21'});
+      expect(
+        find.text('December 21, 1994 · from your contacts'),
+        findsOneWidget,
+      );
+      expect(stored(), {'1994-12-21 contacts'});
     });
 
     testWidgets('offers the contacts on a phone only, and not twice', (

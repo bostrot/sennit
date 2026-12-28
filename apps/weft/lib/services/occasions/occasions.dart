@@ -337,6 +337,7 @@ class OccasionTarget {
     this.birthday,
     this.holidays = false,
     this.autoSend = false,
+    this.birthdayConfirmed = true,
   });
 
   final String chatId;
@@ -349,6 +350,10 @@ class OccasionTarget {
 
   /// Whether its greetings are sent by themselves.
   final bool autoSend;
+
+  /// Whether that goes for [birthday] too. Not for one out of the address
+  /// book until the user said so: it is then prepared as a draft.
+  final bool birthdayConfirmed;
 }
 
 /// A greeting due for one chat on one day.
@@ -463,7 +468,7 @@ OccasionPlan planOccasions({
           chatId: target.chatId,
           kind: OccasionKind.birthday,
           day: today,
-          send: target.autoSend && onTime,
+          send: target.autoSend && target.birthdayConfirmed && onTime,
           age: birthday.ageIn(today.year),
         );
         if (!handled.contains(occasion.key)) due.add(occasion);

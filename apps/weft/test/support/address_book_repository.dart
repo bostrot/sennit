@@ -16,6 +16,12 @@ class AddressBookRepository extends DemoChatRepository
 
   static const anna = 'merged:anna';
 
+  /// The chats the address book can find, by number.
+  final Map<String, String> numbers = {anna: annaNumber};
+
+  /// What was sent, by chat id. Goes nowhere.
+  final List<(String, String)> sent = [];
+
   final ValueNotifier<int> _changes = ValueNotifier(0);
   ContactBook _book = ContactBook.empty;
 
@@ -33,9 +39,14 @@ class AddressBookRepository extends DemoChatRepository
   Listenable get contactChanges => _changes;
 
   @override
-  ContactBirthday? contactBirthdayFor(Chat chat) => chat.id == anna
-      ? _book.birthdayOf(phones: [annaNumber], name: chat.title)
-      : null;
+  ContactBirthday? contactBirthdayFor(Chat chat) => switch (numbers[chat.id]) {
+    final number? => _book.birthdayOf(phones: [number], name: chat.title),
+    null => null,
+  };
+
+  @override
+  Future<void> send(String chatId, String body, {ChatNetwork? via}) async =>
+      sent.add((chatId, body));
 
   @override
   Future<MergedTimeline> timelineFor(String chatId) {
