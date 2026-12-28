@@ -46,7 +46,11 @@ void main() {
 
     test('another third-party app is the same position Sennit would be in', () {
       expect(standing(defaultPackage: 'com.textra'), RcsStanding.offForOther);
-      expect(standing(defaultPackage: null), RcsStanding.offForOther);
+    });
+
+    test('nobody named for the role is not the same as RCS being off', () {
+      expect(standing(defaultPackage: null), RcsStanding.unknown);
+      expect(standing(defaultPackage: ' '), RcsStanding.unknown);
     });
   });
 

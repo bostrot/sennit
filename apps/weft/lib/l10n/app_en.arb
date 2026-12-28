@@ -4625,6 +4625,10 @@
       }
     }
   },
+  "smsRcsUnknown": "Sennit can’t tell whether RCS is on: Android doesn’t say which app is your SMS app. If you use RCS chats in Google Messages, they may stop when you make Sennit your SMS app.",
+  "@smsRcsUnknown": {
+    "description": "Subtitle under 'RCS' when Android does not say which app holds the messaging role, so Sennit cannot tell whether RCS is on. 'Sennit' and 'Google Messages' are product names."
+  },
   "smsAnotherApp": "Another app",
   "@smsAnotherApp": {
     "description": "Stands in for the name of whichever app holds the messaging role when Android will not say which it is. Appears at the start of a sentence."

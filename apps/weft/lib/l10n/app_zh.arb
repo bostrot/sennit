@@ -783,6 +783,7 @@
   "smsRcsWithGoogleMessages": "Google Messages 持有短信角色，因此这台手机拥有 RCS。Sennit 无法接管：Android 没有面向第三方应用的 RCS API——RCS 是 Google Messages 与 Google 网络之间的通信，且仅在其为默认应用时有效。将 Sennit 设为短信应用会关闭整台手机的 RCS，并让这些对话退回到短信和彩信。",
   "smsRcsOffForSennit": "这台手机只发送短信和彩信，没有 RCS。这并不是某个还没找到的设置：Android 没有面向第三方应用的 RCS API，RCS 只在 Google Messages 持有短信角色时才可用。要恢复 RCS，请把角色交还回去。",
   "smsRcsOffForOther": "这台手机的 RCS 已经关闭。{holder} 持有短信角色，而 Android 上的 RCS 仅在 Google Messages 中可用，因此将 Sennit 设为短信应用不会让你损失任何聊天功能。",
+  "smsRcsUnknown": "Sennit 无法判断 RCS 是否已开启：Android 没有说明哪个应用是你的短信应用。如果你在 Google Messages 中使用 RCS 聊天，将 Sennit 设为短信应用后，这些聊天可能会停止。",
   "smsAnotherApp": "另一个应用",
   "smsRcsBothViaBridge": "两者兼得的方式正是你已经在用的：让 Google Messages 保持默认，由你的 Google Messages 桥接来承载。这样 RCS 和短信都会进入这个收件箱，同时拥有 WhatsApp 或 Signal 聊天的号码仍可与之合并。",
   "smsRcsBothViaMautrix": "两者兼得的方式是使用桥接而不是接管角色：mautrix-gmessages 会与这台手机上的 Google Messages 配对，把那些对话（包括 RCS）放进这个收件箱，同时 Google Messages 仍是默认应用。",

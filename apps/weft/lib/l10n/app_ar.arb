@@ -782,6 +782,7 @@
   "smsRcsWithGoogleMessages": "دور المراسلة لدى Google Messages، لذا في هذا الهاتف RCS. لا يستطيع Sennit تولّيه: لا يوفّر Android واجهة RCS لتطبيقات الطرف الثالث — RCS هو Google Messages يتحدث مع شبكة Google، وفقط ما دام افتراضيًا. جعل Sennit تطبيق الرسائل سيوقف RCS في الهاتف كله ويعيد تلك المحادثات إلى SMS وMMS.",
   "smsRcsOffForSennit": "يرسل هذا الهاتف SMS وMMS، دون RCS. ليس هذا إعدادًا ينتظر من يجده: لا يوفّر Android واجهة RCS لتطبيقات الطرف الثالث، وRCS يعمل فقط في Google Messages ما دام يملك دور المراسلة. لاستعادة RCS، أعد الدور إليه.",
   "smsRcsOffForOther": "RCS متوقف أصلًا في هذا الهاتف. دور المراسلة لدى {holder} وRCS على Android يعمل فقط في Google Messages، لذا جعل Sennit تطبيق الرسائل لا يفقدك أي ميزة.",
+  "smsRcsUnknown": "لا يستطيع Sennit معرفة ما إذا كان RCS مفعّلًا: لا يذكر Android أي تطبيق هو تطبيق الرسائل لديك. إذا كنت تستخدم محادثات RCS في Google Messages، فقد تتوقف عند جعل Sennit تطبيق الرسائل.",
   "smsAnotherApp": "تطبيق آخر",
   "smsRcsBothViaBridge": "طريقة الحصول على الاثنين هي ما تشغّله أصلًا: اترك Google Messages افتراضيًا ودع جسر Google Messages يحمله. هكذا يصل RCS وSMS إلى صندوق الوارد هذا، ويمكن دائمًا دمج رقم له محادثة WhatsApp أو Signal معهما.",
   "smsRcsBothViaMautrix": "طريقة الحصول على الاثنين هي جسر لا الدور: يقترن mautrix-gmessages مع Google Messages على هذا الهاتف ويضع تلك المحادثات — بما فيها RCS — في صندوق الوارد هذا، بينما يبقى Google Messages التطبيق الافتراضي.",
