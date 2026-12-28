@@ -92,6 +92,7 @@ void main() {
     );
     late List<MethodCall> calls;
     late bool opens;
+    late bool opensOnContainsKey;
     late Map<String, String?> entries;
 
     setUp(() {
@@ -99,12 +100,16 @@ void main() {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       calls = [];
       opens = true;
+      opensOnContainsKey = false;
       // Null stands for an entry that does not decrypt.
       entries = {};
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
             calls.add(call);
             final key = (call.arguments as Map)['key'] as String;
+            if (opensOnContainsKey && call.method == 'containsKey') {
+              opens = true;
+            }
             if (!opens) throw PlatformException(code: 'keystore');
             if (call.method == 'containsKey') return entries.containsKey(key);
             if (entries.containsKey(key) && entries[key] == null) {
@@ -141,6 +146,29 @@ void main() {
           SecretStore().read(SecretStore.calendarIcsUrl),
           throwsA(isA<PlatformException>()),
         );
+      },
+    );
+
+    test(
+      'a keychain that opens a moment late has no damaged entries',
+      () async {
+        for (final (name, read) in [
+          (
+            SecretStore.calendarIcsUrl,
+            () => SecretStore().read(SecretStore.calendarIcsUrl),
+          ),
+          (
+            SecretStore.matrixDatabaseKey,
+            () => SecretStore().readMatrixDatabaseKey(),
+          ),
+        ]) {
+          entries[name] = 'kept';
+          // The read finds it busy; the question whether there is an entry is
+          // what opens it.
+          opens = false;
+          opensOnContainsKey = true;
+          expect(await read(), 'kept', reason: name);
+        }
       },
     );
 

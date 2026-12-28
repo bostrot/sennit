@@ -520,6 +520,7 @@ final _boot = SharedOpening<WeftNotificationService?>(
         debugBackgroundSession?.call() ??
         WeftMatrixSession(
           databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
+          mayStartOver: false,
         );
     // A sync to post a notification is not the user opening Sennit.
     session.syncPresence = ownPresenceFor(

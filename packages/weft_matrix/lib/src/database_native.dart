@@ -95,6 +95,10 @@ Future<Database> _connect(String path, String? hexKey) async {
 ///   aside, where it stays for thirty days, and a new, empty one made, which
 ///   leaves the device signed out — the same as a fresh install.
 ///
+/// Without [mayStartOver] that last one is an error instead, and the file stays
+/// where it is: a background start has nobody to tell, and what it sees may
+/// be a keychain that is only just waking up.
+///
 /// [log] hears what was done with the file; never a key. [onPlain] is called
 /// when it opens unencrypted although there are [keys].
 Future<Database> openWeftMatrixDatabase(
@@ -102,6 +106,7 @@ Future<Database> openWeftMatrixDatabase(
   MatrixDatabaseKeyStore? keys,
   void Function(String line) log = print,
   void Function()? onPlain,
+  bool mayStartOver = true,
 }) async {
   if (keys == null || path == inMemoryDatabasePath) {
     return openWeftSqfliteDatabase(path);
@@ -134,7 +139,7 @@ Future<Database> openWeftMatrixDatabase(
       log('weft: no lock against older versions for the Matrix database');
       return await _openAsItIs(path, keys, openPlain);
     }
-    return await _openWithKey(path, keys, log, openPlain);
+    return await _openWithKey(path, keys, log, openPlain, mayStartOver);
   } finally {
     oldLock?.release();
     lock.close();
@@ -146,6 +151,7 @@ Future<Database> _openWithKey(
   MatrixDatabaseKeyStore keys,
   void Function(String line) log,
   Future<Database> Function() openPlain,
+  bool mayStartOver,
 ) async {
   _tidy(path);
   var form = await _look(path);
@@ -159,6 +165,9 @@ Future<Database> _openWithKey(
     form = repaired ? _Form.plain : _Form.encrypted;
     // Opening it with the key plays the journal into the file.
     if (!repaired) {
+      if (!mayStartOver) {
+        throw StateError('The Matrix database is half encrypted');
+      }
       damaged = true;
       final aside = _freeAsideName(path);
       for (final suffix in const [..._sidecars, '']) {
@@ -179,6 +188,9 @@ Future<Database> _openWithKey(
   }
 
   if (key == null || !_isHexKey(key)) {
+    if (encrypted && !mayStartOver) {
+      throw StateError('No key for the Matrix database');
+    }
     final fresh = _newHexKey();
     // Moved before the new key takes the place of the old one: a file that
     // another program holds cannot be moved, and may still open with that key.
@@ -225,6 +237,7 @@ Future<Database> _openWithKey(
     return await openWeftSqfliteDatabase(path, hexKey: key);
   } on DatabaseException catch (error) {
     if (!_isNotADatabase(error) && !(damaged && _isCorrupt(error))) rethrow;
+    if (!mayStartOver) rethrow;
     // The key is there but this file was not made with it.
     log(
       'weft: the Matrix database does not open with its key; '
