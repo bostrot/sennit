@@ -187,6 +187,9 @@ Future<void> _deleteDirectories() async {
   }
   try {
     final support = await getApplicationSupportDirectory();
+    await deleteUnreadableMatrixDatabases(
+      p.join(support.path, 'matrix', 'weft.sqlite'),
+    );
     final cache = await getApplicationCacheDirectory();
     for (final directory in [
       Directory(p.join(support.path, 'media')),

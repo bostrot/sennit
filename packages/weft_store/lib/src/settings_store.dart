@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'android_secret_saved.dart'
+    if (dart.library.js_interop) 'android_secret_saved_web.dart';
 import 'index_key.dart';
 import 'weft_database.dart';
 
@@ -190,12 +192,30 @@ class SecretStore {
     }
   }
 
-  Future<void> writeMatrixDatabaseKey(String value) => _storage.write(
-    key: matrixDatabaseKey,
-    value: value,
-    iOptions: _afterFirstUnlock,
-    mOptions: _afterFirstUnlockMac,
-  );
+  /// Keeps the Matrix database key, and comes back when it is kept: the
+  /// database is encrypted with it next. Android says so earlier, see
+  /// [AndroidSecretSaved].
+  Future<void> writeMatrixDatabaseKey(String value) async {
+    Future<void> write() => _storage.write(
+      key: matrixDatabaseKey,
+      value: value,
+      iOptions: _afterFirstUnlock,
+      mOptions: _afterFirstUnlockMac,
+    );
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return write();
+    }
+    try {
+      await androidSecretSaved.during(matrixDatabaseKey, write);
+    } on SecretNotSavedException {
+      // Still in memory, where the next to ask would take it for kept.
+      await _storage.delete(key: matrixDatabaseKey);
+      rethrow;
+    }
+  }
+
+  @visibleForTesting
+  AndroidSecretSaved androidSecretSaved = AndroidSecretSaved();
 
   /// The message index's key, kept as [KeychainIndexKeys] describes.
   late final IndexKeyStore indexKeys = KeychainIndexKeys(storage: _storage);
