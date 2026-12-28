@@ -44,6 +44,7 @@ class ChatTarget {
     this.showNetworks = false,
     this.isGroup = false,
     this.opensLinks = true,
+    this.panelsInside = false,
   });
 
   /// Tells one target from another. Never a room or chat id.
@@ -110,6 +111,11 @@ class ChatTarget {
 
   /// Whether a tap on a link opens it.
   final bool opensLinks;
+
+  /// Whether what opens from here, a menu or the emoji, stays in the navigator
+  /// around this page instead of covering the whole window. For a page with a
+  /// container of its own, which the window's navigator is outside of.
+  final bool panelsInside;
 }
 
 /// Draws a [ChatTarget] with the conversation screen's own parts.

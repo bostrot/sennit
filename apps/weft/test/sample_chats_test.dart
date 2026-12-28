@@ -2,24 +2,30 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/account_keys_setup.dart';
 import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
+import 'package:weft/app/menus.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/sample_chats.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
+import 'package:weft/app/shortcuts.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/todo_providers.dart';
 import 'package:weft/data/sample_repository.dart';
 import 'package:weft/features/auth/auth_gate.dart';
+import 'package:weft/features/chat/emoji_picker_sheet.dart';
 import 'package:weft/features/chat/target_chat_view.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/inbox/sample_chats.dart';
 import 'package:weft/features/todo/sample_todo_page.dart';
 import 'package:weft/features/todo/todo_card.dart';
+import 'package:weft_design/weft_design.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import 'support/first_start_parts.dart';
@@ -51,7 +57,11 @@ void main() {
     WidgetTester tester, {
     WeftSessionState state = WeftSessionState.loggedOut,
     Size size = const Size(390, 844),
+    Locale? locale,
+    double textScale = 1,
+    WeftSurface surface = WeftSurface.touch,
   }) async {
+    final navigator = GlobalKey<NavigatorState>();
     tester.view
       ..physicalSize = size
       ..devicePixelRatio = 1;
@@ -87,7 +97,21 @@ void main() {
           builder: (context, ref, _) => MaterialApp(
             localizationsDelegates: weftLocalizationsDelegates,
             supportedLocales: weftSupportedLocales,
-            theme: ref.watch(appearanceProvider).themeFor(Brightness.light),
+            theme: ref
+                .watch(appearanceProvider)
+                .themeFor(Brightness.light, surface: surface),
+            locale: locale,
+            navigatorKey: navigator,
+            // As `main.dart` has them around the navigator.
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(textScale)),
+              child: WeftMenuBar(
+                navigatorKey: navigator,
+                child: WeftShortcuts(navigatorKey: navigator, child: child!),
+              ),
+            ),
             home: const AuthGate(),
           ),
         ),
@@ -107,9 +131,43 @@ void main() {
       find.byWidgetPredicate((w) => w is LiveChatTile && w.chat.title == title);
 
   Future<void> openChat(WidgetTester tester, String title) async {
+    if (row(title).evaluate().isEmpty) {
+      // The list only builds what is near the window.
+      await tester.scrollUntilVisible(
+        row(title),
+        60,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
     await tester.ensureVisible(row(title));
     await tester.pumpAndSettle();
     await tester.tap(row(title));
+    await tester.pumpAndSettle();
+  }
+
+  /// The to-do list, from wherever the list of chats is scrolled to.
+  Future<void> openTodos(WidgetTester tester) async {
+    final door = find.byIcon(Icons.checklist_rounded);
+    if (door.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        door,
+        -60,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+    }
+    await tester.ensureVisible(door);
+    await tester.pumpAndSettle();
+    await tester.tap(door);
     await tester.pumpAndSettle();
   }
 
@@ -299,6 +357,242 @@ void main() {
     expect(find.byType(SampleTodoPage), findsOneWidget);
   });
 
+  testWidgets('a screen reader finds the line on every page', (tester) async {
+    final handle = tester.ensureSemantics();
+    await start(tester);
+    await tapText(tester, _look);
+    void line(String page) {
+      final read = _read(tester);
+      expect(
+        read,
+        containsAll([
+          'Sample chats',
+          'Create account',
+          'Sign in',
+          'Back to the welcome page',
+        ]),
+        reason: page,
+      );
+    }
+
+    line('list');
+    await openChat(tester, 'Mia');
+    line('chat');
+    expect(_read(tester).where((l) => l.contains('Jonas')), isEmpty);
+    await back(tester);
+    await openTodos(tester);
+    line('to-dos');
+    handle.dispose();
+  });
+
+  testWidgets('the emoji are the samples’ own', (tester) async {
+    stores.settings.setJson(kReactionRecentsSetting, {
+      'keys': ['🦄'],
+    });
+    await start(tester);
+    final before = '${stores.settings.all()}';
+    await tapText(tester, _look);
+    await openChat(tester, 'Mia');
+    await tester.tap(find.byTooltip('Emoji and stickers'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EmojiPicker), findsOneWidget);
+    expect(find.text('🦄'), findsNothing);
+
+    await tester.tap(find.byType(PopupMenuButton<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuItem<int>).at(3));
+    await tester.pumpAndSettle();
+    expect('${stores.settings.all()}', before);
+    // Over the page, below the line.
+    expect(find.text('Sample chats').hitTestable(), findsOneWidget);
+  });
+
+  for (final what in ['Copy text', 'Done']) {
+    testWidgets('no menu is left over the real chats: $what', (tester) async {
+      await start(tester);
+      await tapText(tester, _look);
+      await openChat(tester, 'Mia');
+      await tester.longPress(inChat('See you at three!'));
+      await tester.pumpAndSettle();
+      if (what == 'Done') await tapText(tester, 'Select text');
+      expect(find.text(what), findsOneWidget);
+      states.add(WeftSessionState.ready);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      tester.takeException();
+      expect(find.byType(SampleChats), findsNothing);
+      expect(find.text(what), findsNothing);
+    });
+  }
+
+  testWidgets(
+    'on a Mac the emoji open at their button',
+    (tester) async {
+      await start(
+        tester,
+        size: const Size(1200, 800),
+        surface: WeftSurface.mac,
+      );
+      await tapText(tester, _look);
+      final button = find.byTooltip('Emoji and stickers');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final gap =
+          tester.getRect(button).top -
+          tester.getRect(find.byType(EmojiPicker)).bottom;
+      expect(gap, inInclusiveRange(0, 16));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  for (final locale in AppL10n.supportedLocales) {
+    for (final size in const [Size(320, 568), Size(375, 667)]) {
+      testWidgets('$locale at the largest text on ${size.width.round()} wide', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        final l10n = lookupAppL10n(locale);
+        await start(tester, size: size, locale: locale, textScale: 3.1);
+        // The page before it is not what is looked at here.
+        while (tester.takeException() != null) {}
+        await tapText(tester, l10n.sampleChatsOpen);
+
+        void line(String page) {
+          expect(tester.takeException(), isNull, reason: page);
+          final top = tester
+              .getRect(
+                find.ancestor(
+                  of: find.text(l10n.sampleChatsLabel),
+                  matching: find.byType(SafeArea),
+                ),
+              )
+              .bottom;
+          expect(top, lessThan(size.height / 5), reason: page);
+          expect(find.text(l10n.sampleChatsLabel).hitTestable(), findsOne);
+          expect(
+            _read(tester),
+            containsAll([l10n.loginCreateAccount, l10n.loginSignIn]),
+          );
+          expect(find.byIcon(Icons.close_rounded).hitTestable(), findsOne);
+        }
+
+        line('list');
+        await openChat(tester, 'Mia');
+        line('chat');
+        await back(tester);
+        await openTodos(tester);
+        expect(find.byType(TodoCard), findsWidgets);
+        line('to-dos');
+
+        await tester.tap(find.byTooltip(l10n.loginSignIn));
+        await tester.pumpAndSettle();
+        expect(find.byType(SampleChats), findsNothing);
+        while (tester.takeException() != null) {}
+        handle.dispose();
+      });
+    }
+  }
+
+  group('what is the real app’s says that it needs an account', () {
+    Future<void> says(WidgetTester tester, String what) async {
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: what);
+      expect(find.byType(SampleChats), findsOneWidget, reason: what);
+      expect(
+        find.widgetWithText(FilledButton, 'Create account'),
+        findsOneWidget,
+        reason: what,
+      );
+      await tapText(tester, 'Not now');
+      expect(find.widgetWithText(FilledButton, 'Create account'), findsNothing);
+    }
+
+    Future<void> press(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      LogicalKeyboardKey held = LogicalKeyboardKey.controlLeft,
+    }) async {
+      await tester.sendKeyDownEvent(held);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(held);
+    }
+
+    testWidgets('by key', (tester) async {
+      await start(tester, size: const Size(1200, 800));
+      await tapText(tester, _look);
+      for (final inComposer in [false, true]) {
+        if (inComposer) await tester.showKeyboard(find.byType(TextField));
+        for (final key in [
+          LogicalKeyboardKey.keyF,
+          LogicalKeyboardKey.keyK,
+          LogicalKeyboardKey.keyN,
+          LogicalKeyboardKey.comma,
+        ]) {
+          await press(tester, key);
+          await says(tester, '${key.keyLabel}, composer: $inComposer');
+        }
+      }
+      await press(tester, LogicalKeyboardKey.slash);
+      await tester.pumpAndSettle();
+      expect(find.text('Keyboard shortcuts'), findsNothing);
+    });
+
+    testWidgets('back by key goes to the list', (tester) async {
+      await start(tester);
+      await tapText(tester, _look);
+      await openChat(tester, 'Mia');
+      await press(
+        tester,
+        LogicalKeyboardKey.arrowLeft,
+        held: LogicalKeyboardKey.altLeft,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(TargetChatView), findsNothing);
+      expect(find.byType(SampleChats), findsOneWidget);
+    });
+
+    testWidgets('in the menu bar', (tester) async {
+      await start(
+        tester,
+        size: const Size(1200, 800),
+        surface: WeftSurface.mac,
+      );
+      List<PlatformMenuItem> flat(Iterable<PlatformMenuItem> items) => [
+        for (final item in items) ...[
+          item,
+          ...flat(item.descendants),
+          ...flat(item.members),
+        ],
+      ];
+      void choose(String label) =>
+          flat(
+                tester
+                    .widget<PlatformMenuBar>(find.byType(PlatformMenuBar))
+                    .menus,
+              )
+              .firstWhere((i) => i.label == label && i.onSelected != null)
+              .onSelected!();
+      await tapText(tester, _look);
+      final l10n = lookupAppL10n(const Locale('en'));
+      for (final label in [
+        l10n.menuSettings,
+        l10n.menuNewConversation,
+        l10n.menuSearch,
+        l10n.menuShowArchived,
+        l10n.menuHideSidebar,
+        l10n.menuMergedChats,
+        l10n.menuBridges,
+        l10n.menuKeyboardShortcuts,
+        l10n.menuNextConversation,
+        l10n.menuMarkAllRead,
+      ]) {
+        choose(label);
+        await says(tester, label);
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  });
+
   test('invented in every language, from several messengers', () {
     for (final locale in AppL10n.supportedLocales) {
       final repository = SampleChatRepository(
@@ -313,6 +607,26 @@ void main() {
 
 /// Every setting on the device, as text.
 String _dump(WeftStores stores) => '${stores.settings.all()}';
+
+/// Everything a screen reader gets, labels and tooltips.
+Set<String> _read(WidgetTester tester) {
+  final read = <String>{};
+  void visit(SemanticsNode node) {
+    final data = node.getSemanticsData();
+    read
+      ..add(data.label)
+      ..add(data.tooltip);
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  visit(
+    tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!,
+  );
+  return read;
+}
 
 /// Fails nothing by itself, so the test can say who asked.
 class _Network extends HttpOverrides {

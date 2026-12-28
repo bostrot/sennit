@@ -100,6 +100,9 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
   List<WeftMessage> get loadedMessages => _target.messages;
 
   @override
+  bool get useRootNavigator => !_target.panelsInside;
+
+  @override
   Object? get threadIdentity => _target.id;
 
   @override
@@ -142,7 +145,11 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
   }
 
   Future<void> _openPicker(BuildContext anchor) async {
-    final emoji = await showEmojiPickerSheet(context, anchorContext: anchor);
+    final emoji = await showEmojiPickerSheet(
+      context,
+      anchorContext: anchor,
+      useRootNavigator: useRootNavigator,
+    );
     if (emoji != null && mounted) insertIntoComposer(emoji);
   }
 
@@ -164,6 +171,7 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
             message: message,
             canReply: _canSend,
             only: only,
+            useRootNavigator: useRootNavigator,
           );
     if (choice == null || !mounted) return;
     switch (choice.action) {

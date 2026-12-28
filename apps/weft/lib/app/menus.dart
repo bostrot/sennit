@@ -11,6 +11,7 @@ import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_sheet.dart';
 import 'providers.dart';
+import 'sample_chats.dart' show sampleChatsHandleProvider;
 import 'shortcuts.dart';
 
 /// Whether the desktop shell is showing its source list.
@@ -56,18 +57,25 @@ class WeftMenuBar extends ConsumerWidget {
 
   BuildContext? get _context => navigatorKey.currentContext;
 
-  void _push(Widget screen) {
+  void _push(WidgetRef ref, Widget screen) => _withAccount(ref, () {
     navigatorKey.currentState?.push(
       MaterialPageRoute<void>(builder: (_) => screen),
     );
+  });
+
+  /// Runs [action], which is about the real app. Over the sample chats it says
+  /// instead that an account is needed.
+  void _withAccount(WidgetRef ref, VoidCallback action) {
+    final samples = ref.read(sampleChatsHandleProvider);
+    samples.isOpen ? samples.explain() : action();
   }
 
   /// Runs [intent] the way the shortcut for it would.
-  void _invoke(Intent intent) {
+  void _invoke(WidgetRef ref, Intent intent) => _withAccount(ref, () {
     final context = _context;
     if (context == null) return;
     Actions.maybeInvoke(context, intent);
-  }
+  });
 
   /// Runs a text-editing intent against whatever holds the caret.
   ///
@@ -132,7 +140,7 @@ class WeftMenuBar extends ConsumerWidget {
                     LogicalKeyboardKey.comma,
                     meta: true,
                   ),
-                  onSelected: () => _push(const SettingsScreen()),
+                  onSelected: () => _push(ref, const SettingsScreen()),
                 ),
               ],
             ),
@@ -174,12 +182,12 @@ class WeftMenuBar extends ConsumerWidget {
                 LogicalKeyboardKey.keyN,
                 meta: true,
               ),
-              onSelected: () {
+              onSelected: () => _withAccount(ref, () {
                 final target = _context;
                 if (target != null) {
                   showNewChatSheet(target, ref);
                 }
-              },
+              }),
             ),
             PlatformMenuItem(
               label: l10n.menuSearch,
@@ -187,7 +195,7 @@ class WeftMenuBar extends ConsumerWidget {
                 LogicalKeyboardKey.keyF,
                 meta: true,
               ),
-              onSelected: () => _push(const SearchScreen()),
+              onSelected: () => _push(ref, const SearchScreen()),
             ),
           ],
         ),
@@ -252,8 +260,10 @@ class WeftMenuBar extends ConsumerWidget {
                 meta: true,
                 control: true,
               ),
-              onSelected: () =>
-                  ref.read(macSidebarVisibleProvider.notifier).toggle(),
+              onSelected: () => _withAccount(
+                ref,
+                ref.read(macSidebarVisibleProvider.notifier).toggle,
+              ),
             ),
             PlatformMenuItemGroup(
               members: [
@@ -261,8 +271,10 @@ class WeftMenuBar extends ConsumerWidget {
                   label: ref.watch(showArchivedProvider)
                       ? l10n.menuShowActive
                       : l10n.menuShowArchived,
-                  onSelected: () =>
-                      ref.read(showArchivedProvider.notifier).toggle(),
+                  onSelected: () => _withAccount(
+                    ref,
+                    ref.read(showArchivedProvider.notifier).toggle,
+                  ),
                 ),
               ],
             ),
@@ -286,7 +298,7 @@ class WeftMenuBar extends ConsumerWidget {
                     LogicalKeyboardKey.arrowDown,
                     alt: true,
                   ),
-                  onSelected: () => _invoke(const NextChatIntent()),
+                  onSelected: () => _invoke(ref, const NextChatIntent()),
                 ),
                 PlatformMenuItem(
                   label: l10n.menuPreviousConversation,
@@ -294,7 +306,7 @@ class WeftMenuBar extends ConsumerWidget {
                     LogicalKeyboardKey.arrowUp,
                     alt: true,
                   ),
-                  onSelected: () => _invoke(const PreviousChatIntent()),
+                  onSelected: () => _invoke(ref, const PreviousChatIntent()),
                 ),
                 PlatformMenuItem(
                   label: l10n.shortcutNextUnreadChat,
@@ -303,7 +315,7 @@ class WeftMenuBar extends ConsumerWidget {
                     alt: true,
                     shift: true,
                   ),
-                  onSelected: () => _invoke(const NextUnreadChatIntent()),
+                  onSelected: () => _invoke(ref, const NextUnreadChatIntent()),
                 ),
                 PlatformMenuItem(
                   label: l10n.shortcutPreviousUnreadChat,
@@ -312,7 +324,8 @@ class WeftMenuBar extends ConsumerWidget {
                     alt: true,
                     shift: true,
                   ),
-                  onSelected: () => _invoke(const PreviousUnreadChatIntent()),
+                  onSelected: () =>
+                      _invoke(ref, const PreviousUnreadChatIntent()),
                 ),
               ],
             ),
@@ -325,19 +338,19 @@ class WeftMenuBar extends ConsumerWidget {
                     meta: true,
                     shift: true,
                   ),
-                  onSelected: () => _invoke(const MarkChatUnreadIntent()),
+                  onSelected: () => _invoke(ref, const MarkChatUnreadIntent()),
                 ),
                 PlatformMenuItem(
                   label: l10n.menuMarkAllRead,
-                  onSelected: () => _invoke(const MarkAllReadIntent()),
+                  onSelected: () => _invoke(ref, const MarkAllReadIntent()),
                 ),
                 PlatformMenuItem(
                   label: l10n.menuMergedChats,
-                  onSelected: () => _push(const MergeScreen()),
+                  onSelected: () => _push(ref, const MergeScreen()),
                 ),
                 PlatformMenuItem(
                   label: l10n.menuBridges,
-                  onSelected: () => _push(const BridgesScreen()),
+                  onSelected: () => _push(ref, const BridgesScreen()),
                 ),
               ],
             ),
@@ -370,10 +383,10 @@ class WeftMenuBar extends ConsumerWidget {
                 LogicalKeyboardKey.slash,
                 meta: true,
               ),
-              onSelected: () {
+              onSelected: () => _withAccount(ref, () {
                 final target = _context;
                 if (target != null) showShortcutsSheet(target);
-              },
+              }),
             ),
           ],
         ),

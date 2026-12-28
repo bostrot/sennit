@@ -199,6 +199,11 @@ void main() {
     await matches('inbox_large_text');
   });
 
+  testWidgets('the largest text of an iPhone', (tester) async {
+    await pump(tester, _Page.chat, size: const Size(375, 667), textScale: 3.1);
+    await matches('chat_largest_text');
+  });
+
   testWidgets('computer', (tester) async {
     await pump(
       tester,

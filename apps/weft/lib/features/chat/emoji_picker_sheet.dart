@@ -128,9 +128,11 @@ final reactionSkinToneProvider = NotifierProvider<ReactionSkinTone, String?>(
 Future<String?> showEmojiPickerSheet(
   BuildContext context, {
   BuildContext? anchorContext,
+  bool useRootNavigator = true,
 }) {
   return showWeftPanel<String>(
     context: context,
+    useRootNavigator: useRootNavigator,
     anchorContext: anchorContext,
     showDragHandle: true,
     isScrollControlled: true,

@@ -14,7 +14,7 @@ import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/sample_chats.dart';
 import '../../app/settings.dart';
-import '../../app/shortcuts.dart' show kTwoPaneBreakpoint;
+import '../../app/shortcuts.dart';
 import '../../app/stores.dart';
 import '../../app/todo_providers.dart' show todoListProvider;
 import '../../data/sample_repository.dart';
@@ -68,6 +68,15 @@ class _SampleChatsState extends ConsumerState<SampleChats> {
   final _beside = ValueNotifier<String>(SampleChatRepository.mergedChatId);
   final _drafts = <String, String>{};
 
+  late final _handle = ref.read(sampleChatsHandleProvider);
+  var _explaining = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _handle.register(this, () => unawaited(_explain()));
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -85,6 +94,7 @@ class _SampleChatsState extends ConsumerState<SampleChats> {
     final chats = SampleChatRepository(l10n, now);
     _navigator = GlobalKey();
     _drafts.clear();
+    _explaining = false;
     _sample = (
       stores: stores,
       chats: chats,
@@ -108,6 +118,7 @@ class _SampleChatsState extends ConsumerState<SampleChats> {
 
   @override
   void dispose() {
+    _handle.release(this);
     _close();
     _beside.dispose();
     _heroes.dispose();
@@ -128,6 +139,49 @@ class _SampleChatsState extends ConsumerState<SampleChats> {
         navigator.push(_SamplePage(builder: (_) => _conversation(chatId))),
       );
     }
+  }
+
+  /// Says that what a key or the menu bar asks for needs an account.
+  Future<void> _explain() async {
+    final context = _navigator.currentContext;
+    if (context == null || _explaining) return;
+    _explaining = true;
+    final l10n = context.l10n;
+    final create = await _askForAccount(
+      context,
+      l10n.sampleChatsWithAccount,
+      l10n.sampleChatsConnectBody,
+    );
+    _explaining = false;
+    if (create && mounted) widget.exits.onCreate();
+  }
+
+  /// The app's keys, which would otherwise reach the real app behind this.
+  Map<Type, Action<Intent>> get _keys {
+    final explain = WeftGuardedAction<Intent>(
+      onInvoke: () => unawaited(_explain()),
+    );
+    final off = WeftGuardedAction<Intent>(
+      onInvoke: () {},
+      enabled: () => false,
+    );
+    return {
+      FocusSearchIntent: explain,
+      NewChatIntent: explain,
+      OpenSettingsIntent: explain,
+      NextChatIntent: off,
+      PreviousChatIntent: off,
+      NextUnreadChatIntent: off,
+      PreviousUnreadChatIntent: off,
+      ShowNetworkIntent: off,
+      MarkAllReadIntent: off,
+      MarkChatUnreadIntent: off,
+      ShowShortcutsIntent: off,
+      GoBackIntent: WeftGuardedAction<GoBackIntent>(
+        onInvoke: () => unawaited(_navigator.currentState?.maybePop()),
+        enabled: () => _navigator.currentState?.canPop() ?? false,
+      ),
+    };
   }
 
   void _openTodos() => unawaited(
@@ -170,27 +224,37 @@ class _SampleChatsState extends ConsumerState<SampleChats> {
         child: UncontrolledProviderScope(
           key: ObjectKey(sample),
           container: sample.container,
-          child: Column(
-            children: [
-              _SampleLine(exits: widget.exits),
-              Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  removeTop: true,
-                  // Messages at the foot of the screen belong to these pages.
-                  child: ScaffoldMessenger(
-                    child: HeroControllerScope(
-                      controller: _heroes,
-                      child: Navigator(
-                        key: _navigator,
-                        onGenerateRoute: (_) =>
-                            MaterialPageRoute<void>(builder: (_) => _home()),
+          child: Actions(
+            actions: _keys,
+            child: Column(
+              children: [
+                _SampleLine(exits: widget.exits),
+                Expanded(
+                  // A page hides what is painted before it from a screen
+                  // reader. This keeps that to the pages, so the line is read.
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    child: MediaQuery.removePadding(
+                      context: context,
+                      removeTop: true,
+                      // Messages at the foot of the screen belong to these pages.
+                      child: ScaffoldMessenger(
+                        child: HeroControllerScope(
+                          controller: _heroes,
+                          child: Navigator(
+                            key: _navigator,
+                            onGenerateRoute: (_) => MaterialPageRoute<void>(
+                              builder: (_) => _home(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -261,6 +325,14 @@ class _SampleLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: WeftSpace.sm),
       textStyle: context.text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     );
+    final label = Text(
+      l10n.sampleChatsLabel,
+      style: context.text.labelLarge?.copyWith(color: colors.onSurfaceVariant),
+    );
+    final ways = [
+      (Icons.person_add_alt_rounded, l10n.loginCreateAccount, exits.onCreate),
+      (Icons.login_rounded, l10n.loginSignIn, exits.onSignIn),
+    ];
     return Material(
       color: colors.surfaceContainerHigh,
       child: SafeArea(
@@ -280,31 +352,46 @@ class _SampleLine extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded, size: 20),
               ),
               Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      l10n.sampleChatsLabel,
-                      style: context.text.labelLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    Wrap(
-                      children: [
-                        TextButton(
-                          style: style,
-                          onPressed: exits.onCreate,
-                          child: Text(l10n.loginCreateAccount),
+                child: LayoutBuilder(
+                  builder: (context, room) =>
+                      _wordsFit(context, room.maxWidth, style)
+                      ? Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            label,
+                            Wrap(
+                              children: [
+                                for (final (_, words, go) in ways)
+                                  TextButton(
+                                    style: style,
+                                    onPressed: go,
+                                    child: Text(words),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: label,
+                                ),
+                              ),
+                            ),
+                            for (final (icon, words, go) in ways)
+                              IconButton(
+                                tooltip: words,
+                                color: colors.primary,
+                                onPressed: go,
+                                icon: Icon(icon),
+                              ),
+                          ],
                         ),
-                        TextButton(
-                          style: style,
-                          onPressed: exits.onSignIn,
-                          child: Text(l10n.loginSignIn),
-                        ),
-                      ],
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -312,6 +399,36 @@ class _SampleLine extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Whether the two ways on fit as words: in one row with the label, or at
+  /// close to the usual text size in a second one below it. With larger text
+  /// the line would take the screen from the chats it is about.
+  bool _wordsFit(BuildContext context, double width, ButtonStyle style) {
+    final l10n = context.l10n;
+    final scaler = MediaQuery.textScalerOf(context);
+    double wide(String text, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textScaler: scaler,
+        textDirection: Directionality.of(context),
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    final strong = style.textStyle?.resolve(const {});
+    final buttons =
+        wide(l10n.loginCreateAccount, strong) +
+        wide(l10n.loginSignIn, strong) +
+        4 * WeftSpace.sm;
+    if (buttons + wide(l10n.sampleChatsLabel, context.text.labelLarge) <=
+        width) {
+      return true;
+    }
+    return buttons <= width && scaler.scale(1) <= 1.3;
   }
 }
 
@@ -366,7 +483,7 @@ class _SampleInbox extends ConsumerWidget {
             status: const SizedBox.shrink(),
             statusAfter: (before, {except = const {}}) => SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(
+              padding: const EdgeInsetsDirectional.fromSTEB(
                 WeftSpace.md,
                 0,
                 WeftSpace.md,
@@ -509,40 +626,49 @@ class _WithAccount extends StatelessWidget {
   }
 
   Future<void> _say(BuildContext context, String title, String body) async {
-    final create = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            WeftSpace.xl,
-            0,
-            WeftSpace.xl,
-            WeftSpace.lg,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: context.text.titleLarge),
-              const SizedBox(height: WeftSpace.sm),
-              Text(body, style: context.text.bodyLarge),
-              const SizedBox(height: WeftSpace.xl),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: Text(context.l10n.loginCreateAccount),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(context.l10n.commonNotNow),
-              ),
-            ],
+    if (await _askForAccount(context, title, body)) onCreate();
+  }
+}
+
+/// Says kindly what an account is needed for. True to create one.
+Future<bool> _askForAccount(
+  BuildContext context,
+  String title,
+  String body,
+) async {
+  return await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (context) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              WeftSpace.xl,
+              0,
+              WeftSpace.xl,
+              WeftSpace.lg,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: context.text.titleLarge),
+                const SizedBox(height: WeftSpace.sm),
+                Text(body, style: context.text.bodyLarge),
+                const SizedBox(height: WeftSpace.xl),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: Text(context.l10n.loginCreateAccount),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text(context.l10n.commonNotNow),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    if (create ?? false) onCreate();
-  }
+      ) ??
+      false;
 }
 
 /// One invented conversation on the app's conversation screen.
@@ -602,6 +728,7 @@ class _SampleConversation extends ConsumerWidget {
         isGroup: chat.isGroup,
         // A link would open the browser, and so leave the device.
         opensLinks: false,
+        panelsInside: true,
         composerLabel: l10n.sampleChatsComposer,
         onSend: (text, {replyTo}) => unawaited(
           replyTo == null

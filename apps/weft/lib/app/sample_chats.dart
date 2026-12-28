@@ -15,3 +15,31 @@ typedef SampleChatsExits = ({
 final sampleChatsProvider = Provider<Widget Function(SampleChatsExits exits)?>(
   (ref) => null,
 );
+
+/// The sample chats while they are open, for the menu bar above them, whose
+/// items are about the account there is none of yet.
+class SampleChatsHandle {
+  Object? _owner;
+  VoidCallback? _explain;
+
+  /// Claims the handle for [owner]. [explain] says that an account is needed.
+  void register(Object owner, VoidCallback explain) {
+    _owner = owner;
+    _explain = explain;
+  }
+
+  /// Releases it, if [owner] still holds it.
+  void release(Object owner) {
+    if (!identical(_owner, owner)) return;
+    _owner = null;
+    _explain = null;
+  }
+
+  bool get isOpen => _owner != null;
+
+  void explain() => _explain?.call();
+}
+
+final sampleChatsHandleProvider = Provider<SampleChatsHandle>(
+  (ref) => SampleChatsHandle(),
+);

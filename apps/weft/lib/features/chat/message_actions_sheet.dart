@@ -148,9 +148,11 @@ Future<MessageActionChoice?> showMessageActionsSheet(
   bool canReply = true,
   bool canCopyLink = false,
   Set<MessageAction>? only,
+  bool useRootNavigator = true,
 }) {
   return showWeftPanel<MessageActionChoice>(
     context: context,
+    useRootNavigator: useRootNavigator,
     showDragHandle: true,
     // Scroll-controlled so the sheet sizes to its actions. At the default cap
     // of nine sixteenths of the screen the last row — which is Delete — falls
@@ -558,7 +560,7 @@ Future<MessageActionChoice?> showDesktopMessageMenu(
   return showMenu<MessageActionChoice>(
     context: context,
     position: RelativeRect.fromRect(
-      position & Size.zero,
+      overlay.globalToLocal(position) & Size.zero,
       Offset.zero & overlay.size,
     ),
     items: [
