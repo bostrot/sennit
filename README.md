@@ -11,10 +11,11 @@ Telegram and more land in one inbox, and one person on three networks can be
 one chat. If you want, an assistant keeps a to-do list from your chats, turns
 voice messages into text and suggests replies.
 
+- **You have no server?** Start on our free community server: it is already
+  filled in, so pick a name and a password. Or
+  [set up your own](tooling/selfhost/) with Docker.
 - **You run Matrix with bridges?** Sign in with your account. Sennit looks for
   your bridges; you can also add one by its address.
-- **You have no server?** Start on our free community server, or
-  [set up your own](tooling/selfhost/) with Docker.
 - **You want the assistant?** It works with a model on your device, your own
   server (Ollama, llama.cpp and others) or Sennit AI, our optional service in
   the EU.
@@ -65,11 +66,12 @@ and [mautrix](https://github.com/mautrix) bridges, and every network your
 contacts live on becomes one conversation list.
 
 Chats between Matrix users can be end-to-end encrypted. A bridge to another
-messenger has to read messages to pass them on.
+messenger has to read messages to pass them on. On our community server, we
+run those bridges.
 
-**Private by design.** No ads, no tracking. No account with us required:
-bring your own Matrix server and local AI. Our community server and Sennit AI
-are optional.
+**Private by design.** No ads, no tracking. You need a Matrix account: one on
+our community server, or one on a server you choose. The community server and
+Sennit AI are optional.
 
 ## Features
 
@@ -183,8 +185,7 @@ are optional.
 
 On phones, get Sennit from the
 [App Store](https://apps.apple.com/app/sennit-messenger/id6804951341) or
-[Google Play](https://play.google.com/store/apps/details?id=com.bostrot.weft)
-(a public beta on Android for now).
+[Google Play](https://play.google.com/store/apps/details?id=com.bostrot.weft).
 
 Desktop builds are attached to every
 [GitHub release](https://github.com/bostrot/sennit/releases/latest). The
@@ -266,7 +267,12 @@ missing. To do it by hand, download
 
 ## Getting started
 
-Sennit is the *client*. With your own server, you bring:
+The quick way needs no server of your own: install Sennit, create an account
+on the community server (it is free, with no guarantees) and connect your
+messengers. Connecting takes a code or a pairing number; a phone can't scan a
+code from its own screen.
+
+Sennit is the *client*. To run your own server instead, you bring:
 
 1. **A Matrix homeserver** — [Synapse](https://element-hq.github.io/synapse/)
    or any spec-compliant server you run.
@@ -276,7 +282,7 @@ Sennit is the *client*. With your own server, you bring:
    [mautrix-telegram](https://github.com/mautrix/telegram),
    [mautrix-gmessages](https://github.com/mautrix/gmessages), and friends.
 3. Sennit, signed into your account. It discovers your bridges, walks you
-   through their login flows (QR codes included), and starts weaving.
+   through their sign-in (with a code or a pairing number), and starts weaving.
 
 **[`tooling/selfhost/`](tooling/selfhost/)** sets up the first two in one
 Docker Compose stack: the homeserver with TLS, TURN for calls, push, and

@@ -18,7 +18,8 @@ text and nothing else:
 
 A description line that starts with `[play] ` goes to Play only: the App Store
 rejects any mention of another platform (guideline 2.3.10), so lines about
-Android stay out of its copy.
+Android stay out of its copy. A line that starts with `[appstore] ` goes to the
+App Store only, such as the link to Apple's licence terms.
 
 The limits are checked before anything is sent. Each folder fans out to the
 store locales in LOCALES; Spanish serves Spain and Latin America alike, and a
@@ -91,8 +92,9 @@ ASC_IMAGES = {
     'APP_IPAD_PRO_3GEN_129': 'ipad_13_*.png',
 }
 
-# Marks a description line that only Play gets.
+# Mark a description line that only one store gets.
 PLAY_ONLY = '[play] '
+APPSTORE_ONLY = '[appstore] '
 
 EDITABLE = {'PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED'}
 
@@ -127,9 +129,15 @@ def load():
             with open(path, encoding='utf-8') as f:
                 text = f.read().strip()
             if field == 'description':
+                lines = text.split('\n')
                 fields['appstore_description'] = '\n'.join(
-                    l for l in text.split('\n') if not l.startswith(PLAY_ONLY))
-                text = text.replace(PLAY_ONLY, '')
+                    l.removeprefix(APPSTORE_ONLY) for l in lines
+                    if not l.startswith(PLAY_ONLY))
+                text = '\n'.join(l.removeprefix(PLAY_ONLY) for l in lines
+                                 if not l.startswith(APPSTORE_ONLY))
+                if len(fields['appstore_description']) > limit:
+                    problems.append(f'{language}/{field}.txt: App Store text '
+                                    f'{len(fields["appstore_description"])} > {limit} characters')
             if len(text) > limit:
                 problems.append(f'{language}/{field}.txt: {len(text)} > {limit} characters')
             fields[field] = text

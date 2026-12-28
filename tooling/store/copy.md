@@ -29,7 +29,8 @@ python3 tooling/store/listings.py all --screenshots --apply
 
 A description line that starts with `[play] ` goes to Play only. Apple
 rejects any mention of another platform (guideline 2.3.10), so every line
-about Android carries that marker; `test_listings.py` checks it.
+about Android carries that marker; `test_listings.py` checks it. A line that
+starts with `[appstore] ` goes to the App Store only: Apple's licence terms.
 
 When changing the English, change every language in the same pull request,
 as with the app's own strings. Write each one natively rather than word for
