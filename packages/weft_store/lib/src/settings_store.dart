@@ -484,7 +484,7 @@ abstract final class WeftSettings {
 
   /// Whether Sennit's window is kept out of screen capture — screenshots,
   /// recordings, screen sharing, Windows Recall and the assistants that read
-  /// the screen. On unless set, as in Signal; synced, so a device added later
+  /// the screen. Off unless set; synced, so a device added later
   /// starts with the answer the others already have.
   static const String screenShield = 'privacy.screen_shield';
 

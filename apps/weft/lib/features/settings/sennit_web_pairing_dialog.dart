@@ -6,6 +6,7 @@ import 'package:weft_remote/weft_remote.dart' show NumberPairing;
 
 import '../../app/localisation.dart';
 import '../../services/web/sennit_web_server.dart' show PairingPrompt;
+import '../../app/secret_on_screen.dart';
 
 /// Asks whether to connect a browser that pressed "Connect" on this
 /// device's Sennit Web page: the user picks the number that browser shows.
@@ -79,59 +80,61 @@ class _SennitWebPairingDialogState extends State<SennitWebPairingDialog> {
     final name = prompt.browserName.isEmpty
         ? l10n.sennitWebPairPromptUnknown
         : prompt.browserName;
-    return AlertDialog(
-      icon: const Icon(Icons.phonelink_lock_rounded),
-      title: Text(l10n.sennitWebPairPromptTitle),
-      content: SizedBox(
-        width: 320,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(l10n.sennitWebPairPromptBody(name)),
-              if (prompt.address case final address?) ...[
-                const SizedBox(height: WeftSpace.xs),
-                Text(
-                  address,
-                  style: context.text.bodySmall?.copyWith(
-                    color: context.colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: WeftSpace.lg),
-              for (final code in prompt.choices) ...[
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                  ),
-                  onPressed: _isSettled
-                      ? () => Navigator.of(context).pop(code)
-                      : null,
-                  child: Text(
-                    NumberPairing.format(code),
-                    style: context.text.titleLarge?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      letterSpacing: 2,
+    return SecretOnScreen(
+      child: AlertDialog(
+        icon: const Icon(Icons.phonelink_lock_rounded),
+        title: Text(l10n.sennitWebPairPromptTitle),
+        content: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(l10n.sennitWebPairPromptBody(name)),
+                if (prompt.address case final address?) ...[
+                  const SizedBox(height: WeftSpace.xs),
+                  Text(
+                    address,
+                    style: context.text.bodySmall?.copyWith(
+                      color: context.colors.onSurfaceVariant,
                     ),
                   ),
-                ),
-                const SizedBox(height: WeftSpace.sm),
+                ],
+                const SizedBox(height: WeftSpace.lg),
+                for (final code in prompt.choices) ...[
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    onPressed: _isSettled
+                        ? () => Navigator.of(context).pop(code)
+                        : null,
+                    child: Text(
+                      NumberPairing.format(code),
+                      style: context.text.titleLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        letterSpacing: 2,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: WeftSpace.sm),
+                ],
               ],
-            ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(none),
+            child: Text(l10n.sennitWebPairPromptNone),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.sennitWebPairPromptDecline),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(none),
-          child: Text(l10n.sennitWebPairPromptNone),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.sennitWebPairPromptDecline),
-        ),
-      ],
     );
   }
 }

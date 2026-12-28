@@ -13846,11 +13846,11 @@
     "description": "Title of a switch in Settings → Privacy & security. On keeps Sennit's window out of screenshots, screen recording, screen sharing and OS assistants that read the screen. 'System AI' means AI built into the operating system (phone or computer assistants). Keep under ~44 chars.",
     "maxLength": 48
   },
-  "settingsScreenShieldSubtitle": "Assistants that read the screen, Windows Recall and screen capture see a blank window. Screenshots and screen sharing of Sennit stop working while this is on.",
+  "settingsScreenShieldSubtitle": "While this is on, screenshots, screen sharing, Windows Recall and assistants that read the screen see a blank window. Screens with a password, a recovery key or a sign-in code are always hidden.",
   "@settingsScreenShieldSubtitle": {
     "description": "Subtitle under the screen-shield switch on Android, Windows and macOS: what it blocks, then the trade-off. 'Windows Recall' is a Microsoft product name and stays."
   },
-  "settingsScreenShieldSubtitleIos": "Covers your chats in the app switcher and while the screen is recorded or mirrored. iOS still allows screenshots.",
+  "settingsScreenShieldSubtitleIos": "Covers your chats in the app switcher and while the screen is recorded or mirrored. Screens with a password, a recovery key or a sign-in code are always covered then. iOS still allows screenshots.",
   "@settingsScreenShieldSubtitleIos": {
     "description": "Subtitle under the screen-shield switch on iPhone and iPad, where screenshots cannot be blocked: the app is covered in the app switcher and during screen recording or mirroring."
   },

@@ -14,6 +14,7 @@ import '../../app/localisation.dart';
 import '../../app/mcp_service.dart';
 import '../../app/outgoing_tools_providers.dart'
     show companionToolSettingsProvider;
+import '../../app/secret_on_screen.dart';
 
 /// The MCP server: on/off, API keys, tunnel, audit log.
 class McpScreen extends ConsumerStatefulWidget {
@@ -171,9 +172,14 @@ class _McpScreenState extends ConsumerState<McpScreen> {
                   spelledOut(generated.secret),
                 ),
                 excludeSemantics: true,
-                child: SelectableText(
-                  generated.secret,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                child: SecretOnScreen(
+                  child: SelectableText(
+                    generated.secret,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
+                  ),
                 ),
               ),
             ),

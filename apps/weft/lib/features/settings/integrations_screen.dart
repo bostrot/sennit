@@ -15,6 +15,7 @@ import '../../services/agenda/ics_calendar.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/integrations/paperless.dart';
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// The paperless-ngx client as settings describe it, or null when unset.
 final paperlessProvider = Provider<PaperlessClient?>((ref) {
@@ -454,22 +455,25 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.md),
-      child: TextField(
-        controller: controller,
-        inputFormatters: const [TabMovesFocusFormatter()],
-        obscureText: secret,
-        autocorrect: false,
-        keyboardType: TextInputType.url,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hint,
-          suffixIcon: onRemove == null
-              ? null
-              : IconButton(
-                  onPressed: onRemove,
-                  icon: const Icon(Icons.close_rounded),
-                  tooltip: context.l10n.integrationsCalendarRemove,
-                ),
+      child: SecretOnScreen(
+        secret: secret,
+        child: TextField(
+          controller: controller,
+          inputFormatters: const [TabMovesFocusFormatter()],
+          obscureText: secret,
+          autocorrect: false,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            suffixIcon: onRemove == null
+                ? null
+                : IconButton(
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.close_rounded),
+                    tooltip: context.l10n.integrationsCalendarRemove,
+                  ),
+          ),
         ),
       ),
     );

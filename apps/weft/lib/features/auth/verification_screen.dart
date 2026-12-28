@@ -16,6 +16,7 @@ import '../../app/text_prompt_dialog.dart';
 import '../components/qr_card.dart';
 import '../components/qr_scanner.dart';
 import 'login_look.dart';
+import '../../app/secret_on_screen.dart';
 
 /// Confirms a device: this one, so that the account's older messages open on
 /// it, or another one of the user's.
@@ -1174,66 +1175,68 @@ class _KeyPageState extends State<_KeyPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final busy = widget.busy;
-    return LoginFormPage(
-      title: widget.title,
-      onBack: widget.onBack,
-      footer: [?widget.footer],
-      children: [
-        if (widget.lead case final lead?) ...[
-          _Words(lead),
-          const SizedBox(height: WeftSpace.lg),
-        ],
-        // Not focused by itself: the keyboard would cover where to find the
-        // key.
-        TextField(
-          controller: _controller,
-          inputFormatters: const [TabMovesFocusFormatter()],
-          enabled: !busy,
-          autocorrect: false,
-          enableSuggestions: false,
-          textInputAction: TextInputAction.done,
-          onChanged: (_) => widget.onEdited(),
-          onSubmitted: (_) => _use(),
-          decoration: loginFieldDecoration(
-            context,
-            label: l10n.securityKeyOrPassphraseField,
-            error: widget.error,
-          ),
-        ),
-        const SizedBox(height: WeftSpace.lg),
-        LoginMainButton(
-          onPressed: busy ? null : _use,
-          child: BusyLabel(l10n.verifyUnlock, busy: busy),
-        ),
-        if (widget.other case final other?) ...[
-          const SizedBox(height: WeftSpace.md),
-          LoginOtherButton(
-            other.label,
-            onPressed: busy ? null : other.onPressed,
-          ),
-        ],
-        const SizedBox(height: WeftSpace.xl),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              Icons.key_rounded,
-              size: 20,
-              color: context.colors.onSurfaceVariant,
+    return SecretOnScreen(
+      child: LoginFormPage(
+        title: widget.title,
+        onBack: widget.onBack,
+        footer: [?widget.footer],
+        children: [
+          if (widget.lead case final lead?) ...[
+            _Words(lead),
+            const SizedBox(height: WeftSpace.lg),
+          ],
+          // Not focused by itself: the keyboard would cover where to find the
+          // key.
+          TextField(
+            controller: _controller,
+            inputFormatters: const [TabMovesFocusFormatter()],
+            enabled: !busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.done,
+            onChanged: (_) => widget.onEdited(),
+            onSubmitted: (_) => _use(),
+            decoration: loginFieldDecoration(
+              context,
+              label: l10n.securityKeyOrPassphraseField,
+              error: widget.error,
             ),
-            const SizedBox(width: WeftSpace.md),
-            Expanded(
-              child: Text(
-                widget.help,
-                style: context.text.bodyMedium?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                  height: 1.4,
-                ),
-              ),
+          ),
+          const SizedBox(height: WeftSpace.lg),
+          LoginMainButton(
+            onPressed: busy ? null : _use,
+            child: BusyLabel(l10n.verifyUnlock, busy: busy),
+          ),
+          if (widget.other case final other?) ...[
+            const SizedBox(height: WeftSpace.md),
+            LoginOtherButton(
+              other.label,
+              onPressed: busy ? null : other.onPressed,
             ),
           ],
-        ),
-      ],
+          const SizedBox(height: WeftSpace.xl),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.key_rounded,
+                size: 20,
+                color: context.colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: WeftSpace.md),
+              Expanded(
+                child: Text(
+                  widget.help,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:weft_design/weft_design.dart';
 
 import 'localisation.dart';
+import 'secret_on_screen.dart';
 
 /// A dialog that asks for one line of text and pops it, or pops null.
 ///
@@ -22,6 +23,7 @@ class TextPromptDialog extends StatefulWidget {
     required this.confirmLabel,
     this.initialValue = '',
     this.obscure = false,
+    this.secret = false,
     this.helperText,
   });
 
@@ -31,6 +33,9 @@ class TextPromptDialog extends StatefulWidget {
   final String confirmLabel;
   final String initialValue;
   final bool obscure;
+
+  /// What is typed is a password, though shown. [obscure] says so too.
+  final bool secret;
 
   /// The line under the field, for the case where what to type is not obvious
   /// from its label — an optional passphrase, say.
@@ -53,38 +58,41 @@ class _TextPromptDialogState extends State<TextPromptDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(widget.message),
-          const SizedBox(height: WeftSpace.md),
-          TextField(
-            controller: _controller,
-            inputFormatters: const [TabMovesFocusFormatter()],
-            autofocus: true,
-            obscureText: widget.obscure,
-            decoration: InputDecoration(
-              labelText: widget.fieldLabel,
-              helperText: widget.helperText,
-              helperMaxLines: 3,
+    return SecretOnScreen(
+      secret: widget.obscure || widget.secret,
+      child: AlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.message),
+            const SizedBox(height: WeftSpace.md),
+            TextField(
+              controller: _controller,
+              inputFormatters: const [TabMovesFocusFormatter()],
+              autofocus: true,
+              obscureText: widget.obscure,
+              decoration: InputDecoration(
+                labelText: widget.fieldLabel,
+                helperText: widget.helperText,
+                helperMaxLines: 3,
+              ),
+              onSubmitted: (value) => Navigator.of(context).pop(value),
             ),
-            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(context.l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(_controller.text),
+            child: Text(widget.confirmLabel),
           ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.l10n.commonCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(_controller.text),
-          child: Text(widget.confirmLabel),
-        ),
-      ],
     );
   }
 }

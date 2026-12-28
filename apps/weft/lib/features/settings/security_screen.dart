@@ -13,6 +13,7 @@ import '../../app/session_providers.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import 'delete_account_screen.dart' show serverOfUserId;
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// The recovery key, and what happens to your history without one.
 ///
@@ -155,6 +156,7 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
         fieldLabel: l10n.securityPassphraseField,
         confirmLabel: l10n.commonContinue,
         helperText: l10n.securityPassphraseHelper,
+        secret: true,
       ),
     );
     // Backing out of the passphrase prompt cancels the whole setup: it is the
@@ -336,9 +338,9 @@ class _SecurityScreenState extends ConsumerState<SecurityScreen> {
       ),
       body: switch (_stage) {
         _Stage.status => _statusBody(context),
-        _Stage.showKey => _showKeyBody(context),
-        _Stage.confirmKey => _confirmKeyBody(context),
-        _Stage.restore => _restoreBody(context),
+        _Stage.showKey => SecretOnScreen(child: _showKeyBody(context)),
+        _Stage.confirmKey => SecretOnScreen(child: _confirmKeyBody(context)),
+        _Stage.restore => SecretOnScreen(child: _restoreBody(context)),
       },
     );
   }

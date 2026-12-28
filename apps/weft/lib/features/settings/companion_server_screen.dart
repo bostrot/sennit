@@ -12,6 +12,7 @@ import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../services/companion/companion_tools.dart';
 import 'settings_section.dart';
+import '../../app/secret_on_screen.dart';
 
 /// An MCP server for the companion: added when [serverId] is null, else
 /// changed or removed.
@@ -255,18 +256,20 @@ class _CompanionServerScreenState extends ConsumerState<CompanionServerScreen> {
                     ),
                   ),
                   const SizedBox(height: WeftSpace.md),
-                  TextField(
-                    key: const ValueKey('companion-server-token'),
-                    controller: _token,
-                    obscureText: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    inputFormatters: const [TabMovesFocusFormatter()],
-                    onChanged: (_) => setState(() => _result = null),
-                    decoration: InputDecoration(
-                      labelText: l10n.companionServerToken,
-                      helperText: l10n.companionServerTokenHelp,
-                      helperMaxLines: 3,
+                  SecretOnScreen(
+                    child: TextField(
+                      key: const ValueKey('companion-server-token'),
+                      controller: _token,
+                      obscureText: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      inputFormatters: const [TabMovesFocusFormatter()],
+                      onChanged: (_) => setState(() => _result = null),
+                      decoration: InputDecoration(
+                        labelText: l10n.companionServerToken,
+                        helperText: l10n.companionServerTokenHelp,
+                        helperMaxLines: 3,
+                      ),
                     ),
                   ),
                   if (typed && _plainHttp) ...[

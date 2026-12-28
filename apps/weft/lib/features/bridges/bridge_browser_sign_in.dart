@@ -10,6 +10,7 @@ import 'package:weft_bridges/weft_bridges.dart';
 import 'package:weft_design/weft_design.dart';
 
 import '../../app/localisation.dart';
+import '../../app/secret_on_screen.dart';
 
 /// Opens a network's own sign-in page and returns what the bridge asked for.
 ///
@@ -267,42 +268,45 @@ class _BridgeBrowserSignInPageState extends State<BridgeBrowserSignInPage> {
   @override
   Widget build(BuildContext context) {
     final params = widget.params;
-    return Scaffold(
-      appBar: WeftAppBar(
-        title: Text(context.l10n.botLoginTitle(widget.networkName)),
-        leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
-        bottom: _progress < 1
-            ? PreferredSize(
-                preferredSize: const Size.fromHeight(2),
-                child: LinearProgressIndicator(
-                  value: _progress == 0 ? null : _progress,
-                  minHeight: 2,
-                ),
-              )
-            : null,
-      ),
-      body: InAppWebView(
-        initialUrlRequest: URLRequest(url: WebUri(params.url)),
-        initialUserScripts: UnmodifiableListView([
-          if (params.requestHeaderNames.isNotEmpty)
-            UserScript(
-              source: _headerRecorder(params.requestHeaderNames),
-              injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-            ),
-        ]),
-        initialSettings: InAppWebViewSettings(
-          userAgent: params.userAgent,
-          // Nothing from this page belongs in a cache that outlives it.
-          cacheEnabled: false,
-          clearCache: true,
-          thirdPartyCookiesEnabled: true,
-          sharedCookiesEnabled: false,
+    return SecretOnScreen(
+      child: Scaffold(
+        appBar: WeftAppBar(
+          title: Text(context.l10n.botLoginTitle(widget.networkName)),
+          leading: CloseButton(onPressed: () => Navigator.of(context).pop()),
+          bottom: _progress < 1
+              ? PreferredSize(
+                  preferredSize: const Size.fromHeight(2),
+                  child: LinearProgressIndicator(
+                    value: _progress == 0 ? null : _progress,
+                    minHeight: 2,
+                  ),
+                )
+              : null,
         ),
-        onProgressChanged: (_, progress) {
-          if (mounted) setState(() => _progress = progress / 100);
-        },
-        onLoadStop: _check,
-        onUpdateVisitedHistory: (controller, url, _) => _check(controller, url),
+        body: InAppWebView(
+          initialUrlRequest: URLRequest(url: WebUri(params.url)),
+          initialUserScripts: UnmodifiableListView([
+            if (params.requestHeaderNames.isNotEmpty)
+              UserScript(
+                source: _headerRecorder(params.requestHeaderNames),
+                injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+              ),
+          ]),
+          initialSettings: InAppWebViewSettings(
+            userAgent: params.userAgent,
+            // Nothing from this page belongs in a cache that outlives it.
+            cacheEnabled: false,
+            clearCache: true,
+            thirdPartyCookiesEnabled: true,
+            sharedCookiesEnabled: false,
+          ),
+          onProgressChanged: (_, progress) {
+            if (mounted) setState(() => _progress = progress / 100);
+          },
+          onLoadStop: _check,
+          onUpdateVisitedHistory: (controller, url, _) =>
+              _check(controller, url),
+        ),
       ),
     );
   }

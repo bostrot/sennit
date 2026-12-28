@@ -403,21 +403,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               l10n.settingsContactNamesTitle,
               l10n.settingsContactNamesSubtitle,
             ),
-            if (screenShieldSupported) ...[
-              row(
-                const _ScreenShieldToggle(),
-                l10n.settingsScreenShieldTitle,
-                _screenShieldSubtitle(l10n),
-              ),
-              // System AI reads notifications as well as the screen; the
-              // switch for that lives with the other notification settings.
-              tile(
-                icon: Icons.notifications_paused_outlined,
-                title: l10n.settingsScreenShieldNotificationsTitle,
-                subtitle: l10n.settingsScreenShieldNotificationsSubtitle,
-                onTap: () => push(const NotificationsScreen()),
-              ),
-            ],
             if (!kDemoMode)
               row(
                 const _UsageStatsToggle(),
@@ -450,6 +435,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: l10n.settingsAppLockSubtitle,
                 onTap: () => push(const AppLockSettingsScreen()),
               ),
+            if (screenShieldSupported) ...[
+              row(
+                const _ScreenShieldToggle(),
+                l10n.settingsScreenShieldTitle,
+                _screenShieldSubtitle(l10n),
+              ),
+              // System AI reads notifications as well as the screen; the
+              // switch for that lives with the other notification settings.
+              tile(
+                icon: Icons.notifications_paused_outlined,
+                title: l10n.settingsScreenShieldNotificationsTitle,
+                subtitle: l10n.settingsScreenShieldNotificationsSubtitle,
+                onTap: () => push(const NotificationsScreen()),
+              ),
+            ],
             tile(
               icon: Icons.lock_outline_rounded,
               title: l10n.settingsEncryptionTitle,
