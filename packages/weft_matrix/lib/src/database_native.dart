@@ -1,9 +1,12 @@
+// Without Flutter, so that a test can run this in processes of their own.
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
+import 'package:collection/collection.dart';
+import 'package:meta/meta.dart';
+import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:sqlite3/sqlite3.dart' as sqlite;
 
@@ -88,37 +91,80 @@ Future<Database> _connect(String path, String? hexKey) async {
 /// * It has no key and keeps none either (a Mac app signed without its
 ///   keychain entitlement is told "no such key" and not "no keychain"): as if
 ///   it could not be asked.
-/// * It has no key, or one that does not open the file: the file cannot be
-///   read by anyone any more. It is removed and a new, empty one made, which
+/// * It has no key, or one that does not open the file: the file is moved
+///   aside, where it stays for thirty days, and a new, empty one made, which
 ///   leaves the device signed out — the same as a fresh install.
+///
+/// [log] hears what was done with the file; never a key. [onPlain] is called
+/// when it opens unencrypted although there are [keys].
 Future<Database> openWeftMatrixDatabase(
   String path, {
   MatrixDatabaseKeyStore? keys,
+  void Function(String line) log = print,
+  void Function()? onPlain,
 }) async {
   if (keys == null || path == inMemoryDatabasePath) {
     return openWeftSqfliteDatabase(path);
   }
   // The app and its push handler start at the same moment often enough, and
-  // each opens the database on its own. Unserialised, on the first start
-  // after the update both found no key, each kept one of its own, one
-  // encrypted the file with its key while the keychain ended up holding the
-  // other's, and the next open threw the database away as unreadable.
-  return _whileHoldingOpenLock(path, () => _openWithKey(path, keys));
+  // a desktop lets the app be started twice; each opens the database on its
+  // own. Unserialised, on the first start after the update both found no key,
+  // each kept one of its own, one encrypted the file with its key while the
+  // keychain ended up holding the other's, and the next open threw the
+  // database away as unreadable.
+  Future<Database> openPlain() async {
+    final db = await openWeftSqfliteDatabase(path);
+    onPlain?.call();
+    return db;
+  }
+
+  final sqlite.Database lock;
+  try {
+    lock = await _lockOpening(path);
+  } on TimeoutException {
+    rethrow;
+  } on Object catch (error) {
+    log('weft: no lock for the Matrix database: ${_describe(error)}');
+    return _openAsItIs(path, keys, openPlain);
+  }
+  try {
+    return await _openWithKey(path, keys, log, openPlain);
+  } finally {
+    lock.close();
+  }
 }
 
-Future<Database> _openWithKey(String path, MatrixDatabaseKeyStore keys) async {
-  final file = File(path);
-  // An encrypted copy a stop left unfinished; the plain file is still whole.
-  await _deleteDatabaseFiles('$path$_copySuffix');
-  final encrypted = file.existsSync() && !_isPlainSqlite(file);
+Future<Database> _openWithKey(
+  String path,
+  MatrixDatabaseKeyStore keys,
+  void Function(String line) log,
+  Future<Database> Function() openPlain,
+) async {
+  _tidy(path);
+  var form = await _look(path);
+  var damaged = false;
+  if (form == _Form.halfEncrypted) {
+    final repaired = await Isolate.run(() => _undoHalfEncryption(path));
+    log(
+      'weft: the Matrix database was left half encrypted; '
+      '${repaired ? 'it is whole again' : 'it does not open without a key'}',
+    );
+    form = repaired ? _Form.plain : _Form.encrypted;
+    // Opening it with the key plays the journal into the file.
+    if (!repaired) {
+      damaged = true;
+      _setAside(path, (file, to) => file.copySync(to));
+    }
+  }
+  final encrypted = form == _Form.encrypted;
 
   String? key;
   try {
     key = await keys.read();
   } on Object {
     if (encrypted) rethrow;
-    debugPrint('weft: no keychain for the Matrix database; it stays plain');
-    return openWeftSqfliteDatabase(path);
+    log('weft: no keychain for the Matrix database; it stays plain');
+    return openPlain();
   }
 
   if (key == null || !_isHexKey(key)) {
@@ -132,133 +178,226 @@ Future<Database> _openWithKey(String path, MatrixDatabaseKeyStore keys) async {
       // A keychain that keeps nothing cannot say that the key is gone, so
       // the file it opens is left alone.
       if (encrypted) rethrow;
-      debugPrint(
+      log(
         'weft: the keychain kept no key; the Matrix database stays '
         'plain',
       );
-      return openWeftSqfliteDatabase(path);
+      return openPlain();
     }
     if (encrypted) {
-      debugPrint('weft: the Matrix database key is gone; starting over');
-      await _deleteDatabaseFiles(path);
+      log('weft: the Matrix database key is gone; starting over');
+      _setAside(path, (file, to) => file.renameSync(to));
     }
     key = fresh;
   }
 
-  if (file.existsSync() && file.lengthSync() > 0 && _isPlainSqlite(file)) {
+  if (form == _Form.plain) {
     try {
       await _encrypt(path, key);
     } on Object catch (error) {
       // Another connection still has the plain file open (one from a start
-      // whose keychain did not answer), or there is no room for a copy. It
-      // opens plain this time; the key is kept and a later start encrypts it.
-      if (!_isPlainSqlite(file)) rethrow;
-      debugPrint(
-        'weft: the Matrix database stays plain for now: ${_describe(error)}',
-      );
-      await _deleteDatabaseFiles('$path$_copySuffix');
-      return openWeftSqfliteDatabase(path);
+      // whose keychain did not answer), there is no room for a copy, or one
+      // from before cannot be removed. It opens plain this time; the key is
+      // kept and a later start encrypts it.
+      log('weft: the Matrix database was not encrypted: ${_describe(error)}');
+      _deleteQuietly('$path$_copySuffix');
     }
+    if (await _look(path) == _Form.plain) return openPlain();
   }
 
   try {
     return await openWeftSqfliteDatabase(path, hexKey: key);
   } on DatabaseException catch (error) {
-    if (!_isNotADatabase(error)) rethrow;
+    if (!_isNotADatabase(error) && !(damaged && _isCorrupt(error))) rethrow;
     // The key is there but this file was not made with it.
-    debugPrint(
+    log(
       'weft: the Matrix database does not open with its key; '
       'starting over',
     );
-    await _deleteDatabaseFiles(path);
+    _setAside(path, (file, to) => file.renameSync(to));
     return openWeftSqfliteDatabase(path, hexKey: key);
   }
 }
 
-/// Runs [body] while no other isolate or process is opening the database at
-/// [path].
-///
-/// A lock file beside the database, created exclusively, so it holds across
-/// isolates of one process too (record locks do not). It names the process
-/// that holds it: one left by a process that has since died is taken over at
-/// once, and the holder keeps it fresh, so one not touched for a minute — an
-/// isolate that died holding it — is taken over too.
-Future<T> _whileHoldingOpenLock<T>(
+/// Opens the file as it lies, where there can be no lock: on a full disk, or
+/// in a folder that cannot be written to. Nothing is converted, repaired or
+/// moved, because another process might be doing just that.
+Future<Database> _openAsItIs(
   String path,
-  Future<T> Function() body,
+  MatrixDatabaseKeyStore keys,
+  Future<Database> Function() openPlain,
 ) async {
-  final lock = File('$path.lock');
-  final owner = '$pid';
-  while (true) {
-    try {
-      lock.parent.createSync(recursive: true);
-      lock.createSync(exclusive: true);
-      lock.writeAsStringSync(owner, flush: true);
-      break;
-    } on FileSystemException {
-      if (_isStaleLock(lock, owner)) {
-        try {
-          lock.deleteSync();
-        } on FileSystemException {
-          // Someone else took it over first.
-        }
-        continue;
+  switch (await _look(path)) {
+    case _Form.plain:
+      return openPlain();
+    case _Form.encrypted:
+      final key = await keys.read();
+      if (key == null || !_isHexKey(key)) {
+        throw StateError('No key for the Matrix database');
+      }
+      return openWeftSqfliteDatabase(path, hexKey: key);
+    case _Form.empty || _Form.halfEncrypted:
+      throw StateError('The Matrix database cannot be written');
+  }
+}
+
+// ----------------------------------------------------------------- locking
+
+/// How long an open waits for another process that is opening the file.
+@visibleForTesting
+Duration matrixDatabaseLockPatience = const Duration(minutes: 5);
+
+/// Takes the lock held while a process or isolate opens, converts or moves
+/// the database at [path]; closing it lets go.
+///
+/// SQLite's own lock on an empty database beside it, as the message index
+/// has: it holds between isolates and between processes on every platform, a
+/// process that is only suspended keeps it, and the system lets go of it when
+/// its holder dies. Up to 1.0.52 a file named the holder's process, and every
+/// other process took it for one left by the dead.
+Future<sqlite.Database> _lockOpening(String path) async {
+  File(path).parent.createSync(recursive: true);
+  final lock = sqlite.sqlite3.open('$path$_lockSuffix');
+  try {
+    final waited = Stopwatch()..start();
+    while (true) {
+      try {
+        lock.execute('BEGIN EXCLUSIVE');
+        return lock;
+      } on sqlite.SqliteException catch (error) {
+        if (error.resultCode != sqlite.SqlError.SQLITE_BUSY) rethrow;
+      }
+      if (waited.elapsed > matrixDatabaseLockPatience) {
+        throw TimeoutException('The Matrix database is being opened elsewhere');
       }
       await Future<void>.delayed(const Duration(milliseconds: 25));
     }
+  } on Object {
+    lock.close();
+    rethrow;
   }
-  final keepFresh = Timer.periodic(const Duration(seconds: 10), (_) {
+}
+
+// ----------------------------------------------------------------- looking
+
+enum _Form {
+  /// Not there, or without content.
+  empty,
+  plain,
+  encrypted,
+
+  /// Neither: it reads as encrypted, and beside it lies the rollback journal
+  /// of a change that was stopped. See [_undoHalfEncryption].
+  halfEncrypted,
+}
+
+/// What lies at [path].
+///
+/// Asked of SQLite, read-only, and not by reading the file: on Linux, macOS
+/// and phones closing a file drops every lock this process has on it, also
+/// the ones SQLite holds for another isolate. Read-only, because SQLite plays
+/// a journal back as soon as it can write, and with a key that is not the one
+/// it was written with that ruins what the journal would have saved.
+Future<_Form> _look(String path) async {
+  final file = File(path);
+  if (!file.existsSync() || file.lengthSync() == 0) return _Form.empty;
+  final uri = Uri.file(path).replace(queryParameters: {'mode': 'ro'});
+  final waited = Stopwatch()..start();
+  while (true) {
+    final db = sqlite.sqlite3.open('$uri', uri: true);
     try {
-      lock.setLastModifiedSync(DateTime.now());
-    } on FileSystemException {
-      // Gone already; nothing left to keep fresh.
+      db.select('SELECT count(*) FROM sqlite_master');
+      return _Form.plain;
+    } on sqlite.SqliteException catch (error) {
+      switch (error.resultCode) {
+        case sqlite.SqlError.SQLITE_NOTADB:
+          return _Form.encrypted;
+        case sqlite.SqlError.SQLITE_READONLY:
+          // A journal to play back. SQLite says so only when nobody has the
+          // file locked, so looking at it takes no lock away.
+          return _startsAsPlain(file) ? _Form.plain : _Form.halfEncrypted;
+        case sqlite.SqlError.SQLITE_BUSY:
+          if (waited.elapsed > const Duration(seconds: 15)) rethrow;
+        default:
+          rethrow;
+      }
+    } finally {
+      db.close();
     }
-  });
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+}
+
+bool _startsAsPlain(File file) {
+  const magic = 'SQLite format 3\u0000';
+  final raf = file.openSync();
   try {
-    return await body();
+    return String.fromCharCodes(raf.readSync(magic.length)) == magic;
   } finally {
-    keepFresh.cancel();
-    try {
-      lock.deleteSync();
-    } on FileSystemException {
-      // Taken over as stale meanwhile; it is the other holder's now.
-    }
+    raf.closeSync();
   }
 }
 
-bool _isStaleLock(File lock, String owner) {
+// --------------------------------------------------------------- repairing
+
+/// Brings back a plain database that 1.0.41 to 1.0.52 were stopped while
+/// encrypting, and says whether it could.
+///
+/// Those versions encrypted the file where it lies. A stop after the first
+/// page was rewritten and before the rollback journal was gone leaves a file
+/// that looks encrypted, while the journal still has every page as it was.
+/// Opened without a key, SQLite puts them back. That is tried on a copy, so
+/// that a file which is something else after all stays as it is.
+bool _undoHalfEncryption(String path) {
+  final work = '$path$_repairSuffix';
+  sqlite.Database? db;
   try {
-    final holder = lock.readAsStringSync();
-    // Empty: just created, its holder not written yet.
-    if (holder.isNotEmpty && holder != owner) return true;
-    return DateTime.now().difference(lock.lastModifiedSync()) >
-        const Duration(minutes: 1);
-  } on FileSystemException {
-    // Released between the attempt and this look; try again.
-    return false;
+    for (final suffix in const ['', '-journal']) {
+      File('$path$suffix').copySync('$work$suffix');
+    }
+    db = sqlite.sqlite3.open(work, mode: sqlite.OpenMode.readWrite);
+    if (db.select('PRAGMA integrity_check').first.values.first != 'ok') {
+      return false;
+    }
+    _flush(db);
+    db.close();
+    db = null;
+    // A stop between these two leaves the journal beside the file it
+    // restores, and playing it back once more changes nothing.
+    File(work).renameSync(path);
+    _deleteQuietly('$path-journal', const ['']);
+    return true;
+  } on sqlite.SqliteException catch (error) {
+    if (error.resultCode == sqlite.SqlError.SQLITE_NOTADB ||
+        error.resultCode == sqlite.SqlError.SQLITE_CORRUPT) {
+      return false;
+    }
+    rethrow;
+  } finally {
+    db?.close();
+    _deleteQuietly(work);
   }
 }
 
-/// The encrypted copy while it is written and checked.
-const _copySuffix = '.new';
+// -------------------------------------------------------------- encrypting
 
-/// Called just before the encrypted copy replaces the plain file, on the
-/// isolate that writes it. A test stops there.
+/// The steps of a conversion, in order. A test stops at each.
 @visibleForTesting
-void Function()? debugBeforeMatrixDatabaseSwap;
+enum MatrixConversionStep { copied, checked, closed }
+
+/// Called after each step, on whichever isolate runs it.
+@visibleForTesting
+void Function(MatrixConversionStep step)? debugOnMatrixConversionStep;
 
 /// Replaces a plain database by an encrypted copy of itself.
 ///
-/// The copy is written beside it, checked, flushed to the disk and then
+/// The copy is written beside it, compared, flushed to the disk and then
 /// renamed over the original, so whenever the app stops there is one whole
 /// file: the plain one until the rename, the encrypted one from then on.
 /// SQLite3MultipleCiphers can also encrypt where the file lies, and Sennit
-/// did that before: a stop after the first page was rewritten and before the
-/// rollback journal was gone left a file that looked encrypted and could only
-/// be read without the key. The next start took it for one whose key does not
-/// fit and deleted it, which signed the user out.
+/// did that before; see [_undoHalfEncryption].
 Future<void> _encrypt(String path, String hexKey) async {
-  final hook = debugBeforeMatrixDatabaseSwap;
+  final hook = debugOnMatrixConversionStep;
   await (hook == null
       ? _encryptOnIsolate(path, hexKey)
       : Future.sync(() => _writeEncryptedCopy(path, hexKey, hook)));
@@ -271,10 +410,15 @@ Future<void> _encryptOnIsolate(String path, String hexKey) =>
 void _writeEncryptedCopy(
   String path,
   String hexKey,
-  void Function()? beforeSwap,
+  void Function(MatrixConversionStep step)? onStep,
 ) {
   final target = '$path$_copySuffix';
-  final source = sqlite.sqlite3.open(path, uri: true);
+  final List<int> checked;
+  final source = sqlite.sqlite3.open(
+    path,
+    uri: true,
+    mode: sqlite.OpenMode.readWrite,
+  );
   sqlite.Database? copy;
   try {
     // The log is folded in, and leaving WAL mode needs the file to itself:
@@ -287,34 +431,68 @@ void _writeEncryptedCopy(
     if (mode.first.values.first != 'delete') {
       throw const _NotEncrypted('it is in use');
     }
+    // Writing clears away the finished journal of an earlier attempt.
     source.execute('BEGIN EXCLUSIVE');
+    source.userVersion = source.userVersion;
     source.execute('COMMIT');
 
-    // Written through to the disk, not left in the system's cache.
-    source.execute('PRAGMA synchronous = FULL');
-    source.execute('PRAGMA fullfsync = ON');
     final uri = Uri.file(target).replace(queryParameters: {'hexkey': hexKey});
     source.execute('VACUUM INTO ?', ['$uri']);
+    onStep?.call(MatrixConversionStep.copied);
 
-    copy = sqlite.sqlite3.open(target);
+    // Never one that makes the file, should the copy be gone.
+    copy = sqlite.sqlite3.open(target, mode: sqlite.OpenMode.readWrite);
     // As [_connect] gives it, so a copy only it could not open is noticed.
     copy.execute("PRAGMA hexkey = '$hexKey'");
+    _flush(copy);
+    checked = _fingerprint(target);
     _compare(source, copy);
-    copy.close();
-    copy = null;
-    final file = File(target).openSync(mode: FileMode.append);
-    try {
-      file.flushSync();
-    } finally {
-      file.closeSync();
-    }
-    beforeSwap?.call();
+    onStep?.call(MatrixConversionStep.checked);
   } finally {
     copy?.close();
     source.close();
   }
+  onStep?.call(MatrixConversionStep.closed);
+  // Would be read as belonging to the new file.
+  if (_hasChangesBeside(path)) throw const _NotEncrypted('it is in use');
+  if (!_same(_fingerprint(target), checked)) {
+    throw const _NotEncrypted('the copy is not the one that was compared');
+  }
   File(target).renameSync(path);
 }
+
+/// Writes [db] through to the disk, not only into the system's cache: a
+/// commit does that for the whole file.
+void _flush(sqlite.Database db) {
+  db.execute('PRAGMA synchronous = FULL');
+  db.execute('PRAGMA fullfsync = ON');
+  db.execute('BEGIN IMMEDIATE');
+  db.userVersion = db.userVersion;
+  db.execute('COMMIT');
+}
+
+/// Tells one encrypted copy from any other file: its length, and its first
+/// and last bytes, which hold random numbers made for it.
+List<int> _fingerprint(String path) {
+  const size = 4096;
+  final file = File(path).openSync();
+  try {
+    final length = file.lengthSync();
+    final head = file.readSync(size);
+    file.setPositionSync(max(0, length - size));
+    return [length, ...head, ...file.readSync(size)];
+  } finally {
+    file.closeSync();
+  }
+}
+
+/// Whether a log or a journal beside [path] has something in it. The third
+/// file SQLite may leave, `-shm`, never does: it is an index of the log, made
+/// again by whoever opens the database first.
+bool _hasChangesBeside(String path) => const ['-wal', '-journal'].any((suffix) {
+  final file = File('$path$suffix');
+  return file.existsSync() && file.lengthSync() > 0;
+});
 
 /// Throws unless [copy] is sound and has every table and row of [source].
 void _compare(sqlite.Database source, sqlite.Database copy) {
@@ -324,27 +502,65 @@ void _compare(sqlite.Database source, sqlite.Database copy) {
   if (source.userVersion != copy.userVersion) {
     throw const _NotEncrypted('the copy has another version');
   }
-  List<String> schema(sqlite.Database db) => [
-    for (final row in db.select(
-      'SELECT type, name, sql FROM sqlite_master ORDER BY type, name',
-    ))
-      row.values.join('\n'),
-  ];
-  if (!listEquals(schema(source), schema(copy))) {
-    throw const _NotEncrypted('the copy has other tables');
-  }
+  _compareRows(
+    source,
+    copy,
+    'SELECT type, name, sql FROM sqlite_master ORDER BY type, name',
+    'the copy has other tables',
+  );
   final tables = source.select(
     "SELECT name FROM sqlite_master WHERE type = 'table'",
   );
   for (final row in tables) {
     final name = '"${'${row['name']}'.replaceAll('"', '""')}"';
-    Object? count(sqlite.Database db) =>
-        db.select('SELECT count(*) FROM $name').first.values.first;
-    if (count(source) != count(copy)) {
-      throw const _NotEncrypted('the copy lacks rows');
-    }
+    _compareRows(
+      source,
+      copy,
+      'SELECT * FROM $name',
+      'the copy has other rows',
+    );
   }
 }
+
+/// Reads both a row at a time, so a large table does not have to fit in
+/// memory.
+void _compareRows(
+  sqlite.Database source,
+  sqlite.Database copy,
+  String sql,
+  String otherwise,
+) {
+  final from = source.prepare(sql);
+  final to = copy.prepare(sql);
+  try {
+    final a = from.selectCursor(const []);
+    final b = to.selectCursor(const []);
+    while (true) {
+      final more = a.moveNext();
+      if (more != b.moveNext()) throw _NotEncrypted(otherwise);
+      if (!more) return;
+      if (!const ListEquality<Object?>(
+        _ValueEquality(),
+      ).equals(a.current.values, b.current.values)) {
+        throw _NotEncrypted(otherwise);
+      }
+    }
+  } finally {
+    from.close();
+    to.close();
+  }
+}
+
+/// A column's value: a number, a text, null, or bytes.
+class _ValueEquality extends DefaultEquality<Object?> {
+  const _ValueEquality();
+
+  @override
+  bool equals(Object? e1, Object? e2) =>
+      e1 is List<int> && e2 is List<int> ? _same(e1, e2) : e1 == e2;
+}
+
+bool _same(List<int> a, List<int> b) => const ListEquality<int>().equals(a, b);
 
 class _NotEncrypted implements Exception {
   const _NotEncrypted(this.why);
@@ -365,30 +581,100 @@ String _describe(Object error) => switch (error) {
   _ => '${error.runtimeType}',
 };
 
-/// Whether [file] starts with SQLite's plain-text header. An encrypted file
-/// starts with noise instead; an empty one is treated as plain, which it is.
-bool _isPlainSqlite(File file) {
-  const magic = 'SQLite format 3\u0000';
-  RandomAccessFile? raf;
-  try {
-    raf = file.openSync();
-    final head = raf.readSync(magic.length);
-    if (head.isEmpty) return true;
-    return String.fromCharCodes(head) == magic;
-  } finally {
-    raf?.closeSync();
-  }
-}
-
 /// SQLITE_NOTADB: what a file encrypted with another key reads as.
 bool _isNotADatabase(DatabaseException error) =>
     ((error.getResultCode() ?? 0) & 0xff) == 26 ||
     error.toString().contains('not a database');
 
-Future<void> _deleteDatabaseFiles(String path) async {
-  for (final suffix in const ['', '-wal', '-shm', '-journal']) {
+bool _isCorrupt(DatabaseException error) =>
+    ((error.getResultCode() ?? 0) & 0xff) == 11 ||
+    error.toString().contains('malformed');
+
+// ------------------------------------------------------- files beside it
+
+/// The encrypted copy while it is written and checked.
+const _copySuffix = '.new';
+
+/// The copy [_undoHalfEncryption] works on.
+const _repairSuffix = '.repair';
+
+const _lockSuffix = '.opening';
+
+/// The lock of 1.0.52 and before, which a process that died left behind.
+const _oldLockSuffix = '.lock';
+
+/// A database that could not be opened, kept for [_keepAside].
+const _asideMark = '.unreadable-';
+const _keepAside = Duration(days: 30);
+
+const _sidecars = ['-wal', '-shm', '-journal'];
+
+/// Clears away what a stop left behind. A copy that cannot be deleted is no
+/// reason not to start: the database itself is whole.
+void _tidy(String path) {
+  _deleteQuietly('$path$_copySuffix');
+  _deleteQuietly('$path$_repairSuffix');
+  final now = DateTime.now();
+  _deleteAside(
+    path,
+    (at) => now.millisecondsSinceEpoch - at > _keepAside.inMilliseconds,
+  );
+  try {
+    // One in use is touched every ten seconds.
+    final old = File('$path$_oldLockSuffix');
+    if (old.existsSync() &&
+        now.difference(old.lastModifiedSync()) > const Duration(minutes: 1)) {
+      old.deleteSync();
+    }
+  } on FileSystemException {
+    // Tried again on the next start.
+  }
+}
+
+void _deleteQuietly(
+  String path, [
+  List<String> suffixes = const ['', ..._sidecars],
+]) {
+  for (final suffix in suffixes) {
+    try {
+      final file = File('$path$suffix');
+      if (file.existsSync()) file.deleteSync();
+    } on FileSystemException {
+      // Tried again on the next start.
+    }
+  }
+}
+
+/// Gets a database nobody can open out of the way with [move]. Not deleted:
+/// what was taken for unreadable has been readable before.
+void _setAside(String path, void Function(File file, String to) move) {
+  var at = DateTime.now().millisecondsSinceEpoch;
+  while (File('$path$_asideMark$at').existsSync()) {
+    at++;
+  }
+  // The log first: left beside a new database it would be taken for its own.
+  for (final suffix in const [..._sidecars, '']) {
     final file = File('$path$suffix');
-    if (file.existsSync()) await file.delete();
+    if (file.existsSync()) move(file, '$path$_asideMark$at$suffix');
+  }
+}
+
+/// Deletes what [_setAside] kept beside [path], for a user erasing
+/// everything.
+Future<void> deleteUnreadableMatrixDatabases(String path) async =>
+    _deleteAside(path, (_) => true);
+
+void _deleteAside(String path, bool Function(int movedAt) which) {
+  final mark = '${p.basename(path)}$_asideMark';
+  try {
+    for (final entity in File(path).parent.listSync()) {
+      final name = p.basename(entity.path);
+      if (entity is! File || !name.startsWith(mark)) continue;
+      final digits = RegExp(r'^\d+').stringMatch(name.substring(mark.length));
+      if (digits != null && which(int.parse(digits))) entity.deleteSync();
+    }
+  } on FileSystemException {
+    // Tried again on the next start.
   }
 }
 

@@ -7,6 +7,7 @@
 /// upgrade, nothing deleted while the keychain is merely unreachable.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -15,7 +16,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show OpenDatabaseOptions, databaseFactoryFfi;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:weft_matrix/weft_matrix.dart';
+
+import 'support/matrix_database_process.dart';
 
 class _MemoryKeys implements MatrixDatabaseKeyStore {
   String? value;
@@ -37,35 +41,13 @@ class _MemoryKeys implements MatrixDatabaseKeyStore {
   }
 }
 
-/// One keychain item that several isolates share, as the app and its push
-/// handler share the real one. Writing takes [writeDelay], so two first
-/// starts can overlap the way they do on a phone.
-class _FileKeys implements MatrixDatabaseKeyStore {
-  _FileKeys(this.path, {this.writeDelay = Duration.zero});
-
-  final String path;
-  final Duration writeDelay;
-
-  @override
-  Future<String?> read() async {
-    final file = File(path);
-    return file.existsSync() ? file.readAsStringSync() : null;
-  }
-
-  @override
-  Future<void> write(String key) async {
-    await Future<void>.delayed(writeDelay);
-    File(path).writeAsStringSync(key);
-  }
-}
-
 /// Opens the database in its own isolate and counts the rows of `t`.
 Future<String> _openElsewhere(String path, String keyPath, int delayMs) =>
     Isolate.run(() async {
       try {
         final db = await openWeftMatrixDatabase(
           path,
-          keys: _FileKeys(keyPath, writeDelay: Duration(milliseconds: delayMs)),
+          keys: FileKeys(keyPath, writeDelay: Duration(milliseconds: delayMs)),
         );
         final rows = await db.rawQuery('SELECT count(*) AS n FROM t');
         await db.close();
@@ -76,6 +58,60 @@ Future<String> _openElsewhere(String path, String keyPath, int delayMs) =>
     });
 
 const _plainHeader = 'SQLite format 3';
+final _key = 'ab' * 32;
+
+/// Holds the lock for good, waiting for a keychain that never answers.
+void _openWithSilentKeychain((String, SendPort) start) {
+  final (path, asked) = start;
+  unawaited(openWeftMatrixDatabase(path, keys: _SilentKeys(asked)));
+}
+
+class _SilentKeys implements MatrixDatabaseKeyStore {
+  _SilentKeys(this.asked);
+
+  final SendPort asked;
+
+  /// Listened to for good: an isolate with nothing left to wait for ends by
+  /// itself, and its lock with it.
+  static final _alive = ReceivePort()..listen((_) {});
+
+  @override
+  Future<String?> read() {
+    asked.send(_alive.sendPort);
+    return Completer<String?>().future;
+  }
+
+  @override
+  Future<void> write(String key) async {}
+}
+
+/// The file system, with one file another program holds open.
+final class _HeldFile extends IOOverrides {
+  _HeldFile(this.held);
+
+  final String held;
+
+  @override
+  File createFile(String path) => path == held
+      ? _Undeletable(super.createFile(path))
+      : super.createFile(path);
+}
+
+class _Undeletable extends Fake implements File {
+  _Undeletable(this._file);
+
+  final File _file;
+
+  @override
+  String get path => _file.path;
+
+  @override
+  bool existsSync() => _file.existsSync();
+
+  @override
+  void deleteSync({bool recursive = false}) =>
+      throw FileSystemException('Cannot delete file', path);
+}
 
 void main() {
   late Directory dir;
@@ -99,6 +135,17 @@ void main() {
     await db.insert('t', {'v': 'syt_secret_token'});
   }
 
+  List<String> filesBeside() =>
+      [for (final entity in dir.listSync()) p.basename(entity.path)]..sort();
+
+  void halfEncrypted() {
+    for (final suffix in ['', '-journal']) {
+      File(
+        p.join('test', 'fixtures', 'half_encrypted', 'weft.sqlite$suffix'),
+      ).copySync('$path$suffix');
+    }
+  }
+
   Future<List<String>> secrets(Database db) async => [
     for (final row in await db.query('t')) row['v']! as String,
   ];
@@ -113,7 +160,11 @@ void main() {
 
   test('a new install is encrypted from the start', () async {
     final keys = _MemoryKeys();
-    final db = await openWeftMatrixDatabase(path, keys: keys);
+    final db = await openWeftMatrixDatabase(
+      path,
+      keys: keys,
+      onPlain: () => fail('It is encrypted'),
+    );
     await writeSecret(db);
     await db.close();
 
@@ -173,14 +224,15 @@ void main() {
     final keys = _MemoryKeys();
     // What a kill leaves: the finished copy beside the plain file.
     var stopped = false;
-    debugBeforeMatrixDatabaseSwap = () {
+    debugOnMatrixConversionStep = (step) {
+      if (step != MatrixConversionStep.closed) return;
       stopped = true;
       for (final name in [path, '$path.new']) {
         File(name).copySync('$name.kept');
       }
       throw StateError('stopped');
     };
-    addTearDown(() => debugBeforeMatrixDatabaseSwap = null);
+    addTearDown(() => debugOnMatrixConversionStep = null);
     final plain = await openWeftMatrixDatabase(path, keys: keys);
     expect(await secrets(plain), ['syt_secret_token']);
     await plain.close();
@@ -188,7 +240,7 @@ void main() {
     expect(isPlain(), isTrue);
     expect(File('$path.new').existsSync(), isFalse);
 
-    debugBeforeMatrixDatabaseSwap = null;
+    debugOnMatrixConversionStep = null;
     for (final name in [path, '$path.new']) {
       File('$name.kept').renameSync(name);
     }
@@ -257,7 +309,13 @@ void main() {
     await plainInstall();
     final keys = _MemoryKeys()..broken = true;
 
-    final db = await openWeftMatrixDatabase(path, keys: keys);
+    var toldPlain = false;
+    final db = await openWeftMatrixDatabase(
+      path,
+      keys: keys,
+      onPlain: () => toldPlain = true,
+    );
+    expect(toldPlain, isTrue);
     expect(await secrets(db), ['syt_secret_token']);
     await db.close();
     expect(isPlain(), isTrue);
@@ -349,14 +407,14 @@ void main() {
       expect(isPlain(), isFalse);
       // The next start, alone, with what the keychain kept.
       expect(await _openElsewhere(path, keyPath, 0), 'rows 2000');
-      expect(File('$path.lock').existsSync(), isFalse);
     });
   }
 
-  test('a lock left by a process that died is taken over', () async {
+  test('the lock file of an earlier version is no lock, and goes', () async {
     await plainInstall();
-    // No process has this id; a real one that died leaves its own.
-    File('$path.lock').writeAsStringSync('-1');
+    File('$path.lock')
+      ..writeAsStringSync('4711')
+      ..setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 1)));
 
     final keys = _MemoryKeys();
     final db = await openWeftMatrixDatabase(path, keys: keys);
@@ -364,6 +422,315 @@ void main() {
     await db.close();
     expect(isPlain(), isFalse);
     expect(File('$path.lock').existsSync(), isFalse);
+  });
+
+  test('an isolate that dies holding the lock gives it back', () async {
+    await plainInstall();
+    final asked = ReceivePort();
+    final stuck = await Isolate.spawn(_openWithSilentKeychain, (
+      path,
+      asked.sendPort,
+    ));
+    await asked.first;
+    var over = false;
+    final open = openWeftMatrixDatabase(path, keys: _MemoryKeys()).then((db) {
+      over = true;
+      return db;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(over, isFalse);
+    stuck.kill(priority: Isolate.immediate);
+    final db = await open;
+    expect(await secrets(db), ['syt_secret_token']);
+    await db.close();
+  });
+
+  test('an open that waits for ever says so instead', () async {
+    await plainInstall();
+    final patience = matrixDatabaseLockPatience;
+    matrixDatabaseLockPatience = const Duration(milliseconds: 200);
+    addTearDown(() => matrixDatabaseLockPatience = patience);
+    final asked = ReceivePort();
+    final stuck = await Isolate.spawn(_openWithSilentKeychain, (
+      path,
+      asked.sendPort,
+    ));
+    addTearDown(() => stuck.kill(priority: Isolate.immediate));
+    await asked.first;
+    await expectLater(
+      openWeftMatrixDatabase(path, keys: _MemoryKeys()),
+      throwsA(isA<TimeoutException>()),
+    );
+    expect(isPlain(), isTrue);
+  });
+
+  // What a completely full disk does: there is no room for one more file.
+  group('where no lock can be made', () {
+    void noLock() => Directory('$path.opening').createSync();
+
+    test('a plain file opens and stays plain', () async {
+      await plainInstall();
+      noLock();
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+      expect(isPlain(), isTrue);
+    });
+
+    test('an encrypted file opens with its key, and without one stays '
+        'where it is', () async {
+      final keys = _MemoryKeys();
+      final db = await openWeftMatrixDatabase(path, keys: keys);
+      await writeSecret(db);
+      await db.close();
+      File('$path.opening').deleteSync();
+      noLock();
+
+      final again = await openWeftMatrixDatabase(path, keys: keys);
+      expect(await secrets(again), ['syt_secret_token']);
+      await again.close();
+
+      final before = File(path).readAsBytesSync();
+      await expectLater(
+        openWeftMatrixDatabase(path, keys: _MemoryKeys()),
+        throwsA(isA<StateError>()),
+      );
+      expect(File(path).readAsBytesSync(), before);
+    });
+
+    test('a half encrypted file is left alone', () async {
+      halfEncrypted();
+      noLock();
+      await expectLater(
+        openWeftMatrixDatabase(path, keys: _MemoryKeys()..value = 'ab' * 32),
+        throwsA(isA<StateError>()),
+      );
+      Directory('$path.opening').deleteSync();
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      expect(await secrets(db), hasLength(300));
+      await db.close();
+    });
+  });
+
+  // 1.0.41 to 1.0.52 encrypted the file where it lies. The two files are what
+  // a kill left after the first page was rewritten: the database, and the
+  // rollback journal with its pages as they were.
+  group('a file left half encrypted', () {
+    final rows = [for (var i = 0; i < 300; i++) 'invented row $i'];
+
+    for (final (name, key) in [
+      ('with the key it was encrypted with', 'ab' * 32),
+      ('with another key', 'cd' * 32),
+      ('without a key', null),
+    ]) {
+      test('is whole again $name', () async {
+        halfEncrypted();
+        final keys = _MemoryKeys()..value = key;
+        final db = await openWeftMatrixDatabase(path, keys: keys);
+        expect(await secrets(db), rows);
+        await db.close();
+        expect(isPlain(), isFalse);
+        expect(filesBeside(), ['weft.sqlite', 'weft.sqlite.opening']);
+
+        final again = await openWeftMatrixDatabase(path, keys: keys);
+        expect(await secrets(again), rows);
+        await again.close();
+      });
+    }
+
+    test('is whole again without a keychain too', () async {
+      halfEncrypted();
+      final db = await openWeftMatrixDatabase(
+        path,
+        keys: _MemoryKeys()..broken = true,
+      );
+      expect(await secrets(db), rows);
+      await db.close();
+    });
+
+    test('that was put back before a stop, its journal still there', () async {
+      halfEncrypted();
+      final whole = '$path.whole';
+      for (final suffix in ['', '-journal']) {
+        File('$path$suffix').copySync('$whole$suffix');
+      }
+      final db = await openWeftSqfliteDatabase(whole);
+      expect(await secrets(db), rows);
+      await db.close();
+      File(whole).renameSync(path);
+
+      final opened = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      expect(await secrets(opened), rows);
+      await opened.close();
+      expect(isPlain(), isFalse);
+    });
+
+    test('that cannot be repaired is kept aside, not deleted', () async {
+      halfEncrypted();
+      // The journal's pages are damaged; its first block still counts.
+      final journal = File('$path-journal');
+      final bytes = journal.readAsBytesSync();
+      journal.writeAsBytesSync([
+        ...bytes.take(512),
+        for (final byte in bytes.skip(512)) byte ^ 0x5a,
+      ]);
+      final before = File(path).readAsBytesSync();
+
+      final db = await openWeftMatrixDatabase(
+        path,
+        keys: _MemoryKeys()..value = 'cd' * 32,
+      );
+      expect(await db.query('sqlite_master'), isEmpty);
+      await db.close();
+      final kept = filesBeside().where((name) => name.contains('unreadable'));
+      expect(File(p.join(dir.path, kept.first)).readAsBytesSync(), before);
+      expect(kept.elementAt(1), '${kept.first}-journal');
+    });
+  });
+
+  group('a database that does not open', () {
+    Future<_MemoryKeys> lost() async {
+      final keys = _MemoryKeys();
+      final db = await openWeftMatrixDatabase(path, keys: keys);
+      await writeSecret(db);
+      await db.close();
+      return keys;
+    }
+
+    test('is kept, and opens again with its key', () async {
+      final keys = await lost();
+      final key = keys.value;
+      keys.value = null;
+      await (await openWeftMatrixDatabase(path, keys: keys)).close();
+
+      final kept = filesBeside().singleWhere(
+        (name) => name.contains('unreadable'),
+      );
+      final db = await openWeftSqfliteDatabase(
+        p.join(dir.path, kept),
+        hexKey: key,
+      );
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+    });
+
+    test('goes after thirty days, or when everything is erased', () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final month = const Duration(days: 31).inMilliseconds;
+      final old = File('$path.unreadable-${now - month}')..createSync();
+      final recent = File('$path.unreadable-$now')..createSync();
+      await (await openWeftMatrixDatabase(path, keys: _MemoryKeys())).close();
+      expect(old.existsSync(), isFalse);
+      expect(recent.existsSync(), isTrue);
+
+      await deleteUnreadableMatrixDatabases(path);
+      expect(recent.existsSync(), isFalse);
+      expect(File(path).existsSync(), isTrue);
+    });
+  });
+
+  test('a log a stop left behind is not lost', () async {
+    final keys = _MemoryKeys();
+    final db = await openWeftMatrixDatabase(path, keys: keys);
+    await writeSecret(db);
+    // What is on disk while the app runs: the row is in the log only.
+    final stopped = Directory(p.join(dir.path, 'stopped'))..createSync();
+    for (final suffix in ['', '-wal']) {
+      File('$path$suffix').copySync(p.join(stopped.path, 'weft.sqlite$suffix'));
+    }
+    await db.close();
+
+    final again = await openWeftMatrixDatabase(
+      p.join(stopped.path, 'weft.sqlite'),
+      keys: keys,
+    );
+    expect(await secrets(again), ['syt_secret_token']);
+    await again.close();
+  });
+
+  test('a copy that cannot be deleted does not stop the start', () async {
+    await plainInstall();
+    File('$path.new').writeAsStringSync('left over and held open');
+    await IOOverrides.runWithIOOverrides(() async {
+      final db = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+      expect(await secrets(db), ['syt_secret_token']);
+      await db.close();
+    }, _HeldFile('$path.new'));
+    expect(isPlain(), isTrue);
+
+    final later = await openWeftMatrixDatabase(path, keys: _MemoryKeys());
+    expect(await secrets(later), ['syt_secret_token']);
+    await later.close();
+    expect(isPlain(), isFalse);
+  });
+
+  group('the original stays when the copy', () {
+    /// Changes the copy at [at] and expects the plain file to be kept.
+    Future<void> tampered(
+      MatrixConversionStep at,
+      void Function(String copy) change,
+    ) async {
+      final db = await openWeftSqfliteDatabase(path);
+      await writeSecret(db);
+      await db.insert('t', {'v': 'second'});
+      await db.close();
+      var changed = false;
+      debugOnMatrixConversionStep = (step) {
+        if (step != at) return;
+        change('$path.new');
+        changed = true;
+      };
+      addTearDown(() => debugOnMatrixConversionStep = null);
+      final opened = await openWeftMatrixDatabase(
+        path,
+        keys: _MemoryKeys()..value = _key,
+      );
+      expect(changed, isTrue);
+      expect(await secrets(opened), ['syt_secret_token', 'second']);
+      await opened.close();
+      expect(isPlain(), isTrue);
+      expect(File('$path.new').existsSync(), isFalse);
+    }
+
+    void Function(String) sql(String statement) => (copy) {
+      sqlite.sqlite3.open(copy)
+        ..execute("PRAGMA hexkey = '$_key'")
+        ..execute(statement)
+        ..close();
+    };
+
+    for (final (name, statement) in [
+      ('lacks a row', "DELETE FROM t WHERE v = 'second'"),
+      ('has another value', "UPDATE t SET v = 'other' WHERE v = 'second'"),
+      ('lacks a table', 'DROP TABLE t'),
+      ('has another version', 'PRAGMA user_version = 7'),
+    ]) {
+      test(name, () => tampered(MatrixConversionStep.copied, sql(statement)));
+    }
+
+    test('is damaged', () async {
+      await tampered(MatrixConversionStep.copied, (copy) {
+        final bytes = File(copy).readAsBytesSync();
+        bytes[bytes.length - 100] ^= 1;
+        File(copy).writeAsBytesSync(bytes);
+      });
+    });
+
+    test('is gone', () async {
+      for (final step in MatrixConversionStep.values) {
+        if (File(path).existsSync()) File(path).deleteSync();
+        await tampered(step, (copy) => File(copy).deleteSync());
+      }
+    });
+
+    test('was replaced after it was compared', () async {
+      await tampered(
+        MatrixConversionStep.closed,
+        (copy) => File(copy)
+          ..deleteSync()
+          ..createSync(),
+      );
+    });
   });
 
   test(
