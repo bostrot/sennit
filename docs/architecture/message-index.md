@@ -41,8 +41,37 @@ cipher's key. `KeychainIndexKeys` keeps it:
 | --- | --- | --- |
 | iOS, macOS | Keychain | Readable from the first unlock after a restart on, so a background start on a locked phone works. |
 | Android | Keystore, in an area of its own | The storage plugin erases an area after a failed read unless told not to; this one is told not to. |
-| Windows | DPAPI | All of the app's secrets share one file, which the plugin deletes when it cannot decrypt it. A copy, encrypted as the original is, sits beside the index and is put back when the original is gone. |
+| Windows | DPAPI | All of the app's secrets share one file; see below. |
 | Linux | Secret service | Without one there is nowhere to keep a key and the index is not encrypted. Settings → Storage says so. |
+
+The storage plugin does not say when it could not look. `DeviceStorage` does,
+for every secret and not only this key: `SecretsBusy` when the store is there
+and does not answer, `SecretServiceMissing` when there is none.
+
+- **Windows.** The plugin takes a file it cannot read for an empty one, and its
+  next write would replace every secret with the one it writes. `SecretsFile`
+  therefore reads the file itself, lets the plugin work on what it read, and
+  replaces the file in one step. A file another program holds is waited for,
+  for three seconds, and then counts as not answering. Changes are made under a
+  lock (`weft/secrets.lock`) that holds between processes too. A copy, encrypted
+  as the original is, sits beside the index. It replaces a file that is gone or
+  damaged, and gives back either database key when the file lacks it; a key
+  counts as missing only when the copy could be read and lacks it as well. It is
+  brought up to date with every database key written and at each start. A
+  file or copy that does not decrypt is kept as `weft/secrets.damaged.<time>`
+  for seven days, because it may be the last with a key; a file goes at once
+  when the copy gave both keys back. Erasing everything removes them all.
+- **Erasing everything, on Windows and Linux.** The store may be held or missing
+  then. `weft/secrets.erase` notes that erasing is owed. While it is there,
+  every entry but the database keys reads as gone, and whoever writes one
+  finishes the erasing first, so it never takes a new sign-in's secrets. The
+  next start finishes it too.
+- **Linux.** The session bus is asked whether `org.freedesktop.secrets` runs or
+  would be started on demand. If neither, the app starts without its stored
+  secrets and keeps them noted as kept, so device sync does not remove them
+  elsewhere. A locked keyring, or one that fails to start, is one that does not
+  answer. A keyring that runs only while its own app is open counts as missing
+  until then.
 
 What moves with a device:
 
@@ -87,7 +116,8 @@ a deleted file until it reuses the space.
 
 ## When it does not open
 
-- **The key store does not answer** (`IndexKeyUnavailableException`), or says
+- **The key store does not answer or is missing**
+  (`IndexKeyUnavailableException`), or says
   nothing for ten seconds: the app waits and keeps asking. After twenty seconds
   it says so and offers to try again or to send the debug log, and nothing that
   would delete data. No key is made and nothing is changed. The session starts

@@ -5537,7 +5537,7 @@ class MatrixChatRepository
     for (final sub in _activitySubs) {
       await sub.cancel();
     }
-    _activity.flush();
+    _activity.close();
     await _sendFailureChanges.close();
     await _smsSub?.cancel();
     await _uploadSub?.cancel();

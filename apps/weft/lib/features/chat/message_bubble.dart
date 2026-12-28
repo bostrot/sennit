@@ -699,6 +699,7 @@ class MessageBubble extends ConsumerWidget {
     // The clock and the ticks are coloured for the fill they sit on, which
     // without a bubble is the page.
     final metaGround = bare ? context.colors.surface : palette.ownBubble;
+    final metaInk = bare ? context.colors.onSurface : palette.ownBubbleText;
     final metaMuted = bare
         ? context.colors.onSurfaceVariant
         : palette.mutedOnBubble(own);
@@ -809,10 +810,10 @@ class MessageBubble extends ConsumerWidget {
                           DeliveryState.failed
                               when !(sendFailure?.retriesAutomatically ??
                                   false) =>
-                            WeftContrast.ensure(
+                            WeftContrast.beside(
+                              metaInk,
                               context.colors.error,
                               metaGround,
-                              minRatio: WeftContrast.uiComponent,
                             ),
                           // Against the bubble, not the
                           // page: the token is corrected for
@@ -824,6 +825,7 @@ class MessageBubble extends ConsumerWidget {
                           // see.
                           DeliveryState.read => palette.readReceiptOn(
                             metaGround,
+                            ink: metaInk,
                           ),
                           _ =>
                             bare
