@@ -84,6 +84,11 @@ abstract final class RemoteMethods {
   /// phone: `{rows: {key: value}}`, with a null value removing one. See
   /// `isNowAnswerRow` for which rows it takes.
   static const String nowSave = 'now.save';
+
+  /// Asked by the phone, answered by the page: leave this note in the
+  /// browser's storage, and whether it is there. See `OneBrowserCheck`.
+  static const String noteLeave = 'note.leave';
+  static const String noteFind = 'note.find';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception

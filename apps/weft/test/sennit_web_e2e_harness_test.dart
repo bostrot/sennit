@@ -19,6 +19,8 @@ import 'package:weft_store/weft_store.dart';
 /// * `GET /prompt` — the choices the phone offers, once a browser asked;
 /// * `POST /choose?code=N` — pick N ("None of these" is -1);
 /// * `GET /paired` — the paired browsers;
+/// * `GET /places` — how many browsers were open in two places at once, and
+///   how many pages are connected;
 /// * `POST /quit` — stop.
 const int _webPort = 8797;
 const int _controlPort = 8798;
@@ -42,6 +44,7 @@ void main() {
         // On the network, so the browser can open it on a LAN address: a
         // page there is not a secure context, which is the case to test.
         askToPair: (p) => prompt = p,
+        checkGap: const Duration(seconds: 2),
       );
       await server.start();
       final quit = Completer<void>();
@@ -69,6 +72,15 @@ void main() {
           case '/paired':
             response.write(
               jsonEncode([for (final b in registry.browsers) b.name]),
+            );
+          case '/places':
+            response.write(
+              jsonEncode({
+                'twoPlaces': registry.browsers
+                    .where((b) => b.twoPlaces != null)
+                    .length,
+                'pages': server.sessions.length,
+              }),
             );
           case '/quit':
             response.write('true');

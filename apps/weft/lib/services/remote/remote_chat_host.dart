@@ -72,6 +72,10 @@ class RemoteChatHost {
 
   Future<void> get done => _peer.done;
 
+  /// Asks the page something. An older page answers with an error.
+  Future<Object?> ask(String method, Map<String, Object?> params) =>
+      _peer.call(method, params);
+
   /// Pushes whatever changed outside the chat stream — a setting, a pairing.
   void refresh() => _schedulePush();
 

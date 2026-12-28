@@ -30,8 +30,12 @@ class RemoteChatRepository
         CountedUnread,
         FormattedTextSender,
         NoteToSelfOpener {
-  RemoteChatRepository(RemoteLink link) {
-    _peer = RpcPeer(link, onEvent: _onEvent);
+  /// [handlers] answer what the phone asks this page.
+  RemoteChatRepository(
+    RemoteLink link, {
+    Map<String, RpcHandler> handlers = const {},
+  }) {
+    _peer = RpcPeer(link, handlers: handlers, onEvent: _onEvent);
   }
 
   late final RpcPeer _peer;

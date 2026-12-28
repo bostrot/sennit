@@ -15,6 +15,9 @@
 //   2. Connect at once: the phone pauses and the page says so. Afterwards,
 //      pick the number the page shows: the chat list opens.
 //   3. Reload: the browser reconnects without pairing again.
+//   4. More tabs, reloaded again and again: still one browser.
+//   5. A second browser profile with the same storage: the phone notes it,
+//      and both stay connected.
 //
 // No dependencies beyond Node 22+ (its WebSocket) and Chrome. CHROME names
 // the binary when it is not in the usual place.
@@ -237,6 +240,58 @@ await sleep(1000);
 await toInbox('the chat list after reload');
 if ((await control('/prompt')) !== null) fail('a reload asked the phone again');
 console.log('ok  a reload reconnects without pairing');
+
+// 4. Tabs of one browser. The phone compares every 2 s here.
+const tab = async (port, at) =>
+  (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(at)}`, { method: 'PUT' })).json();
+const pages = async (n) => (await control('/places')).pages === n;
+for (let i = 0; i < 3; i++) await tab(debugPort, url);
+await until('four connected tabs', () => pages(4));
+for (let i = 0; i < 6; i++) {
+  await sleep(3000);
+  await cdp('Page.reload');
+}
+await until('four connected tabs again', () => pages(4));
+await sleep(12000);
+if ((await control('/places')).twoPlaces !== 0) fail('tabs of one browser were taken for two places');
+console.log('ok  several tabs and reloads are one browser');
+
+// 5. The same storage in another profile.
+const storage = await evaluate('JSON.stringify({ ...localStorage })');
+const second = spawn(chrome, [
+  '--headless=new',
+  `--remote-debugging-port=${debugPort + 1}`,
+  `--user-data-dir=${mkdtempSync(join(tmpdir(), 'sennit-web-e2e-'))}`,
+  '--no-first-run',
+  'about:blank',
+]);
+children.push(second);
+const there = await until('the second Chrome', async () => {
+  try {
+    return await tab(debugPort + 1, `${url}manifest.json`);
+  } catch {
+    return null;
+  }
+});
+const thereWs = new WebSocket(there.webSocketDebuggerUrl);
+await new Promise((r) => thereWs.addEventListener('open', r, { once: true }));
+await sleep(1000);
+thereWs.send(
+  JSON.stringify({
+    id: 1,
+    method: 'Runtime.evaluate',
+    params: {
+      expression: `Object.assign(localStorage, ${storage}); location.href = ${JSON.stringify(url)};`,
+    },
+  }),
+);
+await until('the fifth page', () => pages(5));
+await until('the note about two places', async () => (await control('/places')).twoPlaces === 1);
+await sleep(3000);
+if (!(await pages(5))) fail('a page was disconnected');
+console.log('ok  the same storage in another profile is noted, and all stay connected');
+thereWs.close();
+second.kill('SIGTERM');
 
 await control('/quit', 'POST').catch(() => {});
 ws.close();

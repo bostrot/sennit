@@ -8,6 +8,7 @@ import 'package:weft_remote/weft_remote.dart';
 import '../../data/chat_repository.dart';
 import '../remote/remote_chat_host.dart';
 import 'limited_socket.dart';
+import 'one_browser.dart';
 import 'pairing_registry.dart';
 
 /// One browser connected right now.
@@ -78,6 +79,7 @@ class SennitWebServer {
     this.askToPair,
     this.patience = const Duration(seconds: 15),
     PairingGuard? guard,
+    this.checkGap = const Duration(seconds: 10),
   }) : guard = guard ?? PairingGuard();
 
   /// The unpacked, verified bundle.
@@ -118,6 +120,18 @@ class SennitWebServer {
   /// who it is. The page waits for the answer to its first message, which is
   /// short, before it sends more.
   static const int mostAtFirst = 16 * 1024;
+
+  /// How often connections with one key are compared; see [OneBrowserCheck].
+  final Duration checkGap;
+
+  late final _oneBrowser = OneBrowserCheck(
+    gap: checkGap,
+    onApart: (browserKey) {
+      if (!registry.isPaired(browserKey)) return;
+      registry.noteTwoPlaces(browserKey);
+      _changes.add(null);
+    },
+  );
 
   bool _pairing = false;
 
@@ -468,6 +482,7 @@ extension on SennitWebServer {
       await rest.close();
     }());
 
+    late final RemoteChatHost host;
     // Paired only once the browser proved its key with a frame that opens.
     bool prove() {
       if (!_open.containsKey(socket)) return false;
@@ -479,13 +494,14 @@ extension on SennitWebServer {
       } else {
         return false;
       }
+      _oneBrowser.add(browserKey, socket, (m, p) => host.ask(m, p));
       _known(socket);
       if (socket is LimitedWebSocket) socket.connection.lift();
       _changes.add(null);
       return true;
     }
 
-    final host = RemoteChatHost(
+    host = RemoteChatHost(
       repository(),
       SecureLink(
         socket,
@@ -510,6 +526,7 @@ extension on SennitWebServer {
     });
     unawaited(
       host.done.then((_) {
+        _oneBrowser.remove(browserKey, socket);
         silent.cancel();
         _forget(socket);
         _sessions.remove(session);

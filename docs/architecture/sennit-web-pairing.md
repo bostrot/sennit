@@ -135,6 +135,29 @@ without notice or moved between directions. A browser paired once reconnects
 with this handshake alone; revoking it on the phone ends its sessions and
 refuses its key from then on.
 
+### One key in two places
+
+All tabs of a browser share the storage that holds its key. When two
+connections with one key are open, the phone (`OneBrowserCheck`) hands one page
+a random note to leave in that storage and asks the others whether they find
+it. The page also tells its other tabs through a `BroadcastChannel`; either way
+of finding it counts.
+
+- Found: one browser. Several tabs, a reload, another address or a line that
+  came back all look like this. The home network and the relay are two
+  addresses, so there a browser has two keys and is never compared with itself.
+- Not found, by a page that did answer, three times in about half a minute:
+  two places. Settings → Sennit Web says so under that browser, with a button
+  to unpair it and one to keep it, and the icon in the inbox gets a dot.
+  Nothing is disconnected or removed.
+- No answer: not known, and nothing is said. That is so for a page that is
+  asleep or gone, or was opened before this version, and for a browser whose
+  storage was cleared.
+
+So the note only appears when both are open and answering at the same time.
+Two profiles made from one copy, for example on a new computer set up from the
+old one, are two places as well; that is what the second button is for.
+
 ### Limits
 
 Until a browser has proved its key, the phone takes 16 KB from it and waits
@@ -184,11 +207,14 @@ shows them.
   browser leaving mid-prompt and the relay refusing.
 - `apps/weft/test/sennit_web_limits_test.dart`: sizes, times, pauses, and
   switching off in the middle of an exchange.
+- `apps/weft/test/one_browser_test.dart`: tabs, reloads and pages that do not
+  answer, and one key in two places.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
   phone's dialog.
 - `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served
   by the real server on the LAN address: wrong number, the pause after it,
-  right number, reload without pairing. Run by hand (it needs a web build and Chrome):
+  right number, reload without pairing, a second tab, and a second browser
+  profile with the same storage. Run by hand (it needs a web build and Chrome):
 
   ```sh
   cd apps/weft && flutter build web --release --no-web-resources-cdn && cd ../..
