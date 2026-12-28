@@ -4,7 +4,7 @@
     "features → features": 136,
     "services → features": 2,
     "services → app": 66,
-    "app → features": 18
+    "app → features": 17
   },
   "edges": {
     "features → features": [
@@ -218,7 +218,6 @@
       "services/sync/store_sync_local.dart → app/stores.dart"
     ],
     "app → features": [
-      "app/bridge_command_prefix.dart → features/bridges/bridges_screen.dart",
       "app/call_providers.dart → features/call/call_controls.dart",
       "app/menus.dart → features/bridges/bridges_screen.dart",
       "app/menus.dart → features/inbox/new_chat_sheet.dart",

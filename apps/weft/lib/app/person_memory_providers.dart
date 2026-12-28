@@ -454,16 +454,15 @@ Future<List<WeftMessage>> loadHistoryForAi(
   while (messages.length < wanted &&
       timeline.hasMoreHistory &&
       DateTime.now().isBefore(stop)) {
-    final bool added;
     try {
-      added = await timeline
+      // A page can hold nothing to show; [stop] is what ends this.
+      await timeline
           .loadMore(count: (wanted - messages.length).clamp(30, 100))
           .timeout(stop.difference(DateTime.now()));
     } on Object catch (error) {
       debugPrint('weft: learn facts: history stopped: ${error.runtimeType}');
       break;
     }
-    if (!added) break;
     messages = timeline.view().messages;
   }
   return messages;

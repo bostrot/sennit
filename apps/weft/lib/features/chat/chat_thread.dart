@@ -26,6 +26,7 @@ import 'jump_to_date.dart';
 import 'jump_to_latest_button.dart';
 import 'link_actions_sheet.dart';
 import 'rich_text_view.dart';
+import 'thread_scroll.dart';
 
 /// What every conversation on screen does the same way, whoever is on the
 /// other side: the reversed list and its way back to the newest message,
@@ -95,7 +96,7 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// registry in `shortcuts.dart` is how the shortcut reaches across.
   final composerFocus = FocusNode(debugLabel: 'Sennit composer');
 
-  final threadScroll = ScrollController();
+  final threadScroll = ThreadScrollController();
 
   /// What of the list lies under the bar and the composer.
   EdgeInsets _threadInsets = EdgeInsets.zero;
@@ -178,6 +179,12 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// Kept for [scrollToward], which runs between frames and has to know
   /// which way an unbuilt row lies from the ones on screen.
   List<WeftMessage> drawnMessages = const [];
+
+  /// Keeps what is being read where it is while the next rows are drawn: a
+  /// hole that is filled can lie further down than the reader is.
+  void holdReader() => threadScroll.holdPlace([
+    for (final message in drawnMessages) message.eventId,
+  ]);
 
   void jumpToLatest() {
     if (!mounted) return;
@@ -804,49 +811,52 @@ mixin ChatThread<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     required int itemCount,
     required NullableIndexedWidgetBuilder itemBuilder,
     required int? Function(String eventId) indexOfKey,
-  }) =>
-      // A window is not a phone, and a bubble run to the full width of one is
-      // unreadable: the eye has to travel back across a 27" display for every
-      // line. Every desktop messenger caps this, and the cap is what stops a
-      // wide window from looking like a stretched phone screen.
-      ChatReadingColumn(
-        enabled: context.isMac,
-        // Part of the reading column, so on a wide window the button sits at
-        // the edge of the messages rather than out at the edge of the glass.
-        overlay: JumpToLatestButton(
-          visible: awayFromLatest,
-          arrived: arrivedWhileAway,
-          onPressed: jumpToLatest,
+  }) {
+    threadScroll.rowOf = indexOfKey;
+    return
+    // A window is not a phone, and a bubble run to the full width of one is
+    // unreadable: the eye has to travel back across a 27" display for every
+    // line. Every desktop messenger caps this, and the cap is what stops a
+    // wide window from looking like a stretched phone screen.
+    ChatReadingColumn(
+      enabled: context.isMac,
+      // Part of the reading column, so on a wide window the button sits at
+      // the edge of the messages rather than out at the edge of the glass.
+      overlay: JumpToLatestButton(
+        visible: awayFromLatest,
+        arrived: arrivedWhileAway,
+        onPressed: jumpToLatest,
+      ),
+      child: selectableMessages(
+        Builder(
+          builder: (context) {
+            final insets = _threadInsets = ChatInsets.of(context);
+            return ListView.builder(
+              controller: threadScroll,
+              reverse: true,
+              // Half a screen built past each edge — a screen of bubbles in all
+              // beyond what is showing, which is what a fling reaches before
+              // the next frame. More is rows nobody sees decoded and laid out on
+              // every open; the default's flat 250px was less than one photo on
+              // a tall window.
+              // ignore: deprecated_member_use
+              cacheExtent: MediaQuery.sizeOf(context).height / 2,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                WeftSpace.lg,
+                WeftSpace.md + insets.top,
+                WeftSpace.lg,
+                WeftSpace.md + insets.bottom,
+              ),
+              findChildIndexCallback: (key) =>
+                  key is ValueKey<String> ? indexOfKey(key.value) : null,
+              itemCount: itemCount,
+              itemBuilder: itemBuilder,
+            );
+          },
         ),
-        child: selectableMessages(
-          Builder(
-            builder: (context) {
-              final insets = _threadInsets = ChatInsets.of(context);
-              return ListView.builder(
-                controller: threadScroll,
-                reverse: true,
-                // Half a screen built past each edge — a screen of bubbles in all
-                // beyond what is showing, which is what a fling reaches before
-                // the next frame. More is rows nobody sees decoded and laid out on
-                // every open; the default's flat 250px was less than one photo on
-                // a tall window.
-                // ignore: deprecated_member_use
-                cacheExtent: MediaQuery.sizeOf(context).height / 2,
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  WeftSpace.lg,
-                  WeftSpace.md + insets.top,
-                  WeftSpace.lg,
-                  WeftSpace.md + insets.bottom,
-                ),
-                findChildIndexCallback: (key) =>
-                    key is ValueKey<String> ? indexOfKey(key.value) : null,
-                itemCount: itemCount,
-                itemBuilder: itemBuilder,
-              );
-            },
-          ),
-        ),
-      );
+      ),
+    );
+  }
 
   /// This conversation's search, in place of its bar.
   PreferredSizeWidget searchBar() => macSizedToolbar(

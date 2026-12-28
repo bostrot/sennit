@@ -14,7 +14,8 @@
 # Docker or OrbStack has to be running. Up to three container jobs run at
 # once across all worktrees, each limited to 6 CPUs and 5 GB; set
 # SENNIT_CI_LOCAL_SLOTS, SENNIT_CI_LOCAL_CPUS and SENNIT_CI_LOCAL_MEMORY to
-# change that.
+# change that. A step still running after 90 minutes counts as hung and fails
+# (SENNIT_CI_LOCAL_STEP_MINUTES).
 set -euo pipefail
 
 # Inside a git hook these point at the repository being pushed from, and

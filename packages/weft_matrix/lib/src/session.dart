@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'account_keys.dart';
 import 'database.dart';
 import 'device_unlock.dart';
+import 'history.dart';
 import 'homeserver.dart';
 import 'login_identifier.dart';
 import 'login_methods.dart';
@@ -134,6 +135,11 @@ class WeftMatrixSession {
   /// The account's encryption keys: what there is, and setting them up.
   /// Available once [initialize] has run.
   late AccountEncryption accountEncryption;
+
+  /// Whether the database is open without encryption, although it was given
+  /// somewhere to keep a key.
+  bool get databaseUnencrypted => _databaseUnencrypted;
+  bool _databaseUnencrypted = false;
 
   /// Whether this start picked up a session that had synced in an earlier
   /// one, as opposed to a sign-in whose rooms are all new to this device.
@@ -312,6 +318,7 @@ class WeftMatrixSession {
   }
 
   Future<sdk.DatabaseApi> _openDatabase() async {
+    _databaseUnencrypted = false;
     final support = await getApplicationSupportDirectory();
     final directory = Directory(p.join(support.path, 'matrix'));
     if (!directory.existsSync()) directory.createSync(recursive: true);
@@ -338,11 +345,13 @@ class WeftMatrixSession {
     final files = Directory(p.join(directory.path, 'files'));
     if (!files.existsSync()) files.createSync(recursive: true);
 
-    return sdk.MatrixSdkDatabase.init(
+    return WeftMatrixStore.create(
       'weft',
       database: await openWeftMatrixDatabase(
         p.join(directory.path, 'weft.sqlite'),
         keys: _databaseKeys,
+        log: (line) => debugPrint(line),
+        onPlain: () => _databaseUnencrypted = true,
       ),
       // Attachments are cached on disk with a cap, so a chat full of video
       // doesn't grow the database without bound.
@@ -1168,7 +1177,7 @@ Future<OAuthServer?> oauthServerOf(sdk.Client client) async {
 /// MSC2965's unstable path is not found at all. Every OAuth call it makes —
 /// registration, sign-in, token refresh, sign-out — goes through
 /// [getAuthMetadata], so it is overridden here once.
-class _WeftClient extends sdk.Client {
+class _WeftClient extends sdk.Client with HistoryPaging {
   _WeftClient(
     super.clientName, {
     required super.database,

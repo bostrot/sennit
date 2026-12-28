@@ -3,8 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import 'secrets_copy_native.dart'
-    if (dart.library.js_interop) 'secrets_copy_web.dart';
+import 'device_storage.dart';
 
 /// Where the key of the message index is kept.
 ///
@@ -35,20 +34,18 @@ const Duration kKeyStorePatience = Duration(seconds: 10);
 ///   read. The index key has an area (and a Keystore key) of its own with that
 ///   turned off, so neither its own failed read nor another entry's removes
 ///   it.
-/// * On Windows all entries share one file, which the plugin deletes when it
-///   cannot decrypt it — after a write cut short by a power loss, say. A copy
-///   of that file, as encrypted as the original, is kept beside the index and
-///   put back when the original is gone; see [SecretsCopy].
+/// * On Windows all entries share one file, which can be damaged by a write
+///   cut short or lose an entry to an older version of the app. A copy of it,
+///   as encrypted as the original, is kept beside the index and gives back
+///   what the original lacks; see [DeviceStorage.align].
 class KeychainIndexKeys implements IndexKeyStore {
-  KeychainIndexKeys({FlutterSecureStorage? storage, SecretsCopy? copy})
-    : _storage = storage ?? const FlutterSecureStorage(),
-      _copy = copy ?? SecretsCopy();
+  KeychainIndexKeys({FlutterSecureStorage? storage})
+    : _storage = DeviceStorage.over(storage ?? const FlutterSecureStorage());
 
-  final FlutterSecureStorage _storage;
-  final SecretsCopy _copy;
+  final DeviceStorage _storage;
 
   /// The entry's name. Never synced and never exported.
-  static const String entry = 'index_database_key';
+  static const String entry = kIndexKeyEntry;
 
   /// Readable from the first unlock after a restart on, for the background
   /// starts that open the index while the device is locked. Not "this device
@@ -88,19 +85,10 @@ class KeychainIndexKeys implements IndexKeyStore {
 
   Future<String?> _ask() async {
     if (!_windows) return _read();
-    String? key;
-    Object? failure;
-    try {
-      key = await _read();
-    } on Object catch (error) {
-      failure = error;
-    }
-    if (key == null && await _copy.restoreIfMissing()) {
-      key = await _read();
-      failure = null;
-    }
-    if (failure != null) throw failure;
-    if (key != null) await _copy.refresh();
+    final key = await _read();
+    // Not needed for the answer: a Matrix key the file lacks is looked for
+    // again when it is asked for.
+    if (key != null) await _storage.tryAlign();
     return key;
   }
 
@@ -124,7 +112,6 @@ class KeychainIndexKeys implements IndexKeyStore {
       aOptions: _android,
     );
     if (kIsWeb) return;
-    if (_windows) await _copy.refresh();
     // The Android plugin writes in the background, about a tenth of a second
     // later, and has no call that waits for it. Data encrypted before then
     // would be lost with the key if the process died.
@@ -156,8 +143,8 @@ enum IndexEncryption {
   /// service, mostly.
   noKeyStore,
 
-  /// Not yet: it is from before encryption and there was no room, no chance
-  /// or no free moment. The app tries again when it starts.
+  /// Not yet: it is from before encryption and there was no room, no free
+  /// moment or no answer from the key store. The app tries again when it starts.
   pending,
 
   /// Kept in memory only; there is no file.

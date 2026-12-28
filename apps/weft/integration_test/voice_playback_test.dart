@@ -22,6 +22,11 @@ import '../test/support/attachment_fixtures.dart';
 /// libmpv (`apt install libmpv-dev`) and an audio server, both of which CI's
 /// integration job has. On every other desktop it is skipped: macOS plays
 /// through just_audio's own backend, and Windows has no runner here.
+///
+/// The limits here end a wait that never finishes. They cannot end a freeze
+/// of the whole app, which stops their timers too: libmpv did that when it
+/// looked for a PipeWire server that was not there (see
+/// `linux/runner/pipewire_guard.h`). CI's own limit per file ends that.
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -71,18 +76,32 @@ void main() {
                 body: 'voice.ogg',
                 attachmentUrl: '\$voice',
               ),
+            )
+            .timeout(
+              const Duration(seconds: 60),
+              onTimeout: () => fail('the voice note never loaded'),
             );
         // The decoder read the duration from the file itself.
         final duration = container.read(voicePlayerProvider).duration;
         expect(duration, isNotNull);
         expect(duration!.inMilliseconds, inInclusiveRange(1400, 1600));
-        await played.future.timeout(const Duration(seconds: 20));
+        await played.future.timeout(
+          const Duration(seconds: 20),
+          onTimeout: () {
+            final now = container.read(voicePlayerProvider);
+            fail(
+              'the voice note never ended: got to $furthest, '
+              'playing ${now.playing}, loading ${now.loading}',
+            );
+          },
+        );
       });
 
       expect(reachedEnd, isTrue);
       expect(furthest, greaterThan(const Duration(milliseconds: 1000)));
     },
     skip: kIsWeb || defaultTargetPlatform != TargetPlatform.linux,
+    timeout: const Timeout(Duration(minutes: 3)),
   );
 }
 

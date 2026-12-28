@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft_attachments/weft_attachments.dart';
 import 'package:weft_domain/weft_domain.dart';
@@ -33,6 +34,7 @@ import 'direct_peer.dart';
 import 'group_photo_editor.dart';
 import 'media_sender.dart';
 import 'mention_content.dart';
+import 'missing_media_source.dart';
 import 'note_to_self.dart';
 import 'once_sender.dart';
 import 'first_sync.dart';
@@ -98,6 +100,7 @@ class MatrixChatRepository
         GroupPhotoEditor,
         DeviceContactFinder,
         PeopleDirectory,
+        MissingMediaSource,
         NoteToSelfOpener {
   MatrixChatRepository(
     this._session, {
@@ -3813,13 +3816,16 @@ class MatrixChatRepository
       // about films. Nothing is the better answer when it is not: the caller
       // draws a poster instead.
       if (thumbnail &&
-          !event.hasThumbnail &&
+          (!event.hasThumbnail || _recoveredMedia.containsKey(eventId)) &&
           !attachmentServesAsThumbnail(
             messageType: event.messageType,
             mimetype: event.attachmentMimetype,
           )) {
         return null;
       }
+
+      final recovered = _recoveredMedia[eventId];
+      if (recovered != null) return await _downloadRecovered(recovered);
 
       final file = await event.downloadAndDecryptAttachment(
         getThumbnail: thumbnail,
@@ -3845,6 +3851,8 @@ class MatrixChatRepository
     if (room == null) return null;
 
     try {
+      final recovered = _recoveredMedia[eventId];
+      if (recovered != null) return _plainLocation(recovered);
       final event = await room.getEventById(eventId);
       if (event == null) return null;
       // An encrypted attachment's mxc URI addresses ciphertext. It is still
@@ -3878,26 +3886,80 @@ class MatrixChatRepository
       final mxc = event.content['url'];
       if (mxc is! String) return null;
 
-      final url = mxcToDownloadUrl(
-        _client,
-        mxc,
-        authenticatedMedia: _authenticatedMedia,
-      );
-      final parsed = url == null ? null : Uri.tryParse(url);
-      if (parsed == null) return null;
-
-      // Read per call rather than captured: the SDK refreshes access tokens
-      // underneath us, and a saved download that 401s ten minutes into a film
-      // is the failure this avoids.
-      return AttachmentLocation(
-        url: parsed,
-        headers: mediaAuthHeadersFor(_client, parsed) ?? const {},
-      );
+      return _plainLocation(mxc);
     } on Object catch (error) {
       // Same string-throw hazard as [attachmentBytes].
       debugPrint('weft: attachment location $eventId failed: $error');
       return null;
     }
+  }
+
+  AttachmentLocation? _plainLocation(String mxc) {
+    final url = mxcToDownloadUrl(
+      _client,
+      mxc,
+      authenticatedMedia: _authenticatedMedia,
+    );
+    final parsed = url == null ? null : Uri.tryParse(url);
+    if (parsed == null) return null;
+
+    // Read per call rather than captured: the SDK refreshes access tokens
+    // underneath us, and a saved download that 401s ten minutes into a film
+    // is the failure this avoids.
+    return AttachmentLocation(
+      url: parsed,
+      headers: mediaAuthHeadersFor(_client, parsed) ?? const {},
+    );
+  }
+
+  /// Addresses of attachments the server no longer had, by event id. Kept for
+  /// the session only: the bridge remembers them and answers again at once.
+  final Map<String, String> _recoveredMedia = {};
+
+  Future<Uint8List?> _downloadRecovered(String mxc) async {
+    final location = _plainLocation(mxc);
+    if (location == null) return null;
+    final response = await _client.httpClient.get(
+      location.url,
+      headers: location.headers,
+    );
+    return response.statusCode == 200 ? response.bodyBytes : null;
+  }
+
+  @override
+  Future<MediaAvailability> probeMedia(String roomId, String eventId) async {
+    final location = await attachmentLocation(roomId, eventId);
+    if (location == null) return MediaAvailability.unknown;
+    try {
+      final request = http.Request('GET', location.url)
+        ..headers.addAll(location.headers);
+      // Long enough for a bridge that has to ask the phone first.
+      final response = await _client.httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 60));
+      // Only the status matters; the file itself is fetched when it is shown.
+      unawaited(response.stream.listen((_) {}).cancel());
+      return switch (response.statusCode) {
+        >= 200 && < 300 => MediaAvailability.available,
+        404 || 410 => MediaAvailability.missing,
+        _ => MediaAvailability.unknown,
+      };
+    } on Object catch (error) {
+      debugPrint('weft: could not look for attachment $eventId: $error');
+      return MediaAvailability.unknown;
+    }
+  }
+
+  @override
+  Future<MediaAvailability> useRecoveredMedia(
+    String roomId,
+    String eventId,
+    String mxc,
+  ) async {
+    _recoveredMedia[eventId] = mxc;
+    final found = await probeMedia(roomId, eventId);
+    if (found != MediaAvailability.available) _recoveredMedia.remove(eventId);
+    return found;
   }
 
   // --------------------------------------------------------------- send path
@@ -5475,7 +5537,7 @@ class MatrixChatRepository
     for (final sub in _activitySubs) {
       await sub.cancel();
     }
-    _activity.flush();
+    _activity.close();
     await _sendFailureChanges.close();
     await _smsSub?.cancel();
     await _uploadSub?.cancel();

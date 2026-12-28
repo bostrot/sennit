@@ -4,7 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'android_secret_saved.dart'
+    if (dart.library.js_interop) 'android_secret_saved_web.dart';
+import 'device_storage.dart';
 import 'index_key.dart';
+import 'secrets_unavailable.dart';
 import 'weft_database.dart';
 
 /// Non-secret preferences, as a typed key/value store.
@@ -97,7 +101,9 @@ class SecretStore {
   SecretStore({FlutterSecureStorage? storage})
     // Defaults are already backed by Keychain on Apple platforms, the
     // Keystore-encrypted store on Android, and libsecret on Linux.
-    : _storage = storage ?? const FlutterSecureStorage(aOptions: _keepOnError);
+    : _storage = DeviceStorage.over(
+        storage ?? const FlutterSecureStorage(aOptions: _keepOnError),
+      );
 
   /// The Android plugin's own default deletes what it fails to read — one
   /// entry, or all of them when the Keystore does not answer at start — and
@@ -106,7 +112,7 @@ class SecretStore {
     resetOnError: false,
   );
 
-  final FlutterSecureStorage _storage;
+  final DeviceStorage _storage;
 
   static const String transcriptionApiKey = 'transcription_api_key';
   static const String embeddingApiKey = 'embedding_api_key';
@@ -148,7 +154,7 @@ class SecretStore {
 
   /// The key the Matrix database is encrypted with. Never synced and never
   /// exported: it opens one file on one device.
-  static const String matrixDatabaseKey = 'matrix_database_key';
+  static const String matrixDatabaseKey = kMatrixDatabaseKeyEntry;
 
   /// The recovery key Sennit made for an account, by the account's id, until
   /// the user has saved it. Never synced and never exported: it opens every
@@ -190,19 +196,38 @@ class SecretStore {
     }
   }
 
-  Future<void> writeMatrixDatabaseKey(String value) => _storage.write(
-    key: matrixDatabaseKey,
-    value: value,
-    iOptions: _afterFirstUnlock,
-    mOptions: _afterFirstUnlockMac,
-  );
+  /// Keeps the Matrix database key, and comes back when it is kept: the
+  /// database is encrypted with it next. Android says so earlier, see
+  /// [AndroidSecretSaved].
+  Future<void> writeMatrixDatabaseKey(String value) async {
+    Future<void> write() => _storage.write(
+      key: matrixDatabaseKey,
+      value: value,
+      iOptions: _afterFirstUnlock,
+      mOptions: _afterFirstUnlockMac,
+    );
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return write();
+    }
+    try {
+      await androidSecretSaved.during(matrixDatabaseKey, write);
+    } on SecretNotSavedException {
+      // Still in memory, where the next to ask would take it for kept.
+      await _storage.delete(key: matrixDatabaseKey);
+      rethrow;
+    }
+  }
+
+  @visibleForTesting
+  AndroidSecretSaved androidSecretSaved = AndroidSecretSaved();
 
   /// The message index's key, kept as [KeychainIndexKeys] describes.
   late final IndexKeyStore indexKeys = KeychainIndexKeys(storage: _storage);
 
   /// The value under [key], or null when there is none. Throws
-  /// [SecretDamaged] when there is one that cannot be decrypted, and the
-  /// platform's own error when the keychain cannot be asked.
+  /// [SecretDamaged] when there is one that cannot be decrypted, and
+  /// [SecretsUnavailable] or the platform's own error when the keychain
+  /// cannot be asked.
   Future<String?> read(String key) =>
       _tellDamaged(key, () => _storage.read(key: key));
 
@@ -261,10 +286,17 @@ class SecretStore {
   /// One entry at a time rather than wiping the store and writing the key
   /// back: the push handler may open the database in between, and a key
   /// missing even for that moment makes it start a new, empty database.
+  ///
+  /// On Windows and Linux one that throws is not over: see
+  /// [DeviceStorage.erase].
   Future<void> deleteAll() async {
+    if (_storage.erasesLater) return _storage.erase();
     Iterable<String> keys;
     try {
       keys = (await _storage.readAll()).keys;
+    } on SecretsUnavailable {
+      // Wiping what cannot be read would take the database keys along.
+      rethrow;
     } on Object {
       // The store does not read back (damaged entries): wipe it as a whole
       // and keep the database key as well as that allows.
@@ -279,14 +311,16 @@ class SecretStore {
       if (key == matrixDatabaseKey || key == KeychainIndexKeys.entry) continue;
       await _storage.delete(key: key);
     }
-    // Brings the Windows copy of the secrets in line with what is left.
-    await _orNull(indexKeys.read);
   }
 }
 
+/// Null for an entry that is damaged; one that cannot be asked for now is no
+/// reason to go on without it.
 Future<String?> _orNull(Future<String?> Function() read) async {
   try {
     return await read();
+  } on SecretsUnavailable {
+    rethrow;
   } on Object {
     return null;
   }
@@ -620,6 +654,10 @@ abstract final class WeftSettings {
   /// Per archived room, the time up to which this device has looked at its
   /// messages. Kept on this device; see `ArchiveSeen`.
   static const String archiveSeen = 'rooms.archive_seen';
+
+  /// Whether the note was agreed to that the server sees a picture from an
+  /// encrypted chat while passing it on. Kept on this device.
+  static const String mediaRecoveryNoteRead = 'media.recovery_note_read';
 
   /// One row per chat whose notice about unverified devices was put away,
   /// keyed by this prefix and the chat id; the value is a JSON list, under
