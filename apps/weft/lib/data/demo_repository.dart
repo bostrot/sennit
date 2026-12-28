@@ -288,13 +288,14 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   @override
   Set<String> get serviceChatIds => const {};
 
-  DemoChatRepository({Duration uploadTick = kDemoUploadTick})
+  /// [chats] in place of the fixtures, for a subclass with chats of its own.
+  DemoChatRepository({Duration uploadTick = kDemoUploadTick, List<Chat>? chats})
     : _uploadTick = uploadTick {
     _graph = IdentityGraph(handles: _handles, idFactory: _ids());
     // Anna is the showcase: the same person reachable three ways.
     _graph.merge('anna_wa', 'anna_sg');
     _graph.merge('anna_sg', 'anna_tg');
-    _chats = _buildChats();
+    _chats = chats ?? _buildChats();
   }
 
   static String Function() _ids() {
@@ -304,6 +305,10 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
 
   late final IdentityGraph _graph;
   late List<Chat> _chats;
+
+  /// The conversations as they are now.
+  @protected
+  List<Chat> get heldChats => _chats;
   final _controller = StreamController<List<Chat>>.broadcast();
 
   final Duration _uploadTick;
@@ -311,6 +316,12 @@ class DemoChatRepository implements ChatRepository, PersonBlocker {
   /// Attachments sent in this session, per room, so a demo photo is still in
   /// the thread when the user backs out and opens it again.
   final Map<String, List<WeftMessage>> _localMessages = {};
+
+  /// What was written into [roomId] in this session, oldest first. Growing
+  /// it shows up in the timeline.
+  @protected
+  List<WeftMessage> writtenIn(String roomId) =>
+      _localMessages.putIfAbsent(roomId, () => []);
 
   /// The bytes of attachments sent in this session, keyed first by upload task
   /// id and then — once the event exists — by event id.

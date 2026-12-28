@@ -22,7 +22,7 @@ class TodoCard extends StatelessWidget {
     required this.now,
     required this.showEffort,
     required this.onChanged,
-    required this.onEdit,
+    this.onEdit,
     this.onOpen,
     this.chat,
     this.imageHeaders,
@@ -36,7 +36,9 @@ class TodoCard extends StatelessWidget {
   final bool showEffort;
 
   final ValueChanged<bool> onChanged;
-  final VoidCallback onEdit;
+
+  /// Null where a to-do cannot be changed, which leaves the pencil out.
+  final VoidCallback? onEdit;
 
   /// Opens the message it came from. Null for an entry typed by hand, where a
   /// tap ticks it off.
@@ -130,12 +132,13 @@ class TodoCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                IconButton(
-                  tooltip: l10n.todoEditTitle,
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  color: tone.mutedInk,
-                  onPressed: onEdit,
-                ),
+                if (onEdit != null)
+                  IconButton(
+                    tooltip: l10n.todoEditTitle,
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                    color: tone.mutedInk,
+                    onPressed: onEdit,
+                  ),
               ],
             ),
           ],

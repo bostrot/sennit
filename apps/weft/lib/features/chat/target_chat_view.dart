@@ -330,6 +330,9 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
               date: message.timestamp,
               onTap: () => unawaited(jumpToDate(message.timestamp)),
             ),
+          if (_target.showNetworks &&
+              NetworkChangeLine.belongs(context, message, older))
+            NetworkChangeLine(network: message.network),
           custom ??
               SwipeToReply(
                 enabled: _canSend,
@@ -338,9 +341,10 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
                 child: MessageBubble(
                   message: message,
                   onDevice: true,
-                  showNetwork: false,
+                  showNetwork: _target.showNetworks,
+                  showSender: _target.isGroup,
                   previousAt: older?.timestamp,
-                  senderAvatar: _target.avatar,
+                  senderAvatar: _target.isGroup ? null : _target.avatar,
                   // Nothing groups across a row that is no bubble.
                   groupedWithPrevious:
                       older != null &&
@@ -366,7 +370,7 @@ class _TargetChatViewState extends ConsumerState<TargetChatView>
                       : null,
                   onHover: (inside) => hoverOn(message, inside: inside),
                   onJumpToReply: _jumpToReply,
-                  onTapLink: openLink,
+                  onTapLink: _target.opensLinks ? openLink : null,
                 ),
               ),
         ],
