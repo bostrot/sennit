@@ -34,6 +34,18 @@ class SharedOpening<T> {
 
   Future<T> call() => _current ??= _start();
 
+  /// Whether it is open, once an opening that is going on is over. Opens
+  /// nothing itself.
+  Future<bool> get isOpen async {
+    try {
+      final current = _current;
+      await current;
+      return current != null;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<T> _start() {
     late final Future<T> started;
     return started = () async {
@@ -82,19 +94,21 @@ class SharedOpening<T> {
 /// Repeats an attempt until it succeeds, for a process nobody will ask again.
 ///
 /// One attempt at a time. The pause after a failure doubles from [first] up to
-/// [most], so that a passing fault costs seconds and a lasting one no battery
+/// what [most] says for that failure, so that a passing fault costs seconds and a lasting one no battery
 /// worth mentioning.
 class KeepTrying {
   KeepTrying(
     this._attempt, {
     this.first = const Duration(seconds: 15),
-    this.most = const Duration(minutes: 5),
+    this.most = _fiveMinutes,
   });
 
   /// True when there is nothing left to try.
   final Future<bool> Function() _attempt;
   final Duration first;
-  final Duration most;
+  final Duration Function() most;
+
+  static Duration _fiveMinutes() => const Duration(minutes: 5);
 
   final _stopped = Completer<void>();
 
@@ -103,12 +117,13 @@ class KeepTrying {
     var pause = first;
     while (!_stopped.isCompleted) {
       if (await _attempt() || _stopped.isCompleted) return;
+      final limit = most();
+      if (pause > limit) pause = limit;
       final over = Completer<void>();
       final timer = Timer(pause, over.complete);
       await Future.any([over.future, _stopped.future]);
       timer.cancel();
       pause *= 2;
-      if (pause > most) pause = most;
     }
   }
 

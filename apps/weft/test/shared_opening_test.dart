@@ -150,6 +150,26 @@ void main() {
       expect(pauses, [15, 30, 60, 120, 240, 300, 300, 300]);
     });
 
+    testWidgets('with a limit that depends on the failure', (tester) async {
+      final begun = <int>[];
+      var seconds = 0;
+      final trying = KeepTrying(() async {
+        begun.add(seconds);
+        return false;
+      }, most: () => Duration(minutes: begun.length < 5 ? 1 : 5));
+      unawaited(trying.run());
+      for (; seconds < 700; seconds++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      trying.stop();
+      await tester.pump();
+      final pauses = [
+        for (var i = 1; i < begun.length; i++) begun[i] - begun[i - 1],
+      ];
+      // The first one began before the first second.
+      expect(pauses.skip(1), [30, 60, 60, 120, 240]);
+    });
+
     testWidgets('until it is told to stop, also in a pause', (tester) async {
       var begun = 0;
       final trying = KeepTrying(() async {

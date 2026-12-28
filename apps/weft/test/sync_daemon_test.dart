@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' as sdk;
+import 'package:weft/services/notifications/background_actions.dart';
 import 'package:weft/services/notifications/background_push.dart';
 import 'package:weft/services/notifications/client_lease.dart';
+import 'package:weft/services/notifications/notification_actions.dart';
 import 'package:weft_matrix/weft_matrix.dart';
 
 import 'support/background_process.dart';
@@ -23,9 +25,12 @@ void main() {
       database: await openWeftSqfliteDatabase(inMemoryDatabasePath),
     );
     var sessions = 0;
+    late BackgroundClient client;
     debugBackgroundSession = ({required databaseKeys, required mayStartOver}) {
       sessions++;
-      return BackgroundSession(BackgroundClient(database));
+      client = BackgroundClient(database);
+      client.rooms.add(sdk.Room(id: '!club:example.org', client: client));
+      return BackgroundSession(client);
     };
     addTearDown(() => debugBackgroundSession = null);
 
@@ -45,6 +50,16 @@ void main() {
     device.index.deleteSync();
     await until(() => sessions == 1);
     final asked = device.asked;
+
+    // A reply's own process, begun while the daemon was still starting: the
+    // daemon stays, and sends it.
+    expect(await claimHeadlessClient(() async {}), isNull);
+    expect(
+      await forwardNotificationAction(replyTo('!club:example.org', 'Coming')),
+      NotificationActionResult.replied,
+    );
+    expect(client.sent, ['Coming']);
+    expect(sessions, 1);
 
     // As the activity does before the app opens anything.
     final stopped = Completer<void>();

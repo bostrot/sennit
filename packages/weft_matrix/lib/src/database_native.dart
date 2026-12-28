@@ -97,7 +97,8 @@ Future<Database> _connect(String path, String? hexKey) async {
 ///
 /// Without [mayStartOver] that last one is an error instead, and the file stays
 /// where it is: a background start has nobody to tell, and what it sees may
-/// be a keychain that is only just waking up.
+/// be a keychain that is only just waking up. A plain or missing file still
+/// gets a new key then, as there is nothing the old one would open.
 ///
 /// [log] hears what was done with the file; never a key. [onPlain] is called
 /// when it opens unencrypted although there are [keys].

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -5,6 +6,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:matrix/matrix.dart' as sdk;
 import 'package:path/path.dart' as p;
+import 'package:weft/services/notifications/notification_channels.dart';
+import 'package:weft/services/notifications/notification_presentation.dart';
+import 'package:weft/services/notifications/notification_service.dart';
+import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_matrix/weft_matrix.dart';
 
 /// The device around a process without the app: folders, a keychain and
@@ -84,6 +89,20 @@ class BackgroundSession extends WeftMatrixSession {
   Future<WeftSessionState> initialize() async => WeftSessionState.ready;
 }
 
+/// A reply typed into the notification of [roomId].
+NotificationActivation replyTo(String roomId, String text) =>
+    NotificationActivation(
+      payload: NotificationPayload(
+        link: 'weft://chat/$roomId',
+        chatId: roomId,
+        roomId: roomId,
+        eventId: r'$asked',
+        network: ChatNetwork.matrix,
+      ),
+      actionId: WeftNotificationActions.reply,
+      input: text,
+    );
+
 /// [BackgroundSession]'s client. It has an account and never calls a server.
 class BackgroundClient extends sdk.Client {
   BackgroundClient(sdk.DatabaseApi database)
@@ -91,4 +110,30 @@ class BackgroundClient extends sdk.Client {
 
   @override
   String? get userID => '@me:example.org';
+
+  /// The messages that went to the server, by their text.
+  final sent = <Object?>[];
+
+  bool closed = false;
+
+  @override
+  Future<void> dispose({bool closeDatabase = true}) {
+    closed = true;
+    return super.dispose(closeDatabase: closeDatabase);
+  }
+
+  /// Holds a message on its way to the server.
+  Completer<void>? sending;
+
+  @override
+  Future<String> sendMessage(
+    String roomId,
+    String eventType,
+    String txnId,
+    Map<String, Object?> body,
+  ) async {
+    sent.add(body['body']);
+    await sending?.future;
+    return '\$sent_${sent.length}';
+  }
 }

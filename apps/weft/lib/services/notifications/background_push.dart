@@ -104,7 +104,10 @@ Future<void> runFirebaseBackgroundPush(RemoteMessage message) async {
   if (data.isEmpty) return;
   if (await forwardPush(data)) return;
   DebugLog.install(DebugLogRole.push, version: kSennitVersion);
+  await _busyWith(() => _handlePushHere(data));
+}
 
+Future<void> _handlePushHere(Map<String, Object?> data) async {
   final service = await _serviceForPush(data);
   if (service == null) {
     // The app may have come up and opened the index in the meantime.
@@ -249,14 +252,19 @@ Future<bool> forwardPush(
 /// database, so this one closes first.
 ///
 /// No push wakes this one, so a boot that failed is repeated from here, with
-/// growing pauses, until one succeeds or the app takes over. While the app's
+/// growing pauses, until one succeeds or the app takes over. While another
 /// client is open an attempt ends before it opens anything.
 Future<void> runSyncDaemon({
   @visibleForTesting Duration firstPause = const Duration(seconds: 15),
 }) async {
+  _isDaemon = true;
   final booting = KeepTrying(
     () async => (await _tryBoot()).up,
     first: firstPause,
+    // Most often a phone nobody has unlocked since it started: the messages
+    // are wanted soon after.
+    most: () =>
+        _indexSilent ? const Duration(minutes: 1) : const Duration(minutes: 5),
   );
   const channel = MethodChannel('com.bostrot.weft/daemon');
   channel.setMethodCallHandler((call) async {
@@ -269,6 +277,39 @@ Future<void> runSyncDaemon({
   await booting.run();
   // Alive until the platform destroys the engine.
   await Completer<void>().future;
+}
+
+/// Whether this process is the daemon's, which keeps its client for good. All
+/// others open one for a message or an action, and are done with it after.
+bool _isDaemon = false;
+
+/// The actions and pushes this process is busy with. A reply among them is
+/// lost, or sent again by whoever finds it, when the client closes under it.
+int _busy = 0;
+Completer<void>? _idle;
+
+Future<T> _busyWith<T>(Future<T> Function() work) async {
+  _busy++;
+  try {
+    return await work();
+  } finally {
+    if (--_busy == 0) {
+      _idle?.complete();
+      _idle = null;
+    }
+  }
+}
+
+/// Another headless process wants the client: it gets it when nothing is
+/// going on here any more. The daemon keeps its own, and takes the action or
+/// the push the other has.
+Future<bool> _giveWay() async {
+  if (_isDaemon) return !await _boot.isOpen;
+  while (_busy > 0) {
+    await (_idle ??= Completer<void>()).future;
+  }
+  await _releaseBootedClient();
+  return true;
 }
 
 /// A notification action that arrived with no UI to deliver it to.
@@ -308,7 +349,10 @@ Future<void> runBackgroundNotificationAction(
   }
 }
 
-Future<void> _performAction(NotificationActivation activation) async {
+Future<void> _performAction(NotificationActivation activation) =>
+    _busyWith(() => _performActionHere(activation));
+
+Future<void> _performActionHere(NotificationActivation activation) async {
   if (await forwardNotificationAction(activation) != null) return;
 
   // Stopping a reply reminder needs no session: the ledger and the queue are
@@ -338,9 +382,9 @@ Future<void> _performAction(NotificationActivation activation) async {
   );
   final actions = _bootedActions;
   if (actions == null) {
-    // The app's client is open but did not take the action in time. Handed
-    // over once more and waited on longer, rather than performed on a second
-    // client beside it.
+    // Another client is open but did not take the action in time, or was
+    // still starting. Handed over once more and waited on longer, rather than
+    // performed on a second client beside it.
     final result = await forwardNotificationAction(
       activation,
       acceptWithin: const Duration(seconds: 10),
@@ -481,7 +525,7 @@ Future<({bool up, WeftNotificationService? service})> _tryBoot() async {
     final service = await _boot();
     _bootFailure = null;
     return (up: true, service: service);
-  } on _AppHasClient {
+  } on _ClientElsewhere {
     _bootFailure = null;
   } on Object catch (error) {
     _bootFailure = error;
@@ -504,9 +548,10 @@ WeftMatrixSession Function({
 })?
 debugBackgroundSession;
 
-/// The app's own client is open, so there is nothing to boot.
-class _AppHasClient implements Exception {
-  const _AppHasClient();
+/// The app's client is open, or another headless one that stays, so there is
+/// nothing to boot.
+class _ClientElsewhere implements Exception {
+  const _ClientElsewhere();
 }
 
 /// The stack, booted once per background process and shared by every message
@@ -515,10 +560,17 @@ class _AppHasClient implements Exception {
 final _boot = SharedOpening<WeftNotificationService?>(
   open: () async {
     // Never a second client beside the app's: see [kAppClientPortName].
-    if (await appClientAlive()) throw const _AppHasClient();
+    if (await appClientAlive()) throw const _ClientElsewhere();
     // Claimed before the client opens, so an app starting while this one is
     // still opening waits for it to close rather than opening beside it.
-    _headlessLease ??= serveHeadlessClient(_releaseBootedClient);
+    // Nor a second one beside another headless process's.
+    _headlessLease = await claimHeadlessClient(
+      _releaseBootedClient,
+      giveWay: _giveWay,
+    );
+    if (_headlessLease == null) throw const _ClientElsewhere();
+    // That may have taken a while.
+    if (await appClientAlive()) throw const _ClientElsewhere();
     final stores = await _stores();
     final session = (debugBackgroundSession ?? WeftMatrixSession.new)(
       databaseKeys: KeychainMatrixDatabaseKeys(stores.secrets),
@@ -667,8 +719,12 @@ final _boot = SharedOpening<WeftNotificationService?>(
       },
     );
     _bootedActions = actions;
-    _bootedActionServer = NotificationActionServer.serve(actions.handle);
-    _bootedPushPort = servePushes((data) => _handleBootedPush(service, data));
+    _bootedActionServer = NotificationActionServer.serve(
+      (activation) => _busyWith(() => actions.handle(activation)),
+    );
+    _bootedPushPort = servePushes(
+      (data) => _busyWith(() => _handleBootedPush(service, data)),
+    );
     if (defaultTargetPlatform == TargetPlatform.android) {
       _startCallRinger(session, stores.settings, repository);
     }
@@ -759,8 +815,10 @@ Future<void> _onMessage(PushMessage message, String _) async {
   } on Object {
     // Not JSON. Nothing below can act on it.
   }
-  if (data == null) return;
+  if (data case final data?) await _busyWith(() => _handleMessage(data));
+}
 
+Future<void> _handleMessage(Map<String, Object?> data) async {
   final service = await _serviceForPush(data);
   if (service == null) {
     if (!_indexSilent) await _keepForLater(data);
