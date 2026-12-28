@@ -46,6 +46,7 @@ import 'people_directory.dart';
 import 'person_blocker.dart';
 import 'profile_lookups.dart';
 import 'room_activity.dart';
+import 'send_order.dart';
 import 'send_queue_source.dart';
 import 'sms_chat_repository.dart';
 import 'thread_activity.dart';
@@ -91,6 +92,7 @@ class MatrixChatRepository
         StoryReplyTransport,
         SendQueueSource,
         OnceSender,
+        SendOrder,
         ThreadReader,
         FirstSyncState,
         RoomJoiner,
@@ -930,10 +932,11 @@ class MatrixChatRepository
     final pieces = _piecesFor(source.network, body);
     final carrier = previewPieceIndex(pieces, linkPreview);
     var taken = 0;
+    String? before;
     for (final (i, piece) in pieces.indexed) {
       // Nothing can be written down here any more, so the caller has to know.
       final unsent = body.substring(taken).trimLeft();
-      if (_closes) throw ClientClosedException(unsent: unsent);
+      if (_closes) throw ClientClosedException(unsent: unsent, after: before);
       taken = body.indexOf(piece, taken) + piece.length;
       final id = _client.generateUniqueTransactionId();
       try {
@@ -956,9 +959,10 @@ class MatrixChatRepository
         // The database closed under it. What it has by then is in the queue
         // and the next client's to send, under the same id; the rest is not.
         if (!hasTaken(_client, id)) {
-          throw ClientClosedException(unsent: unsent);
+          throw ClientClosedException(unsent: unsent, after: before);
         }
       }
+      before = id;
     }
   }
 
@@ -4120,6 +4124,15 @@ class MatrixChatRepository
       roomId: room.id,
       id: taskId,
       loadPayload: () async {
+        final encrypted = await _encryptsFiles(room);
+        // Got ready before the room was encrypted, or known to be.
+        if (_uploads.task(taskId) case final task?
+            when _readying.containsKey(taskId) &&
+                task.plan.encrypted != encrypted) {
+          _releaseSmaller(taskId);
+          _thumbnails.remove(taskId);
+          _preUploaded.remove(taskId);
+        }
         // Once per task: a retry reuses the smaller copy and its plan.
         final ready = await (_readying[taskId] ??=
             _readyUpload(
@@ -4144,6 +4157,26 @@ class MatrixChatRepository
     );
     // Returns on acceptance, not on arrival: awaiting the bytes here would put
     // a twenty-photo share through the picker one file at a time.
+  }
+
+  /// [encryptsFiles], in the queue's words: no answer and a room that is not
+  /// synced leave the file waiting, with nothing uploaded.
+  Future<bool> _encryptsFiles(sdk.Room room) async {
+    try {
+      return await encryptsFiles(room);
+    } on EncryptionNotReadyException {
+      throw UploadNotReadyException(givenUp: !holdsSends(room));
+    } on sdk.MatrixException catch (error) {
+      // An expired token is renewed by the next sync.
+      if (error.error == sdk.MatrixError.M_UNKNOWN_TOKEN) {
+        throw const UploadNotReadyException();
+      }
+      throw const AttachmentTransportException(
+        'The server had a problem storing this file.',
+      );
+    } on Object {
+      throw const UploadNotReadyException();
+    }
   }
 
   /// Files got ready for their uploads, by task id. Taken away by a cancel,
@@ -4394,6 +4427,8 @@ class MatrixChatRepository
     ChatNetwork network,
   ) async {
     try {
+      // Not early then: the send waits for it.
+      await _encryptsFiles(room);
       final route = await _routeFor(source, room, network);
       if (!source.asFile &&
           messageKindFor(sniffMimeType(source)) == MessageKind.video &&
@@ -4772,6 +4807,11 @@ class MatrixChatRepository
       _forgetUpload(task.id);
       return;
     }
+    if (room.encrypted && !task.plan.encrypted) {
+      // The room was encrypted since. Prepared and uploaded again.
+      _uploads.reload(task.id);
+      return;
+    }
 
     final thumbnail = _thumbnails[task.id];
     final measured = _measured[task.id];
@@ -4990,6 +5030,7 @@ class MatrixChatRepository
       case sdk.SyncStatus.finished:
         _reachable = true;
         if (!_sendQueue.isEmpty) unawaited(_resendQueued());
+        _queue?.resumeWaiting();
         for (final roomId in {
           for (final task in _queue?.tasks ?? const <UploadTask>[]) task.roomId,
         }) {
@@ -5047,6 +5088,23 @@ class MatrixChatRepository
       rethrow;
     } finally {
       _goingOut.remove(id);
+    }
+  }
+
+  @override
+  Future<void> waitForSend(
+    String id, {
+    Duration atMost = const Duration(seconds: 20),
+  }) async {
+    bool waits() => _sendQueue.failures[id] == SendFailure.offline;
+    if (!waits()) return;
+    try {
+      await _sendFailureChanges.stream
+          .firstWhere((_) => !waits())
+          .timeout(atMost);
+    } on Object {
+      // Still without a connection, most likely. What is sent now joins the
+      // queue behind it.
     }
   }
 

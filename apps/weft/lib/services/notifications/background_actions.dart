@@ -40,6 +40,7 @@ Map<String, Object?> encodeActivation(NotificationActivation activation) => {
   'payload': activation.payload.encode(),
   'actionId': activation.actionId,
   'input': activation.input,
+  'after': activation.after,
 };
 
 @visibleForTesting
@@ -51,6 +52,7 @@ NotificationActivation? decodeActivation(Object? raw) {
     payload: payload,
     actionId: raw['actionId'] as String?,
     input: raw['input'] as String?,
+    after: raw['after'] as String?,
   );
 }
 

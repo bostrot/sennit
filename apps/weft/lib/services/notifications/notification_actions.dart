@@ -6,6 +6,7 @@ import 'package:weft_matrix/weft_matrix.dart' show ClientClosedException;
 
 import '../../app/intents.dart';
 import '../../data/chat_repository.dart';
+import '../../data/send_order.dart';
 import 'notification_channels.dart';
 import 'notification_presentation.dart';
 import 'notification_service.dart';
@@ -188,7 +189,12 @@ class NotificationActionHandler {
 
     switch (activation.actionId) {
       case WeftNotificationActions.reply:
-        return _reply(chatId, activation.payload, activation.input);
+        return _reply(
+          chatId,
+          activation.payload,
+          activation.input,
+          after: activation.after,
+        );
       case WeftNotificationActions.markRead:
         return _markRead(chatId);
       case WeftNotificationActions.muteForAnHour:
@@ -225,15 +231,20 @@ class NotificationActionHandler {
   Future<NotificationActionResult> _reply(
     String chatId,
     NotificationPayload payload,
-    String? input,
-  ) async {
+    String? input, {
+    String? after,
+  }) async {
     final body = input?.trim() ?? '';
     // The user opened the field and closed it again. Sending an empty message
     // would be the worst possible reading of that.
     if (body.isEmpty) return NotificationActionResult.ignored;
 
+    final repository = _repository;
+    if (after != null && repository is SendOrder) {
+      await (repository as SendOrder).waitForSend(after);
+    }
     try {
-      await _repository.send(chatId, body);
+      await repository.send(chatId, body);
     } on ClientClosedException catch (closed) {
       final handOver = _handOver;
       if (handOver == null) return NotificationActionResult.failed;
@@ -242,6 +253,7 @@ class NotificationActionHandler {
           payload: payload,
           actionId: WeftNotificationActions.reply,
           input: closed.unsent,
+          after: closed.after ?? after,
         ),
       );
       return NotificationActionResult.handedOver;

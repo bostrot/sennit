@@ -15,10 +15,13 @@ class EncryptionNotReadyException implements Exception {
 
 /// The client was closed before a message was handed to it.
 class ClientClosedException implements Exception {
-  const ClientClosedException({this.unsent = ''});
+  const ClientClosedException({this.unsent = '', this.after});
 
   /// What was not taken of the text.
   final String unsent;
+
+  /// The id of the part before it, which the next client may have to send.
+  final String? after;
 
   @override
   String toString() => 'ClientClosedException';
@@ -156,6 +159,24 @@ bool holdsSends(sdk.Room room) {
       (client._closing ||
           (room.encrypted && !client.encryptionEnabled) ||
           client._waitsForSync(room));
+}
+
+/// Whether a file for [room] has to be encrypted, once that is certain.
+///
+/// Throws [EncryptionNotReadyException] while the room is not joined or not
+/// synced, and what the request threw when the server gave no answer.
+Future<bool> encryptsFiles(sdk.Room room) async {
+  final client = room.client;
+  if (client is HeldSends) {
+    if (client._closing) throw const ClientClosedException();
+    try {
+      await client._askServer(room);
+    } on EncryptionNotReadyException {
+      // The state may have come before the answer.
+      if (!room.encrypted) rethrow;
+    }
+  }
+  return room.encrypted;
 }
 
 /// [holdsSends], asking the server again about a room that was not joined.

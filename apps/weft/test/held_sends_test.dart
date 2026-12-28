@@ -308,11 +308,11 @@ void main() {
     server.online = false;
     final (background, chats) = await open(protocol: 'instagram');
     final first = 'a' * 900, second = 'b' * 900;
-    final passedOn = <String?>[];
+    final passedOn = <NotificationActivation>[];
     final handled =
         handler(
           chats,
-          handOver: (activation) async => passedOn.add(activation.input),
+          handOver: (activation) async => passedOn.add(activation),
         ).handle(
           NotificationActivation(
             payload: _reply.payload,
@@ -324,13 +324,20 @@ void main() {
     await background.dispose();
     server.online = true;
     expect(await handled, NotificationActionResult.handedOver);
-    expect(passedOn, [second]);
+    expect(passedOn.single.input, second);
 
-    // And the first part is in the queue.
+    // The first part is in the queue, and the rest goes out behind it.
     final (app, appChats) = await open(protocol: 'instagram');
+    final rest = decodeActivation(encodeActivation(passedOn.single))!;
+    final sending = handler(appChats).handle(rest);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
     synced(app);
+    expect(await sending, NotificationActionResult.replied);
     await until(() => appChats.sendFailures.isEmpty);
-    expect(server.sent.map((s) => s.$3), ['m.room.message $first']);
+    expect(server.sent.map((s) => s.$3), [
+      'm.room.message $first',
+      'm.room.message $second',
+    ]);
   });
 
   test('a message waits for a room that is not synced yet', () async {
