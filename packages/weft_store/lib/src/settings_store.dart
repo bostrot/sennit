@@ -266,16 +266,11 @@ class SecretStore {
   /// One entry at a time rather than wiping the store and writing the key
   /// back: the push handler may open the database in between, and a key
   /// missing even for that moment makes it start a new, empty database.
+  ///
+  /// On Windows and Linux one that throws is not over: see
+  /// [DeviceStorage.erase].
   Future<void> deleteAll() async {
-    try {
-      // First: a file put back from its copy later would bring back what was
-      // deleted.
-      await _storage.align();
-    } on SecretsUnavailable {
-      rethrow;
-    } on Object {
-      // Damaged, and dealt with below.
-    }
+    if (_storage.erasesLater) return _storage.erase();
     Iterable<String> keys;
     try {
       keys = (await _storage.readAll()).keys;
@@ -290,14 +285,12 @@ class SecretStore {
       await _storage.deleteAll();
       if (databaseKey != null) await writeMatrixDatabaseKey(databaseKey);
       if (indexKey != null) await indexKeys.write(indexKey);
-      await _storage.forgetLeftovers();
       return;
     }
     for (final key in keys) {
       if (key == matrixDatabaseKey || key == KeychainIndexKeys.entry) continue;
       await _storage.delete(key: key);
     }
-    await _storage.forgetLeftovers();
   }
 }
 

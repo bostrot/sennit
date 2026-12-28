@@ -43,8 +43,50 @@ class DeviceStorage extends FlutterSecureStorage {
   bool get _windows =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
-  Future<T> _guarded<T>(Future<T> Function() call, {bool writes = false}) {
+  /// Whether erasing is put off when it fails: where other programs can hold
+  /// the store, or it can be missing while the app runs.
+  bool get erasesLater =>
+      _windows || (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);
+
+  Future<bool> _eraseOwed() async => erasesLater && await _file.eraseOwed;
+
+  /// Removes every entry but the database keys, where [erasesLater].
+  ///
+  /// Throws [SecretsUnavailable] when the storage cannot be asked. It is then
+  /// done before the next entry is written, and at the next start; until it
+  /// is, the entries read as gone.
+  Future<void> erase() => _file.erase(_eraseEntries);
+
+  Future<void> _eraseEntries() async {
+    if (_windows) {
+      return _file.eraseEntries(
+        keep: _databaseKeys,
+        readAll: _plugin.readAll,
+        write: (key, value) => _plugin.write(key: key, value: value),
+        deleteAll: _plugin.deleteAll,
+      );
+    }
+    final Iterable<String> names;
+    try {
+      names = (await _asked(_plugin.readAll)).keys;
+    } on SecretsUnavailable {
+      rethrow;
+    } on Object {
+      // Damaged. All entries are one here, so the database keys are too.
+      return _asked(_plugin.deleteAll);
+    }
+    for (final name in names) {
+      if (_databaseKeys.contains(name)) continue;
+      await _asked(() => _plugin.delete(key: name));
+    }
+  }
+
+  Future<T> _guarded<T>(
+    Future<T> Function() call, {
+    bool writes = false,
+  }) async {
     if (kIsWeb) return call();
+    if (writes && await _eraseOwed()) await _file.finishErasing(_eraseEntries);
     return switch (defaultTargetPlatform) {
       TargetPlatform.windows => _file.use(call, writes: writes),
       TargetPlatform.linux => _asked(call),
@@ -95,12 +137,6 @@ class DeviceStorage extends FlutterSecureStorage {
     }
   }
 
-  /// Windows: removes the damaged file and what the copy has of entries that
-  /// were deleted.
-  Future<void> forgetLeftovers() async {
-    if (_windows) await _file.forgetLeftovers();
-  }
-
   /// A database key, on Windows. Null only when neither the file nor its copy
   /// has it, because the database is given up for lost then.
   Future<String?> _databaseKey(Future<String?> Function() read) async {
@@ -129,7 +165,16 @@ class DeviceStorage extends FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) {
+  }) async {
+    if (await _eraseOwed()) {
+      if (!_databaseKeys.contains(key)) return null;
+      // These are read first at every start.
+      try {
+        await _file.finishErasing(_eraseEntries);
+      } on Object catch (error) {
+        debugPrint('weft: keychain: erasing waits: ${error.runtimeType}');
+      }
+    }
     Future<String?> ask() => _plugin.read(
       key: key,
       iOptions: iOptions,
@@ -181,17 +226,20 @@ class DeviceStorage extends FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) => _guarded(
-    () => _plugin.containsKey(
-      key: key,
-      iOptions: iOptions,
-      aOptions: aOptions,
-      lOptions: lOptions,
-      webOptions: webOptions,
-      mOptions: mOptions,
-      wOptions: wOptions,
-    ),
-  );
+  }) async {
+    if (!_databaseKeys.contains(key) && await _eraseOwed()) return false;
+    return _guarded(
+      () => _plugin.containsKey(
+        key: key,
+        iOptions: iOptions,
+        aOptions: aOptions,
+        lOptions: lOptions,
+        webOptions: webOptions,
+        mOptions: mOptions,
+        wOptions: wOptions,
+      ),
+    );
+  }
 
   @override
   Future<void> delete({
@@ -223,16 +271,24 @@ class DeviceStorage extends FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) => _guarded(
-    () => _plugin.readAll(
-      iOptions: iOptions,
-      aOptions: aOptions,
-      lOptions: lOptions,
-      webOptions: webOptions,
-      mOptions: mOptions,
-      wOptions: wOptions,
-    ),
-  );
+  }) async {
+    final owed = await _eraseOwed();
+    final all = await _guarded(
+      () => _plugin.readAll(
+        iOptions: iOptions,
+        aOptions: aOptions,
+        lOptions: lOptions,
+        webOptions: webOptions,
+        mOptions: mOptions,
+        wOptions: wOptions,
+      ),
+    );
+    if (!owed) return all;
+    return {
+      for (final MapEntry(:key, :value) in all.entries)
+        if (_databaseKeys.contains(key)) key: value,
+    };
+  }
 
   @override
   Future<void> deleteAll({

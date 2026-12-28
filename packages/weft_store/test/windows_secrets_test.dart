@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:weft_store/src/device_storage.dart';
 import 'package:weft_store/src/index_key.dart';
 import 'package:weft_store/src/secrets_file_native.dart';
@@ -143,12 +144,16 @@ void main() {
   /// Whether they can still be read, only not replaced.
   late bool onlyReplacing;
 
-  SecretStore start({Duration patience = Duration.zero}) => SecretStore(
+  SecretStore start({
+    Duration patience = Duration.zero,
+    Duration lockPatience = const Duration(milliseconds: 200),
+  }) => SecretStore(
     storage: DeviceStorage(
       _WindowsPlugin(directory),
       file: SecretsFile(
         directory: () async => directory,
         patience: patience,
+        lockPatience: lockPatience,
         beforeAccess: (file, {required replacing}) {
           if (onlyReplacing && !replacing) return;
           if (!held.contains(p.basename(file.path))) return;
@@ -477,45 +482,99 @@ void main() {
   });
 
   group('a damaged file', () {
-    late File damaged;
+    List<File> damaged() => [
+      for (final file in copy.parent.listSync().whereType<File>())
+        if (p.basename(file.path).startsWith('secrets.damaged')) file,
+    ];
 
-    setUp(() {
-      damaged = File(p.join(directory.path, 'weft', 'secrets.damaged'));
-    });
-
-    test('goes once the copy has taken its place', () async {
+    test('goes once the copy has given both keys back', () async {
       await secrets.indexKeys.write(newIndexKey());
+      await secrets.writeMatrixDatabaseKey('matrix');
       file.writeAsStringSync('torn');
       await secrets.indexKeys.read();
       expect(file.existsSync(), isTrue);
-      expect(damaged.existsSync(), isFalse);
+      expect(damaged(), isEmpty);
     });
 
-    test('without a copy stays for a week at most', () async {
+    test('stays when the copy had only one of them', () async {
+      await secrets.indexKeys.write(newIndexKey());
+      file.writeAsStringSync('torn');
+      await secrets.indexKeys.read();
+      expect(damaged().single.readAsStringSync(), 'torn');
+    });
+
+    test('without a copy stays for a week', () async {
       file
         ..writeAsStringSync('torn')
         ..setLastModifiedSync(DateTime(2020));
       await expectLater(secrets.indexKeys.read(), throwsFormatException);
       await secrets.indexKeys.read();
-      expect(damaged.readAsStringSync(), 'torn');
-      damaged.setLastModifiedSync(
+      damaged().single.setLastModifiedSync(
         DateTime.now().subtract(const Duration(days: 8)),
       );
       await secrets.indexKeys.read();
-      expect(damaged.existsSync(), isFalse);
+      expect(damaged(), isEmpty);
+    });
+
+    test('from a clock that was ahead stays for a week from now', () async {
+      file.writeAsStringSync('torn');
+      await expectLater(secrets.indexKeys.read(), throwsFormatException);
+      damaged().single.setLastModifiedSync(DateTime(2100));
+      await secrets.indexKeys.read();
+      final age = DateTime.now().difference(
+        damaged().single.lastModifiedSync(),
+      );
+      expect(age.inHours, 0);
+    });
+
+    test('and a copy that do not decrypt are both kept when new keys are '
+        'written', () async {
+      file.writeAsStringSync('old file');
+      copy
+        ..createSync(recursive: true)
+        ..writeAsStringSync('old copy');
+      await expectLater(secrets.indexKeys.read(), throwsFormatException);
+      await secrets.indexKeys.write(newIndexKey());
+      await secrets.writeMatrixDatabaseKey('matrix');
+      for (var starts = 0; starts < 2; starts++) {
+        await start().indexKeys.read();
+      }
+      Set<String> kept() => {for (final f in damaged()) f.readAsStringSync()};
+      expect(kept(), {'old file', 'old copy'});
+
+      // Nor does a file that is gone, or the next damaged one, take them.
+      file.deleteSync();
+      await secrets.indexKeys.read();
+      file.writeAsStringSync('torn');
+      await secrets.indexKeys.read();
+      expect(kept(), {'old file', 'old copy'});
+    });
+
+    test('is moved away only under the lock', () async {
+      await secrets.indexKeys.write(newIndexKey());
+      file.writeAsStringSync('torn');
+      final other = sqlite3.open(p.join(copy.parent.path, 'secrets.lock'))
+        ..execute('BEGIN EXCLUSIVE');
+      addTearDown(other.close);
+      await expectLater(
+        start().read(SecretStore.llmApiKey),
+        throwsA(isA<SecretsBusy>()),
+      );
+      expect(file.readAsStringSync(), 'torn');
     });
   });
 
   group('erasing everything', () {
-    test('leaves no secret in any file but the database keys', () async {
-      final key = newIndexKey();
+    late String key;
+
+    setUp(() async {
+      key = newIndexKey();
       await secrets.write(SecretStore.llmApiKey, 'a token');
       await secrets.writeMatrixDatabaseKey('matrix');
       await secrets.indexKeys.write(key);
-      File(
-        p.join(directory.path, 'weft', 'secrets.damaged'),
-      ).writeAsStringSync('a token');
-      await secrets.deleteAll();
+    });
+
+    void expectNoToken() {
       for (final left in directory.listSync(recursive: true)) {
         if (left is! File) continue;
         expect(
@@ -524,28 +583,120 @@ void main() {
           reason: left.path,
         );
       }
+    }
+
+    Future<void> expectKeys(SecretStore secrets) async {
       expect(await secrets.indexKeys.read(), key);
       expect(await secrets.readMatrixDatabaseKey(), 'matrix');
+    }
+
+    test('leaves no secret in any file but the database keys', () async {
+      for (final name in ['secrets.damaged.1', 'secrets.copy.part']) {
+        File(p.join(directory.path, 'weft', name)).writeAsStringSync('a token');
+      }
+      await secrets.deleteAll();
+      expectNoToken();
+      await expectKeys(secrets);
+      // It is over: what is written now stays.
+      await secrets.write(SecretStore.llmApiKey, 'new');
+      expect(await start().read(SecretStore.llmApiKey), 'new');
     });
 
     test('brings nothing back from the copy of a file that is '
         'gone', () async {
-      final key = newIndexKey();
-      await secrets.write(SecretStore.llmApiKey, 'a token');
-      await secrets.indexKeys.write(key);
       file.deleteSync();
       await secrets.deleteAll();
-      expect(await secrets.indexKeys.read(), key);
-      expect(await secrets.read(SecretStore.llmApiKey), isNull);
+      expectNoToken();
+      await expectKeys(secrets);
     });
 
-    test('changes nothing while the copy is held', () async {
-      await secrets.write(SecretStore.llmApiKey, 'a token');
-      await secrets.writeMatrixDatabaseKey('matrix');
-      final before = file.readAsBytesSync();
-      held.add('secrets.copy');
+    test('of files that do not decrypt leaves none of them', () async {
+      file.writeAsStringSync('a token');
+      copy.writeAsStringSync('a token');
+      await secrets.deleteAll();
+      expectNoToken();
+    });
+
+    for (final name in ['secrets.copy', SecretsFile.fileName]) {
+      group('while $name is held', () {
+        setUp(() async {
+          held.add(name);
+          await expectLater(secrets.deleteAll(), throwsA(isA<SecretsBusy>()));
+        });
+
+        test('leaves nothing that reads as there', () async {
+          for (final secrets in [secrets, start()]) {
+            expect(await secrets.read(SecretStore.llmApiKey), isNull);
+          }
+          held.clear();
+          expect(await secrets.read(SecretStore.llmApiKey), isNull);
+        });
+
+        test('is finished by the next start', () async {
+          held.clear();
+          final next = start();
+          expect(await next.indexKeys.read(), key);
+          expectNoToken();
+          await expectKeys(next);
+        });
+
+        test('is finished before the next secret is written, and spares '
+            'it', () async {
+          await expectLater(
+            secrets.write(SecretStore.llmApiKey, 'new'),
+            throwsA(isA<SecretsBusy>()),
+          );
+          held.clear();
+          await secrets.write(SecretStore.llmApiKey, 'new');
+          expectNoToken();
+          for (final secrets in [secrets, start()]) {
+            await expectKeys(secrets);
+            expect(await secrets.read(SecretStore.llmApiKey), 'new');
+          }
+        });
+      });
+    }
+
+    test('that somebody else has finished is not done again', () async {
+      await secrets.deleteAll();
+      var again = false;
+      await SecretsFile(
+        directory: () async => directory,
+      ).finishErasing(() async => again = true);
+      expect(again, isFalse);
+    });
+
+    test('whose note cannot be removed lets nobody write', () async {
+      held.add('secrets.erase');
       await expectLater(secrets.deleteAll(), throwsA(isA<SecretsBusy>()));
-      expect(file.readAsBytesSync(), before);
+      expectNoToken();
+      await expectLater(
+        secrets.write(SecretStore.llmApiKey, 'new'),
+        throwsA(isA<SecretsBusy>()),
+      );
+      held.clear();
+      await secrets.write(SecretStore.llmApiKey, 'new');
+      expect(await start().read(SecretStore.llmApiKey), 'new');
+    });
+
+    test('during a sign-in elsewhere spares what that writes', () async {
+      final path = directory.path;
+      final other = Isolate.run(() => _writeMany(path, 'new', 60));
+      // Its first entries are from before, and may go.
+      while (!entries(file).containsKey('new0')) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      final written = entries(file).keys.where((k) => k.startsWith('new'));
+      final before = written.length;
+      // The other one leaves the lock free only for moments.
+      await start(lockPatience: const Duration(minutes: 1)).deleteAll();
+      await other;
+      final left = entries(file).keys.where((k) => k.startsWith('new')).toSet();
+      expect(entries(file).values, isNot(contains('a token')));
+      // One erasing takes a run of the first, and none after them.
+      final first = 60 - left.length;
+      expect(first, greaterThanOrEqualTo(before));
+      expect(left, {for (var i = first; i < 60; i++) 'new$i'});
     });
   });
 

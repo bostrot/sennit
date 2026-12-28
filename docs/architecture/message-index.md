@@ -58,8 +58,14 @@ and does not answer, `SecretServiceMissing` when there is none.
   damaged, and gives back either database key when the file lacks it; a key
   counts as missing only when the copy could be read and lacks it as well. It is
   brought up to date with every database key written and at each start. A
-  damaged file is kept as `weft/secrets.damaged` until a good one is in its
-  place, for seven days at most. Erasing everything removes it at once.
+  file or copy that does not decrypt is kept as `weft/secrets.damaged.<time>`
+  for seven days, because it may be the last with a key; a file goes at once
+  when the copy gave both keys back. Erasing everything removes them all.
+- **Erasing everything, on Windows and Linux.** The store may be held or missing
+  then. `weft/secrets.erase` notes that erasing is owed. While it is there,
+  every entry but the database keys reads as gone, and whoever writes one
+  finishes the erasing first, so it never takes a new sign-in's secrets. The
+  next start finishes it too.
 - **Linux.** The session bus is asked whether `org.freedesktop.secrets` runs or
   would be started on demand. If neither, the app starts without its stored
   secrets and keeps them noted as kept, so device sync does not remove them

@@ -20,6 +20,7 @@ class SecretsFile {
   SecretsFile({
     Future<Directory> Function()? directory,
     this.patience = const Duration(seconds: 3),
+    @visibleForTesting this.lockPatience = const Duration(seconds: 5),
     @visibleForTesting this.beforeAccess,
   }) : _directory = directory ?? getApplicationSupportDirectory;
 
@@ -27,6 +28,9 @@ class SecretsFile {
 
   /// How long a file somebody else holds is waited for.
   final Duration patience;
+
+  /// How long another process is waited for.
+  final Duration lockPatience;
 
   /// Called with each file about to be read or replaced; one that throws
   /// stands in for a program holding it.
@@ -49,14 +53,18 @@ class SecretsFile {
       File(p.joinAll([(await _directory()).path, ...parts]));
 
   Future<File> _original() => _file(const [fileName]);
-  Future<File> _damaged() => _file(const ['weft', 'secrets.damaged']);
   Future<File> _copy() => _file(const ['weft', 'secrets.copy']);
 
-  /// How long another process is waited for.
-  static const Duration _lockPatience = Duration(seconds: 5);
+  /// There while secrets are still to be erased.
+  Future<File> _owed() => _file(const ['weft', 'secrets.erase']);
 
-  /// How long a damaged file is kept when nothing has replaced it.
+  /// How long a damaged file is kept when the copy did not replace it.
   static const Duration _keepDamaged = Duration(days: 7);
+
+  static const String _damagedName = 'secrets.damaged';
+
+  /// The damaged file this object moved away last.
+  File? _justSetAside;
 
   /// Runs [change] while no other process changes the file. Each of them
   /// replaces it whole, so what one wrote in between would be lost.
@@ -64,7 +72,7 @@ class SecretsFile {
     final lock = await _file(const ['weft', 'secrets.lock']);
     try {
       await lock.parent.create(recursive: true);
-      return await withFileLock(lock.path, change, patience: _lockPatience);
+      return await withFileLock(lock.path, change, patience: lockPatience);
     } on SqliteException catch (error) {
       debugPrint('weft: keychain: no lock: ${error.extendedResultCode}');
       throw const SecretsBusy();
@@ -96,13 +104,15 @@ class SecretsFile {
     } on Object {
       if (before != null && memory.bytes == null) {
         if (!locked) return again();
-        await _setAside(original);
+        _justSetAside = await _setAside(original);
       }
       rethrow;
     }
     final after = memory.bytes;
     if (identical(after, before)) return result;
     if (!locked) return again();
+    // Whatever was damaged before is not what this file replaces.
+    _justSetAside = null;
     if (after == null) {
       await _patiently(original, original.delete);
     } else {
@@ -111,12 +121,18 @@ class SecretsFile {
     return result;
   }
 
-  Future<void> _setAside(File original) async {
-    final aside = await _damaged();
+  /// Under a name of its own: an older one may be the last with a key.
+  Future<File> _setAside(File file) async {
+    final now = DateTime.now();
+    final aside = await _file([
+      'weft',
+      '$_damagedName.${now.microsecondsSinceEpoch}',
+    ]);
     await aside.parent.create(recursive: true);
-    await _patiently(original, () => original.rename(aside.path));
+    await _patiently(file, () => file.rename(aside.path));
     // Its age counts from here.
-    await aside.setLastModified(DateTime.now());
+    await aside.setLastModified(now);
+    return aside;
   }
 
   /// Brings the file and its copy together: a file that is gone or damaged is
@@ -175,28 +191,32 @@ class SecretsFile {
       debugPrint('weft: keychain: the secrets file is back from its copy');
       await _replace(original, kept!);
       damage = null;
+      // Nothing is in the damaged file that the copy did not give back.
+      if (keep.every((name) => inCopy![name]?.isNotEmpty ?? false)) {
+        await _forgetJustSetAside();
+      }
     }
     if (damage != null) Error.throwWithStackTrace(damage, StackTrace.current);
 
-    final there = await _use(() async {
+    await _use(() async {
       final there = await readAll();
       for (final name in keep) {
         final value = inCopy?[name] ?? '';
         if (value.isEmpty || (there[name]?.isNotEmpty ?? false)) continue;
         debugPrint('weft: keychain: $name is back from the copy');
         await write(name, value);
-        there[name] = value;
       }
-      return there;
     }, locked: true);
 
     // What follows can wait for another time.
     try {
       final bytes = await _read(original);
       if (bytes != null && !listEquals(bytes, kept)) {
+        // Windows may decrypt it again, and it may be the last with a key.
+        if (kept != null && inCopy == null) await _setAside(copy);
         await _replace(copy, bytes);
       }
-      await _forgetDamaged(replaced: keep.any(there.containsKey));
+      await _forgetOldDamaged();
     } on SecretsBusy {
       // Held; the original is what counts.
     } on FileSystemException {
@@ -204,32 +224,127 @@ class SecretsFile {
     }
   }
 
-  /// Removes the damaged file once a good one is in its place, and otherwise
-  /// after [_keepDamaged]: until then it may be all there is.
-  Future<void> _forgetDamaged({required bool replaced}) async {
-    final damaged = await _damaged();
-    if (!damaged.existsSync()) return;
-    final age = DateTime.now().difference(damaged.lastModifiedSync());
-    if (replaced || age > _keepDamaged) await damaged.delete();
+  Future<void> _forgetJustSetAside() async {
+    final damaged = _justSetAside;
+    _justSetAside = null;
+    try {
+      if (damaged?.existsSync() ?? false) await damaged!.delete();
+    } on FileSystemException {
+      // It goes with the old ones.
+    }
   }
 
-  /// Removes what is left of secrets outside the file, after they were
-  /// deleted there. The copy stays only as one of the file as it is now.
-  Future<void> forgetLeftovers() => _alone(
+  /// What was moved away because it does not decrypt.
+  Future<List<File>> _allDamaged() async {
+    final directory = (await _copy()).parent;
+    if (!directory.existsSync()) return const [];
+    return [
+      for (final file in directory.listSync())
+        if (file is File && p.basename(file.path).startsWith(_damagedName))
+          file,
+    ];
+  }
+
+  Future<void> _forgetOldDamaged() async {
+    final now = DateTime.now();
+    for (final file in await _allDamaged()) {
+      final age = now.difference(file.lastModifiedSync());
+      if (age > _keepDamaged) await file.delete();
+      // The clock was wrong then or is now; it would stay for too long.
+      if (age.isNegative) await file.setLastModified(now);
+    }
+  }
+
+  /// Whether an [erase] is still to be finished. Until then the secrets it is
+  /// about may be there, and none of them may be used.
+  Future<bool> get eraseOwed async {
+    try {
+      return (await _owed()).existsSync();
+    } on Object {
+      // Without the app's directory nobody could have noted one.
+      return false;
+    }
+  }
+
+  /// Runs [body], which erases the secrets, with a note on disk that it is
+  /// owed. When it cannot be done now the note stays, for [finishErasing].
+  ///
+  /// The note is what protects a sign-in that follows: whoever writes a
+  /// secret finishes the erasing first, so it never finds a new one.
+  Future<void> erase(Future<void> Function() body) async {
+    var noted = false;
+    try {
+      final owed = await _owed();
+      await owed.parent.create(recursive: true);
+      await owed.create();
+      noted = true;
+    } on FileSystemException catch (error) {
+      debugPrint('weft: keychain: not noted: ${error.osError?.errorCode}');
+    }
+    await _erase(body, evenIfNotOwed: !noted);
+  }
+
+  /// Finishes an [erase] that is owed. Throws when that is not possible yet.
+  Future<void> finishErasing(Future<void> Function() body) =>
+      _erase(body, evenIfNotOwed: false);
+
+  Future<void> _erase(
+    Future<void> Function() body, {
+    required bool evenIfNotOwed,
+  }) => _alone(
     () => _changing(() async {
-      final bytes = await _read(await _original());
-      final copy = await _copy();
-      if (bytes != null) await _replace(copy, bytes);
-      for (final file in [
-        await _damaged(),
-        if (bytes == null) copy,
-        await _file(const ['weft', '$fileName.part']),
-        await _file(const ['weft', 'secrets.copy.part']),
-      ]) {
-        if (file.existsSync()) await _patiently(file, file.delete);
+      final owed = await _owed();
+      // Somebody else has finished it, and may have written since.
+      if (!evenIfNotOwed && !owed.existsSync()) return;
+      try {
+        await body();
+        if (owed.existsSync()) await _patiently(owed, owed.delete);
+      } on FileSystemException catch (error) {
+        debugPrint('weft: keychain: not erased: ${error.osError?.errorCode}');
+        throw const SecretsBusy();
       }
     }),
   );
+
+  /// The body of an [erase] on Windows: removes every entry but those of
+  /// [keep], in one step, and what is left of the others in other files.
+  Future<void> eraseEntries({
+    required Set<String> keep,
+    required Future<Map<String, String>> Function() readAll,
+    required Future<void> Function(String key, String value) write,
+    required Future<void> Function() deleteAll,
+  }) async {
+    try {
+      // The copy may be the only one with an entry of [keep].
+      await _align(keep, readAll, write);
+    } on SecretsUnavailable {
+      rethrow;
+    } on FileSystemException {
+      rethrow;
+    } on Object {
+      // Damaged, moved away, and removed below.
+    }
+    final original = await _original();
+    await _use(() async {
+      final all = await readAll();
+      await deleteAll();
+      for (final name in keep) {
+        if (all[name] case final value?) await write(name, value);
+      }
+    }, locked: true);
+
+    final bytes = await _read(original);
+    final copy = await _copy();
+    if (bytes != null) await _replace(copy, bytes);
+    for (final file in [
+      ...await _allDamaged(),
+      if (bytes == null) copy,
+      await _file(const ['weft', '$fileName.part']),
+      await _file(const ['weft', 'secrets.copy.part']),
+    ]) {
+      if (file.existsSync()) await _patiently(file, file.delete);
+    }
+  }
 
   Future<T> _over<T>(_MemoryFile memory, Future<T> Function() action) =>
       IOOverrides.runWithIOOverrides(action, _OneFile(memory));

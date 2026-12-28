@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft_store/src/device_storage.dart';
+import 'package:weft_store/src/index_key.dart';
 import 'package:weft_store/src/secret_service_native.dart';
+import 'package:weft_store/src/secrets_file_native.dart';
 import 'package:weft_store/weft_store.dart';
 
 /// The plugin over a keyring that can refuse.
@@ -45,6 +47,33 @@ class _LinuxPlugin extends FlutterSecureStorage {
     if (refusal case final refusal?) throw refusal;
     values[key] = value!;
   }
+
+  @override
+  Future<Map<String, String>> readAll({
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (refusal case final refusal?) throw refusal;
+    return {...values};
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (refusal case final refusal?) throw refusal;
+    values.remove(key);
+  }
 }
 
 /// A bus with services it would start when asked.
@@ -72,16 +101,17 @@ void main() {
     plugin = _LinuxPlugin();
     there = true;
     lookups = 0;
+    directory = Directory.systemTemp.createTempSync('linux-secrets');
     secrets = SecretStore(
       storage: DeviceStorage(
         plugin,
+        file: SecretsFile(directory: () async => directory),
         serviceThere: () async {
           lookups++;
           return there;
         },
       ),
     );
-    directory = Directory.systemTemp.createTempSync('linux-secrets');
   });
   tearDown(() {
     debugDefaultTargetPlatformOverride = null;
@@ -165,6 +195,56 @@ void main() {
     (await open()).dispose();
     plugin.values.clear();
     await expectLater(open(), throwsA(isA<IndexUnreadableException>()));
+  });
+
+  group('erasing everything', () {
+    late String key;
+
+    setUp(() async {
+      key = newIndexKey();
+      await secrets.indexKeys.write(key);
+      await secrets.writeMatrixDatabaseKey('matrix');
+      await secrets.write(SecretStore.llmApiKey, 'a token');
+    });
+
+    test('leaves the database keys', () async {
+      await secrets.deleteAll();
+      expect(plugin.values.values, {key, 'matrix'});
+      await secrets.write(SecretStore.llmApiKey, 'new');
+      expect(await secrets.read(SecretStore.llmApiKey), 'new');
+    });
+
+    for (final (what, refuse) in [
+      ('missing', () => there = false),
+      ('locked', () => plugin.refusal = locked),
+    ]) {
+      test('with the keyring $what is finished when it is back', () async {
+        refuse();
+        await expectLater(
+          secrets.deleteAll(),
+          throwsA(isA<SecretsUnavailable>()),
+        );
+        there = true;
+        plugin.refusal = null;
+        expect(await secrets.read(SecretStore.llmApiKey), isNull);
+        // As every start does first.
+        expect(await secrets.indexKeys.read(), key);
+        expect(plugin.values.values, {key, 'matrix'});
+      });
+
+      test('with the keyring $what spares what is written after', () async {
+        refuse();
+        await expectLater(
+          secrets.deleteAll(),
+          throwsA(isA<SecretsUnavailable>()),
+        );
+        there = true;
+        plugin.refusal = null;
+        await secrets.write('other', 'new');
+        expect(await secrets.indexKeys.read(), key);
+        expect(plugin.values.values, {key, 'matrix', 'new'});
+      });
+    }
   });
 
   group('on a real bus', () {
