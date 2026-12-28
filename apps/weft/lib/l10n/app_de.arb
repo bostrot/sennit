@@ -1328,6 +1328,8 @@
   "bridgesAddManually": "Bridge über Adresse hinzufügen",
   "bridgesMoreActions": "Mehr zu {network}",
   "bridgesNoneOffered": "Dein Server bietet noch keine anderen Messenger zum Verbinden an.",
+  "bridgesSearching": "Suche nach Messengern …",
+  "bridgesSearchFailed": "Die Suche nach Messengern hat nicht geklappt. Prüfe deine Verbindung und aktualisiere.",
   "bridgeInputCodeHeading": "Gib den Code ein, den du bekommen hast",
   "bridgeInputEmailHeading": "Wie lautet deine E-Mail-Adresse?",
   "bridgeInputPasswordHeading": "Gib dein Passwort ein",

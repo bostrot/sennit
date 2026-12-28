@@ -1328,6 +1328,8 @@
   "bridgesAddManually": "Añadir un puente por dirección",
   "bridgesMoreActions": "Más opciones de {network}",
   "bridgesNoneOffered": "Tu servidor todavía no ofrece otras apps de mensajería para conectar.",
+  "bridgesSearching": "Buscando apps de mensajería…",
+  "bridgesSearchFailed": "No se pudieron buscar apps de mensajería. Comprueba tu conexión y actualiza.",
   "bridgeInputCodeHeading": "Introduce el código que recibiste",
   "bridgeInputEmailHeading": "¿Cuál es tu correo electrónico?",
   "bridgeInputPasswordHeading": "Introduce tu contraseña",

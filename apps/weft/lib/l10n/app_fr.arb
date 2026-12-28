@@ -1328,6 +1328,8 @@
   "bridgesAddManually": "Ajouter une passerelle par adresse",
   "bridgesMoreActions": "Plus pour {network}",
   "bridgesNoneOffered": "Ton serveur ne propose encore aucune autre messagerie à connecter.",
+  "bridgesSearching": "Recherche de messageries…",
+  "bridgesSearchFailed": "Impossible de rechercher des messageries. Vérifie ta connexion et actualise.",
   "bridgeInputCodeHeading": "Saisis le code que tu as reçu",
   "bridgeInputEmailHeading": "Quelle est ton adresse e-mail ?",
   "bridgeInputPasswordHeading": "Saisis ton mot de passe",

@@ -1329,6 +1329,8 @@
   "bridgesAddManually": "通过地址添加桥接",
   "bridgesMoreActions": "{network} 的更多选项",
   "bridgesNoneOffered": "你的服务器暂未提供可连接的其他聊天应用。",
+  "bridgesSearching": "正在查找聊天应用…",
+  "bridgesSearchFailed": "无法查找聊天应用。请检查网络连接，然后刷新。",
   "bridgeInputCodeHeading": "输入你收到的验证码",
   "bridgeInputEmailHeading": "你的邮箱地址是什么？",
   "bridgeInputPasswordHeading": "输入你的密码",

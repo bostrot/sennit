@@ -1328,6 +1328,8 @@
   "bridgesAddManually": "إضافة جسر بالعنوان",
   "bridgesMoreActions": "المزيد لـ {network}",
   "bridgesNoneOffered": "لا يوفّر خادمك أي تطبيقات مراسلة أخرى للربط بعد.",
+  "bridgesSearching": "جارٍ البحث عن تطبيقات المراسلة…",
+  "bridgesSearchFailed": "تعذّر البحث عن تطبيقات المراسلة. تحقّق من اتصالك ثم حدّث.",
   "bridgeInputCodeHeading": "أدخل الرمز الذي أُرسل إليك",
   "bridgeInputEmailHeading": "ما بريدك الإلكتروني؟",
   "bridgeInputPasswordHeading": "أدخل كلمة المرور",

@@ -7775,6 +7775,14 @@
   "@bridgesNoneOffered": {
     "description": "Empty state when the user's server offers no messengers to connect."
   },
+  "bridgesSearching": "Looking for messengers…",
+  "@bridgesSearching": {
+    "description": "Beside a spinner while Sennit asks the server which messengers it offers."
+  },
+  "bridgesSearchFailed": "Couldn’t look for messengers. Check your connection and refresh.",
+  "@bridgesSearchFailed": {
+    "description": "Shown instead of the list of messengers when the server could not be asked which ones it offers. A Refresh button is next to it or at the top of the page."
+  },
   "bridgeInputCodeHeading": "Enter the code you were sent",
   "@bridgeInputCodeHeading": {
     "description": "Heading of the sign-in step asking for a verification code."

@@ -1328,6 +1328,8 @@
   "bridgesAddManually": "पते से ब्रिज जोड़ें",
   "bridgesMoreActions": "{network} के लिए और",
   "bridgesNoneOffered": "आपका सर्वर अभी जोड़ने के लिए कोई और मैसेंजर नहीं देता।",
+  "bridgesSearching": "मैसेंजर ढूँढे जा रहे हैं…",
+  "bridgesSearchFailed": "मैसेंजर नहीं ढूँढ पाए। अपना कनेक्शन जाँचें और रीफ़्रेश करें।",
   "bridgeInputCodeHeading": "भेजा गया कोड डालें",
   "bridgeInputEmailHeading": "आपका ईमेल पता क्या है?",
   "bridgeInputPasswordHeading": "अपना पासवर्ड डालें",

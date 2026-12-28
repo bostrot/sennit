@@ -1329,6 +1329,8 @@
   "bridgesAddManually": "Adicionar uma ponte por endereço",
   "bridgesMoreActions": "Mais opções do {network}",
   "bridgesNoneOffered": "Seu servidor ainda não oferece outros mensageiros para conectar.",
+  "bridgesSearching": "Procurando mensageiros…",
+  "bridgesSearchFailed": "Não foi possível procurar mensageiros. Verifique sua conexão e atualize.",
   "bridgeInputCodeHeading": "Digite o código que você recebeu",
   "bridgeInputEmailHeading": "Qual é o seu e-mail?",
   "bridgeInputPasswordHeading": "Digite sua senha",
