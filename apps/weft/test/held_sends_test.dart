@@ -60,6 +60,9 @@ class _Server {
   /// Holds the answer to a message back.
   Completer<void>? answering;
   final sent = <(String type, String txid, Object? text)>[];
+
+  /// The id of every message request that arrived, the repeated ones too.
+  final requests = <String>[];
 }
 
 class _Wire extends sdk.Client {
@@ -114,6 +117,7 @@ class _Wire extends sdk.Client {
   ) async {
     attempts++;
     if (!server.online) throw const SocketException('offline');
+    server.requests.add(txnId);
     // As a server does: one id is one message.
     if (server.sent.every((message) => message.$2 != txnId)) {
       server.sent.add((eventType, txnId, body['ciphertext'] ?? body['body']));
@@ -379,6 +383,49 @@ void main() {
     await until(() => appChats.sendFailures.isEmpty);
     expect(server.sent.map((s) => s.$2), [id]);
   });
+
+  for (final written in [true, false]) {
+    test('a reply handed over ${written ? 'after' : 'before'} it was written '
+        'down is requested once under its id', () async {
+      server.online = false;
+      final (background, chats) = await open();
+      var id = 'handed-over';
+      if (written) {
+        final handled = handler(chats).handle(_reply);
+        await until(() => background.attempts > 0);
+        id = chats.sendFailures.keys.single;
+        await background.dispose();
+        await handled;
+      } else {
+        await background.dispose();
+      }
+      expect(server.requests, isEmpty);
+      server.online = true;
+
+      // Syncs arrive while the server has not answered yet.
+      final answer = server.answering = Completer();
+      final (app, appChats) = await open();
+      synced(app);
+      final handled = handler(appChats).handle(
+        NotificationActivation(
+          payload: _reply.payload,
+          actionId: _reply.actionId,
+          input: _reply.input,
+          sendId: id,
+        ),
+      );
+      await until(() => server.requests.isNotEmpty);
+      synced(app);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      answer.complete();
+      expect(await handled, NotificationActionResult.replied);
+      await until(() => appChats.sendFailures.isEmpty);
+      synced(app);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(server.requests, [id]);
+      expect(server.sent.map((s) => s.$2), [id]);
+    });
+  }
 
   test('a long reply behind a waiting message is passed on', () async {
     server.online = false;
