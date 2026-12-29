@@ -16,6 +16,24 @@ class SmsTextsTest {
         assertEquals(emptyList<IncomingSms>(), SmsUnstored.decode("{broken"))
     }
 
+    @Test
+    fun `a reply goes out through the card the text came in on`() {
+        val cards = setOf(1, 2)
+        fun card(asked: Int?, received: Int?) =
+            SmsSender.replyCard(asked, { received }, { it in cards })
+
+        assertEquals(2, card(asked = null, received = 2))
+        assertEquals(1, card(asked = null, received = 1))
+        // Named by the notification that is answered.
+        assertEquals(1, card(asked = 1, received = 2))
+        assertEquals(2, card(asked = -1, received = 2))
+        // Out of the phone since, unknown, or nothing received: its own choice.
+        assertNull(card(asked = null, received = 7))
+        assertEquals(2, card(asked = 7, received = 2))
+        assertNull(card(asked = null, received = -1))
+        assertNull(card(asked = null, received = null))
+    }
+
     /// Type, transaction id, version, then From, as a carrier sends them.
     private fun notice(vararg from: Int): ByteArray =
         (listOf(0x8C, 0x82, 0x98, 0x54, 0x31, 0x00, 0x8D, 0x92, 0x89) + from.toList())

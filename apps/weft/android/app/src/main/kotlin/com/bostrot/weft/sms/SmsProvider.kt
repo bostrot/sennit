@@ -188,6 +188,25 @@ object SmsProvider {
         "${Telephony.Sms.DATE} DESC LIMIT 1",
     )?.use { if (it.moveToFirst()) it.longOrNull(Telephony.Sms.THREAD_ID)?.toString() else null }
 
+    /// The SIM card (subscription id) the last text from [address] came in on,
+    /// or null when there is none or the phone did not note it.
+    ///
+    /// By thread, not by [address]: the store knows "0170 …" and "+49 170 …" as
+    /// one conversation.
+    fun lastReceivedOn(context: Context, address: String): Int? = try {
+        val thread = Telephony.Threads.getOrCreateThreadId(context, address)
+        query(
+            context,
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms.SUBSCRIPTION_ID),
+            "${Telephony.Sms.THREAD_ID} = ?",
+            arrayOf(thread.toString()),
+            "${Telephony.Sms.DATE} DESC LIMIT 1",
+        )?.use { if (it.moveToFirst()) it.intOrNull(Telephony.Sms.SUBSCRIPTION_ID) else null }
+    } catch (e: Exception) {
+        null
+    }
+
     /// How many received messages of [threadId] are unread.
     fun unreadIn(context: Context, threadId: String): Int = query(
         context,

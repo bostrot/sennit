@@ -461,6 +461,12 @@ would be overwriting its own later failure. `STATUS_NONE` is `-1` and
 `STATUS_COMPLETE` is `0`, so a status column defaulted to zero is a delivery
 tick nobody earned — there is a test for exactly that.
 
+With two SIM cards a message goes out through the one the last text of that
+conversation came in on (`SmsSender.replyCard`), whether it is sent from the
+chat, from a notification or from the call screen. Decided in Kotlin, so no
+caller can forget it. A card that is no longer in the phone is passed over for
+the phone's own choice.
+
 On the Dart side, `incoming` and `statusUpdates` are two streams on purpose: one
 appends a bubble and the other changes one already drawn, and merging them
 duplicates every message the user sends.

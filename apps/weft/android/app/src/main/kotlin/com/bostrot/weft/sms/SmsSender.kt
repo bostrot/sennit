@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Telephony
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
 import android.util.Log
 
 /// Hands a message to the radio, and records what came back.
@@ -41,6 +43,9 @@ object SmsSender {
     /// permission, no telephony, a number the platform refuses. It does *not*
     /// mean delivery failed; that answer arrives later, on a broadcast.
     ///
+    /// It goes out through [subscriptionId], or else the SIM card the last text
+    /// from [address] came in on; see [replyCard].
+    ///
     /// Multipart always, never `sendTextMessage`. A body over one segment sent
     /// as a single message is silently truncated by some stacks and rejected by
     /// others, and `divideMessage` splits on the same septet boundaries
@@ -53,12 +58,17 @@ object SmsSender {
         subscriptionId: Int? = null,
         timestampMs: Long = System.currentTimeMillis(),
     ): Map<String, Any?>? {
-        val manager = smsManager(context, subscriptionId) ?: run {
+        val card = replyCard(
+            asked = subscriptionId,
+            received = { SmsProvider.lastReceivedOn(context, address) },
+            isInPhone = { isInPhone(context, it) },
+        )
+        val manager = smsManager(context, card) ?: run {
             Log.w(TAG, "no SmsManager; device has no telephony")
             return null
         }
 
-        val rowUri = SmsProvider.writeOutbox(context, address, body, timestampMs, subscriptionId)
+        val rowUri = SmsProvider.writeOutbox(context, address, body, timestampMs, card)
         val parts = manager.divideMessage(body)
 
         return try {
@@ -94,6 +104,32 @@ object SmsSender {
                 SmsProvider.messageAt(context, it)
             }
         }
+    }
+
+    /// The SIM card a message goes out through, or null for the phone's own
+    /// choice: the one the caller [asked] for, else the one the conversation
+    /// came in on. A card that is no longer in the phone cannot send.
+    fun replyCard(
+        asked: Int?,
+        received: () -> Int?,
+        isInPhone: (Int) -> Boolean,
+    ): Int? {
+        fun usable(card: Int?) = card?.takeIf { it >= 0 && isInPhone(it) }
+        return usable(asked) ?: usable(received())
+    }
+
+    /// Asked without a permission: before Android 10 by the state of the card,
+    /// which is "ready" for one that is there and unlocked.
+    private fun isInPhone(context: Context, subscriptionId: Int): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            SubscriptionManager.getSlotIndex(subscriptionId) >= 0
+        } else {
+            context.getSystemService(TelephonyManager::class.java)
+                ?.createForSubscriptionId(subscriptionId)
+                ?.simState == TelephonyManager.SIM_STATE_READY
+        }
+    } catch (e: Exception) {
+        false
     }
 
     /// The `SmsManager` for [subscriptionId], or the default subscription.
