@@ -113,6 +113,7 @@ class BridgedGroup {
       );
     }
     if (request.url.path.endsWith('/messages') &&
+        request.url.path.contains(Uri.encodeComponent(groupRoom)) &&
         request.url.queryParameters['filter'] ==
             '{"types":["m.room.member"]}') {
       historyReads++;
@@ -123,6 +124,14 @@ class BridgedGroup {
         }),
         200,
         headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }
+    if (request.url.path.endsWith('/messages') &&
+        request.url.query.isNotEmpty) {
+      final path = request.url.pathSegments;
+      return _messages(
+        Uri.decodeComponent(path[path.indexOf('rooms') + 1]),
+        request.url.queryParameters,
       );
     }
     if (request.url.path.contains('/profile/')) {
@@ -165,6 +174,47 @@ class BridgedGroup {
     );
   }
 
+  /// The history of the chats with one person, as the homeserver keeps it.
+  final List<sdk.Event> _history = [];
+
+  /// Rooms whose history the homeserver cannot be asked for.
+  bool offline = false;
+
+  http.Response _messages(String roomId, Map<String, String> query) {
+    if (offline) throw const SocketException('offline');
+    final filter = jsonDecode(query['filter']!) as Map;
+    final room = client.getRoomById(roomId);
+    final events = {
+      for (final event in [
+        ...?room?.states[sdk.EventTypes.RoomMember]?.values
+            .whereType<sdk.Event>()
+            .where(
+              (e) => !_history.any(
+                (h) => h.room.id == roomId && h.stateKey == e.stateKey,
+              ),
+            ),
+        ..._history.where((e) => e.room.id == roomId),
+        ?room?.lastEvent,
+      ])
+        event.eventId: event,
+    }.values.toList();
+    events.sort((a, b) => a.originServerTs.compareTo(b.originServerTs));
+    final wanted = [
+      for (final event in query['dir'] == 'b' ? events.reversed : events)
+        if ((filter['types'] as List).contains(event.type) &&
+            ((filter['senders'] as List?)?.contains(event.senderId) ?? true))
+          event,
+    ].take(int.parse(query['limit']!));
+    return http.Response(
+      jsonEncode({
+        'chunk': [for (final event in wanted) event.toJson()],
+        'start': 'here',
+      }),
+      200,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  }
+
   sdk.Event _state(
     sdk.Room room,
     String type,
@@ -181,14 +231,31 @@ class BridgedGroup {
     room: room,
   );
 
-  void member(sdk.Room room, String userId, String? name, {String? picture}) =>
-      room.setState(
-        _state(room, sdk.EventTypes.RoomMember, userId, {
-          'membership': 'join',
-          'displayname': ?name,
-          'avatar_url': ?picture,
-        }),
-      );
+  void member(sdk.Room room, String userId, String? name, {String? picture}) {
+    final content = {
+      'membership': 'join',
+      'displayname': ?name,
+      'avatar_url': ?picture,
+    };
+    room.setState(_state(room, sdk.EventTypes.RoomMember, userId, content));
+    if (room.id == groupRoom) return;
+    final first = !_history.any(
+      (e) => e.room.id == room.id && e.stateKey == userId,
+    );
+    _history.add(
+      sdk.Event(
+        type: sdk.EventTypes.RoomMember,
+        stateKey: userId,
+        content: content,
+        eventId: '\$member${_history.length}',
+        senderId: userId,
+        originServerTs: first
+            ? DateTime(2026, 11)
+            : DateTime(2026, 12, 20, 9, _minute++),
+        room: room,
+      ),
+    );
+  }
 
   /// The bridge filing [room] under [id] on its own network, or [sender]
   /// posing as it.
@@ -369,6 +436,7 @@ class BridgedGroup {
       client,
     );
     if (type == sdk.EventTypes.Message) room.lastEvent = event;
+    if (room.id != groupRoom) _history.add(event);
     client.onTimelineEvent.add(event);
     await settle();
     return event;

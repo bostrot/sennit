@@ -21,6 +21,7 @@ import '../services/attachments/attachment_picker.dart'
 import '../services/attachments/background_upload.dart';
 import '../services/attachments/media_shrinker.dart';
 import '../services/attachments/video_poster.dart';
+import 'accepted_name.dart';
 import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
@@ -5789,6 +5790,7 @@ class MatrixChatRepository
       if (chat.isGroup) _lookIntoNewAccounts(room);
       if (chat.isNoteToSelf) notes.add(room.id);
       if (_isServiceChat(room)) service.add(room.id);
+      _noticeAnswer(room);
       if (chat.isPendingRequest) {
         pending.add(room.id);
       } else if (_wasPending.contains(room.id) &&
@@ -5962,8 +5964,11 @@ class MatrixChatRepository
   /// say, and nobody still waiting for an answer. Asking for more than the
   /// name, such as [MergeSignal.phoneExact] or an entry in the address book,
   /// belongs here.
-  bool _mayMergeByItself(MergeCandidate pair) =>
-      _isSettled(pair.a) && _isSettled(pair.b);
+  bool _mayMergeByItself(MergeCandidate pair) {
+    // Both, so that what has to be asked about them is asked at once.
+    final settled = [_isSettled(pair.a), _isSettled(pair.b)];
+    return !settled.contains(false);
+  }
 
   bool _isSettled(NetworkHandle handle) {
     if (isPhoneSms(handle)) return true;
@@ -5971,7 +5976,75 @@ class MatrixChatRepository
     final room = _client.getRoomById(handle.roomId ?? '');
     return room != null &&
         room.membership == sdk.Membership.join &&
-        _requestStateOf(room) != ChatRequestState.pending;
+        _requestStateOf(room) != ChatRequestState.pending &&
+        _keptItsName(room, handle);
+  }
+
+  /// Whether the user has taken up the chat with [handle], and under the name
+  /// they have now. That it was read says nothing, and a name somebody took on
+  /// later is not the one the user said yes to.
+  ///
+  /// False as long as it is not known; then it is looked up, and merging is
+  /// tried again.
+  bool _keptItsName(sdk.Room room, NetworkHandle handle) {
+    if (_acceptedNameOf(room) case final name?) {
+      return isStillCalled((answered: true, name: name), handle.displayName);
+    }
+    if (_acceptedNames[room.id] case final accepted?) {
+      return isStillCalled(accepted, handle.displayName);
+    }
+    if (_namesLookedUp.add(room.id)) {
+      _nameLookups++;
+      _profileLane.add(() async {
+        try {
+          _acceptedNames[room.id] = await readAcceptedName(
+            room,
+            handle.matrixUserId,
+            ownId: _client.userID!,
+            accepted: _isAccepted(room),
+          );
+        } on Object catch (error) {
+          debugPrint('weft: reading the first answer: ${error.runtimeType}');
+          // Without a connection nobody has answered yet.
+          Timer(const Duration(seconds: 45), () {
+            _namesLookedUp.remove(room.id);
+            _handlesDirty = true;
+          });
+        } finally {
+          // Once for all of them: a pass compares every pair.
+          if (--_nameLookups == 0) {
+            _handlesDirty = true;
+            _scheduleRebuild();
+          }
+        }
+      });
+    }
+    return false;
+  }
+
+  /// Under what name each chat was taken up, by room, as far as anybody had to
+  /// know on this run; see [readAcceptedName].
+  final Map<String, AcceptedName> _acceptedNames = {};
+  final Set<String> _namesLookedUp = {};
+  int _nameLookups = 0;
+
+  /// Forgets that nobody has answered in [room], now that somebody has.
+  void _noticeAnswer(sdk.Room room) {
+    if (_acceptedNames[room.id]?.answered ?? true) return;
+    final last = room.lastEvent;
+    final wrote =
+        last != null &&
+        const {
+          sdk.EventTypes.Message,
+          sdk.EventTypes.Encrypted,
+          sdk.EventTypes.Sticker,
+        }.contains(last.type) &&
+        last.senderId == _client.userID;
+    if (!wrote && !_isAccepted(room)) return;
+    _acceptedNames.remove(room.id);
+    _namesLookedUp.remove(room.id);
+    _handlesDirty = true;
+    _scheduleRebuild();
   }
 
   /// Whether a merge nobody asked for may keep [handle]. One without a chat
@@ -7055,8 +7128,7 @@ class MatrixChatRepository
     // when the user says yes to it — and until they reply or read it, every
     // witness [_hasOwnMessage] has says they never have. Without this the
     // request came back after every restart.
-    if (room.membership != sdk.Membership.invite &&
-        (_acceptedRequests.contains(room.id) || _saysAccepted(room))) {
+    if (room.membership != sdk.Membership.invite && _isAccepted(room)) {
       return null;
     }
 
@@ -7141,6 +7213,9 @@ class MatrixChatRepository
   /// [WeftSettings.acceptedRequests].
   final Set<String> _acceptedRequests = {};
 
+  /// What those accepted on this run were called then, by room.
+  final Map<String, String> _acceptedAs = {};
+
   /// Accepted rooms whose account data does not say so yet: accepted without
   /// a connection, or by a build that did not write it.
   final Set<String> _unpublishedAccepts = {};
@@ -7152,6 +7227,14 @@ class MatrixChatRepository
   );
 
   void _rememberAccepted(Iterable<String> roomIds) {
+    for (final id in roomIds) {
+      final room = _client.getRoomById(id);
+      final peer = room == null ? null : _peerOf(room);
+      if (peer == null || _isAccepted(room!)) continue;
+      if (_peerDisplayName(room, peer) case final name?) {
+        _acceptedAs[id] = name;
+      }
+    }
     final added = {...roomIds}..removeAll(_acceptedRequests);
     _unpublishedAccepts.addAll(roomIds);
     if (added.isEmpty) return;
@@ -7213,7 +7296,7 @@ class MatrixChatRepository
               userId,
               id,
               kRequestAcceptedType,
-              {'accepted': true},
+              {'accepted': true, 'name': ?_acceptedAs[id]},
             );
           } on sdk.MatrixException catch (error) {
             // A homeserver that refuses it will refuse it again. This device
@@ -7228,6 +7311,18 @@ class MatrixChatRepository
     } finally {
       _publishingAccepts = false;
     }
+  }
+
+  /// Whether the user has said yes to [room], here or on another device.
+  bool _isAccepted(sdk.Room room) =>
+      _acceptedRequests.contains(room.id) || _saysAccepted(room);
+
+  /// What the other side of [room] was called when its request was accepted,
+  /// or null when that was not noted down.
+  String? _acceptedNameOf(sdk.Room room) {
+    if (_acceptedAs[room.id] case final name?) return name;
+    final said = room.roomAccountData[kRequestAcceptedType]?.content['name'];
+    return said is String ? said : null;
   }
 
   static bool _saysAccepted(sdk.Room room) =>

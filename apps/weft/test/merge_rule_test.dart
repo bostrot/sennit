@@ -22,10 +22,12 @@ void main() {
   const number = '+4915100012345';
   const name = 'Mia Sample';
   const otherRoom = '!other:elsewhere.example';
-  const matrixAccount = '@miasample:elsewhere.example';
-  const numberedAccount = '@whatsapp_4915100012345:elsewhere.example';
   const telegram = '@telegram_424242:example.org';
   const telegramRoom = '!dm-telegram:example.org';
+  const texts = '@imessage_4915100012345:example.org';
+  const textsRoom = '!dm-imessage:example.org';
+  const matrixAccount = '@miasample:elsewhere.example';
+  const numberedAccount = '@whatsapp_4915100012345:elsewhere.example';
 
   late BridgedGroup account;
   late WeftDatabase db;
@@ -250,6 +252,132 @@ void main() {
       account.portal(room, 'whatsapp', '4915100012345@s.whatsapp.net');
       await settle(repository);
       expect(roomsOf(repository, maraWhatsAppRoom), hasLength(2));
+    });
+  });
+
+  group('under the name the user said yes to:', () {
+    Future<void> readUpTo(String room, String event) =>
+        account.client.handleSync(
+          sdk.SyncUpdate.fromJson({
+            'next_batch': 'read$event',
+            'rooms': {
+              'join': {
+                room: {
+                  'ephemeral': {
+                    'events': [
+                      {
+                        'type': 'm.receipt',
+                        'content': {
+                          event: {
+                            'm.read': {
+                              me: {'ts': 1764000000000},
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        );
+
+    Future<sdk.Room> asks(String called) async {
+      await whatsApp();
+      final room = account.bridged(textsRoom, texts, called);
+      await account.say(room, r'$ask', texts, 'Hello?');
+      return room;
+    }
+
+    const both = {maraWhatsAppRoom, textsRoom};
+
+    test('a chat that was only read is not merged', () async {
+      final room = await asks(name);
+      await readUpTo(textsRoom, r'$ask');
+      final repository = await start();
+      expect(repository.chatForRoom(textsRoom)!.isPendingRequest, isFalse);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+
+      await account.say(room, r'$answer', me, 'Hello!');
+      await settle(repository);
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), both);
+    });
+
+    test('nor one read while the app runs', () async {
+      await asks(name);
+      final repository = await start();
+      await readUpTo(textsRoom, r'$ask');
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+    });
+
+    test('a request accepted with a tap is', () async {
+      await asks(name);
+      final repository = await start();
+      await repository.answerChatRequest(textsRoom, ChatRequestAction.accept);
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), both);
+    });
+
+    test('one that was renamed after the answer is not', () async {
+      final room = await asks('Somebody Else');
+      await account.say(room, r'$answer', me, 'Who are you?');
+      final repository = await start();
+      account.member(room, texts, name);
+      await account.say(room, r'$ask2', texts, 'It is me');
+      await account.say(room, r'$answer2', me, 'Really?');
+      await settle(repository);
+      expect(repository.chatForRoom(textsRoom)!.title, name);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+      // The user can.
+      expect(repository.identityGraph.suggestions(), hasLength(1));
+
+      // Nor on a device that only knows the name they have now.
+      store = IdentityStore(db = WeftDatabase.openAt(':memory:'));
+      settings = SettingsStore(db);
+      final elsewhere = await start();
+      expect(roomsOf(elsewhere, textsRoom), {textsRoom});
+    });
+
+    test('nor one renamed between the tap and the first message', () async {
+      final room = await asks('Somebody Else');
+      final repository = await start();
+      await repository.answerChatRequest(textsRoom, ChatRequestAction.accept);
+      account.member(room, texts, name);
+      await settle(repository);
+      await account.say(room, r'$answer', me, 'Hello!');
+      await settle(repository);
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+    });
+
+    test('nor one accepted when nobody noted the name', () async {
+      final room = await asks('Somebody Else');
+      room.roomAccountData[kRequestAcceptedType] = sdk.BasicEvent(
+        type: kRequestAcceptedType,
+        content: const {'accepted': true},
+      );
+      account.member(room, texts, name);
+      final repository = await start();
+      expect(roomsOf(repository, textsRoom), {textsRoom});
+    });
+
+    test('one the user first answered under that name is', () async {
+      final room = await asks('+49 151 00012345');
+      account.member(room, texts, name);
+      await account.say(room, r'$answer', me, 'Hello!');
+      final repository = await start();
+      expect(roomsOf(repository, textsRoom), both);
+    });
+
+    test('not before the server can be asked', () async {
+      final room = await asks(name);
+      await account.say(room, r'$answer', me, 'Hello!');
+      account.offline = true;
+      expect(roomsOf(await start(), textsRoom), {textsRoom});
+      account.offline = false;
+      expect(roomsOf(await start(), textsRoom), both);
     });
   });
 
@@ -578,11 +706,12 @@ void main() {
     }
     final repository = await account.repository(store: store);
     open.add(repository);
-    repository.debugRebuild();
-    expect(
-      repository.identityGraph.contacts().where((c) => c.isMerged),
-      hasLength(1500),
-    );
+    int merged() =>
+        repository.identityGraph.contacts().where((c) => c.isMerged).length;
+    for (var i = 0; i < 100 && merged() == 0; i++) {
+      await settle(repository);
+    }
+    expect(merged(), 1500);
   });
 }
 
