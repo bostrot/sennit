@@ -10,6 +10,7 @@ class PairedBrowser {
     required this.name,
     required this.pairedAt,
     this.lastSeen,
+    this.twoPlaces,
   });
 
   /// Its static public key, base64url — what the handshake authenticates.
@@ -18,14 +19,32 @@ class PairedBrowser {
   final DateTime pairedAt;
   final DateTime? lastSeen;
 
-  PairedBrowser seen(DateTime at) =>
-      PairedBrowser(key: key, name: name, pairedAt: pairedAt, lastSeen: at);
+  /// When it was last connected from two places at once, until the user has
+  /// taken note of it.
+  final DateTime? twoPlaces;
+
+  PairedBrowser seen(DateTime at) => PairedBrowser(
+    key: key,
+    name: name,
+    pairedAt: pairedAt,
+    lastSeen: at,
+    twoPlaces: twoPlaces,
+  );
+
+  PairedBrowser inTwoPlaces(DateTime? at) => PairedBrowser(
+    key: key,
+    name: name,
+    pairedAt: pairedAt,
+    lastSeen: lastSeen,
+    twoPlaces: at,
+  );
 
   Map<String, Object?> toJson() => {
     'key': key,
     'name': name,
     'paired': pairedAt.millisecondsSinceEpoch,
     'seen': ?lastSeen?.millisecondsSinceEpoch,
+    'twoPlaces': ?twoPlaces?.millisecondsSinceEpoch,
   };
 
   static PairedBrowser? fromJson(Object? raw) {
@@ -39,6 +58,9 @@ class PairedBrowser {
       pairedAt: DateTime.fromMillisecondsSinceEpoch(paired),
       lastSeen: raw['seen'] is int
           ? DateTime.fromMillisecondsSinceEpoch(raw['seen']! as int)
+          : null,
+      twoPlaces: raw['twoPlaces'] is int
+          ? DateTime.fromMillisecondsSinceEpoch(raw['twoPlaces']! as int)
           : null,
     );
   }
@@ -140,6 +162,15 @@ class PairingRegistry {
 
   void touch(String key) =>
       _save([for (final b in browsers) b.key == key ? b.seen(_now()) : b]);
+
+  /// The browser was connected from two places at once.
+  void noteTwoPlaces(String key) => _save([
+    for (final b in browsers) b.key == key ? b.inTwoPlaces(_now()) : b,
+  ]);
+
+  /// The user has taken note of it.
+  void clearTwoPlaces(String key) =>
+      _save([for (final b in browsers) b.key == key ? b.inTwoPlaces(null) : b]);
 
   void revoke(String key) => _save([
     for (final b in browsers)

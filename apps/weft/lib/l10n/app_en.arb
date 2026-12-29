@@ -12983,6 +12983,24 @@
       }
     }
   },
+  "sennitWebTwoPlaces": "This browser was open in two places at once on {date}. Tabs of one browser do not count. If you did not expect that, unpair it and pair it again.",
+  "@sennitWebTwoPlaces": {
+    "description": "Under a paired browser, in a calm tone: it was connected from two different computers or browser profiles at the same moment. {date} is a formatted date.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "24 Nov 2026"
+      }
+    }
+  },
+  "sennitWebTwoPlacesUnpair": "Unpair browser",
+  "@sennitWebTwoPlacesUnpair": {
+    "description": "Button under sennitWebTwoPlaces: removes this browser's pairing."
+  },
+  "sennitWebTwoPlacesKeep": "That’s fine",
+  "@sennitWebTwoPlacesKeep": {
+    "description": "Button under sennitWebTwoPlaces: the user expected it; keeps the pairing and takes the note away."
+  },
   "sennitWebRevoke": "Unpair",
   "@sennitWebRevoke": {
     "description": "Tooltip: unpair this browser; it is disconnected at once."

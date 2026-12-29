@@ -7,12 +7,14 @@ import 'package:weft_remote/weft_remote.dart';
 import 'package:web/web.dart' as web;
 
 import '../../data/remote_chat_repository.dart';
+import 'one_browser.dart';
 import 'phone_connection_errors.dart';
 
 // Per path as well as per origin: on a relay every phone shares the origin
 // and has its own path, and each pairing belongs to one phone.
 String get _phoneKey => 'sennit.web.phone${_scope()}';
 String get _browserSeed => 'sennit.web.browser${_scope()}';
+String get _noteKey => 'sennit.web.note${_scope()}';
 String _scope() {
   final path = web.window.location.pathname;
   return path == '/' ? '' : path;
@@ -87,6 +89,7 @@ Future<RemoteChatRepository> connectToPhone() async {
   }());
   final repository = RemoteChatRepository(
     SecureLink(socket, session, incoming: rest.stream),
+    handlers: _browserNotes().handlers,
   );
   try {
     // The phone can also hang up halfway: Sennit Web was switched off there.
@@ -122,6 +125,30 @@ Future<StaticKey> _browserKey() async {
   storage.setItem(_browserSeed, await self.exportSeed());
   return self;
 }
+
+/// The notes of this page, made once: a reconnection keeps what it heard.
+BrowserNotes _browserNotes() => _notes ??= () {
+  final storage = web.window.localStorage;
+  final key = storage.getItem(_browserSeed);
+  web.BroadcastChannel? channel;
+  try {
+    channel = web.BroadcastChannel(_noteKey);
+  } on Object {
+    // An older browser: the storage has to do.
+  }
+  final notes = BrowserNotes(
+    hasKey: () => key != null && storage.getItem(_browserSeed) == key,
+    write: (note) => storage.setItem(_noteKey, note),
+    read: () => storage.getItem(_noteKey),
+    tell: (note) => channel?.postMessage(note.toJS),
+  );
+  channel?.onmessage = ((web.MessageEvent event) {
+    final note = event.data;
+    if (note.isA<JSString>()) notes.heard((note! as JSString).toDart);
+  }).toJS;
+  return notes;
+}();
+BrowserNotes? _notes;
 
 /// The socket to the phone that served this page.
 Future<_BrowserSocket> _openSocket() async {
@@ -181,7 +208,8 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
 void forgetPhone() {
   web.window.localStorage
     ..removeItem(_phoneKey)
-    ..removeItem(_browserSeed);
+    ..removeItem(_browserSeed)
+    ..removeItem(_noteKey);
   web.window.location.reload();
 }
 
