@@ -111,7 +111,7 @@ from zoneinfo import ZoneInfo
 
 from iap_products import (
     ASC, PACKAGE, PLAY, PRODUCT_ID, ApiError, asc_all, asc_token, call,
-    play_token,
+    own_app, play_token,
 )
 from build_notes import store_text
 from listings import (
@@ -882,18 +882,6 @@ def play_audit(token, base, tracks):
 
 
 # --- App Store Connect --------------------------------------------------------
-
-def own_app(apps):
-    """The id of the app among `apps` whose bundle id is exactly ours: what
-    this run reads and changes must never be another app's."""
-    found = [a for a in apps if (a.get('attributes') or {}).get('bundleId') == PACKAGE]
-    if len(found) != 1:
-        given = ', '.join(sorted(str((a.get('attributes') or {}).get('bundleId'))
-                                 for a in apps)) or 'none'
-        raise ApiError(f'{len(found)} apps with bundle id {PACKAGE}, expected exactly one; '
-                       f'App Store Connect answered: {given}')
-    return found[0]['id']
-
 
 def appstore(apply, audit, now, max_age_hours):
     token = asc_token()
