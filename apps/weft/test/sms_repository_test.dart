@@ -49,6 +49,13 @@ void main() {
     platform.dispose();
   });
 
+  test('started twice at once, a text comes in once', () async {
+    platform.threads = [smsThreadRow(id: '7', unreadCount: 0)];
+    sms = SmsChatRepository(gateway: gateway);
+    await Future.wait([sms.start(), sms.refreshStatus()]);
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+  });
+
   group('a number from an sms link', () {
     test('finds the thread however the number is written', () async {
       platform.threads = [

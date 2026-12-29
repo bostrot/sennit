@@ -260,7 +260,15 @@ class SmsChatRepository {
   /// Safe to call on a device with no telephony and on a phone where another
   /// app is the default: both settle on an empty [chats] and no subscriptions,
   /// which is the state Weft has to work perfectly in anyway.
-  Future<void> start() async {
+  ///
+  /// Asked for again while it runs, it is the same start: two of them would
+  /// subscribe twice and take every text twice.
+  Future<void> start() =>
+      _starting ??= _start().whenComplete(() => _starting = null);
+
+  Future<void>? _starting;
+
+  Future<void> _start() async {
     _status = await _gateway.status();
     if (!_status.isReady) {
       _emit();
