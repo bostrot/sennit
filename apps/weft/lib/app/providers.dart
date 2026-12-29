@@ -16,6 +16,7 @@ import 'package:weft_sms/weft_sms.dart';
 import '../data/chat_repository.dart';
 import '../data/demo_repository.dart';
 import '../data/matrix_chat_repository.dart';
+import '../data/name_merges.dart';
 import '../data/send_queue_source.dart';
 import '../data/sms_chat_repository.dart';
 import '../services/attachments/media_shrinker.dart';
@@ -1067,6 +1068,28 @@ final separatedChatsProvider = Provider<List<SeparatedChat>>((ref) {
     for (final chat in chats)
       if (graph.contactIdOf(chat.id) != graph.contactIdOf(chat.from)) chat,
   ];
+});
+
+/// The contacts merged by name alone; nothing where the repository does not
+/// merge by itself.
+final nameMergesProvider = Provider<NameMerges>((ref) {
+  ref.watch(chatsProvider);
+  return switch (ref.watch(chatRepositoryProvider)) {
+    final NameMergeSource source => source.nameMerges,
+    _ => (merges: const [], complete: true),
+  };
+});
+
+/// Whether to ask the user to look through them: once, on one device, and when
+/// it is known which they are.
+final nameMergesNoteProvider = Provider<bool>((ref) {
+  ref.watch(settingsRevisionProvider);
+  final settings = storesOrNull(ref)?.settings;
+  if (settings == null || settings.getBool(WeftSettings.nameMergesClosed)) {
+    return false;
+  }
+  final (:merges, :complete) = ref.watch(nameMergesProvider);
+  return complete && merges.isNotEmpty;
 });
 
 /// Unread totals per network, for the rail badges.

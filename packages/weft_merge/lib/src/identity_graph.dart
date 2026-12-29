@@ -381,6 +381,88 @@ class IdentityGraph {
     return separated;
   }
 
+  /// The merges nobody was asked about, where both handles are known.
+  List<MergeDecision> get autoMerges => [
+    for (final decision in _decisions.values)
+      if (decision.verdict == MergeVerdict.merged &&
+          decision.source == MergeDecisionSource.auto &&
+          decision.pair.split('|').every(_handles.containsKey))
+        decision,
+  ];
+
+  /// What two handles have in common, also when they are merged already. Null
+  /// when it would not be enough to suggest it.
+  MergeCandidate? compare(NetworkHandle a, NetworkHandle b) =>
+      _scorer.score(a, b);
+
+  /// The user said that [pairs] are one person each: what was merged without
+  /// asking is theirs from here on.
+  void confirmMerges(Iterable<String> pairs, {DateTime? now}) =>
+      _decide(pairs, MergeVerdict.merged, now);
+
+  /// The user said that [pairs], merged with one another, are not one person.
+  /// Each contact comes apart where nothing else holds it together.
+  ///
+  /// Returns the verdicts to [restore] to take that back.
+  List<MergeDecision> separateMerges(Iterable<String> pairs, {DateTime? now}) {
+    final contacts = {
+      for (final pair in pairs) ?_contactOf[pair.split('|').first],
+    };
+    final before = <String, MergeDecision>{
+      for (final pair in pairs) pair: _decisions[pair]!,
+    };
+    _decide(pairs, MergeVerdict.rejected, now);
+    for (final contact in contacts) {
+      final members = [for (final h in handlesInContact(contact)) h.id];
+      _splitUnmerged(members);
+      // Every two that are apart now, or the next pass would suggest those
+      // that were only merged by way of a third.
+      final apart = [
+        for (final (i, a) in members.indexed)
+          for (final b in members.skip(i + 1))
+            if (_contactOf[a] != _contactOf[b] &&
+                !before.containsKey(pairKey(a, b)))
+              pairKey(a, b),
+      ];
+      for (final pair in apart) {
+        before[pair] =
+            _decisions[pair] ??
+            MergeDecision(
+              pair: pair,
+              verdict: MergeVerdict.merged,
+              source: MergeDecisionSource.auto,
+              decidedAt: now ?? DateTime.now(),
+            );
+      }
+      _decide(apart, MergeVerdict.rejected, now);
+    }
+    return before.values.toList();
+  }
+
+  /// Puts back [decisions] as [separateMerges] or [autoMerges] gave them.
+  void restore(Iterable<MergeDecision> decisions) {
+    for (final decision in decisions) {
+      _decisions[decision.pair] = decision;
+      final [a, b] = decision.pair.split('|');
+      if (decision.verdict == MergeVerdict.merged &&
+          _handles.containsKey(a) &&
+          _handles.containsKey(b)) {
+        _union(a, b);
+      }
+    }
+  }
+
+  void _decide(Iterable<String> pairs, MergeVerdict verdict, DateTime? now) {
+    for (final pair in pairs) {
+      _decisions[pair] = MergeDecision(
+        pair: pair,
+        verdict: verdict,
+        source: MergeDecisionSource.user,
+        decidedAt: now ?? DateTime.now(),
+      );
+    }
+  }
+
   /// The handles the user merged with another by hand.
   Set<String> mergedByUser() => {
     for (final decision in _decisions.values)

@@ -692,6 +692,19 @@ abstract final class WeftSettings {
   /// were seen to, so no other device does that again.
   static const String separatedPrefix = 'merge.separated.';
 
+  /// One row for each pair merged by itself whose numbers are in one entry of
+  /// an address book, by pair key. Synced: a device without that address book
+  /// would take them for merged by name alone.
+  static const String oneContactPrefix = 'merge.one_contact.';
+
+  /// What people were called when the user first answered them, by room, as
+  /// far as the homeserver was asked.
+  static const String firstNames = 'rooms.first_names';
+
+  /// Whether the note about contacts merged by name alone was put away.
+  /// Synced, so it is shown once and not once on every device.
+  static const String nameMergesClosed = 'inbox.name_merges_closed';
+
   /// The rooms taken out of a contact that the messages to send later have
   /// yet to be held back from.
   static const String separatedHeld = 'rooms.separated_held';

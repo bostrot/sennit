@@ -50,8 +50,11 @@ class DeviceContact {
 class ContactBook {
   /// [byNumber] is keyed by numbers as [fromEntries] files them: with a plus
   /// where the country is known, and as dialled where it is not.
-  ContactBook(Map<String, DeviceContact> byNumber, {this.defaultCountryCode})
-    : _byNumber = Map.unmodifiable(byNumber) {
+  ContactBook(
+    Map<String, DeviceContact> byNumber, {
+    this.defaultCountryCode,
+    this.isComplete = false,
+  }) : _byNumber = Map.unmodifiable(byNumber) {
     final ambiguous = <String>{};
     for (final MapEntry(key: number, value: contact) in byNumber.entries) {
       final read = _read(number, defaultCountryCode);
@@ -103,8 +106,16 @@ class ContactBook {
         }
       }
     }
-    return ContactBook(byNumber, defaultCountryCode: defaultCountryCode);
+    return ContactBook(
+      byNumber,
+      defaultCountryCode: defaultCountryCode,
+      isComplete: true,
+    );
   }
+
+  /// Whether this says all there is to know: read from the device, and not the
+  /// stored copy, which has lost which numbers are one entry's.
+  final bool isComplete;
 
   /// Country calling code national numbers are read against, if known.
   final String? defaultCountryCode;
@@ -177,12 +188,14 @@ class ContactBook {
     },
   );
 
-  /// The book [toCache] wrote, read back.
+  /// The book [toCache] wrote, read back. With [isComplete] nothing better is
+  /// to be had, as the address book cannot be read.
   factory ContactBook.fromCache(
     Map<String, Object?>? names,
     Map<String, Object?>? photos, {
     Map<String, Object?>? birthdays,
     String? defaultCountryCode,
+    bool isComplete = false,
   }) {
     final byNumber = <String, DeviceContact>{};
     for (final entry in (names ?? const <String, Object?>{}).entries) {
@@ -196,7 +209,11 @@ class ContactBook {
         birthday: birthday is String && birthday.isNotEmpty ? birthday : null,
       );
     }
-    return ContactBook(byNumber, defaultCountryCode: defaultCountryCode);
+    return ContactBook(
+      byNumber,
+      defaultCountryCode: defaultCountryCode,
+      isComplete: isComplete,
+    );
   }
 
   @override

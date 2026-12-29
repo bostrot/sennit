@@ -12,6 +12,7 @@ import '../../app/providers.dart';
 import '../../data/chat_repository.dart';
 import '../../data/direct_peer.dart' show isBridgeAccount;
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
+import 'name_merges_screen.dart';
 
 /// Merge management: what the scorer proposes, and what is already merged.
 ///
@@ -20,6 +21,13 @@ import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 /// trust. Nothing merges without a tap; dismissals and unmerges are sticky.
 class MergeScreen extends ConsumerStatefulWidget {
   const MergeScreen({super.key});
+
+  static const nameMergesKey = ValueKey('merge-name-merges');
+
+  /// Opens the contacts merged by name alone, for the user to look through.
+  static void openNameMerges(BuildContext context) => Navigator.of(
+    context,
+  ).push(MaterialPageRoute<void>(builder: (_) => const NameMergesScreen()));
 
   @override
   ConsumerState<MergeScreen> createState() => _MergeScreenState();
@@ -128,6 +136,7 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
     // Watching chats keeps this screen current as merges rebuild the inbox.
     ref.watch(chatsProvider);
 
+    final nameMerges = ref.watch(nameMergesProvider).merges;
     final suggestions = repository.identityGraph.suggestions();
     final ownId = ref.watch(ownUserIdProvider);
     final merged = repository.identityGraph
@@ -177,6 +186,24 @@ class _MergeScreenState extends ConsumerState<MergeScreen> {
                 color: context.colors.onSurfaceVariant,
               ),
             ),
+            if (nameMerges.isNotEmpty) ...[
+              const SizedBox(height: WeftSpace.lg),
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  key: MergeScreen.nameMergesKey,
+                  leading: Icon(
+                    Icons.people_outline_rounded,
+                    color: context.colors.primary,
+                  ),
+                  title: Text(l10n.nameMergesTitle),
+                  subtitle: Text(l10n.nameMergesCount(nameMerges.length)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => MergeScreen.openNameMerges(context),
+                ),
+              ),
+            ],
             const SizedBox(height: WeftSpace.xl),
             _SectionTitle(context.l10n.mergeSuggestions),
             const SizedBox(height: WeftSpace.sm),
@@ -476,7 +503,6 @@ String handleLabel(AppL10n l10n, NetworkHandle handle) => l10n.mergeHandleLabel(
 /// The full address of [handle] when it is an ordinary Matrix account, whose
 /// name anybody could have chosen: neither one the bridge on the user's own
 /// server made nor a number of this phone's SMS.
-@visibleForTesting
 String? addressToShow(NetworkHandle handle, {required String? ownId}) =>
     handle.id.startsWith('@') &&
         !isBridgeAccount(

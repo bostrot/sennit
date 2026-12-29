@@ -6,6 +6,7 @@ import 'package:weft/data/direct_peer.dart' show isBridgedChatWith;
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/data/sms_chat_repository.dart';
 import 'package:weft/services/contacts/contact_book.dart';
+import 'package:weft/services/contacts/separated_chats.dart';
 import 'package:weft/services/sms/sms_platform.dart';
 import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_matrix/weft_matrix.dart' show kAutoReplyKey;
@@ -516,7 +517,8 @@ void main() {
       account.historyOf = (id) => id == textsRoom ? none() : null;
       final repository = await start();
       await passes(repository);
-      expect(asked(), 1);
+      // For the user's messages, and for anybody else's.
+      expect(asked(), 2);
       expect(roomsOf(repository, textsRoom), {textsRoom});
 
       account.historyOf = null;
@@ -524,7 +526,7 @@ void main() {
       await passes(repository);
       expect(roomsOf(repository, textsRoom), hasLength(2));
       // The answers, and the names.
-      expect(asked(), 3);
+      expect(asked(), 4);
     });
 
     test('not for a message that was not sent', () async {
@@ -533,11 +535,11 @@ void main() {
       account.historyOf = (id) => id == textsRoom ? none() : null;
       final repository = await start();
       await passes(repository);
-      expect(asked(), 1);
+      expect(asked(), 2);
       // Another try, and still not sent.
       room.lastEvent = account.unsent(room, 'Hello again!');
       await passes(repository);
-      expect(asked(), 1);
+      expect(asked(), 2);
       expect(roomsOf(repository, textsRoom), {textsRoom});
     });
 
@@ -800,6 +802,225 @@ void main() {
       final repository = await start();
       expect(roomsOf(repository, maraSignalRoom), hasLength(2));
       expect(settings.getString('rooms.separated'), isNull);
+    });
+  });
+
+  group('merged before by name alone:', () {
+    /// Signal and WhatsApp in one contact, the second with [say] in it.
+    Future<sdk.Room> before({
+      Future<void> Function(sdk.Room room)? say,
+      MergeDecisionSource source = MergeDecisionSource.auto,
+      String called = name,
+    }) async {
+      await signal();
+      final room = account.bridged(maraWhatsAppRoom, maraWhatsApp, called);
+      await account.say(room, r'$ask', maraWhatsApp, 'Hello?');
+      await say?.call(room);
+      for (final (id, network, roomId) in const [
+        (maraSignal, ChatNetwork.signal, maraSignalRoom),
+        (maraWhatsApp, ChatNetwork.whatsapp, maraWhatsAppRoom),
+      ]) {
+        store.upsertHandle(
+          NetworkHandle(
+            id: id,
+            network: network,
+            remoteId: id,
+            matrixUserId: id,
+            roomId: roomId,
+            displayName: name,
+            unifiedContactId: 'contact_mia',
+          ),
+        );
+      }
+      decided(maraSignal, maraWhatsApp, source);
+      return room;
+    }
+
+    Future<void> answered(sdk.Room room) =>
+        account.say(room, r'$answer', me, 'Hello!');
+
+    Future<MatrixChatRepository> settled({bool contacts = false}) async {
+      final repository = await start(contacts: contacts);
+      await settle(repository);
+      return repository;
+    }
+
+    void expectNone(MatrixChatRepository repository, {required bool complete}) {
+      expect(repository.nameMerges.merges, isEmpty);
+      expect(repository.nameMerges.complete, complete);
+    }
+
+    const both = {maraSignalRoom, maraWhatsAppRoom};
+
+    test('a chat never answered is taken apart, and said', () async {
+      await before();
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+      expect(repository.chatForRoom(maraWhatsAppRoom)!.isPendingRequest, true);
+      expect(repository.identityGraph.contactIdOf(maraSignal), 'contact_mia');
+      expect(SeparatedChats(settings).all.single.id, maraWhatsApp);
+      // The devices that only hear of it know which of the two it was.
+      final pair = pairKey(maraSignal, maraWhatsApp);
+      expect(SeparatedChats(settings).leftBy(pair), {maraWhatsApp});
+      expect(repository.nameMerges.merges, isEmpty);
+    });
+
+    test('nor is an automatic reply an answer', () async {
+      await before(
+        say: (room) => account.arrive(room, r'$auto', me, {
+          'msgtype': 'm.text',
+          'body': 'I am away',
+          kAutoReplyKey: true,
+        }),
+      );
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+    });
+
+    test('one accepted with a tap stays', () async {
+      final room = await before();
+      room.roomAccountData[kRequestAcceptedType] = sdk.BasicEvent(
+        type: kRequestAcceptedType,
+        content: const {'accepted': true, 'name': name},
+      );
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+    });
+
+    for (final (what, sender, type) in [
+      // Without double puppeting that is the user, on their other app.
+      ('somebody else wrote', '@whatsapp_4915100099999:example.org', null),
+      ('the user wrote something unreadable', me, sdk.EventTypes.Encrypted),
+    ]) {
+      test('one where $what is left to the user', () async {
+        await before(
+          say: (room) => account.arrive(room, r'$maybe', sender, {
+            'msgtype': 'm.text',
+            'body': 'Hello!',
+          }, type: type ?? sdk.EventTypes.Message),
+        );
+        final repository = await settled();
+        expect(roomsOf(repository, maraWhatsAppRoom), both);
+        expect(repository.nameMerges.merges, hasLength(1));
+      });
+    }
+
+    test('one the server cannot be asked about stays', () async {
+      await before();
+      account.offline = true;
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expectNone(repository, complete: false);
+    });
+
+    test('the rest is listed, once each is known', () async {
+      await before(say: answered);
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      final (:merges, :complete) = repository.nameMerges;
+      expect(complete, isTrue);
+      expect(merges.single.name, name);
+      expect({for (final c in merges.single.chats) c.roomId}, both);
+      expect(merges.single.renamed, isEmpty);
+
+      // The next start need not ask again.
+      account.historyAsked.clear();
+      expect((await settled()).nameMerges.merges, hasLength(1));
+      expect(account.historyAsked, isEmpty);
+    });
+
+    test('a renamed account is marked and stays', () async {
+      final room = await before(called: 'Somebody Else', say: answered);
+      account.member(room, maraWhatsApp, name);
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(repository.nameMerges.merges.single.renamed, {
+        maraWhatsApp: 'Somebody Else',
+      });
+    });
+
+    test('one merged by hand is neither listed nor taken apart', () async {
+      await before(source: MergeDecisionSource.user);
+      final repository = await settled();
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expectNone(repository, complete: true);
+    });
+
+    test('nor is one of the same number', () async {
+      await whatsApp();
+      final room = account.bridged(textsRoom, texts, name);
+      await account.say(room, r'$ask', texts, 'Hello?');
+      decided(maraWhatsApp, texts, MergeDecisionSource.auto);
+      final repository = await settled();
+      expect(roomsOf(repository, textsRoom), {maraWhatsAppRoom, textsRoom});
+      expectNone(repository, complete: true);
+    });
+
+    test('nor one of an address book entry, on any device', () async {
+      const other = '@imessage_4915100054321:example.org';
+      await whatsApp();
+      await known(account.bridged(textsRoom, other, name));
+      decided(maraWhatsApp, other, MergeDecisionSource.auto);
+      settings.setBool(WeftSettings.useDeviceContactNames, value: true);
+      final repository = await settled();
+      // The address book has yet to be read.
+      expectNone(repository, complete: false);
+      final entry = ContactBook.fromEntries([
+        (
+          name: name,
+          numbers: const [number, '+4915100054321'],
+          photoPath: null,
+          birthday: null,
+        ),
+      ]);
+      repository.setDeviceContacts(entry);
+      await settle(repository);
+      expectNone(repository, complete: true);
+      // The stored copy, which comes with every change of the settings.
+      final stored = entry.toCache();
+      repository.setDeviceContacts(
+        ContactBook.fromCache(stored.names, stored.photos),
+      );
+      await settle(repository);
+      expect(repository.nameMerges.complete, isTrue);
+
+      settings.setBool(WeftSettings.useDeviceContactNames, value: false);
+      final desktop = await settled();
+      expectNone(desktop, complete: true);
+    });
+
+    test('Keep makes it the user’s own', () async {
+      await before(say: answered);
+      final repository = await settled();
+      final merge = repository.nameMerges.merges.single;
+      repository.keepNameMerge(merge);
+      expect(repository.nameMerges.merges, isEmpty);
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(store.loadDecisions().single.source, 'user');
+
+      repository.restoreNameMerge(merge.decisions);
+      expect(repository.nameMerges.merges, hasLength(1));
+      expect(store.loadDecisions().single.source, 'auto');
+    });
+
+    test('Separate takes it apart for good', () async {
+      await before(say: answered);
+      final repository = await settled();
+      final undo = repository.separateNameMerge(
+        repository.nameMerges.merges.single,
+      );
+      expect(roomsOf(repository, maraWhatsAppRoom), {maraWhatsAppRoom});
+      expect(repository.nameMerges.merges, isEmpty);
+      expect(repository.identityGraph.suggestions(), isEmpty);
+
+      repository.restoreNameMerge(undo);
+      expect(roomsOf(repository, maraWhatsAppRoom), both);
+      expect(repository.nameMerges.merges, hasLength(1));
+
+      repository.separateNameMerge(repository.nameMerges.merges.single);
+      final again = await settled();
+      expect(roomsOf(again, maraWhatsAppRoom), {maraWhatsAppRoom});
+      expect(again.identityGraph.suggestions(), isEmpty);
     });
   });
 

@@ -208,21 +208,24 @@ final contactNamesSyncProvider = Provider<void>((ref) {
   }
 
   final countryCode = _countryCode(settings);
-  repository.setDeviceContacts(
-    ContactBook.fromCache(
-      settings.getJson(kContactNamesCacheKey),
-      settings.getJson(kContactPhotosCacheKey),
-      birthdays: settings.getJson(kContactBirthdaysCacheKey),
-      defaultCountryCode: countryCode,
-    ),
+  ContactBook stored({bool isComplete = false}) => ContactBook.fromCache(
+    settings.getJson(kContactNamesCacheKey),
+    settings.getJson(kContactPhotosCacheKey),
+    birthdays: settings.getJson(kContactBirthdaysCacheKey),
+    defaultCountryCode: countryCode,
+    isComplete: isComplete,
   );
+  repository.setDeviceContacts(stored());
 
   Future<void> refresh() async {
     final (fresh, _) = await loadDeviceContacts(
       request: false,
       defaultCountryCode: countryCode,
     );
-    if (fresh == null) return;
+    if (fresh == null) {
+      repository.setDeviceContacts(stored(isComplete: true));
+      return;
+    }
     _writeCache(settings, fresh);
     repository.setDeviceContacts(fresh);
   }

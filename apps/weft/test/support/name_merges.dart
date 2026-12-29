@@ -1,0 +1,119 @@
+import 'dart:async';
+
+import 'package:weft/data/demo_repository.dart';
+import 'package:weft/data/name_merges.dart';
+import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_merge/weft_merge.dart';
+
+/// Contacts merged by name alone, and what was answered about them.
+class NameMergeRepository extends DemoChatRepository
+    implements NameMergeSource {
+  NameMergeRepository(this._merges);
+
+  final List<NameMerge> _merges;
+  final List<NameMerge> kept = [];
+  final List<NameMerge> separated = [];
+  bool complete = true;
+
+  @override
+  NameMerges get nameMerges => (
+    merges: [
+      for (final merge in _merges)
+        if (!kept.contains(merge) && !separated.contains(merge)) merge,
+    ],
+    complete: complete,
+  );
+
+  @override
+  void keepNameMerge(NameMerge merge) => _then(() => kept.add(merge));
+
+  @override
+  List<MergeDecision> separateNameMerge(NameMerge merge) {
+    _then(() => separated.add(merge));
+    return merge.decisions;
+  }
+
+  @override
+  void restoreNameMerge(List<MergeDecision> before) => _then(() {
+    kept.removeWhere((merge) => identical(merge.decisions, before));
+    separated.removeWhere((merge) => identical(merge.decisions, before));
+  });
+
+  /// The chat list is told, as the app's own repository does.
+  void _then(void Function() change) {
+    change();
+    unawaited(setArchived('!konrad_wa_room:example.org', archived: false));
+  }
+}
+
+List<NameMerge> sampleNameMerges() {
+  NetworkHandle chat(
+    ChatNetwork network,
+    String remoteId,
+    String name, {
+    String? phone,
+  }) => NetworkHandle(
+    id: '@${network.id}_$remoteId:example.org',
+    network: network,
+    remoteId: remoteId,
+    matrixUserId: '@${network.id}_$remoteId:example.org',
+    displayName: name,
+    phoneE164: phone,
+  );
+  NameMerge merge(
+    String name,
+    List<NetworkHandle> chats, {
+    Map<String, String> renamed = const {},
+  }) => NameMerge(
+    contactId: 'contact_$name',
+    name: name,
+    chats: chats,
+    renamed: renamed,
+    decisions: [
+      MergeDecision(
+        pair: pairKey(chats[0].id, chats[1].id),
+        verdict: MergeVerdict.merged,
+        source: MergeDecisionSource.auto,
+        decidedAt: DateTime.utc(2026, 12),
+      ),
+    ],
+  );
+  final renamed = chat(ChatNetwork.telegram, '424242', 'Mia Sample');
+  return [
+    merge('Ben Sample', [
+      chat(
+        ChatNetwork.whatsapp,
+        '4915100067890',
+        'Ben Sample',
+        phone: '+4915100067890',
+      ),
+      chat(ChatNetwork.discord, '700800900100200300', 'Ben Sample'),
+    ]),
+    merge(
+      'Mia Sample',
+      [
+        chat(
+          ChatNetwork.signal,
+          '0a1b2c3d-0000-4000-8000-000000000001',
+          'Mia Sample',
+          phone: '+4915100012345',
+        ),
+        renamed,
+      ],
+      renamed: {renamed.id: 'Somebody Else'},
+    ),
+    merge('Noor van der Sample-Beispiel', [
+      chat(
+        ChatNetwork.signal,
+        '0a1b2c3d-0000-4000-8000-000000000002',
+        'Noor van der Sample-Beispiel',
+      ),
+      chat(
+        ChatNetwork.whatsapp,
+        '4915100054321',
+        'Noor Sample-Beispiel',
+        phone: '+4915100054321',
+      ),
+    ]),
+  ];
+}

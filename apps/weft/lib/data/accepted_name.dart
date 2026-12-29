@@ -36,6 +36,9 @@ const Set<String> _messages = {
 /// knows what somebody is called now, not what they were called then.
 /// [ownId] is the account the user writes with. With [accepted] the user
 /// has said yes, at a time nobody noted down; then the first name counts.
+/// [isBot] tells the bridge's own notices apart. Somebody else in the chat may
+/// be the user, writing with the messenger's own app where the bridge does not
+/// know them; so nothing is said for certain then.
 ///
 /// Throws when the server cannot be asked.
 Future<AcceptedName> readAcceptedName(
@@ -43,6 +46,7 @@ Future<AcceptedName> readAcceptedName(
   String peerId, {
   required String ownId,
   required bool accepted,
+  required bool Function(String userId) isBot,
 }) async {
   DateTime? answer;
   // Something before it could have been the first answer.
@@ -73,6 +77,21 @@ Future<AcceptedName> readAcceptedName(
   );
   if (!own.complete) unsure = true;
   if (answer == null && !accepted) {
+    if (!unsure) {
+      bool somebodyElse(List<sdk.MatrixEvent> events) =>
+          events.any((event) => !isBot(event.senderId));
+      final others = await _read(
+        room,
+        sdk.Direction.f,
+        {
+          'types': [..._messages],
+          'not_senders': [ownId, peerId],
+        },
+        limit: 10,
+        enough: (events) async => somebodyElse(events),
+      );
+      unsure = !others.complete || somebodyElse(others.events);
+    }
     return (answered: unsure ? null : false, name: null);
   }
   if (unsure) return (answered: true, name: null);

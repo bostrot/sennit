@@ -649,6 +649,59 @@ void main() {
     expect(graph.contacts().single.displayName, 'Mara S.');
   });
 
+  group('merges by itself the user looks through', () {
+    IdentityGraph merged() {
+      final graph = IdentityGraph(
+        handles: [
+          for (final (id, network) in const [
+            ('a', ChatNetwork.whatsapp),
+            ('b', ChatNetwork.signal),
+            ('c', ChatNetwork.telegram),
+          ])
+            handle(id, network, displayName: 'Anna Maven'),
+        ],
+        idFactory: counterIds(),
+      );
+      graph
+        ..merge('a', 'b', source: MergeDecisionSource.auto)
+        ..merge('b', 'c', source: MergeDecisionSource.auto);
+      return graph;
+    }
+
+    List<String> pairs(IdentityGraph graph) => [
+      for (final decision in graph.autoMerges) decision.pair,
+    ];
+
+    test('come apart entirely, and can be put back', () {
+      final graph = merged();
+      final before = graph.separateMerges(pairs(graph));
+      expect(graph.contacts(), hasLength(3));
+      // Also the two that were only merged by way of the third.
+      expect(graph.suggestions(), isEmpty);
+      expect(graph.autoMerges, isEmpty);
+
+      graph.restore(before);
+      expect(graph.contacts().single.handles, hasLength(3));
+      expect(graph.autoMerges, isNotEmpty);
+    });
+
+    test('leave what something else holds together', () {
+      final graph = merged()..merge('a', 'b');
+      graph.separateMerges(pairs(graph));
+      expect(graph.contactIdOf('a'), graph.contactIdOf('b'));
+      expect(graph.contactIdOf('c'), isNot(graph.contactIdOf('b')));
+      expect(graph.suggestions(), isEmpty);
+    });
+
+    test('are the user’s own once confirmed', () {
+      final graph = merged();
+      graph.confirmMerges(pairs(graph));
+      expect(graph.autoMerges, isEmpty);
+      expect(graph.mergedByUser(), {'a', 'b', 'c'});
+      expect(graph.contacts(), hasLength(1));
+    });
+  });
+
   group('automatic merges taken apart', () {
     IdentityGraph graphOf(
       Map<(String, String), MergeDecisionSource> merges, {

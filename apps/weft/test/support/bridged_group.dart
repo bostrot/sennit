@@ -212,7 +212,9 @@ class BridgedGroup {
     final wanted = [
       for (final event in query['dir'] == 'b' ? events.reversed : events)
         if ((filter['types'] as List).contains(event.type) &&
-            ((filter['senders'] as List?)?.contains(event.senderId) ?? true))
+            ((filter['senders'] as List?)?.contains(event.senderId) ?? true) &&
+            !((filter['not_senders'] as List?)?.contains(event.senderId) ??
+                false))
           event,
     ].take(int.parse(query['limit']!));
     return http.Response(

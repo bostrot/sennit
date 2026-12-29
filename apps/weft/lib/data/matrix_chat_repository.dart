@@ -25,6 +25,7 @@ import 'accepted_name.dart';
 import 'archive_returns.dart';
 import 'attachment_preparer.dart';
 import 'auto_reply_transport.dart';
+import 'name_merges.dart';
 import 'calendar_file_sender.dart';
 import 'device_contact_finder.dart';
 import 'story_reply_transport.dart';
@@ -88,6 +89,7 @@ class MatrixChatRepository
     implements
         ChatRepository,
         AutoReplyTransport,
+        NameMergeSource,
         AttachmentPreparer,
         MediaSender,
         StoryReplyTransport,
@@ -586,6 +588,8 @@ class MatrixChatRepository
       ..addAll(store.loadSendNetworks());
     _reloadAccepted();
     _separationsDirty = true;
+    // What another device merged by itself has to pass here as well.
+    _handlesDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -2279,7 +2283,15 @@ class MatrixChatRepository
     _sms?.setContacts(contacts);
     // The stored copy no longer knows which numbers are one entry's, so the
     // book just read replaces it even when both say the same.
-    if (contacts.isEmpty && _contacts.isEmpty) return;
+    if (contacts.isEmpty &&
+        _contacts.isEmpty &&
+        contacts.isComplete == _contacts.isComplete) {
+      return;
+    }
+    // And is not given up for the stored copy of the same.
+    if (_contacts.isComplete && !contacts.isComplete && contacts == _contacts) {
+      return;
+    }
     _contacts = contacts;
     _handlesDirty = true;
     _scheduleRebuild();
@@ -3279,6 +3291,7 @@ class MatrixChatRepository
     _knowAccount(handleIdA);
     _knowAccount(handleIdB);
     _graph.merge(handleIdA, handleIdB);
+    _nameMergesDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -3287,6 +3300,7 @@ class MatrixChatRepository
   @override
   Future<void> unmergeHandle(String handleId) async {
     _graph.unmerge(handleId);
+    _nameMergesDirty = true;
     _invalidateTimelines();
     _persistGraph();
     _rebuild();
@@ -5791,6 +5805,10 @@ class MatrixChatRepository
     _mutedRoomIds = null;
     _refreshIdentityGraph();
     _applyAutoMerges();
+    if (_nameMergesDirty) {
+      _nameMergesDirty = false;
+      _nameMerges = _findNameMerges();
+    }
     _mergedByHand = _graph.mergedByUser();
     final merged = [
       for (final contact in _graph.contacts())
@@ -5965,11 +5983,18 @@ class MatrixChatRepository
     if (receivingFirstSync) return;
     _handlesDirty = false;
     _separationsDirty = true;
+    _nameMergesDirty = true;
+    final leaving = <String>{};
     final separated = _graph.separateAutoMerges(
-      keep: (a, b) => _mayStayMerged(a) && _mayStayMerged(b),
-      first: (handle) => _filed.contains(handle.id),
+      keep: (a, b) {
+        final left = {if (_mustLeave(a, b)) a.id, if (_mustLeave(b, a)) b.id};
+        leaving.addAll(left);
+        return left.isEmpty;
+      },
+      first: (handle) =>
+          _filed.contains(handle.id) && !leaving.contains(handle.id),
     );
-    if (separated.isNotEmpty) _noteSeparated(separated);
+    if (separated.isNotEmpty) _noteSeparated(separated, leaving);
     final applied = _graph.applyAutoMerges(may: _mayMergeByItself);
     if (applied.isEmpty && separated.isEmpty) return;
     final settings = _settings;
@@ -5980,6 +6005,7 @@ class MatrixChatRepository
           settings,
         ).setLeftBy(pairKey(candidate.a.id, candidate.b.id), null);
       }
+      _isMoreThanName(candidate.a, candidate.b);
       debugPrint(
         'weft: auto-merged a contact '
         '(${candidate.a.network.id} + ${candidate.b.network.id})',
@@ -6013,6 +6039,138 @@ class MatrixChatRepository
     return contact != null && identical(contact, _contacts.lookup(b.phoneE164));
   }
 
+  /// Whether more than the name says that a pair merged by itself is one
+  /// person, on this device or on one whose address book does.
+  bool _isMoreThanName(NetworkHandle a, NetworkHandle b) {
+    if (_graph.compare(a, b)?.signals.contains(MergeSignal.phoneExact) ??
+        false) {
+      return true;
+    }
+    final settings = _settings;
+    final key = '${WeftSettings.oneContactPrefix}${pairKey(a.id, b.id)}';
+    final known = settings?.getString(key) != null;
+    if (known || !_inOneContact(a, b)) return known;
+    settings?.setString(key, '1');
+    return true;
+  }
+
+  /// Whether the address book the user opted into is still to be read. Until
+  /// then nobody can say that a merge has only the name to go by.
+  bool get _awaitsContacts =>
+      !_contacts.isComplete &&
+      (_settings?.getBool(WeftSettings.useDeviceContactNames) ?? false);
+
+  /// Whether [handle] may not stay in a contact it was put into with [other]
+  /// without asking: its chat is not what it says, or the user never answered
+  /// it and only the name speaks for it.
+  bool _mustLeave(NetworkHandle handle, NetworkHandle other) =>
+      !_mayStayMerged(handle) ||
+      !_awaitsContacts &&
+          !_isMoreThanName(handle, other) &&
+          _beginningOf(handle)?.answered == false;
+
+  /// Under what name the user took up the chat with [handle], or null while
+  /// the homeserver is being asked.
+  AcceptedName? _beginningOf(NetworkHandle handle) {
+    if (isPhoneSms(handle)) return (answered: true, name: null);
+    final room = _client.getRoomById(handle.roomId ?? '');
+    return room?.membership == sdk.Membership.join
+        ? _acceptedIn(room!, handle)
+        : (answered: null, name: null);
+  }
+
+  @override
+  NameMerges get nameMerges => _nameMerges;
+  NameMerges _nameMerges = (merges: const [], complete: false);
+  bool _nameMergesDirty = false;
+
+  NameMerges _findNameMerges() {
+    if (_awaitsContacts) return (merges: const [], complete: false);
+    bool hasChat(NetworkHandle handle) =>
+        isPhoneSms(handle) ||
+        _client.getRoomById(handle.roomId ?? '')?.membership ==
+            sdk.Membership.join;
+
+    final found = <String, List<MergeDecision>>{};
+    for (final decision in _graph.autoMerges) {
+      final [a, b] = [
+        for (final id in decision.pair.split('|')) _graph.handleFor(id),
+      ];
+      if (a == null || b == null || !hasChat(a) || !hasChat(b)) continue;
+      if (_isMoreThanName(a, b)) continue;
+      (found[_graph.contactIdOf(a.id)!] ??= []).add(decision);
+    }
+    var complete = true;
+    final merges = <NameMerge>[];
+    for (final MapEntry(key: contactId, value: decisions) in found.entries) {
+      final ids = {for (final d in decisions) ...d.pair.split('|')};
+      final chats = [
+        for (final handle in _graph.handlesInContact(contactId))
+          if (hasChat(handle)) handle,
+      ];
+      final renamed = <String, String>{};
+      var known = true;
+      for (final handle in chats) {
+        if (!ids.contains(handle.id)) continue;
+        final began = _beginningOf(handle);
+        if (began == null) known = false;
+        if (began?.name case final name?
+            when name.trim().isNotEmpty &&
+                !isStillCalled(began!, handle.displayName)) {
+          renamed[handle.id] = name;
+        }
+      }
+      if (!known) {
+        complete = false;
+        continue;
+      }
+      merges.add(
+        NameMerge(
+          contactId: contactId,
+          name: chats
+              .map((h) => h.displayName ?? '')
+              .firstWhere(
+                (name) => name.isNotEmpty,
+                orElse: () => chats.first.remoteId,
+              ),
+          chats: chats,
+          decisions: decisions,
+          renamed: renamed,
+        ),
+      );
+    }
+    merges.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return (merges: merges, complete: complete);
+  }
+
+  @override
+  void keepNameMerge(NameMerge merge) {
+    _graph.confirmMerges([for (final d in merge.decisions) d.pair]);
+    _mergesChanged();
+  }
+
+  @override
+  List<MergeDecision> separateNameMerge(NameMerge merge) {
+    final before = _graph.separateMerges([
+      for (final d in merge.decisions) d.pair,
+    ]);
+    _mergesChanged();
+    return before;
+  }
+
+  @override
+  void restoreNameMerge(List<MergeDecision> before) {
+    _graph.restore(before);
+    _mergesChanged();
+  }
+
+  void _mergesChanged() {
+    _nameMergesDirty = true;
+    _invalidateTimelines();
+    _persistGraph();
+    _rebuild();
+  }
+
   bool _isSettled(NetworkHandle handle) {
     if (isPhoneSms(handle)) return true;
     if (!_filed.contains(handle.id)) return false;
@@ -6029,13 +6187,19 @@ class MatrixChatRepository
   ///
   /// False as long as it is not known; then it is looked up, and merging is
   /// tried again.
-  bool _keptItsName(sdk.Room room, NetworkHandle handle) {
+  bool _keptItsName(sdk.Room room, NetworkHandle handle) =>
+      switch (_acceptedIn(room, handle)) {
+        final accepted? => isStillCalled(accepted, handle.displayName),
+        null => false,
+      };
+
+  /// Under what name the user took up the chat with [handle] in [room], or
+  /// null while it is looked up.
+  AcceptedName? _acceptedIn(sdk.Room room, NetworkHandle handle) {
     if (_acceptedNameOf(room) case final name?) {
-      return isStillCalled((answered: true, name: name), handle.displayName);
+      return (answered: true, name: name);
     }
-    if (_acceptedNames[room.id] case final accepted?) {
-      return isStillCalled(accepted, handle.displayName);
-    }
+    if (_acceptedNames[room.id] case final accepted?) return accepted;
     if (!_namesPaused && _namesLookedUp.add(room.id)) {
       _nameLookups++;
       _askedAbout[room.id] = room.lastEvent?.eventId;
@@ -6051,6 +6215,7 @@ class MatrixChatRepository
             handle.matrixUserId,
             ownId: _client.userID!,
             accepted: _isAccepted(room),
+            isBot: (id) => _isBridgeBot(id, handle.network),
           );
         } on Object catch (error) {
           debugPrint('weft: reading the first answer: ${error.runtimeType}');
@@ -6058,6 +6223,16 @@ class MatrixChatRepository
               error.error == sdk.MatrixError.M_LIMIT_EXCEEDED) {
             _namesLookedUp.remove(room.id);
             _pauseNames(_retryAfter(error));
+            return;
+          }
+          // It will not say so later either.
+          if (error is sdk.MatrixException &&
+              const {
+                sdk.MatrixError.M_FORBIDDEN,
+                sdk.MatrixError.M_NOT_FOUND,
+                sdk.MatrixError.M_UNRECOGNIZED,
+              }.contains(error.error)) {
+            _acceptedNames[room.id] = (answered: null, name: null);
             return;
           }
           // Without a connection nobody has answered yet.
@@ -6068,18 +6243,41 @@ class MatrixChatRepository
         } finally {
           // Once for all of them: a pass compares every pair.
           if (--_nameLookups == 0) {
+            _storeFirstNames();
             _handlesDirty = true;
             _scheduleRebuild();
           }
         }
       });
     }
-    return false;
+    return null;
+  }
+
+  bool _isBridgeBot(String userId, ChatNetwork network) {
+    bool isBridges({required bool bot}) =>
+        isBridgeAccount(userId, network, ownId: _client.userID, bot: bot);
+    return isBridges(bot: true) && !isBridges(bot: false);
   }
 
   /// Under what name each chat was taken up, by room, as far as anybody had to
-  /// know on this run; see [readAcceptedName].
-  final Map<String, AcceptedName> _acceptedNames = {};
+  /// know; see [readAcceptedName].
+  late final Map<String, AcceptedName> _acceptedNames = {
+    for (final MapEntry(:key, :value)
+        in (_settings?.getJson(WeftSettings.firstNames) ?? const {}).entries)
+      if (value is String) key: (answered: true, name: value),
+  };
+
+  /// Keeps the names that were found: what somebody was called at the first
+  /// answer does not change, and need not be asked again on every start.
+  void _storeFirstNames() {
+    final names = {
+      for (final MapEntry(:key, :value) in _acceptedNames.entries)
+        if (value.answered == true && _client.getRoomById(key) != null)
+          key: ?value.name,
+    };
+    if (names.isNotEmpty) _settings?.setJson(WeftSettings.firstNames, names);
+  }
+
   final Set<String> _namesLookedUp = {};
   int _nameLookups = 0;
 
@@ -6141,7 +6339,10 @@ class MatrixChatRepository
 
   /// Keeps which chats were taken out of a contact, until the user has read
   /// it; see [SeparatedChats].
-  void _noteSeparated(List<(NetworkHandle, NetworkHandle)> pairs) {
+  void _noteSeparated(
+    List<(NetworkHandle, NetworkHandle)> pairs,
+    Set<String> leaving,
+  ) {
     debugPrint('weft: took ${pairs.length} automatic merges apart');
     final settings = _settings;
     if (settings == null) return;
@@ -6151,13 +6352,13 @@ class MatrixChatRepository
       for (final (a, b) in pairs)
         pairKey(a.id, b.id): {
           for (final handle in [a, b])
-            if (!_mayStayMerged(handle)) handle.id,
+            if (leaving.contains(handle.id)) handle.id,
         },
     };
     chats.add([
       for (final (a, b) in pairs)
         for (final (chat, from) in [(a, b), (b, a)])
-          if (!_mayStayMerged(chat))
+          if (leaving.contains(chat.id))
             SeparatedChat(
               id: chat.id,
               from: from.id,
