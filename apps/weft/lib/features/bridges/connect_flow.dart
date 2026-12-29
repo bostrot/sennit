@@ -15,11 +15,23 @@ import '../../services/notifications/call_apps.dart';
 import 'bridge_login_flow.dart';
 import 'connected_page.dart';
 
+/// How [connectMessenger] ended.
+enum ConnectOutcome {
+  connected,
+
+  /// The person went back without a connection.
+  left,
+
+  /// Closed for something else: the bot's chat, where connecting goes on, or
+  /// a page that took the place of all others.
+  elsewhere,
+}
+
 /// Connects a new account on [network] and says what comes next: the page
 /// after it, the steps against double alerts, the way to the chats.
 ///
-/// Answers whether it was connected, once every page of it is closed.
-Future<bool> connectMessenger(
+/// Answers how it ended, once every page of it is closed.
+Future<ConnectOutcome> connectMessenger(
   BuildContext context,
   WidgetRef ref, {
   required BridgeLoginBackend backend,
@@ -42,6 +54,7 @@ Future<bool> connectMessenger(
   final now = ref.read(clockProvider);
   final revision = ref.read(settingsRevisionProvider.notifier);
   var toChats = false;
+  var toAdminRoom = false;
   final connected = await navigator.push(
     MaterialPageRoute<bool>(
       builder: (flowContext) => BridgeLoginFlowScreen(
@@ -51,7 +64,10 @@ Future<bool> connectMessenger(
         bridgeLabel: bridgeLabel,
         onUseAdminRoom: onUseAdminRoom == null
             ? null
-            : () => onUseAdminRoom(Navigator.of(flowContext)),
+            : () {
+                toAdminRoom = true;
+                onUseAdminRoom(Navigator.of(flowContext));
+              },
         connectedPage: (_, close) => _AfterConnecting(
           network: network,
           firstStart: firstStart,
@@ -63,7 +79,8 @@ Future<bool> connectMessenger(
       ),
     ),
   );
-  if (!(connected ?? false)) return false;
+  if (connected == null || toAdminRoom) return ConnectOutcome.elsewhere;
+  if (!connected) return ConnectOutcome.left;
   stats.bridgeConnected(network);
   // Said at once: whoever is left for the chats will not ask the bridge.
   networks.mark(network, connected: true);
@@ -74,7 +91,7 @@ Future<bool> connectMessenger(
   if (toChats && navigator.mounted) {
     navigator.popUntil((route) => route.isFirst);
   }
-  return true;
+  return ConnectOutcome.connected;
 }
 
 /// The page after a first sign-in, with what only the app around it knows:

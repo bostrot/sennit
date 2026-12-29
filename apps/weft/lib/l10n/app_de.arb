@@ -2308,9 +2308,9 @@
   "appLockResetTitle": "Sennit auf diesem Gerät zurücksetzen?",
   "appLockResetBody": "Du wirst abgemeldet, und deine Chats, Schlüssel und Einstellungen werden von diesem Gerät entfernt. Deine Nachrichten bleiben auf dem Server; für verschlüsselte brauchst du deinen Wiederherstellungsschlüssel.",
   "settingsUsageStatsTitle": "Anonyme Nutzungsstatistik teilen",
-  "settingsUsageStatsSubtitle": "Geöffnete Bildschirme und einige genutzte Funktionen, über Plausible. Keine persönlichen Daten, keine Nachrichteninhalte.",
+  "settingsUsageStatsSubtitle": "Geöffnete Bildschirme, einige genutzte Funktionen und deine Antwort, falls Sennit fragt, was dich beim Verbinden eines Messengers aufgehalten hat. Über Plausible. Keine persönlichen Daten, keine Nachrichteninhalte.",
   "usageStatsConsentTitle": "Sennit verbessern helfen?",
-  "usageStatsConsentBody": "Sennit kann eine anonyme Nutzungsstatistik an Plausible Analytics auf unserem eigenen Server senden: welche Bildschirme geöffnet werden, einige genutzte Funktionen (etwa einen Messenger verbinden oder KI nutzen), die App-Version und die Plattform. Plausible leitet das Land aus der Verbindung ab und speichert die IP-Adresse nicht. Keine Cookies.",
+  "usageStatsConsentBody": "Sennit kann eine anonyme Nutzungsstatistik an Plausible Analytics auf unserem eigenen Server senden: welche Bildschirme geöffnet werden, einige genutzte Funktionen (etwa einen Messenger verbinden oder KI nutzen), die App-Version und die Plattform. Wenn du das Verbinden eines Messengers abbrichst, fragt Sennit vielleicht, was dich aufgehalten hat; deine gewählte Antwort und der Name des Messengers werden dann auch gesendet. Plausible leitet das Land aus der Verbindung ab und speichert die IP-Adresse nicht. Keine Cookies.",
   "usageStatsConsentNever": "Nie gesendet: persönliche Daten, Nachrichteninhalte, Kontakte oder Matrix-IDs. Du kannst das jederzeit unter Einstellungen → Datenschutz & Sicherheit ändern.",
   "usageStatsConsentPolicy": "Datenschutzerklärung",
   "usageStatsConsentAllow": "Erlauben",
@@ -3583,5 +3583,12 @@
   "storageNotEncryptedNoKeyStore": "Die Nachrichtendaten auf diesem Gerät sind nicht verschlüsselt, weil Sennit keinen sicheren Speicher für den Schlüssel gefunden hat. Richte unter Linux einen Schlüsselbund wie GNOME Keyring oder KWallet ein und starte Sennit neu.",
   "storageNotEncryptedYet": "Die Nachrichtendaten auf diesem Gerät sind noch nicht verschlüsselt. Sennit braucht dafür freien Speicherplatz und versucht es beim Start erneut.",
   "backupNewIphoneTitle": "Umzug auf ein neues iPhone",
-  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her."
+  "backupNewIphoneBody": "Eine iCloud-Sicherung bringt zusammengeführte Chats, gespeicherte Nachrichten und Einstellungen nicht auf ein neues iPhone. Schalte vor dem Umzug „{setting}“ ein, oder erstelle hier eine Sicherung und stelle sie dort wieder her.",
+  "connectStoppedTitle": "Was hat dich aufgehalten?",
+  "connectStoppedMissing": "Mir hat etwas dafür gefehlt",
+  "connectStoppedCode": "Code oder Passwort ging nicht",
+  "connectStoppedError": "Es hing oder zeigte einen Fehler",
+  "connectStoppedTrust": "Ich war unsicher, wer meine Chats lesen kann",
+  "connectStoppedNote": "Wird anonym gesendet: deine Antwort und „{network}“.",
+  "connectStoppedThanks": "Danke für deine Antwort"
 }

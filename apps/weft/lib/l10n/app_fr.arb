@@ -2308,9 +2308,9 @@
   "appLockResetTitle": "Réinitialiser Sennit sur cet appareil ?",
   "appLockResetBody": "Votre session sera fermée, et vos discussions, clés et réglages seront supprimés de cet appareil. Vos messages restent sur le serveur ; pour les messages chiffrés, il vous faudra votre clé de récupération.",
   "settingsUsageStatsTitle": "Partager des statistiques d’usage anonymes",
-  "settingsUsageStatsSubtitle": "Écrans ouverts et quelques fonctions utilisées, via Plausible. Aucune donnée personnelle, aucun contenu de message.",
+  "settingsUsageStatsSubtitle": "Écrans ouverts, quelques fonctions utilisées et ta réponse si Sennit demande ce qui a bloqué la connexion d’une messagerie. Via Plausible. Aucune donnée personnelle, aucun contenu de message.",
   "usageStatsConsentTitle": "Aider à améliorer Sennit ?",
-  "usageStatsConsentBody": "Sennit peut envoyer des statistiques d’usage anonymes à Plausible Analytics, sur notre propre serveur : les écrans ouverts, quelques fonctions utilisées (comme connecter une messagerie ou utiliser l’IA), la version de l’app et la plateforme. Plausible déduit le pays de la connexion et ne conserve pas l’adresse IP. Aucun cookie.",
+  "usageStatsConsentBody": "Sennit peut envoyer des statistiques d’usage anonymes à Plausible Analytics, sur notre propre serveur : les écrans ouverts, quelques fonctions utilisées (comme connecter une messagerie ou utiliser l’IA), la version de l’app et la plateforme. Si tu abandonnes la connexion d’une messagerie, Sennit peut te demander ce qui a bloqué ; la réponse choisie et le nom de la messagerie sont alors aussi envoyés. Plausible déduit le pays de la connexion et ne conserve pas l’adresse IP. Aucun cookie.",
   "usageStatsConsentNever": "Jamais envoyés : données personnelles, contenu des messages, contacts ou identifiants Matrix. Vous pouvez changer d’avis à tout moment dans Réglages → Confidentialité et sécurité.",
   "usageStatsConsentPolicy": "Politique de confidentialité",
   "usageStatsConsentAllow": "Autoriser",
@@ -3583,5 +3583,12 @@
   "storageNotEncryptedNoKeyStore": "Les données des messages sur cet appareil ne sont pas chiffrées, car Sennit n’a trouvé aucun stockage sécurisé pour la clé. Sous Linux, configure un trousseau comme GNOME Keyring ou KWallet, puis redémarre Sennit.",
   "storageNotEncryptedYet": "Les données des messages sur cet appareil ne sont pas encore chiffrées. Sennit a besoin d’espace libre pour cela et réessaiera au démarrage.",
   "backupNewIphoneTitle": "Passer à un nouvel iPhone",
-  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas."
+  "backupNewIphoneBody": "Une sauvegarde iCloud ne transfère pas les conversations fusionnées, les messages enregistrés ni les réglages vers un nouvel iPhone. Active « {setting} » avant de changer, ou crée une sauvegarde ici et restaure-la là-bas.",
+  "connectStoppedTitle": "Qu’est-ce qui a bloqué ?",
+  "connectStoppedMissing": "Il me manquait quelque chose",
+  "connectStoppedCode": "Le code ou le mot de passe n’a pas marché",
+  "connectStoppedError": "Ça s’est bloqué ou il y a eu une erreur",
+  "connectStoppedTrust": "Je ne savais pas qui peut lire mes discussions",
+  "connectStoppedNote": "Envoyé anonymement : ta réponse et « {network} ».",
+  "connectStoppedThanks": "Merci de ta réponse"
 }

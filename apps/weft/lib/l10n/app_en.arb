@@ -13427,7 +13427,7 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsSubtitle": "Screens opened and a few features used, via Plausible. No personal data, no message content.",
+  "settingsUsageStatsSubtitle": "Screens opened, a few features used, and your answer if Sennit asks what stopped you from connecting a messenger. Via Plausible. No personal data, no message content.",
   "@settingsUsageStatsSubtitle": {
     "description": "Subtitle under the 'Share anonymous usage statistics' switch. 'Plausible' is the name of the analytics tool and stays."
   },
@@ -13436,7 +13436,7 @@
     "description": "Title of the one-time dialog asking whether Sennit may send anonymous usage statistics. Neutral, not pushy. Keep under ~36 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. Plausible derives the country from the connection and does not store the IP address. No cookies.",
+  "usageStatsConsentBody": "Sennit can send anonymous usage statistics to Plausible Analytics on our own server: which screens are opened, a few features used (such as connecting a messenger or using AI), the app version and the platform. If you leave connecting a messenger unfinished, Sennit may ask what stopped you; the answer you pick and the messenger’s name are sent too. Plausible derives the country from the connection and does not store the IP address. No cookies.",
   "@usageStatsConsentBody": {
     "description": "Body of the usage-statistics dialog: what is sent. 'Plausible Analytics' is a product name and stays."
   },
@@ -20503,5 +20503,44 @@
         "type": "String"
       }
     }
+  },
+  "connectStoppedTitle": "What stopped you?",
+  "@connectStoppedTitle": {
+    "description": "Question under a messenger the person has just left without connecting it. Four answers follow.",
+    "maxLength": 40
+  },
+  "connectStoppedMissing": "It asked for something I don’t have",
+  "@connectStoppedMissing": {
+    "description": "Answer to connectStoppedTitle: a second screen, a phone number or a password was needed. Spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedCode": "The code or password didn’t work",
+  "@connectStoppedCode": {
+    "description": "Answer to connectStoppedTitle, spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedError": "It got stuck or showed an error",
+  "@connectStoppedError": {
+    "description": "Answer to connectStoppedTitle, spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedTrust": "I wasn’t sure who can read my chats",
+  "@connectStoppedTrust": {
+    "description": "Answer to connectStoppedTitle: not sure whether the chats stay private. Spoken by the person.",
+    "maxLength": 60
+  },
+  "connectStoppedNote": "Sent anonymously: your answer and “{network}”.",
+  "@connectStoppedNote": {
+    "description": "Small print under the answers: what is sent when one is tapped.",
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
+  "connectStoppedThanks": "Thanks for telling us",
+  "@connectStoppedThanks": {
+    "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
+    "maxLength": 48
   }
 }

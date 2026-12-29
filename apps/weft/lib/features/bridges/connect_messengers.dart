@@ -14,6 +14,7 @@ import 'bridge_browser_sign_in.dart' show browserSignInAvailable;
 import 'bridge_guides.dart' show connectNeeds;
 import 'bridges_screen.dart';
 import 'connect_flow.dart';
+import 'connect_question.dart';
 import 'network_connection.dart';
 
 /// A messenger the server can connect, and its API where it publishes one.
@@ -92,6 +93,9 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
   final Map<ChatNetwork, List<BridgeLogin>> _logins = {};
   final Set<ChatNetwork> _asked = {};
 
+  /// The messenger whose row asks what stopped the person.
+  ChatNetwork? _question;
+
   BridgeLoginBackend? _backend(MessengerOffer offer) {
     try {
       return ref.read(bridgeBackendFactoryProvider)(
@@ -129,15 +133,27 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
   Future<void> _connect(MessengerOffer offer) async {
     final backend = _backend(offer);
     if (backend == null) return;
-    final connected = await connectMessenger(
+    setState(() => _question = null);
+    final network = offer.bridge.network;
+    final outcome = await connectMessenger(
       context,
       ref,
       backend: backend,
-      network: offer.bridge.network,
+      network: network,
     );
     backend.dispose();
-    if (connected && mounted) widget.onConnected();
+    if (outcome == ConnectOutcome.connected && mounted) widget.onConnected();
     if (mounted) await _check(offer);
+    if (!mounted || outcome != ConnectOutcome.left) return;
+    // After the check: it may have worked after all.
+    if (takeConnectQuestion(
+      context,
+      ref,
+      network,
+      connected: _logins[network]?.isNotEmpty ?? false,
+    )) {
+      setState(() => _question = network);
+    }
   }
 
   Future<void> _all() async {
@@ -204,12 +220,20 @@ class _ConnectMessengersState extends ConsumerState<ConnectMessengers> {
                 ],
               ),
             ),
-          for (final offer in list.take(ConnectMessengers.shown))
+          for (final offer in list.take(ConnectMessengers.shown)) ...[
             _OfferRow(
               network: offer.bridge.network,
               connected: _logins[offer.bridge.network]?.isNotEmpty ?? false,
               onConnect: () => unawaited(_connect(offer)),
             ),
+            if (_question == offer.bridge.network)
+              ConnectQuestion(
+                network: offer.bridge.network,
+                onRetry: () => unawaited(_connect(offer)),
+                onPrivacy: () => unawaited(showBridgePrivacy(context, ref)),
+                onClose: () => setState(() => _question = null),
+              ),
+          ],
           if (!offers.isLoading)
             TextButton(
               onPressed: () => unawaited(_all()),

@@ -24,7 +24,19 @@ import '../support/golden_harness.dart';
 
 /// Connecting a messenger, page by page: as images on a phone, and without an
 /// overflow, a small target or faint words everywhere else it is seen.
-enum _Page { list, number, code, way, scan, late, connected, quiet, steps }
+enum _Page {
+  list,
+  number,
+  code,
+  way,
+  scan,
+  late,
+  connected,
+  quiet,
+  steps,
+  stopped,
+  answered,
+}
 
 void main() {
   setUpAll(loadGoldenFonts);
@@ -40,7 +52,7 @@ void main() {
       );
 
   Widget home(_Page page) => switch (page) {
-    _Page.list => const BridgesScreen(),
+    _Page.list || _Page.stopped || _Page.answered => const BridgesScreen(),
     _Page.number => flow([askForNumber]),
     _Page.code => flow([askForNumber, showCode], again: true),
     _Page.late => flow([askForNumber, showCode, codeRanOut], again: true),
@@ -92,6 +104,7 @@ void main() {
     addTearDown(stores.dispose);
     stores.settings.setString(WeftSettings.design, design.id);
     AfterConnecting(stores.settings).startSteps(DateTime(2026, 3, 4));
+    stores.settings.setBool(WeftSettings.usageStats, value: true);
     await tester.pumpWidget(
       ProviderScope(
         key: UniqueKey(),
@@ -136,9 +149,34 @@ void main() {
         ),
       ),
     );
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 200));
+    Future<void> settle() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
     }
+
+    await settle();
+    if (page != _Page.stopped && page != _Page.answered) return;
+    // Into Signal's sign-in and out again, as a person does.
+    final l10n = lookupAppL10n(Locale(language));
+    final connect = find.byWidgetPredicate(
+      (w) =>
+          w is Semantics &&
+          w.properties.label == l10n.firstMessengersConnectTo('Signal'),
+    );
+    await tester.ensureVisible(connect);
+    await tester.pump();
+    await tester.tap(connect);
+    await settle();
+    await tester.binding.handlePopRoute();
+    await settle();
+    expect(find.text(l10n.connectStoppedTitle), findsOneWidget);
+    if (page == _Page.stopped) return;
+    final answer = find.text(l10n.connectStoppedMissing);
+    await tester.ensureVisible(answer);
+    await tester.pump();
+    await tester.tap(answer);
+    await settle();
   }
 
   /// Lets the timers of the sign-in run out.
@@ -206,6 +244,17 @@ void main() {
     ('list_bold', _Page.list, WeftDesign.bold, 'en', 1.0, Size(390, 844)),
     ('list_now', _Page.list, WeftDesign.now, 'en', 1.0, Size(390, 844)),
     ('list_current', _Page.list, WeftDesign.current, 'en', 1.0, Size(390, 844)),
+    ('stopped_rtl', _Page.stopped, WeftDesign.clean, 'ar', 1.0, Size(390, 844)),
+    (
+      'stopped_large',
+      _Page.stopped,
+      WeftDesign.clean,
+      'de',
+      2.0,
+      Size(360, 740),
+    ),
+    ('stopped_bold', _Page.stopped, WeftDesign.bold, 'en', 1.0, Size(390, 844)),
+    ('stopped_now', _Page.stopped, WeftDesign.now, 'en', 1.0, Size(390, 844)),
     ('code_tablet', _Page.code, WeftDesign.clean, 'en', 1.0, Size(834, 1194)),
   ]) {
     testWidgets(name, (tester) async {
@@ -220,6 +269,23 @@ void main() {
       await expectLater(
         find.byType(MaterialApp).first,
         matchesGoldenFile('connect_$name.png'),
+      );
+      await close(tester);
+    });
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('stopped on a computer ${brightness.name}', (tester) async {
+      await pump(
+        tester,
+        _Page.stopped,
+        brightness: brightness,
+        size: const Size(1200, 800),
+        surface: WeftSurface.mac,
+      );
+      await expectLater(
+        find.byType(MaterialApp).first,
+        matchesGoldenFile('connect_stopped_mac_${brightness.name}.png'),
       );
       await close(tester);
     });

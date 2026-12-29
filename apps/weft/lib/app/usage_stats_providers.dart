@@ -28,8 +28,14 @@ final usageSenderProvider = Provider<UsageSender>((ref) {
     // Logical pixels, from which Plausible tells phone, tablet and desktop.
     screenWidth: _screenWidth,
   );
+  final bare = Plausible(kUsageStatsServer, kUsageStatsDomain);
+  // An event that leaves out the platform leaves out the screen's width too.
   return ({required name, required page, required props}) =>
-      plausible.event(name: name, page: page, props: props);
+      (props.containsKey('platform') ? plausible : bare).event(
+        name: name,
+        page: page,
+        props: props,
+      );
 });
 
 Future<void> _drop({

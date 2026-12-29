@@ -26,6 +26,7 @@ import 'bridge_guides.dart' show connectNeeds, phoneNumberOf;
 import 'bridge_login_flow.dart';
 import 'connect_flow.dart';
 import 'connect_messengers.dart' show ConnectMessengers;
+import 'connect_question.dart';
 import 'matrix_bot_channel.dart';
 import 'network_connection.dart';
 import 'simplex_address_sheet.dart';
@@ -111,6 +112,10 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
 
   /// Whether the messengers after the best known ones are listed too.
   bool _showAll = false;
+
+  /// The row that asks what stopped the person from connecting it: a
+  /// [DetectedBridge.key] or the id of a bridge added by hand.
+  String? _question;
 
   @override
   void initState() {
@@ -339,10 +344,33 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     );
   }
 
+  /// Asks under [row] what stopped the person, if it is time to.
+  void _askWhatStopped(String row, ChatNetwork network, BridgeWhoami? whoami) {
+    if (!takeConnectQuestion(
+      context,
+      ref,
+      network,
+      connected: whoami?.logins.isNotEmpty ?? false,
+    )) {
+      return;
+    }
+    setState(() => _question = row);
+  }
+
+  Widget _questionFor(ChatNetwork network, VoidCallback onRetry) =>
+      ConnectQuestion(
+        network: network,
+        onRetry: onRetry,
+        onPrivacy: () => unawaited(showBridgePrivacy(context, ref)),
+        onClose: () => setState(() => _question = null),
+      );
+
   /// Signs in to [found], or back in to [relogin].
   Future<void> _connect(DetectedBridge found, {BridgeLogin? relogin}) async {
     final backend = _backendFor(found);
     if (backend == null) return;
+    setState(() => _question = null);
+    ConnectOutcome? outcome;
     final botUserId = found.botUserId ?? _status[found.key]?.whoami?.botUserId;
     void openChat(NavigatorState flow) {
       flow.pop(false);
@@ -350,7 +378,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
 
     if (relogin == null) {
-      await connectMessenger(
+      outcome = await connectMessenger(
         context,
         ref,
         backend: backend,
@@ -376,6 +404,10 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
     backend.dispose();
     if (mounted) await _check(found);
+    // After the check: it may have worked after all.
+    if (mounted && outcome == ConnectOutcome.left) {
+      _askWhatStopped(found.key, found.network, _status[found.key]?.whoami);
+    }
   }
 
   Future<void> _disconnect(DetectedBridge found, BridgeLogin login) async {
@@ -420,18 +452,6 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       ),
     );
     return answer ?? false;
-  }
-
-  /// The account lives on the community server, whose bridges we run.
-  bool get _onCommunityServer {
-    // A widget test and the demo pump this screen without a session.
-    try {
-      final session = ref.read(matrixSessionProvider);
-      return session.isInitialized &&
-          isCommunityServerUser(session.client.userID);
-    } on Object {
-      return false;
-    }
   }
 
   BridgeProvisioningClient _clientFor(_StoredBridge bridge) {
@@ -617,6 +637,8 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
   Future<void> _startLogin(_StoredBridge bridge, {BridgeLogin? relogin}) async {
     final client = _clientFor(bridge);
     final network = ChatNetwork.fromId(bridge.networkId);
+    setState(() => _question = null);
+    ConnectOutcome? outcome;
     final botUserId =
         _health[bridge.id]?.botUserId ??
         _detected
@@ -632,7 +654,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
 
     if (relogin == null) {
-      await connectMessenger(
+      outcome = await connectMessenger(
         context,
         ref,
         backend: client,
@@ -660,6 +682,9 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
     }
     client.dispose();
     if (mounted) await _probe(bridge);
+    if (mounted && outcome == ConnectOutcome.left) {
+      _askWhatStopped(bridge.id, network, _health[bridge.id]);
+    }
   }
 
   Future<void> _logoutStored(_StoredBridge bridge, BridgeLogin login) async {
@@ -751,7 +776,7 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
       ..sort((a, b) => rank(a).compareTo(rank(b)));
     const shown = ConnectMessengers.shown;
     final listed = _showAll ? offered : offered.take(shown).toList();
-    final community = _onCommunityServer;
+    final community = _onCommunityServer(ref);
 
     Widget row(DetectedBridge found) => _NetworkRow(
       key: ValueKey(found.key),
@@ -772,7 +797,15 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
 
     return [
       if (used.isNotEmpty) ...[
-        _NetworkGroup(children: [for (final found in used) row(found)]),
+        _NetworkGroup(
+          children: [
+            for (final found in used) ...[
+              row(found),
+              if (_question == found.key)
+                _questionFor(found.network, () => _connect(found)),
+            ],
+          ],
+        ),
         const SizedBox(height: WeftSpace.lg),
       ],
       if (offered.isNotEmpty) ...[
@@ -800,7 +833,11 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
         ),
         _NetworkGroup(
           children: [
-            for (final found in listed) row(found),
+            for (final found in listed) ...[
+              row(found),
+              if (_question == found.key)
+                _questionFor(found.network, () => _connect(found)),
+            ],
             if (listed.length < offered.length)
               TextButton(
                 onPressed: () => setState(() => _showAll = true),
@@ -818,11 +855,11 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
               ? l10n.bridgesServerReadsCommunity
               : l10n.bridgesServerReadsOwn,
           link: l10n.bridgePrivacyLearnMore,
-          onLink: () => showServerPrivacySheet(context, community: community),
+          onLink: () => showBridgePrivacy(context, ref),
         ),
       ),
       if (_bridges.isNotEmpty) const Divider(height: WeftSpace.xl),
-      for (final bridge in _bridges)
+      for (final bridge in _bridges) ...[
         _BridgeCard(
           bridge: bridge,
           whoami: _health[bridge.id],
@@ -832,9 +869,31 @@ class _BridgesScreenState extends ConsumerState<BridgesScreen> {
           onRemove: () => _removeBridge(bridge),
           onLogout: (login) => _logoutStored(bridge, login),
         ),
+        if (_question == bridge.id)
+          _questionFor(
+            ChatNetwork.fromId(bridge.networkId),
+            () => _startLogin(bridge),
+          ),
+      ],
     ];
   }
 }
+
+/// The account lives on the community server, whose bridges we run.
+bool _onCommunityServer(WidgetRef ref) {
+  // A widget test and the demo pump this screen without a session.
+  try {
+    final session = ref.read(matrixSessionProvider);
+    return session.isInitialized &&
+        isCommunityServerUser(session.client.userID);
+  } on Object {
+    return false;
+  }
+}
+
+/// Who can read the chats a connected messenger brings.
+Future<void> showBridgePrivacy(BuildContext context, WidgetRef ref) =>
+    showServerPrivacySheet(context, community: _onCommunityServer(ref));
 
 /// The sentence under a network's name.
 String _statusLine(AppL10n l10n, DetectedBridge found, _NetworkStatus? status) {
