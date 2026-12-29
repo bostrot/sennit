@@ -109,6 +109,10 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       ],
 
       if (status.isReady) ...[
+        if (!status.roleInSettings) ...[
+          const SizedBox(height: WeftSpace.lg),
+          const _NoMms(),
+        ],
         const SizedBox(height: WeftSpace.lg),
         const SmsContactsSection(),
       ],
@@ -143,6 +147,8 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
           subtitle: context.l10n.smsRoleSubtitle,
         ),
         const SizedBox(height: WeftSpace.sm),
+        const _NoMms(),
+        const SizedBox(height: WeftSpace.lg),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: FilledButton.icon(
@@ -239,17 +245,19 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
           RcsStanding.withGoogleMessages => l10n.smsRcsWithGoogleMessages,
           RcsStanding.offForSennit => l10n.smsRcsOffForSennit,
           RcsStanding.offForOther => l10n.smsRcsOffForOther(holder),
+          RcsStanding.maybeWithOther => l10n.smsRcsMaybeOther(holder),
           RcsStanding.unknown => l10n.smsRcsUnknown,
           RcsStanding.unavailable => '',
         },
       ),
 
-      if (standing != RcsStanding.offForOther) ...[
+      if (standing != RcsStanding.offForOther &&
+          standing != RcsStanding.maybeWithOther) ...[
         const SizedBox(height: WeftSpace.sm),
         Text(
           _hasGoogleMessagesBridge
               ? l10n.smsRcsBothViaBridge
-              : l10n.smsRcsBothViaMautrix,
+              : l10n.smsRcsBothViaConnect,
           style: context.text.bodySmall?.copyWith(
             color: context.colors.onSurfaceVariant,
           ),
@@ -349,11 +357,20 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        // With large text it is longer than a small phone.
+        scrollable: true,
         title: Text(context.l10n.smsRcsDialogTitle),
-        content: Text(
-          context.l10n.smsRcsDialogBody(
-            bridged ? context.l10n.smsRcsDialogBridgeClause : '',
-          ),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.l10n.smsRcsDialogBody(
+                bridged ? context.l10n.smsRcsDialogBridgeClause : '',
+              ),
+            ),
+            const SizedBox(height: WeftSpace.lg),
+            Text(context.l10n.smsNoMms),
+          ],
         ),
         actions: [
           TextButton(
@@ -412,6 +429,41 @@ class _SmsScreenState extends ConsumerState<SmsScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+}
+
+/// What is lost while Sennit is Android's SMS app: `MmsReceiver` is told of a
+/// picture or group message and cannot load it. Wherever the role is offered
+/// or held, and never folded away.
+class _NoMms extends StatelessWidget {
+  const _NoMms();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(WeftSpace.md),
+    decoration: BoxDecoration(
+      color: context.colors.errorContainer.withValues(alpha: 0.5),
+      borderRadius: WeftRadius.allMd,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          Icons.warning_amber_rounded,
+          size: 20,
+          color: context.colors.onErrorContainer,
+        ),
+        const SizedBox(width: WeftSpace.md),
+        Expanded(
+          child: Text(
+            context.l10n.smsNoMms,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.onErrorContainer,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// The role's current state as a chip and a line, in the network's own colour.

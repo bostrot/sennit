@@ -37,7 +37,7 @@ void main() {
       );
     });
 
-    test('Sennit holding the role means SMS and MMS only', () {
+    test('Sennit holding the role means SMS only', () {
       expect(
         standing(sennitIsDefault: true, defaultPackage: 'com.bostrot.weft'),
         RcsStanding.offForSennit,
@@ -46,6 +46,12 @@ void main() {
 
     test('another third-party app is the same position Sennit would be in', () {
       expect(standing(defaultPackage: 'com.textra'), RcsStanding.offForOther);
+    });
+
+    test('an app that may have RCS is not said to have none', () {
+      for (final app in ['com.samsung.android.messaging', 'com.example.sms']) {
+        expect(standing(defaultPackage: app), RcsStanding.maybeWithOther);
+      }
     });
 
     test('nobody named for the role is not the same as RCS being off', () {

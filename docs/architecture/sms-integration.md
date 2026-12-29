@@ -553,6 +553,12 @@ user's next SMS app — reads as real and can never fill in. MMS already in the
 provider, put there by whichever app held the role before, are read and shown
 normally, parts and all.
 
+Nobody else gets the message either: Android tells the SMS app only. The SMS
+screen therefore says above its button, and for as long as Sennit is the SMS
+app, that new picture and group messages do not arrive (`smsNoMms`), and the
+dialog about RCS says it again. No sentence may promise MMS until this section
+is gone.
+
 Stated at this length because the failure is otherwise invisible: an MMS that is
 never fetched looks exactly like an MMS nobody sent.
 

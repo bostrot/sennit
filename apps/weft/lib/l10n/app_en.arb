@@ -4515,7 +4515,7 @@
   "@smsUnsupportedDevice": {
     "description": "Shown in place of the whole SMS screen on a device that cannot carry SMS. 'Sennit' is the app's name and 'Matrix' the protocol; neither is translated."
   },
-  "smsPrivacyNotice": "SMS is not encrypted. Every message you send this way is readable by your carrier, by the recipient''s carrier, and by anyone who can see either network — and Sennit cannot change that, because there is no encryption in SMS to switch on. It is here so one person''s texts and their bridged chats can be one conversation, not because it is safe.",
+  "smsPrivacyNotice": "SMS is not encrypted. Every message you send this way is readable by your carrier, by the recipient''s carrier, and by anyone who can see either network — and Sennit cannot change that, because there is no encryption in SMS to switch on. It is here so one person''s texts and their chats in other messengers can be one conversation, not because it is safe.",
   "@smsPrivacyNotice": {
     "description": "The privacy notice at the top of the SMS screen. The point is that this is not a shortcoming Sennit can fix — there is no encryption in SMS to switch on. 'Sennit' is the app's name and is never translated."
   },
@@ -4523,7 +4523,7 @@
   "@smsDefaultAppTitle": {
     "description": "Section heading on the SMS screen, above the current state of Android's messaging role. Keep under ~30 chars."
   },
-  "smsStateReady": "Sennit is your default messaging app. Texts arrive in the same inbox as every bridged network, and a number that also has a WhatsApp or Signal chat can be merged with it.",
+  "smsStateReady": "Sennit is your default messaging app. Texts arrive in the same inbox as your other messengers, and a number that also has a WhatsApp or Signal chat can be merged with it.",
   "@smsStateReady": {
     "description": "The sentence under the SMS screen's first heading when Sennit holds the messaging role. 'Sennit' is the app's name; 'WhatsApp' and 'Signal' are messenger names. None are translated."
   },
@@ -4581,9 +4581,13 @@
   "@smsRoleTitle": {
     "description": "Section heading on the SMS screen, above the description of everything Android's messaging role grants. Keep under ~26 chars."
   },
-  "smsRoleSubtitle": "Android gives it all at once. The default app receives every incoming message, is the only app allowed to write to the phone''s message store, and answers the \"send a message\" action from your contacts and dialler. Sennit writes what it receives and sends into that same store, so switching back to another app leaves your history where it was.",
+  "smsRoleSubtitle": "Android gives it all at once. The SMS app is told about every new message, is the only app allowed to write to the phone’s message store, and opens when you choose “send a message” in your contacts or phone app. Sennit keeps the texts it receives and sends in that same store, so they are still there when you switch to another app. It cannot load or send picture and group messages (MMS) yet.",
   "@smsRoleSubtitle": {
     "description": "The honest description of Android's messaging role: it is granted all at once and cannot be taken in parts. 'Sennit' is the app's name and is never translated."
+  },
+  "smsNoMms": "New picture and group messages (MMS) do not arrive in Sennit. While Sennit is the SMS app, no other app gets them either.",
+  "@smsNoMms": {
+    "description": "Warning on the Android SMS screen, above the button that makes Sennit the SMS app, and in the dialog about RCS: Sennit cannot load MMS yet, and Android hands them to the SMS app only. Must stay as clear as in English; it is about lost messages."
   },
   "smsMakeSennitDefault": "Make Sennit the SMS app",
   "@smsMakeSennitDefault": {
@@ -4606,21 +4610,31 @@
   "@smsRcsTitle": {
     "description": "Section heading on the SMS screen about where RCS stands. 'RCS' is the standard's name and stays as-is."
   },
-  "smsRcsWithGoogleMessages": "Google Messages holds the messaging role, so this phone has RCS. Sennit cannot take that over: Android has no RCS API for a third-party app — RCS is Google Messages talking to Google''s network, and only while it is the default. Making Sennit your SMS app would turn RCS off for the whole phone and drop those conversations back to SMS and MMS.",
+  "smsRcsWithGoogleMessages": "Google Messages is your SMS app, so this phone may use RCS. Sennit cannot take that over: Android gives apps like Sennit no way to use RCS. Making Sennit your SMS app would turn RCS off for the whole phone. Only plain texts would go on, in Sennit.",
   "@smsRcsWithGoogleMessages": {
     "description": "Subtitle under 'RCS' when Google Messages holds the role, so the phone has RCS and taking the role would end it. 'Google Messages' and 'Sennit' are product names and are never translated."
   },
-  "smsRcsOffForSennit": "This phone sends SMS and MMS, and no RCS. That is not a setting waiting to be found: Android has no RCS API for a third-party app, and RCS works only in Google Messages while it holds the messaging role. To have RCS again, hand the role back.",
+  "smsRcsOffForSennit": "This phone has plain texts now, and no RCS. No setting changes that: Android gives apps like Sennit no way to use RCS. To have RCS again, make Google Messages the SMS app again.",
   "@smsRcsOffForSennit": {
     "description": "Subtitle under 'RCS' when Sennit already holds the role, so the phone has no RCS. Says plainly that this is not a setting waiting to be found. 'Sennit' and 'Google Messages' are product names."
   },
-  "smsRcsOffForOther": "RCS is already off on this phone. {holder} holds the messaging role and RCS on Android works only in Google Messages, so making Sennit your SMS app costs you no chat features.",
+  "smsRcsOffForOther": "RCS is already off on this phone: {holder} does not use it. Making Sennit your SMS app changes nothing about that.",
   "@smsRcsOffForOther": {
-    "description": "Subtitle under 'RCS' when a third app holds the role, so RCS is already off and taking the role costs nothing. 'Sennit' and 'Google Messages' are product names.",
+    "description": "RCS state when an app that is known not to use RCS (Textra, QKSMS, Fossify Messages…) is the SMS app. Never used for an app that may have RCS, such as Samsung Messages.",
     "placeholders": {
       "holder": {
         "type": "String",
         "description": "The app that holds the role, as Android names it — or the translation of 'Another app'. Never translated when it is a real name.",
+        "example": "Samsung Messages"
+      }
+    }
+  },
+  "smsRcsMaybeOther": "Sennit cannot tell whether RCS is on: {holder} may use it. RCS chats there may stop when you make Sennit your SMS app.",
+  "@smsRcsMaybeOther": {
+    "description": "RCS state when another app is the SMS app and Sennit cannot know whether it uses RCS, for example Samsung Messages.",
+    "placeholders": {
+      "holder": {
+        "type": "String",
         "example": "Samsung Messages"
       }
     }
@@ -4633,13 +4647,13 @@
   "@smsAnotherApp": {
     "description": "Stands in for the name of whichever app holds the messaging role when Android will not say which it is. Appears at the start of a sentence."
   },
-  "smsRcsBothViaBridge": "The way to have both is the one you are already running: leave Google Messages as the default and let your Google Messages bridge carry it. RCS and SMS both arrive in this inbox that way, and a number that also has a WhatsApp or Signal chat can still be merged with them.",
+  "smsRcsBothViaBridge": "You can have both: Google Messages is already connected in Sennit. While it is the SMS app, its texts, picture messages and RCS chats arrive here.",
   "@smsRcsBothViaBridge": {
     "description": "Shown under the RCS section when a Google Messages bridge is already relaying this phone: the user has the answer already and should keep it. Product names are never translated."
   },
-  "smsRcsBothViaMautrix": "The way to have both is a bridge rather than the role: mautrix-gmessages pairs with Google Messages on this phone and puts those conversations — RCS included — in this inbox, while Google Messages stays the default app.",
-  "@smsRcsBothViaMautrix": {
-    "description": "Shown under the RCS section when no Google Messages bridge is running yet, naming the one that would solve it. 'mautrix-gmessages' is a package name and is never translated."
+  "smsRcsBothViaConnect": "To have both, let Google Messages be the SMS app and connect it in Sennit like your other messengers, if it is offered there. Its texts, picture messages and RCS chats then arrive here too.",
+  "@smsRcsBothViaConnect": {
+    "description": "How to keep RCS and still read it in Sennit, for somebody who has not connected Google Messages. No technical words (Matrix, bridge, server): new people read this."
   },
   "smsChooseDifferentApp": "Choose a different SMS app",
   "@smsChooseDifferentApp": {
@@ -4654,7 +4668,7 @@
   "@smsRcsDialogTitle": {
     "description": "Title of the dialog raised before taking the messaging role when doing so would end the phone's RCS. Keep under ~28 chars."
   },
-  "smsRcsDialogBody": "Google Messages is your SMS app, so this phone has RCS: typing indicators, read receipts, full-size photos, group chats that work. Sennit cannot carry any of it — Android has no RCS API for a third-party app.\n\nTaking the role turns RCS off for the whole phone. Those conversations drop back to SMS and MMS{bridged}.",
+  "smsRcsDialogBody": "Google Messages is your SMS app now. Its RCS chats, with typing dots, read receipts and large photos, stop{bridged}. Only plain texts go on, in Sennit.\n\nTo have RCS again, make Google Messages the SMS app again.",
   "@smsRcsDialogBody": {
     "description": "Body of the RCS warning dialog. Two paragraphs separated by a blank line, then a clause that appears only when a Google Messages bridge is relaying through this phone. Product names are never translated.",
     "placeholders": {
@@ -4665,7 +4679,7 @@
       }
     }
   },
-  "smsRcsDialogBridgeClause": ", and your Google Messages bridge relays through the app on this phone, so it stops receiving too",
+  "smsRcsDialogBridgeClause": ", and so do its chats that Sennit shows you now",
   "@smsRcsDialogBridgeClause": {
     "description": "The extra clause appended to the RCS warning when a Google Messages bridge relays through the app on this phone — taking the role therefore costs the user their RCS twice over. Begins with a comma, ends with no full stop: it is spliced mid-sentence."
   },
