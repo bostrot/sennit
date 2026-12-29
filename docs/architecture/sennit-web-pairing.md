@@ -198,6 +198,10 @@ gives up after 30 s in which nothing at all came. How long all of it takes does
 not matter: a frame of more than 32 KB, such as the first chats or a file, goes
 to the page in pieces (`SecureLink.inPieces`), and each of them is a sign of
 life. The page asks for that in its hello, so an older page gets whole frames.
+Only the page takes pieces, at most 512 MB for one frame
+(`SecureLink.mostInPieces`); the phone hangs up on the first one. A piece counts
+as a sign of life before it is checked, but the frame is sealed as a whole, so
+nothing false is ever shown.
 
 The bundle's files are read in pieces, at most 8 open at once and none while a
 slow browser takes its time. That makes 136, and leaves 120 to the app.

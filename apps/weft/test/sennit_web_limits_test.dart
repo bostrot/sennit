@@ -280,7 +280,12 @@ void main() {
     final session = await first.finish((await client.next())!);
     registry.pair('another-browser', 'Other');
     final remote = RemoteChatRepository(
-      SecureLink(client, session, incoming: client.incoming),
+      SecureLink(
+        client,
+        session,
+        incoming: client.incoming,
+        mostInPieces: SecureLink.mostForPage,
+      ),
     );
     await expectLater(remote.connect().timeout(soon), throwsA(anything));
     expect(registry.isPaired(browser.publicId), isFalse);
@@ -371,7 +376,12 @@ void main() {
     client.add(await first.start());
     final session = await first.finish((await client.next())!);
     final remote = RemoteChatRepository(
-      SecureLink(client, session, incoming: client.incoming),
+      SecureLink(
+        client,
+        session,
+        incoming: client.incoming,
+        mostInPieces: SecureLink.mostForPage,
+      ),
     );
     await remote.connect().timeout(soon);
     expect(await remote.watchChats().first, isNotEmpty);
@@ -469,7 +479,12 @@ void main() {
     final reply = await client.next().timeout(soon);
     if (reply == null) return false;
     final remote = RemoteChatRepository(
-      SecureLink(client, await first.finish(reply), incoming: client.incoming),
+      SecureLink(
+        client,
+        await first.finish(reply),
+        incoming: client.incoming,
+        mostInPieces: SecureLink.mostForPage,
+      ),
     );
     await remote.connect().timeout(soon);
     return true;
@@ -497,7 +512,12 @@ void main() {
           final reply = await tab.next();
           if (reply == null) return false;
           final remote = RemoteChatRepository(
-            SecureLink(tab, await first.finish(reply), incoming: tab.incoming),
+            SecureLink(
+              tab,
+              await first.finish(reply),
+              incoming: tab.incoming,
+              mostInPieces: SecureLink.mostForPage,
+            ),
           );
           await remote.connect();
           return true;
@@ -601,7 +621,12 @@ void main() {
         await rest.close();
       }());
       final remote = RemoteChatRepository(
-        SecureLink(tab, session, incoming: rest.stream),
+        SecureLink(
+          tab,
+          session,
+          incoming: rest.stream,
+          mostInPieces: SecureLink.mostForPage,
+        ),
       );
       await remote.connect().timeout(soon);
       return (tab, remote);

@@ -61,7 +61,12 @@ class LineToPhone implements FrameSocket {
       await rest.close();
     }());
     final remote = RemoteChatRepository(
-      SecureLink(this, session, incoming: rest.stream),
+      SecureLink(
+        this,
+        session,
+        incoming: rest.stream,
+        mostInPieces: SecureLink.mostForPage,
+      ),
     );
     await remote.connect();
     return remote;

@@ -90,7 +90,12 @@ Future<RemoteChatRepository> connectToPhone() async {
     await rest.close();
   }());
   final repository = RemoteChatRepository(
-    SecureLink(socket, session, incoming: rest.stream),
+    SecureLink(
+      socket,
+      session,
+      incoming: rest.stream,
+      mostInPieces: SecureLink.mostForPage,
+    ),
     handlers: _browserNotes().handlers,
   );
   try {

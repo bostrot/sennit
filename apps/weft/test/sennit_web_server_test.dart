@@ -116,7 +116,12 @@ void main() {
       }
       await rest.close();
     }());
-    final link = SecureLink(socket, session, incoming: rest.stream);
+    final link = SecureLink(
+      socket,
+      session,
+      incoming: rest.stream,
+      mostInPieces: SecureLink.mostForPage,
+    );
     final repository = RemoteChatRepository(link, handlers: handlers);
     await repository.connect();
     return (repository, link);

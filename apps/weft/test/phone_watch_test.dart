@@ -271,7 +271,11 @@ void main() {
         extraHandlers: {'large': (_) async => large},
       );
       final peer = RpcPeer(
-        SecureLink(toPhone, await hello.finish(reply.reply)),
+        SecureLink(
+          toPhone,
+          await hello.finish(reply.reply),
+          mostInPieces: SecureLink.mostForPage,
+        ),
       );
       await peer.call(RemoteMethods.hello, {if (knows) 'pieces': true});
       expect(await peer.call('large'), large);

@@ -404,7 +404,13 @@ abstract interface class FrameSocket {
 ///
 /// With [inPieces] a large frame goes out in pieces, so that the other end
 /// hears something while it is on its way; it gets `{t: piece}` for each. A
-/// frame is sealed as a whole, so the pieces need no protection of their own.
+/// piece counts as a sign of life before anything in it is checked. Nothing
+/// false can be shown because of that: the frame is sealed as a whole, and
+/// opens only when all of its pieces are right.
+///
+/// Pieces are taken only up to [mostInPieces] bytes for one frame, and by
+/// default not at all: only the page asks for them, so the phone hangs up on
+/// the first one. The page passes [mostForPage].
 ///
 /// [onProven] is asked once, with the first frame that opens and before
 /// anybody sees it: false closes the link instead.
@@ -414,10 +420,18 @@ class SecureLink implements RemoteLink {
     this._session, {
     Stream<Object?>? incoming,
     bool Function()? onProven,
+    this.mostInPieces = 0,
   }) {
     _sub = (incoming ?? _socket.incoming).listen((message) async {
-      if (message == _more) _isPiece = true;
+      if (message == _more) {
+        if (mostInPieces == 0) return await close();
+        _isPiece = true;
+      }
       if (message is! List<int>) return;
+      if ((_isPiece || _pieces.isNotEmpty) &&
+          _pieces.length + message.length > mostInPieces) {
+        return await close();
+      }
       if (_isPiece) {
         _isPiece = false;
         _pieces.add(message);
@@ -458,6 +472,13 @@ class SecureLink implements RemoteLink {
   /// The most bytes in one piece.
   static const int pieceSize = 32 * 1024;
 
+  /// What the page takes for one frame. A file comes as one, whatever its size,
+  /// so this only has to be more than a browser can show.
+  static const int mostForPage = 512 * 1024 * 1024;
+
+  /// The most bytes of one frame that comes in pieces; 0 for no pieces.
+  final int mostInPieces;
+
   /// Only for another end that puts the pieces together again.
   bool inPieces = false;
 
@@ -496,6 +517,7 @@ class SecureLink implements RemoteLink {
     if (_in.isClosed) return;
     unawaited(_in.close());
     unawaited(_sub.cancel());
+    _pieces.clear();
     await _socket.close();
   }
 }
