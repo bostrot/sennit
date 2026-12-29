@@ -5,7 +5,7 @@ import 'package:weft_store/weft_store.dart';
 
 import 'support/bridged_group.dart';
 
-/// Which room came after which, and who was ever in a group.
+/// Which room came after which.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -108,38 +108,6 @@ void main() {
         'predecessor': {'room_id': old.id},
       });
       expect((await start()).replacedRooms, isEmpty);
-    });
-  });
-
-  group('who was never in a group', () {
-    test('is asked of the groups they could be in', () async {
-      account.direct(maraWhatsAppRoom, maraWhatsApp, 'Mara');
-      final room = account.group({jule: 'Jule', tilman: 'Tilman'});
-      // Left it again.
-      account.left(room, maraSignal);
-      final repo = await start();
-      final (:never, :complete) = await repo.neverInGroup({
-        maraSignal,
-        maraWhatsApp,
-        jule,
-        unknown,
-      });
-      expect(never, {maraWhatsApp, unknown});
-      expect(complete, isTrue);
-    });
-
-    test('is not known when the server does not say', () async {
-      account
-        ..group({jule: 'Jule', tilman: 'Tilman'})
-        ..membersOffline = true;
-      final repo = await start();
-      final (:never, :complete) = await repo.neverInGroup({
-        maraWhatsApp,
-        unknown,
-      });
-      // A stand-in from WhatsApp is in no Signal group.
-      expect(never, {maraWhatsApp});
-      expect(complete, isFalse);
     });
   });
 }

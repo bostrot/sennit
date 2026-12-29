@@ -12576,7 +12576,11 @@
   "@personMemoryLearnedTitle": {
     "description": "Heading over the facts the AI learned on its own."
   },
-  "personMemoryUnplaced": "Suggested replies leave out some of these facts, because Sennit doesn’t know which chat they were learned in. “{button}” reads further back to find them again. You can also pin the ones to use.",
+  "personMemoryUnknownChat": "Not known where this was learned, so not used",
+  "@personMemoryUnknownChat": {
+    "description": "Small text under one learned fact on a memory screen, after the day it was learned: it is from an older version, Sennit does not know in which chat it was learned, and no AI feature uses it. At most two lines."
+  },
+  "personMemoryUnplaced": "Sennit doesn’t know which chat some of these facts were learned in, so AI doesn’t use them. “{button}” reads further back to find them again. You can also pin the ones to use.",
   "@personMemoryUnplaced": {
     "description": "Small text under the Learn now button on a chat's memory screen, shown while it has facts from an older version. {button} is that button's label. At most three lines.",
     "placeholders": {

@@ -139,21 +139,25 @@ cancelled when the card goes, and is kept in memory only.
   memory counts as read, so a fact written from another one keeps the rooms of
   both.
 - **What was learned before rooms were kept** stays on the person's page and is
-  never cut or replaced by new facts, except by one that says the same. It is
-  used here again
-  - by itself, once, where the device can prove its room (`placeOldFacts`): one
-    account with one chat, no verdict about merging it, and in no group of the
-    user's, not even formerly, since what was learned there was filed under the
-    same person. The homeserver is asked who is in the groups; no model is;
-  - else when it is learned again or pinned. "Learn now" reads back to where
-    such facts were learned, in at most six requests (`learnNow`), and the page
-    says so. Nothing is read again unasked, since that costs AI usage.
+  never cut or replaced by new facts, except by one that says the same. Each
+  such fact says there that nobody knows where it was learned. No AI is told
+  it, in any chat, whoever asks (`LearnedFact.tellable`), until it is learned
+  again in a known chat or the user pins or edits it. The one exception is no
+  chat's: facts never sorted into lasting and temporary are still sorted once
+  (`requestFactClasses`). "Learn now" reads back to where such facts were
+  learned, in at most six requests (`learnNow`). Nothing is read again unasked,
+  since that costs AI usage.
 
-  Styles from before are left out of the first way: the model wrote them with
-  the user's usual style, which is of all chats, in front of it. The usual
-  style itself stays as it was, for what the user asks for, and out of
-  suggestions unless pinned. Facts of an old backup count as facts nobody knows
-  the room of, not as the user's notes.
+  The device does not work out the room by itself. What was learned about
+  somebody in a group was filed under the person, and that they were never in
+  one cannot be proven: a group shrinks to two people, the user leaves it, or
+  the homeserver does not say who was in it. Rooms are stored as `rooms`
+  and `overRooms`; `from` and `over`, from unreleased builds that did work
+  rooms out, are not read.
+
+  The same goes for a style, and for the user's usual style, which was made
+  from all chats; a new one is learned beside it. Facts of an old backup count
+  as facts nobody knows the room of, not as the user's notes.
 - **Rooms survive** an older app on another device, which drops them
   (`MemoryBook.withRoomsOf`), and two devices changing the memory at once
   (`MemoryBook.merge`). They carry over to a new room for the same account once

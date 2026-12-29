@@ -328,7 +328,7 @@ void main() {
     test('keeps its rooms when an older app sends it back', () async {
       // As an app that does not know of rooms writes it.
       await desk.setPersonMemory(
-        first.encode().replaceAll(RegExp(r',"from":\[\[[^\]]*\]\]'), ''),
+        first.encode().replaceAll(RegExp(r',"rooms":\[\[[^\]]*\]\]'), ''),
       );
       expect(used(desk), isEmpty);
       await settle();

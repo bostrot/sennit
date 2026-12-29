@@ -21,7 +21,6 @@ import '../services/ai/writing_style.dart';
 import '../services/status/status_feed.dart' show isStatusBroadcastChat;
 import 'ai_features.dart';
 import 'auto_reply_providers.dart' show autoReplyEndpointProvider;
-import 'memory_places.dart';
 import 'providers.dart';
 import 'search_providers.dart' show appInForegroundProvider;
 import 'session_providers.dart';
@@ -206,16 +205,6 @@ class PersonMemoryNotifier extends Notifier<MemoryBook> {
     if (!identical(next, state)) _publish(next);
   }
 
-  /// The old facts of the people in [alone] given their one room, see
-  /// [MemoryBook.placed].
-  void place(
-    Iterable<({List<String> keys, String room})> alone, {
-    required DateTime since,
-  }) {
-    final next = state.placed(alone, since: since);
-    if (!identical(next, state)) _publish(next);
-  }
-
   /// What came from a room that was [replaced] carried over to the new one,
   /// see [MemoryBook.withRoomsReplaced].
   void replaceRooms(Map<String, String> replaced) {
@@ -353,12 +342,16 @@ List<MemoryPerson> memoryPeopleFor(
 /// their notes or pins, which are of the chat with each of them. The usual
 /// style is in it only when the user checked it, and for a group when they
 /// wrote it: a model made it from other chats, with their typical phrases.
+///
+/// What nobody knows the chat of is in neither part, see
+/// [LearnedFact.tellable].
 AiMemory? aiMemoryFrom(
-  MemoryBook book,
+  MemoryBook memory,
   Chat chat,
   List<MemoryPerson> people, {
   Iterable<WeftMessage> ownMessages = const [],
 }) {
+  final book = memory.tellable;
   final chatKeys = chatMemoryKeys(chat);
   final rooms = chat.roomIds.toSet();
   final direct = chat.isGroup ? null : people.firstOrNull;
@@ -408,8 +401,8 @@ AiMemory? aiMemoryFrom(
     );
   }
 
-  final memory = build(only: false, here: build(only: true));
-  return memory.isEmpty ? null : memory;
+  final told = build(only: false, here: build(only: true));
+  return told.isEmpty ? null : told;
 }
 
 /// What was learned about the person under [keys] in a group made of [rooms],
@@ -871,7 +864,8 @@ StyleLearning styleLearningFor(
     if (habits.isNotEmpty) theirHabits[person.name] = habits;
   }
   final rooms = chat.roomIds.toSet();
-  final usual = book.styleFor(const [kOwnStyleKey]);
+  // One from nobody knows where is neither shown nor in the way of a new one.
+  final usual = book.tellable.styleFor(const [kOwnStyleKey]);
   final kept = usual != null && !usual.usableIn(rooms);
   return StyleLearning(
     mine:
@@ -1065,12 +1059,10 @@ class MemoryHousekeeper {
     required bool Function() mayAsk,
     required AutoReplyEndpoint? Function() endpoint,
     Map<String, String> Function()? replacedRooms,
-    Future<void> Function()? placeOldFacts,
     ValueListenable<bool>? foreground,
     DateTime Function()? now,
   }) : _memory = memory,
        _replacedRooms = replacedRooms,
-       _placeOldFacts = placeOldFacts,
        _mayAsk = mayAsk,
        _endpoint = endpoint,
        _foreground = foreground,
@@ -1080,7 +1072,6 @@ class MemoryHousekeeper {
   final bool Function() _mayAsk;
   final AutoReplyEndpoint? Function() _endpoint;
   final Map<String, String> Function()? _replacedRooms;
-  final Future<void> Function()? _placeOldFacts;
   final ValueListenable<bool>? _foreground;
   final DateTime Function() _now;
 
@@ -1132,11 +1123,6 @@ class MemoryHousekeeper {
     } on Object catch (error) {
       debugPrint('weft: memory merge failed: ${error.runtimeType}');
     }
-    unawaited(
-      Future.sync(() => _placeOldFacts?.call()).catchError((Object error) {
-        debugPrint('weft: placing old facts failed: ${error.runtimeType}');
-      }),
-    );
   }
 
   /// What was learned in a room that was replaced since, for the new one.
@@ -1198,7 +1184,6 @@ final memoryHousekeeperProvider = Provider<MemoryHousekeeper?>((ref) {
       final RoomHistory rooms => rooms.replacedRooms,
       _ => const {},
     },
-    placeOldFacts: () => _placeOldFacts(ref),
     foreground: ref.watch(appInForegroundProvider),
   );
   ref.listen(chatsProvider, (_, next) {
@@ -1217,27 +1202,3 @@ final memoryHousekeeperProvider = Provider<MemoryHousekeeper?>((ref) {
   ref.onDispose(keeper.dispose);
   return keeper;
 });
-
-/// [placeOldFacts] with what this device has, unless it was done: once, and
-/// again only for facts that came since.
-Future<void> _placeOldFacts(Ref ref) async {
-  final rooms = ref.read(chatRepositoryProvider);
-  final settings = storesOrNull(ref)?.settings;
-  final since = settings?.getInt(WeftSettings.reviewFirstSeenMs);
-  if (rooms is! RoomHistory || settings == null || since == null) return;
-  final done = settings.getInt(WeftSettings.memoryPlacedMs) ?? 0;
-  final now = DateTime.now().millisecondsSinceEpoch;
-  final log = settings.getJson(kMemoryLearnLogSetting) ?? const {};
-  final complete = await placeOldFacts(
-    memory: () => ref.read(personMemoryProvider.notifier),
-    graph: () => ref.read(chatRepositoryProvider).identityGraph,
-    chats: () => ref.read(chatsProvider).value ?? const [],
-    rooms: rooms as RoomHistory,
-    readRooms: [
-      for (final MapEntry(:key, :value) in log.entries)
-        if (MemoryLearnState.fromJson(value).lastLearned != null) key,
-    ],
-    since: DateTime.fromMillisecondsSinceEpoch(math.max(since, done)),
-  );
-  if (complete) settings.setInt(WeftSettings.memoryPlacedMs, now);
-}

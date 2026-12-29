@@ -2,9 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:weft/app/memory_places.dart';
 import 'package:weft/app/person_memory_providers.dart';
-import 'package:weft/data/room_history.dart';
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/person_memory.dart';
 import 'package:weft/services/ai/writing_style.dart';
@@ -19,35 +17,11 @@ const _omarRoom = '!omar:example.org';
 const _hikersRoom = '!hikers:example.org';
 const _noraKeys = ['handle:h_nora'];
 
-/// Who the homeserver says was in a group.
-class _Rooms implements RoomHistory {
-  _Rooms({this.inGroups = const {}});
-
-  final Set<String> inGroups;
-  final List<Set<String>> asked = [];
-
-  /// What happens while the server is asked.
-  void Function()? meanwhile;
-
-  @override
-  final Map<String, String> replacedRooms = const {};
-
-  @override
-  Future<({Set<String> never, bool complete})> neverInGroup(
-    Set<String> userIds,
-  ) async {
-    asked.add(userIds);
-    meanwhile?.call();
-    return (never: userIds.difference(inGroups), complete: true);
-  }
-}
-
 /// Facts from before rooms were kept with them, from devices and backups that
 /// do not keep them, and from rooms that are not there any more.
 void main() {
   final before = DateTime(2026, 12, 1);
   final day = DateTime(2026, 12, 20, 12);
-  final installed = DateTime(2026, 11, 25);
 
   NetworkHandle handle(String name) => NetworkHandle(
     id: 'h_$name',
@@ -224,140 +198,71 @@ void main() {
     });
   });
 
-  group('the room of an old fact', () {
-    late ProviderContainer container;
-    late PersonMemoryNotifier memory;
-    late IdentityGraph g;
-    setUp(() {
-      container = ProviderContainer();
-      addTearDown(container.dispose);
-      memory = container.read(personMemoryProvider.notifier);
-      g = graph();
-    });
-
-    Future<List<String>> placed(
-      Map<String, List<LearnedFact>> learned, {
-      List<Chat>? chats,
-      _Rooms? rooms,
-      List<String> read = const [_noraRoom],
-    }) async {
-      memory.restore(MemoryBook(learned: learned), replace: true);
-      await placeOldFacts(
-        memory: () => memory,
-        graph: () => g,
-        chats: () =>
-            chats ??
-            [
-              chatIn(g, [_noraRoom]),
-              hikers,
-            ],
-        rooms: rooms ?? _Rooms(),
-        readRooms: read,
-        since: installed,
-      );
-      return texts(memory.book, only: true);
-    }
-
-    final birthday = {
-      _noraKeys.single: [fact('Birthday on 3 July')],
-    };
-
-    test('is that of the only chat there ever was', () async {
-      final rooms = _Rooms();
-      expect(await placed(birthday, rooms: rooms), ['Birthday on 3 July']);
-      expect(rooms.asked, [
-        {'@nora:example.org'},
-      ]);
-    });
-
-    test('is not known for somebody in a group', () async {
-      expect(
-        await placed(birthday, rooms: _Rooms(inGroups: {'@nora:example.org'})),
-        isEmpty,
-      );
-    });
-
-    test('is not known once they were merged, or it was refused', () async {
-      g
-        ..merge('h_nora', 'h_omar')
-        ..unmerge('h_omar');
-      final rooms = _Rooms();
-      expect(await placed(birthday, rooms: rooms), isEmpty);
-      expect(rooms.asked, isEmpty);
-      g = graph()..reject('h_nora', 'h_omar');
-      expect(await placed(birthday), isEmpty);
-    });
-
-    test(
-      'is not known when they are merged while the server is asked',
-      () async {
-        final rooms = _Rooms()
-          ..meanwhile = () {
-            g.merge('h_nora', 'h_omar');
-          };
-        expect(await placed(birthday, rooms: rooms), isEmpty);
+  group('a fact nobody knows the chat of', () {
+    final g = graph();
+    final nora = chatIn(g, [_noraRoom]);
+    final people = memoryPeopleFor(g, nora, const []);
+    MemoryBook of(LearnedFact f) => MemoryBook(
+      learned: {
+        _noraKeys.single: [f],
       },
     );
 
-    test('is not known with two chats with the same person', () async {
-      expect(
-        await placed(
-          birthday,
-          chats: [
-            chatIn(g, [_noraRoom]),
-            chatIn(g, ['!old:example.org']),
-          ],
+    test('is told to no AI, and stays saved', () {
+      for (final f in [
+        fact('Omar plans a surprise party'),
+        fact('Writes a lot', style: true),
+      ]) {
+        final book = of(f);
+        expect(aiMemoryFrom(book, nora, people), isNull);
+        expect(aiMemoryFrom(book, hikers, people), isNull);
+        expect(texts(MemoryBook.decode(book.encode())), [f.text]);
+        expect(book.unplacedFor(_noraKeys), [f]);
+      }
+    });
+
+    test('is used once it was pinned, edited or learned again', () {
+      final f = fact('Has a dog');
+      final book = of(f);
+      for (final next in [
+        book.pinLearned(_noraKeys, f, pinned: true),
+        book.editLearned(_noraKeys, f, 'Has a dog', now: day),
+        learn(book, const MemoryUpdate(adds: [MemoryAddition('Has a dog')])),
+      ]) {
+        final memory = aiMemoryFrom(next, nora, people)!;
+        expect(memory.chat, '- Has a dog');
+        expect(memory.ofThisChatOnly.chat, '- Has a dog');
+        expect(next.unplacedFor(_noraKeys), isEmpty);
+      }
+    });
+
+    test('one with a known chat is used beside it', () {
+      final book = learn(
+        of(fact('Omar plans a surprise party')),
+        const MemoryUpdate(adds: [MemoryAddition('Has a dog')]),
+      );
+      expect(aiMemoryFrom(book, nora, people)!.chat, '- Has a dog');
+    });
+
+    test('is what a room of an unreleased build counts as', () {
+      final book = MemoryBook.decode(
+        jsonEncode(
+          jsonDecode(
+            of(
+              fact(
+                'Omar plans a surprise party',
+                from: [
+                  [_noraRoom],
+                ],
+              ),
+            ).encode().replaceAll('"rooms":', '"from":'),
+          ),
         ),
-        isEmpty,
       );
+      expect(texts(book), ['Omar plans a surprise party']);
+      expect(book.unplacedFor(_noraKeys), hasLength(1));
+      expect(aiMemoryFrom(book, nora, people), isNull);
     });
-
-    test('is not known when a room that was read is gone', () async {
-      expect(
-        await placed(birthday, read: [_noraRoom, '!left:example.org']),
-        isEmpty,
-      );
-      expect(
-        await placed({
-          ...birthday,
-          'room:!left:example.org': [fact('Meets on Mondays')],
-        }),
-        isEmpty,
-      );
-      // The chat with a known person is no group.
-      expect(await placed(birthday, read: [_noraRoom, _omarRoom]), [
-        'Birthday on 3 July',
-      ]);
-    });
-
-    test('is not known for one filed under somebody else, or from before the '
-        'records of this device, or a style', () async {
-      expect(
-        await placed({
-          _noraKeys.single: [
-            fact('Had an operation'),
-            fact('Plays the cello', at: DateTime(2026, 11, 24)),
-            fact('Writes a lot', style: true),
-            fact('Birthday on 3 July'),
-          ],
-          'handle:h_omar': [fact('Had an operation')],
-        }),
-        ['Birthday on 3 July'],
-      );
-    });
-
-    test(
-      'in a group stays open: it was written beside private notes',
-      () async {
-        await placed({
-          'room:$_hikersRoom': [fact('Next hike is on Sunday')],
-        });
-        expect(
-          memory.book.unplacedFor(const ['room:$_hikersRoom']),
-          hasLength(1),
-        );
-      },
-    );
   });
 
   group('Learn now', () {
@@ -525,8 +430,8 @@ void main() {
     });
   });
 
-  test('the usual style from before stays as it is, and out of '
-      'suggestions', () {
+  test('the usual style from before is told to no AI, and a new one is '
+      'learned beside it', () {
     final g = graph();
     final chat = chatIn(g, [_noraRoom]);
     final people = memoryPeopleFor(g, chat, const []);
@@ -538,10 +443,21 @@ void main() {
       ),
       const MemoryUpdate(adds: [MemoryAddition('Plays the cello')]),
     );
-    final memory = aiMemoryFrom(book, chat, people)!;
-    expect(memory.style.usual, 'Says ahoy');
+    expect(aiMemoryFrom(book, chat, people)!.style.usual, isEmpty);
+    final learning = styleLearningFor(book, chat, people, const []);
+    expect(learning.usual, isEmpty);
+    expect(learning.usualKept, isFalse);
+    final next = learn(
+      book,
+      const MemoryUpdate(styles: {'default': 'Writes short lines'}),
+    );
+    final memory = aiMemoryFrom(next, chat, people)!;
+    expect(memory.style.usual, 'Writes short lines');
     expect(memory.ofThisChatOnly.style.usual, isEmpty);
-    expect(styleLearningFor(book, chat, people, const []).usualKept, isTrue);
+    expect(next.learned[kOwnStyleKey]!.map((f) => f.text), [
+      'Says ahoy',
+      'Writes short lines',
+    ]);
   });
 
   group('an old backup', () {
@@ -564,22 +480,13 @@ void main() {
       expect(book.unplacedFor(_noraKeys), hasLength(2));
     });
 
-    test('nothing of it reaches a suggestion or a group reply', () {
+    test('nothing of it but the notes reaches an AI', () {
       final g = graph();
       final nora = chatIn(g, [_noraRoom]);
       final own = aiMemoryFrom(book, nora, memoryPeopleFor(g, nora, const []))!;
-      expect(own.chat, contains('surprise'));
+      expect(own.chat, note);
       expect(own.ofThisChatOnly.chat, note);
-      final group = aiMemoryFrom(book, hikers, const [])!;
-      expect(group.chat, contains('job'));
-      expect(group.ofThisChatOnly.chat, isEmpty);
-    });
-
-    test('is not taken for something this device could prove', () {
-      expect(
-        book.placed([(keys: _noraKeys, room: _noraRoom)], since: installed),
-        same(book),
-      );
+      expect(aiMemoryFrom(book, hikers, const []), isNull);
     });
 
     test('a new one keeps notes that look like that', () {
@@ -605,7 +512,7 @@ void main() {
       Object? strip(Object? v) => switch (v) {
         Map() => {
           for (final e in v.entries)
-            if (e.key != 'from' && e.key != 'over') e.key: strip(e.value),
+            if (e.key != 'rooms' && e.key != 'overRooms') e.key: strip(e.value),
         },
         List() => [for (final x in v) strip(x)],
         _ => v,

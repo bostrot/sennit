@@ -7369,51 +7369,6 @@ class MatrixChatRepository
       ?.content
       .tryGet<String>('replacement_room');
 
-  @override
-  Future<({Set<String> never, bool complete})> neverInGroup(
-    Set<String> userIds,
-  ) async {
-    // Groups may be missing that are only late.
-    if (receivingFirstSync) return (never: const <String>{}, complete: false);
-    final never = {...userIds};
-    var complete = true;
-    for (final room in [..._client.rooms]) {
-      if (never.isEmpty) break;
-      if (room.isSpace || _notes.isNote(room) || _peerOf(room) != null) {
-        continue;
-      }
-      // The stand-ins a bridge makes are in the rooms of its own network only.
-      final network = _networkOf(room);
-      final could = {
-        for (final id in never)
-          if (network == ChatNetwork.matrix
-              ? networkFromUserId(id) == ChatNetwork.matrix
-              : network == ChatNetwork.unknown ||
-                    networkFromUserId(id) == network ||
-                    networkFromUserId(id) == ChatNetwork.matrix)
-            id,
-      };
-      if (could.isEmpty) continue;
-      final states = room.states[sdk.EventTypes.RoomMember];
-      never.removeWhere((id) => states?.containsKey(id) ?? false);
-      could.retainAll(never);
-      if (could.isEmpty) continue;
-      try {
-        // Those who left are in it too, unlike in the list of members.
-        final members = await _client
-            .getMembersByRoom(room.id)
-            .timeout(const Duration(seconds: 30));
-        if (members == null) throw StateError('no members');
-        never.removeAll([for (final member in members) member.stateKey]);
-      } on Object catch (error) {
-        debugPrint('weft: members of a group unknown: ${error.runtimeType}');
-        never.removeAll(could);
-        complete = false;
-      }
-    }
-    return (never: never, complete: complete);
-  }
-
   /// The handle as [IdentityStore.upsertHandle] would store it — which is the
   /// handle plus whichever contact the graph currently puts it in.
   NetworkHandle _asPersisted(NetworkHandle handle) =>

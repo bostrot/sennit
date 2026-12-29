@@ -312,58 +312,24 @@ class MemoryBook {
     );
   }
 
-  /// The facts under [keys] that no suggestion uses because nobody knows
-  /// which rooms they were learned from.
+  /// The facts under [keys] that no AI is told because nobody knows which
+  /// rooms they were learned from.
   List<LearnedFact> unplacedFor(Iterable<String> keys) => [
     for (final f in learnedFor(keys))
-      if (f.unplaced && !f.pinned && !f.edited) f,
+      if (!f.tellable) f,
   ];
 
-  /// The [LearnedFact.unplaced] facts of the people in [alone] given the one
-  /// room each of them has ever had — for a person who was never merged with
-  /// anybody, and is in no group: there is nowhere else they could be from.
-  ///
-  /// Not one from before [since], when this device's record of merges begins,
-  /// nor one that is also filed under somebody else, as after being merged.
-  /// Styles are left out: the model wrote them with the user's style from all
-  /// chats before it. This book itself when there is none.
-  MemoryBook placed(
-    Iterable<({List<String> keys, String room})> alone, {
-    required DateTime since,
-  }) {
-    final people = <String, Set<String>>{};
-    for (final MapEntry(:key, :value) in learned.entries) {
-      for (final f in value) {
-        if (!f.style && f.unplaced) (people[factKey(f.text)] ??= {}).add(key);
-      }
-    }
-    final next = {...learned};
-    var changed = false;
-    for (final (:keys, :room) in alone) {
-      for (final key in keys) {
-        final facts = learned[key];
-        if (facts == null) continue;
-        bool proven(LearnedFact f) =>
-            f.unplaced &&
-            !f.style &&
-            !f.at.isBefore(since) &&
-            keys.toSet().containsAll(people[factKey(f.text)]!);
-        if (!facts.any(proven)) continue;
-        changed = true;
-        next[key] = List.unmodifiable([
-          for (final f in facts)
-            proven(f)
-                ? f.copyWith(
-                    from: [
-                      [room],
-                    ],
-                  )
-                : f,
-        ]);
-      }
-    }
-    return changed ? _copy(learned: next) : this;
-  }
+  /// This book with only what an AI may be told: without the facts and styles
+  /// that are not [LearnedFact.tellable]. To read from, not to save.
+  MemoryBook get tellable => _copy(
+    learned: {
+      for (final MapEntry(:key, :value) in learned.entries)
+        key: [
+          for (final f in value)
+            if (f.tellable) f,
+        ],
+    },
+  );
 
   /// What was learned in a room that was [replaced] by another, by its id,
   /// counted as learned in the new one too, and what is filed under the old
@@ -1665,6 +1631,12 @@ class LearnedFact {
   /// that was kept, or went through a version that does not.
   bool get unplaced => from.isEmpty;
 
+  /// Whether an AI may be told it at all. One nobody knows the rooms of may
+  /// have been learned in a group, or in the chat with somebody else: it is
+  /// kept and shown, and told to nobody until it is learned again in a known
+  /// chat, or the user makes it theirs.
+  bool get tellable => pinned || edited || !unplaced;
+
   /// Whether all it was learned from, at one time, is among [rooms].
   bool learnedIn(Set<String> rooms) => from.any(rooms.containsAll);
 
@@ -1735,9 +1707,14 @@ class LearnedFact {
     if (after != null) 'after': after,
     if (past) 'past': true,
     if (checked) 'c': true,
-    if (from.isNotEmpty) 'from': from,
-    if (over.isNotEmpty) 'over': over,
+    if (from.isNotEmpty) _fromKey: from,
+    if (over.isNotEmpty) _overKey: over,
   };
+
+  /// Not `from` and `over`: builds that were never released wrote rooms there
+  /// that they had only worked out, and could be wrong about.
+  static const String _fromKey = 'rooms';
+  static const String _overKey = 'overRooms';
 
   static List<List<String>> _roomsFromJson(Object? raw) => [
     if (raw is List)
@@ -1764,8 +1741,8 @@ class LearnedFact {
       after: after is String && after.trim().isNotEmpty ? after : null,
       past: json['past'] == true,
       checked: json['c'] == true,
-      from: _roomsFromJson(json['from']),
-      over: _roomsFromJson(json['over']),
+      from: _roomsFromJson(json[_fromKey]),
+      over: _roomsFromJson(json[_overKey]),
     );
   }
 

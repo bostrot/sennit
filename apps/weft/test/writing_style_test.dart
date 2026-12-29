@@ -370,6 +370,7 @@ void main() {
             chatKeys: _chatKeys,
             people: const [_annaPerson],
             numbered: const [],
+            rooms: _anna.roomIds.toSet(),
             now: now,
           )
           .book;
@@ -396,6 +397,7 @@ void main() {
             chatKeys: const [],
             people: const [tom],
             numbered: const [],
+            rooms: const {'!tom:example.org'},
             now: DateTime(2026, 11, 24),
           )
           .book;

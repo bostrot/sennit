@@ -867,6 +867,7 @@ class LearnedFactTile extends StatelessWidget {
                               fact.past
                                   ? l10n.personMemoryPastUntil(until)
                                   : l10n.personMemoryUntil(until),
+                            if (!fact.tellable) l10n.personMemoryUnknownChat,
                           ].join(' · '),
                           style: context.text.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,

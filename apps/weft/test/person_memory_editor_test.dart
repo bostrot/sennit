@@ -105,12 +105,21 @@ void main() {
         )
         .book;
     final hint = find.text(en.personMemoryUnplaced(en.personMemoryLearn));
+    final line = find.textContaining(en.personMemoryUnknownChat);
     await pumpEditor(tester, book: learned(null));
+    expect(find.text('Has a dog'), findsOneWidget);
     expect(hint, findsOneWidget);
+    expect(line, findsOneWidget);
+    // The user makes it theirs.
+    await tester.tap(find.byTooltip(en.personMemoryPin));
+    await tester.pump();
+    expect(hint, findsNothing);
+    expect(line, findsNothing);
     await tester.pumpWidget(const SizedBox());
     await pumpEditor(tester, book: learned({_anna.id}));
     expect(find.text('Has a dog'), findsOneWidget);
     expect(hint, findsNothing);
+    expect(line, findsNothing);
   });
 
   testWidgets('a fact out of an old backup shows no made-up day', (
