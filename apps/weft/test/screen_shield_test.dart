@@ -270,6 +270,29 @@ void main() {
     expect(stores.settings.getBool(WeftSettings.screenShield), isTrue);
   });
 
+  for (final (platform, text) in [
+    (TargetPlatform.android, en.settingsScreenShieldSubtitle),
+    (TargetPlatform.windows, en.settingsScreenShieldSubtitle),
+    // macOS may ignore the request, so nothing is promised there.
+    (TargetPlatform.macOS, en.settingsScreenShieldSubtitleMac),
+    (TargetPlatform.iOS, en.settingsScreenShieldSubtitleIos),
+  ]) {
+    testWidgets('settings: what ${platform.name} can do', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        await pumpWeft(
+          tester,
+          const SettingsScreen(),
+          size: const Size(500, 9000),
+          stores: stores,
+        );
+        expect(find.text(text), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
+
   testWidgets('settings: right under the app lock', (tester) async {
     await pumpWeft(
       tester,

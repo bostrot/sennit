@@ -13848,7 +13848,11 @@
   },
   "settingsScreenShieldSubtitle": "While this is on, screenshots, screen sharing, Windows Recall and assistants that read the screen see a blank window. Screens with a password, a recovery key or a sign-in code are always hidden.",
   "@settingsScreenShieldSubtitle": {
-    "description": "Subtitle under the screen-shield switch on Android, Windows and macOS: what it blocks, then the trade-off. 'Windows Recall' is a Microsoft product name and stays."
+    "description": "Subtitle under the screen-shield switch on Android and Windows: what it blocks, then the trade-off. 'Windows Recall' is a Microsoft product name and stays."
+  },
+  "settingsScreenShieldSubtitleMac": "While this is on, Sennit asks macOS to keep its window out of screenshots and screen sharing. On screens with a password, a recovery key or a sign-in code it always asks. Newer versions of macOS may ignore this.",
+  "@settingsScreenShieldSubtitleMac": {
+    "description": "Subtitle under the screen-shield switch on a Mac, where the system decides whether to honour it: from macOS 15 on, most screen capture ignores the request. Never promise that the window is hidden."
   },
   "settingsScreenShieldSubtitleIos": "Covers your chats in the app switcher and while the screen is recorded or mirrored. Screens with a password, a recovery key or a sign-in code are always covered then. iOS still allows screenshots.",
   "@settingsScreenShieldSubtitleIos": {

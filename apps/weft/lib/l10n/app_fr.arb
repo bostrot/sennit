@@ -2390,6 +2390,7 @@
   "stickerSendFailed": "Impossible d’envoyer le sticker",
   "settingsScreenShieldTitle": "Masquer à l''IA du système et aux captures",
   "settingsScreenShieldSubtitle": "Tant que c’est activé, les captures et le partage d’écran, Windows Recall et les assistants qui lisent l’écran ne voient qu’une fenêtre vide. Les écrans avec un mot de passe, une clé de récupération ou un code de connexion sont toujours masqués.",
+  "settingsScreenShieldSubtitleMac": "Tant que c’est activé, Sennit demande à macOS de laisser sa fenêtre hors des captures et du partage d’écran. Sur les écrans avec un mot de passe, une clé de récupération ou un code de connexion, il le demande toujours. Les versions récentes de macOS peuvent l’ignorer.",
   "settingsScreenShieldSubtitleIos": "Masque tes discussions dans le sélecteur d’apps et pendant l’enregistrement ou la recopie de l’écran. Les écrans avec un mot de passe, une clé de récupération ou un code de connexion y sont toujours masqués. iOS autorise toujours les captures d’écran.",
   "settingsScreenShieldNotificationsTitle": "Texte des messages dans les notifications",
   "settingsScreenShieldNotificationsSubtitle": "L''IA du système peut aussi lire les notifications. Masque le texte dans Notifications.",

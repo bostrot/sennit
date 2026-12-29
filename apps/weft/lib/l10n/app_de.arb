@@ -2390,6 +2390,7 @@
   "stickerSendFailed": "Der Sticker ließ sich nicht senden",
   "settingsScreenShieldTitle": "Vor System-KI und Bildschirmaufnahme verbergen",
   "settingsScreenShieldSubtitle": "Solange das an ist, sehen Screenshots, Bildschirmfreigabe, Windows Recall und Assistenten, die den Bildschirm lesen, nur ein leeres Fenster. Seiten mit Passwort, Wiederherstellungsschlüssel oder Anmeldecode sind immer verborgen.",
+  "settingsScreenShieldSubtitleMac": "Solange das an ist, bittet Sennit macOS, sein Fenster aus Screenshots und Bildschirmfreigaben herauszuhalten. Auf Seiten mit Passwort, Wiederherstellungsschlüssel oder Anmeldecode bittet es immer darum. Neuere Versionen von macOS können das ignorieren.",
   "settingsScreenShieldSubtitleIos": "Verdeckt deine Chats im App-Umschalter und während der Bildschirm aufgenommen oder gespiegelt wird. Seiten mit Passwort, Wiederherstellungsschlüssel oder Anmeldecode sind dabei immer verdeckt. Screenshots erlaubt iOS trotzdem.",
   "settingsScreenShieldNotificationsTitle": "Nachrichtentext in Benachrichtigungen",
   "settingsScreenShieldNotificationsSubtitle": "System-KI kann auch Benachrichtigungen lesen. Den Text darin blendest du unter Benachrichtigungen aus.",

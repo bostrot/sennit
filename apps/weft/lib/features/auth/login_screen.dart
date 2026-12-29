@@ -714,19 +714,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         if (form && needsCode) ...[
           const SizedBox(height: WeftSpace.md),
-          TextField(
-            controller: _inviteCode,
-            onChanged: (_) => _corrected(_At.inviteCode),
-            inputFormatters: const [TabMovesFocusFormatter()],
-            enabled: !_busy,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(_submit()),
-            decoration: _decoration(
-              context,
-              _At.inviteCode,
-              l10n.loginInviteCodeField,
+          SecretOnScreen(
+            child: TextField(
+              controller: _inviteCode,
+              onChanged: (_) => _corrected(_At.inviteCode),
+              inputFormatters: const [TabMovesFocusFormatter()],
+              enabled: !_busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => unawaited(_submit()),
+              decoration: _decoration(
+                context,
+                _At.inviteCode,
+                l10n.loginInviteCodeField,
+              ),
             ),
           ),
           if (_errorAt != _At.inviteCode) ...[

@@ -362,6 +362,8 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
                 field,
                 context.l10n.integrationsCalendarUrlField,
                 hint: 'webcal://calendar.example/basic.ics',
+                // Whoever has the link reads the whole calendar.
+                private: true,
                 // The last field stays: clearing it is how the last calendar
                 // is removed, and there must be somewhere to paste the next.
                 onRemove: _calendarUrls.length > 1
@@ -451,12 +453,15 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
     String label, {
     String? hint,
     bool secret = false,
+
+    /// Shown as typed, but kept out of screenshots like a [secret].
+    bool private = false,
     VoidCallback? onRemove,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: WeftSpace.md),
       child: SecretOnScreen(
-        secret: secret,
+        secret: secret || private,
         child: TextField(
           controller: controller,
           inputFormatters: const [TabMovesFocusFormatter()],

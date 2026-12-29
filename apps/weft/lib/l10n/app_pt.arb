@@ -2391,6 +2391,7 @@
   "stickerSendFailed": "Não foi possível enviar a figurinha",
   "settingsScreenShieldTitle": "Ocultar da IA do sistema e de capturas",
   "settingsScreenShieldSubtitle": "Enquanto estiver ativado, capturas, compartilhamento de tela, o Windows Recall e assistentes que leem a tela veem só uma janela vazia. Telas com senha, chave de recuperação ou código de login ficam sempre ocultas.",
+  "settingsScreenShieldSubtitleMac": "Enquanto estiver ativado, o Sennit pede ao macOS que deixe a janela fora das capturas e do compartilhamento de tela. Nas telas com senha, chave de recuperação ou código de login, ele sempre pede. Versões mais novas do macOS podem ignorar isso.",
   "settingsScreenShieldSubtitleIos": "Cobre suas conversas no seletor de apps e enquanto a tela é gravada ou espelhada. Telas com senha, chave de recuperação ou código de login ficam sempre cobertas nesses casos. O iOS ainda permite capturas de tela.",
   "settingsScreenShieldNotificationsTitle": "Texto das mensagens nas notificações",
   "settingsScreenShieldNotificationsSubtitle": "A IA do sistema também pode ler notificações. Oculte o texto lá em Notificações.",

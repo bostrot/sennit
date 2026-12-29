@@ -16,6 +16,7 @@ import 'package:weft/services/agenda/ics_calendar.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/golden_harness.dart';
+import 'support/shown_secret.dart';
 
 void main() {
   final en = lookupAppL10n(const Locale('en'));
@@ -42,6 +43,11 @@ void main() {
     );
 
     expect(calendarFields(), findsOneWidget);
+    // Whoever has the link reads the calendar: out of screenshots with it.
+    expect(
+      find.ancestor(of: calendarFields(), matching: shownSecret),
+      findsOneWidget,
+    );
     // One calendar has nothing to remove but its own text.
     expect(find.byTooltip(en.integrationsCalendarRemove), findsNothing);
 

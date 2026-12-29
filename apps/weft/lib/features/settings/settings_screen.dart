@@ -791,11 +791,12 @@ class _SharePresenceToggle extends ConsumerWidget {
 }
 
 /// iOS lets screenshots through whatever an app does, so its subtitle says
-/// what the switch can do there instead.
-String _screenShieldSubtitle(AppL10n l10n) =>
-    defaultTargetPlatform == TargetPlatform.iOS
-    ? l10n.settingsScreenShieldSubtitleIos
-    : l10n.settingsScreenShieldSubtitle;
+/// what the switch can do there instead. macOS may ignore the request.
+String _screenShieldSubtitle(AppL10n l10n) => switch (defaultTargetPlatform) {
+  TargetPlatform.iOS => l10n.settingsScreenShieldSubtitleIos,
+  TargetPlatform.macOS => l10n.settingsScreenShieldSubtitleMac,
+  _ => l10n.settingsScreenShieldSubtitle,
+};
 
 /// Whether the window is kept out of screenshots, screen sharing and the
 /// assistants that read the screen. `ScreenShieldGate` applies it.

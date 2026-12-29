@@ -2391,6 +2391,7 @@
   "stickerSendFailed": "无法发送贴纸",
   "settingsScreenShieldTitle": "对系统 AI 和屏幕捕获隐藏",
   "settingsScreenShieldSubtitle": "开启后，截屏、共享屏幕、Windows Recall 以及读取屏幕的助手只能看到空白窗口。含有密码、恢复密钥或登录代码的页面始终隐藏。",
+  "settingsScreenShieldSubtitleMac": "开启后，Sennit 会请求 macOS 不让自己的窗口出现在截屏和共享屏幕中。在含有密码、恢复密钥或登录代码的页面上始终会这样请求。较新版本的 macOS 可能会忽略这一请求。",
   "settingsScreenShieldSubtitleIos": "在应用切换器中以及屏幕被录制或镜像时遮盖你的聊天。含有密码、恢复密钥或登录代码的页面在这些情况下始终会被遮盖。iOS 仍允许截屏。",
   "settingsScreenShieldNotificationsTitle": "通知中的消息内容",
   "settingsScreenShieldNotificationsSubtitle": "系统 AI 也能读取通知。可在“通知”中隐藏其中的内容。",
