@@ -519,9 +519,9 @@ class _StatusRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ready = status.availability == SmsAvailability.ready;
-    final color = ready
-        ? context.palette.online
-        : context.colors.onSurfaceVariant;
+    // The role alone reads nothing.
+    final on = ready && status.hasPermissions;
+    final color = on ? context.palette.online : context.colors.onSurfaceVariant;
 
     // "On" is a word with no subject. It qualifies *SMS*, and the only thing
     // saying so is a lettermark at the far end of the same row — which is 22dp
@@ -529,6 +529,8 @@ class _StatusRow extends StatelessWidget {
     return Semantics(
       container: true,
       label: switch (status.availability) {
+        SmsAvailability.ready when !on =>
+          context.l10n.smsStatusNoAccessSemantics,
         SmsAvailability.ready => context.l10n.smsStatusReadySemantics,
         SmsAvailability.notDefault => context.l10n.smsStatusNotDefaultSemantics,
         SmsAvailability.unsupported =>
@@ -538,14 +540,15 @@ class _StatusRow extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            ready ? Icons.check_circle_rounded : Icons.sms_failed_outlined,
+            on ? Icons.check_circle_rounded : Icons.sms_failed_outlined,
             size: 20,
             color: color,
           ),
           const SizedBox(width: WeftSpace.sm),
           Text(
             switch (status.availability) {
-              SmsAvailability.ready => context.l10n.smsStatusOn,
+              SmsAvailability.ready when on => context.l10n.smsStatusOn,
+              SmsAvailability.ready ||
               SmsAvailability.notDefault => context.l10n.smsStatusOff,
               SmsAvailability.unsupported => context.l10n.smsStatusUnavailable,
             },

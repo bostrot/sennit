@@ -211,8 +211,16 @@ void main() {
     await repository.start();
     await pump(tester);
 
-    expect(find.text('On'), findsOneWidget);
     expect(find.textContaining('not the SMS permissions'), findsOneWidget);
+
+    // Nor does the row say "On" with a tick.
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('On'), findsNothing);
+    expect(find.byIcon(Icons.check_circle_rounded), findsNothing);
+    expect(
+      find.bySemanticsLabel(RegExp('may not read your texts')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('checking again picks up a role granted in Settings', (

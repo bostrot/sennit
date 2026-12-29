@@ -770,6 +770,7 @@
   "smsStatusUnavailable": "No disponible",
   "smsStatusReadySemantics": "SMS activado. Sennit es tu app de mensajería.",
   "smsStatusNotDefaultSemantics": "SMS desactivado. Sennit no es tu app de mensajería.",
+  "smsStatusNoAccessSemantics": "SMS desactivado. Sennit es tu app de mensajería, pero no puede leer tus SMS.",
   "smsStatusUnsupportedSemantics": "SMS no está disponible en este dispositivo.",
   "smsMissingPermissions": "Sennit tiene el rol pero no los permisos de SMS, así que no puede leer ningún hilo. Concédelos en los ajustes de la app en Android y vuelve a comprobar.",
   "smsRoleTitle": "Qué implica el rol",

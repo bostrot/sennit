@@ -770,6 +770,7 @@
   "smsStatusUnavailable": "उपलब्ध नहीं",
   "smsStatusReadySemantics": "SMS चालू है। Sennit आपका मैसेजिंग ऐप है।",
   "smsStatusNotDefaultSemantics": "SMS बंद है। Sennit आपका मैसेजिंग ऐप नहीं है।",
+  "smsStatusNoAccessSemantics": "SMS बंद है। Sennit आपका मैसेजिंग ऐप है, पर आपके SMS नहीं पढ़ सकता।",
   "smsStatusUnsupportedSemantics": "इस डिवाइस पर SMS उपलब्ध नहीं है।",
   "smsMissingPermissions": "Sennit के पास रोल है पर SMS अनुमतियाँ नहीं, इसलिए कोई थ्रेड पढ़ा नहीं जा सकता। Android की ऐप सेटिंग्स में अनुमति दें और फिर जाँचें।",
   "smsRoleTitle": "रोल क्या करता है",

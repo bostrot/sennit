@@ -770,6 +770,7 @@
   "smsStatusUnavailable": "غير متاح",
   "smsStatusReadySemantics": "SMS يعمل. Sennit هو تطبيق المراسلة لديك.",
   "smsStatusNotDefaultSemantics": "SMS متوقف. Sennit ليس تطبيق المراسلة لديك.",
+  "smsStatusNoAccessSemantics": "SMS متوقف. Sennit هو تطبيق المراسلة لديك، لكن لا يُسمح له بقراءة رسائلك النصية.",
   "smsStatusUnsupportedSemantics": "SMS غير متاح على هذا الجهاز.",
   "smsMissingPermissions": "لدى Sennit الدور لكن دون أذونات SMS، فلا يمكن قراءة أي محادثة. امنحها من إعدادات التطبيق في Android ثم تحقق مجددًا.",
   "smsRoleTitle": "ماذا يفعل الدور",

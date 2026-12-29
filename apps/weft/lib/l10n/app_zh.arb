@@ -771,6 +771,7 @@
   "smsStatusUnavailable": "不可用",
   "smsStatusReadySemantics": "短信已开启。Sennit 是你的短信应用。",
   "smsStatusNotDefaultSemantics": "短信已关闭。Sennit 不是你的短信应用。",
+  "smsStatusNoAccessSemantics": "短信已关闭。Sennit 是你的短信应用，但无权读取你的短信。",
   "smsStatusUnsupportedSemantics": "此设备不支持短信。",
   "smsMissingPermissions": "Sennit 拥有该角色但没有短信权限，因此无法读取任何会话。请在 Android 的应用设置中授予权限后重新检查。",
   "smsRoleTitle": "该角色的作用",

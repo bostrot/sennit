@@ -4569,6 +4569,10 @@
   "@smsStatusNotDefaultSemantics": {
     "description": "Screen-reader-only label for the SMS state row when another app holds the role."
   },
+  "smsStatusNoAccessSemantics": "SMS is off. Sennit is your messaging app but may not read your texts.",
+  "@smsStatusNoAccessSemantics": {
+    "description": "Read aloud on the SMS settings page when Sennit is the SMS app but lacks the permission to read texts."
+  },
   "smsStatusUnsupportedSemantics": "SMS is not available on this device.",
   "@smsStatusUnsupportedSemantics": {
     "description": "Screen-reader-only label for the SMS state row on a device with no messaging role."
