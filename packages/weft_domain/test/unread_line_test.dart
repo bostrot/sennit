@@ -205,6 +205,41 @@ void main() {
     });
   });
 
+  group('marked unread from a message the list leaves out', () {
+    final all = [_m(5), _m(4), _m(3), _m(2), _m(1)];
+    final shown = [_m(5), _m(4), _m(2), _m(1)];
+
+    test('the line goes to the next one, by the time of the loaded one', () {
+      final line = UnreadLine([_from(3)])..follow(shown, loaded: all);
+      expect(line.eventId, '!a:x4');
+      expect(line.isFurtherBack, isFalse);
+    });
+
+    test('also when it loads without changing the list', () {
+      final line = UnreadLine([_from(3)])..follow(shown, loaded: shown);
+      expect(line.eventId, isNull);
+      expect(line.isFurtherBack, isTrue);
+      line.follow(shown, loaded: all);
+      expect(line.eventId, '!a:x4');
+    });
+
+    test('one that never turns up can be given up, and still turn up', () {
+      final line = UnreadLine([_from(3)])
+        ..follow([_m(5), _m(4)])
+        ..giveUp();
+      expect(line.isFurtherBack, isFalse);
+      line.follow(all);
+      expect(line.eventId, '!a:x3');
+    });
+
+    test('one whose time is known is not given up', () {
+      final line = UnreadLine([_from(3, timed: true)])
+        ..follow([_m(5), _m(4)])
+        ..giveUp();
+      expect(line.isFurtherBack, isTrue);
+    });
+  });
+
   test('a read point neither loaded nor dated settles nothing', () {
     final line = UnreadLine([_read(2, timed: false)])..follow([_m(5), _m(4)]);
     expect(line.eventId, isNull);

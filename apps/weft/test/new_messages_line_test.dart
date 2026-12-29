@@ -322,6 +322,60 @@ void main() {
       expectLineBetween(tester, 'Signal 101', 'Signal 100');
       expect(button, findsNothing);
     });
+
+    testWidgets(
+      'leads to the next message when a thread holds the one marked',
+      (tester) async {
+        final source = PagedSource(ChatNetwork.matrix, [
+          for (var page = 0; page < 6; page++)
+            [
+              for (var i = page * 30; i < page * 30 + 30; i++)
+                _theirs(
+                  pagedMessage(
+                    ChatNetwork.matrix,
+                    i,
+                    threadRootId: i == 100 ? r'$matrix_110' : null,
+                  ),
+                ),
+            ],
+        ]);
+        final paged = _ReadingPages([source], from: r'$matrix_100');
+        addTearDown(paged.dispose);
+        await pump(tester, ChatView(chatId: PagedChat.id), chats: paged);
+
+        await tester.tap(button);
+        await tester.pumpAndSettle(const Duration(seconds: 1));
+        expectLineOnScreen(tester);
+        expectLineBetween(tester, 'Matrix 101', 'Matrix 99');
+        expect(find.text('Matrix 100', findRichText: true), findsNothing);
+        expect(button, findsNothing);
+        expect(source.hasMore, isTrue);
+      },
+    );
+
+    testWidgets('is offered only once when the one marked is gone', (
+      tester,
+    ) async {
+      final source = PagedSource(ChatNetwork.signal, [
+        for (var page = 0; page < 80; page++)
+          [
+            for (var i = page * 10; i < page * 10 + 10; i++)
+              _theirs(pagedMessage(ChatNetwork.signal, i)),
+          ],
+      ]);
+      final paged = _ReadingPages([source], from: r'$gone');
+      addTearDown(paged.dispose);
+      await pump(tester, ChatView(chatId: PagedChat.id), chats: paged);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(source.hasMore, isTrue);
+      expect(line, findsNothing);
+      expect(button, findsNothing);
+      await tester.drag(find.byType(ListView), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+    });
   });
 
   testWidgets('it is a heading to a screen reader', (tester) async {

@@ -61,6 +61,7 @@ class UnreadLine {
   final Map<String, _Reading> _rooms;
 
   List<WeftMessage>? _followed;
+  List<WeftMessage>? _loaded;
 
   /// Every message that was there at the start, or came with older history.
   final Set<String> _known = {};
@@ -79,11 +80,34 @@ class UnreadLine {
       (_oldestUnread != null && _eventId == null) ||
       _rooms.values.any((room) => room.isFurtherBack);
 
+  /// Stops expecting messages that a room was marked unread from and that did
+  /// not turn up: deleted for good, most likely. One that does turn up later
+  /// still gets the line.
+  void giveUp() {
+    for (final room in _rooms.values) {
+      room.giveUp();
+    }
+  }
+
   /// Places the line in [messages], newest first.
   ///
+  /// [loaded] is everything there is, with what the list leaves out: deleted
+  /// and hidden messages, and replies in threads. A message the user marked
+  /// unread from can be one of them, and says when that was.
+  ///
   /// An empty list is one that has not loaded yet and says nothing.
-  void follow(List<WeftMessage> messages) {
-    if (messages.isEmpty || identical(messages, _followed)) return;
+  void follow(
+    List<WeftMessage> messages, {
+    List<WeftMessage> loaded = const [],
+  }) {
+    var dated = false;
+    if (!identical(loaded, _loaded)) {
+      _loaded = loaded;
+      for (final room in _rooms.values) {
+        if (room.date(loaded)) dated = true;
+      }
+    }
+    if (messages.isEmpty || identical(messages, _followed) && !dated) return;
     _followed = messages;
 
     // What is older than everything known is history. The rest that is new
@@ -131,32 +155,68 @@ class _Reading {
   /// The messages [RoomRead.waiting] stands for, as far as they are loaded.
   final Set<String> _counted = {};
 
+  /// The times of points that came without one, from the loaded messages.
+  final Map<String, DateTime> _times = {};
+
   /// Whether a message older than all that is unread was found by its time.
   bool _reached = false;
+
+  bool _givenUp = false;
 
   /// Whether the message this was marked unread from is not loaded, which
   /// says that the line goes further up than anything that is.
   bool get isFurtherBack => switch (_room.unreadFrom) {
-    final from? => !_reached && !_placed.contains(from.eventId),
+    final from? => !_reached && !_givenUp && !_placed.contains(from.eventId),
     null => false,
   };
+
+  List<EventPoint> get _points => switch (_room.unreadFrom) {
+    final from? => [from],
+    null => _room.readTo,
+  };
+
+  /// See [UnreadLine.giveUp]. A message whose time is known is further back.
+  void giveUp() {
+    final from = _room.unreadFrom;
+    if (from != null && from.at == null && !_times.containsKey(from.eventId)) {
+      _givenUp = true;
+    }
+  }
+
+  /// Looks in [loaded] for the times that are missing, and says whether it
+  /// found one.
+  bool date(List<WeftMessage> loaded) {
+    final missing = {
+      for (final (:eventId, :at) in _points)
+        if (at == null && !_times.containsKey(eventId)) eventId,
+    };
+    if (missing.isEmpty) return false;
+    final before = _times.length;
+    for (final message in loaded) {
+      if (missing.contains(message.eventId)) {
+        _times[message.eventId] = message.timestamp;
+      }
+    }
+    return _times.length > before;
+  }
 
   /// The unread ones of [messages], which are this room's, newest first.
   /// [fresh] are those that were not there the last time.
   Iterable<String> unread(List<WeftMessage> messages, Set<String> fresh) sync* {
     final from = _room.unreadFrom;
-    final points = from == null ? _room.readTo : [from];
+    final points = _points;
     final wasPlaced = _placed.isNotEmpty;
     final loaded = {for (final m in messages) m.eventId};
     _placed.addAll([
       for (final point in points)
         if (loaded.contains(point.eventId)) point.eventId,
     ]);
-    // A point that is not loaded (further back, or on a reaction) is compared
-    // by time instead.
+    // A point that is not in the list (further back, on a reaction, or left
+    // out of it) is compared by time instead.
     DateTime? readAt;
-    for (final (:eventId, :at) in points) {
-      if (at == null || _placed.contains(eventId)) continue;
+    for (final point in points) {
+      final at = point.at ?? _times[point.eventId];
+      if (at == null || _placed.contains(point.eventId)) continue;
       if (readAt == null || at.isAfter(readAt)) readAt = at;
     }
 

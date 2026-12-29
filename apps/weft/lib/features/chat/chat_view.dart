@@ -1382,6 +1382,9 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       await WidgetsBinding.instance.endOfFrame;
       if (gone()) return;
     }
+    // As far as a tap goes. A message that has not turned up by now is most
+    // likely gone, and the button must not go on looking for it.
+    if (_mayLoadUnreadLine(line)) line.giveUp();
     // Without a line, all there is is new: its first message, then.
     final target = line.eventId ?? line.oldestUnread;
     // Still further back after all that: the button stays, to go on.
@@ -3156,7 +3159,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     // the run's newest row.
     final deletedRuns = _deletedRunsFor(visible, grouping);
     final rowIndex = _rowIndexFor(visible);
-    _unreadLine?.follow(shown);
+    _unreadLine?.follow(shown, loaded: _view.messages);
     final firstUnread = _unreadLine?.eventId;
     final unreadAt = firstUnread == null ? null : rowIndex.indexOf(firstUnread);
     bool folded(int i) =>

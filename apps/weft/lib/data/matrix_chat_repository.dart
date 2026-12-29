@@ -5258,11 +5258,11 @@ class MatrixChatRepository
       return room.markUnread(true);
     }
     final content = {'unread': true, kMarkedUnreadFromKey: ?from};
-    // Here at once, as the SDK does it too; sync brings it again.
-    room.roomAccountData[kMarkedUnreadType] = sdk.BasicEvent(
-      type: kMarkedUnreadType,
-      content: content,
-    );
+    // Here and in the database at once, as the SDK does it too: the request
+    // can fail, and a restart must not forget it. Sync brings it again.
+    final flag = sdk.BasicEvent(type: kMarkedUnreadType, content: content);
+    room.roomAccountData[kMarkedUnreadType] = flag;
+    await _client.database.storeRoomAccountData(room.id, flag);
     await _client.setAccountDataPerRoom(
       _client.userID!,
       room.id,

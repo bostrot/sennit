@@ -355,6 +355,33 @@ void main() {
     expect(repository.readPoints(chatId).single.unreadFrom, isNull);
   });
 
+  test(
+    'marking unread offline is in the database for the next start',
+    () async {
+      final room = group(forumId);
+      await client.database.storeRoomUpdate(
+        forumId,
+        sdk.JoinedRoomUpdate(),
+        null,
+        client,
+      );
+      await start();
+      await arrive(message(room, r'$a', 'hello', at(9)));
+      repository.debugRebuild();
+      final chatId = repository.chatForRoom(forumId)!.id;
+      // This client has no server to reach, so the request fails.
+      await repository.markUnreadFrom(chatId, forumId, r'$a');
+
+      final stored = await client.database.getSingleRoom(client, forumId);
+      expect(markedUnreadFrom(stored!), r'$a');
+
+      await repository.markUnread(chatId);
+      final whole = await client.database.getSingleRoom(client, forumId);
+      expect(whole!.markedUnread, isTrue);
+      expect(markedUnreadFrom(whole), isNull);
+    },
+  );
+
   test('a chat marked unread as a whole goes by the receipt', () async {
     final room = group(forumId);
     await start();
