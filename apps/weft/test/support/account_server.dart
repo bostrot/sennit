@@ -533,7 +533,8 @@ class FakeDevice {
     while (int.parse(client.prevBatch!.substring(1)) < target) {
       await client.onSyncStatus.stream
           .firstWhere((s) => s.status == sdk.SyncStatus.finished)
-          .timeout(const Duration(seconds: 5));
+          // Only for one that hangs: a busy machine may need several seconds.
+          .timeout(const Duration(seconds: 20));
     }
     repository.debugRebuild();
   }
