@@ -168,7 +168,8 @@ void main() {
       expect(
         find.text(
           'Once a day it says: one device, version $kSennitVersion, '
-          'Android 16. No ID, nothing about you or your chats.',
+          'Android 16. No ID, nothing about you or your chats. '
+          'We also see which country it comes from.',
         ),
         findsOneWidget,
       );

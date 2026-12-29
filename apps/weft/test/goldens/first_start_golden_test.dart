@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/first_start.dart';
@@ -7,6 +8,7 @@ import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/auth/login_screen.dart';
 import 'package:weft/features/bridges/connect_messengers.dart';
@@ -22,7 +24,15 @@ import '../support/golden_harness.dart';
 
 /// The first start, page by page: as images on a phone, and without an
 /// overflow, a small target or faint words everywhere else it is seen.
-enum _Page { welcome, create, signIn, design, messengers, notifications }
+enum _Page {
+  welcome,
+  create,
+  signIn,
+  design,
+  messengers,
+  notifications,
+  statistics,
+}
 
 void main() {
   setUpAll(loadGoldenFonts);
@@ -48,6 +58,7 @@ void main() {
       ..page = switch (page) {
         _Page.messengers => 1,
         _Page.notifications => 2,
+        _Page.statistics => 3,
         _ => 0,
       };
     if (design != null) {
@@ -62,6 +73,7 @@ void main() {
           matrixSessionProvider.overrideWithValue(_Session()),
           ownUserIdProvider.overrideWithValue('@anna:matrix.aachen.dev'),
           offerSennitPushProvider.overrideWithValue(true),
+          systemLabelProvider.overrideWith((ref) async => 'Android 16'),
           pushTransportProvider.overrideWith((ref) async => _Push()),
           messengerOffersProvider.overrideWith(
             (ref) async => [
@@ -131,6 +143,8 @@ void main() {
 
   for (final page in _Page.values) {
     for (final brightness in Brightness.values) {
+      // It names the version, and would be another picture in every release.
+      if (page == _Page.statistics) continue;
       testWidgets('${page.name} ${brightness.name}', (tester) async {
         await pump(tester, page, brightness: brightness);
         await expectLater(
@@ -179,6 +193,49 @@ void main() {
       await close(tester);
     });
   }
+
+  testWidgets('the last question keeps its words whole and apart', (
+    tester,
+  ) async {
+    for (final language in ['en', 'de', 'zh', 'hi', 'es', 'ar', 'fr', 'pt']) {
+      for (final scale in [1.0, 1.4, 2.0]) {
+        await pump(
+          tester,
+          _Page.statistics,
+          size: const Size(320, 568),
+          language: language,
+          textScale: scale,
+        );
+        final reason = '$language $scale';
+        final skip = tester.getRect(find.byType(TextButton).first);
+        final dots = tester.getRect(find.byType(FittedBox));
+        expect(skip.overlaps(dots), isFalse, reason: reason);
+        expect(
+          tester.getRect(find.byType(BackButton)).overlaps(dots),
+          isFalse,
+          reason: reason,
+        );
+        final buttons = find.byType(FilledButton);
+        expect(buttons, findsNWidgets(2), reason: reason);
+        expect(
+          tester.getSize(buttons.first),
+          tester.getSize(buttons.last),
+          reason: reason,
+        );
+        for (final button in [buttons.first, buttons.last]) {
+          final words = tester.renderObject<RenderParagraph>(
+            find.descendant(of: button, matching: find.byType(RichText)),
+          );
+          expect(
+            words.size.width,
+            greaterThanOrEqualTo(words.getMinIntrinsicWidth(0)),
+            reason: reason,
+          );
+        }
+      }
+    }
+    await close(tester);
+  });
 
   testWidgets('every design carries its own page', (tester) async {
     for (final design in WeftDesign.offered) {

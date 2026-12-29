@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/attention_providers.dart';
 import 'package:weft/app/counts_opened.dart';
+import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/usage_stats_providers.dart';
+import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/features/lock/app_lock.dart';
@@ -57,7 +59,7 @@ void main() {
   }
 
   group('who is asked', () {
-    test('a new install, once, after its first days', () async {
+    test('who has no answer yet, once, after the first days', () async {
       scene.settings.setInt(
         WeftSettings.reviewFirstSeenMs,
         scene.now.millisecondsSinceEpoch,
@@ -117,6 +119,27 @@ void main() {
       expect(await look(), AttentionKind.statistics);
     });
   });
+
+  for (final answer in [
+    en.usageStatsConsentAllow,
+    en.usageStatsConsentDecline,
+    en.commonSkip,
+  ]) {
+    testWidgets('not again after the first start, left with "$answer"', (
+      tester,
+    ) async {
+      FirstStart(scene.settings)
+        ..creating()
+        ..page = 9;
+      var done = false;
+      await scene.pump(tester, FirstStartScreen(onDone: () => done = true));
+      expect(find.text(en.usageStatsConsentTitle), findsOneWidget);
+      await tester.tap(find.text(answer));
+      expect(done, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(await tester.runAsync(daysAsked), isEmpty);
+    });
+  }
 
   testWidgets('not over the lock screen, but after it', (tester) async {
     scene.open();

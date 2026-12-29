@@ -10,7 +10,8 @@ import 'package:weft_store/weft_store.dart' show SettingsStore, WeftSettings;
 /// In the order they are considered when several are due.
 enum AttentionKind {
   /// Whether anonymous usage statistics may be sent. First, because it is
-  /// asked once ever and nothing is counted before it.
+  /// asked once ever and nothing is counted before it. For who had the app
+  /// before the question; a new install answers it in the first start.
   statistics,
 
   /// The names out of the phone's address book.

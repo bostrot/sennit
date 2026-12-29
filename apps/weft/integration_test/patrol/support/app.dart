@@ -329,6 +329,8 @@ Future<void> passVerificationGate(
     await $.tap(
       find.text(wantsNotifications ? 'Turn on notifications' : 'Not now'),
     );
+    // Whether this device may be counted is left without an answer.
+    await $.tap(find.text('Skip'));
   }
   await pumpUntil(
     $,

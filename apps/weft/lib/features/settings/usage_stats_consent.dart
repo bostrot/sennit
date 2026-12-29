@@ -1,22 +1,18 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
+import '../../app/usage_question.dart';
 import '../../app/usage_stats_providers.dart';
 import '../../services/analytics/daily_count.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 
-/// Where the privacy policy says what usage statistics contain.
-final Uri kUsageStatsPolicy = Uri.parse(
-  'https://erictrenkel.com/apps/sennit/privacy.html#analytics',
-);
-
-/// Asks once whether Sennit may count this device, as this version on [system].
+/// Asks once whether Sennit may count this device, as this version on [system]:
+/// somebody who had the app before this question. A new install has it as the
+/// last page of the first start.
 ///
 /// Each device asks for itself, unless the account has an answer to the
 /// question from before. Dismissing the dialog is a "no" — the switch stays
@@ -55,8 +51,7 @@ Future<void> askUsageStatsInChatList(BuildContext context, Ref ref) =>
       onChanged: ref.read(settingsRevisionProvider.notifier).bump,
     );
 
-/// The question itself: all that is sent, and two answers of equal weight, so
-/// neither looks like the one expected.
+/// The question itself, with all that is sent.
 class UsageStatsConsentDialog extends StatelessWidget {
   const UsageStatsConsentDialog({super.key, required this.system});
 
@@ -79,10 +74,7 @@ class UsageStatsConsentDialog extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => launchUrl(
-                  kUsageStatsPolicy,
-                  mode: LaunchMode.externalApplication,
-                ),
+                onPressed: openUsageStatsPolicy,
                 child: Text(l10n.usageStatsConsentPolicy),
               ),
             ),
@@ -90,26 +82,10 @@ class UsageStatsConsentDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        // Same width and, when one label wraps, the same height.
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: FilledButton.tonal(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: Text(l10n.usageStatsConsentDecline),
-                ),
-              ),
-              const SizedBox(width: WeftSpace.sm),
-              Expanded(
-                child: FilledButton.tonal(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: Text(l10n.usageStatsConsentAllow),
-                ),
-              ),
-            ],
-          ),
+        UsageAnswers(
+          // Around the dialog, and in it.
+          margins: 2 * (40 + 24),
+          onAnswer: ({required allowed}) => Navigator.of(context).pop(allowed),
         ),
       ],
     );

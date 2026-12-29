@@ -103,8 +103,8 @@ Sennit AI are optional.
 - 📊 **No analytics unless you opt in.** Each device asks once whether
   Sennit may count it (not again if you said no to the earlier question; the
   switch is in Settings): once a day, app version and system, no ID, to our
-  self-hosted, cookie-free Plausible. No is the default and can be changed any
-  time. See [PRIVACY.md](PRIVACY.md).
+  self-hosted, cookie-free Plausible, which also shows the country. No is the
+  default and can be changed any time. See [PRIVACY.md](PRIVACY.md).
 - ⏳ **Disappearing messages**, per conversation: erase after an hour, a day or
   ninety days, counted from when a message arrived or from when you read it.
   Your own messages are redacted for everyone; the rest — text, photos and the

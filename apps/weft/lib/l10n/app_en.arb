@@ -13734,7 +13734,7 @@
     "description": "Title of a switch row in Settings → Privacy. Off by default; on sends anonymous usage statistics. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened and a few features used. With the app version, the system and the screen width. Via Plausible. No personal data, no message content.",
+  "settingsUsageStatsEarlierYes": "Once a day that Sennit was opened, the screens opened and a few features used. With the app version, the system and the screen width. Via Plausible. No personal data, no message content. We also see which country it comes from.",
   "@settingsUsageStatsEarlierYes": {
     "description": "Subtitle of the usage-statistics switch for somebody who said yes to an earlier, wider question: everything that is sent for them. 'Plausible' is the name of the analytics tool and stays."
   },
@@ -13742,7 +13742,7 @@
   "@settingsUsageStatsEarlierNote": {
     "description": "Small second paragraph under settingsUsageStatsEarlierYes: why so much is listed, that the answer to connectStoppedTitle goes out only when one is tapped, and how to change to the daily count alone."
   },
-  "settingsUsageStatsSubtitle": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats.",
+  "settingsUsageStatsSubtitle": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats. We also see which country it comes from.",
   "@settingsUsageStatsSubtitle": {
     "description": "Subtitle under the 'Share anonymous usage statistics' switch: the same sentence as the question.",
     "placeholders": {
@@ -13755,9 +13755,9 @@
     "description": "Title of the one-time question whether Sennit may count this device once a day. Neutral, not pushy. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats.",
+  "usageStatsConsentBody": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats. We also see which country it comes from.",
   "@usageStatsConsentBody": {
-    "description": "The whole question under its title: everything that is sent. Must stay true to the letter.",
+    "description": "The whole question under its title: everything that is sent, and that the country shows. Must stay true to the letter. Shown in the first start and over the chat list.",
     "placeholders": {
       "version": {"type": "String", "description": "The app version.", "example": "1.0.54"},
       "system": {"type": "String", "description": "The system and its main version number, never translated.", "example": "Android 16"}

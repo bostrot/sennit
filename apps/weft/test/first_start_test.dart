@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weft/app/counts_opened.dart';
 import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/notification_providers.dart';
@@ -12,11 +13,13 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_preview.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/services/account/account_deletion.dart';
+import 'package:weft/services/backup/backup_service.dart' show kSennitVersion;
 import 'package:weft/services/notifications/client_lease.dart';
 import 'package:weft/services/notifications/push_registration.dart';
 import 'package:weft_design/weft_design.dart';
@@ -80,9 +83,13 @@ void main() {
   group('the pages', () {
     var done = false;
     late VoidCallback connected;
+    late List<String> sent;
 
     Future<void> pump(WidgetTester tester, {bool storeBuild = true}) async {
       done = false;
+      sent = [];
+      // In front, or nothing would be counted after a yes either.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
         ProviderScope(
           key: UniqueKey(),
@@ -95,6 +102,12 @@ void main() {
               (ref) async => storeBuild ? _Push() : null,
             ),
             notificationServiceProvider.overrideWith((ref) async => null),
+            systemLabelProvider.overrideWith((ref) async => 'Android 16'),
+            systemVersionProvider.overrideWith((ref) async => 16),
+            usageSenderProvider.overrideWithValue(
+              ({required name, required page, required props}) async =>
+                  sent.add(name),
+            ),
             firstStartPartsProvider.overrideWithValue(
               fakeFirstStartParts(
                 messengers: (onConnected) {
@@ -108,6 +121,8 @@ void main() {
             localizationsDelegates: weftLocalizationsDelegates,
             supportedLocales: weftSupportedLocales,
             theme: WeftTheme.build(),
+            // As the app has it, above everything.
+            builder: (_, child) => CountsOpened(child: child!),
             home: FirstStartScreen(onDone: () => done = true),
           ),
         ),
@@ -143,6 +158,9 @@ void main() {
       expect(find.text('Get told about new messages?'), findsOneWidget);
       expect(find.byType(FilledButton), findsOneWidget);
       await tap(tester, 'Not now');
+      expect(find.text('May Sennit count this device?'), findsOneWidget);
+      expect(done, isFalse);
+      await tap(tester, 'Skip');
       expect(done, isTrue);
       expect(stores.settings.getString(WeftSettings.notifyPushMode), isNull);
       expect(FirstStart(stores.settings).open, isFalse);
@@ -198,13 +216,124 @@ void main() {
       await pump(tester);
       expect(find.text('Never sent'), findsOneWidget);
       await tester.tap(find.text('Turn on notifications'));
-      // The spinner stays until the chat list takes the page's place.
-      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
       expect(
         stores.settings.getString(WeftSettings.notifyPushMode),
         PushGatewayMode.sennit.name,
       );
-      expect(done, isTrue);
+      expect(find.text('May Sennit count this device?'), findsOneWidget);
+    });
+
+    group('may this device be counted', () {
+      /// The last page, in a new install.
+      Future<void> last(WidgetTester tester) async {
+        FirstStart(stores.settings)
+          ..creating()
+          ..page = 3;
+        await pump(tester);
+      }
+
+      final question = find.text('May Sennit count this device?');
+      String? kept() => stores.settings.getString(WeftSettings.usageDailyCount);
+
+      testWidgets('says all of it, with nothing chosen', (tester) async {
+        await last(tester);
+        expect(question, findsOneWidget);
+        expect(
+          find.text(
+            'Once a day it says: one device, version $kSennitVersion, '
+            'Android 16. No ID, nothing about you or your chats. '
+            'We also see which country it comes from.',
+          ),
+          findsOneWidget,
+        );
+        final yes = find.widgetWithText(FilledButton, 'Allow');
+        final no = find.widgetWithText(FilledButton, 'No thanks');
+        expect(tester.getSize(yes), tester.getSize(no));
+        expect(tester.getTopLeft(yes).dy, tester.getTopLeft(no).dy);
+        expect(tester.widget<FilledButton>(yes).autofocus, isFalse);
+        expect(kept(), isNull);
+        expect(sent, isEmpty);
+      });
+
+      for (final (answer, value) in const [
+        ('Allow', 'true'),
+        ('No thanks', 'false'),
+        ('Skip', 'false'),
+      ]) {
+        testWidgets('"$answer" goes on, and counts only after a yes', (
+          tester,
+        ) async {
+          await last(tester);
+          expect(sent, isEmpty);
+          await tap(tester, answer);
+          expect(done, isTrue);
+          expect(kept(), value);
+          expect(sent, answer == 'Allow' ? ['App opened'] : isEmpty);
+          // A yes from before is never made up out of it.
+          expect(stores.settings.getString(WeftSettings.usageStats), isNull);
+
+          // Another account created here later does not bring it back.
+          FirstStart(stores.settings)
+            ..creating()
+            ..page = 3;
+          await pump(tester);
+          expect(question, findsNothing);
+        });
+      }
+
+      testWidgets('closing the app is no answer, and sends nothing', (
+        tester,
+      ) async {
+        await last(tester);
+        await tester.pumpWidget(const SizedBox());
+        expect(kept(), isNull);
+        await pump(tester);
+        expect(question, findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(question, findsNothing);
+        expect(kept(), isNull);
+        expect(sent, isEmpty);
+      });
+
+      for (final yes in [true, false]) {
+        testWidgets('not asked after an earlier ${yes ? 'yes' : 'no'}', (
+          tester,
+        ) async {
+          stores.settings
+            ..setBool(WeftSettings.usageStatsAsked, value: true)
+            ..setBool(WeftSettings.usageStats, value: yes);
+          FirstStart(stores.settings)
+            ..creating()
+            ..page = 2;
+          await pump(tester);
+          await tap(tester, 'Not now');
+          expect(done, isTrue);
+          expect(kept(), isNull);
+          expect(stores.settings.getBool(WeftSettings.usageStats), yes);
+        });
+      }
+
+      testWidgets('nor when that arrives from another device meanwhile', (
+        tester,
+      ) async {
+        FirstStart(stores.settings)
+          ..creating()
+          ..page = 2;
+        await pump(tester);
+        stores.settings.setBool(WeftSettings.usageStats, value: true);
+        await tap(tester, 'Not now');
+        expect(done, isTrue);
+
+        stores.settings.remove(WeftSettings.usageStats);
+        await last(tester);
+        stores.settings.setBool(WeftSettings.usageStats, value: true);
+        await tap(tester, 'Skip');
+        expect(done, isTrue);
+        expect(kept(), isNull);
+        expect(stores.settings.getBool(WeftSettings.usageStats), isTrue);
+      });
     });
   });
 

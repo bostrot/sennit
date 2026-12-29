@@ -26,13 +26,15 @@ described under *Sennit Pro* and *Push notifications* below.
 
 Sennit uses **Plausible Analytics**, a privacy-friendly, cookie-free analytics
 tool, **only if you opt in**. It is off until you say yes: Sennit asks once
-on each device, in the chat list some days after sign-in, and nothing is sent
-before you answer. Closing the question is a no.
+on each device, as the last step of the first start, or once in the chat list
+if you had the app before and were never asked. Nothing is sent before you
+say yes. You do not have to answer: going on or closing the question is a no.
 
 - **What is sent:** at most once per calendar day (UTC), that Sennit was
   opened on one device, with the app version, the system (such as Android)
   and its main version number (such as 16; on Linux the kernel's). Nothing
-  else. The day of the last count is kept on your device.
+  else. We also see which country it comes from, see below. The day of the
+  last count is kept on your device.
 - **Your answer is for one device.** Each of your devices asks for itself,
   unless you said no to the earlier question (up to version 1.0.53): then you
   are not asked again, and can switch it on in Settings → Privacy & security.
@@ -65,7 +67,7 @@ before you answer. Closing the question is a no.
   name of the messenger are sent, as the question says. If you skip it,
   nothing is sent.
 - **What the server sees:** as with every request, the IP address. Plausible
-  derives the country from it, and the device type from the screen width where
+  derives the country from it, which we see, and the device type from the screen width where
   that is sent, and does not store the IP address.
 - **What is never sent:** personal data, message content, contacts, names,
   Matrix IDs, room IDs or anything you type. There are no cookies and no

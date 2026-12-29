@@ -217,31 +217,28 @@ class _TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 56,
-    child: Stack(
-      // Its whole width, or the way back would stand beside the dots.
-      fit: StackFit.expand,
-      children: [
-        if (onBack != null)
-          PositionedDirectional(
-            // Past the window's own buttons on a Mac.
-            start: WeftSpace.xs + WeftAppBar.insetFor(context),
-            top: 4,
-            child: BackButton(onPressed: onBack),
-          ),
-        if (onSkip != null)
-          PositionedDirectional(
-            end: WeftSpace.md,
-            top: 4,
-            child: TextButton(
-              onPressed: onSkip,
-              child: Text(context.l10n.commonSkip),
+    // The dots are in the middle, and make room for long words beside them.
+    child: NavigationToolbar(
+      middleSpacing: WeftSpace.xs,
+      leading: onBack == null
+          ? null
+          : Padding(
+              padding: EdgeInsetsDirectional.only(
+                // Past the window's own buttons on a Mac.
+                start: WeftSpace.xs + WeftAppBar.insetFor(context),
+              ),
+              child: Center(
+                widthFactor: 1,
+                child: BackButton(onPressed: onBack),
+              ),
             ),
-          ),
-        if (step case final step? when steps > 1)
-          Semantics(
-            label: context.l10n.tourProgress(step + 1, steps),
+      middle: switch (step) {
+        final step? when steps > 1 => Semantics(
+          label: context.l10n.tourProgress(step + 1, steps),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < steps; i++)
                   AnimatedContainer(
@@ -259,7 +256,18 @@ class _TopBar extends StatelessWidget {
               ],
             ),
           ),
-      ],
+        ),
+        _ => null,
+      },
+      trailing: onSkip == null
+          ? null
+          : Padding(
+              padding: const EdgeInsetsDirectional.only(end: WeftSpace.md),
+              child: TextButton(
+                onPressed: onSkip,
+                child: Text(context.l10n.commonSkip),
+              ),
+            ),
     ),
   );
 }
