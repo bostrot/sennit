@@ -24,12 +24,13 @@ object SmsArrivals {
     }
 
     /// Runs [store] for one delivery of [message], telling it whether the text
-    /// is already there from a delivery that was cut off.
+    /// is already there from a delivery that was cut off, and how many like it
+    /// there are.
     fun take(
         notes: Notes,
         message: IncomingSms,
         copies: () -> Int,
-        store: (repeated: Boolean) -> Unit,
+        store: (repeated: Boolean, copies: Int) -> Unit,
     ) {
         val key = keyOf(message)
         val before = notes[key]
@@ -38,7 +39,7 @@ object SmsArrivals {
         val repeated = before != null && now > before
         if (!repeated) notes[key] = now
         try {
-            store(repeated)
+            store(repeated, now)
         } finally {
             notes.remove(key)
         }

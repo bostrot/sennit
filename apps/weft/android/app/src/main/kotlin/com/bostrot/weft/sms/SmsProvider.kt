@@ -7,6 +7,7 @@ import android.database.Cursor
 import android.net.Uri
 import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import java.util.Locale
@@ -131,19 +132,11 @@ object SmsProvider {
     /// anything else happens, because Flutter may not be running and a message
     /// that reached the device must survive that.
     ///
-    /// One [repeated] by the phone is already there and not stored again; what
-    /// makes it one is [SmsArrivals]' to say. Looking alike is not enough.
+    /// Always a new row. Looking like one that is there is no reason not to:
+    /// what is a repeat is [SmsArrivals]' to say.
     ///
     /// Null when the provider would not take it; [SmsUnstored] keeps it then.
-    fun writeInbox(
-        context: Context,
-        message: IncomingSms,
-        repeated: Boolean = false,
-    ): Map<String, Any?>? {
-        if (repeated) {
-            inboxCopies(context, message) { if (it.moveToFirst()) smsRow(it) else null }
-                ?.let { return it }
-        }
+    fun writeInbox(context: Context, message: IncomingSms): Map<String, Any?>? {
         val uri = insert(
             context,
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -157,10 +150,15 @@ object SmsProvider {
         return messageAt(context, uri)
     }
 
-    /// How many texts with the sender, the words and the time of [message] are
-    /// stored.
+    /// How many texts with the sender, the words, the time and the SIM card of
+    /// [message] are stored. The card too: the same alert may come in on both,
+    /// and one must not count as the other.
     fun inboxCopies(context: Context, message: IncomingSms): Int =
         inboxCopies(context, message) { it.count } ?: 0
+
+    /// The newest of them.
+    fun inboxCopy(context: Context, message: IncomingSms): Map<String, Any?>? =
+        inboxCopies(context, message) { if (it.moveToFirst()) smsRow(it) else null }
 
     private fun <T> inboxCopies(
         context: Context,
@@ -170,8 +168,14 @@ object SmsProvider {
         context,
         Telephony.Sms.Inbox.CONTENT_URI,
         null,
-        "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?",
-        arrayOf(message.address, message.sentAtMs.toString(), message.body),
+        "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?" +
+            " AND ${Telephony.Sms.SUBSCRIPTION_ID} = ?",
+        arrayOf(
+            message.address,
+            message.sentAtMs.toString(),
+            message.body,
+            (message.subscriptionId ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID).toString(),
+        ),
         "${Telephony.Sms._ID} DESC",
     )?.use(read)
 

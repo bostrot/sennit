@@ -209,8 +209,8 @@ object SmsBridge {
                 result.success(SmsRole.openDefaultAppSettings(activity ?: context))
 
             "getThreads" -> {
-                // Texts the provider would not take when they came.
-                SmsWork.run { SmsUnstored.retry(context.applicationContext) }
+                // Texts that are not in the provider yet; see [SmsIntake].
+                SmsWork.run { SmsReceiver.retry(context.applicationContext) }
                 result.success(
                     SmsProvider.threads(context, args.int("limit") ?: SmsProvider.DEFAULT_LIMIT),
                 )

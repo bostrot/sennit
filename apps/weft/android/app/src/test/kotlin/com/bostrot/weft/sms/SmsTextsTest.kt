@@ -10,37 +10,98 @@ class SmsTextsTest {
     @Test
     fun `texts kept aside survive a restart as they were`() {
         val texts = listOf(
-            IncomingSms("+15550100001", "line one\nline \"two\" 👋", 1_700_000_000_000, 2),
-            IncomingSms("SHOP", "", 1, null),
+            WaitingSms(IncomingSms("+15550100001", "line one\nline \"two\" 👋", 1_700_000_000_000, 2), 3),
+            WaitingSms(IncomingSms("SHOP", "", 1, null), null),
         )
         assertEquals(texts, SmsUnstored.decode(SmsUnstored.encode(texts)))
-        assertEquals(emptyList<IncomingSms>(), SmsUnstored.decode(null))
-        assertEquals(emptyList<IncomingSms>(), SmsUnstored.decode("{broken"))
+        assertEquals(emptyList<WaitingSms>(), SmsUnstored.decode(null))
+        assertEquals(emptyList<WaitingSms>(), SmsUnstored.decode("{broken"))
     }
 
-    /// The store and the notes of a phone that may go down at any time.
-    private class Phone : SmsArrivals.Notes {
-        val notes = mutableMapOf<String, Int>()
+    private class Down : Error()
+
+    /// A phone on which Sennit may be ended before any step it takes.
+    private class Phone : SmsIntake.Phone<Int> {
+        val marks = mutableMapOf<String, Int>()
         val stored = mutableListOf<IncomingSms>()
+        val unstored = mutableListOf<IncomingSms>()
+        private var waiting = emptyList<WaitingSms>()
+        var takesTexts = true
 
-        override fun get(key: String) = notes[key]
-        override fun set(key: String, copies: Int) = notes.set(key, copies)
-        override fun remove(key: String) {
-            notes.remove(key)
-        }
+        /// Steps until the end; null for never. Nothing is written after it,
+        /// also not by a `finally`.
+        private var left: Int? = null
+        private var ended = false
 
-        /// [down] is when the phone goes down: before or after storing.
-        fun deliver(text: IncomingSms, down: String? = null) {
-            val left = mutableMapOf<String, Int>()
-            SmsArrivals.take(this, text, { stored.count { it == text } }) { repeated ->
-                left += notes
-                if (!repeated && down != "before") stored += text
+        private fun step() {
+            if (ended || left == 0) {
+                ended = true
+                throw Down()
             }
-            if (down != null) notes += left
+            left = left?.minus(1)
         }
+
+        override val notes = object : SmsArrivals.Notes {
+            override fun get(key: String) = marks[key]
+            override fun set(key: String, copies: Int) = step().also { marks[key] = copies }
+            override fun remove(key: String) = step().also { marks.remove(key) }
+        }
+
+        override fun waiting() = waiting
+        override fun save(waiting: List<WaitingSms>): Boolean {
+            step()
+            this.waiting = waiting
+            return true
+        }
+
+        override fun copies(text: IncomingSms) = stored.count { it == text }
+        override fun find(text: IncomingSms) = stored.lastIndexOf(text).takeIf { it >= 0 }
+        override fun store(text: IncomingSms): Int? {
+            step()
+            if (!takesTexts) return null
+            stored += text
+            return stored.lastIndex
+        }
+
+        override fun onStored(text: IncomingSms, row: Int) = step()
+        override fun onNotStored(text: IncomingSms) {
+            unstored += text
+        }
+
+        private val intake = SmsIntake(this)
+
+        /// False when Sennit was ended, after [steps] of them.
+        private fun run(steps: Int?, work: () -> Unit): Boolean {
+            left = steps
+            ended = false
+            return try {
+                work()
+                true
+            } catch (e: Down) {
+                false
+            } finally {
+                left = null
+                ended = false
+            }
+        }
+
+        fun deliver(text: IncomingSms, steps: Int? = null) = run(steps) { intake.receive(text) }
+        fun startAgain(steps: Int? = null) = run(steps) { intake.retry() }
+        val isTidy get() = waiting.isEmpty() && marks.isEmpty()
     }
 
     private val ok = IncomingSms("+15550100001", "ok", 1_700_000_000_000, 1)
+
+    /// Every point one delivery can be cut off at.
+    private fun cutOff(check: (Phone, Int) -> Unit) {
+        var steps = 0
+        while (true) {
+            val phone = Phone()
+            if (phone.deliver(ok, steps)) break
+            check(phone, steps++)
+        }
+        assertTrue("only $steps steps", steps >= 5)
+    }
 
     @Test
     fun `two texts with the same words in the same second are both kept`() {
@@ -48,36 +109,69 @@ class SmsTextsTest {
         phone.deliver(ok)
         phone.deliver(ok)
         assertEquals(listOf(ok, ok), phone.stored)
-        assertTrue(phone.notes.isEmpty())
+        assertTrue(phone.isTidy)
+    }
+
+    @Test
+    fun `a text is there once wherever Sennit was ended, without a repeat`() = cutOff { phone, steps ->
+        // Before it was written down there is nothing to go on with; the phone
+        // has not heard then that the text arrived.
+        phone.startAgain()
+        assertEquals("ended after $steps", if (steps < 2) 0 else 1, phone.stored.size)
+        phone.startAgain()
+        assertEquals("ended after $steps", if (steps < 2) 0 else 1, phone.stored.size)
+    }
+
+    @Test
+    fun `a text is there once wherever Sennit was ended, with a repeat`() = cutOff { phone, steps ->
+        phone.deliver(ok)
+        assertEquals("ended after $steps", listOf(ok), phone.stored)
+        assertTrue(phone.isTidy)
+
+        // A second one that waited behind it is not taken for it.
+        phone.deliver(ok)
+        assertEquals("ended after $steps", listOf(ok, ok), phone.stored)
+    }
+
+    @Test
+    fun `ended twice over the same text, it is still there once`() = cutOff { phone, steps ->
+        for (again in 0..4) {
+            val other = Phone().also {
+                it.deliver(ok, steps)
+                it.startAgain(again)
+                it.deliver(ok)
+            }
+            assertEquals("ended after $steps and $again", listOf(ok), other.stored)
+        }
+        assertTrue(phone.stored.size <= 1)
     }
 
     @Test
     fun `the same alert on both SIM cards is kept twice`() {
-        val phone = Phone()
-        phone.deliver(ok, down = "after")
-        phone.deliver(ok.copy(subscriptionId = 2))
-        assertEquals(2, phone.stored.size)
+        val other = ok.copy(subscriptionId = 2)
+        cutOff { phone, steps ->
+            phone.deliver(other)
+            phone.deliver(ok)
+            assertEquals("ended after $steps", setOf(ok, other), phone.stored.toSet())
+            assertEquals("ended after $steps", 2, phone.stored.size)
+        }
     }
 
     @Test
-    fun `a text handed over again after the phone went down is one text`() {
+    fun `texts the store refuses wait, in order, and none is taken for another`() {
         val phone = Phone()
-        phone.deliver(ok, down = "after")
+        phone.takesTexts = false
+        val other = ok.copy(subscriptionId = 2)
         phone.deliver(ok)
-        assertEquals(listOf(ok), phone.stored)
+        phone.deliver(ok)
+        phone.deliver(other)
+        assertEquals(emptyList<IncomingSms>(), phone.stored)
+        assertEquals("each is shown", listOf(ok, ok, other), phone.unstored)
 
-        // A second one that waited behind it is not taken for it.
-        phone.deliver(ok)
-        assertEquals(listOf(ok, ok), phone.stored)
-    }
-
-    @Test
-    fun `a text the phone went down over before it was stored is not lost`() {
-        val phone = Phone()
-        phone.deliver(ok)
-        phone.deliver(ok, down = "before")
-        phone.deliver(ok)
-        assertEquals(listOf(ok, ok), phone.stored)
+        phone.takesTexts = true
+        phone.startAgain()
+        assertEquals(listOf(ok, ok, other), phone.stored)
+        assertTrue(phone.isTidy)
     }
 
     @Test
