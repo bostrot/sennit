@@ -197,13 +197,32 @@ class Tab {
     await this.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key });
   }
 
-  async mouse(at, button = 'left') {
+  async mouse(at, button = 'left', hold = 0) {
     for (const type of ['mousePressed', 'mouseReleased']) {
-      await this.cdp('Input.dispatchMouseEvent', { type, ...at, button, clickCount: 1 });
+      const buttons = type === 'mouseReleased' ? 0 : button === 'right' ? 2 : 1;
+      await this.cdp('Input.dispatchMouseEvent', { type, ...at, button, buttons, clickCount: 1 });
+      if (hold && type === 'mousePressed') await sleep(hold);
     }
   }
 
-  // Where a text is on the page: the smallest thing that says it.
+  // Turns the wheel until a text is in view.
+  async scrollTo(text) {
+    await until(`"${text}" in view`, async () => {
+      const isSeen = await this.evaluate(`[...document.querySelectorAll('flt-semantics')].some((n) => {
+        const r = n.getBoundingClientRect();
+        return ((n.getAttribute('aria-label') ?? '') + n.textContent).includes(${JSON.stringify(text)})
+          && r.height > 0 && r.height < 200 && r.y >= 0 && r.bottom <= innerHeight;
+      })`);
+      if (isSeen) return true;
+      await this.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 400, deltaX: 0, deltaY: 300 });
+      await sleep(300);
+      return false;
+    });
+    await sleep(500);
+  }
+
+  // Where a text is on the page: near the start of the smallest thing that
+  // says it.
   where(text) {
     return until(`"${text}" on the page`, () =>
       this.evaluate(`(() => {
@@ -213,7 +232,7 @@ class Tab {
           const r = n.getBoundingClientRect();
           const size = r.width * r.height;
           if (size > 0 && r.y >= 0 && r.bottom <= innerHeight && (!best || size <= best.size)) {
-            best = { size, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+            best = { size, x: r.x + Math.min(60, r.width / 2), y: r.y + r.height / 2 };
           }
         }
         return best && { x: best.x, y: best.y };
@@ -319,7 +338,10 @@ async function dropped(tab) {
 // 10. A reply with a quote.
 async function quoted(tab) {
   await tab.click('Anna Maven');
-  await tab.mouse(await tab.where('That does sound promising'), 'right');
+  await sleep(1500);
+  const message = await tab.where('That does sound promising');
+  // Its menu, by a long press.
+  await tab.mouse(message, 'left', 900);
   await tab.click('Reply');
   await until('the quote', async () => (await tab.text())?.includes('Replying to Anna'));
   await tab.composer();
@@ -330,11 +352,27 @@ async function quoted(tab) {
   await tab.inbox('the chats after the move');
   await tab.shot('10-quoted.png');
   if (!(await tab.text())?.includes('Replying to Anna')) await fail('the quote is gone');
-  const count = async () => ((await tab.text()) ?? '').split('I agree!').length;
-  await tab.click('Send');
-  await sleep(2000);
+  // Send is the button in the lower right corner.
+  await tab.mouse(await tab.evaluate(`(() => {
+    const at = [...document.querySelectorAll('flt-semantics[role="button"], [flt-tappable]')]
+      .map((n) => n.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.width < 100 && r.bottom <= innerHeight)
+      .sort((a, b) => b.right + b.bottom - a.right - a.bottom)[0];
+    return { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  })()`));
+  // The field is empty, and the quote is with the message now.
+  await until('the reply in the chat', async () => {
+    const text = (await tab.text()) ?? '';
+    return !text.includes('Cancel reply') && text.includes('Replying to Anna');
+  }, 10000);
+  await sleep(500);
   await tab.shot('10-sent.png');
-  console.log('ok  a reply with a quote survives the move', await count());
+  await tab.click('Konrad Majewski');
+  await until('the reply in the list', async () => {
+    const text = (await tab.text()) ?? '';
+    return text.includes('I agree!') && !text.includes('Draft: I agree!');
+  }, 10000);
+  console.log('ok  a reply with a quote survives the move and is sent with it');
 }
 
 // 11. Unpaired while the move waits.
@@ -345,6 +383,7 @@ async function unpaired(tab) {
   await until('the pairing at both addresses', () => pairedAt(tab, [before, here]), 8000);
   await tab.click('More');
   await tab.click('Settings');
+  await tab.scrollTo('Unpair this browser');
   await tab.click('Unpair this browser');
   await until('no pairing', async () => (await tab.evaluate('document.readyState')) === 'complete'
     && (await pairedAt(tab, [])), 10000);
