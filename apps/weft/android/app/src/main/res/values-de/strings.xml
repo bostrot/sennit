@@ -54,5 +54,10 @@
     <string name="sms_not_sent">Nachricht nicht gesendet.</string>
     <string name="sms_open_to_send">Nachricht nicht gesendet. Öffne Sennit und sende sie dort: Android braucht erst deine Erlaubnis.</string>
     <string name="sms_other_card">Geht über die aktuelle SIM-Karte. Die Karte dieses Chats ist nicht verfügbar.</string>
-    <string name="sms_mms_not_loaded">Bild- oder Gruppennachricht (MMS). Sennit kann sie noch nicht laden.</string>
+    <string name="sms_mms_not_loaded">Bildnachricht, noch nicht geladen</string>
+    <string name="sms_unknown_sender">Unbekannter Absender</string>
+    <string name="sms_mms_photo">Foto</string>
+    <string name="sms_mms_video">Video</string>
+    <string name="sms_mms_audio">Audio</string>
+    <string name="sms_mms_file">Datei</string>
 </resources>

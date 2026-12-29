@@ -24,6 +24,7 @@ import 'attachment_bubble.dart';
 import 'bridge_buttons_bar.dart';
 import 'jump_to_date.dart';
 import 'link_preview_card.dart';
+import 'mms_placeholder_content.dart';
 import 'reaction_bar.dart';
 import 'reply_chip.dart';
 import 'rich_text_view.dart';
@@ -1147,6 +1148,8 @@ class MessageBubble extends ConsumerWidget {
                             // event's metadata says nothing about what is in it.
                             else if (message.undecryptable)
                               _UndecryptableContent(own: own)
+                            else if (message.mms case final mms?)
+                              MmsPlaceholderContent(mms: mms, own: own)
                             else if (rendersAsAttachment(message))
                               AttachmentBubble(
                                 message: message,

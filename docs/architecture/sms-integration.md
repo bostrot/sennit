@@ -135,8 +135,8 @@ Two of the four entries are load-bearing beyond their own feature.
 while a call is ringing, usually over a locked screen and usually with Weft not
 running, so it sends **in Kotlin** through the same `SmsSender` and never starts
 a Flutter engine. Booting one to send eight words would take longer than the
-call rings. `MmsReceiver` exists mostly for eligibility — see
-[Incoming MMS are not retrieved](#incoming-mms-are-not-retrieved-and-say-so).
+call rings. For `MmsReceiver` see
+[A notice first, then the message](#a-notice-first-then-the-message).
 
 ### The decline path is the design
 
@@ -561,37 +561,39 @@ is about to wonder why the same photo sent fine an hour ago.
 forgets the rejection branch should fail to compile rather than hand the
 platform a part the carrier will drop.
 
-### Incoming MMS are not retrieved, and say so
-
-This is the one obligation of the role that Weft does not meet, and it is
-visible rather than quiet.
+### A notice first, then the message
 
 A `WAP_PUSH_DELIVER` does not carry the message. It carries an
-`M-Notification.ind` PDU saying *that* an MMS is waiting and where to fetch it.
-Retrieval is a separate HTTP transaction against the carrier's MMSC over the MMS
-APN, and the fetched PDU then has to be parsed and written into `content://mms`
-part by part. Android exposes the transport
-(`SmsManager.downloadMultimediaMessage`) but **not** the PDU encoder or parser —
-`com.google.android.mms.pdu` is hidden API, which is why every third-party SMS
-app on the store vendors a copy of AOSP's.
+`M-Notification.ind` PDU saying *that* an MMS is waiting, until when, and at
+which address. The default app is the only one told, and it is told once: a
+notice dropped is a message lost, on this phone and for the next SMS app.
 
-Weft does not vendor it yet. `MmsReceiver` posts a notification that a picture
-message arrived and could not be loaded, with the sender `MmsNotice` reads from
-the push, and emits `onMmsPush` → `SmsMmsPush`; `SmsChatRepository` re-reads
-the provider. It deliberately does **not** write a placeholder row, because a
-placeholder in `content://mms` is a message the rest of the phone — and the
-user's next SMS app — reads as real and can never fill in. MMS already in the
-provider, put there by whichever app held the role before, are read and shown
-normally, parts and all.
+So `MmsReceiver` keeps the notice before it does anything else.
+`MmsNotice.parse` reads it (only the address is required; Android's own reader
+refuses a notice with any header missing), and `MmsStore.writeNotice` stores
+it in `content://mms` the way Android's own code does: a row of the type 130
+with address, expiry, size, sender and SIM card. If the store refuses it, or no
+address can be found in it, `MmsUnstored` keeps the raw notice and tries again,
+as `SmsUnstored` does for texts. A notice delivered twice is recognised by the
+carrier's number and address for it, and by the address alone while the first
+one still waits.
 
-Nobody else gets the message either: Android tells the SMS app only. The SMS
-screen therefore says above its button, and for as long as Sennit is the SMS
-app, that new picture and group messages do not arrive (`smsNoMms`), and the
-dialog about RCS says it again. No sentence may promise MMS until this section
-is gone.
+All of it is a stranger's words. A broken field is left out and costs nothing
+else, an address or subject has a longest length, and a time more than a year
+away is no time. A row that cannot be read, on either side of the channel, is
+left out of its list and never takes the list with it.
 
-Stated at this length because the failure is otherwise invisible: an MMS that is
-never fetched looks exactly like an MMS nobody sent.
+A row like that has nothing to show, so it crosses the channel with a state,
+`mms: waiting | expired | empty`, which becomes `WeftMessage.mms`. The bubble,
+the inbox row and the notification say that instead of being empty.
+
+Delivery and read reports come through the same broadcast and as rows of the
+same table. They are not messages, and neither shows up as one.
+
+For as long as fetching has not proved itself on a real phone, the SMS screen
+says above its button, and while Sennit is the SMS app, that new picture and
+group messages do not arrive (`smsNoMms`), and the dialog about RCS says it
+again. No sentence may promise MMS before that.
 
 ## `ACTION_SENDTO` opens the chat with that number
 
@@ -749,8 +751,8 @@ by the widget test.
   is ended during the first. Android gives nothing to tell them from a repeat.
 - **That `SmsBridge` asks before it sends on Android 8.0** has no test; it needs
   one with Android parts.
-- **Incoming MMS are never downloaded.** Needs AOSP's PDU parser vendored in.
-  The largest gap here, and the one most visible to a user.
+- **Incoming MMS are kept, not downloaded.** Needs AOSP's PDU parser vendored
+  in. The largest gap here, and the one most visible to a user.
 - **No new SMS conversation from `ACTION_SENDTO`.** A number without a thread
   lands in the search; several numbers land in the inbox.
 - **No group MMS send.** Refused with a sentence rather than sent to the first

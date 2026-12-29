@@ -69,7 +69,10 @@ class SmsReceiver : BroadcastReceiver() {
         private const val TAG = "WeftSms"
 
         /// Stores [message], shows it and tells Dart. On [SmsWork]'s thread.
-        fun receive(context: Context, message: IncomingSms) = SmsIntake(phone(context)).receive(message)
+        fun receive(context: Context, message: IncomingSms) {
+            SmsIntake(phone(context)).receive(message)
+            MmsReceiver.retry(context)
+        }
 
         /// Goes on with the texts that are not in the provider yet. On
         /// [SmsWork]'s thread.

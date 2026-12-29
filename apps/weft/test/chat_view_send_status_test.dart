@@ -224,4 +224,37 @@ void main() {
     expect(find.textContaining('Verify this device'), findsNothing);
     expect(find.text('one sec'), findsWidgets);
   });
+
+  // The phone is told that a picture message is waiting before it has it, and
+  // for some that is all there will ever be.
+  testWidgets('a picture message without its picture says why', (tester) async {
+    WeftMessage picture(MmsState state) => WeftMessage(
+      eventId: 'sms:msg:mms-3',
+      roomId: _room,
+      network: ChatNetwork.sms,
+      senderId: '+15550100001',
+      senderName: '+15550100001',
+      timestamp: DateTime.utc(2026, 11, 26, 16, 20),
+      kind: MessageKind.text,
+      isOwn: false,
+      mms: MmsPlaceholder(state, expiresAt: DateTime.utc(2026, 11, 29, 12)),
+    );
+    final source = _Source([picture(MmsState.waiting)]);
+    final repository = _Repository(source);
+    addTearDown(repository.dispose);
+    await pump(tester, repository);
+    await tester.pumpAndSettle();
+    expect(find.text('Picture message, not loaded yet'), findsOneWidget);
+
+    source.loaded = [picture(MmsState.expired)];
+    await repository.beat();
+    await tester.pumpAndSettle();
+    expect(find.text('Picture message, no longer available'), findsOneWidget);
+    expect(find.textContaining('Nov 29, 2026'), findsOneWidget);
+
+    source.loaded = [picture(MmsState.empty)];
+    await repository.beat();
+    await tester.pumpAndSettle();
+    expect(find.text('Message without content'), findsOneWidget);
+  });
 }

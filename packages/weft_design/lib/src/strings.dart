@@ -46,6 +46,7 @@ class WeftDesignStrings {
     this.reacted = _englishReacted,
     this.draft = 'Draft:',
     this.messageUndecryptable = 'Encrypted message',
+    this.mms = _englishMms,
     this.mentioned = 'mentions you',
     this.onNetwork = _englishOnNetwork,
     this.spoiler = spoilerFallbackText,
@@ -86,6 +87,9 @@ class WeftDesignStrings {
 
   /// The preview line for an encrypted message this device has no key for.
   final String messageUndecryptable;
+
+  /// The preview line for a picture message whose content is not here.
+  final String Function(MmsState state) mms;
 
   /// The preview line for a message with no words of its own — a photo, a
   /// file, a poll. The emoji in front of it is the component's, not the app's.
@@ -154,6 +158,12 @@ String _englishMergedAcross(int count, String networks) =>
 String _englishOnNetwork(String network) => 'on $network';
 
 String _englishUnread(int count) => '$count unread';
+
+String _englishMms(MmsState state) => switch (state) {
+  MmsState.waiting => 'Picture message, not loaded yet',
+  MmsState.expired => 'Picture message, no longer available',
+  MmsState.empty => 'Message without content',
+};
 
 String _englishReacted({
   required bool own,

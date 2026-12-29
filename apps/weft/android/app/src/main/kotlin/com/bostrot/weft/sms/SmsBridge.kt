@@ -93,14 +93,6 @@ object SmsBridge {
     /// Forwards a received message, or queues it when Dart is not listening.
     fun deliverReceived(message: Map<String, Any?>) = deliver("onSmsReceived", message)
 
-    /// Forwards the arrival of an MMS Weft cannot yet download.
-    ///
-    /// Queued like a received message: it is the same kind of event — something
-    /// reached the device while Dart may not have been listening — and the
-    /// conversation is entitled to say an MMS arrived even though its contents
-    /// are not retrievable. See [MmsReceiver] for why they are not.
-    fun deliverMmsPush(push: Map<String, Any?>) = deliver("onMmsPush", push)
-
     /// Forwards a send outcome or delivery report.
     ///
     /// Never queued. The provider row has already been updated, so a status
@@ -131,8 +123,7 @@ object SmsBridge {
                 if (pending.size >= MAX_PENDING) pending.removeAt(0)
                 // Tagged with the method it would have been sent as, so a
                 // replay is indistinguishable from a live delivery on the Dart
-                // side — a queue that flattened the two would turn an MMS
-                // notification into a text with no body.
+                // side.
                 pending += mapOf("event" to method, "payload" to message)
             } else {
                 target.invokeMethod(method, message)
@@ -209,11 +200,12 @@ object SmsBridge {
                 result.success(SmsRole.openDefaultAppSettings(activity ?: context))
 
             "getThreads" -> {
-                // Texts that are not in the provider yet; see [SmsIntake].
+                // What is not in the provider yet; see [SmsIntake]. Two turns, so
+                // that trouble with one kind does not hold up the other.
                 SmsWork.run { SmsReceiver.retry(context.applicationContext) }
-                result.success(
-                    SmsProvider.threads(context, args.int("limit") ?: SmsProvider.DEFAULT_LIMIT),
-                )
+                SmsWork.run { MmsReceiver.retry(context.applicationContext) }
+                val limit = args.int("limit") ?: SmsProvider.DEFAULT_LIMIT
+                answer(result) { SmsProvider.threads(context, limit) }
             }
 
             // The notification settings, for a text that arrives with Sennit
@@ -234,13 +226,8 @@ object SmsBridge {
                 if (threadId == null) {
                     result.error("bad_args", "threadId is required", null)
                 } else {
-                    result.success(
-                        SmsProvider.messages(
-                            context,
-                            threadId,
-                            args.int("limit") ?: SmsProvider.DEFAULT_LIMIT,
-                        ),
-                    )
+                    val limit = args.int("limit") ?: SmsProvider.DEFAULT_LIMIT
+                    answer(result) { SmsProvider.messages(context, threadId, limit) }
                 }
             }
 
@@ -315,6 +302,17 @@ object SmsBridge {
             result.success(outcome.row)
         } else {
             result.error(refusal.code, "the text was not sent", null)
+        }
+    }
+
+    /// Answers with what [read] finds, off the main thread: every picture in
+    /// a conversation is a query and an open file of its own.
+    private fun answer(result: MethodChannel.Result, read: () -> Any?) = SmsWork.run {
+        try {
+            val found = read()
+            main.post { result.success(found) }
+        } catch (e: Exception) {
+            main.post { result.error("failed", e.javaClass.simpleName, null) }
         }
     }
 

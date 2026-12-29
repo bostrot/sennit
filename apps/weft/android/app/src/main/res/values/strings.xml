@@ -113,5 +113,10 @@
     <string name="sms_not_sent">Message not sent.</string>
     <string name="sms_open_to_send">Message not sent. Open Sennit and send it there: Android needs your permission first.</string>
     <string name="sms_other_card">This goes out with the phone\'s current SIM card. The one this chat used isn\'t available.</string>
-    <string name="sms_mms_not_loaded">Picture or group message (MMS). Sennit can\'t load these yet.</string>
+    <string name="sms_mms_not_loaded">Picture message, not loaded yet</string>
+    <string name="sms_unknown_sender">Unknown sender</string>
+    <string name="sms_mms_photo">Photo</string>
+    <string name="sms_mms_video">Video</string>
+    <string name="sms_mms_audio">Audio</string>
+    <string name="sms_mms_file">File</string>
 </resources>

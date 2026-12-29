@@ -3736,6 +3736,31 @@
     "description": "Small line under 'Encrypted message' in the bubble: what the user can do so this device can read it. 'Verify' is the same action as the red 'not verified' banner's button. Keep under ~90 chars.",
     "maxLength": 130
   },
+  "mmsNotLoaded": "Picture message, not loaded yet",
+  "@mmsNotLoaded": {
+    "description": "In a chat bubble and as the inbox preview: a picture or group message (MMS) came in over the mobile network and has not been fetched from the carrier yet. Keep under ~40 chars.",
+    "maxLength": 56
+  },
+  "mmsExpired": "Picture message, no longer available",
+  "@mmsExpired": {
+    "description": "In a chat bubble and as the inbox preview: a picture message (MMS) that was never fetched, and the carrier no longer has it. Keep under ~40 chars.",
+    "maxLength": 60
+  },
+  "mmsExpiredHint": "It waited at your carrier until {date}. Ask the sender to send it again.",
+  "@mmsExpiredHint": {
+    "description": "Small line under mmsExpired: until when the carrier kept it, and what the person can do. 'date' is a formatted day.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    },
+    "maxLength": 130
+  },
+  "mmsEmpty": "Message without content",
+  "@mmsEmpty": {
+    "description": "In a chat bubble and as the inbox preview: a message (MMS) that arrived with neither text nor picture in it. Keep under ~32 chars.",
+    "maxLength": 48
+  },
   "messageActionHideForMe": "Hide for me",
   "@messageActionHideForMe": {
     "description": "Row in the message actions sheet: removes the message from the user's own view of the conversation only. Nothing is deleted and nobody else is told. Keep under ~18 chars.",

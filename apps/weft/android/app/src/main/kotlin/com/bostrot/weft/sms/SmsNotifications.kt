@@ -98,7 +98,8 @@ object SmsNotifications {
         }
 
         val address = newest.text("address")
-        val name = rules.title(threadId) ?: contactName(context, rules, address) ?: address
+        val name = rules.title(threadId) ?: contactName(context, rules, address)
+            ?: address.ifEmpty { context.getString(R.string.sms_unknown_sender) }
         val style = NotificationCompat.MessagingStyle(self(context))
         if (rules.isGroup(threadId)) {
             style.setConversationTitle(name).isGroupConversation = true
@@ -107,7 +108,7 @@ object SmsNotifications {
         for (row in lines) {
             val from = row.text("address")
             style.addMessage(
-                if (rules.showPreviews) row.text("body") else context.getString(R.string.sms_hidden_preview),
+                if (rules.showPreviews) words(context, row) else context.getString(R.string.sms_hidden_preview),
                 row["timestamp"] as? Long ?: System.currentTimeMillis(),
                 person(if (rules.isGroup(threadId)) contactName(context, rules, from) ?: from else name, from),
             )
@@ -217,8 +218,9 @@ object SmsNotifications {
     fun clearUnstored(context: Context, message: IncomingSms) =
         NotificationManagerCompat.from(context).cancel(unstoredTag(message), ID_UNSTORED)
 
-    /// An MMS came in, which Sennit cannot load. Said, because nothing else on
-    /// the phone will: the default app is the only one that is told.
+    /// An MMS came in whose notice is not in the message store: it could not
+    /// be read, or could not be written yet. Said, because nothing else on the
+    /// phone will: the default app is the only one that is told.
     fun showMms(context: Context, address: String?) {
         val rules = rules(context)
         val threadId = address?.let { SmsProvider.threadOf(context, it) }
@@ -226,7 +228,7 @@ object SmsNotifications {
         if (delivery == SmsNotificationRules.Delivery.NOTHING) return
         val name = threadId?.let(rules::title)
             ?: address?.let { contactName(context, rules, it) ?: it }
-            ?: context.getString(R.string.sms_channel_name)
+            ?: context.getString(R.string.sms_unknown_sender)
         val text = context.getString(R.string.sms_mms_not_loaded)
         post(
             context,
@@ -242,6 +244,23 @@ object SmsNotifications {
     }
 
     // --- Internals -----------------------------------------------------------
+
+    /// What a message says in one line. A picture has no words of its own.
+    private fun words(context: Context, row: Map<String, Any?>): String {
+        if (row["mms"] == "waiting" || row["mms"] == "expired") {
+            return context.getString(R.string.sms_mms_not_loaded)
+        }
+        val text = listOf(row.text("subject"), row.text("body")).filter { it.isNotBlank() }
+        val type = row["attachmentMimeType"] as? String
+        val attachment = when {
+            type == null -> null
+            type.startsWith("image/") -> "📷 ${context.getString(R.string.sms_mms_photo)}"
+            type.startsWith("video/") -> "🎥 ${context.getString(R.string.sms_mms_video)}"
+            type.startsWith("audio/") -> "🎵 ${context.getString(R.string.sms_mms_audio)}"
+            else -> "📎 ${context.getString(R.string.sms_mms_file)}"
+        }
+        return (listOfNotNull(attachment) + text).joinToString("\n")
+    }
 
     private fun isOnScreen(chatId: String): Boolean = chatId in openChats && SmsBridge.isInFront
 

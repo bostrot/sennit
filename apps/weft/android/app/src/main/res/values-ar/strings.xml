@@ -58,5 +58,10 @@
     <string name="sms_not_sent">لم تُرسل الرسالة.</string>
     <string name="sms_open_to_send">لم تُرسل الرسالة. افتح Sennit وأرسلها من هناك: يحتاج Android إلى إذنك أولًا.</string>
     <string name="sms_other_card">تُرسل عبر شريحة SIM الحالية. شريحة هذه المحادثة غير متاحة.</string>
-    <string name="sms_mms_not_loaded">رسالة مصوّرة أو جماعية (MMS). لا يستطيع Sennit تحميلها بعد.</string>
+    <string name="sms_mms_not_loaded">رسالة مصوّرة، لم تُحمَّل بعد</string>
+    <string name="sms_unknown_sender">مرسل غير معروف</string>
+    <string name="sms_mms_photo">صورة</string>
+    <string name="sms_mms_video">فيديو</string>
+    <string name="sms_mms_audio">صوت</string>
+    <string name="sms_mms_file">ملف</string>
 </resources>
