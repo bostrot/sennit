@@ -13,14 +13,18 @@ import 'support/golden_harness.dart';
 void main() {
   setUpAll(loadGoldenFonts);
 
-  for (final scale in const [1.0, 2.0]) {
-    testWidgets('waits until the user picks a chat, at $scale', (tester) async {
-      const first = '!konrad_wa_room:example.org';
+  const here = '!konrad_wa_room:example.org';
+  for (final (what, first, scale) in const [
+    ('a chat', here, 1.0),
+    ('a chat', here, 2.0),
+    ('the only one here', '!elsewhere:example.org', 1.0),
+  ]) {
+    testWidgets('waits until the user picks $what, at $scale', (tester) async {
       const second = '!sofia_tg_room:example.org';
       final list = BroadcastList(
         id: 'friends',
         name: 'Friends',
-        members: const [
+        members: [
           BroadcastMember(
             name: 'Mimi',
             rooms: [first, second],
@@ -57,7 +61,10 @@ void main() {
 
       await tester.tap(pick);
       await tester.pumpAndSettle();
-      expect(find.textContaining('WhatsApp'), findsOneWidget);
+      expect(
+        find.textContaining('WhatsApp'),
+        first == here ? findsOneWidget : findsNothing,
+      );
       await tester.tap(find.textContaining('Telegram'));
       await tester.pumpAndSettle();
       expect(pick, findsNothing);

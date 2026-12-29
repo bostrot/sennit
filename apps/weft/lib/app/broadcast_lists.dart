@@ -278,14 +278,20 @@ class BroadcastRecord {
 
 /// The chats of which the user has yet to pick the one [member] is in. Empty
 /// when it is known.
+///
+/// One alone is asked about too: the other may only be missing on this device,
+/// and be theirs.
 List<Chat> openChoices(BroadcastMember member, Iterable<Chat> chats) {
   if (!member.undecided) return const [];
   final found = [
     for (final chat in chats)
       if (chat.roomIds.any(member.rooms.contains)) chat,
   ];
-  // Merged again since, or the others are gone.
-  return found.length > 1 ? found : const [];
+  // Merged again since.
+  final whole = found.any(
+    (chat) => chat.roomIds.toSet().containsAll(member.rooms),
+  );
+  return whole ? const [] : found;
 }
 
 /// The chat [member] is reached in today, or null when none of their rooms

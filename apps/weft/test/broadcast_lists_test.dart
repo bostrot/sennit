@@ -213,8 +213,11 @@ void main() {
       expect(read, member);
       expect(resolveMember(read, [ada, adaSignal]), isNull);
       expect(openChoices(read, [ada, adaSignal]), [ada, adaSignal]);
-      // One is gone, or they are one again.
-      expect(resolveMember(read, [adaSignal]), adaSignal);
+      // The other is not on this device.
+      expect(resolveMember(read, [adaSignal]), isNull);
+      expect(openChoices(read, [adaSignal]), [adaSignal]);
+      expect(openChoices(read, const []), isEmpty);
+      // They are one again.
       final merged = Chat(
         id: 'm',
         title: 'Ada',

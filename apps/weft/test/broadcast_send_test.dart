@@ -160,6 +160,12 @@ void main() {
             rooms: ['a/matrix', 'k/whatsapp'],
             undecided: true,
           ),
+          // Of whose chats one is not on this device.
+          BroadcastMember(
+            name: 'Somebody else',
+            rooms: ['gone', 'k/whatsapp'],
+            undecided: true,
+          ),
         ],
       );
       await pump(tester, lists: [open]);
@@ -167,7 +173,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(
-        find.text('1 person is left out until you pick the right chat'),
+        find.text('2 people are left out until you pick the right chats'),
         findsOneWidget,
       );
       expect(find.text('1 chat selected'), findsOneWidget);
