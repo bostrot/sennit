@@ -162,13 +162,14 @@ class BridgedGroup {
     sdk.Room room,
     String type,
     String key,
-    Map<String, Object?> content,
-  ) => sdk.Event(
+    Map<String, Object?> content, {
+    String sender = signalBot,
+  }) => sdk.Event(
     type: type,
     stateKey: key,
     content: content,
     eventId: '\$$type$key${room.id}',
-    senderId: type == sdk.EventTypes.RoomMember ? key : signalBot,
+    senderId: type == sdk.EventTypes.RoomMember ? key : sender,
     originServerTs: DateTime(2026, 11, 1),
     room: room,
   );
@@ -182,13 +183,18 @@ class BridgedGroup {
         }),
       );
 
-  /// The bridge filing [room] under [id] on its own network.
-  void portal(sdk.Room room, String network, String id) => room.setState(
-    _state(room, 'm.bridge', network, {
-      'protocol': {'id': network},
-      'channel': {'id': id},
-    }),
-  );
+  /// The bridge filing [room] under [id] on its own network, or [sender]
+  /// posing as it.
+  void portal(sdk.Room room, String network, String id, {String? sender}) {
+    final bot = '@${network}bot:example.org';
+    room.setState(
+      _state(room, 'm.bridge', network, {
+        'bridgebot': bot,
+        'protocol': {'id': network},
+        'channel': {'id': id},
+      }, sender: sender ?? bot),
+    );
+  }
 
   /// The bridge taking [userId] out of [room], and why.
   void left(sdk.Room room, String userId, {String? reason}) => room.setState(

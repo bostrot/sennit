@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:matrix/matrix.dart' as sdk;
 import 'package:weft/app/bridge_endpoints.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/data/chat_repository.dart';
+import 'package:weft/data/direct_peer.dart';
 import 'package:weft/data/matrix_chat_repository.dart';
 import 'package:weft/data/messenger_place_source.dart';
 import 'package:weft/data/missing_media_source.dart';
@@ -377,9 +379,109 @@ void main() {
     test('a group has no number', () async {
       final (account, repository) = await open();
       final room = account.group({maraSignal: 'Mara', tilman: 'Tilman'});
-      account.identifiers[maraSignal] = ['tel:+4915100012345'];
+      account
+        ..portal(room, 'signal', 'group')
+        ..identifiers[maraSignal] = ['tel:+4915100012345'];
       final place = await repository.messengerPlaceOf(room.id, r'$none');
       expect(place!.phone, isNull);
+    });
+
+    test('what somebody else wrote is no place', () async {
+      for (final poser in [
+        '@mallory:example.org',
+        maraMatrix,
+        me,
+        '@wabot:example.org',
+        '@whatsapp-bot:example.org',
+        '@signalbot:example.org',
+        '@whatsappbot:elsewhere.example',
+        '@whatsapp_4915100012345:elsewhere.example',
+      ]) {
+        final (account, repository) = await open();
+        final room = account.direct(maraWhatsAppRoom, maraWhatsApp, 'Mara');
+        account.portal(
+          room,
+          'whatsapp',
+          '4915100099999@s.whatsapp.net',
+          sender: poser,
+        );
+        final place = await repository.messengerPlaceOf(room.id, r'$none');
+        expect(place, isNull, reason: poser);
+        expect(phoneOfPortal(room), isNull, reason: poser);
+      }
+    });
+
+    test("the bridge's entry counts beside a false one", () async {
+      final (account, repository) = await open();
+      final room = account.direct(maraWhatsAppRoom, maraWhatsApp, 'Mara');
+      room.setState(
+        sdk.Event(
+          type: 'm.bridge',
+          stateKey: 'false',
+          content: {
+            'bridgebot': '@whatsappbot:example.org',
+            'protocol': {'id': 'whatsapp'},
+            'channel': {'id': '4915100099999@s.whatsapp.net'},
+          },
+          eventId: r'$false',
+          senderId: '@mallory:example.org',
+          originServerTs: DateTime(2026, 11, 1),
+          room: room,
+        ),
+      );
+      account.portal(room, 'whatsapp', '4915100012345@s.whatsapp.net');
+      final place = await repository.messengerPlaceOf(room.id, r'$none');
+      expect(place!.phone, '+4915100012345');
+      expect(place.chatId, '4915100012345@s.whatsapp.net');
+    });
+
+    test('some bridges write as the person they stand in for', () async {
+      final (account, repository) = await open();
+      final room = account.direct(maraWhatsAppRoom, maraWhatsApp, 'Mara');
+      account.portal(
+        room,
+        'whatsapp',
+        '4915100012345@s.whatsapp.net',
+        sender: maraWhatsApp,
+      );
+      final place = await repository.messengerPlaceOf(room.id, r'$none');
+      expect(place!.phone, '+4915100012345');
+    });
+
+    test('a number only comes from a stand-in of the bridge', () async {
+      for (final peer in [
+        '@4915100099999:example.org',
+        '@whatsapp_4915100099999:elsewhere.example',
+      ]) {
+        final (account, repository) = await open();
+        final room = account.direct(maraWhatsAppRoom, peer, 'Mara');
+        account
+          ..portal(room, 'whatsapp', '1234567@lid')
+          ..identifiers[peer] = ['tel:+4915100099999'];
+        final place = await repository.messengerPlaceOf(room.id, r'$none');
+        expect(place!.phone, isNull, reason: peer);
+      }
+    });
+
+    test('one bridge can serve two messengers', () {
+      for (final network in [ChatNetwork.messenger, ChatNetwork.instagram]) {
+        expect(
+          isBridgeAccount('@metabot:example.org', network, ownId: me),
+          isTrue,
+        );
+      }
+      expect(
+        isBridgeAccount('@metabot:example.org', ChatNetwork.signal, ownId: me),
+        isFalse,
+      );
+      expect(
+        isBridgeAccount(
+          '@signalbot:example.org',
+          ChatNetwork.signal,
+          ownId: null,
+        ),
+        isFalse,
+      );
     });
 
     test("the message's own address and file are passed on", () async {
