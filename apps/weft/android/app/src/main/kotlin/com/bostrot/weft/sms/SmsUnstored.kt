@@ -16,23 +16,26 @@ object SmsUnstored {
 
     @Synchronized
     fun keep(context: Context, message: IncomingSms) {
-        val list = load(context)
-        if (message in list) return
-        save(context, list + message)
+        save(context, load(context) + message)
     }
+
+    /// How many texts like [message] are waiting; two may say the same.
+    @Synchronized
+    fun copies(context: Context, message: IncomingSms): Int =
+        load(context).count { it == message }
 
     /// Writes what is waiting, and tells Dart about what went in.
     @Synchronized
     fun retry(context: Context) {
-        val list = load(context)
-        if (list.isEmpty()) return
-        val left = list.filter { message ->
-            val row = SmsProvider.writeInbox(context, message) ?: return@filter true
+        var left = load(context)
+        for (message in left) {
+            val row = SmsProvider.writeInbox(context, message) ?: continue
+            // One by one: cut off half way, at most this one goes in again.
+            left = left - message
+            save(context, left)
             SmsNotifications.clearUnstored(context, message)
             SmsReceiver.announce(context, row)
-            false
         }
-        if (left.size != list.size) save(context, left)
     }
 
     fun encode(messages: List<IncomingSms>): String = JSONArray().apply {

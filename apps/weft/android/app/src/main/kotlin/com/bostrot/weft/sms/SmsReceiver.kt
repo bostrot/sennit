@@ -70,12 +70,22 @@ class SmsReceiver : BroadcastReceiver() {
         /// Stores [message], shows it and tells Dart. On [SmsWork]'s thread.
         fun receive(context: Context, message: IncomingSms) {
             SmsUnstored.retry(context)
-            val row = SmsProvider.writeInbox(context, message)
+            SmsArrivals.take(
+                SmsArrivals.notes(context),
+                message,
+                copies = {
+                    SmsProvider.inboxCopies(context, message) + SmsUnstored.copies(context, message)
+                },
+            ) { repeated -> store(context, message, repeated) }
+        }
+
+        private fun store(context: Context, message: IncomingSms, repeated: Boolean) {
+            val row = SmsProvider.writeInbox(context, message, repeated)
             if (row == null) {
                 // The one copy there is. Kept until the provider takes it, and
                 // shown now: it may be a while.
                 Log.w(TAG, "received a message that could not be stored yet")
-                SmsUnstored.keep(context, message)
+                if (!repeated) SmsUnstored.keep(context, message)
                 SmsNotifications.showUnstored(context, message)
                 return
             }

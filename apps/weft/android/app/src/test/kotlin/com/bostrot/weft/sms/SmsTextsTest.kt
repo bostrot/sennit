@@ -16,6 +16,68 @@ class SmsTextsTest {
         assertEquals(emptyList<IncomingSms>(), SmsUnstored.decode("{broken"))
     }
 
+    /// The store and the notes of a phone that may go down at any time.
+    private class Phone : SmsArrivals.Notes {
+        val notes = mutableMapOf<String, Int>()
+        val stored = mutableListOf<IncomingSms>()
+
+        override fun get(key: String) = notes[key]
+        override fun set(key: String, copies: Int) = notes.set(key, copies)
+        override fun remove(key: String) {
+            notes.remove(key)
+        }
+
+        /// [down] is when the phone goes down: before or after storing.
+        fun deliver(text: IncomingSms, down: String? = null) {
+            val left = mutableMapOf<String, Int>()
+            SmsArrivals.take(this, text, { stored.count { it == text } }) { repeated ->
+                left += notes
+                if (!repeated && down != "before") stored += text
+            }
+            if (down != null) notes += left
+        }
+    }
+
+    private val ok = IncomingSms("+15550100001", "ok", 1_700_000_000_000, 1)
+
+    @Test
+    fun `two texts with the same words in the same second are both kept`() {
+        val phone = Phone()
+        phone.deliver(ok)
+        phone.deliver(ok)
+        assertEquals(listOf(ok, ok), phone.stored)
+        assertTrue(phone.notes.isEmpty())
+    }
+
+    @Test
+    fun `the same alert on both SIM cards is kept twice`() {
+        val phone = Phone()
+        phone.deliver(ok, down = "after")
+        phone.deliver(ok.copy(subscriptionId = 2))
+        assertEquals(2, phone.stored.size)
+    }
+
+    @Test
+    fun `a text handed over again after the phone went down is one text`() {
+        val phone = Phone()
+        phone.deliver(ok, down = "after")
+        phone.deliver(ok)
+        assertEquals(listOf(ok), phone.stored)
+
+        // A second one that waited behind it is not taken for it.
+        phone.deliver(ok)
+        assertEquals(listOf(ok, ok), phone.stored)
+    }
+
+    @Test
+    fun `a text the phone went down over before it was stored is not lost`() {
+        val phone = Phone()
+        phone.deliver(ok)
+        phone.deliver(ok, down = "before")
+        phone.deliver(ok)
+        assertEquals(listOf(ok, ok), phone.stored)
+    }
+
     @Test
     fun `a reply goes out through the card the text came in on`() {
         val cards = setOf(1, 2)

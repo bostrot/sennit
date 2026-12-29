@@ -131,14 +131,19 @@ object SmsProvider {
     /// anything else happens, because Flutter may not be running and a message
     /// that reached the device must survive that.
     ///
-    /// A message already there is not stored again. The phone hands a text over
-    /// a second time when it went down before the first delivery was
-    /// acknowledged, and [sentAtMs] (the network's own stamp) with the sender
-    /// and the text is what tells the two deliveries are one message.
+    /// One [repeated] by the phone is already there and not stored again; what
+    /// makes it one is [SmsArrivals]' to say. Looking alike is not enough.
     ///
     /// Null when the provider would not take it; [SmsUnstored] keeps it then.
-    fun writeInbox(context: Context, message: IncomingSms): Map<String, Any?>? {
-        storedInbox(context, message)?.let { return it }
+    fun writeInbox(
+        context: Context,
+        message: IncomingSms,
+        repeated: Boolean = false,
+    ): Map<String, Any?>? {
+        if (repeated) {
+            inboxCopies(context, message) { if (it.moveToFirst()) smsRow(it) else null }
+                ?.let { return it }
+        }
         val uri = insert(
             context,
             Telephony.Sms.Inbox.CONTENT_URI,
@@ -152,14 +157,23 @@ object SmsProvider {
         return messageAt(context, uri)
     }
 
-    private fun storedInbox(context: Context, message: IncomingSms): Map<String, Any?>? = query(
+    /// How many texts with the sender, the words and the time of [message] are
+    /// stored.
+    fun inboxCopies(context: Context, message: IncomingSms): Int =
+        inboxCopies(context, message) { it.count } ?: 0
+
+    private fun <T> inboxCopies(
+        context: Context,
+        message: IncomingSms,
+        read: (Cursor) -> T?,
+    ): T? = query(
         context,
         Telephony.Sms.Inbox.CONTENT_URI,
         null,
         "${Telephony.Sms.ADDRESS} = ? AND ${Telephony.Sms.DATE_SENT} = ? AND ${Telephony.Sms.BODY} = ?",
         arrayOf(message.address, message.sentAtMs.toString(), message.body),
-        null,
-    )?.use { cursor -> if (cursor.moveToFirst()) smsRow(cursor) else null }
+        "${Telephony.Sms._ID} DESC",
+    )?.use(read)
 
     /// The received messages of [threadId] nobody has read or put away, oldest
     /// first: what its notification shows. At most the newest [limit].
