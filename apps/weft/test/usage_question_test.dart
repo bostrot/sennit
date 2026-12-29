@@ -8,6 +8,7 @@ import 'package:weft/app/counts_opened.dart';
 import 'package:weft/app/first_start.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
+import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
@@ -18,7 +19,7 @@ import 'package:weft/features/lock/lock_screen.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft/features/settings/usage_stats_consent.dart';
-import 'package:weft/services/analytics/daily_count.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/review/review_prompt.dart';
 import 'package:weft/services/tips/attention.dart';
 import 'package:weft_store/weft_store.dart';
@@ -228,6 +229,69 @@ void main() {
     expect(sent, hasLength(2));
   });
 
+  testWidgets('a start is told once, in front, with the chats on screen', (
+    tester,
+  ) async {
+    final sent = <String>[];
+    void to(AppLifecycleState state) =>
+        tester.binding.handleAppLifecycleStateChanged(state);
+    addTearDown(() => to(AppLifecycleState.resumed));
+    Future<SignInStepsDone> start({required bool? yes}) async {
+      sent.clear();
+      if (yes == null) {
+        scene.settings.remove(WeftSettings.usageAllowed);
+      } else {
+        answerUsageStats(scene.settings, allowed: yes);
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            storesProvider.overrideWithValue(scene.stores),
+            clockProvider.overrideWithValue(() => scene.now),
+            systemVersionProvider.overrideWith((ref) async => 16),
+            usageSenderProvider.overrideWithValue(
+              ({required name, required page, required props}) async =>
+                  sent.add('$name $page'),
+            ),
+          ],
+          child: const CountsOpened(child: SizedBox()),
+        ),
+      );
+      return ProviderScope.containerOf(
+        tester.element(find.byType(SizedBox)),
+      ).read(signInStepsDoneProvider.notifier);
+    }
+
+    // Started by a push, and opened later.
+    var steps = await start(yes: true);
+    to(AppLifecycleState.inactive);
+    to(AppLifecycleState.hidden);
+    steps.report(done: true);
+    await tester.pump();
+    expect(sent, isNot(contains('pageview /')));
+    to(AppLifecycleState.inactive);
+    to(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(sent.where((s) => s == 'pageview /'), hasLength(1));
+    // Coming back is no start.
+    to(AppLifecycleState.inactive);
+    to(AppLifecycleState.resumed);
+    steps
+      ..report(done: false)
+      ..report(done: true);
+    await tester.pump();
+    expect(sent.where((s) => s == 'pageview /'), hasLength(1));
+
+    for (final yes in [null, false]) {
+      steps = await start(yes: yes);
+      steps.report(done: true);
+      await tester.pump();
+      expect(sent, isEmpty);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('an answer given elsewhere stands when the question is closed', (
     tester,
   ) async {
@@ -238,12 +302,7 @@ void main() {
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () => unawaited(
-              askUsageStatsOnce(
-                context,
-                scene.settings,
-                system: 'Android 16',
-                onChanged: () {},
-              ),
+              askUsageStatsOnce(context, scene.settings, onChanged: () {}),
             ),
             child: const Text('ask'),
           ),
@@ -256,7 +315,7 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.byType(UsageStatsConsentDialog), findsNothing);
-    expect(UsageConsent.of(scene.settings), UsageConsent.dailyCount);
+    expect(UsageConsent.of(scene.settings), UsageConsent.current);
   });
 
   testWidgets('the switch tells each kind of yes what is sent for it', (
@@ -282,15 +341,15 @@ void main() {
     );
     expect(find.text(en.settingsUsageStatsEarlierYes), findsOneWidget);
     expect(find.text(en.settingsUsageStatsEarlierNote), findsOneWidget);
-    expect(find.textContaining('one device, version'), findsNothing);
+    expect(find.text(en.usageStatsConsentBody), findsNothing);
     for (var i = 0; i < 2; i++) {
       await tester.tap(toggle);
       await tester.pumpAndSettle();
     }
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
     expect(find.text(en.settingsUsageStatsEarlierYes), findsNothing);
-    expect(find.textContaining('one device, version'), findsOneWidget);
-    expect(UsageConsent.of(scene.settings), UsageConsent.dailyCount);
+    expect(find.text(en.usageStatsConsentBody), findsOneWidget);
+    expect(UsageConsent.of(scene.settings), UsageConsent.current);
   });
 
   group('the real question', () {
@@ -328,47 +387,27 @@ void main() {
       await end(tester);
     });
 
-    testWidgets('never opens over a chat, however late the system is known', (
-      tester,
-    ) async {
-      final known = Completer<String>();
-      scene.system = () => known.future;
-      await phone(tester, Scaffold(body: InboxNotes(onSignIn: (_) {})));
-      await rest(tester);
-      unawaited(
-        navigator(
-          tester,
-        ).push(MaterialPageRoute<void>(builder: (_) => const Text('chat'))),
-      );
-      await rest(tester);
-      known.complete('Android 16');
-      await rest(tester);
-      expect(question(), findsNothing);
-      expect(UsageConsent.answered(scene.settings), isFalse);
-      navigator(tester).pop();
-      await rest(tester);
-      expect(question(), findsOneWidget);
-      await end(tester);
-    });
-
-    testWidgets('nor over one opened in the same moment', (tester) async {
-      await phone(tester, Scaffold(body: InboxNotes(onSignIn: (_) {})));
-      await tester.pump(const Duration(milliseconds: 2600));
-      expect(question(), findsNothing);
-      unawaited(
-        navigator(
-          tester,
-        ).push(MaterialPageRoute<void>(builder: (_) => const Text('chat'))),
-      );
-      // The time is up before the chat has had its first frame.
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
-      expect(question(), findsNothing);
-      navigator(tester).pop();
-      await rest(tester);
-      expect(question(), findsOneWidget);
-      await end(tester);
-    });
+    testWidgets(
+      'never opens over a chat, not even one opened in the same moment',
+      (tester) async {
+        await phone(tester, Scaffold(body: InboxNotes(onSignIn: (_) {})));
+        await tester.pump(const Duration(milliseconds: 2600));
+        expect(question(), findsNothing);
+        unawaited(
+          navigator(
+            tester,
+          ).push(MaterialPageRoute<void>(builder: (_) => const Text('chat'))),
+        );
+        // The time is up before the chat has had its first frame.
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+        expect(question(), findsNothing);
+        navigator(tester).pop();
+        await rest(tester);
+        expect(question(), findsOneWidget);
+        await end(tester);
+      },
+    );
 
     testWidgets('waits beside an open chat until that is closed', (
       tester,

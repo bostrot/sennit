@@ -9,7 +9,7 @@ import 'package:weft_domain/weft_domain.dart' show Chat;
 import 'package:weft_remote/weft_remote.dart';
 import 'package:weft_store/weft_store.dart';
 
-import '../services/analytics/daily_count.dart' show UsageConsent;
+import '../services/analytics/usage_consent.dart' show UsageConsent;
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/background/background_work.dart';
 import '../services/companion/companion.dart' show kCompanionPrefix;

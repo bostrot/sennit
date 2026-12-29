@@ -5,6 +5,7 @@ import 'package:plausible_analytics/plausible_analytics.dart';
 import '../services/analytics/browser_stats.dart';
 import '../services/analytics/daily_count.dart';
 import '../services/analytics/do_not_track.dart';
+import '../services/analytics/usage_consent.dart';
 import '../services/analytics/usage_stats.dart';
 import '../services/backup/backup_service.dart' show kSennitVersion;
 import '../services/diagnostics/debug_report.dart' show readDeviceFacts;
@@ -25,9 +26,9 @@ final usageConsentProvider = Provider<UsageConsent>((ref) {
   return settings == null ? UsageConsent.none : UsageConsent.of(settings);
 });
 
-/// Whether screens and feature events may be sent.
-final usageStatsEnabledProvider = Provider<bool>(
-  (ref) => ref.watch(usageConsentProvider).allowsEvents,
+/// Whether "What stopped you?" may be asked; see [UsageStats.asksWhatStopped].
+final asksWhatStoppedProvider = Provider<bool>(
+  (ref) => ref.watch(usageConsentProvider) == UsageConsent.earlier,
 );
 
 /// The main version number of the system this runs on. None in a browser.
@@ -37,23 +38,25 @@ final systemVersionProvider = FutureProvider<int?>(
       : systemMainVersion(defaultTargetPlatform, (await readDeviceFacts()).os),
 );
 
-/// This system as the question names it.
-final systemLabelProvider = FutureProvider<String>(
-  (ref) async => systemLabel(
-    defaultTargetPlatform,
-    await ref.watch(systemVersionProvider.future),
-  ),
-);
-
 /// Where events go. Only a release build reaches Plausible: `flutter run` and
 /// tests would otherwise count as users. Overridden in tests.
 final usageSenderProvider = Provider<UsageSender>(
-  (ref) => kReleaseMode ? plausibleSender(kUsageStatsServer) : _drop,
+  (ref) => kReleaseMode
+      ? plausibleSender(
+          kUsageStatsServer,
+          tellsScreenWidth: () =>
+              ref.read(usageConsentProvider) == UsageConsent.earlier,
+        )
+      : _drop,
 );
 
-/// Sends to the Plausible at [server].
+/// Sends to the Plausible at [server]. The question asked now does not name the
+/// screen's width, so [tellsScreenWidth] is true for an earlier yes only.
 @visibleForTesting
-UsageSender plausibleSender(String server) {
+UsageSender plausibleSender(
+  String server, {
+  required bool Function() tellsScreenWidth,
+}) {
   // Left to itself the package names the exact build of the system, which
   // nobody was told about.
   final userAgent =
@@ -70,7 +73,10 @@ UsageSender plausibleSender(String server) {
   return ({required name, required page, required props}) {
     // An event that leaves out the platform leaves out the screen's width too,
     // and the daily count is the versions and nothing else.
-    final wide = props.containsKey('platform') && name != kAppOpenedEvent;
+    final wide =
+        tellsScreenWidth() &&
+        props.containsKey('platform') &&
+        name != kAppOpenedEvent;
     return kIsWeb
         ? postFromBrowser(
             '$server/api/event',
@@ -110,10 +116,9 @@ Future<void> _drop({
 
 final usageStatsProvider = Provider<UsageStats>((ref) {
   return UsageStats(
-    allowed: () =>
-        ref.read(usageStatsEnabledProvider) && !platformAsksNotToTrack(),
-    countAllowed: () =>
-        ref.read(usageConsentProvider).allowsCount && !platformAsksNotToTrack(),
+    consent: () => platformAsksNotToTrack()
+        ? UsageConsent.none
+        : ref.read(usageConsentProvider),
     send: ref.watch(usageSenderProvider),
     props: {'app_version': kSennitVersion, 'platform': _platform},
   );
@@ -137,7 +142,7 @@ final dailyCountProvider = Provider<DailyCount?>((ref) {
         : countedDayIn(settings),
     now: () => ref.read(clockProvider)(),
     systemVersion: () async =>
-        ref.read(usageConsentProvider).allowsSystemVersion
+        ref.read(usageConsentProvider) == UsageConsent.current
         ? await ref.read(systemVersionProvider.future)
         : null,
   );

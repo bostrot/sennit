@@ -9,6 +9,7 @@ import 'package:weft/app/providers.dart' show clockProvider;
 import 'package:weft/app/stores.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/services/analytics/daily_count.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
 import 'package:weft/services/backup/backup_service.dart' show kSennitVersion;
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
@@ -55,15 +56,20 @@ void main() {
     await server.close(force: true);
   });
 
+  /// As the app has it, but to this machine.
+  UsageSender local(int port) => plausibleSender(
+    'http://127.0.0.1:$port',
+    tellsScreenWidth: () =>
+        UsageConsent.of(stores.settings) == UsageConsent.earlier,
+  );
+
   /// One run of the app: its providers are new, its settings are not.
   ProviderContainer start({UsageSender? sender}) {
     final c = ProviderContainer(
       overrides: [
         storesProvider.overrideWithValue(stores),
         clockProvider.overrideWithValue(() => now),
-        usageSenderProvider.overrideWithValue(
-          sender ?? plausibleSender('http://127.0.0.1:${server.port}'),
-        ),
+        usageSenderProvider.overrideWithValue(sender ?? local(server.port)),
       ],
     );
     addTearDown(c.dispose);
@@ -159,24 +165,56 @@ void main() {
     );
   });
 
-  test('a yes to the question of today allows the count alone', () async {
+  test('a yes sends what the question names, and nothing else', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     final c = start();
     answer(c, yes: true);
-    await open(c);
     everything(c);
-    await Future<void>.delayed(const Duration(milliseconds: 80));
-    expect(got.single.body['name'], 'App opened');
-    // Which is also what decides whether "What stopped you?" is asked.
-    expect(c.read(usageStatsProvider).allowed(), isFalse);
+    c.read(usageStatsProvider).started();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+
+    const always = {'app_version': kSennitVersion, 'platform': 'android'};
+    Map<String, Object?> body(
+      String name, {
+      String page = '/',
+      Map<String, String> detail = const {},
+    }) => {
+      'domain': 'sennit.app',
+      'name': name,
+      'url': 'app://localhost$page',
+      'interactive': true,
+      'props': {...always, ...detail},
+    };
+    // Not in there: Pro bought, what stopped somebody, the screen's width.
+    expect(
+      [for (final request in got) request.body],
+      unorderedEquals([
+        body('pageview', page: '/settings'),
+        body('pageview'),
+        body('Bridge connected', detail: {'network': 'signal'}),
+        body('AI used', detail: {'feature': 'translate'}),
+        body('Device sync on'),
+      ]),
+    );
+    expect(c.read(usageStatsProvider).asksWhatStopped, isFalse);
   });
 
   test('an earlier yes keeps all it covered, without system builds', () async {
     answeredEarlier();
     final c = start();
     everything(c);
+    c.read(usageStatsProvider)
+      ..screen('/some-new')
+      ..started();
     await Future<void>.delayed(const Duration(milliseconds: 150));
-    expect(got, hasLength(6));
+    // Its own names for screens, and no start of the app.
+    expect(got, hasLength(7));
+    expect(c.read(usageStatsProvider).asksWhatStopped, isTrue);
     for (final request in got) {
+      expect(
+        request.body.containsKey('screen_width'),
+        request.body['name'] != 'Connect stopped',
+      );
       expect(
         '${request.headers} ${request.body}',
         isNot(contains(Platform.operatingSystemVersion)),
@@ -253,7 +291,7 @@ void main() {
     final port = server.port;
     await server.close(force: true);
     var tries = 0;
-    final real = plausibleSender('http://127.0.0.1:$port');
+    final real = local(port);
     final c = start(
       sender: ({required name, required page, required props}) {
         tries++;
@@ -335,12 +373,6 @@ void main() {
     },
   );
 
-  test('the system as the question names it', () {
-    expect(systemLabel(TargetPlatform.android, 16), 'Android 16');
-    expect(systemLabel(TargetPlatform.macOS, 27), 'macOS 27');
-    expect(systemLabel(TargetPlatform.windows, null), 'Windows');
-  });
-
   test('the main version out of what each system calls itself', () {
     for (final (platform, os, version) in [
       (TargetPlatform.android, 'Android 16 (API 36)', 16),
@@ -382,8 +414,7 @@ Future<int> _countedDays(String path) async {
   for (var day = 0; day < _days; day++) {
     final daily = DailyCount(
       stats: UsageStats(
-        allowed: () => false,
-        countAllowed: () => true,
+        consent: () => UsageConsent.current,
         send: ({required name, required page, required props}) async => sent++,
       ),
       day: countedDayIn(settings),

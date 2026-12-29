@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore;
@@ -6,11 +5,9 @@ import 'package:weft_store/weft_store.dart' show SettingsStore;
 import '../../app/localisation.dart';
 import '../../app/stores.dart';
 import '../../app/usage_question.dart';
-import '../../app/usage_stats_providers.dart';
-import '../../services/analytics/daily_count.dart';
-import '../../services/backup/backup_service.dart' show kSennitVersion;
+import '../../services/analytics/usage_consent.dart';
 
-/// Asks once whether Sennit may count this device, as this version on [system]:
+/// Asks once whether Sennit may count how it is used:
 /// somebody who had the app before this question. A new install has it as the
 /// last page of the first start.
 ///
@@ -23,7 +20,6 @@ import '../../services/backup/backup_service.dart' show kSennitVersion;
 Future<bool> askUsageStatsOnce(
   BuildContext context,
   SettingsStore settings, {
-  required String system,
   required VoidCallback onChanged,
 }) async {
   if (UsageConsent.answered(settings)) return false;
@@ -32,31 +28,24 @@ Future<bool> askUsageStatsOnce(
   answerUsageStats(settings, allowed: false);
   final allowed = await showDialog<bool>(
     context: context,
-    builder: (_) => UsageStatsConsentDialog(system: system),
+    builder: (_) => const UsageStatsConsentDialog(),
   );
   if (allowed != null) answerUsageStats(settings, allowed: allowed);
   onChanged();
   return true;
 }
 
-/// The same for the chat list, whose turn it is only once the system's name is
-/// known. Opens before anything else can happen.
+/// The same for the chat list. Opens before anything else can happen.
 Future<void> askUsageStatsInChatList(BuildContext context, Ref ref) =>
     askUsageStatsOnce(
       context,
       ref.read(storesProvider).settings,
-      system:
-          ref.read(systemLabelProvider).value ??
-          systemLabel(defaultTargetPlatform, null),
       onChanged: ref.read(settingsRevisionProvider.notifier).bump,
     );
 
 /// The question itself, with all that is sent.
 class UsageStatsConsentDialog extends StatelessWidget {
-  const UsageStatsConsentDialog({super.key, required this.system});
-
-  /// This system with its main version number, "Android 16".
-  final String system;
+  const UsageStatsConsentDialog({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +58,7 @@ class UsageStatsConsentDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(l10n.usageStatsConsentBody(kSennitVersion, system)),
+            Text(l10n.usageStatsConsentBody),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(

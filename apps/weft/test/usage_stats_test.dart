@@ -9,9 +9,8 @@ import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/settings/settings_search.dart';
 import 'package:weft/features/settings/usage_stats_consent.dart';
-import 'package:weft/services/analytics/daily_count.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
-import 'package:weft/services/backup/backup_service.dart' show kSennitVersion;
 import 'package:weft_design/weft_design.dart';
 import 'package:weft_domain/weft_domain.dart' show ChatNetwork;
 import 'package:weft_store/weft_store.dart' show WeftSettings;
@@ -103,8 +102,7 @@ void main() {
     ) async {
       final pages = <String>[];
       final stats = UsageStats(
-        allowed: () => true,
-        countAllowed: () => true,
+        consent: () => UsageConsent.earlier,
         send: ({required name, required page, required props}) async =>
             pages.add(page),
       );
@@ -146,7 +144,6 @@ void main() {
                   await askUsageStatsOnce(
                     context,
                     stores.settings,
-                    system: 'Android 16',
                     onChanged: () {},
                   ),
                 ),
@@ -158,24 +155,22 @@ void main() {
       );
     }
 
-    testWidgets('the sentence names this version and this system', (
-      tester,
-    ) async {
+    testWidgets('the question says all of it', (tester) async {
       await pumpAsk(tester, []);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
-      expect(find.text('May Sennit count this device?'), findsOneWidget);
+      expect(find.text('May Sennit count how it is used?'), findsOneWidget);
       expect(
         find.text(
-          'Once a day it says: one device, version $kSennitVersion, '
-          'Android 16. No ID, nothing about you or your chats. '
-          'We also see which country it comes from.',
+          'We count app starts, pages opened and features used, with app '
+          'version, system and country. No ID, and never your chats or '
+          'contacts. We use Plausible, a privacy-friendly analytics tool.',
         ),
         findsOneWidget,
       );
     });
 
-    testWidgets('asked once; allowing turns the count on', (tester) async {
+    testWidgets('asked once; allowing switches it on', (tester) async {
       final shown = <bool>[];
       await pumpAsk(tester, shown);
       await tester.tap(find.text('ask'));
@@ -186,7 +181,7 @@ void main() {
       expect(find.text(en.usageStatsConsentDecline), findsOneWidget);
       await tester.tap(find.text(en.usageStatsConsentAllow));
       await tester.pumpAndSettle();
-      expect(UsageConsent.of(stores.settings), UsageConsent.dailyCount);
+      expect(UsageConsent.of(stores.settings), UsageConsent.current);
       // What an older Sennit on another device reads, and must not take for
       // a yes to everything.
       expect(stores.settings.getString(WeftSettings.usageStats), isNull);
@@ -205,16 +200,16 @@ void main() {
       await tester.tap(find.text(en.usageStatsConsentDecline));
       await tester.pumpAndSettle();
 
-      expect(stores.settings.getString(WeftSettings.usageDailyCount), 'false');
+      expect(stores.settings.getString(WeftSettings.usageAllowed), 'false');
 
       // Closed with a tap beside it: the same no, and never again either.
-      stores.settings.remove(WeftSettings.usageDailyCount);
+      stores.settings.remove(WeftSettings.usageAllowed);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(find.byType(UsageStatsConsentDialog), findsNothing);
-      expect(stores.settings.getString(WeftSettings.usageDailyCount), 'false');
+      expect(stores.settings.getString(WeftSettings.usageAllowed), 'false');
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
       expect(find.byType(UsageStatsConsentDialog), findsNothing);
@@ -262,7 +257,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
-      expect(UsageConsent.of(stores.settings), UsageConsent.dailyCount);
+      expect(UsageConsent.of(stores.settings), UsageConsent.current);
       // Answered here, so the question never comes.
       expect(UsageConsent.answered(stores.settings), isTrue);
     });

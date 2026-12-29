@@ -17,6 +17,7 @@ import 'package:weft/app/sync_providers.dart';
 import 'package:weft/app/tip_providers.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/data/demo_repository.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/analytics/usage_stats.dart';
 import 'package:weft/services/billing/entitlements.dart';
 import 'package:weft/services/bridges/lost_sign_ins.dart';
@@ -86,9 +87,6 @@ class AttentionScene {
   /// Puts the real question instead of only counting it.
   Future<void> Function(BuildContext context, Ref ref)? asks;
 
-  /// Android 16, once the device has said so.
-  Future<String> Function() system = () async => 'Android 16';
-
   void wait({int days = 0, int hours = 0}) =>
       now = now.add(Duration(days: days, hours: hours));
 
@@ -131,8 +129,7 @@ class AttentionScene {
     syncWorthwhileProvider.overrideWith((ref) async => otherDevice),
     usageStatsProvider.overrideWithValue(
       UsageStats(
-        allowed: () => false,
-        countAllowed: () => false,
+        consent: () => UsageConsent.none,
         send: ({required name, required page, required props}) async {},
       ),
     ),
@@ -170,7 +167,6 @@ class AttentionScene {
       ref.watch(settingsRevisionProvider);
       return design && !settings.getBool(WeftSettings.designNoteClosed);
     }),
-    systemLabelProvider.overrideWith((ref) => system()),
     attentionPartsProvider.overrideWith(
       (ref) => AttentionParts(
         contactsDue: (ref) => ref.read(contactsNoteProvider),
@@ -254,7 +250,6 @@ class AttentionScene {
     await container.read(transcriptionProviderProvider.future);
     await container.read(syncWorthwhileProvider.future);
     await container.read(homeserverReachableProvider.future);
-    await container.read(systemLabelProvider.future);
     return container;
   }
 }

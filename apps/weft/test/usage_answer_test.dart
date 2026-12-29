@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/sennit_web_providers.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/services/analytics/daily_count.dart';
+import 'package:weft/services/analytics/usage_consent.dart';
 import 'package:weft/services/sync/store_sync_local.dart';
 import 'package:weft_backup/weft_backup.dart';
 import 'package:weft_store/weft_store.dart';
@@ -88,12 +88,12 @@ void main() {
       a.answer(yes: true);
       a.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
       await settle();
-      expect(a.consent, UsageConsent.dailyCount);
+      expect(a.consent, UsageConsent.current);
       expect(UsageConsent.answered(b.settings), isFalse);
       expect(b.settings.getString(WeftSettings.usageCountedDay), isNull);
       b.answer(yes: false);
       await settle();
-      expect(a.consent, UsageConsent.dailyCount);
+      expect(a.consent, UsageConsent.current);
       expect(b.consent, UsageConsent.none);
     });
 
@@ -106,14 +106,14 @@ void main() {
           b.answer(yes: yes);
           await settle();
           expect(a.consent, UsageConsent.earlier);
-          expect(b.consent, yes ? UsageConsent.dailyCount : UsageConsent.none);
+          expect(b.consent, yes ? UsageConsent.current : UsageConsent.none);
           // Nor by turning it off and on, which leaves the others alone.
           b
             ..answer(yes: false)
             ..answer(yes: yes);
           await settle();
           expect(a.consent, UsageConsent.earlier);
-          expect(b.consent, yes ? UsageConsent.dailyCount : UsageConsent.none);
+          expect(b.consent, yes ? UsageConsent.current : UsageConsent.none);
         },
       );
     }
@@ -125,7 +125,7 @@ void main() {
       a.answer(yes: false);
       a.answer(yes: true);
       await settle();
-      expect(a.consent, UsageConsent.dailyCount);
+      expect(a.consent, UsageConsent.current);
       expect(b.consent, UsageConsent.none);
       expect(UsageConsent.answered(b.settings), isTrue);
     });
@@ -148,12 +148,12 @@ void main() {
           SennitWebController.sennitWebSettings(a.stores);
       expect(browser()[WeftSettings.usageStats], 'true');
       // As with an earlier yes that came from another device later on.
-      a.settings.setString(WeftSettings.usageDailyCount, 'true');
+      a.settings.setString(WeftSettings.usageAllowed, 'true');
       a.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
       expect(
         browser().keys.toSet().intersection({
           WeftSettings.usageStats,
-          WeftSettings.usageDailyCount,
+          WeftSettings.usageAllowed,
           WeftSettings.usageCountedDay,
         }),
         isEmpty,
@@ -209,7 +209,7 @@ void main() {
           b.answer(yes: yes);
           b.settings.setString(WeftSettings.usageCountedDay, '2027-01-05');
           await restore();
-          expect(b.consent, yes ? UsageConsent.dailyCount : UsageConsent.none);
+          expect(b.consent, yes ? UsageConsent.current : UsageConsent.none);
           expect(
             b.settings.getString(WeftSettings.usageCountedDay),
             '2027-01-05',

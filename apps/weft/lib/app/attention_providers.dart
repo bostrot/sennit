@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:matrix/matrix.dart' show SyncStatus;
 import 'package:weft_store/weft_store.dart';
 
-import '../services/analytics/daily_count.dart' show UsageConsent;
+import '../services/analytics/usage_consent.dart' show UsageConsent;
 import '../services/review/review_prompt.dart';
 import '../services/tips/attention.dart';
 import '../services/tips/tip.dart';
@@ -23,7 +23,6 @@ import 'session_providers.dart';
 import 'stores.dart';
 import 'sync_providers.dart';
 import 'tip_providers.dart';
-import 'usage_stats_providers.dart';
 
 /// Whether the last word with the homeserver went through.
 final homeserverReachableProvider = StreamProvider<bool>((ref) async* {
@@ -98,7 +97,6 @@ class Attention extends Notifier<AttentionCard?> {
     ref.listen(homeserverReachableProvider, (_, _) {});
     if (ref.watch(attentionPartsProvider) != null) {
       ref.listen(tipCasesProvider, (_, _) {});
-      ref.listen(systemLabelProvider, (_, _) {});
     }
     return null;
   }
@@ -206,12 +204,6 @@ class Attention extends Notifier<AttentionCard?> {
         return null;
       }
       if (!_due(kind, parts, returned: returned)) continue;
-      // The question names the system. Until that is known the turn stays
-      // free, so that it can open at once when it is taken.
-      if (kind == AttentionKind.statistics &&
-          ref.read(systemLabelProvider).isLoading) {
-        return null;
-      }
       log.take(kind);
       if (!kind.isCard) return kind;
       if (kind == AttentionKind.star) {

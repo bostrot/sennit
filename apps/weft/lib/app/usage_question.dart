@@ -17,7 +17,7 @@ void openUsageStatsPolicy() => unawaited(
   launchUrl(kUsageStatsPolicy, mode: LaunchMode.externalApplication),
 );
 
-/// The two answers to whether Sennit may count this device, in the first start
+/// The two answers to whether Sennit may count its use, in the first start
 /// and in the dialog over the chat list. Of equal weight, so neither looks
 /// like the one expected: side by side, or one above the other where a word
 /// would not fit.

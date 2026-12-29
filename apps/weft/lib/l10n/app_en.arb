@@ -13738,30 +13738,18 @@
   "@settingsUsageStatsEarlierYes": {
     "description": "Subtitle of the usage-statistics switch for somebody who said yes to an earlier, wider question: everything that is sent for them. 'Plausible' is the name of the analytics tool and stays."
   },
-  "settingsUsageStatsEarlierNote": "This applies because you said yes to an earlier question. If Sennit asks what stopped you from connecting a messenger, your answer is sent only if you pick one. Switched off and on again, Sennit only counts this device once a day.",
+  "settingsUsageStatsEarlierNote": "This applies because you said yes to an earlier question. If Sennit asks what stopped you from connecting a messenger, your answer is sent only if you pick one. If you switch it off and on again, the current question applies, and its text is shown here.",
   "@settingsUsageStatsEarlierNote": {
-    "description": "Small second paragraph under settingsUsageStatsEarlierYes: why so much is listed, that the answer to connectStoppedTitle goes out only when one is tapped, and how to change to the daily count alone."
+    "description": "Small second paragraph under settingsUsageStatsEarlierYes: why so much is listed, that the answer to connectStoppedTitle goes out only when one is tapped, and that the question asked now applies after switching off and on."
   },
-  "settingsUsageStatsSubtitle": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats. We also see which country it comes from.",
-  "@settingsUsageStatsSubtitle": {
-    "description": "Subtitle under the 'Share anonymous usage statistics' switch: the same sentence as the question.",
-    "placeholders": {
-      "version": {"type": "String", "description": "The app version.", "example": "1.0.54"},
-      "system": {"type": "String", "description": "The system and its main version number, never translated.", "example": "Android 16"}
-    }
-  },
-  "usageStatsConsentTitle": "May Sennit count this device?",
+  "usageStatsConsentTitle": "May Sennit count how it is used?",
   "@usageStatsConsentTitle": {
-    "description": "Title of the one-time question whether Sennit may count this device once a day. Neutral, not pushy. Keep under ~40 chars.",
+    "description": "Title of the one-time question whether Sennit may count app starts, pages and features. Neutral, not pushy. Keep under ~40 chars.",
     "maxLength": 48
   },
-  "usageStatsConsentBody": "Once a day it says: one device, version {version}, {system}. No ID, nothing about you or your chats. We also see which country it comes from.",
+  "usageStatsConsentBody": "We count app starts, pages opened and features used, with app version, system and country. No ID, and never your chats or contacts. We use Plausible, a privacy-friendly analytics tool.",
   "@usageStatsConsentBody": {
-    "description": "The whole question under its title: everything that is sent, and that the country shows. Must stay true to the letter. Shown in the first start and over the chat list.",
-    "placeholders": {
-      "version": {"type": "String", "description": "The app version.", "example": "1.0.54"},
-      "system": {"type": "String", "description": "The system and its main version number, never translated.", "example": "Android 16"}
-    }
+    "description": "The whole question under its title, and the subtitle of the switch in Settings: everything that is counted. Must stay true to the letter. Shown in the first start and over the chat list. 'Plausible' is the name of the analytics tool and stays."
   },
   "usageStatsConsentPolicy": "Privacy policy",
   "@usageStatsConsentPolicy": {

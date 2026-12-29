@@ -8,7 +8,6 @@ import 'package:weft/app/notification_providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
-import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/auth/login_screen.dart';
 import 'package:weft/features/bridges/connect_messengers.dart';
@@ -73,7 +72,6 @@ void main() {
           matrixSessionProvider.overrideWithValue(_Session()),
           ownUserIdProvider.overrideWithValue('@anna:matrix.aachen.dev'),
           offerSennitPushProvider.overrideWithValue(true),
-          systemLabelProvider.overrideWith((ref) async => 'Android 16'),
           pushTransportProvider.overrideWith((ref) async => _Push()),
           messengerOffersProvider.overrideWith(
             (ref) async => [
@@ -143,8 +141,6 @@ void main() {
 
   for (final page in _Page.values) {
     for (final brightness in Brightness.values) {
-      // It names the version, and would be another picture in every release.
-      if (page == _Page.statistics) continue;
       testWidgets('${page.name} ${brightness.name}', (tester) async {
         await pump(tester, page, brightness: brightness);
         await expectLater(

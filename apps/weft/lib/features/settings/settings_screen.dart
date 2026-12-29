@@ -31,9 +31,8 @@ import '../../sennit_features.dart';
 import '../bridges/bridges_screen.dart';
 import '../../services/backup/backup_service.dart' show kSennitVersion;
 import '../../services/account/account_deletion.dart';
-import '../../app/usage_stats_providers.dart' show systemLabelProvider;
 import '../../services/analytics/browser_stats.dart';
-import '../../services/analytics/daily_count.dart';
+import '../../services/analytics/usage_consent.dart';
 import '../../services/audio/voice_earpiece.dart';
 import '../../services/billing/entitlements.dart';
 import '../../services/agenda/native_calendar.dart' show nativeCalendarPlatform;
@@ -428,7 +427,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               row(
                 const _UsageStatsToggle(),
                 l10n.settingsUsageStatsTitle,
-                l10n.settingsUsageStatsSubtitle(kSennitVersion, ''),
+                l10n.usageStatsConsentBody,
               ),
             tile(
               icon: Icons.link_rounded,
@@ -854,8 +853,7 @@ class _UsageStatsToggle extends ConsumerWidget {
     if (kRemoteClient && consent != UsageConsent.earlier) {
       return const SizedBox.shrink();
     }
-    final allowed = consent.allowsCount;
-    final system = ref.watch(systemLabelProvider).value ?? '';
+    final allowed = consent != UsageConsent.none;
     return SwitchListTile(
       secondary: const Icon(Icons.insights_outlined),
       title: Text(l10n.settingsUsageStatsTitle),
@@ -865,7 +863,7 @@ class _UsageStatsToggle extends ConsumerWidget {
           Text(
             consent == UsageConsent.earlier
                 ? l10n.settingsUsageStatsEarlierYes
-                : l10n.settingsUsageStatsSubtitle(kSennitVersion, system),
+                : l10n.usageStatsConsentBody,
           ),
           if (consent == UsageConsent.earlier && !kRemoteClient)
             Padding(

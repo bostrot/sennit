@@ -2,7 +2,6 @@ import 'dart:math';
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,17 +17,15 @@ import '../../app/providers.dart';
 import '../../app/settings.dart';
 import '../../app/stores.dart';
 import '../../app/usage_question.dart';
-import '../../app/usage_stats_providers.dart';
 import '../../services/account/account_deletion.dart' show ownUserIdProvider;
-import '../../services/analytics/daily_count.dart';
-import '../../services/backup/backup_service.dart' show kSennitVersion;
+import '../../services/analytics/usage_consent.dart';
 import '../../services/notifications/push_registration.dart';
 import 'matrix_server_sheet.dart';
 
 enum _Page { design, messengers, notifications, statistics }
 
 /// The pages between signing in and the chat list: the look, the messengers,
-/// being told about messages, and whether this device may be counted.
+/// being told about messages, and whether its use may be counted.
 ///
 /// Every one can be passed, and everything on them is in Settings later. An
 /// account that existed before skips the messengers; those it has are there
@@ -54,7 +51,7 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
   ];
   late int _index = _start.page.clamp(0, _pages.length - 1);
 
-  /// Whether Sennit may count this device has an answer already, one that came
+  /// Whether Sennit may count its use has an answer already, one that came
   /// in meanwhile from another device among them.
   bool get _answered =>
       UsageConsent.answered(ref.read(storesProvider).settings);
@@ -79,8 +76,6 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
       onBack: _index > 0 ? () => _go(_index - 1) : null,
       onNext: () => _go(_index + 1),
     );
-    // Asked for from the first page on, so that it is there on the last.
-    final system = ref.watch(systemLabelProvider).value;
     return AnimatedSwitcher(
       duration: context.motion.normal,
       switchInCurve: WeftMotion.enter,
@@ -90,7 +85,7 @@ class _FirstStartScreenState extends ConsumerState<FirstStartScreen> {
           _Page.design => _DesignPage(place),
           _Page.messengers => _MessengersPage(place),
           _Page.notifications => _NotificationsPage(place),
-          _Page.statistics => _StatisticsPage(place, system: system),
+          _Page.statistics => _StatisticsPage(place),
         },
       ),
     );
@@ -466,15 +461,12 @@ class _NotificationsPageState extends ConsumerState<_NotificationsPage> {
   }
 }
 
-/// Whether Sennit may count this device: the last page, and the only time a
+/// Whether Sennit may count how it is used: the last page, and the only time a
 /// new install is asked. Going on without an answer is a no.
 class _StatisticsPage extends ConsumerWidget {
-  const _StatisticsPage(this.place, {required this.system});
+  const _StatisticsPage(this.place);
 
   final _Place place;
-
-  /// This system with its main version number, null while that is not known.
-  final String? system;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -494,10 +486,7 @@ class _StatisticsPage extends ConsumerWidget {
           ? place.onNext()
           : goOn(allowed: false),
       title: l10n.usageStatsConsentTitle,
-      lead: l10n.usageStatsConsentBody(
-        kSennitVersion,
-        system ?? systemLabel(defaultTargetPlatform, null),
-      ),
+      lead: l10n.usageStatsConsentBody,
       actions: [UsageAnswers(margins: 2 * WeftSpace.xl, onAnswer: goOn)],
       children: [
         Align(

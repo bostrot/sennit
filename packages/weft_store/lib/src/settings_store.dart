@@ -516,18 +516,18 @@ abstract final class WeftSettings {
   /// The answer to the first question about usage statistics, which was asked
   /// up to 1.0.53: screens opened, features used, the app version and the
   /// platform. Nobody is asked it any more, so it is never written as true
-  /// again; see [usageDailyCount] for the one asked now. Synced, and a no wins
+  /// again; see [usageAllowed] for the one asked now. Synced, and a no wins
   /// over a yes on every device and in every backup.
   static const String usageStats = 'privacy.usage_stats';
 
   /// Whether that first question was asked. Synced.
   static const String usageStatsAsked = 'privacy.usage_stats_asked';
 
-  /// This device's answer to the question asked now: one count per day, with
-  /// the app version and the system, and nothing else. There from the moment
-  /// the question opens. Never leaves the device, by sync or backup, as the
-  /// question is about this device only.
-  static const String usageDailyCount = 'usage.daily_count';
+  /// This device's answer to the question asked now: app starts, pages opened
+  /// and features used, as listed in the app's `usage_list.dart`. There from
+  /// the moment the question opens. Never leaves the device, by sync or
+  /// backup, as every device is asked for itself.
+  static const String usageAllowed = 'usage.allowed';
 
   /// The last calendar day (UTC) this device was counted as in use. Never
   /// leaves the device either.

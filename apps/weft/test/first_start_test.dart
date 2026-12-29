@@ -19,7 +19,6 @@ import 'package:weft/features/inbox/inbox_notes.dart';
 import 'package:weft/features/inbox/inbox_preview.dart';
 import 'package:weft/features/inbox/inbox_shell.dart';
 import 'package:weft/services/account/account_deletion.dart';
-import 'package:weft/services/backup/backup_service.dart' show kSennitVersion;
 import 'package:weft/services/notifications/client_lease.dart';
 import 'package:weft/services/notifications/push_registration.dart';
 import 'package:weft_design/weft_design.dart';
@@ -102,7 +101,6 @@ void main() {
               (ref) async => storeBuild ? _Push() : null,
             ),
             notificationServiceProvider.overrideWith((ref) async => null),
-            systemLabelProvider.overrideWith((ref) async => 'Android 16'),
             systemVersionProvider.overrideWith((ref) async => 16),
             usageSenderProvider.overrideWithValue(
               ({required name, required page, required props}) async =>
@@ -158,7 +156,7 @@ void main() {
       expect(find.text('Get told about new messages?'), findsOneWidget);
       expect(find.byType(FilledButton), findsOneWidget);
       await tap(tester, 'Not now');
-      expect(find.text('May Sennit count this device?'), findsOneWidget);
+      expect(find.text('May Sennit count how it is used?'), findsOneWidget);
       expect(done, isFalse);
       await tap(tester, 'Skip');
       expect(done, isTrue);
@@ -221,10 +219,10 @@ void main() {
         stores.settings.getString(WeftSettings.notifyPushMode),
         PushGatewayMode.sennit.name,
       );
-      expect(find.text('May Sennit count this device?'), findsOneWidget);
+      expect(find.text('May Sennit count how it is used?'), findsOneWidget);
     });
 
-    group('may this device be counted', () {
+    group('may the use be counted', () {
       /// The last page, in a new install.
       Future<void> last(WidgetTester tester) async {
         FirstStart(stores.settings)
@@ -233,17 +231,17 @@ void main() {
         await pump(tester);
       }
 
-      final question = find.text('May Sennit count this device?');
-      String? kept() => stores.settings.getString(WeftSettings.usageDailyCount);
+      final question = find.text('May Sennit count how it is used?');
+      String? kept() => stores.settings.getString(WeftSettings.usageAllowed);
 
       testWidgets('says all of it, with nothing chosen', (tester) async {
         await last(tester);
         expect(question, findsOneWidget);
         expect(
           find.text(
-            'Once a day it says: one device, version $kSennitVersion, '
-            'Android 16. No ID, nothing about you or your chats. '
-            'We also see which country it comes from.',
+            'We count app starts, pages opened and features used, with app '
+            'version, system and country. No ID, and never your chats or '
+            'contacts. We use Plausible, a privacy-friendly analytics tool.',
           ),
           findsOneWidget,
         );

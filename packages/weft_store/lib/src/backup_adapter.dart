@@ -110,9 +110,9 @@ const Set<String> kSettingsExcludedFromBackup = {
   ..._keptOverRestore,
 };
 
-/// Whether this device may be counted once a day, and the day it last was: a
+/// Whether use may be counted on this device, and the day it last was: a
 /// restore neither brings them nor takes them away.
-const Set<String> _keptOverRestore = {'usage.daily_count', 'usage.counted_day'};
+const Set<String> _keptOverRestore = {'usage.allowed', 'usage.counted_day'};
 
 /// The answer about usage statistics and the note that it was given, as
 /// `WeftSettings` names them. A no given here outlives every restore, and one
