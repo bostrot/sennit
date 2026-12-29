@@ -35,7 +35,7 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/data/demo_repository.dart` | 1254 | `'Alexandra Thompson'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/data/demo_repository.dart` | 1272 | `'Emma Robinson'` | demo fixture, never shipped to a real inbox. |
 | `apps/weft/lib/data/demo_repository.dart` | 1290 | `'Design Team'` | demo fixture, never shipped to a real inbox. |
-| `apps/weft/lib/features/auth/auth_gate.dart` | 300 | `'$error'` | the underlying error, in English, from the SDK. |
+| `apps/weft/lib/features/auth/auth_gate.dart` | 302 | `'$error'` | the underlying error, in English, from the SDK. |
 | `apps/weft/lib/features/auth/login_look.dart` | 183 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 243 | `'Google'` | a product name, as Mattermost's login page shows it. |
 | `apps/weft/lib/features/bridges/bridge_external_sign_in.dart` | 250 | `'Entra ID'` | a product name, as Mattermost's login page shows it. |
@@ -48,12 +48,14 @@ Marked with `// l10n-ignore:` at the call site. Not outstanding work: each is a 
 | `apps/weft/lib/features/companion/companion_chat_screen.dart` | 324 | `'${line.number} · ${line.note}'` | a helpline's number and its own note. |
 | `apps/weft/lib/features/inbox/layouts/bold_unread_cards.dart` | 243 | `'@ ${l10n.inboxHeaderNew(chat.unreadCount)}'` | the sign of a mention, before translated words. |
 | `apps/weft/lib/features/merge/merge_screen.dart` | 339 | `'\u2066$address\u2069'` | a Matrix address, kept left to right. |
+| `apps/weft/lib/features/merge/name_merge_chat.dart` | 64 | `'\u2066@$username\u2069'` | a user name, kept left to right. |
+| `apps/weft/lib/features/merge/name_merge_chat.dart` | 74 | `'${_day(last.timestamp, ref.watch(clockProvider)())} · ${messageLine(context, last)}'` | a date and the message's own words. |
 | `apps/weft/lib/features/search/search_screen.dart` | 718 | `'${context.l10n.searchIndexingPaused(pending)}\n$reason'` | the second line is the endpoint's own error. |
 | `apps/weft/lib/features/settings/endpoints_screen.dart` | 62 | `'${_settings.getInt('search.embedding_dimensions') ?? 1536}'` | a number in a text field. |
 | `apps/weft/lib/features/settings/mcp_screen.dart` | 326 | `'$entry'` | a machine-readable audit line; its screen-reader label is translated. |
 | `apps/weft/lib/features/settings/pro_screen.dart` | 766 | `'BRAID-XXXXX-XXXXX-XXXXX-XXXXX'` | the shape of a licence key, not prose. |
 | `apps/weft/lib/features/settings/updates_screen.dart` | 98 | `'• $note'` | a bullet before a release-note line, which is English on the release page. |
-| `apps/weft/lib/main.dart` | 1641 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/main.dart` | 1644 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/backup/backup_service.dart` | 69 | `'Sennit backup'` | the name of Sennit's own file format, as the system file dialog lists it. |
-| `apps/weft/lib/services/notifications/waiting_pushes.dart` | 130 | `'Sennit'` | the app's own name, never translated. |
+| `apps/weft/lib/services/notifications/waiting_pushes.dart` | 162 | `'Sennit'` | the app's own name, never translated. |
 | `apps/weft/lib/services/now/now_context.dart` | 81 | `'"$word"'` | a search for one word of the question, not shown. |
