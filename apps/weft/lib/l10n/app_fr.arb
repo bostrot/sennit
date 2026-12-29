@@ -92,6 +92,7 @@
   "nameMergesKept": "{name} reste un seul contact.",
   "nameMergesSeparated": "Les discussions avec {name} sont de nouveau séparées.",
   "nameMergesUndo": "Annuler",
+  "nameMergesUnchecked": "Certaines n''ont pas encore pu être vérifiées.",
   "nameMergesDone": "Tout est vérifié.",
   "archiveNoteTitle": "{count, plural, =1{1 discussion déplacée dans les archives} other{{count} discussions déplacées dans les archives}}",
   "archiveNoteBody": "Une discussion revient quand quelqu’un écrit, sauf si « {setting} » est activé dans les réglages.",

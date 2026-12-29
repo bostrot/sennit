@@ -93,6 +93,7 @@
   "nameMergesKept": "{name} continua sendo um só contato.",
   "nameMergesSeparated": "As conversas com {name} estão separadas de novo.",
   "nameMergesUndo": "Desfazer",
+  "nameMergesUnchecked": "Algumas ainda não puderam ser conferidas.",
   "nameMergesDone": "Tudo conferido.",
   "archiveNoteTitle": "{count, plural, =1{1 conversa foi para o arquivo} other{{count} conversas foram para o arquivo}}",
   "archiveNoteBody": "Uma conversa volta quando alguém escreve, a menos que “{setting}” esteja ativado nas Configurações.",

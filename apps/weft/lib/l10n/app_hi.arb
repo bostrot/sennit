@@ -92,6 +92,7 @@
   "nameMergesKept": "{name} एक ही संपर्क रहेगा।",
   "nameMergesSeparated": "{name} की चैट फिर से अलग हैं।",
   "nameMergesUndo": "पहले जैसा करें",
+  "nameMergesUnchecked": "कुछ की जाँच अभी नहीं हो सकी।",
   "nameMergesDone": "सब जाँच लिया गया।",
   "archiveNoteTitle": "{count, plural, =1{1 चैट आर्काइव में चली गई} other{{count} चैट आर्काइव में चली गईं}}",
   "archiveNoteBody": "किसी के लिखने पर चैट लौट आती है, जब तक सेटिंग्स में “{setting}” चालू न हो।",

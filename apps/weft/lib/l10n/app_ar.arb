@@ -92,6 +92,7 @@
   "nameMergesKept": "تبقى {name} جهة اتصال واحدة.",
   "nameMergesSeparated": "أصبحت المحادثات مع {name} منفصلة مجددًا.",
   "nameMergesUndo": "تراجع",
+  "nameMergesUnchecked": "تعذّر التحقق من بعضها حتى الآن.",
   "nameMergesDone": "تمت مراجعة كل شيء.",
   "archiveNoteTitle": "{count, plural, =1{نُقلت محادثة واحدة إلى الأرشيف} =2{نُقلت محادثتان إلى الأرشيف} few{نُقلت {count} محادثات إلى الأرشيف} other{نُقلت {count} محادثة إلى الأرشيف}}",
   "archiveNoteBody": "تعود المحادثة عندما يكتب أحدهم، ما لم يكن خيار «{setting}» مفعّلًا في الإعدادات.",

@@ -24,12 +24,12 @@ class NameMergesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final merges = ref.watch(nameMergesProvider).merges;
+    final (:merges, :complete) = ref.watch(nameMergesProvider);
     return Scaffold(
       appBar: WeftAppBar(title: Text(l10n.nameMergesTitle)),
       body: WeftReadingPane(
         child: merges.isEmpty
-            ? const _AllChecked()
+            ? _NothingLeft(complete: complete)
             : ListView.builder(
                 padding: const EdgeInsets.all(WeftSpace.lg),
                 itemCount: merges.length + 1,
@@ -68,8 +68,11 @@ class NameMergesScreen extends ConsumerWidget {
   }
 }
 
-class _AllChecked extends StatelessWidget {
-  const _AllChecked();
+class _NothingLeft extends StatelessWidget {
+  const _NothingLeft({required this.complete});
+
+  /// Whether that is all: the server may not have answered about some yet.
+  final bool complete;
 
   @override
   Widget build(BuildContext context) => Center(
@@ -79,13 +82,19 @@ class _AllChecked extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            Icons.check_circle_outline_rounded,
+            complete
+                ? Icons.check_circle_outline_rounded
+                : Icons.hourglass_empty_rounded,
             size: 48,
-            color: context.colors.primary,
+            color: complete
+                ? context.colors.primary
+                : context.colors.onSurfaceVariant,
           ),
           const SizedBox(height: WeftSpace.md),
           Text(
-            context.l10n.nameMergesDone,
+            complete
+                ? context.l10n.nameMergesDone
+                : context.l10n.nameMergesUnchecked,
             textAlign: TextAlign.center,
             style: context.text.titleMedium,
           ),

@@ -465,6 +465,10 @@
   "@nameMergesUndo": {
     "description": "Takes back Keep or Separate. One word."
   },
+  "nameMergesUnchecked": "Some could not be checked yet.",
+  "@nameMergesUnchecked": {
+    "description": "In place of the list when nothing is left on it, but the server has not yet answered about some of them. Not 'everything is checked'."
+  },
   "nameMergesDone": "Everything is checked.",
   "@nameMergesDone": {
     "description": "In place of the list when nothing is left on it."

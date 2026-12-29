@@ -93,6 +93,7 @@
   "nameMergesKept": "{name} 仍是一位联系人。",
   "nameMergesSeparated": "与 {name} 的聊天已重新分开。",
   "nameMergesUndo": "撤销",
+  "nameMergesUnchecked": "有些聊天尚未能检查。",
   "nameMergesDone": "已全部检查。",
   "archiveNoteTitle": "{count, plural, other{{count} 个聊天已移到归档}}",
   "archiveNoteBody": "有人发来消息时，聊天会回到收件箱；如不需要，可在设置中打开“{setting}”。",

@@ -92,6 +92,7 @@
   "nameMergesKept": "{name} sigue siendo un solo contacto.",
   "nameMergesSeparated": "Los chats con {name} vuelven a estar separados.",
   "nameMergesUndo": "Deshacer",
+  "nameMergesUnchecked": "Algunos aún no se han podido revisar.",
   "nameMergesDone": "Todo revisado.",
   "archiveNoteTitle": "{count, plural, =1{1 chat se ha movido al archivo} other{{count} chats se han movido al archivo}}",
   "archiveNoteBody": "Un chat vuelve cuando alguien escribe, salvo que actives «{setting}» en Ajustes.",

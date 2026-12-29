@@ -280,6 +280,18 @@ void main() {
     expect(repository.nameMerges.merges, hasLength(2));
   });
 
+  testWidgets('does not say so while some could not be checked', (
+    tester,
+  ) async {
+    repository = NameMergeRepository(sampleNameMerges().take(1).toList())
+      ..complete = false;
+    await pump(tester, const NameMergesScreen());
+    await tester.tap(find.text('Keep'));
+    await tester.pumpAndSettle();
+    expect(find.text('Some could not be checked yet.'), findsOneWidget);
+    expect(find.text('Everything is checked.'), findsNothing);
+  });
+
   testWidgets('says so when nothing is left', (tester) async {
     repository = NameMergeRepository(sampleNameMerges().take(1).toList());
     await pump(tester, const NameMergesScreen());
