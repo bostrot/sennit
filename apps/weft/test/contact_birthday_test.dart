@@ -367,7 +367,7 @@ void main() {
         Future<void>.delayed(const Duration(milliseconds: 1200));
 
     test('WhatsApp, by the number that is the account', () async {
-      account.direct(
+      account.bridged(
         maraWhatsAppRoom,
         '@whatsapp_4915100012345:example.org',
         'M (WA)',
@@ -377,7 +377,7 @@ void main() {
     });
 
     test('Signal, by the number in the topic', () async {
-      final room = account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      final room = account.bridged(maraSignalRoom, maraSignal, 'M (Signal)');
       account.topic(room, 'Signal private chat with $number');
       await start(mia);
       expect(await birthday(maraSignalRoom), '1990-03-14');
@@ -389,7 +389,7 @@ void main() {
 
     test('Signal, by the number in the profile', () async {
       account
-        ..direct(maraSignalRoom, maraSignal, 'M (Signal)')
+        ..bridged(maraSignalRoom, maraSignal, 'M (Signal)')
         ..identifiers[maraSignal] = ['tel:$number', 'signal:mia.01'];
       await start(mia);
       var told = 0;
@@ -401,7 +401,7 @@ void main() {
     });
 
     test('Signal, by the profile’s number before the topic’s', () async {
-      final room = account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      final room = account.bridged(maraSignalRoom, maraSignal, 'M (Signal)');
       account
         ..topic(room, 'Signal private chat with $number')
         ..identifiers[maraSignal] = ['tel:+4915100099999'];
@@ -427,7 +427,7 @@ void main() {
       ];
       for (final person in people) {
         account
-          ..direct(person.room, person.id, 'M (Signal)')
+          ..bridged(person.room, person.id, 'M (Signal)')
           ..identifiers[person.id] = ['tel:${person.number}'];
       }
       await start([
@@ -454,8 +454,8 @@ void main() {
 
     test('separate chats with one contact stay apart but are known', () async {
       account
-        ..direct(maraSignalRoom, maraSignal, 'M (Signal)')
-        ..direct(
+        ..bridged(maraSignalRoom, maraSignal, 'M (Signal)')
+        ..bridged(
           maraWhatsAppRoom,
           '@whatsapp_4915100012345:example.org',
           'M (WA)',
@@ -475,7 +475,7 @@ void main() {
     });
 
     test('says when no number is to come any more, also without any', () async {
-      account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      account.bridged(maraSignalRoom, maraSignal, 'M (Signal)');
       await start(mia);
       var told = 0;
       repository.contactChanges.addListener(() => told++);
@@ -489,13 +489,13 @@ void main() {
     });
 
     test('Signal without any number has none', () async {
-      account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      account.bridged(maraSignalRoom, maraSignal, 'M (Signal)');
       await start(mia);
       expect(await birthday(maraSignalRoom), isNull);
     });
 
     test('Signal without a number offers a contact of the same name', () async {
-      account.direct(maraSignalRoom, maraSignal, 'Mia Sample (Signal)');
+      account.bridged(maraSignalRoom, maraSignal, 'Mia Sample (Signal)');
       await start(mia);
       expect(await birthday(maraSignalRoom), isNull);
       final offer = repository.contactBirthdayFor(chat(maraSignalRoom))!;
@@ -503,7 +503,7 @@ void main() {
     });
 
     test('a topic the user wrote is no number', () async {
-      final room = account.direct(maraSignalRoom, maraSignal, 'M (Signal)');
+      final room = account.bridged(maraSignalRoom, maraSignal, 'M (Signal)');
       account.topic(room, 'Signal private chat with $number', by: me);
       await start(mia);
       expect(await birthday(maraSignalRoom), isNull);
@@ -511,7 +511,7 @@ void main() {
 
     test('Telegram, by the account the contact lists', () async {
       const telegram = '@telegram_71234567890:example.org';
-      account.direct(maraMatrixRoom, telegram, 'M (Telegram)');
+      account.bridged(maraMatrixRoom, telegram, 'M (Telegram)');
       await start([
         entry(
           'Mia Sample',
@@ -558,8 +558,8 @@ void main() {
           decidedAt: DateTime.utc(2026, 12),
         ));
         account
-          ..direct(maraSignalRoom, maraSignal, 'M (Signal)')
-          ..direct(maraWhatsAppRoom, whatsApp, 'M (WA)');
+          ..bridged(maraSignalRoom, maraSignal, 'M (Signal)')
+          ..bridged(maraWhatsAppRoom, whatsApp, 'M (WA)');
         await start(contacts, store: store);
         expect(chat(maraSignalRoom).roomIds.toSet(), {
           maraSignalRoom,

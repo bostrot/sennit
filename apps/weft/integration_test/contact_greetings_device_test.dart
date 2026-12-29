@@ -46,7 +46,7 @@ void main() {
         ('two', 'whatsapp_4915100012347', 'W Seven (WA)'),
         ('mia', 'signal_0a1b2c43', 'Mia Sample (Signal)'),
       ]) {
-        final chat = account.direct(room(id), '@$ghost:example.org', name);
+        final chat = account.bridged(room(id), '@$ghost:example.org', name);
         if (id == 'mia') {
           account.topic(chat, 'Signal private chat with +4915100012343');
         }

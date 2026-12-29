@@ -66,6 +66,9 @@ class BridgedGroup {
   /// Bodies of the messages sent, as the homeserver got them.
   final List<Map<String, Object?>> sent = [];
 
+  /// The rooms of [sent].
+  final List<String> sentTo = [];
+
   /// The group's membership history, oldest first, as the homeserver keeps it.
   final List<Map<String, Object?>> memberHistory = [];
 
@@ -99,6 +102,8 @@ class BridgedGroup {
 
   http.Response _answer(http.Request request) {
     if (request.url.path.contains('/send/m.room.message/')) {
+      final path = request.url.pathSegments;
+      sentTo.add(Uri.decodeComponent(path[path.indexOf('rooms') + 1]));
       sent.add((jsonDecode(request.body) as Map).cast<String, Object?>());
       return http.Response(
         jsonEncode({'event_id': '\$sent${sent.length}'}),
@@ -239,6 +244,14 @@ class BridgedGroup {
       },
     );
     client.rooms.add(room);
+    return room;
+  }
+
+  /// [direct] as a bridge makes it, which also files the chat.
+  sdk.Room bridged(String roomId, String peer, String? name) {
+    final room = direct(roomId, peer, name);
+    final [network, id] = peer.substring(1, peer.indexOf(':')).split('_');
+    portal(room, network, id);
     return room;
   }
 

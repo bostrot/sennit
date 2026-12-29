@@ -2325,6 +2325,8 @@ class MatrixChatRepository
   ContactBirthday? contactBirthdayFor(Chat chat) {
     if (chat.isGroup || !_contacts.hasBirthdays) return null;
     final person = _reachedAt(chat);
+    // Not by the name either: it may be the contact's, given for the number.
+    if (person == null) return null;
     final found = _contacts.birthdayOf(
       phones: person.phones,
       accounts: person.accounts,
@@ -2337,6 +2339,7 @@ class MatrixChatRepository
   @override
   ContactIdentity whoIs(Chat chat, {YearlyDate? birthday}) {
     final person = _reachedAt(chat);
+    if (person == null) return _contacts.whoIs(name: chat.title);
     // Without contacts nothing is asked: numbers are not needed then.
     if (!_contacts.isEmpty) _askForNumbers(person.unknown);
     return _contacts.whoIs(
@@ -2353,12 +2356,13 @@ class MatrixChatRepository
       _numbersOpen.any((id) => _graph.handleFor(id)?.phoneE164 == null);
 
   /// The numbers and accounts of the person [chat] is with, over all its
-  /// networks, and where a number is still to be asked for.
+  /// networks, and where a number is still to be asked for. Null when one
+  /// of its rooms only claims to be a bridge's.
   ({
     Set<String> phones,
     Set<String> accounts,
     Map<String, (sdk.Room, ChatNetwork)> unknown,
-  })
+  })?
   _reachedAt(Chat chat) {
     final phones = <String>{};
     final accounts = <String>{};
@@ -2368,9 +2372,16 @@ class MatrixChatRepository
         phones.addAll(_sms?.numbersOfRoom(source.roomId) ?? const []);
         continue;
       }
+      // Nobody is found in the address book by a Matrix account.
+      if (source.network == ChatNetwork.matrix) continue;
       final room = _client.getRoomById(source.roomId);
       final peerId = room == null ? null : _peerOf(room);
       if (room == null || peerId == null) continue;
+      if (!isBridgedChatWith(room, peerId, source.network)) {
+        // Somebody posing as a contact may have been merged with them by the
+        // number, and what is sent may go to either.
+        return null;
+      }
       final phone = _graph.handleFor(peerId)?.phoneE164 ?? _numbers[peerId];
       if (phone != null) {
         phones.add(phone);

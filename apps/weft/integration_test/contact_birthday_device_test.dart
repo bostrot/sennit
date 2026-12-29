@@ -44,7 +44,7 @@ void main() {
 
     String room(String chat) => '!$chat:example.org';
     void chat(String id, String ghost, String name, {String? topic}) {
-      final made = account.direct(room(id), '@$ghost:example.org', name);
+      final made = account.bridged(room(id), '@$ghost:example.org', name);
       if (topic != null) account.topic(made, topic);
     }
 
