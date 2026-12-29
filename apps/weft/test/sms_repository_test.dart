@@ -70,6 +70,29 @@ void main() {
     expect(sms.chats, hasLength(2), reason: 'read again all the same');
   });
 
+  test('permissions given later bring the chats without a restart', () async {
+    platform.status = const {
+      'supported': true,
+      'isDefault': true,
+      'hasPermissions': false,
+    };
+    await start();
+    expect(sms.chats, isEmpty);
+
+    platform
+      ..status = const {
+        'supported': true,
+        'isDefault': true,
+        'hasPermissions': true,
+      }
+      ..threads = [smsThreadRow()];
+    final status = await sms.refreshStatus();
+
+    expect(status.hasPermissions, isTrue);
+    expect(sms.chats, hasLength(1));
+    expect(platform.calls.where((call) => call == 'getPending'), hasLength(1));
+  });
+
   group('a number from an sms link', () {
     test('finds the thread however the number is written', () async {
       platform.threads = [

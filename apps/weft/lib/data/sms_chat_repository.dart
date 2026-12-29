@@ -344,22 +344,14 @@ class SmsChatRepository {
   /// already catches a role changed behind Sennit's back.
   Future<bool> openDefaultAppSettings() => _gateway.openDefaultAppSettings();
 
-  /// Re-reads the role without ever subscribing twice.
+  /// Re-reads the role, and the threads with it, without ever subscribing twice.
   ///
   /// The role can change while Sennit is running and without Sennit asking: the
   /// system's own settings hand it to another app, and a user who declined the
-  /// dialog can walk into Settings and grant it there. [start] is the only path
-  /// that subscribes, so it is taken only when nothing is subscribed yet —
-  /// which is precisely the state a status screen finds this repository in
-  /// after a decline. Once subscriptions exist there is nothing to set up and
-  /// the status field is simply brought up to date.
+  /// dialog can walk into Settings and grant it there. So can the permissions
+  /// under it, and the threads read before those were given are none at all.
   Future<SmsPlatformStatus> refreshStatus() async {
-    if (_incomingSub == null) {
-      await start();
-    } else {
-      _status = await _gateway.status();
-      _emit();
-    }
+    await start();
     return _status;
   }
 

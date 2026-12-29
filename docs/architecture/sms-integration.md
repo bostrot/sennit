@@ -208,9 +208,12 @@ therefore notes a text before it is stored and removes the note after: only one
 whose note is still there, with a copy in the store, is a repeat. In doubt the
 text is stored, because one shown twice is better than one lost.
 
-**A row the provider refuses is kept.** `SmsUnstored` holds the text in the
-app's own preferences, the person sees it, and the next text or the next start
-of the app writes it to the store.
+**A text is written down before it is stored.** Android hands it over once and
+may end Sennit at any moment. `SmsIntake` therefore keeps the text itself in the
+app's own preferences (`SmsUnstored`), with the number of texts just like it,
+puts it into the store and crosses it off. Cut off in between, or refused by the
+provider, it goes in with the next text or the next start; the count says
+whether it is in already. One the provider refuses is shown right away.
 
 **Dart decides, Kotlin applies.** Mutes, quiet hours, labels, sounds, hidden
 previews and archived chats live in `NotificationPolicy`.
@@ -523,11 +526,10 @@ A queued message is therefore in the store as well. Unread counts come with the
 event, counted in the store, and `start()` drains before it reads the threads:
 adding one per event would count every text that started the process twice.
 
-`refreshStatus()` exists to avoid subscribing twice. `start()` is the only path
-that attaches to the three streams, so the SMS screen's "Check again" takes it
-only when nothing is subscribed yet — precisely the post-decline state — and
-otherwise just re-reads the status field. A second `start()` reads the threads
-again and does not subscribe again.
+`start()` subscribes once, however often it is called; after that it reads the
+role and the threads again. `refreshStatus()`, behind the SMS screen's "Check
+again", is that same call: permissions given in Android's settings bring chats
+that were not readable before.
 
 ## MMS: what is planned, and what is not
 
