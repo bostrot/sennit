@@ -460,7 +460,7 @@ final nowFoundProvider = FutureProvider.autoDispose
       ref.watch(
         chatsProvider.select((chats) {
           final chat = ChatContent.find(chats.value, about.chatId)?.chat;
-          return chat == null ? null : _roomsOf(chat);
+          return chat == null ? null : (_roomsOf(chat), chat.title);
         }),
       );
       final chats = ref.read(chatsProvider).value ?? const [];
@@ -474,6 +474,7 @@ final nowFoundProvider = FutureProvider.autoDispose
         return await findOwnWords(
           about.message,
           chatIds: _idsOf(own).toSet(),
+          chatTitle: own.title,
           search: engine.search,
           isOwn: repository is MatrixChatRepository
               ? repository.isOwnSender

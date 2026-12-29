@@ -5,7 +5,10 @@ import 'package:weft_domain/weft_domain.dart';
 import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/auto_reply_writer.dart';
 import 'package:weft/services/ai/conversation_context.dart';
-import 'package:weft/services/ai/person_memory.dart' show AiMemory;
+import 'package:weft/app/person_memory_providers.dart' show aiMemoryFrom;
+import 'package:weft/services/ai/person_memory.dart';
+import 'package:weft/services/ai/writing_style.dart' show kOwnStyleKey;
+import 'package:weft_ai/weft_ai.dart' show AiFeature;
 
 import 'support/auto_reply_fakes.dart';
 
@@ -648,6 +651,147 @@ void main() {
       expect(askedFor?.id, room);
       expect(recent?.single.body, 'are you around?');
       expect(h.composer.memories.single?.people.single.note, 'Formal: Sie');
+    });
+
+    group('in a group', () {
+      const group = Chat(
+        id: '!hikers:example.org',
+        title: 'Hikers',
+        isGroup: true,
+        sources: [
+          ChatSource(
+            roomId: '!hikers:example.org',
+            network: ChatNetwork.whatsapp,
+          ),
+        ],
+      );
+      const grace = (name: 'Grace', keys: ['handle:grace']);
+      final at = DateTime.utc(2026, 1, 10);
+
+      /// Learned in the chat with Grace alone, and in the group.
+      final learned = MemoryBook.empty
+          .withNote(grace.keys, 'My cousin, in debt')
+          .applyLearning(
+            const MemoryUpdate(
+              adds: [
+                MemoryAddition('Is looking for a new job', about: 'Grace'),
+                MemoryAddition('Is moving out in May', about: 'Grace'),
+              ],
+              styles: {
+                'Grace': 'Whispers a lot',
+                'default': 'Says moin moin to Grace',
+              },
+            ),
+            chatKeys: grace.keys,
+            people: const [grace],
+            numbered: const [],
+            rooms: const {room},
+            now: at,
+          )
+          .book
+          .applyLearning(
+            const MemoryUpdate(
+              adds: [
+                MemoryAddition('Brings the tent', about: 'Grace'),
+                MemoryAddition('Next hike is on Sunday'),
+              ],
+              styles: {'Grace': 'Cheers a lot', 'me': 'Short and dry'},
+            ),
+            chatKeys: chatMemoryKeys(group),
+            people: const [grace],
+            numbered: const [],
+            rooms: const {'!hikers:example.org'},
+            now: at,
+          )
+          .book;
+      // Pinned, it is still something Grace told the user alone.
+      final book = learned
+          .pinLearned(
+            grace.keys,
+            learned
+                .learnedFor(grace.keys)
+                .firstWhere((f) => f.text.contains('May')),
+            pinned: true,
+          )
+          .pinLearned(
+            const [kOwnStyleKey],
+            learned.styleFor(const [kOwnStyleKey])!,
+            pinned: true,
+          );
+
+      /// The prompt of an automatic reply in [chat].
+      Future<String> prompt(Chat chat) async {
+        late String sent;
+        final service = AutoReplyService(
+          incoming: const Stream.empty(),
+          transport: FakeAutoReplyTransport(),
+          chatForRoom: (id) => id == chat.id ? chat : null,
+          rules: () => const [away],
+          labelsOf: (_) => const {},
+          isServiceChat: (_) => false,
+          isBroadcast: (_) => false,
+          ownUserIds: () => const {},
+          endpoint: () => const AutoReplyEndpoint(
+            baseUrl: 'https://api.example.org/v1',
+            model: 'm',
+          ),
+          onAttempt: (_) {},
+          memory: (chat, _) => aiMemoryFrom(book, chat, const [grace]),
+          composer:
+              ({
+                required baseUrl,
+                required model,
+                apiKey,
+                required instruction,
+                required chatTitle,
+                required transcript,
+                group,
+                calendar,
+                memory,
+                budget,
+                promptTemplate,
+              }) async {
+                sent = memoryPromptBlock(
+                  memory,
+                  baseUrl: baseUrl,
+                  feature: AiFeature.autoReply,
+                );
+                return const AutoReplyDraft.written('Away.');
+              },
+        );
+        addTearDown(service.dispose);
+        await service.preview(away, chat);
+        return sent;
+      }
+
+      test('nothing that was only said in private', () async {
+        final sent = await prompt(group);
+        for (final private in [
+          'debt',
+          'new job',
+          'May',
+          'Whispers',
+          'moin moin',
+        ]) {
+          expect(sent, isNot(contains(private)));
+        }
+      });
+
+      test('what was said in that group', () async {
+        final sent = await prompt(group);
+        expect(sent, contains('Brings the tent'));
+        expect(sent, contains('Next hike is on Sunday'));
+        expect(sent, contains('Cheers a lot'));
+        expect(sent, contains('Short and dry'));
+      });
+
+      test('in a private chat all of it, as before', () async {
+        final sent = await prompt(chat());
+        expect(sent, contains('My cousin, in debt'));
+        expect(sent, contains('new job'));
+        expect(sent, contains('in May'));
+        expect(sent, contains('moin moin'));
+      });
     });
 
     test('a switched-off memory sends nothing', () async {

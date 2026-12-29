@@ -21,10 +21,14 @@ void main() {
     bool isOwn = false,
     bool muted = false,
     bool archived = false,
+    int unread = 0,
+    Duration? openFor = const Duration(hours: 1),
   }) => Chat(
     id: '!$title:example.org',
     title: title,
     sources: [ChatSource(roomId: '!$title:example.org', network: network)],
+    unreadCount: unread,
+    openSince: openFor == null ? null : now.subtract(openFor),
     lastMessage: msg(
       roomId: '!$title:example.org',
       network: network,
@@ -298,10 +302,12 @@ void main() {
         '¡Igualmente, feliz año nuevo!',
         'Gracias, para ti también',
         'شكرًا، ولك أيضًا!',
-        'وأنت بخير',
+        'وأنت كذلك',
+        'You too',
+        '你也是！',
         'Merci, bonne année à toi aussi !',
         'À vous également, joyeuses fêtes',
-        'Obrigada, para você também! Feliz ano novo 2027',
+        'Obrigada, para você também! Feliz ano novo',
       ]) {
         expect(returnsGreeting(text), isTrue, reason: text);
         expect(isUnanswered(chat(body: text)), isFalse, reason: text);
@@ -333,10 +339,88 @@ void main() {
         '也好',
         '👍',
         '',
+        // English
+        'Good too, and you',
+        'Very good, thanks! And you too ❓',
+        'You too ❓',
+        'You too⁉️',
+        'You too⁇',
+        'You too...\n\n?',
+        'You too! 2000',
+        'You too! 50 €',
+        'You too! 20:30',
+        'A happy new year 2027 to you too',
+        'You too, Friday',
+        'You too, Nora!',
+        'You too! See you on 5 January',
+        'You too! When are you coming',
+        'You too! Can we talk',
+        'You too 📞',
+        'Same to you! Please call me',
+        'You too! https://example.org',
+        'Same week, you too',
+        'Have you the same week',
+        'Same day',
+        'We have the same holiday, you too',
+        // German
+        'Ja danke auch, und dir',
+        'Danke auch, und dir',
+        'Und dir auch alles gute? ',
+        'Ja, auch. Und euch',
+        'Danke, dir auch! 2000 €',
+        'Dir auch! Bis Freitag',
+        'Dir auch! Kannst du mich anrufen',
+        'Danke, you too! Kommst du',
+        'Dir auch!\nWochenende',
+        'Tag! Euch auch',
+        'Danke, dir auch Nora',
+        // Spanish
+        'Igualmente, y tú',
+        'Gracias, igualmente. ¿Y tú',
+        'Igualmente! Tienes hora',
+        '¡Tú también! Me llamas',
+        // French
+        'Merci, très bien aussi, et toi',
+        'Bien aussi et vous',
+        'Vous aussi! On se voit quand',
+        // Portuguese
+        'Obrigada, muito bom também, e você',
+        'Igualmente, e vocês',
+        // Arabic
+        'شكرا، وانت بخير',
+        'وانت بخير؟',
+        'وأنت كذلك؛ متى نلتقي',
+        // Hindi
+        'आप भी जी',
+        'आपको भी, और आप',
+        'आपको भी! कब आओगे',
+        // Chinese
+        '你们也好',
+        '你也是，周五见',
+        '你也是！几点',
+        '你也是 你来吗',
+        '也祝你新年快乐。你愿意',
       ]) {
         expect(returnsGreeting(text), isFalse, reason: text);
+        if (text.isNotEmpty) {
+          expect(isUnanswered(chat(body: text)), isTrue, reason: text);
+        }
       }
     });
+  });
+
+  test('a greeting back hides nothing that came before it', () {
+    for (final unread in [0, 1, 2]) {
+      bool waits(Duration? openFor) => isUnanswered(
+        chat(body: 'You too!', unread: unread, openFor: openFor),
+      );
+      // Something was said before it, after the user's last answer.
+      expect(waits(const Duration(hours: 2)), isTrue, reason: '$unread');
+      // Nobody knows.
+      expect(waits(null), isTrue, reason: '$unread');
+      // It is all there is.
+      expect(waits(const Duration(hours: 1)), unread > 1, reason: '$unread');
+    }
   });
 
   test('only the sentences that ask', () {

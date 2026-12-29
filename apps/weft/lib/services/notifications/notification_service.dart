@@ -784,7 +784,11 @@ class WeftNotificationService {
   /// Chips already written, by the event they answer, so posting the same
   /// message again — a push and the sync behind it, a re-post after a
   /// restart of the service — does not ask the model twice.
-  final Map<String, List<String>> _chipsByEvent = {};
+  ///
+  /// Each with the room of that event and what its chat was made of: written
+  /// from another set of rooms, they are not this chat's any more.
+  final Map<String, ({List<String> replies, String roomId, String chat})>
+  _chipsByEvent = {};
 
   /// Chips being written, by event: a second post of the message while the
   /// first request runs leaves the update to that one.
@@ -816,7 +820,45 @@ class WeftNotificationService {
   /// reaching into the buffer, the way the auto-reply service exposes its
   /// transcript.
   @visibleForTesting
-  List<WeftMessage> aiContextFor(String groupKey) => _aiContext.of(groupKey);
+  List<WeftMessage> aiContextFor(String groupKey) {
+    final chatForRoom = _chatForRoom;
+    return chatForRoom == null
+        ? const []
+        : _aiContext.ofChat(groupKey, chatForRoom);
+  }
+
+  /// What the chat of [roomId] is made of now.
+  String _makeUpOf(String roomId) {
+    final chat = _chatForRoom?.call(roomId);
+    return chat == null
+        ? roomId
+        : [chat.id, ...chat.roomIds.toList()..sort()].join(' ');
+  }
+
+  List<String>? _chipsFor(String eventId) {
+    final chips = _chipsByEvent[eventId];
+    return chips != null && chips.chat == _makeUpOf(chips.roomId)
+        ? chips.replies
+        : null;
+  }
+
+  /// Takes the suggested replies off what is posted for a chat that was
+  /// merged or taken apart since they were written. To be called when the
+  /// chats changed.
+  void dropStaleChips() {
+    final stale = {
+      for (final eventId in _chipsByEvent.keys)
+        if (_chipsFor(eventId) == null) eventId,
+    };
+    if (stale.isEmpty) return;
+    stale.forEach(_chipsByEvent.remove);
+    for (final MapEntry(key: group, value: thread) in _posted.entries) {
+      if (thread.isEmpty || !stale.contains(thread.last.eventId)) continue;
+      _queue = _queue.then((_) => _redraw(group)).catchError((Object error) {
+        debugPrint('weft: could not take reply chips off: $error');
+      });
+    }
+  }
 
   /// Asks the OS for permission to post notifications.
   ///
@@ -1250,7 +1292,6 @@ class WeftNotificationService {
     // idempotent per event, so whichever arrives first wins and the other is a
     // no-op.
     _rememberForAi(notification.message);
-    final aiThread = _aiContext.of(group);
 
     if (thread.length > kMaxTrackedNotificationsPerChat) {
       thread.removeRange(0, thread.length - kMaxTrackedNotificationsPerChat);
@@ -1268,7 +1309,7 @@ class WeftNotificationService {
       isGroup: _chatForRoom?.call(content.roomId)?.isGroup ?? false,
     );
 
-    final cached = _chipsByEvent[content.eventId];
+    final cached = _chipsFor(content.eventId);
     await _sink.show(
       _presentationFor(
         content,
@@ -1285,7 +1326,7 @@ class WeftNotificationService {
     if (suggest != null && !notification.isSilent && cached == null) {
       // Not awaited: the queue moves on to the next message while the model
       // writes, and the update joins the queue when it is ready.
-      _scheduleChips(notification, () => suggest(content, aiThread));
+      _scheduleChips(notification, () => suggest(content, aiContextFor(group)));
     }
 
     // No per-chat summary any more: the conversation *is* one notification
@@ -1483,7 +1524,7 @@ class WeftNotificationService {
         silent: true,
         update: true,
         isGroup: isGroup,
-        aiReplies: _chipsByEvent[last.eventId] ?? const [],
+        aiReplies: _chipsFor(last.eventId) ?? const [],
       ),
     );
   }
@@ -1663,6 +1704,7 @@ class WeftNotificationService {
     final eventId = content.eventId;
     // Already being written: that request posts the update.
     if (_chipsPending.containsKey(eventId)) return;
+    final madeOf = _makeUpOf(content.roomId);
     final request = _askForChips(suggest);
     _chipsPending[eventId] = request;
     final List<String>? replies;
@@ -1672,12 +1714,17 @@ class WeftNotificationService {
       unawaited(_chipsPending.remove(eventId));
     }
     if (replies == null || replies.isEmpty) return;
-    _chipsByEvent[eventId] = replies;
+    // Merged or taken apart while the model wrote.
+    if (madeOf != _makeUpOf(content.roomId)) return;
+    _chipsByEvent[eventId] = (
+      replies: replies,
+      roomId: content.roomId,
+      chat: madeOf,
+    );
     while (_chipsByEvent.length > _kChipCacheSize) {
       _chipsByEvent.remove(_chipsByEvent.keys.first);
     }
 
-    final ready = replies;
     _queue = _queue
         .then((_) async {
           // Read, answered or overtaken by a newer message while the model
@@ -1693,7 +1740,7 @@ class WeftNotificationService {
             _presentationFor(
               content,
               silent: notification.isSilent,
-              aiReplies: ready,
+              aiReplies: _chipsFor(eventId) ?? const [],
               update: true,
             ),
           );

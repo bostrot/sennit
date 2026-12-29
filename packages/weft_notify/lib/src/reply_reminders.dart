@@ -279,7 +279,8 @@ enum ReplyReminderSkip {
 /// by. A chat whose last event is not a message — a membership change, a
 /// redaction, a bridge notice — is not waiting on anyone, whatever came before
 /// it. Neither is one whose last message only gives the user's greeting back,
-/// see [returnsGreeting], unless more than that one is unread. With
+/// see [returnsGreeting], as long as it is known to be the only thing said
+/// since the user's last answer, see [Chat.openSince]. With
 /// [reactionsCount], the user's own reaction on that message or a later one
 /// answers it too; see [answeredByReaction].
 bool isUnanswered(Chat chat, {bool reactionsCount = true}) =>
@@ -315,9 +316,13 @@ ReplyReminderSkip? _unansweredSkip(Chat chat, {required bool reactionsCount}) {
   if (reactionsCount && answeredByReaction(chat)) {
     return ReplyReminderSkip.answered;
   }
-  // With more unread, what came before it may be a question.
+  // Only when it is the one thing said since the user's last answer: what
+  // came before it may be a question. Not known is not enough.
+  final open = chat.openSince;
   if (last.kind == MessageKind.text &&
       chat.unreadCount <= 1 &&
+      open != null &&
+      !open.isBefore(last.timestamp) &&
       returnsGreeting(last.body)) {
     return ReplyReminderSkip.noAnswerExpected;
   }
@@ -782,6 +787,7 @@ Chat _foldPerson(List<Chat> person) {
     }
   }
   return newest.copyWith(
+    openSince: Chat.openSinceAcross(person),
     unreadCount: person.fold<int>(0, (sum, c) => sum + c.unreadCount),
     reactedUpTo: reactedUpTo,
   );

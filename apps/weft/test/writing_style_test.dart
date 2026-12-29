@@ -430,6 +430,7 @@ void main() {
       expect(memory.people, isNotEmpty);
       expect(memory.ofThisChatOnly.people, isEmpty);
       expect(memory.ofThisChatOnly.style.theirs, isEmpty);
+      expect(memory.ofThisChatOnly.style.usual, isEmpty);
       expect(memory.ofThisChatOnly.chat, contains('Monday'));
     });
 

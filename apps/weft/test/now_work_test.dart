@@ -104,6 +104,7 @@ void main() {
     }) => findOwnWords(
       asked,
       chatIds: {'!Nora'},
+      chatTitle: 'Nora',
       search: (query) async {
         final word = query.text.replaceAll('"', '');
         return [
@@ -161,6 +162,84 @@ void main() {
       ]) {
         expect(await find([wish], asked: said), isNull, reason: said);
       }
+    });
+
+    test('no old greeting for a new one that asks how they are', () async {
+      for (final (asked, said) in [
+        (
+          'Happy new year 2027 to you and your family, how are you?',
+          'Happy new year 2026 to you and your family!',
+        ),
+        (
+          'Frohes neues Jahr, wie war dein Weihnachten?',
+          'Frohes neues Jahr 2026 und schöne Weihnachten!',
+        ),
+        (
+          'Bitte grüß alle, frohes neues Jahr euch allen!',
+          'Frohes neues Jahr 2026 euch allen!',
+        ),
+        (
+          'Good morning, how are you doing today?',
+          'Good morning, 3 more days, how are you doing',
+        ),
+        (
+          '¡Feliz año nuevo para todos! ¿Cómo estás?',
+          'Feliz año nuevo 2026 para todos',
+        ),
+        (
+          'Bonne année à toute votre famille, comment allez vous ?',
+          'Bonne année 2026 à toute votre famille !',
+        ),
+      ]) {
+        expect(
+          await find([message('Nora', said)], asked: asked),
+          isNull,
+          reason: asked,
+        );
+      }
+    });
+
+    test('something of theirs, asked for as yours', () async {
+      for (final (asked, said) in [
+        ('Wie ist deine Adresse?', 'Meine Adresse ist Hafenweg 9'),
+        ('What is your address again?', 'My address is Mill Lane 12'),
+        ('¿Cuál es tu dirección?', 'Mi dirección es Calle Mayor 9'),
+        ('Quelle est ton adresse ?', 'Mon adresse est 9 rue du Port'),
+        ('Qual é a sua morada?', 'A minha morada é Rua do Porto 9'),
+        ('क्लिनिक का पता क्या है?', 'क्लिनिक का पता हार्बर स्ट्रीट 9'),
+      ]) {
+        expect(
+          (await find([message('Nora', said)], asked: asked))?.text,
+          said,
+          reason: asked,
+        );
+      }
+      // Of somebody else's it is one word in common.
+      expect(
+        await find([
+          message('Nora', 'I lost his address 3 times'),
+        ], asked: 'What is your address again?'),
+        isNull,
+      );
+    });
+
+    test('names the chat as it is called now', () async {
+      final kept = message('Nora', answer);
+      final found = await find([
+        SearchResult(
+          eventId: kept.eventId,
+          roomId: kept.roomId,
+          chatId: kept.chatId,
+          network: kept.network,
+          senderId: kept.senderId,
+          timestamp: kept.timestamp,
+          kind: kept.kind,
+          body: kept.body,
+          score: 1,
+          chatTitle: 'Omar Reed',
+        ),
+      ]);
+      expect(found?.chatTitle, 'Nora');
     });
 
     test('one word in common is not an answer', () async {

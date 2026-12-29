@@ -416,7 +416,12 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   /// they were asked for — asked once per message, so a chat reopened or
   /// rebuilt does not ask the model again.
   List<String> _aiChips = const [];
+
+  /// The message the chips are for, with the rooms the chat was made of.
   String? _aiChipsFor;
+
+  /// The rooms of the chat when it was last looked at for suggestions.
+  String? _aiRooms;
 
   /// The leg the open reply sends on, while one is open: the quoted message's
   /// own, or the one the user picked on the chip since. Never persisted, so
@@ -5041,33 +5046,49 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
   void _maybeSuggestReplies(Chat chat) {
     if (widget.preview || widget.threadRootId != null) return;
     if (chat.isNoteToSelf) return;
+    final rooms = chat.roomIds.toSet();
+    // The open timeline can still be the one from before the chat was merged
+    // or taken apart, which reopens a moment later.
+    final messages = [
+      for (final m in _view.messages)
+        if (rooms.contains(m.roomId)) m,
+    ];
     final id = replyChipsTarget(
-      _view.messages,
+      messages,
       // A photo is something to answer too: what is in it is read below.
       answerable: (m) => messageWords(m) != null || ImageReader.readable(m),
       answered: chat.lastMessage?.isOwn ?? false,
     );
-    if (id == _aiChipsFor) return;
-    _aiChipsFor = id;
+    // What was suggested or is being written for other rooms is not for this
+    // chat, though its last message is the same.
+    final madeOf = (rooms.toList()..sort()).join(' ');
+    final target = id == null ? null : '$id $madeOf';
+    if (_aiRooms != null && _aiRooms != madeOf && (_aiDraft?.busy ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (_aiDraft?.busy ?? false)) _dismissAiDraft();
+      });
+    }
+    _aiRooms = madeOf;
+    if (target == _aiChipsFor) return;
+    _aiChipsFor = target;
     if (_aiChips.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() => _aiChips = const []);
       });
     }
     if (id == null || !ref.read(aiComposerChipsProvider)) return;
-    final messages = _view.messages;
     unawaited(() async {
       // Past this build: the reader reads providers a build may not touch.
       await null;
-      if (!mounted || _aiChipsFor != id) return;
+      if (!mounted || _aiChipsFor != target) return;
       final images = ref.read(imageReaderProvider);
       await images.readRecent(messages, wait: kImageReadWait);
-      if (!mounted || _aiChipsFor != id) return;
+      if (!mounted || _aiChipsFor != target) return;
       final heard = await heardMessages(
         ref.read(transcriptionServiceProvider),
         messages,
       );
-      if (!mounted || _aiChipsFor != id) return;
+      if (!mounted || _aiChipsFor != target) return;
       final transcript = recentConversationTranscript(
         heard,
         maxMessages: kAiContextMessages,
@@ -5078,7 +5099,7 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       final replies = await ref
           .read(replyDrafterProvider)
           .suggest(chat.id, chat.title, transcript);
-      if (!mounted || _aiChipsFor != id || replies.isEmpty) return;
+      if (!mounted || _aiChipsFor != target || replies.isEmpty) return;
       setState(() => _aiChips = replies);
     }());
   }
@@ -5160,10 +5181,15 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
       );
     });
     final images = ref.read(imageReaderProvider);
-    await images.readRecent(_view.messages, wait: kImageReadWait);
+    final rooms = chat.roomIds.toSet();
+    final messages = [
+      for (final m in _view.messages)
+        if (rooms.contains(m.roomId)) m,
+    ];
+    await images.readRecent(messages, wait: kImageReadWait);
     final heard = await heardMessages(
       ref.read(transcriptionServiceProvider),
-      _view.messages,
+      messages,
     );
     if (!mounted || generation != _aiGeneration || cancel.isCompleted) return;
     final job = ReplyDraftJob(

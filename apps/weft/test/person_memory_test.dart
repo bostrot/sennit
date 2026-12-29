@@ -285,8 +285,17 @@ Mia (5), Ben (3)
           _answering('{"replies": ["Ja!"]}', onRequest: (b) => sent = b),
         ),
       );
-      await ask(const AiMemory(chat: 'No emojis'));
+      await ask(
+        const AiMemory(
+          chat: 'No emojis, says Omar',
+          here: AiMemory(chat: 'No emojis'),
+        ),
+      );
       expect(_system(sent), contains('No emojis'));
+      expect(_system(sent), isNot(contains('Omar')));
+      // Where it comes from is not known: not for a suggestion.
+      await ask(const AiMemory(chat: 'No emojis'));
+      expect(_system(sent), isNot(contains('No emojis')));
       await ask(null);
       expect(_system(sent), isNot(contains('noted')));
     });
@@ -695,6 +704,7 @@ Mia (5), Ben (3)
           (name: 'Anna', keys: ['dm:!dm:example.org']),
         ],
         numbered: const [],
+        rooms: _anna.roomIds.toSet(),
         now: at,
       );
       late Map<String, Object?> sent;

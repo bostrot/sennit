@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -18,6 +19,7 @@ import 'package:weft/services/ai/auto_reply_service.dart';
 import 'package:weft/services/ai/reply_draft.dart';
 import 'package:weft_ai/weft_ai.dart';
 import 'package:weft_design/weft_design.dart';
+import 'package:weft_domain/weft_domain.dart';
 import 'package:weft_store/weft_store.dart';
 
 import 'support/recording_repository.dart';
@@ -137,14 +139,14 @@ void main() {
     const mergedChat = 'merged:anna';
 
     late DemoChatRepository demo;
-    late RecordingChatRepository repository;
+    late _ChangingRepository repository;
     late List<Map<String, Object?>> drafts;
     late List<Map<String, Object?>> chipRequests;
 
     setUp(() {
       clearMessageDocumentCache();
       demo = DemoChatRepository(uploadTick: Duration.zero);
-      repository = RecordingChatRepository(demo);
+      repository = _ChangingRepository(demo);
       drafts = [];
       chipRequests = [];
     });
@@ -402,6 +404,60 @@ void main() {
       expect(find.byType(AiReplyChips), findsNothing);
       expect(sends(), isEmpty);
     });
+
+    testWidgets('chips go when the chat is taken apart, though its last '
+        'message is the same', (tester) async {
+      final late = Completer<void>();
+      var asked = 0;
+      await pump(
+        tester,
+        client: MockClient((request) async {
+          chipRequests.add(jsonDecode(request.body) as Map<String, Object?>);
+          if (++asked > 1) await late.future;
+          return completion(
+            jsonEncode({
+              'replies': asked > 1 ? ['For these two'] : ['For all three'],
+            }),
+          );
+        }),
+      );
+      expect(find.widgetWithText(ActionChip, 'For all three'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ChatView)),
+      );
+      Chat open() => container
+          .read(chatsProvider)
+          .value!
+          .firstWhere((c) => c.id == mergedChat);
+      final before = open();
+      final out = before.sources.firstWhere(
+        (s) => s.roomId == '!anna_wa_room:example.org',
+      );
+      expect(before.lastMessage!.roomId, isNot(out.roomId));
+      // Said there alone, so the model must not read it any more.
+      const gone = 'Let me check and get back to you.';
+      expect(jsonEncode(chipRequests.first), contains(gone));
+
+      repository.chats.add([
+        before.copyWith(
+          sources: [
+            for (final s in before.sources)
+              if (s != out) s,
+          ],
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(open().roomIds, isNot(contains(out.roomId)));
+      expect(find.widgetWithText(ActionChip, 'For all three'), findsNothing);
+
+      late.complete();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ActionChip, 'For these two'), findsOneWidget);
+      expect(chipRequests, hasLength(2));
+      expect(jsonEncode(chipRequests.last), isNot(contains(gone)));
+    });
   });
 
   group('prompt and stream', () {
@@ -496,4 +552,19 @@ void main() {
       expect(seen, ['Hel', 'Hello']);
     });
   });
+}
+
+/// The demo, with chats a test can change.
+class _ChangingRepository extends RecordingChatRepository {
+  _ChangingRepository(super.inner);
+
+  // Lives as long as the test.
+  // ignore: close_sinks
+  final chats = StreamController<List<Chat>>.broadcast();
+
+  @override
+  Stream<List<Chat>> watchChats() async* {
+    yield await super.watchChats().first;
+    yield* chats.stream;
+  }
 }

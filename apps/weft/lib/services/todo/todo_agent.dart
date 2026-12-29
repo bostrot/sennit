@@ -196,7 +196,7 @@ class TodoAgent {
       return;
     }
     try {
-      final recent = _context.of(chatId);
+      final recent = _context.ofChat(chatId, _chatForRoom);
       if (recent.isEmpty) return;
       final chat = _chatForRoom(recent.last.roomId);
       final endpoint = _endpoint();

@@ -391,16 +391,19 @@ class _MemoryEditorState extends ConsumerState<MemoryEditor> {
     final suggestions = _isChat
         ? book.suggestionsFor(widget.keys)
         : const <String>[];
+    final rooms = widget.chat?.roomIds.toSet();
     final learned = [
-      for (final f in book.learnedFor(widget.keys))
+      for (final f in book.learnedFor(widget.keys, rooms: rooms))
         if (!f.style) f,
     ];
     // How the user writes here — filed under the chat's rooms — and, for
     // a person, how they write.
     final myStyle = _isChat
-        ? book.styleFor(chatMemoryKeys(widget.chat!))
+        ? book.styleFor(chatMemoryKeys(widget.chat!), rooms: rooms)
         : null;
-    final theirStyle = _isChat && !_direct ? null : book.styleFor(widget.keys);
+    final theirStyle = _isChat && !_direct
+        ? null
+        : book.styleFor(widget.keys, rooms: rooms);
     final undo = book.undoTouches(widget.keys) ? book.undo : null;
     final hint = _direct
         ? l10n.directMemoryHint
@@ -946,7 +949,11 @@ class _MemoryTile extends ConsumerWidget {
     required this.empty,
     required this.open,
     this.withSuggestions = false,
+    this.rooms,
   });
+
+  /// The rooms of the chat it is about, null for a person of a group.
+  final Set<String>? rooms;
 
   final IconData icon;
   final List<String> keys;
@@ -958,7 +965,7 @@ class _MemoryTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final book = ref.watch(personMemoryProvider);
-    final note = book.memoryFor(keys);
+    final note = book.memoryFor(keys, rooms: rooms);
     final waiting = withSuggestions ? book.suggestionsFor(keys).length : 0;
     return ListTile(
       leading: Icon(icon),
@@ -1012,6 +1019,7 @@ class ChatMemorySections extends ConsumerWidget {
             keys: [...person.keys, ...chatMemoryKeys(chat)],
             empty: l10n.personMemoryEmpty,
             withSuggestions: true,
+            rooms: chat.roomIds.toSet(),
             open: () => ChatMemoryScreen(chatId: chat.id),
           ),
         ],
@@ -1028,6 +1036,7 @@ class ChatMemorySections extends ConsumerWidget {
           keys: chatMemoryKeys(chat),
           empty: l10n.groupMemoryEmpty,
           withSuggestions: true,
+          rooms: chat.roomIds.toSet(),
           open: () => ChatMemoryScreen(chatId: chat.id),
         ),
         for (final person in people) ...[

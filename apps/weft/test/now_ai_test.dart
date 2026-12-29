@@ -336,6 +336,15 @@ void main() {
       expect(sent(model.requests.single), isNot(contains('Advent')));
     });
 
+    testWidgets('is named as it is now, not as when it was written', (
+      tester,
+    ) async {
+      wrote(answer, room: nora.id, title: 'Omar Reed');
+      await pump(tester);
+      expect(find.byType(NowFoundStrip), findsOneWidget);
+      expect(find.textContaining('Omar'), findsNothing);
+    });
+
     /// Nora on two networks, as one chat or as what is left of it.
     Chat merged({required bool both}) => Chat(
       id: nora.id,

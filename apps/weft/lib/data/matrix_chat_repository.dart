@@ -180,6 +180,9 @@ class MatrixChatRepository
     _rebuild();
     _noteMoved(synced: false);
     _syncSub = _session.client.onSync.stream.listen((update) {
+      for (final MapEntry(:key, :value) in {...?update.rooms?.join}.entries) {
+        if (value.timeline?.limited ?? false) _activity.forgetTurns(key);
+      }
       _forgetStalePeers(update);
       _scheduleRebuild();
       unawaited(_checkArchive());
@@ -190,7 +193,9 @@ class MatrixChatRepository
     );
     _syncStatusSub = _session.client.onSyncStatus.stream.listen(_onSyncStatus);
     _activitySubs = [
-      _session.client.onTimelineEvent.stream.listen(_onActivityEvent),
+      _session.client.onTimelineEvent.stream.listen(
+        (event) => _onActivityEvent(event, live: true),
+      ),
       _session.client.onHistoryEvent.stream.listen(_onActivityEvent),
     ];
     unawaited(_seedActivity());
@@ -7815,13 +7820,16 @@ class MatrixChatRepository
     return reaction.isAfter(message) ? reaction : message;
   }
 
-  void _onActivityEvent(sdk.Event event) {
+  void _onActivityEvent(sdk.Event event, {bool live = false}) {
     _noteThreadEvent(event);
     final room = event.room;
     if (event.type == sdk.EventTypes.Redaction) {
       final redacts = event.redacts ?? event.content.tryGet<String>('redacts');
       final activity = _activity[room.id];
       if (redacts == null || activity == null) return;
+      if (activity.turns.any((t) => t.own && t.id == redacts)) {
+        _activity.forgetTurns(room.id);
+      }
       if (activity.reaction?.eventId == redacts) {
         // A withdrawn reaction is not something that happened. What the row
         // shows is whatever was newest before it, read again from the cache
@@ -7836,6 +7844,12 @@ class MatrixChatRepository
       }
       return;
     }
+    _activity.noteTurn(
+      room.id,
+      event,
+      own: isOwnSender(event.senderId),
+      live: live,
+    );
     if (_activity.record(room.id, event)) _loadReactionTargetOf(room);
   }
 
@@ -7876,6 +7890,7 @@ class MatrixChatRepository
     }
     var changed = false;
     for (final event in events) {
+      _activity.noteTurn(room.id, event, own: isOwnSender(event.senderId));
       changed |= _activity.record(room.id, event);
     }
     _activity.markScanned(room.id);
@@ -8077,6 +8092,7 @@ class MatrixChatRepository
       request: _requestStateOf(room),
       participantCount: _peerCountOf(room),
       reactedUpTo: _ownReactions.reactedUpTo(room.id),
+      openSince: _activity.openSince(room.id),
       unreadMention: unread > 0 && _mentionsUser(room, preview),
       canMentionEveryone:
           isGroup &&
@@ -8485,6 +8501,7 @@ class MatrixChatRepository
                 (newest, at) =>
                     newest == null || at.isAfter(newest) ? at : newest,
               ),
+          openSince: Chat.openSinceAcross(legs),
           preferredSendNetwork: _sendNetworks[mergedId],
         ),
       );

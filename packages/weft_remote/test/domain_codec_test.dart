@@ -99,11 +99,13 @@ void main() {
       pinOrder: 0.25,
       request: ChatRequestState.pending,
       preferredSendNetwork: ChatNetwork.signal,
+      openSince: DateTime.utc(2026, 1, 2),
     );
     final back = DomainCodec.chatFrom(_wire(DomainCodec.chat(chat)));
     expect(DomainCodec.chat(back), DomainCodec.chat(chat));
     expect(back.sendNetwork, ChatNetwork.signal);
     expect(back.pinOrder, 0.25);
+    expect(back.openSince!.isAtSameMomentAs(chat.openSince!), isTrue);
   });
 
   test('a group keeps its mention flags', () {

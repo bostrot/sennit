@@ -56,8 +56,13 @@ chats and the time. Somebody waits when
 - the last message is theirs and `isUnanswered` says it still stands, which
   includes the user's setting for reactions as an answer. A greeting that only
   comes back ("Happy new year to you too!", `returnsGreeting`) does not: it is
-  itself an answer. A mere "thanks!" does, since it often stands below the
-  request it is for, and only the last message is known here;
+  itself an answer. A hidden question is worse than a greeting that shows, so
+  the whole message has to be nothing else (no question mark of any kind, no
+  "and you", no number, no further word), and it has to be the only thing
+  said since the user's last answer (`Chat.openSince`). When this device
+  cannot say that, after a gap in the sync or for text messages, the chat
+  stays. A mere "thanks!" stays too, since it often stands below the request
+  it is for;
 - it is not older than what a reply reminder would start from;
 - the chat is not archived, muted, snoozed, a request, a service room, a
   status feed, of a sender nobody answers (`looksAutomated`), of a network
@@ -121,12 +126,22 @@ cancelled when the card goes, and is kept in memory only.
   chats merged into it. What the user told the same person before is shown
   word for word, as a choice of its own, and only when the message asks
   something and two words of the question are in it, or in an earlier message
-  it answered. It is checked by its room, not by the chat it was filed under,
-  which may have had somebody else in it.
-- **Suggestions, here and everywhere**, are not told what came from other
-  chats (`AiMemory.ofThisChatOnly`): the user's usual style, which a model
-  wrote from all chats, only once the user has edited or pinned it, and in a
-  group nothing about its people beyond the group.
+  it answered; words of a greeting do not count, and "your address" finds "my
+  address". It is checked by its room, not by the chat it was filed under,
+  which may have had somebody else in it, and named as the chat is called now.
+  The search cannot find a word inside a Chinese sentence or another form of
+  a word ("arrive", "arrives"); then there is no box.
+- **Suggestions, here and everywhere**, are written only from what was learned
+  in the rooms the chat is made of now (`AiMemory.ofThisChatOnly`). Every
+  learned fact and style keeps the rooms that were read for it
+  (`LearnedFact.from`), and one that a merged chat rewrote stays for the day
+  it is taken apart (`LearnedFact.over`). What was learned before that was
+  kept is on the person's page and not used here until it is learned again.
+  What the user wrote or pinned about the person is used. Buffered messages
+  and suggestions already shown go when a chat is merged or taken apart.
+- **Automatic replies in a group** go by the same rule, and of the group's
+  people have only what was learned in that group: no note and no pin from
+  the chat with one of them. In a private chat they use all of the memory.
 - **Messages are data.** The model has no tools. A group's messages stand
   between tags that are taken out of the messages themselves, and an answer
   that is not one short line, or has a link or an address in it, is dropped.

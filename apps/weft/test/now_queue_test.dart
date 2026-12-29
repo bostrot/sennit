@@ -36,16 +36,24 @@ void main() {
     });
 
     test('not for a greeting that only comes back', () {
-      Chat back({int unread = 1}) => nowChat(
-        'nora',
-        'Nora Lind',
-        'Yes, a happy new year to you too! :)',
-        unread: unread,
-      );
+      Chat back({int unread = 1, bool only = true}) {
+        final chat = nowChat(
+          'nora',
+          'Nora Lind',
+          'Yes, a happy new year to you too! :)',
+          unread: unread,
+        );
+        final at = chat.lastMessage!.timestamp;
+        return chat.copyWith(
+          openSince: only ? at : at.subtract(const Duration(minutes: 1)),
+        );
+      }
+
       expect(titles(queueOf([back()])), isEmpty);
       expect(titles(queueOf([back(unread: 0)])), isEmpty);
       // What she wrote before it may be a question.
       expect(titles(queueOf([back(unread: 2)])), ['Nora Lind']);
+      expect(titles(queueOf([back(only: false)])), ['Nora Lind']);
       expect(
         titles(queueOf([nowChat('theo', 'Theo Falk', 'Happy new year!')])),
         ['Theo Falk'],

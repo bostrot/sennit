@@ -43,10 +43,20 @@ class RoomActivity {
   /// that has, and found nothing, is not read again on every start.
   bool scanned = false;
 
+  /// The user's last answer and the newest [_openKept] messages of others
+  /// after it, oldest first; without an answer known, only the latter. What
+  /// [RoomActivityLog.openSince] reads.
+  List<({String id, DateTime at, bool own})> turns = const [];
+
   Map<String, Object?> toJson() => {
     'm': ?message?.toJson(),
     'r': ?reaction?.toJson(),
     if (scanned) 's': true,
+    if (turns.isNotEmpty)
+      't': [
+        for (final t in turns)
+          [t.id, t.at.millisecondsSinceEpoch, if (t.own) 1],
+      ],
   };
 
   static RoomActivity fromJson(Object? json) {
@@ -55,11 +65,24 @@ class RoomActivity {
       activity
         ..message = ActivityMark.fromJson(json['m'])
         ..reaction = ActivityMark.fromJson(json['r'])
-        ..scanned = json['s'] == true;
+        ..scanned = json['s'] == true
+        ..turns = [
+          if (json['t'] case final List<Object?> turns)
+            for (final t in turns)
+              if (t case [final String id, final int at, ...final own])
+                (
+                  id: id,
+                  at: DateTime.fromMillisecondsSinceEpoch(at),
+                  own: own.isNotEmpty,
+                ),
+        ];
     }
     return activity;
   }
 }
+
+/// Two are enough to tell the only one from several.
+const int _openKept = 2;
 
 /// What last *happened* in each room, kept apart from what Matrix says last
 /// happened in it.
@@ -151,6 +174,74 @@ class RoomActivityLog {
     }
     _persistSoon();
     return true;
+  }
+
+  /// Keeps who said what since the user's last answer in [roomId], for
+  /// [openSince]. [own] is whether [event] is the user's.
+  ///
+  /// [live] is an event the sync just brought, rather than one read back: one
+  /// from somebody else that is dated before the user's answer came after it
+  /// all the same, and the user has not seen it when they answered.
+  void noteTurn(
+    String roomId,
+    sdk.Event event, {
+    required bool own,
+    bool live = false,
+  }) {
+    if (roomActivityOf(event) != RoomActivityKind.message) return;
+    // Only words that arrived are an answer: not a call, not a reply Sennit
+    // sent by itself, not something still going out or that cannot be read.
+    final answer =
+        own &&
+        event.type == sdk.EventTypes.Message &&
+        event.status.isSynced &&
+        event.content[kAutoReplyKey] != true &&
+        !event.redacted;
+    if (own && !answer) return;
+    final activity = _of(roomId);
+    final at = event.originServerTs;
+    if (activity.turns.any((t) => t.id == event.eventId)) return;
+    var turns = [...activity.turns];
+    final last = turns.where((t) => t.own).firstOrNull;
+    if (last != null && at.isBefore(last.at)) {
+      if (answer || !live) return;
+      turns.remove(last);
+    }
+    turns = [
+      for (final t in turns)
+        if (!answer || (!t.own && t.at.isAfter(at))) t,
+      (id: event.eventId, at: at, own: answer),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    final theirs = turns.where((t) => !t.own).toList();
+    activity.turns = [
+      ...turns.where((t) => t.own),
+      ...theirs.skip(theirs.length > _openKept ? theirs.length - _openKept : 0),
+    ];
+    _persistSoon();
+  }
+
+  /// Forgets what is open in [roomId]: messages are missing between what was
+  /// seen and what comes, or an answer was withdrawn.
+  void forgetTurns(String roomId) {
+    final activity = _rooms[roomId];
+    if (activity == null || activity.turns.isEmpty) return;
+    activity.turns = const [];
+    _persistSoon();
+  }
+
+  /// See [Chat.openSince]: null without a known answer of the user's.
+  DateTime? openSince(String roomId) {
+    final turns = _rooms[roomId]?.turns ?? const [];
+    if (!turns.any((t) => t.own)) return null;
+    final open = [
+      for (final t in turns)
+        if (!t.own) t.at,
+    ];
+    if (open.length < 2) return open.firstOrNull;
+    // Two within one tick are still two.
+    return open.first.isBefore(open.last)
+        ? open.first
+        : open.first.subtract(const Duration(milliseconds: 1));
   }
 
   /// Forgets [roomId]'s reaction mark: the reaction was withdrawn, and what

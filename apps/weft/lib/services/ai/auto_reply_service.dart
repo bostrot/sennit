@@ -240,7 +240,7 @@ class AutoReplyService {
   /// it is already from the user's side — they answered themselves, or a
   /// reply went out after all.
   Future<bool> retry(String chatId) async {
-    final recent = _context.of(chatId);
+    final recent = _recent(chatId);
     if (recent.isEmpty) return false;
     final newest = recent.last;
     if (newest.isOwn || newest.isAutoReply) return false;
@@ -307,12 +307,14 @@ class AutoReplyService {
       );
       // Into the context too, so the next message in the conversation is
       // answered in the light of what was already said on the user's behalf.
+      final network = chat.sendNetwork ?? chat.sources.first.network;
       _remember(
         chat.id,
         WeftMessage(
           eventId: eventId ?? 'local:auto-reply',
-          roomId: chat.sources.first.roomId,
-          network: chat.sendNetwork ?? chat.sources.first.network,
+          // Where it went: what was said to one person stays with them.
+          roomId: (chat.sourceFor(network) ?? chat.sources.first).roomId,
+          network: network,
           senderId: '',
           senderName: '',
           timestamp: at,
@@ -350,11 +352,11 @@ class AutoReplyService {
     }
     // Nobody is watching this one being written: it waits for the pictures
     // as long as reading them takes.
-    await _images?.readRecent(_context.of(chat.id));
+    await _images?.readRecent(_recent(chat.id));
     // And for the voice notes, though not forever: a reply that waits on a
     // server that never answers is no reply.
     await _voicesOrNull()?.transcribeRecent(
-      _context.of(chat.id),
+      _recent(chat.id),
       wait: kVoiceTranscribeWait,
     );
     final transcript = fitTranscript(
@@ -362,7 +364,10 @@ class AutoReplyService {
       endpoint.budget.forFeature(AiFeature.autoReply).transcriptChars,
     );
     final calendar = await _calendarFor(transcript);
-    final memory = _memory?.call(chat, _context.of(chat.id));
+    final known = _memory?.call(chat, _recent(chat.id));
+    // Nobody reads it before a whole group does: nothing that somebody told
+    // the user alone.
+    final memory = chat.isGroup ? known?.ofThisChatOnly : known;
     Future<AutoReplyDraft> ask() => _composer(
       baseUrl: endpoint.baseUrl,
       model: endpoint.model,
@@ -411,7 +416,7 @@ class AutoReplyService {
   /// Exposed so the settings screen can say how much is disclosed and a test
   /// can assert the bound without reaching into the buffer.
   List<String> transcriptFor(String chatId) => transcriptLinesFor(
-    withTranscripts(_context.of(chatId), _voicesOrNull()?.textOf),
+    withTranscripts(_recent(chatId), _voicesOrNull()?.textOf),
     seen: _images?.textOf,
   );
 
@@ -422,6 +427,10 @@ class AutoReplyService {
     isBroadcast: _isBroadcast(chat),
     recentReplies: _ledger.repliesIn(chat.id, now: _now()),
   );
+
+  /// What was seen of [chatId], as the chat is now.
+  List<WeftMessage> _recent(String chatId) =>
+      _context.ofChat(chatId, _chatForRoom);
 
   void _remember(String chatId, WeftMessage message) =>
       _context.remember(chatId, message);

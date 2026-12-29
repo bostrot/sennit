@@ -44,7 +44,6 @@ class AiStyle {
   const AiStyle({
     this.mine = '',
     this.usual = '',
-    this.usualChecked = false,
     this.habits = '',
     this.examples = const [],
     this.theirs = const [],
@@ -57,10 +56,6 @@ class AiStyle {
 
   /// The user's style across chats, for a chat with no [mine] yet.
   final String usual;
-
-  /// Whether the user edited or pinned [usual]. Until then it is what a model
-  /// made of all chats, typical phrases included.
-  final bool usualChecked;
 
   /// [WritingHabits.describe] of the user's own messages here, or empty.
   final String habits;
@@ -349,6 +344,7 @@ class StyleLearning {
   const StyleLearning({
     this.mine = '',
     this.usual = '',
+    this.usualKept = false,
     this.theirs = const {},
     this.myHabits = '',
     this.theirHabits = const {},
@@ -361,6 +357,10 @@ class StyleLearning {
 
   /// The user's usual style so far.
   final String usual;
+
+  /// Whether there is a usual style that this conversation neither sees nor
+  /// changes, because it was learned from other chats.
+  final bool usualKept;
 
   /// Each person's style so far, by the name the prompt uses.
   final Map<String, String> theirs;
@@ -375,6 +375,7 @@ class StyleLearning {
   /// Whether a style may be learned for [who] — "me", "default" or a name —
   /// from this conversation: whether they wrote enough of it.
   bool mayLearn(String who) => switch (who.trim().toLowerCase()) {
+    'default' when usualKept => false,
     'me' || 'default' => myHabits.isNotEmpty,
     _ => theirHabits.keys.any(
       (name) => name.trim().toLowerCase() == who.trim().toLowerCase(),
@@ -387,7 +388,10 @@ class StyleLearning {
     return [
       'Writing style so far:',
       '- me (the user, in this chat): ${so(mine)}',
-      '- default (the user, in all chats): ${so(usual)}',
+      if (usualKept)
+        '- default (the user, in all chats): (fixed, leave it out)'
+      else
+        '- default (the user, in all chats): ${so(usual)}',
       for (final MapEntry(:key, :value) in theirs.entries)
         if (value.trim().isNotEmpty) '- $key: ${value.trim()}',
       '',

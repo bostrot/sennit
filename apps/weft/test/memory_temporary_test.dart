@@ -279,11 +279,10 @@ void main() {
       );
     });
 
-    test('a backup leaves temporary facts out', () {
-      expect(
-        book.notesWithLearned['handle:wa-anna'],
-        '- Works at the post office',
-      );
+    test('a backup keeps their day, and none of them as a note', () {
+      expect(book.toArchive['handle:wa-anna'], isNull);
+      final back = MemoryBook.fromArchive(book.toArchive);
+      expect(back.learnedFor(_annaKeys), book.learnedFor(_annaKeys));
     });
   });
 
