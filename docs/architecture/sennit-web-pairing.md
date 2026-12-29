@@ -159,6 +159,45 @@ So the note only appears when both are open and answering at the same time.
 Two profiles made from one copy, for example on a new computer set up from the
 old one, are two places as well; that is what the second button is for.
 
+### A new address on the relay
+
+The phone's address on a relay comes from a secret it makes up itself, so a new
+secret is a new address and the relay needs to know nothing of it. Settings →
+Sennit Web → New address (`RelayLines`):
+
+1. The phone opens a line with the new secret. When the relay does not answer
+   within 20 s, nothing changes.
+2. It keeps the new secret, and the old one with the time until which it still
+   works: 7 days, or not at all. The old one is written first, so that an app
+   that ends in between comes back with the old address or with both.
+3. Only then it tells the pages at the old address, `address.move {path}`, over
+   their encrypted connections: those that are paired and have proved their key,
+   when they connect and once a minute, and only while the new line is up.
+
+The page (`PageAddresses`, `phone_connection_web.dart`) takes a path only, in
+the form of a relay address, so it stays on the website it came from. It copies
+its pairing there and leaves a note at the old address where the phone went. It
+then connects at the new address, waits until nothing is on its way to the phone
+and nobody has typed or clicked for 10 s, and goes over without loading again:
+the phone serves the same files at each of its addresses. The old pairing goes
+at that point. When the new address does not answer, the page stays, and the
+phone tells it again. The other tabs, and a page opened at the old address
+later, find the note and try the new address first. For one key in two places,
+the tabs of a browser find each other at all addresses of the phone.
+
+What happens to the others:
+
+- A browser that is closed the whole time needs a new QR code.
+- A removed browser is refused before it is told anything.
+- A page loaded from an earlier version answers that it does not know the
+  question. It goes on working at the old address, and Settings → Sennit Web
+  says under that browser what to do.
+- Browsers paired on the home network have another address and another pairing,
+  and hear nothing.
+
+Only one old address is kept. A second new address ends the one before the last,
+after 15 s in which its pages hear of the newest.
+
 ### Limits
 
 Until a browser has proved its key, the phone takes 16 KB from it and waits
@@ -206,8 +245,9 @@ nothing false is ever shown.
 The bundle's files are read in pieces, at most 8 open at once and none while a
 slow browser takes its time. That makes 136, and leaves 120 to the app.
 
-Over the relay, all browsers share the phone's one connection to it. Of those
-that have not proved their key it holds 96.
+Over the relay, all browsers share the phone's one connection to it, or two
+while an old address still works. Of those that have not proved their key it
+holds 96.
 
 The page only asks for files this way: what a paired browser sends goes over
 the encrypted connection, however long that takes. Nothing is compressed.
@@ -253,6 +293,11 @@ shows them.
   answer, and one key in two places.
 - `apps/weft/test/phone_watch_test.dart`: a page that wakes, with and without
   an answer from the phone, and tries that hang or come too late.
+- `apps/weft/test/relay_lines_test.dart` and
+  `apps/weft/test/page_addresses_test.dart`: a new relay address on the phone,
+  with a stand-in relay, and in the browser's storage.
+- `tooling/web/e2e/new_address.mjs`: the same in headless Chrome, run by hand
+  like the one below.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
   phone's dialog.
 - `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served

@@ -92,6 +92,10 @@ abstract final class RemoteMethods {
   /// browser's storage, and whether it is there. See `OneBrowserCheck`.
   static const String noteLeave = 'note.leave';
   static const String noteFind = 'note.find';
+
+  /// Asked by the phone, answered by the page: this phone has a new address on
+  /// the same relay, `{path}`. True when the page goes there. See `RelayLines`.
+  static const String addressMove = 'address.move';
 }
 
 /// Error codes beyond [RemoteException]'s own, mapped back to the exception

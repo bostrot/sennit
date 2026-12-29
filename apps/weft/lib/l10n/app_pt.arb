@@ -3657,5 +3657,20 @@
   "connectStoppedError": "Travou ou mostrou um erro",
   "connectStoppedTrust": "Não sabia quem pode ler minhas conversas",
   "connectStoppedNote": "Enviado de forma anônima: sua resposta e “{network}”.",
-  "connectStoppedThanks": "Obrigado por contar"
+  "connectStoppedThanks": "Obrigado por contar",
+  "sennitWebNewAddress": "Novo endereço",
+  "sennitWebNewAddressTitle": "Dar um novo endereço a este telemóvel?",
+  "sennitWebNewAddressBody": "Os navegadores abertos passam sozinhos para o novo endereço. Os fechados precisam de um novo código QR, a não ser que os abra enquanto o endereço antigo ainda funciona. Os navegadores que removeu ficam para trás. Os associados na sua rede doméstica não notam nada.",
+  "sennitWebNewAddressKeep": "O endereço antigo ainda funciona",
+  "sennitWebNewAddressWeek": "7 dias",
+  "sennitWebNewAddressAtOnce": "Termina de imediato",
+  "sennitWebNewAddressAtOnceHint": "Nesse caso, todos os navegadores que usam o relay precisam de um novo código QR, incluindo os abertos.",
+  "sennitWebNewAddressSecond": "O endereço anterior a este termina agora.",
+  "sennitWebNewAddressFailed": "Não foi possível configurar um novo endereço. O atual mantém-se. Verifique a ligação e tente novamente.",
+  "sennitWebOldAddressUntil": "O seu endereço antigo funciona até {date}, {time}. Os navegadores que não tiverem mudado até lá precisam de um novo código QR.",
+  "sennitWebOldAddressEnd": "Terminar o antigo agora",
+  "sennitWebOldAddressEndTitle": "Terminar agora o endereço antigo?",
+  "sennitWebOldAddressEndBody": "Os navegadores que ainda não mudaram precisarão então de um novo código QR.",
+  "sennitWebNeedsCode": "Este navegador não consegue passar sozinho para o novo endereço. Recarregue a página enquanto o endereço antigo ainda funciona ou associe-o com um novo código QR.",
+  "sennitWebConnectNewAddress": "Se o telemóvel tiver agora um novo endereço, abra o novo código QR em Definições → Sennit Web no telemóvel."
 }

@@ -3656,5 +3656,20 @@
   "connectStoppedError": "Se quedó parado o dio un error",
   "connectStoppedTrust": "No sabía quién puede leer mis chats",
   "connectStoppedNote": "Se envía de forma anónima: tu respuesta y «{network}».",
-  "connectStoppedThanks": "Gracias por contárnoslo"
+  "connectStoppedThanks": "Gracias por contárnoslo",
+  "sennitWebNewAddress": "Nueva dirección",
+  "sennitWebNewAddressTitle": "¿Dar a este teléfono una dirección nueva?",
+  "sennitWebNewAddressBody": "Los navegadores abiertos pasan solos a la nueva dirección. Los cerrados necesitan un nuevo código QR, salvo que los abras mientras la dirección anterior siga funcionando. Los navegadores que quitaste se quedan atrás. Los vinculados en tu red doméstica no notan nada.",
+  "sennitWebNewAddressKeep": "La dirección anterior sigue funcionando",
+  "sennitWebNewAddressWeek": "7 días",
+  "sennitWebNewAddressAtOnce": "Termina de inmediato",
+  "sennitWebNewAddressAtOnceHint": "Entonces todos los navegadores que usan el relay necesitan un nuevo código QR, también los abiertos.",
+  "sennitWebNewAddressSecond": "La dirección anterior a esta termina ahora.",
+  "sennitWebNewAddressFailed": "No se pudo configurar una dirección nueva. Se mantiene la actual. Comprueba tu conexión e inténtalo de nuevo.",
+  "sennitWebOldAddressUntil": "Tu dirección anterior funciona hasta el {date}, {time}. Los navegadores que no hayan cambiado para entonces necesitan un nuevo código QR.",
+  "sennitWebOldAddressEnd": "Terminar la anterior ahora",
+  "sennitWebOldAddressEndTitle": "¿Terminar ahora la dirección anterior?",
+  "sennitWebOldAddressEndBody": "Los navegadores que aún no hayan cambiado necesitarán entonces un nuevo código QR.",
+  "sennitWebNeedsCode": "Este navegador no puede pasar solo a la nueva dirección. Recarga su página mientras la dirección anterior siga funcionando o vincúlalo con un nuevo código QR.",
+  "sennitWebConnectNewAddress": "Si tu teléfono tiene ahora una dirección nueva, abre el nuevo código QR en Ajustes → Sennit Web en el teléfono."
 }

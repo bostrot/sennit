@@ -27,6 +27,7 @@ class ConnectPhoneScreen extends StatefulWidget {
     this.isTrying = false,
     this.pair = phone.pairWithPhone,
     this.wakes,
+    this.isOnRelay,
   });
 
   final PhoneConnectionProblem problem;
@@ -41,6 +42,9 @@ class ConnectPhoneScreen extends StatefulWidget {
 
   /// Each time the page may have its connection back; `pageWakes` if null.
   final Stream<void>? wakes;
+
+  /// Whether this page came over a relay; the page's own answer if null.
+  final bool? isOnRelay;
 
   /// How long until a page tries again at a phone with too many connections.
   /// Up to twice as long, so that many tabs do not all come at once.
@@ -300,6 +304,17 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
               color: context.colors.onSurfaceVariant,
             ),
           ),
+          if (widget.problem == PhoneConnectionProblem.unreachable &&
+              (widget.isOnRelay ?? phone.isOnRelay)) ...[
+            const SizedBox(height: WeftSpace.sm),
+            Text(
+              l10n.sennitWebConnectNewAddress,
+              textAlign: TextAlign.center,
+              style: context.text.bodyMedium?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
+          ],
           if (failure != null) ...[
             const SizedBox(height: WeftSpace.md),
             Text(

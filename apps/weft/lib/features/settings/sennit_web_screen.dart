@@ -12,6 +12,7 @@ import '../../app/sennit_web_providers.dart';
 import '../../app/stores.dart';
 import '../../services/web/pairing_registry.dart';
 import '../../services/web/relay_connection.dart' show RelayStatus;
+import '../../services/web/relay_lines.dart' show RelayMove;
 import '../../services/web/web_bundle_store.dart';
 import '../components/qr_card.dart';
 import 'settings_section.dart';
@@ -175,6 +176,14 @@ class _Serving extends ConsumerWidget {
               onPressed: () => _revoke(ref, browser),
             ),
           ),
+          if (serving.move.needCode.contains(browser.key))
+            Padding(
+              padding: const EdgeInsets.only(bottom: WeftSpace.sm),
+              child: Text(
+                l10n.sennitWebNeedsCode,
+                style: context.text.bodyMedium,
+              ),
+            ),
           if (browser.twoPlaces case final at?)
             _TwoPlaces(
               at: at,
@@ -391,6 +400,7 @@ class _RelayState extends ConsumerState<_Relay> {
             },
           ),
         ],
+        if (on) _NewAddress(serving.move),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton.icon(
@@ -408,6 +418,165 @@ class _RelayState extends ConsumerState<_Relay> {
   static final Uri _relayGuide = Uri.parse(
     'https://github.com/bostrot/sennit/tree/main/tooling/relay#readme',
   );
+}
+
+/// A new address on the relay, and what is left of the one before.
+class _NewAddress extends ConsumerWidget {
+  const _NewAddress(this.move);
+
+  final RelayMove move;
+
+  Future<void> _ask(BuildContext context, WidgetRef ref) async {
+    final controller = ref.read(sennitWebServerProvider.notifier);
+    final atOnce = await showDialog<bool>(
+      context: context,
+      builder: (_) => _NewAddressDialog(isSecond: move.oldUntil != null),
+    );
+    if (atOnce != null) await controller.newRelayAddress(atOnce: atOnce);
+  }
+
+  Future<void> _askToEnd(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final controller = ref.read(sennitWebServerProvider.notifier);
+    final isSure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.sennitWebOldAddressEndTitle),
+        content: Text(l10n.sennitWebOldAddressEndBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(l10n.sennitWebOldAddressEnd),
+          ),
+        ],
+      ),
+    );
+    if (isSure ?? false) await controller.endOldRelayAddress();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final material = MaterialLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: WeftSpace.sm),
+        OutlinedButton.icon(
+          icon: move.isBusy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.autorenew_rounded, size: 18),
+          label: Text(l10n.sennitWebNewAddress),
+          onPressed: move.isBusy ? null : () => unawaited(_ask(context, ref)),
+        ),
+        if (move.hasFailed) ...[
+          const SizedBox(height: WeftSpace.xs),
+          Text(
+            l10n.sennitWebNewAddressFailed,
+            style: context.text.bodyMedium?.copyWith(
+              color: context.colors.error,
+            ),
+          ),
+        ],
+        if (move.oldUntil case final until?) ...[
+          const SizedBox(height: WeftSpace.sm),
+          Text(
+            l10n.sennitWebOldAddressUntil(
+              material.formatMediumDate(until),
+              material.formatTimeOfDay(
+                TimeOfDay.fromDateTime(until),
+                alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                  context,
+                ),
+              ),
+            ),
+            style: context.text.bodyMedium,
+          ),
+          TextButton(
+            onPressed: move.isBusy
+                ? null
+                : () => unawaited(_askToEnd(context, ref)),
+            child: Text(l10n.sennitWebOldAddressEnd),
+          ),
+        ],
+        const SizedBox(height: WeftSpace.sm),
+      ],
+    );
+  }
+}
+
+/// What a new address means for each browser, and how long the old one still
+/// works. Closes with true for "at once" and false for a week.
+class _NewAddressDialog extends StatefulWidget {
+  const _NewAddressDialog({required this.isSecond});
+
+  /// The address before this one still works, and ends with this.
+  final bool isSecond;
+
+  @override
+  State<_NewAddressDialog> createState() => _NewAddressDialogState();
+}
+
+class _NewAddressDialogState extends State<_NewAddressDialog> {
+  bool _atOnce = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.sennitWebNewAddressTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.sennitWebNewAddressBody),
+            const SizedBox(height: WeftSpace.md),
+            Text(l10n.sennitWebNewAddressKeep, style: context.text.titleSmall),
+            RadioGroup<bool>(
+              groupValue: _atOnce,
+              onChanged: (atOnce) => setState(() => _atOnce = atOnce ?? false),
+              child: Column(
+                children: [
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    value: false,
+                    title: Text(l10n.sennitWebNewAddressWeek),
+                    subtitle: widget.isSecond
+                        ? Text(l10n.sennitWebNewAddressSecond)
+                        : null,
+                  ),
+                  RadioListTile<bool>(
+                    contentPadding: EdgeInsets.zero,
+                    value: true,
+                    title: Text(l10n.sennitWebNewAddressAtOnce),
+                    subtitle: Text(l10n.sennitWebNewAddressAtOnceHint),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.commonCancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_atOnce),
+          child: Text(l10n.sennitWebNewAddress),
+        ),
+      ],
+    );
+  }
 }
 
 /// Shown in the inbox header while Sennit Web is served — a server listening

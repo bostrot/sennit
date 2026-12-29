@@ -3656,5 +3656,20 @@
   "connectStoppedError": "Es hing oder zeigte einen Fehler",
   "connectStoppedTrust": "Ich war unsicher, wer meine Chats lesen kann",
   "connectStoppedNote": "Wird anonym gesendet: deine Antwort und „{network}“.",
-  "connectStoppedThanks": "Danke für deine Antwort"
+  "connectStoppedThanks": "Danke für deine Antwort",
+  "sennitWebNewAddress": "Neue Adresse",
+  "sennitWebNewAddressTitle": "Diesem Handy eine neue Adresse geben?",
+  "sennitWebNewAddressBody": "Geöffnete Browser wechseln von selbst zur neuen Adresse. Geschlossene brauchen einen neuen QR-Code, außer du öffnest sie, solange die alte Adresse noch funktioniert. Entfernte Browser bleiben zurück. Browser, die in deinem Heimnetz gekoppelt sind, merken nichts davon.",
+  "sennitWebNewAddressKeep": "Die alte Adresse funktioniert noch",
+  "sennitWebNewAddressWeek": "7 Tage",
+  "sennitWebNewAddressAtOnce": "Endet sofort",
+  "sennitWebNewAddressAtOnceHint": "Dann braucht jeder Browser über das Relay einen neuen QR-Code, auch geöffnete.",
+  "sennitWebNewAddressSecond": "Die Adresse vor dieser endet jetzt.",
+  "sennitWebNewAddressFailed": "Eine neue Adresse konnte nicht eingerichtet werden. Die bisherige bleibt. Prüfe deine Verbindung und versuche es noch einmal.",
+  "sennitWebOldAddressUntil": "Deine alte Adresse funktioniert bis {date}, {time}. Browser, die bis dahin nicht gewechselt haben, brauchen einen neuen QR-Code.",
+  "sennitWebOldAddressEnd": "Alte Adresse jetzt beenden",
+  "sennitWebOldAddressEndTitle": "Die alte Adresse jetzt beenden?",
+  "sennitWebOldAddressEndBody": "Browser, die noch nicht gewechselt haben, brauchen dann einen neuen QR-Code.",
+  "sennitWebNeedsCode": "Dieser Browser kann nicht von selbst zur neuen Adresse wechseln. Lade seine Seite neu, solange die alte Adresse noch funktioniert, oder kopple ihn mit einem neuen QR-Code.",
+  "sennitWebConnectNewAddress": "Wenn dein Handy inzwischen eine neue Adresse hat, öffne den neuen QR-Code unter Einstellungen → Sennit Web auf dem Handy."
 }

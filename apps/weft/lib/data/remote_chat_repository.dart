@@ -109,6 +109,12 @@ class RemoteChatRepository
     Duration(seconds: _peer.isWaiting ? 30 : 10),
   );
 
+  /// Whether the connection has ended.
+  bool get isOver => _peer.isClosed;
+
+  /// Whether something sent to the phone waits for its answer.
+  bool get isWaiting => _peer.isWaiting;
+
   /// Ends the connection; [done] completes.
   Future<void> hangUp() => _peer.close();
 

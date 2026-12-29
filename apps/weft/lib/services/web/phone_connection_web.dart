@@ -7,37 +7,45 @@ import 'package:weft_remote/weft_remote.dart';
 import 'package:web/web.dart' as web;
 
 import '../../data/remote_chat_repository.dart';
+import '../remote/remote_protocol.dart';
 import 'one_browser.dart';
+import 'page_addresses.dart';
 import 'phone_connection_errors.dart';
 import 'phone_watch.dart';
 
-// Per path as well as per origin: on a relay every phone shares the origin
-// and has its own path, and each pairing belongs to one phone.
-String get _phoneKey => 'sennit.web.phone${_scope()}';
-String get _browserSeed => 'sennit.web.browser${_scope()}';
-String get _noteKey => 'sennit.web.note${_scope()}';
-String _scope() {
-  final path = web.window.location.pathname;
-  return path == '/' ? '' : path;
-}
+/// Per path as well as per origin: on a relay every phone shares the origin
+/// and has its own path, and each pairing belongs to one phone.
+final _addresses = PageAddresses(_LocalStorage());
+
+String get _here => web.window.location.pathname;
+
+/// Whether this page came over a relay.
+bool get isOnRelay => PageAddresses.isOnRelay(_here);
 
 /// Reads the pairing from the address, connects to the phone that served
 /// this page, and hands back its repository.
 ///
 /// A browser paired by number matching brings the token the phone handed it
-/// in [pairWithPhone]. The QR code's address carries the phone's key and a one-time token in the
-/// fragment, which browsers never send to a server — so neither the tunnel
-/// nor the relay ever sees them. They are taken out of the address bar as soon
-/// as they are read, so the token is not left in history or a bookmark.
+/// in [pairWithPhone]. The QR code's address carries the phone's key and a
+/// one-time token in the fragment, which browsers never send to a server — so
+/// neither the tunnel nor the relay ever sees them. They are taken out of the
+/// address bar as soon as they are read, so the token is not left in history
+/// or a bookmark.
+///
+/// When the phone has moved to a new address, the page goes there; the one
+/// before is tried only when the new one does not answer.
 Future<RemoteChatRepository> connectToPhone() async {
-  final storage = web.window.localStorage;
+  final moved = _moved;
+  _moved = null;
+  if (moved != null && !moved.isOver) return moved;
+
   final fragment = Uri.splitQueryString(
     web.window.location.hash.replaceFirst('#', ''),
   );
   String? token = _matchedToken;
   _matchedToken = null;
   if (fragment['p'] case final phone?) {
-    storage.setItem(_phoneKey, phone);
+    _addresses.pair(_here, phone);
     token = fragment['t'];
     // Flutter's router keeps its own entry in the state; keep it.
     web.window.history.replaceState(
@@ -46,13 +54,128 @@ Future<RemoteChatRepository> connectToPhone() async {
       web.window.location.pathname + web.window.location.search,
     );
   }
-  final phone = storage.getItem(_phoneKey);
+  var problem = const PhoneConnectionException(
+    PhoneConnectionProblem.notPaired,
+  );
+  for (final path in _addresses.from(_here)) {
+    try {
+      final repository = await _connectAt(
+        path,
+        token: path == _here ? token : null,
+      );
+      _settleAt(path);
+      return repository;
+    } on PhoneConnectionException catch (e) {
+      problem = e;
+      _giveUpAt(path, e);
+    }
+  }
+  throw problem;
+}
+
+/// A page connected at the phone's new address, for the next [connectToPhone].
+RemoteChatRepository? _moved;
+bool _isMoving = false;
+
+/// This page is at [path] from now on, without loading it all again: the
+/// phone serves the same files at every address it has.
+void _settleAt(String path) {
+  if (path != _here) {
+    final location = web.window.location;
+    web.window.history.replaceState(
+      web.window.history.state,
+      '',
+      path + location.search + location.hash,
+    );
+    web.document.querySelector('base')?.setAttribute('href', path);
+  }
+  _addresses.settle(path);
+}
+
+/// The phone does not know the key kept for [path], where it moved: the one
+/// this page has here is copied again when the phone says so again.
+void _giveUpAt(String path, PhoneConnectionException e) {
+  if (path != _here &&
+      e.problem == PhoneConnectionProblem.notPaired &&
+      _addresses.phoneAt(_here) != null) {
+    _addresses.forget(path);
+  }
+}
+
+/// Goes to the phone's new address, once it works and nobody is in the middle
+/// of something here. Until then everything stays as it is; the phone says it
+/// again.
+Future<void> _moveTo(
+  String path,
+  RemoteChatRepository current,
+  Future<void> ready,
+) async {
+  if (_isMoving) return;
+  _isMoving = true;
+  try {
+    // Before that, the page still waits for its chats.
+    await Future.any([ready, current.done]);
+    if (current.isOver) return;
+    final next = await _connectAt(path);
+    while (!current.isOver && (current.isWaiting || _isInUse)) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    // A field that keeps the caret while the screens are built anew comes back
+    // empty when a screen reader is in use.
+    if (web.document.activeElement case final field?
+        when field.isA<web.HTMLElement>()) {
+      (field as web.HTMLElement).blur();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    // It is connecting again by itself, and goes there first.
+    if (current.isOver) return await next.dispose();
+    _settleAt(path);
+    _moved = next;
+    await current.hangUp();
+  } on PhoneConnectionException catch (e) {
+    _giveUpAt(path, e);
+  } on Object {
+    // Whatever it was, this page is still connected where it is.
+  } finally {
+    _isMoving = false;
+  }
+}
+
+/// Whether somebody typed or clicked here just now.
+bool get _isInUse {
+  final last = _lastInput;
+  return last != null &&
+      web.document.visibilityState == 'visible' &&
+      DateTime.now().difference(last) < const Duration(seconds: 10);
+}
+
+DateTime? _lastInput;
+bool _isWatchingInput = false;
+
+void _watchInput() {
+  if (_isWatchingInput) return;
+  _isWatchingInput = true;
+  final note = ((web.Event _) {
+    _lastInput = DateTime.now();
+  }).toJS;
+  for (final kind in ['keydown', 'input', 'pointerdown', 'wheel']) {
+    web.window.addEventListener(
+      kind,
+      note,
+      web.AddEventListenerOptions(capture: true, passive: true),
+    );
+  }
+}
+
+/// Connects at [path], one of this phone's addresses on this website.
+Future<RemoteChatRepository> _connectAt(String path, {String? token}) async {
+  final phone = _addresses.phoneAt(path);
   if (phone == null) {
     throw const PhoneConnectionException(PhoneConnectionProblem.notPaired);
   }
-
-  final self = await _browserKey();
-  final socket = await _openSocket();
+  final self = await _browserKey(path);
+  final seed = await self.exportSeed();
+  final socket = await _openSocket(path);
 
   final initiator = HandshakeInitiator(
     self: self,
@@ -89,14 +212,29 @@ Future<RemoteChatRepository> connectToPhone() async {
     }
     await rest.close();
   }());
-  final repository = RemoteChatRepository(
+  final ready = Completer<void>();
+  late final RemoteChatRepository repository;
+  repository = RemoteChatRepository(
     SecureLink(
       socket,
       session,
       incoming: rest.stream,
       mostInPieces: SecureLink.mostForPage,
     ),
-    handlers: _browserNotes().handlers,
+    handlers: {
+      ..._browserNotes(path, seed).handlers,
+      // Comes from the phone this page is paired with: nobody else has the
+      // keys of this connection.
+      RemoteMethods.addressMove: (p) async {
+        final to = p['path'];
+        if (to is! String ||
+            !_addresses.move(from: path, to: to, phone: phone, seed: seed)) {
+          return false;
+        }
+        unawaited(_moveTo(to, repository, ready.future));
+        return true;
+      },
+    },
   );
   try {
     await connectAndWatch(repository, pageWakes);
@@ -109,6 +247,8 @@ Future<RemoteChatRepository> connectToPhone() async {
           : PhoneConnectionProblem.versionMismatch,
     );
   }
+  _watchInput();
+  ready.complete();
   return repository;
 }
 
@@ -146,33 +286,52 @@ Stream<void>? _wakes;
 /// [connectToPhone]. In memory only: it is good once and for a minute.
 String? _matchedToken;
 
-/// This browser's static key, made on first use and kept in this origin's
-/// storage.
-Future<StaticKey> _browserKey() async {
-  final storage = web.window.localStorage;
-  if (storage.getItem(_browserSeed) case final seed?) {
+/// This browser's static key at [path], made on first use and kept in this
+/// origin's storage.
+Future<StaticKey> _browserKey(String path) async {
+  if (_addresses.browserAt(path) case final seed?) {
     return StaticKey.fromSeed(_decode(seed));
   }
   final self = await StaticKey.generate();
-  storage.setItem(_browserSeed, await self.exportSeed());
+  _addresses.keepBrowser(path, await self.exportSeed());
   return self;
 }
 
-/// The notes of this page, made once: a reconnection keeps what it heard.
-BrowserNotes _browserNotes() => _notes ??= () {
+/// The notes of this page at [path], made once: a reconnection keeps what it
+/// heard. They are left at every address the phone has, since the tabs of one
+/// browser do not move all at once.
+BrowserNotes _browserNotes(String path, String seed) => _notes[path] ??= () {
   final storage = web.window.localStorage;
-  final key = storage.getItem(_browserSeed);
+  final name = PageAddresses.noteKey(path);
   web.BroadcastChannel? channel;
   try {
-    channel = web.BroadcastChannel(_noteKey);
+    channel = web.BroadcastChannel(name);
   } on Object {
     // An older browser: the storage has to do.
   }
   final notes = BrowserNotes(
-    hasKey: () => key != null && storage.getItem(_browserSeed) == key,
-    write: (note) => storage.setItem(_noteKey, note),
-    read: () => storage.getItem(_noteKey),
-    tell: (note) => channel?.postMessage(note.toJS),
+    hasKey: () => _addresses
+        .all(path)
+        .any((address) => _addresses.browserAt(address) == seed),
+    write: (note) {
+      for (final address in _addresses.all(path)) {
+        storage.setItem(PageAddresses.noteKey(address), note);
+      }
+    },
+    read: () => storage.getItem(name),
+    tell: (note) {
+      channel?.postMessage(note.toJS);
+      for (final address in _addresses.all(path)) {
+        if (address == path) continue;
+        try {
+          web.BroadcastChannel(PageAddresses.noteKey(address))
+            ..postMessage(note.toJS)
+            ..close();
+        } on Object {
+          // As above.
+        }
+      }
+    },
   );
   channel?.onmessage = ((web.MessageEvent event) {
     final note = event.data;
@@ -180,14 +339,34 @@ BrowserNotes _browserNotes() => _notes ??= () {
   }).toJS;
   return notes;
 }();
-BrowserNotes? _notes;
+final Map<String, BrowserNotes> _notes = {};
 
-/// The socket to the phone that served this page.
-Future<_BrowserSocket> _openSocket() async {
+/// This website's storage. On its own, so that what is done with it can be
+/// tested without a browser.
+class _LocalStorage implements PageStorage {
+  web.Storage get _storage => web.window.localStorage;
+
+  @override
+  Iterable<String> get keys => [
+    for (var i = 0; i < _storage.length; i++) ?_storage.key(i),
+  ];
+
+  @override
+  String? read(String key) => _storage.getItem(key);
+
+  @override
+  void write(String key, String value) => _storage.setItem(key, value);
+
+  @override
+  void remove(String key) => _storage.removeItem(key);
+}
+
+/// The socket to the phone at [path] on the website this page came from.
+Future<_BrowserSocket> _openSocket(String path) async {
   final location = web.window.location;
   final scheme = location.protocol == 'https:' ? 'wss' : 'ws';
   final socket = _BrowserSocket(
-    web.WebSocket('$scheme://${location.host}${location.pathname}ws'),
+    web.WebSocket('$scheme://${location.host}${path}ws'),
   );
   try {
     await openWithin(const Duration(seconds: 10), socket, socket.opened);
@@ -203,8 +382,8 @@ Future<_BrowserSocket> _openSocket() async {
 /// the pairing. Throws [PairingException] when the phone said no, or the
 /// [PhoneConnectionException] when it cannot be reached.
 Future<void> pairWithPhone({required void Function(String code) onCode}) async {
-  final self = await _browserKey();
-  final socket = await _openSocket();
+  final self = await _browserKey(_here);
+  final socket = await _openSocket(_here);
   final frames = StreamIterator(socket.incoming);
   try {
     Future<String> next(Duration wait) async {
@@ -222,8 +401,8 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
       // The phone's user has a while to answer.
       await next(const Duration(minutes: 3)),
     );
-    web.window.localStorage.setItem(
-      _phoneKey,
+    _addresses.pair(
+      _here,
       base64Url.encode(initiator.phonePublicKey).replaceAll('=', ''),
     );
     _matchedToken = result.token;
@@ -238,10 +417,7 @@ Future<void> pairWithPhone({required void Function(String code) onCode}) async {
 /// Drops this browser's pairing and reloads to the connect screen; the next
 /// connection needs a fresh QR code from the phone.
 void forgetPhone() {
-  web.window.localStorage
-    ..removeItem(_phoneKey)
-    ..removeItem(_browserSeed)
-    ..removeItem(_noteKey);
+  _addresses.forget(_here);
   web.window.location.reload();
 }
 

@@ -3656,5 +3656,20 @@
   "connectStoppedError": "توقّف أو ظهر خطأ",
   "connectStoppedTrust": "لم أعرف من يمكنه قراءة محادثاتي",
   "connectStoppedNote": "يُرسل دون هوية: إجابتك و«{network}».",
-  "connectStoppedThanks": "شكرًا لإخبارنا"
+  "connectStoppedThanks": "شكرًا لإخبارنا",
+  "sennitWebNewAddress": "عنوان جديد",
+  "sennitWebNewAddressTitle": "هل تريد منح هذا الهاتف عنوانًا جديدًا؟",
+  "sennitWebNewAddressBody": "تنتقل المتصفحات المفتوحة إلى العنوان الجديد تلقائيًا. أما المغلقة فتحتاج إلى رمز QR جديد، إلا إذا فتحتها بينما لا يزال العنوان القديم يعمل. المتصفحات التي أزلتها لا تنتقل. والمتصفحات المقترنة على شبكتك المنزلية لا تتأثر.",
+  "sennitWebNewAddressKeep": "مدة عمل العنوان القديم",
+  "sennitWebNewAddressWeek": "7 أيام",
+  "sennitWebNewAddressAtOnce": "ينتهي فورًا",
+  "sennitWebNewAddressAtOnceHint": "عندها يحتاج كل متصفح يستخدم المُرحِّل إلى رمز QR جديد، حتى المفتوحة منها.",
+  "sennitWebNewAddressSecond": "ينتهي الآن العنوان الذي سبق هذا العنوان.",
+  "sennitWebNewAddressFailed": "تعذّر إعداد عنوان جديد. يبقى العنوان الحالي كما هو. تحقّق من اتصالك وحاول مرة أخرى.",
+  "sennitWebOldAddressUntil": "يعمل عنوانك القديم حتى {date}، {time}. المتصفحات التي لا تنتقل قبل ذلك تحتاج إلى رمز QR جديد.",
+  "sennitWebOldAddressEnd": "إنهاء العنوان القديم الآن",
+  "sennitWebOldAddressEndTitle": "هل تريد إنهاء العنوان القديم الآن؟",
+  "sennitWebOldAddressEndBody": "المتصفحات التي لم تنتقل بعد ستحتاج عندها إلى رمز QR جديد.",
+  "sennitWebNeedsCode": "لا يستطيع هذا المتصفح الانتقال إلى العنوان الجديد تلقائيًا. أعد تحميل صفحته بينما لا يزال العنوان القديم يعمل، أو أقرنه برمز QR جديد.",
+  "sennitWebConnectNewAddress": "إذا أصبح لهاتفك عنوان جديد، فافتح رمز QR الجديد من الإعدادات ← Sennit Web على هاتفك."
 }

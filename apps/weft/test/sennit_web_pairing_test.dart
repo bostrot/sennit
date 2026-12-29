@@ -52,6 +52,34 @@ void main() {
       expect(retried, 1);
     });
 
+    testWidgets('over a relay, it says what to do about a new address', (
+      tester,
+    ) async {
+      final hint = find.textContaining('has a new address now');
+      for (final (problem, isOnRelay) in [
+        (PhoneConnectionProblem.unreachable, true),
+        (PhoneConnectionProblem.unreachable, false),
+        (PhoneConnectionProblem.crowded, true),
+      ]) {
+        await tester.pumpWidget(
+          app(
+            ConnectPhoneScreen(
+              problem: problem,
+              isOnRelay: isOnRelay,
+              onRetry: () {},
+            ),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        expect(
+          hint,
+          problem == PhoneConnectionProblem.unreachable && isOnRelay
+              ? findsOneWidget
+              : findsNothing,
+        );
+      }
+    });
+
     testWidgets('a wrong pick on the phone is explained', (tester) async {
       await tester.pumpWidget(
         app(

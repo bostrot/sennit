@@ -20951,5 +20951,77 @@
   "@connectStoppedThanks": {
     "description": "After an answer to connectStoppedTitle was tapped. The answer stands below it.",
     "maxLength": 48
+  },
+  "sennitWebNewAddress": "New address",
+  "@sennitWebNewAddress": {
+    "description": "Button in Settings, Sennit Web, under the relay switch, and the confirm button of the dialog it opens: gives this phone a new address on the relay. Keep under ~24 chars."
+  },
+  "sennitWebNewAddressTitle": "Give this phone a new address?",
+  "@sennitWebNewAddressTitle": {
+    "description": "Title of the dialog behind the New address button."
+  },
+  "sennitWebNewAddressBody": "Open browsers move to the new address by themselves. Closed ones need a new QR code, unless you open them while the old address still works. Browsers you removed are left behind. Browsers paired on your home network notice nothing.",
+  "@sennitWebNewAddressBody": {
+    "description": "Dialog text: what a new relay address means for each kind of paired browser."
+  },
+  "sennitWebNewAddressKeep": "The old address still works for",
+  "@sennitWebNewAddressKeep": {
+    "description": "Heading over the two choices in the New address dialog: 7 days, or at once."
+  },
+  "sennitWebNewAddressWeek": "7 days",
+  "@sennitWebNewAddressWeek": {
+    "description": "Choice in the New address dialog: the old address goes on working for 7 days."
+  },
+  "sennitWebNewAddressAtOnce": "Ends at once",
+  "@sennitWebNewAddressAtOnce": {
+    "description": "Choice in the New address dialog: the old address stops working at once."
+  },
+  "sennitWebNewAddressAtOnceHint": "Every browser over the relay then needs a new QR code, open ones too.",
+  "@sennitWebNewAddressAtOnceHint": {
+    "description": "Under the choice that ends the old address at once: what it means."
+  },
+  "sennitWebNewAddressSecond": "The address before this one ends now.",
+  "@sennitWebNewAddressSecond": {
+    "description": "Under the 7 days choice when an earlier old address still works: only one old address is kept."
+  },
+  "sennitWebNewAddressFailed": "No new address could be set up. The current one stays. Check your connection and try again.",
+  "@sennitWebNewAddressFailed": {
+    "description": "Shown under the New address button when setting it up did not work."
+  },
+  "sennitWebOldAddressUntil": "Your old address works until {date}, {time}. Browsers that have not moved by then need a new QR code.",
+  "@sennitWebOldAddressUntil": {
+    "description": "Shown under the New address button while the address before still works. {date} and {time} are when it ends.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "description": "The day, in the reader's format.",
+        "example": "Jan 8, 2027"
+      },
+      "time": {
+        "type": "String",
+        "description": "The time, in the reader's format.",
+        "example": "14:30"
+      }
+    }
+  },
+  "sennitWebOldAddressEnd": "End old address now",
+  "@sennitWebOldAddressEnd": {
+    "description": "Button that stops the old address before its time, and the confirm button of the dialog it opens. Keep under ~28 chars."
+  },
+  "sennitWebOldAddressEndTitle": "End the old address now?",
+  "@sennitWebOldAddressEndTitle": {
+    "description": "Title of the dialog that asks before the old address stops."
+  },
+  "sennitWebOldAddressEndBody": "Browsers that have not moved yet then need a new QR code.",
+  "@sennitWebOldAddressEndBody": {
+    "description": "Text of the dialog that asks before the old address stops."
+  },
+  "sennitWebNeedsCode": "This browser cannot move to the new address by itself. Reload its page while the old address still works, or pair it with a new QR code.",
+  "@sennitWebNeedsCode": {
+    "description": "Under a paired browser whose open page cannot follow to the new address, usually because the page was loaded before an app update."
+  },
+  "sennitWebConnectNewAddress": "If your phone has a new address now, open the new QR code from Settings → Sennit Web on your phone.",
+  "@sennitWebConnectNewAddress": {
+    "description": "On the page in the browser, under the note that the phone did not answer, when the page came over a relay."
   }
 }
