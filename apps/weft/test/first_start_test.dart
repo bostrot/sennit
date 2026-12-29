@@ -3,6 +3,7 @@ import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/counts_opened.dart';
@@ -13,6 +14,7 @@ import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/settings.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/usage_question.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
@@ -229,6 +231,7 @@ void main() {
           ..creating()
           ..page = 3;
         await pump(tester);
+        await tester.pump(UsageAnswers.rest);
       }
 
       final question = find.text('May Sennit count how it is used?');
@@ -279,6 +282,71 @@ void main() {
           expect(question, findsNothing);
         });
       }
+
+      testWidgets('a double tap on the page before is no answer', (
+        tester,
+      ) async {
+        // A phone, where the buttons of both pages are in one place.
+        tester.view
+          ..physicalSize = const Size(390, 844)
+          ..devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        // Both sides of the middle: one answer is under each.
+        for (final side in [-40.0, 40.0]) {
+          for (final gap in [40, 80, 120, 200, 300, 500]) {
+            FirstStart(stores.settings)
+              ..creating()
+              ..page = 2;
+            await pump(tester);
+            final at = tester.getCenter(find.text('Not now')) + Offset(side, 0);
+            await tester.tapAt(at);
+            await tester.pump();
+            await tester.pump(Duration(milliseconds: gap));
+            await tester.tapAt(at);
+            await tester.pumpAndSettle();
+            final reason = '$side $gap';
+            expect(done, isFalse, reason: reason);
+            expect(question, findsOneWidget, reason: reason);
+            expect(kept(), isNull, reason: reason);
+            expect(sent, isEmpty, reason: reason);
+          }
+        }
+        // The same place, once the page has been there for a moment.
+        await tester.pump(UsageAnswers.rest);
+        await tap(tester, 'Allow');
+        expect(done, isTrue);
+        expect(kept(), 'true');
+      });
+
+      testWidgets('takes the keyboard and a screen reader after a moment', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        await last(tester);
+        final yes = tester.getSemantics(find.text('Allow'));
+        expect(
+          yes,
+          isSemantics(isButton: true, hasTapAction: true, label: 'Allow'),
+        );
+        tester.semantics.tap(find.semantics.byLabel('Allow'));
+        await tester.pumpAndSettle();
+        expect(kept(), 'true');
+        semantics.dispose();
+
+        stores.settings.remove(WeftSettings.usageAllowed);
+        await last(tester);
+        // Back, skip, the policy, no, yes.
+        bool onAllow() =>
+            Focus.of(tester.element(find.text('Allow'))).hasPrimaryFocus;
+        for (var i = 0; i < 6 && !onAllow(); i++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pump();
+        }
+        expect(onAllow(), isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(kept(), 'true');
+      });
 
       testWidgets('closing the app is no answer, and sends nothing', (
         tester,

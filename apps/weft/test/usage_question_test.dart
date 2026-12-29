@@ -10,6 +10,7 @@ import 'package:weft/app/localisation.dart';
 import 'package:weft/app/providers.dart';
 import 'package:weft/app/session_providers.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/usage_question.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/inbox/inbox_notes.dart';
@@ -135,6 +136,7 @@ void main() {
       var done = false;
       await scene.pump(tester, FirstStartScreen(onDone: () => done = true));
       expect(find.text(en.usageStatsConsentTitle), findsOneWidget);
+      await tester.pump(UsageAnswers.rest);
       await tester.tap(find.text(answer));
       expect(done, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());

@@ -487,7 +487,7 @@ class _StatisticsPage extends ConsumerWidget {
           : goOn(allowed: false),
       title: l10n.usageStatsConsentTitle,
       lead: l10n.usageStatsConsentBody,
-      actions: [UsageAnswers(margins: 2 * WeftSpace.xl, onAnswer: goOn)],
+      actions: [UsageAnswers(onAnswer: goOn)],
       children: [
         Align(
           alignment: AlignmentDirectional.centerStart,

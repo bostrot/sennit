@@ -12,6 +12,7 @@ import 'package:weft/features/auth/first_start_screen.dart';
 import 'package:weft/features/auth/login_screen.dart';
 import 'package:weft/features/bridges/connect_messengers.dart';
 import 'package:weft/features/inbox/inbox_preview.dart';
+import 'package:weft/features/settings/usage_stats_consent.dart';
 import 'package:weft/services/account/account_deletion.dart';
 import 'package:weft/services/notifications/push_registration.dart';
 import 'package:weft_design/weft_design.dart';
@@ -190,48 +191,115 @@ void main() {
     });
   }
 
-  testWidgets('the last question keeps its words whole and apart', (
-    tester,
-  ) async {
-    for (final language in ['en', 'de', 'zh', 'hi', 'es', 'ar', 'fr', 'pt']) {
-      for (final scale in [1.0, 1.4, 2.0]) {
-        await pump(
-          tester,
-          _Page.statistics,
-          size: const Size(320, 568),
-          language: language,
-          textScale: scale,
-        );
-        final reason = '$language $scale';
-        final skip = tester.getRect(find.byType(TextButton).first);
-        final dots = tester.getRect(find.byType(FittedBox));
-        expect(skip.overlaps(dots), isFalse, reason: reason);
-        expect(
-          tester.getRect(find.byType(BackButton)).overlaps(dots),
-          isFalse,
-          reason: reason,
-        );
-        final buttons = find.byType(FilledButton);
-        expect(buttons, findsNWidgets(2), reason: reason);
-        expect(
-          tester.getSize(buttons.first),
-          tester.getSize(buttons.last),
-          reason: reason,
-        );
-        for (final button in [buttons.first, buttons.last]) {
-          final words = tester.renderObject<RenderParagraph>(
-            find.descendant(of: button, matching: find.byType(RichText)),
+  /// Both answers of one size, with no word broken.
+  void answersWhole(WidgetTester tester, String reason) {
+    final buttons = find.byType(FilledButton);
+    expect(buttons, findsNWidgets(2), reason: reason);
+    expect(
+      tester.getSize(buttons.first),
+      tester.getSize(buttons.last),
+      reason: reason,
+    );
+    for (final button in [buttons.first, buttons.last]) {
+      final words = tester.renderObject<RenderParagraph>(
+        find.descendant(of: button, matching: find.byType(RichText)),
+      );
+      expect(
+        words.size.width,
+        greaterThanOrEqualTo(words.getMinIntrinsicWidth(0)),
+        reason: reason,
+      );
+    }
+  }
+
+  const languages = ['en', 'de', 'zh', 'hi', 'es', 'ar', 'fr', 'pt'];
+  for (final size in const [
+    Size(320, 568),
+    Size(390, 844),
+    Size(844, 390),
+    Size(834, 1194),
+    Size(1200, 800),
+  ]) {
+    final window = '${size.width.round()} x ${size.height.round()}';
+
+    testWidgets('the last question keeps its words whole at $window', (
+      tester,
+    ) async {
+      for (final language in languages) {
+        for (final scale in [1.0, 1.4, 2.0]) {
+          await pump(
+            tester,
+            _Page.statistics,
+            size: size,
+            language: language,
+            textScale: scale,
           );
-          expect(
-            words.size.width,
-            greaterThanOrEqualTo(words.getMinIntrinsicWidth(0)),
-            reason: reason,
-          );
+          final reason = '$language $scale';
+          expect(tester.takeException(), isNull, reason: reason);
+          final skip = tester.getRect(find.byType(TextButton).first);
+          final dots = tester.getRect(find.byType(FittedBox));
+          final back = tester.getRect(find.byType(BackButton));
+          expect(skip.overlaps(dots), isFalse, reason: reason);
+          expect(back.overlaps(dots), isFalse, reason: reason);
+          answersWhole(tester, reason);
         }
       }
-    }
-    await close(tester);
-  });
+      await close(tester);
+    });
+
+    testWidgets('and over the chat list at $window', (tester) async {
+      tester.view
+        ..physicalSize = size * 2
+        ..devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      for (final language in languages) {
+        final l10n = lookupAppL10n(Locale(language));
+        for (final scale in [1.0, 1.4, 2.0]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              key: UniqueKey(),
+              locale: Locale(language),
+              localizationsDelegates: weftLocalizationsDelegates,
+              supportedLocales: weftSupportedLocales,
+              theme: WeftTheme.build(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: const Scaffold(body: UsageStatsConsentDialog()),
+            ),
+          );
+          await tester.pump();
+          final reason = '$language $scale';
+          expect(tester.takeException(), isNull, reason: reason);
+          // Two lines of the question before any scrolling, and a good part
+          // of it at once then.
+          final seen = tester.getRect(find.byType(SingleChildScrollView));
+          final text = tester.getRect(find.text(l10n.usageStatsConsentBody));
+          final lines = 2 * 20 * scale;
+          expect(
+            seen.bottom - text.top,
+            greaterThanOrEqualTo(lines),
+            reason: reason,
+          );
+          expect(seen.height, greaterThanOrEqualTo(280), reason: reason);
+          answersWhole(tester, reason);
+          for (final button in [
+            find.byType(FilledButton).first,
+            find.byType(FilledButton).last,
+          ]) {
+            await tester.ensureVisible(button);
+            await tester.pump();
+            final at = tester.getRect(button);
+            expect(seen.expandToInclude(at), seen, reason: reason);
+          }
+        }
+      }
+      await close(tester);
+    });
+  }
 
   testWidgets('every design carries its own page', (tester) async {
     for (final design in WeftDesign.offered) {

@@ -1,5 +1,9 @@
+import 'dart:ui' show SemanticsRole;
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:weft_design/weft_design.dart';
 import 'package:weft_store/weft_store.dart' show SettingsStore;
 
 import '../../app/localisation.dart';
@@ -50,33 +54,63 @@ class UsageStatsConsentDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return AlertDialog(
-      icon: const Icon(Icons.insights_outlined),
-      title: Text(l10n.usageStatsConsentTitle),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.usageStatsConsentBody),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: openUsageStatsPolicy,
-                child: Text(l10n.usageStatsConsentPolicy),
+    final theme = context.theme;
+    final title =
+        theme.dialogTheme.titleTextStyle ?? context.text.headlineSmall;
+    // Not an AlertDialog: that keeps its title and buttons in place, which on
+    // a small screen with large text leaves the question no room.
+    return Dialog(
+      semanticsRole: SemanticsRole.alertDialog,
+      insetPadding: const EdgeInsets.all(WeftSpace.xl),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 448),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(WeftSpace.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Large text needs the room more.
+              if (MediaQuery.textScalerOf(context).scale(10) <= 14) ...[
+                Icon(Icons.insights_outlined, color: context.colors.secondary),
+                const SizedBox(height: WeftSpace.lg),
+              ],
+              Semantics(
+                // An iPhone reads the title anyway, and would twice.
+                namesRoute: defaultTargetPlatform != TargetPlatform.iOS,
+                header: true,
+                child: Text(
+                  l10n.usageStatsConsentTitle,
+                  style: title,
+                  textAlign: TextAlign.center,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: WeftSpace.lg),
+              Text(
+                l10n.usageStatsConsentBody,
+                style:
+                    theme.dialogTheme.contentTextStyle ??
+                    context.text.bodyMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: openUsageStatsPolicy,
+                  child: Text(l10n.usageStatsConsentPolicy),
+                ),
+              ),
+              const SizedBox(height: WeftSpace.lg),
+              UsageAnswers(
+                onAnswer: ({required allowed}) =>
+                    Navigator.of(context).pop(allowed),
+              ),
+            ],
+          ),
         ),
       ),
-      actions: [
-        UsageAnswers(
-          // Around the dialog, and in it.
-          margins: 2 * (40 + 24),
-          onAnswer: ({required allowed}) => Navigator.of(context).pop(allowed),
-        ),
-      ],
     );
   }
 }

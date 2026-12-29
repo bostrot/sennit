@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weft/app/localisation.dart';
 import 'package:weft/app/stores.dart';
+import 'package:weft/app/usage_question.dart';
 import 'package:weft/app/usage_stats_providers.dart';
 import 'package:weft/features/settings/settings_screen.dart';
 import 'package:weft/features/settings/settings_search.dart';
@@ -175,6 +176,7 @@ void main() {
       await pumpAsk(tester, shown);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
+      await tester.pump(UsageAnswers.rest);
 
       expect(find.byType(UsageStatsConsentDialog), findsOneWidget);
       expect(find.text(en.usageStatsConsentAllow), findsOneWidget);
@@ -197,6 +199,7 @@ void main() {
       await pumpAsk(tester, shown);
       await tester.tap(find.text('ask'));
       await tester.pumpAndSettle();
+      await tester.pump(UsageAnswers.rest);
       await tester.tap(find.text(en.usageStatsConsentDecline));
       await tester.pumpAndSettle();
 
@@ -214,6 +217,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(UsageStatsConsentDialog), findsNothing);
       expect(shown, [true, true, false]);
+    });
+
+    testWidgets('a tap meant for the chat list is no answer', (tester) async {
+      await pumpAsk(tester, []);
+      final yes = find.widgetWithText(FilledButton, en.usageStatsConsentAllow);
+      await tester.tap(find.text('ask'));
+      await tester.pump();
+      for (final wait in [40, 100, 200, 200]) {
+        await tester.pump(Duration(milliseconds: wait));
+        await tester.tapAt(tester.getCenter(yes));
+        await tester.pump();
+        expect(find.byType(UsageStatsConsentDialog), findsOneWidget);
+        expect(UsageConsent.of(stores.settings), UsageConsent.none);
+      }
+      await tester.pump(UsageAnswers.rest);
+      await tester.tap(yes);
+      await tester.pumpAndSettle();
+      expect(UsageConsent.of(stores.settings), UsageConsent.current);
     });
 
     testWidgets('both answers carry the same weight', (tester) async {
