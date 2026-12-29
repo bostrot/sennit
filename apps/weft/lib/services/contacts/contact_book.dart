@@ -628,17 +628,17 @@ class ContactBook {
     String? country,
   ) {
     const nothing = (full: <String>[], national: null);
-    // What is dialled after a pause is an extension or a code, not the number.
-    final dialled = raw.split(_pause).first;
+    // Somebody behind a company's line, whose number is not theirs.
+    if (raw.contains(_pause)) return nothing;
     // An account id or a sender's name, not a number.
-    if (_letter.hasMatch(dialled)) return nothing;
-    final digits = dialled.replaceAll(_nonDigit, '');
+    if (_letter.hasMatch(raw)) return nothing;
+    final digits = raw.replaceAll(_nonDigit, '');
     if (digits.length < _minDigits) return nothing;
 
-    if (dialled.contains('+') || digits.startsWith('00')) {
+    if (raw.contains('+') || digits.startsWith('00')) {
       // The zero of `+49 (0)151 …` is only dialled inside the country.
-      final written = dialled.replaceFirst('(0)', '').replaceAll(_nonDigit, '');
-      final number = dialled.contains('+') ? written : written.substring(2);
+      final written = raw.replaceFirst('(0)', '').replaceAll(_nonDigit, '');
+      final number = raw.contains('+') ? written : written.substring(2);
       return (full: [if (_isFull(number)) number], national: null);
     }
     if (digits.length <= _maxShortCodeDigits) {
@@ -680,6 +680,14 @@ class ContactBook {
   /// Countries whose zero belongs to the number.
   static const Set<String> _keepZero = {'39', '378', '225', '241', '242'};
 
+  /// Whether [number], as somebody wrote it, goes on after the line it calls:
+  /// with a pause, or with a word or a sign and an extension.
+  static bool hasExtension(String number) => _extension.hasMatch(number);
+
+  static final RegExp _extension = RegExp(
+    r'[,;#]|\p{Nd}\P{Nd}*\p{L}\P{Nd}*\p{Nd}',
+    unicode: true,
+  );
   static final RegExp _pause = RegExp('[,;]');
   static final RegExp _letter = RegExp('[A-Za-z]');
   static final RegExp _nonDigit = RegExp('[^0-9]');

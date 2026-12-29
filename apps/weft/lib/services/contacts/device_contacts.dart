@@ -113,8 +113,10 @@ List<ContactEntry> contactEntries(
         numbers: [
           for (final phone in contact.phones) ...[
             // Android's own E.164 first: it was formatted against the
-            // phone's region, which is the one thing Dart cannot know.
-            ?phone.normalizedNumber,
+            // phone's region, which is the one thing Dart cannot know. It
+            // leaves out an extension, and is a company's own line then.
+            if (!ContactBook.hasExtension(phone.number))
+              ?phone.normalizedNumber,
             phone.number,
           ],
         ],

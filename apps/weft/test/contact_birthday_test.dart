@@ -108,6 +108,49 @@ void main() {
       );
     });
 
+    test('has Android’s form of a number, but of none with an extension', () {
+      List<String> numbers(String written, String normalized) => contactEntries(
+        device.Contact(
+          id: '1',
+          displayName: 'Mia Sample',
+          phones: [device.Phone(number: written, normalizedNumber: normalized)],
+        ),
+      ).single.numbers;
+
+      const line = '+49301000123';
+      for (final written in [
+        '030 1000123,45',
+        '030 1000123;45',
+        '+49 30 1000123,,45#',
+        '030 1000123 ext. 45',
+        '030 1000123x45',
+        '030 1000123 #45',
+        '030 1000123 доб. 45',
+      ]) {
+        expect(numbers(written, line), [written]);
+        expect(
+          ContactBook.fromEntries([
+            ContactEntry(
+              id: '1',
+              name: 'Mia Sample',
+              numbers: numbers(written, line),
+              birthday: '1990-03-14',
+            ),
+          ]).birthdayOf(phones: [line]),
+          isNull,
+          reason: written,
+        );
+      }
+      for (final written in [
+        '030 1000123',
+        '+49 (0)30 1000-123',
+        'Tel. 030 1000123',
+        '030 1000 MIA',
+      ]) {
+        expect(numbers(written, line), [line, written]);
+      }
+    });
+
     test('is asked about when its accounts disagree', () {
       final book = ContactBook.fromEntries(
         contactEntries(
@@ -357,20 +400,41 @@ void main() {
       );
     });
 
-    test('a pause ends the number', () {
-      for (final saved in [
-        '+49 151 00012345,45',
-        '0049 151 00012345;45',
-        '+4915100012345,,1#',
-        '+49 151 00012345,w45',
-      ]) {
-        final entries = [
-          entry('Mia Sample', birthday: '1990-03-14', numbers: [saved]),
-        ];
-        expect(certain(found(entries)), '1990-03-14', reason: saved);
-        expect(found(entries, phones: ['+491510001234545']), isNull);
-      }
-    });
+    for (final country in [null, '49']) {
+      test('an extension is not the company’s line, country $country', () {
+        const line = '+49301000123';
+        for (final saved in [
+          '+49 30 1000123,45',
+          '+49 30 1000123;45',
+          '0049 30 1000123,,45#',
+          '030 1000123,45',
+          '030 1000123;45',
+          '030 1000123 ext. 45',
+        ]) {
+          final entries = [
+            entry('Mia Sample', birthday: '1990-03-14', numbers: [saved]),
+          ];
+          for (final phone in [line, '+4930100012345']) {
+            expect(
+              found(entries, phones: [phone], country: country),
+              isNull,
+              reason: '$saved for $phone',
+            );
+          }
+          final book = ContactBook.fromEntries([
+            entry(
+              'Mia Sample',
+              birthday: '1990-03-14',
+              numbers: [saved, number],
+            ),
+          ], defaultCountryCode: country);
+          expect(book.lookup(line), isNull, reason: saved);
+          expect(book.whoIs(phones: [line]).candidates, isEmpty);
+          // Her own number is hers as before.
+          expect(certain(book.birthdayOf(phones: [number])), '1990-03-14');
+        }
+      });
+    }
 
     test('a name alone is only offered', () {
       final entries = [
