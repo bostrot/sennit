@@ -476,8 +476,10 @@ final storesBootstrapProvider = FutureProvider<WeftStores>(retry: _retryIndex, (
   }
   ref.onDispose(stores.dispose);
   // Before anything is drawn, so a fresh install has recorded its version
-  // by the time it reaches the inbox; see [recordLaunchVersion].
-  if (!kNoMatrix) {
+  // by the time it reaches the inbox; see [recordLaunchVersion]. Not while
+  // an erasing is owed: it takes this along, and on the full disk that is
+  // mostly the reason for it, the app would not start.
+  if (!kNoMatrix && !stores.db.eraseOwed) {
     recordLaunchVersion(stores.settings, kSennitVersion);
     // Today counts as a day Sennit was used, for the rating prompt.
     ReviewPrompter(

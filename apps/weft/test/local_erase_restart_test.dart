@@ -196,6 +196,36 @@ void main() {
     await stop(app);
   });
 
+  test(
+    'a start on a full disk asks for room, and not to start again',
+    () async {
+      var app = await start();
+      await signIn(app, 'ada');
+      final db = storesOf(app).db;
+      db.raw.execute('DELETE FROM settings');
+      for (final action in ['INSERT', 'UPDATE', 'DELETE']) {
+        db.raw.execute(
+          'CREATE TRIGGER full_$action BEFORE $action ON settings '
+          "BEGIN SELECT RAISE(ABORT, 'full'); END",
+        );
+      }
+      db.raw.execute(
+        'CREATE TRIGGER kept BEFORE DELETE ON sync_state '
+        "BEGIN SELECT RAISE(ABORT, 'full'); END",
+      );
+      db.raw.execute(
+        "INSERT INTO sync_state (key, hlc, tracked) VALUES ('a', 'b', 0)",
+      );
+      await app.read(forgetAccountProvider)();
+      await stop(app);
+
+      app = await start().timeout(const Duration(seconds: 5));
+      expect(storesOf(app).db.eraseOwed, isTrue);
+      expect(app.read(sessionBootstrapProvider).isLoading, isTrue);
+      await stop(app);
+    },
+  );
+
   test('the session goes on when another window has finished it', () async {
     var app = await start();
     await signIn(app, 'ada');
