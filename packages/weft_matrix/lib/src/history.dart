@@ -69,7 +69,7 @@ class WeftMatrixStore extends sdk.MatrixSdkDatabase {
       deleteFilesAfterDuration: deleteFilesAfterDuration,
       connect: connect,
     );
-    await store.open();
+    await store._openOrClose();
     return store;
   }
 
@@ -138,7 +138,18 @@ class WeftMatrixStore extends sdk.MatrixSdkDatabase {
     if (database!.isOpen) return;
     if (_connect case final connect?) {
       database = await connect();
+      await _openOrClose();
+    }
+  }
+
+  /// A new file still gets its tables here, which a full disk has no room for.
+  /// Left open without them, it would pass for one that is ready to be used.
+  Future<void> _openOrClose() async {
+    try {
       await open();
+    } on Object {
+      await database!.close();
+      rethrow;
     }
   }
 

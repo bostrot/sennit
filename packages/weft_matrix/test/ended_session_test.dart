@@ -27,7 +27,16 @@ void main() {
   });
 
   String path() => p.join(root.path, 'a.sqlite');
-  Future<Database> connect() => openWeftSqfliteDatabase(path());
+
+  /// How many pages a new connection may use, as if the disk were full.
+  int? pages;
+  Future<Database> connect() async {
+    final database = await openWeftSqfliteDatabase(path());
+    if (pages case final pages?) {
+      await database.rawQuery('PRAGMA max_page_count = $pages');
+    }
+    return database;
+  }
 
   /// The app started on the same database again and again, and not yet
   /// signed in.
@@ -288,6 +297,32 @@ void main() {
       journal.deleteSync(recursive: true);
       await session.clearLocalData();
       await expectNewSignIn(session);
+    });
+
+    test('and has no room for the new one either, starts it later', () async {
+      final session = await stuck();
+      final marks = {?await session.prepareErase()};
+      pages = 1;
+      addTearDown(() => pages = null);
+      await expectLater(
+        session.clearLocalData(onlyOf: marks),
+        throwsA(anything),
+      );
+      await expectLater(
+        session.clearLocalData(onlyOf: marks),
+        throwsA(anything),
+      );
+      pages = null;
+      await session.clearLocalData(onlyOf: marks);
+      await expectNewSignIn(session);
+    });
+
+    test('opens in the same run once there is room for its tables', () async {
+      pages = 1;
+      addTearDown(() => pages = null);
+      await expectLater(start(), throwsA(anything));
+      pages = null;
+      expect((await start()).state, WeftSessionState.loggedOut);
     });
   });
 
