@@ -64,44 +64,28 @@ class JumpToLatestButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: visible,
-      builder: (context, visible, _) => AnimatedSwitcher(
-        duration: context.motion.fast,
-        switchInCurve: context.motion.standard,
-        switchOutCurve: context.motion.standard,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: ScaleTransition(scale: animation, child: child),
-        ),
-        child: visible
-            ? ValueListenableBuilder<int>(
-                valueListenable: arrived,
-                builder: (context, count, _) => _button(context, count),
-              )
-            : const SizedBox.shrink(),
+    return _Appearing(
+      visible: visible,
+      child: ValueListenableBuilder<int>(
+        valueListenable: arrived,
+        builder: (context, count, _) => _button(context, count),
       ),
     );
   }
 
   Widget _button(BuildContext context, int count) {
     final l10n = context.l10n;
-    final button = Material(
-      elevation: 3,
-      shape: const CircleBorder(),
-      color: context.colors.surfaceContainerHigh,
-      child: IconButton(
-        // The count is part of the name, so a screen reader hears why the
-        // button is worth pressing; the badge itself is not read again.
-        tooltip: count > 0
-            ? semanticsSentence([
-                l10n.chatJumpToLatest,
-                l10n.chatNewMessagesBelow(count),
-              ])
-            : l10n.chatJumpToLatest,
-        icon: const Icon(Icons.keyboard_arrow_down),
-        onPressed: onPressed,
-      ),
+    final button = _RoundButton(
+      // The count is part of the name, so a screen reader hears why the
+      // button is worth pressing; the badge itself is not read again.
+      tooltip: count > 0
+          ? semanticsSentence([
+              l10n.chatJumpToLatest,
+              l10n.chatNewMessagesBelow(count),
+            ])
+          : l10n.chatJumpToLatest,
+      icon: Icons.keyboard_arrow_down,
+      onPressed: onPressed,
     );
     // A stack even without a count, so the first arrival adds the badge
     // beside the button instead of rebuilding it — which would take keyboard
@@ -141,4 +125,75 @@ class JumpToLatestButton extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The same button the other way: up to the "new messages" line, while
+/// [visible] says that the line is further up than the reader has been.
+class JumpToNewButton extends StatelessWidget {
+  const JumpToNewButton({
+    super.key,
+    required this.visible,
+    required this.onPressed,
+  });
+
+  final ValueListenable<bool> visible;
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => _Appearing(
+    visible: visible,
+    child: Padding(
+      // Room for the badge of the button below.
+      padding: const EdgeInsets.only(bottom: WeftSpace.md),
+      child: _RoundButton(
+        tooltip: context.l10n.chatJumpToNew,
+        icon: Icons.keyboard_arrow_up,
+        onPressed: onPressed,
+      ),
+    ),
+  );
+}
+
+/// [child] while [visible], and nothing at all otherwise.
+class _Appearing extends StatelessWidget {
+  const _Appearing({required this.visible, required this.child});
+
+  final ValueListenable<bool> visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: visible,
+    builder: (context, visible, _) => AnimatedSwitcher(
+      duration: context.motion.fast,
+      switchInCurve: context.motion.standard,
+      switchOutCurve: context.motion.standard,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(scale: animation, child: child),
+      ),
+      child: visible ? child : const SizedBox.shrink(),
+    ),
+  );
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    elevation: 3,
+    shape: const CircleBorder(),
+    color: context.colors.surfaceContainerHigh,
+    child: IconButton(tooltip: tooltip, icon: Icon(icon), onPressed: onPressed),
+  );
 }

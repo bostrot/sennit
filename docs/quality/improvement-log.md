@@ -347,14 +347,14 @@ and what was noticed but not done.
   choice writing `muteChat(until:)` for the timed ones.
 - ~~**An unread divider.**~~ Done 2026-12-29 (`UnreadLine`,
   `ReadPointReader`, `OpeningReadPoints`). The chat still opens at its newest
-  message. Left out:
-  - A way to the line when it is further up than one screen: opening at it, as
-    some messengers do, or a "12 new" button that jumps there.
+  message; a button leads up to the line. Left out:
   - Messages that arrive while the chat is open but the app is in the
     background get no line on coming back.
   - A chat opened from a push before its messages have synced: what arrives
     after opening is not marked as new.
-  - Texts (SMS), Sennit Web and demo mode, which keep no exact read point.
+  - Sennit Web and demo mode, which know no read point.
+  - A room whose older messages the server refused and that catches up on a
+    retry: what appears between messages already shown counts as arrived.
 - **A chat under the app lock still counts as open for notifications.**
   `OpenChats.isOpen` asks only whether the app is in the foreground, so a
   message for the open chat that lands while the PIN screen is up is not

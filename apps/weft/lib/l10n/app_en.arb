@@ -3425,6 +3425,11 @@
     "description": "Tooltip and screen-reader label of the round arrow button that appears over a conversation once the reader has scrolled up into older messages. Pressing it scrolls back down to the newest message. Keep under ~28 chars.",
     "maxLength": 40
   },
+  "chatJumpToNew": "Jump to new messages",
+  "@chatJumpToNew": {
+    "description": "Tooltip and screen-reader label of the round arrow button that appears over a conversation while the line \"New messages\" is further up than the screen. Pressing it scrolls up to the first message that was unread when the chat was opened. Keep under ~30 chars.",
+    "maxLength": 40
+  },
   "chatNewMessages": "New messages",
   "@chatNewMessages": {
     "description": "Label in the middle of a line across the conversation, above the first message that was unread when the chat was opened. Also read out as a heading by screen readers. Keep it to two or three words.",
