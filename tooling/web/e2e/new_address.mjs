@@ -3,7 +3,7 @@
 //
 //   cd apps/weft && flutter build web --release --no-web-resources-cdn
 //   tooling/scripts/fetch_sqlite_wasm.sh apps/weft/build/web
-//   node tooling/web/e2e/new_address.mjs [--shots <dir>]
+//   node tooling/web/e2e/new_address.mjs [--shots <dir>] [--only <part>]
 //
 // Starts the phone and a stand-in relay on this machine
 // (apps/weft/test/sennit_web_address_e2e_harness_test.dart) and a Chrome with a
@@ -21,6 +21,13 @@
 //   7. A page from an earlier version goes on working and the app names it;
 //      loaded again, it moves.
 //   8. At once: the page says what to do.
+//   9. dropped: the new line drops while somebody types. The page stays where
+//      it is, and moves once the line is back.
+//  10. quoted: a reply with a quote, half written, survives the move.
+//  11. unpaired: "Unpair this browser" while the move waits leaves no pairing at
+//      either address.
+//
+// --only runs one of the last three by its name.
 //
 // Prints no address and no key. No dependencies beyond Node 22+ and Chrome.
 import { spawn } from 'node:child_process';
@@ -35,6 +42,8 @@ const bundle = resolve(process.env.SENNIT_WEB_E2E_BUNDLE ?? join(app, 'build/web
 const oldBundle = process.env.SENNIT_WEB_E2E_OLD_BUNDLE;
 const shotsAt = process.argv.indexOf('--shots');
 const shots = shotsAt > 0 ? resolve(process.argv[shotsAt + 1]) : null;
+const onlyAt = process.argv.indexOf('--only');
+const only = onlyAt > 0 ? process.argv[onlyAt + 1] : null;
 const relay = 'http://127.0.0.1:8795';
 const controlPort = 8794;
 const debugPort = 9335;
@@ -180,9 +189,51 @@ class Tab {
         return null;
       })()`),
     );
+    await this.mouse(at);
+  }
+
+  async press(key, text = key) {
+    await this.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, text });
+    await this.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key });
+  }
+
+  async mouse(at, button = 'left') {
     for (const type of ['mousePressed', 'mouseReleased']) {
-      await this.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+      await this.cdp('Input.dispatchMouseEvent', { type, ...at, button, clickCount: 1 });
     }
+  }
+
+  // Where a text is on the page: the smallest thing that says it.
+  where(text) {
+    return until(`"${text}" on the page`, () =>
+      this.evaluate(`(() => {
+        let best = null;
+        for (const n of document.querySelectorAll('flt-semantics, flt-semantics *')) {
+          if (!((n.getAttribute('aria-label') ?? '') + n.textContent).includes(${JSON.stringify(text)})) continue;
+          const r = n.getBoundingClientRect();
+          const size = r.width * r.height;
+          if (size > 0 && r.y >= 0 && r.bottom <= innerHeight && (!best || size <= best.size)) {
+            best = { size, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+          }
+        }
+        return best && { x: best.x, y: best.y };
+      })()`),
+    );
+  }
+
+  // Puts the caret into the field of the open chat.
+  composer() {
+    return until('the composer', async () => {
+      const at = await this.evaluate(`(() => {
+        const n = [...document.querySelectorAll('textarea, input')].pop();
+        if (!n) return null;
+        const r = n.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      })()`);
+      if (!at) return false;
+      await this.mouse(at);
+      return this.evaluate(`['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)`);
+    });
   }
 
   async inbox(what) {
@@ -229,6 +280,97 @@ async function newAddress(once = 0) {
   return after;
 }
 
+const pairedAt = async (tab, addresses) =>
+  JSON.stringify((await pairings(tab)).sort()) === JSON.stringify([...addresses].sort());
+
+// 9. The new line drops while the page waits for somebody who types.
+async function dropped(tab) {
+  await tab.click('Sofia Martinez');
+  await tab.composer();
+  await tab.press('h');
+  const before = (await state()).path;
+  const here = await newAddress();
+  await until('the page on both lines', async () => {
+    await tab.press('a');
+    await sleep(500);
+    const { pages } = await state();
+    return pages[before] === 1 && pages[here] === 1;
+  });
+  await control('/drop?back=0');
+  for (const key of 'lf') {
+    await tab.press(key);
+    await sleep(700);
+  }
+  // Longer than the page waits for somebody who types.
+  await sleep(14000);
+  await tab.shot('9-stayed.png');
+  if ((await tab.path()) !== before) await fail('the page left for an address that does not answer');
+  if (!(await pagesAt(before, 1))) await fail('the page lost the address that works');
+  if (!(await pairings(tab)).includes(before)) await fail('the pairing that works is gone');
+  await tab.inbox('the chats while the new line is down');
+  await control('/drop?back=1');
+  await until('the page to move once the line is back', () => pagesAt(here, 1), 60000);
+  await until('one pairing', () => pairedAt(tab, [here]));
+  await tab.click('Konrad Majewski');
+  await until('the draft', async () => /Draft: ha+lf/.test((await tab.text()) ?? ''), 8000);
+  console.log('ok  the new line drops while somebody types: the page stays, and moves once it is back');
+}
+
+// 10. A reply with a quote.
+async function quoted(tab) {
+  await tab.click('Anna Maven');
+  await tab.mouse(await tab.where('That does sound promising'), 'right');
+  await tab.click('Reply');
+  await until('the quote', async () => (await tab.text())?.includes('Replying to Anna'));
+  await tab.composer();
+  for (const key of 'I agree') await tab.press(key);
+  const here = await newAddress();
+  await tab.press('!');
+  await until('the page to move with the quote', () => pagesAt(here, 1), 60000);
+  await tab.inbox('the chats after the move');
+  await tab.shot('10-quoted.png');
+  if (!(await tab.text())?.includes('Replying to Anna')) await fail('the quote is gone');
+  const count = async () => ((await tab.text()) ?? '').split('I agree!').length;
+  await tab.click('Send');
+  await sleep(2000);
+  await tab.shot('10-sent.png');
+  console.log('ok  a reply with a quote survives the move', await count());
+}
+
+// 11. Unpaired while the move waits.
+async function unpaired(tab) {
+  const before = (await state()).path;
+  await tab.click('Anna Maven');
+  const here = await newAddress();
+  await until('the pairing at both addresses', () => pairedAt(tab, [before, here]), 8000);
+  await tab.click('More');
+  await tab.click('Settings');
+  await tab.click('Unpair this browser');
+  await until('no pairing', async () => (await tab.evaluate('document.readyState')) === 'complete'
+    && (await pairedAt(tab, [])), 10000);
+  // The phone names the address again every 2 s here.
+  await sleep(5000);
+  if (!(await pairedAt(tab, []))) await fail('the pairing came back');
+  for (const path of [before, here]) {
+    await tab.cdp('Page.navigate', { url: 'about:blank' });
+    await tab.cdp('Page.navigate', { url: relay + path });
+    const shown = await until('the page', async () => {
+      const text = (await tab.text()) ?? '';
+      return text.includes('Anna Maven') ? 'chats' : text.includes('Connect') ? 'connect' : null;
+    });
+    if (shown === 'chats') await fail('an unpaired browser shows the chats');
+  }
+  await tab.shot('11-unpaired.png');
+  console.log('ok  unpaired while the move waits: no pairing is left at either address');
+}
+
+async function done() {
+  // It ends before it answers.
+  await control('/quit').catch(() => {});
+  await sleep(1000);
+  await finish(0);
+}
+
 // 1. Several tabs.
 const tab = await Tab.open(await control('/pair'));
 onFail = async () => {
@@ -236,6 +378,10 @@ onFail = async () => {
   console.error(((await tab.text()) ?? '').slice(0, 1500));
 };
 await tab.inbox('the chats over the relay');
+if (only) {
+  await { dropped, quoted, unpaired }[only](tab);
+  await done();
+}
 const others = [];
 const first = (await state()).path;
 for (let i = 0; i < 3; i++) others.push(await Tab.open(relay + first));
@@ -273,29 +419,12 @@ console.log(`ok  four tabs move by themselves (${took} ms), stay one browser and
 // 2. Somebody types.
 await tab.front();
 await tab.click('Anna Maven');
-const isWriting = `['TEXTAREA', 'INPUT'].includes(document.activeElement?.tagName)`;
-await until('the composer', async () => {
-  const at = await tab.evaluate(`(() => {
-    const n = [...document.querySelectorAll('textarea, input')].pop();
-    if (!n) return null;
-    const r = n.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  })()`);
-  if (!at) return false;
-  for (const type of ['mousePressed', 'mouseReleased']) {
-    await tab.cdp('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
-  }
-  return tab.evaluate(isWriting);
-});
-const press = async (key) => {
-  await tab.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key });
-  await tab.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key });
-};
-await press('h');
+await tab.composer();
+await tab.press('h');
 let before = here;
 here = await newAddress();
 for (const key of 'alf a word') {
-  await press(key);
+  await tab.press(key);
   await sleep(700);
   if ((await tab.path()) !== before) await fail('the page moved under somebody typing');
 }
@@ -406,7 +535,7 @@ await tab.cdp('Page.navigate', { url: await control('/pair') });
 await tab.inbox('the chats after a new QR code');
 console.log('ok  at once: the page says what to do, and a new QR code lets it in');
 
-// It ends before it answers.
-await control('/quit').catch(() => {});
-await sleep(1000);
-await finish(0);
+await dropped(tab);
+await quoted(tab);
+await unpaired(tab);
+await done();

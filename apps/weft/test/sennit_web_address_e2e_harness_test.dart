@@ -29,6 +29,8 @@ import 'support/stand_in_relay.dart';
 /// * `POST /restart?old=0|1`: the app ends and starts again, with the earlier
 ///   version's files if asked;
 /// * `POST /relay?new=0|1`: whether the relay takes phones it does not have;
+/// * `POST /drop?back=0|1`: the relay hangs up on the phone at its newest
+///   address and turns it away there, or takes it again;
 /// * `POST /forget`: remove all browsers;
 /// * `POST /quit`: stop.
 const int _relayPort = 8795;
@@ -112,6 +114,10 @@ void main() {
             await start(isOld: isOn('old'));
           case '/relay':
             relay.takesNoNew = !isOn('new');
+          case '/drop':
+            final newest = lines.address!.path.replaceAll('/', '');
+            relay.refuses = isOn('back') ? null : newest;
+            if (!isOn('back')) relay.drop(newest);
           case '/forget':
             for (final browser in registry.browsers) {
               registry.revoke(browser.key);

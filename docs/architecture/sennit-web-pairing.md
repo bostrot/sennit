@@ -179,11 +179,15 @@ the form of a relay address, so it stays on the website it came from. It copies
 its pairing there and leaves a note at the old address where the phone went. It
 then connects at the new address, waits until nothing is on its way to the phone
 and nobody has typed or clicked for 10 s, and goes over without loading again:
-the phone serves the same files at each of its addresses. The old pairing goes
-at that point. When the new address does not answer, the page stays, and the
-phone tells it again. The other tabs, and a page opened at the old address
-later, find the note and try the new address first. For one key in two places,
-the tabs of a browser find each other at all addresses of the phone.
+the phone serves the same files at each of its addresses. Right before that it
+asks whether the phone still answers on the new line (`mayLeave`,
+`page_move.dart`). The old pairing goes once the page has taken the new line.
+When the new address does not answer, or no longer, the page stays, and the
+phone tells it again. "Unpair this browser" removes the pairing at every address
+of the phone, and a tab that is still open does not write it again. The other
+tabs, and a page opened at the old address later, find the note and try the new
+address first. For one key in two places, the tabs of a browser find each other
+at all addresses of the phone.
 
 What happens to the others:
 
@@ -196,7 +200,14 @@ What happens to the others:
   and hear nothing.
 
 Only one old address is kept. A second new address ends the one before the last,
-after 15 s in which its pages hear of the newest.
+after 15 s in which its pages hear of the newest. All relays use the same
+secret, and the old address is kept for the relay in use, so on another relay
+the address before ends at once.
+
+The 7 days go by the clock of the phone, which is looked at once a minute. When
+it is set back, the end goes back by as much, so that what is left never gets
+longer; the time is kept once an hour to notice it after a restart too. A clock
+that jumps ahead ends the old address early.
 
 ### Limits
 
@@ -296,6 +307,7 @@ shows them.
 - `apps/weft/test/relay_lines_test.dart` and
   `apps/weft/test/page_addresses_test.dart`: a new relay address on the phone,
   with a stand-in relay, and in the browser's storage.
+- `apps/weft/test/page_move_test.dart`: when a page leaves its old line.
 - `tooling/web/e2e/new_address.mjs`: the same in headless Chrome, run by hand
   like the one below.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
