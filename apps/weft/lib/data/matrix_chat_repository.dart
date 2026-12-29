@@ -521,13 +521,7 @@ class MatrixChatRepository
   /// said so. Rows of older versions, and of chats that are gone, may have one.
   NetworkHandle _withCheckedPhone(NetworkHandle handle) =>
       handle.phoneE164 == null ||
-          _isPhoneSms(handle) ||
-          isBridgeAccount(
-            handle.matrixUserId,
-            handle.network,
-            ownId: _client.userID,
-            bot: false,
-          )
+          isNamedByNetwork(handle, ownId: _client.userID)
       ? handle
       : NetworkHandle(
           id: handle.id,
@@ -541,11 +535,6 @@ class MatrixChatRepository
           avatarDHash: handle.avatarDHash,
           unifiedContactId: handle.unifiedContactId,
         );
-
-  /// Whether [handle] is a thread of this phone's own SMS, rather than a room
-  /// that says it is one.
-  static bool _isPhoneSms(NetworkHandle handle) =>
-      handle.network == ChatNetwork.sms && !_isMatrixId(handle.id);
 
   /// Re-reads the merge verdicts and send networks another device wrote into
   /// the store through device sync, and redraws the inbox with them.
@@ -5977,7 +5966,7 @@ class MatrixChatRepository
       _isSettled(pair.a) && _isSettled(pair.b);
 
   bool _isSettled(NetworkHandle handle) {
-    if (_isPhoneSms(handle)) return true;
+    if (isPhoneSms(handle)) return true;
     if (!_filed.contains(handle.id)) return false;
     final room = _client.getRoomById(handle.roomId ?? '');
     return room != null &&
@@ -5988,7 +5977,7 @@ class MatrixChatRepository
   /// Whether a merge nobody asked for may keep [handle]. One without a chat
   /// here has nothing to take apart.
   bool _mayStayMerged(NetworkHandle handle) {
-    if (_isPhoneSms(handle) || _filed.contains(handle.id)) return true;
+    if (isPhoneSms(handle) || _filed.contains(handle.id)) return true;
     final membership = _client.getRoomById(handle.roomId ?? '')?.membership;
     return membership != sdk.Membership.join &&
         membership != sdk.Membership.invite;

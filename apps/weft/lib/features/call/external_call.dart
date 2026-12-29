@@ -1,6 +1,7 @@
 import 'package:weft_domain/weft_domain.dart';
 
 import '../../app/localisation.dart';
+import '../../data/direct_peer.dart' show isNamedByNetwork;
 
 /// Where a bridged conversation's call actually happens.
 ///
@@ -22,11 +23,15 @@ class ExternalCallRoute {
 /// Preference order is the chat's own: the active send network first, then the
 /// other bridged legs, then a bare phone number for the dialler. A Matrix-native
 /// chat returns null — the in-app call button already handles it.
+///
+/// A number out of an account's name counts only where [ownId]'s own bridge,
+/// or this phone, named it.
 ExternalCallRoute? externalCallRouteFor(
   AppL10n l10n,
   Chat chat,
-  UnifiedContact? contact,
-) {
+  UnifiedContact? contact, {
+  required String? ownId,
+}) {
   final ordered = <ChatNetwork>[
     if (chat.sendNetwork != null) chat.sendNetwork!,
     ...chat.networks,
@@ -42,7 +47,9 @@ ExternalCallRoute? externalCallRouteFor(
       l10n,
       network,
       phone: phone,
-      remoteId: handle?.remoteId,
+      remoteId: handle != null && isNamedByNetwork(handle, ownId: ownId)
+          ? handle.remoteId
+          : null,
     );
     if (route != null) return route;
   }

@@ -18,7 +18,8 @@ void main() {
     email: email,
   );
 
-  String? link(NetworkHandle h) => nativeAppLink(h)?.toString();
+  String? link(NetworkHandle h) =>
+      nativeAppLink(h, ownId: '@me:example.org')?.toString();
 
   test('phone-number networks open the chat with that number', () {
     expect(
@@ -62,6 +63,30 @@ void main() {
       link(handle(ChatNetwork.email, 'ada', email: 'ada@example.org')),
       'mailto:ada@example.org',
     );
+  });
+
+  test('an account elsewhere is not who its name says', () {
+    for (final network in ChatNetwork.values) {
+      for (final id in ['4915112345678', '+4915112345678', 'ada@x.example']) {
+        final posing = NetworkHandle(
+          id: '@${network.id}_$id:elsewhere.example',
+          network: network,
+          remoteId: id,
+          matrixUserId: '@${network.id}_$id:elsewhere.example',
+        );
+        expect(link(posing), isNull, reason: '${network.id} $id');
+      }
+    }
+  });
+
+  test('a thread of this phone opens by its number', () {
+    const thread = NetworkHandle(
+      id: 'sms:+4915112345678',
+      network: ChatNetwork.sms,
+      remoteId: '+4915112345678',
+      matrixUserId: '@sms_+4915112345678:local',
+    );
+    expect(link(thread), 'sms:+4915112345678');
   });
 
   test('no link rather than a wrong one', () {

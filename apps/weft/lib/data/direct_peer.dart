@@ -74,6 +74,24 @@ bool isBridgeAccount(
   );
 }
 
+/// Whether [handle] is a thread of this phone's own SMS, rather than a room
+/// that says it is one.
+bool isPhoneSms(NetworkHandle handle) =>
+    handle.network == ChatNetwork.sms &&
+    !(handle.id.startsWith('@') && handle.id.contains(':'));
+
+/// Whether the name of [handle]'s account says who it is on its network: only
+/// this phone's SMS and the stand-ins of the user's own bridge, [ownId] being
+/// the user. Everybody else chose that name for themselves.
+bool isNamedByNetwork(NetworkHandle handle, {required String? ownId}) =>
+    isPhoneSms(handle) ||
+    isBridgeAccount(
+      handle.matrixUserId,
+      handle.network,
+      ownId: ownId,
+      bot: false,
+    );
+
 /// What the bridge calls [room] on its own network. With [trusted], only what
 /// the bridge to that network wrote itself; see [isBridgeAccount].
 Iterable<String> _portalIds(sdk.Room room, {ChatNetwork? trusted}) sync* {

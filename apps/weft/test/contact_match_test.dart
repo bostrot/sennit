@@ -91,9 +91,9 @@ void main() {
       account.direct(hiddenRoom, hidden, 'Robin Sample (WA)');
       await start();
       expect(handle().phoneE164, isNull);
-      expect(nativeAppLink(handle()), isNull);
+      expect(nativeAppLink(handle(), ownId: me), isNull);
       expect(
-        PhoneContactDraft.fromHandles('Robin', [handle()]).phones,
+        PhoneContactDraft.fromHandles('Robin', [handle()], ownId: me).phones,
         isEmpty,
       );
       expect(
@@ -101,6 +101,7 @@ void main() {
           lookupAppL10n(const Locale('en')),
           chat(),
           repository.identityGraph.contacts().single,
+          ownId: me,
         ),
         isNull,
       );

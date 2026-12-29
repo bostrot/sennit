@@ -10,6 +10,7 @@ import '../../app/l10n_labels.dart';
 import '../../app/localisation.dart';
 import '../../app/providers.dart';
 import '../../app/session_providers.dart' show kRemoteClient;
+import '../../services/account/account_deletion.dart' show ownUserIdProvider;
 import 'external_call.dart';
 import 'start_call.dart';
 
@@ -70,7 +71,12 @@ ChatCallAction? chatCallAction(BuildContext context, WidgetRef ref, Chat chat) {
             .contacts()
             .where((c) => c.id == chat.contactId)
             .firstOrNull;
-  final external = externalCallRouteFor(context.l10n, chat, contact);
+  final external = externalCallRouteFor(
+    context.l10n,
+    chat,
+    contact,
+    ownId: ref.read(ownUserIdProvider),
+  );
   if (external == null) return disabled;
   return (
     tooltip: external.label,
