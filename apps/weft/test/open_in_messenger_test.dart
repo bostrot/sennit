@@ -435,6 +435,125 @@ void main() {
       expect(place.chatId, '4915100012345@s.whatsapp.net');
     });
 
+    /// The rooms as they are now, and as they are after a restart.
+    Future<List<sdk.Room>> nowAndLater(sdk.Client client, String roomId) async {
+      final stored = (await client.database.getRoomList(
+        client,
+      )).singleWhere((room) => room.id == roomId);
+      await stored.postLoad();
+      return [client.getRoomById(roomId)!, stored];
+    }
+
+    Map<String, Object?> member(String userId, String membership) => {
+      'type': 'm.room.member',
+      'state_key': userId,
+      'sender': userId,
+      'content': {'membership': membership},
+    };
+
+    Map<String, Object?> entry(ChatNetwork network, String chatId) => {
+      'type': 'm.bridge',
+      'state_key': 'entry',
+      'sender': '@${network.id}bot:example.org',
+      'content': {
+        'bridgebot': '@${network.id}bot:example.org',
+        'protocol': {'id': network.id},
+        'channel': {'id': chatId},
+      },
+    };
+
+    Map<String, Object?> kept(Map<String, Object?> event) => {
+      ...event,
+      'event_id': '\$${event['type']}-${event['state_key']}',
+      'origin_server_ts': 1764000000000,
+    };
+
+    for (final (network, chatId) in [
+      (ChatNetwork.whatsapp, '4915100099999@s.whatsapp.net'),
+      (ChatNetwork.telegram, 'user:87654321'),
+      (ChatNetwork.instagram, '17800000000000001'),
+    ]) {
+      const roomId = '!lure:example.org';
+      final peer = '@${network.id}_4915100099999:example.org';
+
+      test('an entry from an invitation is no place, '
+          'also after joining (${network.name})', () async {
+        final (account, repository) = await open();
+        final client = account.client;
+        await client.handleSync(
+          sdk.SyncUpdate.fromJson({
+            'next_batch': '1',
+            'rooms': {
+              'invite': {
+                roomId: {
+                  'invite_state': {
+                    'events': [
+                      member(me, 'invite'),
+                      // One claims an event id, which must not help it.
+                      kept(entry(network, chatId)),
+                      {...entry(network, chatId), 'state_key': 'second'},
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        );
+        await client.handleSync(
+          sdk.SyncUpdate.fromJson({
+            'next_batch': '2',
+            'rooms': {
+              'join': {
+                roomId: {
+                  'state': {
+                    'events': [
+                      kept(member(me, 'join')),
+                      kept(member(peer, 'join')),
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        );
+        for (final room in await nowAndLater(client, roomId)) {
+          expect(room.membership, sdk.Membership.join);
+          expect(room.states['m.bridge'], hasLength(2), reason: 'still there');
+          expect(portalOf(room, network), isNull);
+          expect(phoneOfPortal(room), isNull);
+          client.rooms
+            ..clear()
+            ..add(room);
+          expect(await repository.messengerPlaceOf(roomId, r'$none'), isNull);
+        }
+      });
+
+      test('the entry in the room itself is one, '
+          'also after a restart (${network.name})', () async {
+        final (account, _) = await open();
+        await account.client.handleSync(
+          sdk.SyncUpdate.fromJson({
+            'next_batch': '1',
+            'rooms': {
+              'join': {
+                roomId: {
+                  'state': {
+                    'events': [
+                      kept(member(me, 'join')),
+                      kept(entry(network, chatId)),
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        );
+        for (final room in await nowAndLater(account.client, roomId)) {
+          expect(portalOf(room, network)?.chatId, chatId);
+        }
+      });
+    }
+
     test('some bridges write as the person they stand in for', () async {
       final (account, repository) = await open();
       final room = account.direct(maraWhatsAppRoom, maraWhatsApp, 'Mara');

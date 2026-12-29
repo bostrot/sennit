@@ -44,11 +44,11 @@ class _OfflineSession extends WeftMatrixSession {
 }
 
 class _SignedInClient extends sdk.Client {
-  _SignedInClient(
-    super.clientName, {
-    required super.database,
-    super.httpClient,
-  });
+  _SignedInClient(super.clientName, {required super.database, super.httpClient})
+    : super(
+        // Kept loaded for every room, as the app does.
+        importantStateEvents: {'m.bridge', 'uk.half-shot.bridge'},
+      );
 
   @override
   String? get userID => me;

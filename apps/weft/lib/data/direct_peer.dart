@@ -88,7 +88,13 @@ Iterable<String> _portalIds(sdk.Room room, {ChatNetwork? trusted}) sync* {
   }
 }
 
+/// Whether the bridge to [network] wrote [event].
+///
+/// What comes along with an invitation is checked by no server and stays in
+/// the room after joining, but has no event id.
 bool _wrote(sdk.StrippedStateEvent event, ChatNetwork network, sdk.Room room) =>
+    event is sdk.Event &&
+    event.eventId.startsWith(r'$') &&
     isBridgeAccount(event.senderId, network, ownId: room.client.userID);
 
 /// What the bridge to [network] calls [room] and the server or workspace
