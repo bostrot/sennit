@@ -132,8 +132,9 @@ object SmsSender {
     }
 
     /// A card without a slot is not in the phone. Where the phone does not say
-    /// (null), the card is tried: better a reply marked as not sent than one
-    /// from a number nobody chose.
+    /// (null), the card is tried. What becomes of the text if that card is gone
+    /// is then up to Android: 8.0 refuses it, 8.1 and 9 may take another card
+    /// without a word.
     fun isInPhone(slot: Int?): Boolean = slot == null || slot >= 0
 
     /// The slot a card is in, negative for none, null for no answer. Needs no

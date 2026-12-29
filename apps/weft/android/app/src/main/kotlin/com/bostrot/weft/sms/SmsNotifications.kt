@@ -1,5 +1,6 @@
 package com.bostrot.weft.sms
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
@@ -364,6 +365,9 @@ object SmsNotifications {
         null
     }
 
+    // The permission is what `areNotificationsEnabled` answers for; lint only
+    // knows `checkSelfPermission`.
+    @SuppressLint("MissingPermission")
     private fun post(context: Context, tag: String, id: Int, notification: Notification) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) {
