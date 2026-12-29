@@ -112,6 +112,73 @@ void main() {
     expect(found.rooms, {chat.id});
   });
 
+  group('the chat with a sign-in bot', () {
+    test('is known by the bot, whatever Sennit calls its network', () {
+      for (final name in [
+        'whatsappbot',
+        'signalbot',
+        'googlemessagesbot',
+        'gvoicebot',
+        'xbot',
+        'linemessengerbot',
+        'mmbot',
+        'bluebubblesbot',
+      ]) {
+        final room = roomWith(['@$name:example.org']);
+        expect(isBridgeBotChat(client, room.id), isTrue, reason: name);
+      }
+    });
+
+    test('is known when a bridge names the bot in another chat', () {
+      final room = roomWith(['@post-office:example.org']);
+      expect(isBridgeBotChat(client, room.id), isFalse);
+      roomWith(
+        ['@anna:example.org'],
+        bridge: const {'bridgebot': '@post-office:example.org'},
+      );
+      expect(isBridgeBotChat(client, room.id), isTrue);
+    });
+
+    test('is known before its members have loaded', () {
+      final room = roomWith([]);
+      client.accountData['m.direct'] = sdk.BasicEvent(
+        type: 'm.direct',
+        content: {
+          '@whatsappbot:example.org': [room.id],
+        },
+      );
+      expect(isBridgeBotChat(client, room.id), isTrue);
+    });
+
+    test('is not a chat with a contact, a group or a friend', () {
+      final contact = roomWith([
+        '@whatsappbot:example.org',
+        '@whatsapp_4915100012345:example.org',
+      ]);
+      final alone = roomWith(
+        ['@whatsappbot:example.org'],
+        bridge: const {'bridgebot': '@whatsappbot:example.org'},
+      );
+      final friend = roomWith(['@anna:example.org']);
+      final loading = sdk.Room(
+        id: '!loading:example.org',
+        client: client,
+        summary: sdk.RoomSummary.fromJson({'m.joined_member_count': 3}),
+      );
+      client.rooms.add(loading);
+      client.accountData['m.direct'] = sdk.BasicEvent(
+        type: 'm.direct',
+        content: {
+          '@whatsappbot:example.org': [loading.id],
+        },
+      );
+      for (final room in [contact, alone, friend, loading]) {
+        expect(isBridgeBotChat(client, room.id), isFalse);
+      }
+      expect(isBridgeBotChat(client, '!none:example.org'), isFalse);
+    });
+  });
+
   test('a bridge is found by its bot alone', () {
     // The whole of an unused bridge: one management chat, no stamp, no ghosts.
     roomWith(['@discordbot:example.org']);

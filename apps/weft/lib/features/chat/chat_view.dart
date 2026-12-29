@@ -59,8 +59,10 @@ import '../../app/review_providers.dart';
 import '../../app/now_providers.dart' show nowOpenQuestionProvider;
 import '../../app/saved_messages.dart';
 import '../../app/search_providers.dart';
+import '../../app/secret_on_screen.dart';
 import '../../app/share_providers.dart';
 import '../../app/shortcuts.dart';
+import '../../app/sign_in_bot_chat.dart';
 import '../../app/stores.dart';
 import '../../app/transcription_service.dart';
 import '../../app/unverified_devices.dart';
@@ -2940,8 +2942,15 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
         )
       : null;
 
+  /// The whole page, not single messages: passwords, codes and QR pictures can
+  /// be anywhere in what was written with a messenger's sign-in bot.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecretOnScreen(
+    secret: ref.watch(signInBotChatProvider(_chatId)),
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final unavailable = _unavailable;
     if (unavailable != null) return _unavailableScaffold(context, unavailable);
     if (_awaitsRooms) return _loadingScaffold(context);
