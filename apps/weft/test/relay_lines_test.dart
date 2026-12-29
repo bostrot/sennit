@@ -384,6 +384,151 @@ void main() {
     expect(lines.move.oldUntil, now.add(const Duration(days: 7)));
   });
 
+  test('nor while the app runs', () async {
+    await connect();
+    await lines.newAddress(atOnce: false);
+    now = now.subtract(const Duration(days: 300));
+    await wait();
+    expect(
+      lines.move.oldUntil!.difference(now),
+      lessThanOrEqualTo(const Duration(days: 7)),
+    );
+    now = now.add(const Duration(days: 7));
+    await until(() => relay.paths.length == 1, 'end of the old address');
+  });
+
+  test('what is left stays as short when the clock is set back', () async {
+    await connect();
+    await lines.newAddress(atOnce: false);
+    now = now.add(const Duration(days: 6));
+    await wait();
+    // Two times, once with the app closed.
+    now = now.subtract(const Duration(days: 5));
+    await wait();
+    expect(lines.move.oldUntil, now.add(const Duration(days: 1)));
+    await lines.stop();
+    now = now.subtract(const Duration(days: 5));
+    lines = makeLines();
+    await connect();
+    expect(lines.move.oldUntil, now.add(const Duration(days: 1)));
+    now = now.add(const Duration(days: 1));
+    await until(() => relay.paths.length == 1, 'end of the old address');
+  });
+
+  test('a clock that was far ahead, and the app started every day', () async {
+    await connect();
+    final real = now;
+    now = real.add(const Duration(days: 1000));
+    await lines.newAddress(atOnce: false);
+    for (var day = 0; day < 10; day++) {
+      now = real.add(Duration(days: day));
+      await restart();
+      await wait();
+      expect(lines.move.oldUntil, day < 7 ? isNotNull : isNull);
+      expect(relay.paths, hasLength(day < 7 ? 2 : 1), reason: 'day $day');
+    }
+  });
+
+  test('a keychain that hangs does not hold up the end', () async {
+    await connect();
+    await lines.newAddress(atOnce: false);
+    keychain.endsAfter = 0;
+    now = now.add(const Duration(days: 6));
+    await wait();
+    now = now.add(const Duration(days: 1));
+    await until(() => relay.paths.length == 1, 'end of the old address');
+    expect(lines.move.oldUntil, isNull);
+  });
+
+  test('the hint goes with the old address', () async {
+    await connect();
+    await open(here(), isOld: true);
+    await lines.newAddress(atOnce: false);
+    await until(() => lines.move.needCode.isNotEmpty, 'hint');
+    await lines.endOldAddress();
+    expect(lines.move.needCode, isEmpty);
+
+    // By its time as well.
+    await open(here(), isOld: true);
+    await lines.newAddress(atOnce: false);
+    await until(() => lines.move.needCode.isNotEmpty, 'hint');
+    now = now.add(const Duration(days: 7));
+    await until(() => lines.move.needCode.isEmpty, 'end of the hint');
+  });
+
+  test('switched off and on while the new address is being kept', () async {
+    await connect();
+    final before = here();
+    keychain.slow = const Duration(milliseconds: 200);
+    final moving = lines.newAddress(atOnce: false);
+    await until(
+      () => keychain.values.containsKey(SecretStore.sennitWebRelayOldSecret),
+      'first write',
+    );
+    await lines.stop();
+    lines = makeLines();
+    await lines.start();
+    await moving;
+    keychain.slow = null;
+    await until(() => relay.paths.length == 2, 'both lines');
+    expect(relay.paths, {before, here()});
+    await restart();
+    await until(() => relay.paths.length == 2, 'both lines');
+    expect(relay.paths, {before, here()});
+  });
+
+  test('a page that has not proved its key is not told', () async {
+    await connect();
+    // Everything but the first frame under the new keys: what somebody can
+    // send who only has a paired browser's name.
+    final browser = await StaticKey.generate();
+    registry.pair(browser.publicId, 'Chrome · macOS');
+    final socket = _Socket(
+      await WebSocket.connect(
+        '${relay.url.replace(scheme: 'ws', path: here())}ws',
+      ),
+    );
+    final frames = <Object?>[];
+    final listening = socket.incoming.listen(frames.add);
+    final hello = HandshakeInitiator(
+      self: browser,
+      phonePublicKey: phoneKey.publicKey,
+      name: 'Chrome · macOS',
+    );
+    socket.add(await hello.start());
+    await until(() => frames.length == 1, 'answer of the phone');
+    expect(server.sessions.single.isIn, isFalse);
+    await lines.newAddress(atOnce: false);
+    await wait();
+    expect(frames, hasLength(1));
+    await listening.cancel();
+    await socket.close();
+  });
+
+  test('removed during the 7 days: refused at both addresses', () async {
+    await connect();
+    final before = here();
+    final page = await open(before);
+    await lines.newAddress(atOnce: false);
+    await until(() => page.told.isNotEmpty, 'word to the page');
+    registry.revoke(page.browser.publicId);
+    server.disconnect(page.browser.publicId);
+    for (final at in [before, here()]) {
+      await expectLater(
+        open(at, browser: page.browser),
+        throwsA(isA<HandshakeException>()),
+      );
+    }
+  });
+
+  test('a relay that drops the new line at once: the phone is back', () async {
+    await connect();
+    relay.dropsNew = true;
+    await lines.newAddress(atOnce: true);
+    relay.dropsNew = false;
+    await until(() => relay.paths.contains(here()), 'an address that works');
+  });
+
   test('ended by hand', () async {
     await connect();
     final page = await open(here());
@@ -417,7 +562,7 @@ void main() {
           },
         );
         await lines.stop();
-        keychain.revive();
+        keychain = keychain.afterRestart();
         lines = makeLines();
         await connect();
         await until(() => relay.paths.contains(here()), 'address');
@@ -607,10 +752,12 @@ class _Keychain extends SecretStore {
   int? endsAfter;
   bool _isEnded = false;
 
-  void revive() {
-    endsAfter = null;
-    _isEnded = false;
-  }
+  /// How long a change takes to come back.
+  Duration? slow;
+
+  /// The same entries for the app when it is started again: nothing waits for
+  /// what the one before was doing.
+  _Keychain afterRestart() => _Keychain()..values.addAll(values);
 
   @override
   Future<String?> read(String key) async => values[key];
@@ -630,6 +777,7 @@ class _Keychain extends SecretStore {
     } else {
       values[key] = value;
     }
+    if (slow case final time?) await Future<void>.delayed(time);
   }
 
   @override

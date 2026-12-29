@@ -26,6 +26,9 @@ class StandInRelay {
   /// Does not answer them at all.
   bool ignoresNew = false;
 
+  /// Takes them and hangs up on them.
+  bool dropsNew = false;
+
   /// The id of a phone it turns away.
   String? refuses;
 
@@ -33,6 +36,9 @@ class StandInRelay {
 
   /// The addresses, as paths, that a phone answers at.
   Set<String> get paths => {for (final id in _phones.keys) '/$id/'};
+
+  /// Hangs up on the phone with [id].
+  void drop(String id) => _phones.remove(id)?.end();
 
   /// How often phones dialled in.
   int dialled = 0;
@@ -61,7 +67,14 @@ class StandInRelay {
       }
       dialled++;
       final phone = _Phone(await WebSocketTransformer.upgrade(request));
+      final isNew = !_phones.containsKey(id);
       _phones.remove(id)?.end();
+      if (isNew && dropsNew) {
+        phone
+          ..listen(() {})
+          ..end();
+        return;
+      }
       _phones[id] = phone;
       phone.listen(() {
         if (identical(_phones[id], phone)) _phones.remove(id);
