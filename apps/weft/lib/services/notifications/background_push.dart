@@ -52,6 +52,7 @@ import 'notification_channels.dart' show WeftNotificationActions;
 import 'notification_images.dart';
 import 'notification_service.dart';
 import 'notification_sounds.dart';
+import 'reply_not_sent.dart';
 import 'reply_reminders.dart';
 import 'reply_suggester.dart';
 import 'shared_opening.dart';
@@ -426,10 +427,23 @@ Future<void> _performActionHere(NotificationActivation activation) async {
       acceptWithin: const Duration(seconds: 10),
     );
     debugPrint('weft: background notification action: ${result?.name}');
+    // Nobody took it, so it is certain that it did not go.
+    if (result == null) await tellReplyNotSent(activation);
     return;
   }
   final result = await actions.handle(activation);
   debugPrint('weft: background notification action: ${result.name}');
+}
+
+/// [showReplyNotSent] in the app's language.
+Future<void> tellReplyNotSent(NotificationActivation activation) {
+  final l10n = weftPlatformL10n();
+  return showReplyNotSent(activation, (
+    title: l10n.replyNotSentNoticeTitle,
+    body: l10n.replyNotSentNoticeBody,
+    channel: l10n.notificationChannelOutgoing,
+    channelDescription: l10n.notificationChannelOutgoingDescription,
+  ));
 }
 
 /// The session the current background process opened, for the daemon's

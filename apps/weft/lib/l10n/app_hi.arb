@@ -3288,6 +3288,8 @@
   "outgoingAskNoticeBody": "यह आपकी ओर से किसी को लिखना चाहता है। देखने के लिए Sennit खोलें।",
   "scheduledNotSentNoticeTitle": "शेड्यूल किया संदेश नहीं भेजा गया",
   "scheduledNotSentNoticeBody": "देखने और दोबारा भेजने के लिए Sennit खोलें।",
+  "replyNotSentNoticeTitle": "जवाब नहीं भेजा गया",
+  "replyNotSentNoticeBody": "चैट खोलकर देखें, फिर जवाब दोबारा भेजें।",
   "notificationChannelOutgoing": "आपका इंतज़ार कर रहे संदेश",
   "notificationChannelOutgoingDescription": "जिन प्रोग्राम को आपकी मंज़ूरी चाहिए, और जो शेड्यूल किए संदेश नहीं भेजे गए",
   "scheduledStuck": "नहीं भेजा गया। दोबारा भेजें या मिटाएँ।",

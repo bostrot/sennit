@@ -95,6 +95,19 @@ class UploadRejectedException implements Exception {
   String toString() => 'UploadRejectedException(${rejection.reason.name})';
 }
 
+/// Thrown by a payload loader while it cannot be known how the file has to be
+/// prepared. Not a failed attempt: the task is queued again, and starts when
+/// [UploadQueue.resumeWaiting] is called.
+class UploadNotReadyException implements Exception {
+  const UploadNotReadyException({this.givenUp = false});
+
+  /// Waited long enough: the task fails, and can be retried by hand.
+  final bool givenUp;
+
+  @override
+  String toString() => 'UploadNotReadyException(givenUp: $givenUp)';
+}
+
 abstract class AttachmentTransport {
   /// Stable identifier, recorded with each upload.
   String get id;
@@ -161,7 +174,7 @@ class UploadPayload {
 
 /// Where one upload currently stands.
 enum UploadState {
-  /// Waiting for a concurrency slot.
+  /// Waiting for a concurrency slot, or for [UploadQueue.resumeWaiting].
   queued,
 
   /// Reading, encrypting and hashing the file — everything between picking the
@@ -405,6 +418,9 @@ class UploadQueue {
   /// two loops driving one task.
   final Set<String> _running = {};
 
+  /// Queued tasks that start only after [resumeWaiting].
+  final Set<String> _waiting = {};
+
   /// The byte source for each task, kept beside the task rather than inside it
   /// so [UploadTask] stays a value the UI can hold and compare.
   final Map<String, UploadPayloadLoader> _loaders = {};
@@ -534,6 +550,28 @@ class UploadQueue {
     return true;
   }
 
+  /// Starts the tasks whose loader threw [UploadNotReadyException] again.
+  void resumeWaiting() {
+    _waiting.clear();
+    _pump();
+  }
+
+  /// Puts an uploaded task back at the position it holds, to be loaded and
+  /// uploaded anew. Returns false unless its bytes are up.
+  bool reload(String taskId) {
+    final index = _indexOf(taskId);
+    if (index < 0 || _tasks[index].state != UploadState.sent) return false;
+    final previous = _tasks[index];
+    _tasks[index] = UploadTask(
+      id: previous.id,
+      roomId: previous.roomId,
+      plan: previous.plan,
+    );
+    _emit();
+    _pump();
+    return true;
+  }
+
   /// Stops [taskId], whether it is waiting, hashing, uploading or backing off.
   ///
   /// Returns false when there is no such task or it has already finished.
@@ -562,6 +600,7 @@ class UploadQueue {
     if (_running.contains(taskId)) return false;
     if (!_loaders.containsKey(taskId)) return false;
 
+    _waiting.remove(taskId);
     final previous = _tasks[index];
     _tasks[index] = UploadTask(
       id: previous.id,
@@ -619,7 +658,10 @@ class UploadQueue {
     if (_disposed) return;
     while (_activeCount < maxConcurrent) {
       final next = _tasks.firstWhereOrNull(
-        (t) => t.state == UploadState.queued && !_running.contains(t.id),
+        (t) =>
+            t.state == UploadState.queued &&
+            !_running.contains(t.id) &&
+            !_waiting.contains(t.id),
       );
       if (next == null) return;
       _running.add(next.id);
@@ -691,6 +733,18 @@ class UploadQueue {
         );
       } on Object catch (error) {
         if (_isCancelled(taskId)) return;
+
+        if (error is UploadNotReadyException) {
+          if (!error.givenUp) _waiting.add(taskId);
+          _update(
+            taskId,
+            (t) => t.copyWith(
+              state: error.givenUp ? UploadState.failed : UploadState.queued,
+              attempts: attempt - 1,
+            ),
+          );
+          return;
+        }
 
         if (error is UploadRejectedException) {
           _update(

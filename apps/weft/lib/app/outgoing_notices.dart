@@ -2,10 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/notifications/notification_channels.dart'
+    show kOutgoingChannelId;
 import 'localisation.dart';
-
-/// The channel of notifications about messages that wait for the user.
-const String kOutgoingChannelId = 'weft.outgoing';
 
 /// Opens the list of scheduled messages, from a notification or a link.
 const String kScheduledLink = 'weft://scheduled';

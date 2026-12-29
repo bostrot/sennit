@@ -46,7 +46,26 @@ class _Wire extends sdk.Client {
       );
 
   bool ready = true;
+  bool online = true;
   final sent = <String>[];
+
+  /// What the server says of the room's encryption, and how often it was asked.
+  Map<String, Object?> Function() onServer = _notEncrypted;
+  int asked = 0;
+
+  static Map<String, Object?> _notEncrypted() => throw _refusal('M_NOT_FOUND');
+
+  @override
+  Future<Map<String, Object?>> getRoomStateWithKey(
+    String roomId,
+    String eventType,
+    String stateKey, {
+    sdk.Format? format,
+  }) async {
+    asked++;
+    expect(eventType, 'm.room.encryption');
+    return onServer();
+  }
 
   @override
   String? get userID => '@me:example.org';
@@ -61,6 +80,7 @@ class _Wire extends sdk.Client {
     String txnId,
     Map<String, Object?> body,
   ) async {
+    if (!online) throw const SocketException('offline');
     sent.add(eventType);
     return '\$sent${sent.length}';
   }
@@ -71,7 +91,32 @@ class _Wire extends sdk.Client {
 
 class _Client extends _Wire with HeldSends {
   _Client(super.database);
+
+  Duration wait = const Duration(minutes: 5);
+
+  @override
+  Duration get roomSyncWait => wait;
+
+  Duration plain = const Duration(minutes: 1);
+
+  @override
+  Duration get plainFor => plain;
 }
+
+sdk.MatrixException _refusal(String code) =>
+    sdk.MatrixException.fromJson({'errcode': code, 'error': 'no'});
+
+void _encrypt(sdk.Room room) => room.setState(
+  sdk.Event(
+    type: 'm.room.encryption',
+    stateKey: '',
+    content: {'algorithm': 'm.megolm.v1.aes-sha2'},
+    eventId: r'$encryption',
+    senderId: '@me:example.org',
+    originServerTs: DateTime(2026),
+    room: room,
+  ),
+);
 
 void main() {
   late _Client client;
@@ -85,19 +130,7 @@ void main() {
       ),
     );
     final room = sdk.Room(id: _roomId, client: client);
-    if (encrypted) {
-      room.setState(
-        sdk.Event(
-          type: 'm.room.encryption',
-          stateKey: '',
-          content: {'algorithm': 'm.megolm.v1.aes-sha2'},
-          eventId: r'$encryption',
-          senderId: '@me:example.org',
-          originServerTs: DateTime(2026),
-          room: room,
-        ),
-      );
-    }
+    if (encrypted) _encrypt(room);
     client.rooms.add(room);
     return room;
   }
@@ -189,6 +222,145 @@ void main() {
     expect(await room.sendReaction(r'$old', '👍'), isNotNull);
     expect(client.sent, ['m.room.message', 'm.reaction']);
     expect(holdsSends(room), isFalse);
+    expect(client.asked, 1);
+  });
+
+  group('a room that is not synced yet', () {
+    setUp(() async {
+      room = await addRoom(encrypted: false);
+      client.onServer = () => {'algorithm': 'm.megolm.v1.aes-sha2'};
+    });
+
+    test('holds a message until its state is there', () async {
+      final sending = room.sendTextEvent('hello');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(client.sent, isEmpty);
+      expect(holdsSends(room), isTrue);
+      _encrypt(room);
+      expect(await sending, isNotNull);
+      expect(client.sent, ['m.room.encrypted']);
+      expect(holdsSends(room), isFalse);
+    });
+
+    test('holds a message whatever the state says', () async {
+      client.onServer = () => {};
+      final sending = room.sendTextEvent('hello');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(client.sent, isEmpty);
+      await expectLater(
+        encryptsFiles(room),
+        throwsA(isA<EncryptionNotReadyException>()),
+      );
+      _encrypt(room);
+      expect(await sending, isNotNull);
+      expect(client.sent, ['m.room.encrypted']);
+    });
+
+    test('holds messages anew once it is joined', () async {
+      client
+        ..wait = const Duration(milliseconds: 100)
+        ..onServer = () => throw _refusal('M_FORBIDDEN');
+      Future<void> ask() => expectLater(
+        encryptsFiles(room),
+        throwsA(isA<EncryptionNotReadyException>()),
+      );
+      await ask();
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      await ask();
+      expect(holdsSends(room), isFalse);
+      client.onServer = () => {'algorithm': 'm.megolm.v1.aes-sha2'};
+      await ask();
+      expect(holdsSends(room), isTrue);
+    });
+
+    test('holds a message when its state comes with the answer', () async {
+      client.onServer = () {
+        _encrypt(room);
+        throw _refusal('M_NOT_FOUND');
+      };
+      expect(await room.sendTextEvent('hello'), isNotNull);
+      expect(client.sent, ['m.room.encrypted']);
+    });
+
+    test('holds a message in an invitation until it is joined', () async {
+      room.membership = sdk.Membership.invite;
+      client.onServer = () => throw _refusal('M_FORBIDDEN');
+      final sending = room.sendTextEvent('hello');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(client.sent, isEmpty);
+      expect(await stillHoldsSends(room), isTrue);
+
+      // Joined, and it is not encrypted.
+      client.onServer = _Wire._notEncrypted;
+      expect(await stillHoldsSends(room), isFalse);
+      expect(await sending, isNotNull);
+      expect(client.sent, ['m.room.message']);
+    });
+
+    test('does not hold messages for ever', () async {
+      client.wait = Duration.zero;
+      expect(await room.sendTextEvent('hello'), isNull);
+      expect(client.sent, isEmpty);
+      expect(holdsSends(room), isFalse);
+    });
+
+    test('takes nothing when the client closes meanwhile', () async {
+      client.onServer = () {
+        unawaited(client.dispose());
+        throw _refusal('M_NOT_FOUND');
+      };
+      expect(await room.sendTextEvent('hello'), isNull);
+      expect(client.sent, isEmpty);
+    });
+  });
+
+  group('a room that was not encrypted is asked about again', () {
+    setUp(() async {
+      room = await addRoom(encrypted: false);
+      expect(await room.sendTextEvent('hello'), isNotNull);
+      expect(client.asked, 1);
+      client.onServer = () => {'algorithm': 'm.megolm.v1.aes-sha2'};
+    });
+
+    test('when a message met no connection', () async {
+      client.online = false;
+      final sending = room.sendTextEvent('hello');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      client.online = true;
+      expect(await sending, isNull);
+      expect(client.sent, ['m.room.message']);
+    });
+
+    test('when a sync met no connection', () async {
+      client.onSyncStatus
+        ..add(const sdk.SyncStatusUpdate(sdk.SyncStatus.error))
+        ..add(const sdk.SyncStatusUpdate(sdk.SyncStatus.waitingForResponse));
+      await pumpEventQueue();
+      expect(await room.sendTextEvent('hello'), isNull);
+      expect(client.sent, ['m.room.message']);
+    });
+
+    test('when there was no sync for a while', () async {
+      client.plain = const Duration(milliseconds: 200);
+      client.onSyncStatus.add(
+        const sdk.SyncStatusUpdate(sdk.SyncStatus.finished),
+      );
+      await pumpEventQueue();
+      expect(await room.sendTextEvent('hello'), isNotNull);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(await room.sendTextEvent('hello'), isNull);
+      expect(client.sent, ['m.room.message', 'm.room.message']);
+    });
+  });
+
+  test('a message held back is only written down', () async {
+    room = await addRoom(encrypted: false);
+    holdBack(client, 'later');
+    expect(await room.sendTextEvent('hello', txid: 'later'), isNull);
+    expect(client.sent, isEmpty);
+    expect(hasTaken(client, 'later'), isTrue);
+    release(client, 'later');
+    expect(await room.sendTextEvent('hello', txid: 'later'), isNotNull);
   });
 
   test("the session's own client holds messages", () async {
@@ -200,6 +372,9 @@ void main() {
       if (path.contains('/send/')) sent.add(path);
       if (path.endsWith('/sync')) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      if (path.contains('/state/m.room.encryption')) {
+        request.response.statusCode = 404;
       }
       request.response.headers.contentType = ContentType.json;
       request.response.write(
@@ -263,6 +438,9 @@ Map<String, Object?> _answer(String path) {
       'access_token': 'token',
       'device_id': 'DEVICE',
     };
+  }
+  if (path.contains('/state/m.room.encryption')) {
+    return {'errcode': 'M_NOT_FOUND', 'error': 'none'};
   }
   if (path.endsWith('/filter')) return {'filter_id': 'f'};
   if (path.endsWith('/sync')) {

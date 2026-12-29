@@ -3288,6 +3288,8 @@
   "outgoingAskNoticeBody": "Es möchte für dich jemandem schreiben. Öffne Sennit und sieh es dir an.",
   "scheduledNotSentNoticeTitle": "Geplante Nachricht nicht gesendet",
   "scheduledNotSentNoticeBody": "Öffne Sennit, um sie anzusehen und noch einmal zu senden.",
+  "replyNotSentNoticeTitle": "Antwort nicht gesendet",
+  "replyNotSentNoticeBody": "Öffne den Chat, sieh nach und sende sie noch einmal.",
   "notificationChannelOutgoing": "Nachrichten, die auf dich warten",
   "notificationChannelOutgoingDescription": "Programme, die dein OK brauchen, und geplante Nachrichten, die nicht gesendet wurden",
   "scheduledStuck": "Nicht gesendet. Sende sie noch einmal oder lösche sie.",

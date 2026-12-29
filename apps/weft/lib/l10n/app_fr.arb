@@ -3288,6 +3288,8 @@
   "outgoingAskNoticeBody": "Il veut écrire à quelqu’un pour toi. Ouvre Sennit pour vérifier.",
   "scheduledNotSentNoticeTitle": "Message programmé non envoyé",
   "scheduledNotSentNoticeBody": "Ouvre Sennit pour le voir et le renvoyer.",
+  "replyNotSentNoticeTitle": "Réponse non envoyée",
+  "replyNotSentNoticeBody": "Ouvre la discussion pour vérifier, puis renvoie-la.",
   "notificationChannelOutgoing": "Messages qui t’attendent",
   "notificationChannelOutgoingDescription": "Programmes qui ont besoin de ton accord et messages programmés non envoyés",
   "scheduledStuck": "Non envoyé. Renvoie-le ou supprime-le.",

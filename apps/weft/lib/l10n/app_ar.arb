@@ -3288,6 +3288,8 @@
   "outgoingAskNoticeBody": "يريد أن يكتب لشخص نيابةً عنك. افتح Sennit للمراجعة.",
   "scheduledNotSentNoticeTitle": "لم تُرسل رسالة مجدولة",
   "scheduledNotSentNoticeBody": "افتح Sennit لعرضها وإرسالها مجددًا.",
+  "replyNotSentNoticeTitle": "لم يُرسل الرد",
+  "replyNotSentNoticeBody": "افتح المحادثة للتحقق، ثم أرسله مجددًا.",
   "notificationChannelOutgoing": "رسائل بانتظارك",
   "notificationChannelOutgoingDescription": "برامج بحاجة إلى موافقتك ورسائل مجدولة لم تُرسل",
   "scheduledStuck": "لم تُرسل. أعد إرسالها أو احذفها.",
