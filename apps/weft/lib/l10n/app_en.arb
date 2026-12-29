@@ -4581,6 +4581,10 @@
   "@smsMissingPermissions": {
     "description": "Shown in red on the SMS screen for the one state that looks fine and reads empty: Sennit holds the role but the permission group under it was not granted, so every read comes back with nothing."
   },
+  "smsNotStored": "Not sent. The phone could not save this text.",
+  "@smsNotStored": {
+    "description": "Toast after Send on an SMS: the phone's own message store refused the text, for example because it is full, so it was not sent. Its words are back in the text field."
+  },
   "smsRoleTitle": "What the role does",
   "@smsRoleTitle": {
     "description": "Section heading on the SMS screen, above the description of everything Android's messaging role grants. Keep under ~26 chars."

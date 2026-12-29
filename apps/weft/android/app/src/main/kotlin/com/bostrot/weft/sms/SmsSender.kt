@@ -36,11 +36,25 @@ object SmsSender {
     /// enough to stay an `Int` request code.
     private var requestCode = 0
 
-    /// Sends [body] to [address], returning the provider row it wrote.
-    ///
-    /// Null means the message could not be handed to the radio at all — no
-    /// permission, no telephony, a number the platform refuses. It does *not*
-    /// mean delivery failed; that answer arrives later, on a broadcast.
+    /// Why a text was not even handed to Android. The strings are what Dart gets.
+    enum class Refusal(val code: String) {
+        /// No telephony on this device.
+        NO_TELEPHONY("no_telephony"),
+
+        /// The phone would not store it. It is not sent then: what the user is
+        /// told about a text, and when it is sent again, hangs on that row.
+        NOT_STORED("not_stored"),
+    }
+
+    /// What became of a text: its row in the store, or the reason there is none.
+    class Outcome(val row: Map<String, Any?>?, val refusal: Refusal? = null) {
+        /// Handed to Android. Whether it arrives is later news, on a broadcast.
+        val isOnItsWay: Boolean
+            get() = row != null && row["type"] != Telephony.Sms.MESSAGE_TYPE_FAILED
+    }
+
+    /// Sends [body] to [address]. Without a [Refusal] there is a row for it,
+    /// marked as failed if Android refused the text at once.
     ///
     /// It goes out through [subscriptionId], or else the SIM card the last text
     /// from [address] came in on; see [replyCard].
@@ -56,7 +70,7 @@ object SmsSender {
         body: String,
         subscriptionId: Int? = null,
         timestampMs: Long = System.currentTimeMillis(),
-    ): Map<String, Any?>? {
+    ): Outcome {
         var gone: Int? = null
         val card = replyCard(
             asked = subscriptionId,
@@ -66,47 +80,89 @@ object SmsSender {
         )
         val manager = smsManager(context, card) ?: run {
             Log.w(TAG, "no SmsManager; device has no telephony")
-            return null
+            return Outcome(null, Refusal.NO_TELEPHONY)
         }
-        gone?.let { SmsOtherCard.say(context, address, it) }
+        return deliver(
+            store = { SmsProvider.writeOutbox(context, address, body, timestampMs, card) },
+            handOver = { row ->
+                gone?.let { SmsOtherCard.say(context, address, it) }
+                val parts = manager.divideMessage(body)
+                manager.sendMultipartTextMessage(
+                    address,
+                    null,
+                    parts,
+                    // One PendingIntent per part. The last part's result is the
+                    // one that decides the message: an earlier part failing takes
+                    // the whole thing down with it, and a status receiver that
+                    // moved the row to "sent" on part one would then be
+                    // overwriting its own failure.
+                    ArrayList(
+                        parts.indices.map {
+                            statusIntent(context, SmsStatusReceiver.ACTION_SENT, row, it == parts.lastIndex)
+                        },
+                    ),
+                    ArrayList(
+                        parts.indices.map {
+                            statusIntent(context, SmsStatusReceiver.ACTION_DELIVERED, row, it == parts.lastIndex)
+                        },
+                    ),
+                )
+            },
+            fail = { row, why ->
+                Log.w(TAG, "a send failed: ${why.javaClass.simpleName}")
+                SmsProvider.updateType(context, row, Telephony.Sms.MESSAGE_TYPE_FAILED)
+            },
+            read = { row, failed ->
+                SmsProvider.messageAt(context, row)
+                    ?: unread(context, row, address, body, timestampMs, card, failed)
+            },
+        )
+    }
 
-        val rowUri = SmsProvider.writeOutbox(context, address, body, timestampMs, card)
-        val parts = manager.divideMessage(body)
-
-        return try {
-            manager.sendMultipartTextMessage(
-                address,
-                null,
-                parts,
-                // One PendingIntent per part. The last part's result is the
-                // one that decides the message: an earlier part failing takes
-                // the whole thing down with it, and a status receiver that
-                // moved the row to "sent" on part one would then be
-                // overwriting its own failure.
-                parts.mapIndexed { index, _ ->
-                    statusIntent(context, SmsStatusReceiver.ACTION_SENT, rowUri, index == parts.lastIndex)
-                }.let { ArrayList(it) },
-                parts.mapIndexed { index, _ ->
-                    statusIntent(
-                        context,
-                        SmsStatusReceiver.ACTION_DELIVERED,
-                        rowUri,
-                        index == parts.lastIndex,
-                    )
-                }.let { ArrayList(it) },
-            )
-            rowUri?.let { SmsProvider.messageAt(context, it) }
+    /// The order a text is sent in: stored first, and without a row not at all.
+    /// Sent without one it could only be reported as not sent, and be sent
+    /// again by hand.
+    fun <T : Any> deliver(
+        store: () -> T?,
+        handOver: (T) -> Unit,
+        fail: (T, Exception) -> Unit,
+        read: (row: T, failed: Boolean) -> Map<String, Any?>,
+    ): Outcome {
+        val row = store() ?: return Outcome(null, Refusal.NOT_STORED)
+        val failed = try {
+            handOver(row)
+            false
         } catch (e: Exception) {
             // The send itself threw — an unroutable address, or the role
             // revoked between the write and the call. The row exists and must
             // not be left claiming to be on its way.
-            Log.w(TAG, "a send failed: ${e.javaClass.simpleName}")
-            rowUri?.let {
-                SmsProvider.updateType(context, it, Telephony.Sms.MESSAGE_TYPE_FAILED)
-                SmsProvider.messageAt(context, it)
-            }
+            fail(row, e)
+            true
         }
+        return Outcome(read(row, failed))
     }
+
+    /// The row as it was written, for the case that the store takes a text and
+    /// does not give it back: no reason to say that it was not sent.
+    private fun unread(
+        context: Context,
+        row: Uri,
+        address: String,
+        body: String,
+        timestampMs: Long,
+        card: Int?,
+        failed: Boolean,
+    ): Map<String, Any?> = mapOf(
+        "id" to (row.lastPathSegment ?: ""),
+        "threadId" to (SmsProvider.threadFor(context, address) ?: ""),
+        "address" to address,
+        "body" to body,
+        "timestamp" to timestampMs,
+        "type" to if (failed) Telephony.Sms.MESSAGE_TYPE_FAILED else Telephony.Sms.MESSAGE_TYPE_OUTBOX,
+        "status" to Telephony.Sms.STATUS_NONE,
+        "read" to true,
+        "subscriptionId" to card,
+    )
 
     /// The SIM card a message goes out through, or null for the phone's own
     /// choice: the one the caller [asked] for, else the one the conversation
@@ -186,12 +242,12 @@ object SmsSender {
     private fun statusIntent(
         context: Context,
         action: String,
-        rowUri: Uri?,
+        rowUri: Uri,
         last: Boolean,
     ): PendingIntent {
         val intent = Intent(context, SmsStatusReceiver::class.java).apply {
             this.action = action
-            putExtra(SmsStatusReceiver.EXTRA_ROW_URI, rowUri?.toString())
+            putExtra(SmsStatusReceiver.EXTRA_ROW_URI, rowUri.toString())
             putExtra(SmsStatusReceiver.EXTRA_LAST_PART, last)
         }
         return PendingIntent.getBroadcast(

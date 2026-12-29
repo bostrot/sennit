@@ -443,6 +443,25 @@ void main() {
       );
     });
 
+    test('a text the phone could not store names the reason', () async {
+      platform
+        ..threads = [smsThreadRow()]
+        ..failures = const {'sendMessage': 'not_stored'};
+
+      await start();
+
+      await expectLater(
+        sms.send('sms:thread:7', 'hello'),
+        throwsA(
+          isA<SmsSendRefused>().having(
+            (e) => e.refusal,
+            'refusal',
+            SmsRefusal.notStored,
+          ),
+        ),
+      );
+    });
+
     test(
       'a group MMS thread refuses rather than messaging one member',
       () async {

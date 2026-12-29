@@ -407,8 +407,8 @@ class SmsNotificationReceiver : BroadcastReceiver() {
     }
 
     private fun reply(context: Context, threadId: String, address: String, reply: String, subscription: Int?) {
-        val row = SmsSender.send(context, address, reply, subscription)
-        if (row == null || row["type"] == android.provider.Telephony.Sms.MESSAGE_TYPE_FAILED) {
+        val outcome = SmsSender.send(context, address, reply, subscription)
+        if (!outcome.isOnItsWay) {
             // Drawn again as it was, unread, which also ends the spinner.
             SmsNotifications.showThread(context, threadId)
             SmsNotifications.showNotSent(context, threadId, address)
@@ -416,7 +416,7 @@ class SmsNotificationReceiver : BroadcastReceiver() {
             markRead(context, threadId)
             SmsNotifications.showReply(context, threadId, reply)
         }
-        if (row != null) SmsBridge.deliverSent(row)
+        outcome.row?.let(SmsBridge::deliverSent)
     }
 
     private fun markRead(context: Context, threadId: String) {

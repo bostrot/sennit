@@ -202,6 +202,13 @@ object SmsProvider {
         "${Telephony.Sms.DATE} DESC LIMIT 1",
     )?.use { if (it.moveToFirst()) it.longOrNull(Telephony.Sms.THREAD_ID)?.toString() else null }
 
+    /// The thread texts to [address] belong in, made when there is none.
+    fun threadFor(context: Context, address: String): String? = try {
+        Telephony.Threads.getOrCreateThreadId(context, address).toString()
+    } catch (e: Exception) {
+        null
+    }
+
     /// The SIM card (subscription id) the last text from [address] came in on,
     /// or null when there is none or the phone did not note it.
     ///

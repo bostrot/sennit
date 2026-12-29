@@ -774,6 +774,7 @@
   "smsStatusNoAccessSemantics": "短信已关闭。Sennit 是你的短信应用，但无权读取你的短信。",
   "smsStatusUnsupportedSemantics": "此设备不支持短信。",
   "smsMissingPermissions": "Sennit 拥有该角色但没有短信权限，因此无法读取任何会话。请在 Android 的应用设置中授予权限后重新检查。",
+  "smsNotStored": "未发送。手机无法保存这条短信。",
   "smsRoleTitle": "该角色的作用",
   "smsRoleSubtitle": "Android 一次性授予全部权限。短信应用会得知每一条新消息，是唯一可以写入手机短信数据库的应用，并在你从联系人或拨号器中选择「发送消息」时打开。Sennit 会把收发的短信保存在同一个数据库中，因此换到其他应用后它们仍然在。Sennit 目前还不能加载或发送图片消息和群组消息（彩信）。",
   "smsNoMms": "新的图片消息和群组消息（彩信）不会到达 Sennit。只要 Sennit 是短信应用，其他应用也收不到它们。",

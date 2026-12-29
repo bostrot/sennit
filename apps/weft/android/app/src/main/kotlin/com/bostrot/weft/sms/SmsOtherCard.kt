@@ -3,7 +3,6 @@ package com.bostrot.weft.sms
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.provider.Telephony
 import android.widget.Toast
 import com.bostrot.weft.R
 
@@ -20,11 +19,7 @@ object SmsOtherCard {
     fun say(context: Context, address: String, gone: Int) {
         val said = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // By thread, however the number is written.
-        val chat = try {
-            Telephony.Threads.getOrCreateThreadId(context, address).toString()
-        } catch (e: Exception) {
-            address
-        }
+        val chat = SmsProvider.threadFor(context, address) ?: address
         if (!isNews(said.getInt(chat, NONE), gone)) return
         said.edit().putInt(chat, gone).apply()
         val app = context.applicationContext

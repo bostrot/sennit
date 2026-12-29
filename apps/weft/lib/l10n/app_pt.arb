@@ -774,6 +774,7 @@
   "smsStatusNoAccessSemantics": "SMS desativado. O Sennit é seu app de mensagens, mas não pode ler seus SMS.",
   "smsStatusUnsupportedSemantics": "SMS não está disponível neste dispositivo.",
   "smsMissingPermissions": "O Sennit tem o papel mas não as permissões de SMS, então nenhuma conversa pode ser lida. Conceda-as nas configurações do app no Android e verifique de novo.",
+  "smsNotStored": "Não enviado. O telefone não conseguiu salvar este SMS.",
   "smsRoleTitle": "O que o papel faz",
   "smsRoleSubtitle": "O Android concede tudo de uma vez. O app de SMS fica sabendo de cada mensagem nova, é o único autorizado a escrever no repositório de mensagens do celular e abre quando você escolhe “enviar mensagem” nos contatos ou no telefone. O Sennit guarda nesse mesmo repositório os SMS que recebe e envia, então eles continuam lá quando você muda para outro app. Ele ainda não consegue carregar nem enviar mensagens com imagem ou de grupo (MMS).",
   "smsNoMms": "Novas mensagens com imagem ou de grupo (MMS) não chegam ao Sennit. Enquanto o Sennit for o app de SMS, nenhum outro app as recebe também.",

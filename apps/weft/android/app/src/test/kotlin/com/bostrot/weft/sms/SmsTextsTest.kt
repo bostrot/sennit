@@ -131,6 +131,42 @@ class SmsTextsTest {
         assertFalse(SmsRole.needsPhoneState(sdk = 27, granted = false))
     }
 
+    /// Sends one text, counting how often Android gets it.
+    private fun deliver(row: String?, refused: Boolean = false): Pair<SmsSender.Outcome, Int> {
+        var handedOver = 0
+        val outcome = SmsSender.deliver(
+            store = { row },
+            handOver = {
+                handedOver++
+                if (refused) throw SecurityException()
+            },
+            fail = { _, _ -> },
+            read = { id, failed -> mapOf("id" to id, "type" to if (failed) 5 else 4) },
+        )
+        return outcome to handedOver
+    }
+
+    @Test
+    fun `a text the phone cannot store is not sent, and that is said`() {
+        val (outcome, handedOver) = deliver(row = null)
+        assertEquals(0, handedOver)
+        assertEquals(SmsSender.Refusal.NOT_STORED, outcome.refusal)
+        assertFalse(outcome.isOnItsWay)
+    }
+
+    @Test
+    fun `a stored text is sent once, and one Android refuses has failed`() {
+        val (sent, handedOver) = deliver(row = "7")
+        assertEquals(1, handedOver)
+        assertNull(sent.refusal)
+        assertTrue(sent.isOnItsWay)
+
+        val (failed, _) = deliver(row = "8", refused = true)
+        assertNull(failed.refusal)
+        assertEquals("8", failed.row?.get("id"))
+        assertFalse(failed.isOnItsWay)
+    }
+
     @Test
     fun `a missing card is said once per conversation`() {
         assertTrue(SmsOtherCard.isNews(said = -1, gone = 7))

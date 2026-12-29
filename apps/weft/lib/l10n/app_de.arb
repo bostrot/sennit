@@ -773,6 +773,7 @@
   "smsStatusNoAccessSemantics": "SMS ist aus. Sennit ist deine Messaging-App, darf deine SMS aber nicht lesen.",
   "smsStatusUnsupportedSemantics": "SMS ist auf diesem Gerät nicht verfügbar.",
   "smsMissingPermissions": "Sennit hat die Rolle, aber nicht die SMS-Berechtigungen — es lassen sich keine Verläufe lesen. Erteile sie in den App-Einstellungen von Android und prüfe erneut.",
+  "smsNotStored": "Nicht gesendet. Das Telefon konnte diese SMS nicht speichern.",
   "smsRoleTitle": "Was die Rolle bedeutet",
   "smsRoleSubtitle": "Android vergibt alles auf einmal. Die SMS-App erfährt von jeder neuen Nachricht, darf als einzige in den Nachrichtenspeicher des Handys schreiben und öffnet sich, wenn du in Kontakten oder Telefon-App „Nachricht senden“ wählst. Sennit legt empfangene und gesendete SMS in genau diesen Speicher; sie sind also noch da, wenn du zu einer anderen App wechselst. Bild- und Gruppennachrichten (MMS) kann es noch nicht laden oder senden.",
   "smsNoMms": "Neue Bild- und Gruppennachrichten (MMS) kommen in Sennit nicht an. Solange Sennit die SMS-App ist, bekommt sie auch keine andere App.",

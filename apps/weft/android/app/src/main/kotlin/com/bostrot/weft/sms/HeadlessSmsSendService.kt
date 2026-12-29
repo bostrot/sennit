@@ -46,7 +46,9 @@ class HeadlessSmsSendService : Service() {
         if (body.isNullOrEmpty()) return
 
         for (address in recipients(intent.data)) {
-            SmsSender.send(this, address, body)
+            if (SmsSender.send(this, address, body).isOnItsWay) continue
+            val threadId = SmsProvider.threadFor(this, address) ?: continue
+            SmsNotifications.showNotSent(this, threadId, address)
         }
     }
 

@@ -239,7 +239,8 @@ object SmsBridge {
                     // This one still fails without it and says so; the next
                     // attempt goes out.
                     SmsRole.askForPhoneState(activity)
-                    result.success(
+                    answer(
+                        result,
                         SmsSender.send(context, address, body, args.int("subscriptionId")),
                     )
                 }
@@ -262,6 +263,15 @@ object SmsBridge {
             }
 
             else -> result.notImplemented()
+        }
+    }
+
+    private fun answer(result: MethodChannel.Result, outcome: SmsSender.Outcome) {
+        val refusal = outcome.refusal
+        if (refusal == null) {
+            result.success(outcome.row)
+        } else {
+            result.error(refusal.code, "the text was not sent", null)
         }
     }
 

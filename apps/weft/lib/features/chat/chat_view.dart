@@ -99,6 +99,7 @@ import '../../services/links/link_preview_service.dart';
 import '../../services/notifications/open_chats.dart';
 import '../../app/message_scheduler.dart';
 import '../../services/schedule/scheduled_actions.dart';
+import '../../services/sms/sms_platform.dart' show SmsRefusal, SmsSendRefused;
 import '../../services/status/status_feed.dart' show isStatusBroadcastChat;
 import '../settings/contacts_access.dart' show SmsContactsBanner;
 import '../settings/endpoints_screen.dart';
@@ -1689,6 +1690,13 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
     final failed = context.l10n.chatActionFailed;
     try {
       await action();
+    } on SmsSendRefused catch (error) {
+      if (!mounted) return false;
+      showMessage(switch (error.refusal) {
+        SmsRefusal.notStored => context.l10n.smsNotStored,
+        SmsRefusal.other => failed,
+      });
+      return false;
     } on Object catch (error) {
       debugPrint('weft: message action failed: $error');
       showMessage(failed);
@@ -4130,6 +4138,11 @@ class _ChatViewState extends ConsumerState<ChatView> with ChatThread<ChatView> {
               ? previews.send(_chatId, text, linkPreview: linkPreview)
               : repository.send(_chatId, text),
         );
+    }
+    // A text that did not go out is nowhere in the chat, unlike a message with
+    // "Not sent" under it. So its words go back to where they were written.
+    if (!sent && mounted && via == ChatNetwork.sms && composer.text.isEmpty) {
+      composer.text = text;
     }
     // The message is the retraction: nothing is being typed any more.
     _typingSent = false;
