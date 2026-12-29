@@ -111,6 +111,73 @@ void main() {
     expect(column('SELECT message_rowid FROM embedding_queue'), [1]);
   });
 
+  test('looking the marked texts up by their key changes nothing else', () {
+    // As the step was before its helper table had a key.
+    final keyed = weftMigrations[7];
+    final start = keyed.indexOf('  CREATE TEMP TABLE marked_text');
+    final end = keyed.indexOf('    FROM search_message');
+    final plain = keyed.replaceRange(
+      start,
+      end,
+      '  CREATE TEMP TABLE marked_text AS\n'
+      '    SELECT rowid AS id, '
+      'instr(body || char(10), char(10)) AS mark_end\n',
+    );
+    expect(keyed.substring(start, end), contains('INTEGER PRIMARY KEY'));
+
+    List<List<List<Object?>>> after(String step) {
+      final old = sqlite3.openInMemory();
+      try {
+        migrate(old, migrations: weftMigrations.sublist(0, 7));
+        for (var i = 0; i < 400; i++) {
+          final mark = 'proto:${'Cj0K' * (3 + i % 5)}';
+          old.execute(
+            'INSERT INTO search_message (event_id, room_id, chat_id, network, '
+            "sender_id, timestamp, kind, body) VALUES (?, ?, 'c', 'sms', 's', "
+            "?, 'text', ?)",
+            [
+              'e$i',
+              i % 7 == 0 ? '!room:example.org' : 'sms:thread:${i % 9}',
+              i,
+              switch (i % 4) {
+                0 => 'plain $i',
+                1 => mark,
+                2 => '$mark\n',
+                _ => '$mark\nword$i\nsecond line',
+              },
+            ],
+          );
+          old.execute(
+            'INSERT INTO search_embedding (message_rowid, model, dimensions, '
+            "vector) VALUES (?, 'm', 1, x'00000000')",
+            [i + 1],
+          );
+        }
+        // Gaps, as deleted messages leave them.
+        old.execute('DELETE FROM search_message WHERE rowid % 11 = 0');
+        migrate(old, migrations: [...weftMigrations.sublist(0, 7), step]);
+        return [
+          for (final sql in [
+            'SELECT rowid, event_id, body FROM search_message ORDER BY rowid',
+            'SELECT message_rowid FROM search_embedding ORDER BY 1',
+            'SELECT message_rowid FROM embedding_queue ORDER BY 1',
+            "SELECT rowid FROM search_fts WHERE search_fts MATCH 'proto' "
+                'ORDER BY 1',
+            "SELECT rowid FROM search_fts WHERE search_fts MATCH 'second' "
+                'ORDER BY 1',
+          ])
+            [for (final row in old.select(sql)) row.values],
+        ];
+      } finally {
+        old.close();
+      }
+    }
+
+    final result = after(keyed);
+    expect(result, everyElement(isNotEmpty));
+    expect(result, after(plain));
+  });
+
   group('indexing', () {
     test('indexes a message and queues it for embedding', () {
       store.indexMessage(msg(r'$1', 'the barn near Lüneburg'), chatId: 'c1');

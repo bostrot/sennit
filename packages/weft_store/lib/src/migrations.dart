@@ -267,8 +267,14 @@ const List<String> weftMigrations = [
   -- Texts Google Messages received were filed with its own mark, a line of
   -- `proto:` and base64, above what the sender wrote. Take the line off; the
   -- triggers keep the word index in step, and the text is embedded afresh.
-  CREATE TEMP TABLE marked_text AS
-    SELECT rowid AS id, instr(body || char(10), char(10)) AS mark_end
+  -- The key is what each text is looked up by: without it, every one of them
+  -- reads the whole table.
+  CREATE TEMP TABLE marked_text (
+    id       INTEGER PRIMARY KEY,
+    mark_end INTEGER NOT NULL
+  );
+  INSERT INTO marked_text (id, mark_end)
+    SELECT rowid, instr(body || char(10), char(10))
     FROM search_message
     WHERE room_id LIKE 'sms:thread:%'
       AND body GLOB 'proto:*'
