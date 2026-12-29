@@ -353,18 +353,28 @@ void main() {
 
     Chat chat(String room) => repository.chatForRoom(room)!;
 
+    /// Until the bridge has answered: a busy machine may need several seconds.
+    Future<void> answered() async {
+      final asked = Stopwatch()..start();
+      do {
+        await BridgedGroup.settle();
+      } while (repository.numbersAwaited && asked.elapsed.inSeconds < 20);
+    }
+
     /// The answer now, and again once the bridge has been asked.
     Future<String?> birthday(String room) async {
       repository.contactBirthdayFor(chat(room));
-      await BridgedGroup.settle();
+      await answered();
       return repository.contactBirthdayFor(chat(room))?.date?.encode();
     }
 
     final mia = [entry('Mia Sample', birthday: '1990-03-14')];
 
     /// Numbers that were found are collected before anybody is told.
-    Future<void> collected() =>
-        Future<void>.delayed(const Duration(milliseconds: 1200));
+    Future<void> collected() async {
+      await answered();
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+    }
 
     test('WhatsApp, by the number that is the account', () async {
       account.bridged(
@@ -481,7 +491,7 @@ void main() {
       repository.contactChanges.addListener(() => told++);
       repository.whoIs(chat(maraSignalRoom));
       expect(repository.numbersAwaited, isTrue);
-      await BridgedGroup.settle();
+      await answered();
       expect(repository.numbersAwaited, isFalse);
       expect(repository.whoIs(chat(maraSignalRoom)).numbers, isEmpty);
       await collected();

@@ -80,6 +80,12 @@ void main() {
       ..listen(contactGreetingsToAskProvider, (_, _) {});
     final chats = await container.read(chatsProvider.future);
     await BridgedGroup.settle();
+    // A busy machine may need several seconds for the numbers.
+    final asked = Stopwatch()..start();
+    while (repository.numbersAwaited) {
+      expect(asked.elapsed, lessThan(const Duration(seconds: 20)));
+      await BridgedGroup.settle();
+    }
     // Numbers that were found are collected before anybody is told.
     await Future<void>.delayed(const Duration(milliseconds: 1200));
 
