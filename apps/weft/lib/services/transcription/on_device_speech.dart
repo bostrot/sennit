@@ -73,8 +73,9 @@ ModelSpec recommendedSpeechModel({
 
 /// The speech models the local models screen lists, [recommended] first.
 ///
-/// Whisper Base is only there for someone who has it ([inUse] says so): the
-/// other two are more accurate. A build without the Cohere runtime (the web,
+/// Whisper Base is only there for someone who has it, or a part of it from a
+/// download that did not finish ([inUse] says so): the other two are more
+/// accurate. A build without the Cohere runtime (the web,
 /// a 32-bit phone) offers no model it could download and never run.
 List<ModelSpec> offeredSpeechModels({
   required ModelSpec recommended,

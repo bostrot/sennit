@@ -153,6 +153,35 @@ void main() {
       expect(await models.isInstalled(_spec), isFalse);
       final partial = await models.fileFor(_spec, _spec.files.single.name);
       expect(partial.existsSync(), isTrue, reason: 'installing again resumes');
+      expect(models.stateOf(_spec).isPartial, isTrue);
+    },
+  );
+
+  test(
+    'an unfinished download is found again, and deleted on request',
+    () async {
+      final (first, _) = await installer(_ScriptedTransport(fail: true));
+      await first.install(_spec);
+      expect(first.stateOf(_spec).isPartial, isTrue);
+
+      // The next start of the app.
+      final (later, _) = await installer(_ScriptedTransport());
+      await later.refresh();
+      expect(later.stateOf(_spec).phase, ModelPhase.notInstalled);
+      expect(later.stateOf(_spec).isPartial, isTrue);
+      final file = await later.fileFor(_spec, _spec.files.single.name);
+      expect(file.lengthSync(), 30, reason: 'nothing is deleted by itself');
+
+      await later.delete(_spec);
+      expect(file.existsSync(), isFalse);
+      await later.refresh();
+      expect(later.stateOf(_spec).isPartial, isFalse);
+
+      // Neither a model that was never begun nor one that is there has parts.
+      await later.install(_spec);
+      await later.refresh();
+      expect(later.stateOf(_spec).phase, ModelPhase.installed);
+      expect(later.stateOf(_spec).isPartial, isFalse);
     },
   );
 

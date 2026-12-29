@@ -343,6 +343,7 @@ void main() {
     Future<WeftStores> pumpModels(
       WidgetTester tester, {
       Set<String> installed = const {},
+      Set<String> partial = const {},
       void Function(SettingsStore settings)? setUp,
     }) async {
       final stores = WeftStores.inMemory();
@@ -355,7 +356,10 @@ void main() {
         const ModelsScreen(),
         size: tall,
         stores: stores,
-        modelInstaller: FakeModelInstaller(installed: installed),
+        modelInstaller: FakeModelInstaller(
+          installed: installed,
+          partial: partial,
+        ),
       );
       return stores;
     }
@@ -393,6 +397,27 @@ void main() {
         stores.settings.getString(WeftSettings.transcriptionLocalModel),
         'whisper-base-q5',
       );
+    });
+
+    testWidgets('a half finished Whisper Base can be deleted', (tester) async {
+      await pumpModels(tester, partial: {'whisper-base-q5'});
+      final base = find.ancestor(
+        of: find.text('Whisper Base (voice)'),
+        matching: find.byType(ModelCard),
+      );
+      expect(base, findsOneWidget);
+      expect(
+        find.descendant(of: base, matching: find.text(en.modelsDownload)),
+        findsOneWidget,
+      );
+      // Only the one with something to delete.
+      expect(find.text(en.commonDelete), findsOneWidget);
+      await tester.tap(
+        find.descendant(of: base, matching: find.text(en.commonDelete)),
+      );
+      await tester.pump();
+      expect(find.text(en.commonDelete), findsNothing);
+      expect(find.text('Whisper Base (voice)'), findsNothing);
     });
 
     testWidgets('the own-server screen is only the server', (tester) async {

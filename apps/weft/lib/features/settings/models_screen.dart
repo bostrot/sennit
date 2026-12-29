@@ -123,7 +123,8 @@ class _ModelsScreenState extends ConsumerState<ModelsScreen> {
         recommended: recommended,
         inUse: (spec) =>
             _selectedVoiceModel == spec.id ||
-            installer.stateOf(spec).phase != ModelPhase.notInstalled,
+            installer.stateOf(spec).phase != ModelPhase.notInstalled ||
+            installer.stateOf(spec).isPartial,
         cohereRuntimeAvailable: LocalCohereProvider.runtimeAvailable,
       ),
     ];
@@ -284,6 +285,12 @@ class ModelCard extends StatelessWidget {
     };
     final muted = context.text.labelSmall?.copyWith(
       color: context.colors.onSurfaceVariant,
+    );
+    // What a download that did not finish left behind.
+    final deletePart = NamedButton(
+      label: l10n.modelsDelete(name),
+      onPressed: onDelete,
+      child: TextButton(onPressed: onDelete, child: Text(l10n.commonDelete)),
     );
 
     return Card(
@@ -453,13 +460,20 @@ class ModelCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: WeftSpace.sm),
-                  NamedButton(
-                    label: l10n.modelsRetryDownload(name),
-                    onPressed: onInstall,
-                    child: FilledButton.tonal(
-                      onPressed: onInstall,
-                      child: Text(l10n.modelsRetryResumes),
-                    ),
+                  Wrap(
+                    spacing: WeftSpace.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      NamedButton(
+                        label: l10n.modelsRetryDownload(name),
+                        onPressed: onInstall,
+                        child: FilledButton.tonal(
+                          onPressed: onInstall,
+                          child: Text(l10n.modelsRetryResumes),
+                        ),
+                      ),
+                      if (state.isPartial) deletePart,
+                    ],
                   ),
                 ],
               ),
@@ -467,14 +481,25 @@ class ModelCard extends StatelessWidget {
               // which is a gigabyte.
               ModelPhase.notInstalled => Align(
                 alignment: AlignmentDirectional.centerEnd,
-                child: NamedButton(
-                  label: l10n.modelsDownloadNamed(name, modelSizeLabel(total)),
-                  onPressed: onInstall,
-                  child: FilledButton.tonalIcon(
-                    onPressed: onInstall,
-                    icon: const Icon(Icons.download_rounded, size: 18),
-                    label: Text(l10n.modelsDownload),
-                  ),
+                child: Wrap(
+                  spacing: WeftSpace.sm,
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (state.isPartial) deletePart,
+                    NamedButton(
+                      label: l10n.modelsDownloadNamed(
+                        name,
+                        modelSizeLabel(total),
+                      ),
+                      onPressed: onInstall,
+                      child: FilledButton.tonalIcon(
+                        onPressed: onInstall,
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: Text(l10n.modelsDownload),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             },
