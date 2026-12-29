@@ -160,6 +160,7 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
       StreamTransformer<Uint8List, Uint8List>.fromHandlers(
         handleData: (data, sink) {
           limited._seen += data.length;
+          limited.onSign?.call();
           if (!limited._isLifted && limited._seen > limit) {
             limited.destroy();
             sink.close();
@@ -202,8 +203,8 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
   bool get isBehind => _isBehind;
   bool _isBehind = false;
 
-  /// Called when [isBehind] changes.
-  void Function()? onBehind;
+  /// Called when something came in, and when [isBehind] changes.
+  void Function()? onSign;
 
   /// The browser proved who it is: no limit from here on.
   void lift() => _isLifted = true;
@@ -252,7 +253,7 @@ class LimitedSocket extends StreamView<Uint8List> implements Socket {
     void hold({required bool isBehind}) {
       isBehind ? from.pause() : from.resume();
       _isBehind = isBehind;
-      onBehind?.call();
+      onSign?.call();
     }
 
     return (to = StreamController(
@@ -347,15 +348,15 @@ class LimitedWebSocket implements FrameSocket {
   @override
   Stream<Object?> get incoming => _socket;
 
-  /// Asks the browser [every] so often whether it is still there, and ends
-  /// the connection when it does not answer within as long again.
+  /// Asks the browser whether it is still there once nothing came from it for
+  /// [every], and ends the connection when nothing comes for as long again.
   ///
   /// The browser answers by itself, also for a page that is quiet or in the
   /// background. The question waits behind what was sent before it, so none is
   /// asked while a slow line still has something to take.
   void watch(Duration every) {
     void look() => _socket.pingInterval = connection.isBehind ? null : every;
-    connection.onBehind = look;
+    connection.onSign = look;
     look();
   }
 

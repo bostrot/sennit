@@ -90,6 +90,31 @@ class RpcPeer {
 
   bool get isClosed => _isClosed;
 
+  /// Whether calls wait for their answers.
+  bool get isWaiting => _pending.isNotEmpty;
+
+  Completer<void>? _heard;
+
+  /// Whether the other end is still there: calls [method] and waits for
+  /// [patience]. Whatever comes from there meanwhile counts, an error too.
+  Future<bool> isThere(String method, Duration patience) async {
+    if (_isClosed) return false;
+    final heard = _heard ??= Completer<void>();
+    // What it answers does not matter, only that it does.
+    call(method).ignore();
+    try {
+      await heard.future.timeout(patience);
+      return !_isClosed;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  void _hear() {
+    _heard?.complete();
+    _heard = null;
+  }
+
   Future<Object?> call(
     String method, [
     Map<String, Object?> params = const {},
@@ -115,6 +140,7 @@ class RpcPeer {
   }
 
   void _receive(Map<String, Object?> frame) {
+    _hear();
     switch (frame['t']) {
       case 'req':
         unawaited(_serve(frame));
@@ -173,6 +199,7 @@ class RpcPeer {
   void _closed() {
     if (_isClosed) return;
     _isClosed = true;
+    _hear();
     unawaited(_sub.cancel());
     for (final c in _pending.values) {
       c.completeError(const RemoteException(RemoteException.disconnected));

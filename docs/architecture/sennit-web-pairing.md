@@ -176,11 +176,20 @@ of them. So web requests and browsers share 128 places (`Places`):
   keeps its place.
 - When 96 are in, the phone closes the next one with code 4013. Its page says
   that the phone has many connections open and tries again after 5 to 10 s.
-- One that is gone without a word gives its place back within about two
-  minutes: the phone sends a WebSocket ping a minute after the last answer and
-  waits a minute for the next (`LimitedWebSocket.watch`). A browser answers for
-  a quiet page and for one in the background. While a slow line has not taken
-  everything yet, no ping is sent, since the answer could only come after it.
+- One that is gone without a word usually gives its place back within about
+  two minutes: the phone sends a WebSocket ping when nothing came for a minute
+  and waits another minute (`LimitedWebSocket.watch`). A browser answers for a
+  quiet page and for one in the background. While the line has not taken
+  everything yet, no ping is sent, since the answer could only come after it;
+  a browser that went away in the middle of that keeps its place until the
+  system gives the connection up, which can take a quarter of an hour.
+
+So a computer that sleeps for longer is disconnected, and may not hear of it.
+When the page wakes (visible, online, or the clock jumped), it asks the phone
+for a sign of life and connects again when none comes (`watchPhone`). If the
+phone cannot be reached, the page tries again after 5 to 10 s, then after
+pauses that double up to 2 to 4 minutes, and at once when it wakes. It does
+not try again by itself when the phone does not know this browser.
 
 The bundle's files are read in pieces, at most 8 open at once and none while a
 slow browser takes its time. That makes 136, and leaves 120 to the app.
@@ -230,6 +239,8 @@ shows them.
   switching off in the middle of an exchange.
 - `apps/weft/test/one_browser_test.dart`: tabs, reloads and pages that do not
   answer, and one key in two places.
+- `apps/weft/test/phone_watch_test.dart`: a page that wakes, with and without
+  an answer from the phone.
 - `apps/weft/test/sennit_web_pairing_test.dart`: the Connect screen and the
   phone's dialog.
 - `tooling/web/e2e/pairing.mjs`: headless Chrome against a web build served

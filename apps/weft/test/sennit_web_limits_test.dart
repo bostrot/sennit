@@ -631,6 +631,46 @@ void main() {
     });
   });
 
+  test('whatever a browser sends is a sign of life', () async {
+    const every = Duration(milliseconds: 300);
+    final listener = await LimitedListener.bind(
+      '127.0.0.1',
+      0,
+      limit: 1024,
+      places: Places(most: 8, mostFrom: 8),
+    );
+    final web = HttpServer.listenOn(listener);
+    final served = Completer<LimitedWebSocket>();
+    web.listen(
+      (request) async =>
+          served.complete(await upgradeWithLimit(request, listener)),
+    );
+    // Ends with the phone's side.
+    // ignore: close_sinks
+    final browser = await WebSocket.connect('ws://127.0.0.1:${web.port}/');
+    final phone = await served.future;
+    var got = 0;
+    var isOver = false;
+    final there = phone.incoming.listen(
+      (_) => got++,
+      onDone: () => isOver = true,
+    );
+    // Not listened to, it answers no ping.
+    phone.watch(every);
+    for (var i = 0; i < 20; i++) {
+      browser.add('x');
+      await Future<void>.delayed(every ~/ 3);
+    }
+    expect(got, 20);
+    expect(isOver, isFalse);
+    await Future<void>.delayed(every * 4);
+    expect(isOver, isTrue);
+    await there.cancel();
+    phone.connection.destroy();
+    await web.close(force: true);
+    await listener.close();
+  });
+
   test('a slow line has the time it needs', () async {
     const every = Duration(milliseconds: 200);
     const pieces = 128;

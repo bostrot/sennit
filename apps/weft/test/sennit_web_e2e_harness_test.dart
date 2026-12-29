@@ -23,6 +23,7 @@ import 'support/line_to_phone.dart';
 /// * `POST /crowd?on=1` — as many other browsers as the phone takes are in,
 ///   and leave again with `on=0`;
 /// * `GET /paired` — the paired browsers;
+/// * `POST /forget` — remove all paired browsers;
 /// * `GET /places` — how many browsers were open in two places at once, and
 ///   how many pages are connected;
 /// * `POST /quit` — stop.
@@ -51,6 +52,7 @@ void main() {
         // page there is not a secure context, which is the case to test.
         askToPair: (p) => prompt = p,
         checkGap: const Duration(seconds: 2),
+        pingEvery: const Duration(seconds: 3),
       );
       await server.start();
       final quit = Completer<void>();
@@ -96,6 +98,12 @@ void main() {
             response.write(
               jsonEncode([for (final b in registry.browsers) b.name]),
             );
+          case '/forget':
+            for (final browser in registry.browsers) {
+              registry.revoke(browser.key);
+              server.disconnect(browser.key);
+            }
+            response.write('true');
           case '/places':
             response.write(
               jsonEncode({

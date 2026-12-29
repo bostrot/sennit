@@ -154,12 +154,14 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       );
     }
     if (state.error case PhoneConnectionException(
-      problem: PhoneConnectionProblem.crowded,
+      problem: final problem &&
+          (PhoneConnectionProblem.crowded ||
+              PhoneConnectionProblem.unreachable),
     )) {
       // Tries again by itself, as above.
       return ConnectPhoneScreen(
         key: const ValueKey('connect'),
-        problem: PhoneConnectionProblem.crowded,
+        problem: problem,
         isTrying: state.isLoading,
         onRetry: () => ref.invalidate(remoteRepositoryProvider),
       );

@@ -20,10 +20,14 @@
 //   4. More tabs, reloaded again and again: still one browser.
 //   5. A second browser profile with the same storage: the phone notes it,
 //      and both stay connected.
+//   6. The page sleeps and its line dies without a goodbye. Awake again, it
+//      connects by itself: with the network there, and when the network comes
+//      back later, both with and without the browser saying so.
 //
 // No dependencies beyond Node 22+ (its WebSocket) and Chrome. CHROME names
 // the binary when it is not in the usual place.
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { mkdirSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -37,6 +41,7 @@ const shots = shotsAt > 0 ? resolve(process.argv[shotsAt + 1]) : null;
 const webPort = 8797;
 const controlPort = 8798;
 const debugPort = 9333;
+const linePort = 8796;
 const chrome =
   process.env.CHROME ??
   [
@@ -102,6 +107,8 @@ const browser = spawn(chrome, [
   `--user-data-dir=${profile}`,
   '--window-size=1280,800',
   '--no-first-run',
+  // Or a page that was left keeps its connection for minutes.
+  '--disable-features=BackForwardCache',
   // The checks read English.
   '--lang=en-US',
   '--accept-lang=en-US',
@@ -127,10 +134,18 @@ ws.addEventListener('message', (e) => {
     pending.delete(msg.id);
   }
 });
+// A page that hangs does not answer: say which call, rather than wait on.
 const cdp = (method, params = {}) =>
   new Promise((resolve) => {
     const id = ++nextId;
-    pending.set(id, resolve);
+    const late = setTimeout(
+      () => fail(`Chrome did not answer ${method} ${JSON.stringify(params).slice(0, 200)}`),
+      30000,
+    );
+    pending.set(id, (msg) => {
+      clearTimeout(late);
+      resolve(msg);
+    });
     ws.send(JSON.stringify({ id, method, params }));
   });
 const evaluate = async (expression) =>
@@ -308,6 +323,108 @@ if (!(await pages(5))) fail('a page was disconnected');
 console.log('ok  the same storage in another profile is noted, and all stay connected');
 thereWs.close();
 second.kill('SIGTERM');
+
+// 6. Sleep. The page comes over a line that can go dead: what is under way
+// is swallowed, nobody hears of it, and new connections fail while it is off.
+let isOnline = true;
+let knocks = 0;
+const lines = new Set();
+const line = net.createServer((near) => {
+  knocks++;
+  if (!isOnline) return near.destroy();
+  const far = net.connect(webPort, lanAddress());
+  const pair = { near, far, isDead: false };
+  lines.add(pair);
+  for (const [from, to] of [[near, far], [far, near]]) {
+    from.on('data', (d) => pair.isDead || to.write(d));
+    from.on('error', () => {});
+    from.on('close', () => {
+      if (!pair.isDead) to.destroy();
+    });
+  }
+});
+await new Promise((r) => line.listen(linePort, '127.0.0.1', r));
+for (const t of await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json()) {
+  if (t.type === 'page' && t.id !== target.id) await fetch(`http://127.0.0.1:${debugPort}/json/close/${t.id}`);
+}
+// Not the LAN address: a firewall may keep that from Node.
+const lineUrl = `http://127.0.0.1:${linePort}/`;
+// The same browser at another address: it brings its storage along.
+await cdp('Page.navigate', { url: `${lineUrl}manifest.json` });
+await sleep(1000);
+await evaluate(`Object.assign(localStorage, ${storage}); 1`);
+await cdp('Page.navigate', { url: lineUrl });
+await toInbox('the chat list over the line');
+await until('the only page', () => pages(1));
+
+const setOffline = (offline) =>
+  cdp('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+await cdp('Network.enable');
+// Behind another tab, until the phone has hung up on a page that hears nothing
+// of it.
+async function fallAsleep() {
+  const front = await tab(debugPort, 'about:blank');
+  await cdp('Page.setWebLifecycleState', { state: 'frozen' });
+  for (const pair of lines) pair.isDead = true;
+  lines.clear();
+  await until('the phone to hang up', () => pages(0), 30000);
+  return front.id;
+}
+// In front again: a page nobody sees draws nothing, and does not try again.
+async function wakeUp(front) {
+  await cdp('Page.setWebLifecycleState', { state: 'active' });
+  await fetch(`http://127.0.0.1:${debugPort}/json/activate/${target.id}`);
+  await fetch(`http://127.0.0.1:${debugPort}/json/close/${front}`);
+}
+const isUnreachable = async () => (await pageText())?.includes('did not answer');
+
+let front = await fallAsleep();
+await wakeUp(front);
+let since = Date.now();
+await until('the page to connect after sleep', () => pages(1), 30000);
+await toInbox('the chat list after sleep');
+console.log(`ok  back from sleep the page connects by itself (${Date.now() - since} ms)`);
+
+front = await fallAsleep();
+isOnline = false;
+await wakeUp(front);
+await until('the note that the phone does not answer', isUnreachable, 40000);
+await shot('6-unreachable.png');
+isOnline = true;
+since = Date.now();
+await until('the page to try again by itself', () => pages(1), 60000);
+await toInbox('the chat list after trying again');
+console.log(`ok  without a word from the browser the page tries again by itself (${Date.now() - since} ms)`);
+
+front = await fallAsleep();
+isOnline = false;
+await setOffline(true);
+await wakeUp(front);
+await until('the note that the phone does not answer', isUnreachable, 40000);
+// Long enough for the pauses to have grown to more than 20 s.
+await sleep(45000);
+if (!(await isUnreachable())) fail('the note went away');
+isOnline = true;
+await setOffline(false);
+since = Date.now();
+await until('the page to connect once online', () => pages(1), 5000);
+await toInbox('the chat list once online');
+console.log(`ok  the page connects at once when the browser is online again (${Date.now() - since} ms)`);
+
+// Removed on the phone while it slept.
+front = await fallAsleep();
+await control('/forget', 'POST');
+await wakeUp(front);
+await until('the note that it is not paired', async () => {
+  const text = (await pageText()) ?? '';
+  return text.includes('Connect') && !text.includes('Anna Maven') && !text.includes('did not answer');
+}, 40000);
+const before = knocks;
+await sleep(15000);
+if (knocks !== before) fail('a removed browser kept trying');
+await shot('6b-removed.png');
+console.log('ok  a removed browser does not try again');
+line.close();
 
 await control('/quit', 'POST').catch(() => {});
 ws.close();

@@ -158,6 +158,104 @@ void main() {
       expect(find.text('Connect'), findsNothing);
       expect(find.text('Try again'), findsOneWidget);
     });
+
+    group('a phone that does not answer', () {
+      late StreamController<void> wakes;
+      late int tries;
+      setUp(() {
+        wakes = StreamController<void>.broadcast(sync: true);
+        tries = 0;
+      });
+      tearDown(() => wakes.close());
+
+      Future<void> show(
+        WidgetTester tester, {
+        bool isTrying = false,
+        PhoneConnectionProblem problem = PhoneConnectionProblem.unreachable,
+      }) => tester.pumpWidget(
+        app(
+          ConnectPhoneScreen(
+            problem: problem,
+            isTrying: isTrying,
+            onRetry: () => tries++,
+            pair: ({required onCode}) async {},
+            wakes: wakes.stream,
+          ),
+        ),
+      );
+
+      /// One try that comes to nothing.
+      Future<void> fail(WidgetTester tester) async {
+        await show(tester, isTrying: true);
+        await show(tester);
+      }
+
+      testWidgets('is tried again, with growing pauses', (tester) async {
+        await show(tester);
+        var pause = ConnectPhoneScreen.retryAfter;
+        for (var i = 1; i <= 8; i++) {
+          await tester.pump(pause * 0.95);
+          expect(tries, i - 1, reason: 'not before $pause');
+          await tester.pump(pause * 1.1);
+          expect(tries, i);
+          await fail(tester);
+          pause *= 2;
+          if (pause > ConnectPhoneScreen.longestPause) {
+            pause = ConnectPhoneScreen.longestPause;
+          }
+        }
+        expect(pause, ConnectPhoneScreen.longestPause);
+      });
+
+      testWidgets('is tried at once when the page wakes', (tester) async {
+        await show(tester);
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(ConnectPhoneScreen.longestPause * 2);
+          await fail(tester);
+        }
+        expect(tries, 4);
+        wakes.add(null);
+        expect(tries, 5);
+        // One at a time; the pauses start small again.
+        await show(tester, isTrying: true);
+        await tester.pump(ConnectPhoneScreen.longestPause * 3);
+        expect(tries, 5);
+        await show(tester);
+        await tester.pump(ConnectPhoneScreen.retryAfter * 2.1);
+        expect(tries, 6);
+      });
+
+      testWidgets('is tried once more when the page woke during a try', (
+        tester,
+      ) async {
+        await show(tester, isTrying: true);
+        wakes.add(null);
+        wakes.add(null);
+        expect(tries, 0);
+        await show(tester);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(tries, 1);
+        await fail(tester);
+        await tester.pump(ConnectPhoneScreen.retryAfter * 0.95);
+        expect(tries, 1);
+        await tester.pump(ConnectPhoneScreen.retryAfter * 1.1);
+        expect(tries, 2);
+      });
+
+      testWidgets('is not tried when it does not know this browser', (
+        tester,
+      ) async {
+        for (final problem in [
+          PhoneConnectionProblem.notPaired,
+          PhoneConnectionProblem.versionMismatch,
+        ]) {
+          await show(tester, problem: problem);
+          wakes.add(null);
+          await tester.pump(const Duration(hours: 1));
+          expect(tries, 0, reason: problem.name);
+        }
+      });
+    });
   });
 
   group('phone', () {

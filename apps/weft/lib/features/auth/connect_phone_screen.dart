@@ -26,6 +26,7 @@ class ConnectPhoneScreen extends StatefulWidget {
     required this.onRetry,
     this.isTrying = false,
     this.pair = phone.pairWithPhone,
+    this.wakes,
   });
 
   final PhoneConnectionProblem problem;
@@ -38,9 +39,16 @@ class ConnectPhoneScreen extends StatefulWidget {
 
   final PairByNumber pair;
 
+  /// Each time the page may have its connection back; `pageWakes` if null.
+  final Stream<void>? wakes;
+
   /// How long until a page tries again at a phone with too many connections.
   /// Up to twice as long, so that many tabs do not all come at once.
   static const Duration retryAfter = Duration(seconds: 5);
+
+  /// The longest such pause for a phone that does not answer: each one is
+  /// twice as long as the one before.
+  static const Duration longestPause = Duration(minutes: 2);
 
   @override
   State<ConnectPhoneScreen> createState() => _ConnectPhoneScreenState();
@@ -55,11 +63,30 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   Duration? _wait;
   PhoneConnectionProblem? _problem;
   Timer? _retry;
+  late final StreamSubscription<void> _waking;
+
+  /// How often in a row the phone did not answer.
+  int _unanswered = 0;
+
+  /// The page woke while it was connecting, which may have come too early.
+  bool _wokeMeanwhile = false;
 
   @override
   void initState() {
     super.initState();
+    _waking = (widget.wakes ?? phone.pageWakes).listen((_) => _wake());
     _tryAgainLater();
+  }
+
+  void _wake() {
+    if (widget.problem != PhoneConnectionProblem.unreachable) return;
+    _unanswered = 0;
+    if (widget.isTrying) {
+      _wokeMeanwhile = true;
+    } else {
+      _retry?.cancel();
+      widget.onRetry();
+    }
   }
 
   @override
@@ -73,21 +100,43 @@ class _ConnectPhoneScreenState extends State<ConnectPhoneScreen> {
   @override
   void dispose() {
     _retry?.cancel();
+    unawaited(_waking.cancel());
     super.dispose();
   }
 
   void _tryAgainLater() {
     _retry?.cancel();
-    final again = widget.problem == PhoneConnectionProblem.crowded
-        ? widget.onRetry
-        : _problem == PhoneConnectionProblem.crowded
-        ? () => unawaited(_connect())
-        : null;
+    final again = switch (widget.problem) {
+      PhoneConnectionProblem.crowded ||
+      PhoneConnectionProblem.unreachable => widget.onRetry,
+      _ when _problem == PhoneConnectionProblem.crowded => () => unawaited(
+        _connect(),
+      ),
+      _ => null,
+    };
     if (again == null || widget.isTrying) return;
-    _retry = Timer(
-      ConnectPhoneScreen.retryAfter * (1 + Random().nextDouble()),
-      again,
-    );
+    var pause = ConnectPhoneScreen.retryAfter;
+    if (widget.problem == PhoneConnectionProblem.unreachable) {
+      if (_wokeMeanwhile) {
+        pause = Duration.zero;
+      } else {
+        for (
+          var i = 0;
+          i < _unanswered && pause < ConnectPhoneScreen.longestPause;
+          i++
+        ) {
+          pause *= 2;
+        }
+        if (pause > ConnectPhoneScreen.longestPause) {
+          pause = ConnectPhoneScreen.longestPause;
+        }
+        _unanswered++;
+      }
+    } else {
+      _unanswered = 0;
+    }
+    _wokeMeanwhile = false;
+    _retry = Timer(pause * (1 + Random().nextDouble()), again);
   }
 
   Future<void> _connect() async {

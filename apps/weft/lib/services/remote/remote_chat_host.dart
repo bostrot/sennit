@@ -283,6 +283,7 @@ class RemoteChatHost {
         });
 
     return {
+      RemoteMethods.ping: (_) async => true,
       RemoteMethods.hello: (_) async {
         _ready = true;
         // A browser reconnecting starts from nothing; so does this.

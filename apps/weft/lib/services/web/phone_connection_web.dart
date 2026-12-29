@@ -9,6 +9,7 @@ import 'package:web/web.dart' as web;
 import '../../data/remote_chat_repository.dart';
 import 'one_browser.dart';
 import 'phone_connection_errors.dart';
+import 'phone_watch.dart';
 
 // Per path as well as per origin: on a relay every phone shares the origin
 // and has its own path, and each pairing belongs to one phone.
@@ -107,8 +108,39 @@ Future<RemoteChatRepository> connectToPhone() async {
           : PhoneConnectionProblem.versionMismatch,
     );
   }
+  watchPhone(repository, pageWakes);
   return repository;
 }
+
+/// Each time this page may have missed something: it is visible again, the
+/// browser is online again, or the computer slept.
+Stream<void> get pageWakes => _wakes ??= () {
+  // As long as the page.
+  // ignore: close_sinks
+  final wakes = StreamController<void>.broadcast();
+  void wake([web.Event? _]) => wakes.add(null);
+  web.document
+    ..addEventListener(
+      'visibilitychange',
+      ((web.Event _) {
+        if (web.document.visibilityState == 'visible') wake();
+      }).toJS,
+    )
+    ..addEventListener('resume', wake.toJS);
+  web.window
+    ..addEventListener('online', wake.toJS)
+    ..addEventListener('pageshow', wake.toJS);
+  // A computer can sleep with the page in view, and nothing says so. In the
+  // background a timer comes only once a minute.
+  var last = DateTime.now();
+  Timer.periodic(const Duration(seconds: 15), (_) {
+    final now = DateTime.now();
+    if (now.difference(last) > const Duration(seconds: 90)) wake();
+    last = now;
+  });
+  return wakes.stream;
+}();
+Stream<void>? _wakes;
 
 /// The token the phone handed over after number matching, for the next
 /// [connectToPhone]. In memory only: it is good once and for a minute.

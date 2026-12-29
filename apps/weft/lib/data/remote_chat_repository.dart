@@ -86,6 +86,16 @@ class RemoteChatRepository
     await _firstState.future;
   }
 
+  /// Whether the phone still answers. It has longer when something else is on
+  /// its way, since the answer comes after that.
+  Future<bool> isPhoneThere() => _peer.isThere(
+    RemoteMethods.ping,
+    Duration(seconds: _peer.isWaiting ? 30 : 10),
+  );
+
+  /// Ends the connection; [done] completes.
+  Future<void> hangUp() => _peer.close();
+
   Future<void> dispose() async {
     await _peer.close();
     await _chatsController.close();

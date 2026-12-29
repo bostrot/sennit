@@ -10,6 +10,9 @@ abstract final class RemoteMethods {
   static const String stateEvent = 'state';
 
   static const String hello = 'hello';
+
+  /// Asked by a page that woke up, to hear whether the phone is still there.
+  static const String ping = 'ping';
   static const String timelineOpen = 'timeline.open';
   static const String timelineMore = 'timeline.more';
   static const String timelineClose = 'timeline.close';
