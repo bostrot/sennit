@@ -284,6 +284,50 @@ void main() {
       expect(asked.options.single.name, 'Mia Sample');
     });
 
+    for (final country in [null, '49']) {
+      // The second one's number is written without its country.
+      ContactBirthday? both(String name, String? birthday, {String? first}) =>
+          found([
+            entry('Mia Sample', birthday: first ?? '1990-03-14'),
+            entry(name, birthday: birthday, numbers: ['0151 00012345']),
+          ], country: country);
+
+      group('a number two contacts may share, country $country:', () {
+        test('two birthdays are a choice', () {
+          final asked = both('Ben Sample', '1985-06-07')!;
+          expect(asked.certain, isFalse);
+          expect(
+            [for (final option in asked.options) option.name],
+            ['Mia Sample', 'Ben Sample'],
+          );
+        });
+
+        test('one birthday may be the other’s', () {
+          final asked = both('Ben Sample', null)!;
+          expect(asked.certain, isFalse);
+          expect(asked.options.single.name, 'Mia Sample');
+        });
+
+        test('the same name twice is one person', () {
+          expect(certain(both('Sample, Mia', null)), '1990-03-14');
+          expect(certain(both('Mia Sample', '1990-03-14')), '1990-03-14');
+        });
+
+        test('the same birthday on both is certain', () {
+          expect(certain(both('Ben Sample', '1990-03-14')), '1990-03-14');
+          expect(certain(both('Ben Sample', '--03-14')), '1990-03-14');
+        });
+
+        test('neither is known to be who it is', () {
+          final book = ContactBook.fromEntries([
+            entry('Mia Sample'),
+            entry('Ben Sample', numbers: ['0151 00012345']),
+          ], defaultCountryCode: country);
+          expect(book.whoIs(phones: [number]).contacts, isEmpty);
+        });
+      });
+    }
+
     test('a name alone is only offered', () {
       final entries = [
         entry('Mia Sample', birthday: '1990-03-14', numbers: const []),

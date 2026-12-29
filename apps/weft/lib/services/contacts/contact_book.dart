@@ -438,9 +438,9 @@ class ContactBook {
     final (:sure, :perhaps) = _known(phones, accounts);
     if (sure.isNotEmpty) {
       final first = sure.first;
-      return sure.every(
-            (c) => c.id == first.id || _sameName(c.name, first.name),
-          )
+      return sure
+              .followedBy(perhaps)
+              .every((c) => c.id == first.id || _sameName(c.name, first.name))
           ? sure
           : const {};
     }
@@ -472,8 +472,9 @@ class ContactBook {
   ///
   /// A number or an account says who somebody is; a name does not, so what is
   /// only found under [name] is never [ContactBirthday.certain]. Neither is a
-  /// number two people share, when only one of them has a birthday, nor one
-  /// that fits only if it is in the right country.
+  /// number two people share or, with a country nobody named, may share,
+  /// unless both have the same birthday, nor one that fits only if it is in
+  /// the right country.
   ContactBirthday? birthdayOf({
     Iterable<String?> phones = const [],
     Iterable<String> accounts = const [],
@@ -481,7 +482,9 @@ class ContactBook {
   }) {
     if (!hasBirthdays) return null;
     final (:sure, :perhaps) = _known(phones, accounts);
-    if (_birthdayAmong(sure) case final found?) return found;
+    if (sure.isNotEmpty) {
+      if (_birthdayAmong({...sure, ...perhaps}) case final found?) return found;
+    }
     final namesakes = {
       if (sure.isEmpty) ...perhaps,
       for (final called in {...sure.map((c) => c.name), ?name})
