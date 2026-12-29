@@ -20964,6 +20964,10 @@
   "@sennitWebNewAddressBody": {
     "description": "Dialog text: what a new relay address means for each kind of paired browser."
   },
+  "sennitWebNewAddressNote": "Bookmarks of the old address stop working when it ends. If you use several relays, the old addresses on the others end at once.",
+  "@sennitWebNewAddressNote": {
+    "description": "Second paragraph of the New address dialog: what happens to browser bookmarks of the old address, and to the old addresses on other relays this phone was used with."
+  },
   "sennitWebNewAddressKeep": "The old address still works for",
   "@sennitWebNewAddressKeep": {
     "description": "Heading over the two choices in the New address dialog: 7 days, or at once."

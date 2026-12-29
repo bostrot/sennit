@@ -538,6 +538,8 @@ class _NewAddressDialogState extends State<_NewAddressDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(l10n.sennitWebNewAddressBody),
+            const SizedBox(height: WeftSpace.sm),
+            Text(l10n.sennitWebNewAddressNote),
             const SizedBox(height: WeftSpace.md),
             Text(l10n.sennitWebNewAddressKeep, style: context.text.titleSmall),
             RadioGroup<bool>(

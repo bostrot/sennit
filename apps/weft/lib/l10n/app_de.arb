@@ -3660,6 +3660,7 @@
   "sennitWebNewAddress": "Neue Adresse",
   "sennitWebNewAddressTitle": "Diesem Handy eine neue Adresse geben?",
   "sennitWebNewAddressBody": "Geöffnete Browser wechseln von selbst zur neuen Adresse. Geschlossene brauchen einen neuen QR-Code, außer du öffnest sie, solange die alte Adresse noch funktioniert. Entfernte Browser bleiben zurück. Browser, die in deinem Heimnetz gekoppelt sind, merken nichts davon.",
+  "sennitWebNewAddressNote": "Lesezeichen der alten Adresse funktionieren nicht mehr, sobald sie endet. Wenn du mehrere Relays nutzt, enden die alten Adressen auf den anderen sofort.",
   "sennitWebNewAddressKeep": "Die alte Adresse funktioniert noch",
   "sennitWebNewAddressWeek": "7 Tage",
   "sennitWebNewAddressAtOnce": "Endet sofort",

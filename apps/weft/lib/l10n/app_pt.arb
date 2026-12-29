@@ -3661,6 +3661,7 @@
   "sennitWebNewAddress": "Novo endereço",
   "sennitWebNewAddressTitle": "Dar um novo endereço a este telemóvel?",
   "sennitWebNewAddressBody": "Os navegadores abertos passam sozinhos para o novo endereço. Os fechados precisam de um novo código QR, a não ser que os abra enquanto o endereço antigo ainda funciona. Os navegadores que removeu ficam para trás. Os associados na sua rede doméstica não notam nada.",
+  "sennitWebNewAddressNote": "Os favoritos do endereço antigo deixam de funcionar quando este termina. Se usar vários relays, os endereços antigos nos outros terminam de imediato.",
   "sennitWebNewAddressKeep": "O endereço antigo ainda funciona",
   "sennitWebNewAddressWeek": "7 dias",
   "sennitWebNewAddressAtOnce": "Termina de imediato",

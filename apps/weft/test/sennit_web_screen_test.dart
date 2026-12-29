@@ -136,6 +136,7 @@ void main() {
         find.textContaining('Open browsers move to the new address'),
         findsOneWidget,
       );
+      expect(find.textContaining('Bookmarks of the old address'), findsOne);
     }
 
     final confirm = find.descendant(

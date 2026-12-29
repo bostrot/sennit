@@ -3660,6 +3660,7 @@
   "sennitWebNewAddress": "Nouvelle adresse",
   "sennitWebNewAddressTitle": "Donner une nouvelle adresse à ce téléphone ?",
   "sennitWebNewAddressBody": "Les navigateurs ouverts passent d’eux-mêmes à la nouvelle adresse. Les navigateurs fermés ont besoin d’un nouveau code QR, sauf si vous les ouvrez tant que l’ancienne adresse fonctionne. Les navigateurs que vous avez retirés ne suivent pas. Rien ne change pour ceux associés sur votre réseau domestique.",
+  "sennitWebNewAddressNote": "Les favoris de l’ancienne adresse ne fonctionnent plus dès qu’elle s’arrête. Si vous utilisez plusieurs relais, les anciennes adresses sur les autres s’arrêtent tout de suite.",
   "sennitWebNewAddressKeep": "L’ancienne adresse fonctionne encore",
   "sennitWebNewAddressWeek": "7 jours",
   "sennitWebNewAddressAtOnce": "S’arrête tout de suite",

@@ -3661,6 +3661,7 @@
   "sennitWebNewAddress": "新地址",
   "sennitWebNewAddressTitle": "为此手机更换新地址？",
   "sennitWebNewAddressBody": "打开的浏览器会自动转到新地址。关闭的浏览器需要新的二维码，除非你在旧地址仍可用时打开它们。已移除的浏览器不会跟随。在家庭网络中配对的浏览器不受影响。",
+  "sennitWebNewAddressNote": "旧地址停用后，它的书签将失效。如果你使用多个中继，其他中继上的旧地址会立即停用。",
   "sennitWebNewAddressKeep": "旧地址继续可用",
   "sennitWebNewAddressWeek": "7 天",
   "sennitWebNewAddressAtOnce": "立即停用",
