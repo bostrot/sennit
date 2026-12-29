@@ -5820,7 +5820,7 @@ class MatrixChatRepository
         pending.add(room.id);
       } else if (_wasPending.contains(room.id) &&
           room.membership == sdk.Membership.join &&
-          room.lastEvent?.senderId == _client.userID) {
+          _wroteLast(room)) {
         replied.add(room.id);
       }
     }
@@ -6114,16 +6114,12 @@ class MatrixChatRepository
 
   /// Forgets that nobody has answered in [room], now that somebody has.
   void _noticeAnswer(sdk.Room room) {
-    if (_acceptedNames[room.id]?.answered ?? true) return;
+    final known = _acceptedNames[room.id];
+    if (known == null || known.answered == true) return;
     final last = room.lastEvent;
     final wrote =
         last != null &&
-        const {
-          sdk.EventTypes.Message,
-          sdk.EventTypes.Encrypted,
-          sdk.EventTypes.Sticker,
-        }.contains(last.type) &&
-        last.senderId == _client.userID &&
+        isOwnAnswer(last, _client.userID) != false &&
         // One that has not been sent is not in the history yet.
         last.status.isSent &&
         last.eventId != _askedAbout[room.id];
@@ -7272,6 +7268,15 @@ class MatrixChatRepository
         : null;
   }
 
+  /// Whether the newest event in [room] is the user's own, and not a reply
+  /// Sennit wrote for them.
+  bool _wroteLast(sdk.Room room) {
+    final last = room.lastEvent;
+    return last != null &&
+        last.senderId == _client.userID &&
+        last.content[kAutoReplyKey] != true;
+  }
+
   /// Whether the local user has ever spoken in [room], as far as this client
   /// can see.
   ///
@@ -7285,9 +7290,7 @@ class MatrixChatRepository
   /// inbox is a message the user never sees; a conversation wrongly left in it
   /// is the behaviour they have today.
   bool _hasOwnMessage(sdk.Room room) {
-    final ownId = _client.userID;
-    if (ownId == null) return true;
-    if (room.lastEvent?.senderId == ownId) return true;
+    if (_client.userID == null || _wroteLast(room)) return true;
     // A read marker the user's own client wrote is a room they have opened and
     // read, which is not a request whatever else is true.
     if (_readUpTo.containsKey(room.id)) return true;

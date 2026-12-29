@@ -8,6 +8,7 @@ import 'package:weft/data/sms_chat_repository.dart';
 import 'package:weft/services/contacts/contact_book.dart';
 import 'package:weft/services/sms/sms_platform.dart';
 import 'package:weft_domain/weft_domain.dart';
+import 'package:weft_matrix/weft_matrix.dart' show kAutoReplyKey;
 import 'package:weft_merge/weft_merge.dart';
 import 'package:weft_store/weft_store.dart';
 
@@ -421,6 +422,59 @@ void main() {
       await account.say(room, r'$answer', me, 'Hello!');
       final repository = await start();
       expect(roomsOf(repository, textsRoom), both);
+    });
+
+    group('an automatic reply', () {
+      const automatic = {
+        'msgtype': 'm.text',
+        'body': 'I am away',
+        kAutoReplyKey: true,
+      };
+
+      test('is no answer', () async {
+        final room = await asks(name);
+        await readUpTo(textsRoom, r'$ask');
+        final repository = await start();
+        await account.arrive(room, r'$auto', me, automatic);
+        await settle(repository);
+        await settle(repository);
+        expect(roomsOf(repository, textsRoom), {textsRoom});
+        // Nor for a device that reads it out of the history.
+        expect(roomsOf(await start(), textsRoom), {textsRoom});
+
+        await account.say(room, r'$answer', me, 'Hello!');
+        await settle(repository);
+        await settle(repository);
+        expect(roomsOf(repository, textsRoom), both);
+      });
+
+      test('does not accept a request', () async {
+        final room = await asks(name);
+        final repository = await start();
+        await account.arrive(room, r'$auto', me, automatic);
+        await settle(repository);
+        expect(repository.chatForRoom(textsRoom)!.isPendingRequest, isTrue);
+        expect(settings.getString(WeftSettings.acceptedRequests), isNull);
+      });
+
+      test('says nothing about the name of the first answer', () async {
+        final room = await asks('Somebody Else');
+        await account.arrive(room, r'$auto', me, automatic);
+        account.member(room, texts, name);
+        await account.say(room, r'$answer', me, 'Hello!');
+        expect(roomsOf(await start(), textsRoom), both);
+      });
+
+      test('could be a message this device cannot read', () async {
+        final room = await asks(name);
+        await account.arrive(room, r'$sealed', me, {
+          'algorithm': 'm.megolm.v1.aes-sha2',
+          'ciphertext': 'x',
+          'session_id': 'x',
+        }, type: sdk.EventTypes.Encrypted);
+        await readUpTo(textsRoom, r'$ask');
+        expect(roomsOf(await start(), textsRoom), {textsRoom});
+      });
     });
 
     test('not before the server can be asked', () async {
